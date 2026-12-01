@@ -9,7 +9,7 @@ The Rust daemon does not replace the Node one yet: it runs only in tests and CI.
 Owner, 2026-10-23:
 
 - No new crate from crates.io. Every direct dependency was already in `Cargo.lock`: `alacritty_terminal` (Zed's fork, at the rev Zed's `terminal` uses), `nix`, `getrandom`, `subtle`, more features of `hyper`, `hyper-util` and `tokio`. Not taken: `portable-pty`, `axum`, `tower`, `tracing`.
-- PTY tests run on Linux (`check`), macOS and Windows (`daemon-os`). `daemon-bench` may take up to 15 minutes.
+- PTY tests run on Linux (`check`), macOS (`tests-macos`, since T-0399; before, `daemon-os`) and Windows (`daemon-os`). `daemon-bench` may take up to 15 minutes.
 - At the end, the temp branch `natamux-ci/daemon-lock` and its caches are deleted; `natamux-ci/daemon` and `natamux-ci/daemon-check` stay with their caches.
 
 Made in the spec and while building:
@@ -47,7 +47,7 @@ Daemon tasks push their snapshots to `natamux-ci/daemon` (every job the change n
 | Job | What |
 |---|---|
 | `check` | `cargo xtask ci`: fmt, clippy, every test of the workspace (the Linux PTY tests too), layers, colours |
-| `daemon-os` | The tests of `natamux-pty`, `natamux-screen` and `natamux-daemon` on macOS and on Windows (ConPTY) |
+| `daemon-os` | The tests of `natamux-pty`, `natamux-screen` and `natamux-daemon` on Windows (ConPTY), in two shards. Since T-0399 the macOS run of these tests is in the job `tests-macos` |
 | `daemon-contract` | The Node daemon of main and the Rust daemon side by side (`compose.rust-daemon.yaml`), the 12 scenarios of `crates/natamux-contract/tests/terminals/`, then `scripts/xterm-grid.mjs` replays the snapshots of both in xterm.js |
 | `daemon-bench` | The terminal bench of Node (`terminal-bench.test.ts`) and of Rust (`tests/terminal_bench.rs`) on the same runner; `scripts/compare-terminal-bench.py` fails when Rust is worse on a gated number (parse speed: more than 10% worse, see part 2) |
 

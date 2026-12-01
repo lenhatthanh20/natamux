@@ -24,6 +24,9 @@ Usage: scripts/e2e.sh <command>
          and starts it. The run of a branch:
            gh run list -w rust.yml -b <branch> -L 1 --json databaseId --jq '.[0].databaseId'
   build  Build the image (CI and codespaces only)
+         E2E_PREBUILT=1 puts the binaries of target/release in the image and runs no cargo
+         in Docker: build them first with
+           cargo build --release --locked -p natamux-daemon -p natamux-cli
   seed   Add the demo data, unless it is there
   logs   Show the logs
   down   Stop, and remove the demo data and repository
@@ -43,7 +46,18 @@ build() {
     echo "Here, run E2E_RUN=<run-id> scripts/e2e.sh up: it loads the image that CI built." >&2
     exit 1
   fi
-  compose build daemon
+  if [ "${E2E_PREBUILT:-}" = 1 ]; then
+    local name
+    for name in natamux-daemon natamux nmx; do
+      if [ ! -x "target/release/$name" ]; then
+        echo "E2E_PREBUILT=1 needs target/release/$name. Build it with cargo first." >&2
+        exit 1
+      fi
+    done
+    NATAMUX_DAEMON_TARGET=daemon-prebuilt compose build daemon
+  else
+    compose build daemon
+  fi
 }
 
 # Loads the images that a Rust run of SOURCE built before a branch merges.

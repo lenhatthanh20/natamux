@@ -18,7 +18,7 @@ services:
     build:
       context: .
       dockerfile: docker/prod.Dockerfile
-      target: daemon
+      target: ${NATAMUX_DAEMON_TARGET:-daemon}
     image: natamux-daemon:local
     environment:
       NATAMUX_TOKEN: ${NATAMUX_TOKEN:?Set NATAMUX_TOKEN to a long random value}

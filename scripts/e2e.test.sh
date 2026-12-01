@@ -30,7 +30,7 @@ esac
 STUB
 cat >"$stubs/docker" <<'STUB'
 #!/usr/bin/env bash
-echo "docker $*" >>"$CALLS"
+echo "docker $*${NATAMUX_DAEMON_TARGET:+ target=$NATAMUX_DAEMON_TARGET}" >>"$CALLS"
 ! grep -q '^gh run download 5 ' "$CALLS"
 STUB
 chmod +x "$stubs/gh" "$stubs/docker"
@@ -102,6 +102,30 @@ build_line() {
 code=$(CI=1 build_line)
 check "builds only the daemon image" \
   '[ "$code" = 0 ] && [ "$(cat "$log")" = "docker compose -p natamux-e2e -f compose.prod.yaml -f compose.e2e.yaml build daemon" ]'
+
+# E2E_PREBUILT=1: the binaries of target/release, in a folder of their own for the test.
+prebuilt_line() {
+  : >"$log"
+  (
+    # shellcheck source=scripts/e2e.sh
+    source "$(cd "$(dirname "$0")" && pwd)/e2e.sh"
+    cd "$1" || exit 2
+    build
+  ) >/dev/null 2>"$tmp/err"
+  echo $?
+}
+mkdir -p "$tmp/work/target/release"
+code=$(CI=1 E2E_PREBUILT=1 prebuilt_line "$tmp/work")
+check "refuses a prebuilt image without the binaries" \
+  '[ "$code" = 1 ] && grep -q "needs target/release/natamux-daemon" "$tmp/err" && [ ! -s "$log" ]'
+for name in natamux-daemon natamux nmx; do
+  touch "$tmp/work/target/release/$name"
+  chmod +x "$tmp/work/target/release/$name"
+done
+code=$(CI=1 E2E_PREBUILT=1 prebuilt_line "$tmp/work")
+check "builds the image from the prebuilt binaries" \
+  '[ "$code" = 0 ] && [ "$(cat "$log")" = "docker compose -p natamux-e2e -f compose.prod.yaml -f compose.e2e.yaml build daemon target=daemon-prebuilt" ]'
+
 code=$(CI= CODESPACES= build_line)
 check "refuses to build outside CI and codespaces" '[ "$code" = 1 ] && [ ! -s "$log" ]'
 

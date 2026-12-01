@@ -9,8 +9,10 @@ on:
     # natamux-ci/daemon and natamux-ci/daemon-check.
     # A snapshot, PR or main push runs only the jobs its files need (the changes job). A push or
     # PR whose head commit message has [ci: all] runs all.
-    # Only a main push saves caches (check, app-macos, app-windows), in the scope of main, which
-    # every branch reads. Caches of each branch did not fit in the 10 GB of the repo.
+    # Only a main push saves caches (check, app-macos, app-windows, tests-macos, daemon-os, cli,
+    # net-trace), in the scope of main, which every branch reads. Caches of each branch did not
+    # fit in the 10 GB of the repo. live-daemon reads the cache of check; e2e-image and
+    # daemon-bench read the cache of net-trace.
     branches: [main, 'natamux-ci/**']
   pull_request:
     branches: [main]
@@ -45,6 +47,9 @@ jobs:
       e2e: ${{ steps.flags.outputs.e2e }}
       crates: ${{ steps.flags.outputs.crates }}
       daemon_crates: ${{ steps.flags.outputs.daemon_crates }}
+      daemon_sets: ${{ steps.flags.outputs.daemon_sets }}
+      daemon_warm: ${{ steps.flags.outputs.daemon_warm }}
+      daemon_shards: ${{ steps.flags.outputs.daemon_shards }}
       check: ${{ steps.flags.outputs.check }}
       release_prep: ${{ steps.flags.outputs.release_prep }}
       all: ${{ steps.flags.outputs.all }}
@@ -70,17 +75,31 @@ jobs:
     permissions:
       contents: read
       actions: write
+    env:
+      APT_PACKAGES: >-
+        libasound2-dev libfontconfig-dev libglib2.0-dev libssl-dev libva-dev libvulkan1
+        libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libzstd-dev libsqlite3-dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # In the background: it takes 1 to 2 minutes, and the next steps need no room yet. The
-      # runner keeps the process across steps; "Wait for the room" waits for it before cargo.
-      - name: Make room on the disk
+      # The apt packages come from a cache of this runner image and this package list (a main
+      # push saves it): a run downloads only what it has not seen.
+      - name: Make the apt cache writable
+        id: apt-key
         if: ${{ !startsWith(github.ref, 'refs/heads/natamux-ci/daemon') }}
         run: |
-          nohup sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc \
-            /opt/hostedtoolcache/CodeQL > "$RUNNER_TEMP/room.log" 2>&1 &
+          sudo chown -R "$USER" /var/cache/apt/archives
+          list=$(echo "$APT_PACKAGES" | sha256sum | cut -c1-16)
+          echo "prefix=rust-apt-check-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
+          echo "key=rust-apt-check-${ImageOS:-unknown}-$list" >> "$GITHUB_OUTPUT"
+      - id: apt
+        if: ${{ !startsWith(github.ref, 'refs/heads/natamux-ci/daemon') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ steps.apt-key.outputs.key }}
+          restore-keys: ${{ steps.apt-key.outputs.prefix }}
       # The system libraries GPUI builds against on Linux, from Zed's script/linux.
       - name: Install the GPUI libraries
         if: ${{ !startsWith(github.ref, 'refs/heads/natamux-ci/daemon') }}
@@ -89,13 +108,27 @@ jobs:
           for try in 1 2 3 4 5; do
             sudo apt-get -o Acquire::Retries=3 update \
               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-                libasound2-dev libfontconfig-dev libglib2.0-dev libssl-dev libva-dev libvulkan1 \
-                libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libzstd-dev libsqlite3-dev \
+                $APT_PACKAGES \
               && exit 0
             echo "apt failed (try $try), waiting $((try * 30)) s"
             sleep $((try * 30))
           done
           exit 1
+      - name: Save the apt cache
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.apt.outputs.cache-hit != 'true' && steps.apt-key.outputs.key != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ steps.apt-key.outputs.key }}
+      - name: Keep only the newest apt cache of this job
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.apt.outputs.cache-hit != 'true' && steps.apt-key.outputs.key != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --ref refs/heads/main --key "rust-apt-check-" --json id,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[1:] | .[].id' |
+            while read -r id; do gh cache delete "$id"; done
       # Installs the version that rust-toolchain.toml pins.
       - run: rustup toolchain install
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -108,9 +141,6 @@ jobs:
           restore-keys: |
             rust-check-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
             rust-check-${{ runner.os }}-
-      - name: Wait for the room
-        if: ${{ !startsWith(github.ref, 'refs/heads/natamux-ci/daemon') }}
-        run: while pgrep -f "rm -rf /usr/local/lib/android" > /dev/null; do sleep 2; done
       - run: python3 scripts/ci-changes.py mtimes
       # Code is never built on the owner's Mac, so a snapshot is formatted here: one run still
       # shows clippy and the tests, the patch comes back as an artifact, and the job fails at its end.
@@ -134,6 +164,11 @@ jobs:
           echo
       - id: build
         run: cargo xtask ci${{ startsWith(github.ref, 'refs/heads/natamux-ci/daemon') && ' --no-app' || '' }}${{ startsWith(github.ref, 'refs/heads/natamux-ci/') && ' --all-errors' || '' }}
+      # The runner has room without a cleanup: 76 GB were free here in run 46687179422. Bring
+      # the cleanup of /usr/local/lib/android and /usr/share/dotnet back when under 10 GB stay.
+      - name: Disk left
+        if: ${{ !cancelled() }}
+        run: df -h /
       # A main push saves the cache; a red lint or test still leaves the build in it.
       - name: Stamp the cache
         if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.build.outcome != 'skipped' }}
@@ -167,6 +202,22 @@ jobs:
           if [ "$bytes" -gt $((9500 * 1048576)) ]; then
             echo "::warning::Caches use $((bytes / 1048576)) MB; GitHub evicts the oldest above 10 GB."
           fi
+      - name: Fail when the snapshot needed formatting
+        if: steps.fmt.outputs.changed == 'true'
+        run: |
+          echo "cargo fmt changed files: apply the fmt-patch artifact (git apply)."
+          exit 1
+
+  # The tests of the scripts: no Rust build, so they do not wait for one.
+  scripts:
+    needs: changes
+    if: ${{ needs.changes.outputs.check == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: python3 scripts/ci-changes.test.py
       - run: bash scripts/fake-gh.test.sh
       - run: python3 scripts/check-shots.test.py
@@ -182,12 +233,6 @@ jobs:
       - run: bash scripts/sign-release.test.sh
       - run: bash scripts/release.test.sh
       - run: bash scripts/e2e.test.sh
-      - name: Fail when the snapshot needed formatting
-        if: steps.fmt.outputs.changed == 'true'
-        run: |
-          echo "cargo fmt changed files: apply the fmt-patch artifact (git apply)."
-          exit 1
-
   # The app for the owner to run (phase 1): built, checked, attested. Also answers whether GPUI
   # draws on the macOS runner, from the screenshots.
   app-macos:
@@ -285,7 +330,9 @@ jobs:
               target/release/natamux-app --fake-daemon --theme "$theme" --size "$size" --hold 15 &
               sleep 10
               screencapture -x "shots/window-$theme-$size.png"
-              wait
+              # Done with this shot: no need to sit out --hold.
+              kill $! 2>/dev/null || true
+              wait || true
               sips -s format bmp "shots/window-$theme-$size.png" --out "shots/window-$theme-$size.bmp" >/dev/null
             done
           done
@@ -336,15 +383,23 @@ jobs:
           path: dist/natamux-cli-macos-arm64.tar.gz
           compression-level: 0
 
-  # The check job tests on Linux only; this runs the app's macOS code paths too (MIT move). Its
-  # own job, so the shots do not wait for it and a failed test does not skip them.
-  app-macos-tests:
+  # The check job tests on Linux only; this runs the app's macOS code paths too (MIT move), and
+  # the daemon crates when the terminal path changed (docs/rust-phase4.md). One job for both: a
+  # run then needs one macOS runner less, and runs waited for those. Its own job, so the shots do
+  # not wait for it and a failed test does not skip them.
+  tests-macos:
     needs: changes
-    if: ${{ !endsWith(github.ref, '-check') && needs.changes.outputs.app == 'true' }}
+    if: ${{ !endsWith(github.ref, '-check') && (needs.changes.outputs.app == 'true' || (needs.changes.outputs.daemon_crates != '' && needs.changes.outputs.terminal == 'true')) }}
     runs-on: macos-15
     timeout-minutes: 120
     permissions:
       contents: read
+      actions: write
+    env:
+      APP: ${{ needs.changes.outputs.app == 'true' && '1' || '' }}
+      # One cargo call per set, as on Windows (scripts/ci-changes.py, daemon_test_sets).
+      SETS: ${{ needs.changes.outputs.terminal == 'true' && needs.changes.outputs.daemon_sets || '' }}
+      WARM: ${{ needs.changes.outputs.daemon_warm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -356,13 +411,57 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: rust-app-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          key: rust-test-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
-            rust-app-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
-            rust-app-${{ runner.os }}-
+            rust-test-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+            rust-test-${{ runner.os }}-
       - run: python3 scripts/ci-changes.py mtimes
-      - run: cargo test -p natamux-app --locked
-
+      # A main push builds every test, also of crates that did not change: the cache it saves
+      # must be whole, for its stamp says that all of it is as new as this commit.
+      - id: build
+        run: |
+          if [ "$SAVE_CACHE" = true ]; then
+            APP=1
+            SETS=$WARM
+          fi
+          if [ -n "$APP" ]; then cargo test -p natamux-app --locked --no-run; fi
+          IFS='|' read -ra sets <<< "$SETS"
+          for set in "${sets[@]}"; do
+            # cargo refuses --doc with --no-run.
+            case "$set" in *--doc) continue ;; esac
+            # shellcheck disable=SC2086
+            cargo test --locked $set --no-run
+          done
+      - name: Stamp the cache
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.build.outcome != 'skipped' }}
+        run: python3 scripts/ci-changes.py stamp
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.build.outcome != 'skipped' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-test-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+      - name: Keep only the newest cache of this job
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.build.outcome != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --ref refs/heads/main --key "rust-test-${{ runner.os }}-" --json id,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[1:] | .[].id' |
+            while read -r id; do gh cache delete "$id"; done
+      - name: Run the tests
+        run: |
+          failed=0
+          if [ -n "$APP" ]; then cargo test -p natamux-app --locked || failed=1; fi
+          IFS='|' read -ra sets <<< "$SETS"
+          for set in "${sets[@]}"; do
+            # shellcheck disable=SC2086
+            cargo test --locked $set || failed=1
+          done
+          exit "$failed"
   # The Intel app that release.yml (mac-x64) builds. A main push with release notes builds and
   # saves its cache. Its prefix differs from app-macos, so the arm64 cleanup does not delete it.
   app-macos-intel:
@@ -788,7 +887,9 @@ jobs:
               \$bmp = New-Object System.Drawing.Bitmap \$b.Width, \$b.Height
               [System.Drawing.Graphics]::FromImage(\$bmp).CopyFromScreen(\$b.Location, [System.Drawing.Point]::Empty, \$b.Size)
               \$bmp.Save('shots/window-$theme.bmp', [System.Drawing.Imaging.ImageFormat]::Bmp)"
-            wait
+            # Done with this shot: no need to sit out --hold.
+            kill $! 2>/dev/null || true
+            wait || true
           done
           python scripts/check-shots.py shots/window-dark.bmp shots/window-light.bmp
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -845,8 +946,21 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      # The cache of check. --workspace picks the features that check built the dependencies
+      # with; -p natamux-client alone picks fewer and would build them again.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-check-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-check-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+            rust-check-${{ runner.os }}-
+      - run: python3 scripts/ci-changes.py mtimes
       - id: build
-        run: cargo test --locked -p natamux-client --test live_daemon --test live_daemon_git --test live_daemon_settings --test live_daemon_files --test live_daemon_projects --no-run
+        run: cargo test --locked --workspace --test live_daemon --test live_daemon_git --test live_daemon_settings --test live_daemon_files --test live_daemon_projects --no-run
       - name: Wait for the images of e2e-image
         run: scripts/ci-wait-artifact.sh rust-production-images e2e-image
       # Through the API the wait step read, and again on a miss: download-artifact asks another
@@ -882,7 +996,7 @@ jobs:
             sleep 0.5
           done
           echo "id=$id" >> "$GITHUB_OUTPUT"
-      - run: cargo test --locked -p natamux-client --test live_daemon --test live_daemon_git --test live_daemon_settings --test live_daemon_files --test live_daemon_projects -- --ignored
+      - run: cargo test --locked --workspace --test live_daemon --test live_daemon_git --test live_daemon_settings --test live_daemon_files --test live_daemon_projects -- --ignored
         env:
           NATAMUX_LIVE_TASK: ${{ steps.task.outputs.id }}
       - if: failure()
@@ -898,6 +1012,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      actions: write
       id-token: write
       attestations: write
     steps:
@@ -907,8 +1022,39 @@ jobs:
       - run: |
           rustup toolchain install
           rustup target add x86_64-unknown-linux-musl
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-cli-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-cli-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+            rust-cli-${{ runner.os }}-
+      - run: python3 scripts/ci-changes.py mtimes
       - id: build
         run: cargo build --release --locked -p natamux-cli --target x86_64-unknown-linux-musl
+      - name: Stamp the cache
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.build.outcome != 'skipped' }}
+        run: python3 scripts/ci-changes.py stamp
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.build.outcome != 'skipped' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-cli-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+      - name: Keep only the newest cache of this job
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.build.outcome != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --ref refs/heads/main --key "rust-cli-${{ runner.os }}-" --json id,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[1:] | .[].id' |
+            while read -r id; do gh cache delete "$id"; done
       - run: |
           mkdir -p dist
           tar -czf dist/natamux-cli-linux-x64.tar.gz -C target/x86_64-unknown-linux-musl/release natamux nmx
@@ -921,46 +1067,125 @@ jobs:
           path: dist/natamux-cli-linux-x64.tar.gz
           compression-level: 0
 
-  # Phase 4, part 1: the daemon's terminal crates on macOS and on Windows (ConPTY). Linux runs them
-  # in `check` (docs/rust-phase4.md). A PR or snapshot runs it only when the terminal path changed
-  # (about 10 minutes on Windows, no cache); [ci: all] runs it for every daemon crate.
+  # Phase 4, part 1: the daemon's terminal crates on Windows (ConPTY). Linux runs them in `check`,
+  # macOS in `tests-macos` (docs/rust-phase4.md). A PR or snapshot runs it only when the terminal
+  # path changed; [ci: all] runs it for every daemon crate. Two shards, for the tests alone take
+  # 6 minutes on Windows: the slowest targets of natamux-daemon, and the rest
+  # (scripts/ci-changes.py, daemon_test_sets).
   daemon-os:
     needs: changes
-    if: ${{ !endsWith(github.ref, '-check') && needs.changes.outputs.daemon_crates != '' && needs.changes.outputs.terminal == 'true' }}
+    if: ${{ !endsWith(github.ref, '-check') && needs.changes.outputs.daemon_shards != '[]' && needs.changes.outputs.terminal == 'true' }}
+    name: daemon-os (windows, ${{ matrix.shard }})
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-15
-            py: python3
-          - os: windows-latest
-            py: python
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+        include: ${{ fromJSON(needs.changes.outputs.daemon_shards) }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: write
     defaults:
       run:
         shell: bash
+    env:
+      SETS: ${{ matrix.sets }}
+      # On main the saving shard builds every set of both shards, so the cache is whole.
+      WARM: ${{ matrix.save && needs.changes.outputs.daemon_warm || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-test-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-test-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+            rust-test-${{ runner.os }}-
+      - run: python scripts/ci-changes.py mtimes
       - id: build
-        run: cargo test --locked ${{ needs.changes.outputs.daemon_crates }} --no-run
-      - run: cargo test --locked ${{ needs.changes.outputs.daemon_crates }}
-
-  # Build the Rust daemon image once for live-daemon.
+        run: |
+          if [ "$SAVE_CACHE" = true ] && [ -n "$WARM" ]; then SETS=$WARM; fi
+          IFS='|' read -ra sets <<< "$SETS"
+          for set in "${sets[@]}"; do
+            # cargo refuses --doc with --no-run.
+            case "$set" in *--doc) continue ;; esac
+            # shellcheck disable=SC2086
+            cargo test --locked $set --no-run
+          done
+      - name: Stamp the cache
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && matrix.save && steps.build.outcome != 'skipped' }}
+        run: python scripts/ci-changes.py stamp
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && matrix.save && steps.build.outcome != 'skipped' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-test-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+      - name: Keep only the newest cache of this job
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && matrix.save && steps.build.outcome != 'skipped' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --ref refs/heads/main --key "rust-test-${{ runner.os }}-" --json id,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[1:] | .[].id' |
+            while read -r id; do gh cache delete "$id"; done
+      - name: Run the tests
+        run: |
+          failed=0
+          IFS='|' read -ra sets <<< "$SETS"
+          for set in "${sets[@]}"; do
+            # shellcheck disable=SC2086
+            cargo test --locked $set || failed=1
+          done
+          exit "$failed"
+  # Build the Rust daemon image once for live-daemon. cargo runs on the runner, with the cache
+  # of net-trace (the same release build on the same runner image), and the image only copies
+  # the binaries: inside docker build the same build had no cache and took 7 minutes.
   e2e-image:
     needs: changes
     if: ${{ !endsWith(github.ref, '-check') && needs.changes.outputs.e2e == 'true' }}
-    runs-on: ubuntu-latest
+    # As net-trace. Its glibc is older than the one of the image (debian trixie).
+    runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: rustup toolchain install
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-net-trace-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-net-trace-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+            rust-net-trace-${{ runner.os }}-
+      - run: python3 scripts/ci-changes.py mtimes
+      - id: build
+        run: cargo build --release --locked -p natamux-daemon -p natamux-cli
       - name: Build the daemon image
+        env:
+          E2E_PREBUILT: "1"
         run: scripts/e2e.sh build
+      # A library the image lacks, or a glibc that is too new, must fail here, not in live-daemon.
+      - name: Check the binaries start in the image
+        run: |
+          for name in natamux-daemon natamux nmx; do
+            out=$(docker run --rm --entrypoint ldd natamux-daemon:local "/usr/local/bin/$name" 2>&1)
+            echo "$out"
+            if echo "$out" | grep -q "not found"; then exit 1; fi
+          done
       - name: Save the daemon image
         run: docker save natamux-daemon:local | zstd -T0 --fast=1 > images.tar.zst
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -969,18 +1194,29 @@ jobs:
           path: images.tar.zst
           compression-level: 0
           retention-days: 3
-
   # Keep the Rust terminal bench runnable after the Node comparison has been retired.
   daemon-bench:
     needs: changes
     if: ${{ !endsWith(github.ref, '-check') && needs.changes.outputs.terminal == 'true' }}
-    runs-on: ubuntu-latest
+    # As net-trace, whose cache it reads (net-trace builds these tests on main).
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: rustup toolchain install
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-net-trace-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-net-trace-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}-
+            rust-net-trace-${{ runner.os }}-
+      - run: python3 scripts/ci-changes.py mtimes
       - id: build
         run: cargo test --release --locked -p natamux-daemon --test terminal_bench --test daemon_bench --no-run
       - name: Run the Rust terminal bench
@@ -1004,24 +1240,57 @@ jobs:
     permissions:
       contents: read
       actions: write
+    env:
+      APT_PACKAGES: >-
+        libasound2-dev libfontconfig-dev libglib2.0-dev libssl-dev libva-dev libvulkan1
+        libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libzstd-dev libsqlite3-dev
+        xvfb mesa-vulkan-drivers strace
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The apt packages come from a cache of this runner image and this package list (a main
+      # push saves it): a run downloads only what it has not seen.
+      - name: Make the apt cache writable
+        id: apt-key
+        run: |
+          sudo chown -R "$USER" /var/cache/apt/archives
+          list=$(echo "$APT_PACKAGES" | sha256sum | cut -c1-16)
+          echo "prefix=rust-apt-net-trace-${ImageOS:-unknown}-" >> "$GITHUB_OUTPUT"
+          echo "key=rust-apt-net-trace-${ImageOS:-unknown}-$list" >> "$GITHUB_OUTPUT"
+      - id: apt
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ steps.apt-key.outputs.key }}
+          restore-keys: ${{ steps.apt-key.outputs.prefix }}
       # The libraries release.yml installs; mesa-vulkan-drivers gives the app a surface in Xvfb.
       - name: Install the build and trace tools
         run: |
           for try in 1 2 3 4 5; do
             sudo apt-get -o Acquire::Retries=3 update \
               && sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-                libasound2-dev libfontconfig-dev libglib2.0-dev libssl-dev libva-dev libvulkan1 \
-                libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev libzstd-dev libsqlite3-dev \
-                xvfb mesa-vulkan-drivers strace \
+                $APT_PACKAGES \
               && exit 0
             echo "apt failed (try $try), waiting $((try * 30)) s"
             sleep $((try * 30))
           done
           exit 1
+      - name: Save the apt cache
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.apt.outputs.cache-hit != 'true' && steps.apt-key.outputs.key != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/apt/archives
+          key: ${{ steps.apt-key.outputs.key }}
+      - name: Keep only the newest apt cache of this job
+        if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.apt.outputs.cache-hit != 'true' && steps.apt-key.outputs.key != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --ref refs/heads/main --key "rust-apt-net-trace-" --json id,createdAt \
+            --jq 'sort_by(.createdAt) | reverse | .[1:] | .[].id' |
+            while read -r id; do gh cache delete "$id"; done
       - run: rustup toolchain install
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -1036,6 +1305,13 @@ jobs:
       - run: python3 scripts/ci-changes.py mtimes
       - id: build
         run: cargo build --release --locked -p natamux-app -p natamux-daemon -p natamux-cli
+      # The same commands as e2e-image and daemon-bench (and the daemon job of perf.yml), which
+      # read this cache and save none: other packages in a call can give other features.
+      - name: Build what the readers of this cache build
+        if: ${{ env.SAVE_CACHE == 'true' }}
+        run: |
+          cargo build --release --locked -p natamux-daemon -p natamux-cli
+          cargo test --release --locked -p natamux-daemon --test terminal_bench --test daemon_bench --no-run
       - name: Stamp the cache
         if: ${{ !cancelled() && env.SAVE_CACHE == 'true' && steps.build.outcome != 'skipped' }}
         run: python3 scripts/ci-changes.py stamp
@@ -1143,8 +1419,9 @@ jobs:
     needs:
       - changes
       - check
+      - scripts
       - app-macos
-      - app-macos-tests
+      - tests-macos
       - app-macos-intel
       - app-shots
       - shots

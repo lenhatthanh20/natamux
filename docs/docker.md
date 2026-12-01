@@ -29,7 +29,7 @@ The daemon image contains the Rust daemon, Rust CLI, git and curl. The container
 
 ## Test stack for CI and codespaces
 
-`scripts/e2e.sh up` starts the local `natamux-daemon:local` image. `E2E_BUILD=1` builds it first (CI and codespaces only); `E2E_RUN=<run-id>` loads the image a Rust CI run built. It prints `API: http://localhost:8080/api` and the token. The token is `e2e-token`.
+`scripts/e2e.sh up` starts the local `natamux-daemon:local` image. `E2E_BUILD=1` builds it first (CI and codespaces only); with `E2E_PREBUILT=1` too, the build copies the binaries of `target/release` into the image and runs no cargo in Docker. `E2E_RUN=<run-id>` loads the image a Rust CI run built. It prints `API: http://localhost:8080/api` and the token. The token is `e2e-token`.
 
 ```sh
 E2E_BUILD=1 scripts/e2e.sh up
@@ -37,4 +37,4 @@ scripts/e2e.sh logs
 scripts/e2e.sh down
 ```
 
-The `live-daemon` job in `.github/workflows/rust.yml` builds the same image and runs the live daemon tests against it. Do not use the test token for a service reachable from other machines.
+In `.github/workflows/rust.yml`, the `e2e-image` job builds the binaries on the runner and makes the image from them (`E2E_PREBUILT=1`); the `live-daemon` job runs the live daemon tests against it. Do not use the test token for a service reachable from other machines.

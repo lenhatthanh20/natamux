@@ -351,6 +351,68 @@ class Compute(unittest.TestCase):
         self.assertEqual(out["crates"], "")
 
 
+class DaemonShards(unittest.TestCase):
+    TARGETS = ["limits", "routes", "stage_runner", "task_service", "workspace_service"]
+
+    def test_every_real_target_is_in_exactly_one_shard(self):
+        root = pathlib.Path(__file__).parent.parent
+        targets = ci.daemon_test_targets(root)
+        self.assertIn("routes", targets)
+        self.assertIn("limits", targets)
+        self.assertNotIn("support", targets)
+        sets = ci.daemon_test_sets(["natamux-daemon"], targets)
+        named = [word for group in sets for line in group for word in line.split()
+                 if not word.startswith("-") and word != "natamux-daemon"]
+        self.assertEqual(sorted(named), targets)
+
+    def test_a_new_target_goes_to_shard_2(self):
+        with tempfile.TemporaryDirectory() as root:
+            tests = pathlib.Path(root) / ci.DAEMON_TESTS_DIR
+            (tests / "routes").mkdir(parents=True)
+            (tests / "support").mkdir()
+            for name in ["routes/main.rs", "support/mod.rs", "stage_runner.rs",
+                         "workspace_service.rs", "brand_new.rs"]:
+                (tests / name).write_text("")
+            targets = ci.daemon_test_targets(root)
+        self.assertEqual(targets, ["brand_new", "routes", "stage_runner", "workspace_service"])
+        heavy, rest = ci.daemon_test_sets(["natamux-daemon"], targets)
+        self.assertNotIn("brand_new", heavy[0])
+        self.assertEqual(rest[0], "-p natamux-daemon --lib --bins --test brand_new")
+
+    def test_a_heavy_name_without_a_target_fails(self):
+        with self.assertRaises(ValueError):
+            ci.daemon_test_sets(["natamux-daemon"], ["routes"])
+
+    def test_sets_of_a_daemon_change(self):
+        heavy, rest = ci.daemon_test_sets(["natamux-pty", "natamux-daemon"], self.TARGETS)
+        self.assertEqual(
+            heavy, ["-p natamux-daemon --test stage_runner --test routes --test workspace_service"]
+        )
+        self.assertEqual(rest, [
+            "-p natamux-pty",
+            "-p natamux-daemon --lib --bins --test limits --test task_service",
+            "-p natamux-daemon --doc",
+        ])
+
+    def test_a_shard_with_nothing_to_run_is_left_out(self):
+        rows = ci.daemon_shards(ci.daemon_test_sets(["natamux-pty"], self.TARGETS))
+        self.assertEqual(rows, [{"shard": 2, "sets": "-p natamux-pty", "save": True}])
+        self.assertEqual(ci.daemon_shards(ci.daemon_test_sets([], self.TARGETS)), [])
+
+    def test_only_the_first_shard_saves(self):
+        rows = ci.daemon_shards(ci.daemon_test_sets(["natamux-daemon"], self.TARGETS))
+        self.assertEqual([(r["shard"], r["save"]) for r in rows], [(1, True), (2, False)])
+
+    def test_compute_outputs(self):
+        out = ci.compute(["crates/natamux-pty/src/lib.rs"], "", False, GRAPH, "", self.TARGETS)
+        self.assertEqual([r["shard"] for r in json.loads(out["daemon_shards"])], [1, 2])
+        self.assertEqual(out["daemon_sets"].split("|")[1], "-p natamux-pty")
+        self.assertEqual(out["daemon_warm"].count("|"), len(ci.DAEMON_CRATES) + 1)
+        out = ci.compute(["crates/natamux-cli/src/main.rs"], "", False, GRAPH, "", self.TARGETS)
+        self.assertEqual((out["daemon_shards"], out["daemon_sets"]), ("[]", ""))
+        self.assertIn("-p natamux-core|", out["daemon_warm"])
+
+
 class PushRange(unittest.TestCase):
     def test_main_push_uses_before_commit_with_two_dot_diff(self):
         before = "a" * 40

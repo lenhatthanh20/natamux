@@ -50,14 +50,17 @@ Jobs. Rust PRs target `main`. The Rust workflow runs on `main`, PRs into `main`,
 |---|---|---|
 | Site | `build` | only when `site/**` changes |
 | Rust | `check` | `cargo xtask ci`: fmt, clippy, tests, layers. Always runs |
+| Rust | `scripts` | the tests of `scripts/`. Runs with `check` |
 | Rust | `app-macos`, `app-windows`, daemon and client jobs | only when the change can break them (`scripts/ci-changes.py`); `main` runs all |
+| Rust | `tests-macos` | `cargo test` of `natamux-app` on macOS, and of the daemon crates when the terminal path changed |
+| Rust | `daemon-os (windows, 1..2)` | `cargo test` of the daemon crates on Windows, in two shards, when the terminal path changed |
 | Rust | `app-shots (1..4)` | on demand only: a `Shots:` line (1 job) or `[ci: shots]` / `[ci: all]` (4 jobs) in the head commit message; never on `main` |
-| Rust | `e2e-image`, `live-daemon` | build the daemon test image and run the live daemon tests against it (`scripts/e2e.sh`, `docs/docker.md`) |
+| Rust | `e2e-image`, `live-daemon` | build the daemon and the CLI on the runner, put them in the test image, and run the live daemon tests against it (`scripts/e2e.sh`, `docs/docker.md`) |
 | Rust | `rust-ok` | red when any Rust job failed or was cancelled. Required to merge into `main` |
 | Rust | `supply-chain` | `cargo deny --locked check`, `cargo audit`, `cargo vet --locked` |
 | Release | `validate`, `package` | check the release ref and package the native app for release |
 
-- Rust snapshots: every task pushes to the shared `natamux-ci/rust` (the jobs the change needs) and `natamux-ci/rust-check` (only `check`, for the compile loop). Keep both branches at cleanup. Only a push to `main` saves Cargo caches (`check`, `app-macos`, `app-windows`); every other run restores them.
+- Rust snapshots: every task pushes to the shared `natamux-ci/rust` (the jobs the change needs) and `natamux-ci/rust-check` (only `check`, for the compile loop). Keep both branches at cleanup. Only a push to `main` saves Cargo caches (`check`, `app-macos`, `app-windows`, `tests-macos`, `daemon-os`, `cli`, `net-trace`); every other run restores them. `live-daemon` reads the cache of `check`; `e2e-image` and `daemon-bench` read the cache of `net-trace`.
 - `[ci: all]` in the head commit message of a snapshot or a PR runs every job, `app-windows` too.
 
 ## Fixing without running anything
