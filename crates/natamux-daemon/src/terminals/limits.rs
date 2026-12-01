@@ -16,6 +16,11 @@ pub const MAX_OPEN_TICKETS: usize = 256;
 /// goes out at once; anything else waits this long for more.
 pub const OUTPUT_COALESCE_MS: u64 = 4;
 pub const OUTPUT_IDLE_BYTES: usize = 1024;
+/// A shell answers a key in a few writes, a ms or two apart; 40 ms is longer than that and
+/// shorter than a keystroke gap of a fast typist.
+pub const ECHO_WINDOW_MS: u64 = 40;
+/// Within ECHO_WINDOW_MS of input, pending output under this goes out at once: an echo, not a flood.
+pub const ECHO_SMALL_BYTES: usize = 256;
 /// Shells parse in `parse_lanes` lanes. A read is parsed in turns of at most this much, so a
 /// flood in one shell does not hold the others for a whole 64 KiB read.
 pub const PARSE_TURN_BYTES: usize = 16 * 1024;

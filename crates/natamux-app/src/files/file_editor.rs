@@ -12,8 +12,8 @@ use ui::{Tooltip, prelude::*};
 
 use super::draft_store::DraftStore;
 use super::file_drafts::{
-    FileDraft, body_notice, can_save, close_question, edit_draft, editor_text, is_crlf, is_stale,
-    keep_mine, revert_question,
+    FileDraft, can_save, close_question, edit_draft, editor_text, is_crlf, is_stale, keep_mine,
+    revert_question,
 };
 use super::file_editor_body::{Edited, FileEditorBody};
 use super::file_icon_view::file_icon;
@@ -24,7 +24,6 @@ use crate::app::view_rules::WorkspaceTab;
 use crate::components::button_style::{action_button, key_hint, quiet_button};
 use crate::components::colors::signal;
 use crate::components::confirm::Confirm;
-use crate::components::docs_markdown::MarkdownDoc;
 use crate::components::segmented::Segmented;
 use crate::components::skeleton::SkeletonList;
 use crate::components::terminals_button::terminals_button;
@@ -53,7 +52,7 @@ pub struct FileEditor {
     /// A Markdown file shows rendered instead of the editor. Per open file, not stored.
     pub(super) rendered: bool,
     /// Made on the first Rendered pick.
-    markdown: Option<MarkdownDoc>,
+    markdown: Option<RenderedMarkdown>,
     focus: FocusHandle,
     view_focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -135,8 +134,10 @@ impl FileEditor {
         if rendered == self.rendered {
             return;
         }
-        if rendered && self.markdown.is_none() {
-            self.markdown = Some(MarkdownDoc::new(cx));
+        if rendered {
+            self.markdown
+                .get_or_insert_with(|| RenderedMarkdown::new(cx))
+                .mark();
         }
         self.rendered = rendered;
         match self.body.as_ref().filter(|_| !rendered) {
@@ -193,6 +194,7 @@ impl FileEditor {
                 if let Some(body) = &self.body
                     && body.read(cx).text(cx) != text
                 {
+                    self.markdown.iter().for_each(RenderedMarkdown::mark);
                     body.update(cx, |body, cx| body.set_disk_text(&text, cx));
                     self.blame.update(cx, |blame, cx| blame.refresh(cx));
                 }
@@ -232,10 +234,13 @@ impl FileEditor {
             });
         }
         self.body = Some(body);
+        // A new body may hold other text than the one the Rendered view took last.
+        self.markdown.iter().for_each(RenderedMarkdown::mark);
     }
 
     /// The text after an edit. A text that came from disk equals the disk text: no draft.
     fn edited(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.markdown.iter().for_each(RenderedMarkdown::mark);
         let Some(disk) = self.disk.as_ref() else {
             return;
         };
@@ -265,6 +270,7 @@ impl FileEditor {
 
     /// Drops the draft and shows the text on disk.
     fn reload(&mut self, cx: &mut Context<Self>) {
+        self.markdown.iter().for_each(RenderedMarkdown::mark);
         self.set_draft(None, cx);
         let text = self.disk.as_ref().and_then(|file| file.text.clone());
         if let (Some(text), Some(body)) = (text, &self.body) {
@@ -323,10 +329,6 @@ pub fn close_file_asking(
         close(cx)
     })
     .open(window, cx);
-}
-
-fn notice_of(file: &WorkspaceFile) -> Option<&'static str> {
-    body_notice(file.binary, file.too_large, file.text.is_none())
 }
 
 impl Focusable for FileEditor {
@@ -485,12 +487,12 @@ impl FileEditor {
                 let Some(markdown) = &self.markdown else {
                     return div().flex_1().into_any_element();
                 };
-                markdown.set_text(&body.read(cx).text(cx), cx);
+                markdown.sync(|cx| body.read(cx).text(cx), cx);
                 div()
                     .flex_1()
                     .min_h_0()
                     .w_full()
-                    .child(markdown.view(window, cx))
+                    .child(markdown.doc.view(window, cx))
                     .into_any_element()
             }
             Some(body) => div()
@@ -504,14 +506,10 @@ impl FileEditor {
     }
 }
 
+#[path = "file_editor_rendered.rs"]
+mod rendered;
+use rendered::{RenderedMarkdown, notice, notice_of};
+
 #[cfg(test)]
 #[path = "file_editor_tests.rs"]
 mod tests;
-
-fn notice(text: String, color: Color) -> AnyElement {
-    div()
-        .flex_1()
-        .p_4()
-        .child(Label::new(text).color(color))
-        .into_any_element()
-}

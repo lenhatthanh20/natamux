@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use natamux_daemon::terminals::limits::{
-    OUTPUT_COALESCE_MS, OUTPUT_FRAME_BYTES, OUTPUT_IDLE_BYTES,
+    ECHO_SMALL_BYTES, ECHO_WINDOW_MS, OUTPUT_COALESCE_MS, OUTPUT_FRAME_BYTES, OUTPUT_IDLE_BYTES,
 };
 use natamux_daemon::terminals::types::Frame;
 use natamux_proto::terminals::messages::ServerMessage;
@@ -152,4 +152,54 @@ fn waits_for_more_output_when_the_last_frame_went_out_just_now() {
     assert_eq!(watching.output(), "ab");
     h.advance(OUTPUT_COALESCE_MS);
     assert_eq!(watching.output(), "abc");
+}
+
+/// A flush just now, so the idle rule does not apply; then a key is typed.
+fn typed(h: &Harness, pty: &FakePty, watching: &Recorder) {
+    pty.emit("a");
+    h.tick();
+    assert_eq!(watching.output(), "a");
+    h.service.input("T-0001", "1", None, "x");
+}
+
+#[test]
+fn sends_the_echo_of_a_key_at_once_and_the_second_small_chunk_1_ms_later() {
+    let (h, pty, watching) = watched(SetupOptions::default());
+    typed(&h, &pty, &watching);
+
+    h.tick();
+    assert_eq!(watching.output(), "ax");
+    pty.emit("y");
+    h.advance(1);
+    assert_eq!(watching.output(), "axy");
+}
+
+#[test]
+fn waits_for_more_output_when_the_key_was_typed_a_while_ago() {
+    let (h, pty, watching) = watched(SetupOptions::default());
+    typed(&h, &pty, &watching);
+    h.advance(ECHO_WINDOW_MS);
+    assert_eq!(watching.output(), "ax");
+
+    pty.emit("b");
+    h.tick();
+    pty.emit("c");
+    h.tick();
+    assert_eq!(watching.output(), "axb");
+    h.advance(OUTPUT_COALESCE_MS);
+    assert_eq!(watching.output(), "axbc");
+}
+
+#[test]
+fn keeps_coalescing_a_burst_that_follows_a_key() {
+    let (h, pty, watching) = watched(SetupOptions::default());
+    typed(&h, &pty, &watching);
+    h.tick();
+
+    pty.emit("y".repeat(ECHO_SMALL_BYTES));
+    h.tick();
+    assert_eq!(watching.output(), "ax");
+    h.advance(OUTPUT_COALESCE_MS);
+    let all = format!("ax{}", "y".repeat(ECHO_SMALL_BYTES));
+    assert_eq!(watching.output(), all);
 }

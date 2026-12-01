@@ -10,31 +10,10 @@ use std::ops::Range;
 use tree_sitter::{Node, Tree};
 
 use super::text_input::TAB_SIZE;
-
-/// One indent guide: the rows it runs over and its depth (0 is the first indent level).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Guide {
-    pub start: usize,
-    pub end: usize,
-    pub depth: usize,
-}
-
-fn blank(line: &str) -> bool {
-    line.trim().is_empty()
-}
-
-/// The columns of a line's indent; a tab goes to the next tab stop.
-fn columns(line: &str) -> usize {
-    let mut column = 0;
-    for c in line.chars() {
-        match c {
-            ' ' => column += 1,
-            '\t' => column += TAB_SIZE - column % TAB_SIZE,
-            _ => break,
-        }
-    }
-    column
-}
+#[path = "code_lines.rs"]
+pub(super) mod lines;
+pub use lines::Guide;
+pub(super) use lines::{LineIndex, blank};
 
 /// The leading spaces and tabs of a line.
 fn lead(line: &str) -> &str {
@@ -44,102 +23,19 @@ fn lead(line: &str) -> &str {
 
 /// The indent guides of `text`, inner ones first. A line has one level per whole tab stop of its
 /// indent; a blank line takes the level of the next line that is not blank, so a guide never ends
-/// on the blank lines after its block.
+/// on the blank lines after its block. The view uses the kept `LineIndex`; this is for the tests.
+#[cfg(test)]
 pub fn guides(text: &str) -> Vec<Guide> {
-    let lines: Vec<&str> = text.split('\n').collect();
-    let mut levels = vec![0; lines.len()];
-    let mut next = 0;
-    for (row, line) in lines.iter().enumerate().rev() {
-        if !blank(line) {
-            next = columns(line) / TAB_SIZE;
-        }
-        levels[row] = next;
-    }
-    let mut out = Vec::new();
-    let mut open: Vec<usize> = Vec::new();
-    let mut last = 0;
-    for (row, &level) in levels.iter().enumerate() {
-        while open.len() > level {
-            if let Some(start) = open.pop() {
-                out.push(Guide {
-                    start,
-                    end: last,
-                    depth: open.len(),
-                });
-            }
-        }
-        while open.len() < level {
-            open.push(row);
-        }
-        last = row;
-    }
-    while let Some(start) = open.pop() {
-        out.push(Guide {
-            start,
-            end: last,
-            depth: open.len(),
-        });
-    }
-    out
+    LineIndex::new(text, 0).guides()
 }
 
 /// The guides drawn as active with the caret on `row`, as indices of `guides`. The caret's block
 /// is the run of rows around it indented at least as far as its row (or as the row below, when
 /// that row starts a deeper block); the active guides are the ones inside that block at the
 /// indent of the line above it.
+#[cfg(test)]
 pub fn active_guides(text: &str, guides: &[Guide], row: usize) -> Vec<usize> {
-    let lines: Vec<&str> = text.split('\n').collect();
-    let none = Vec::new();
-    if row >= lines.len() {
-        return none;
-    }
-    let is_blank = |at: usize| blank(lines[at]);
-    let previous = |at: usize| (0..at).rev().find(|&row| !is_blank(row));
-    let next = |at: usize| (at + 1..lines.len()).find(|&row| !is_blank(row));
-    let opens = !is_blank(row)
-        && row + 1 < lines.len()
-        && !is_blank(row + 1)
-        && columns(lines[row + 1]) > columns(lines[row]);
-    let (target, from) = if opens {
-        if row == 0 {
-            return none;
-        }
-        (columns(lines[row + 1]), row + 1)
-    } else if is_blank(row) {
-        match (previous(row), next(row)) {
-            (Some(above), Some(below)) => (columns(lines[above]).max(columns(lines[below])), row),
-            _ => (0, row),
-        }
-    } else {
-        (columns(lines[row]), row)
-    };
-    if target == 0 {
-        return none;
-    }
-    let inside = |at: usize| is_blank(at) || columns(lines[at]) >= target;
-    let mut start = from;
-    while start > 0 && inside(start - 1) {
-        start -= 1;
-    }
-    let mut end = from;
-    while end + 1 < lines.len() && inside(end + 1) {
-        end += 1;
-    }
-    while end > start && is_blank(end) {
-        end -= 1;
-    }
-    let Some(opener) = previous(start).filter(|_| start > 0) else {
-        return none;
-    };
-    let indent = columns(lines[opener]);
-    guides
-        .iter()
-        .enumerate()
-        .filter(|(_, guide)| {
-            guide.depth * TAB_SIZE == indent && guide.start >= start && guide.end <= end
-        })
-        .map(|(index, _)| index)
-        .collect()
+    LineIndex::new(text, 0).active_guides(guides, row)
 }
 
 /// The pair closes itself when its opening is typed.

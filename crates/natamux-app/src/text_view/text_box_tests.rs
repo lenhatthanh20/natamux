@@ -1124,3 +1124,76 @@ fn an_area_drawn_again_without_a_change_does_not_wrap_its_text(cx: &mut TestAppC
     load(&area, "four\nfive", cx);
     assert!(wraps() > 0, "a new text is wrapped");
 }
+
+/// B7: a layout takes the rows of the old line at the same place, or moved by the lines an edit
+/// added or removed; only the lines it cannot find are shaped again. `Layout::build` is called
+/// itself: the box also wraps every line to measure itself after a change, which would count too.
+#[gpui::test]
+fn a_layout_shapes_only_the_lines_an_edit_changed(cx: &mut TestAppContext) {
+    use super::element::{Layout, LayoutKey, WRAPS};
+    let cx = cx.add_empty_window();
+    cx.update(|window, _| {
+        let key = |version, width| LayoutKey {
+            version,
+            width,
+            font: gpui::font("Mono"),
+            font_size: px(14.),
+            line_height: px(20.),
+            color: gpui::Hsla::default(),
+            masked: false,
+            marked: None,
+            placeholder: None,
+            inset: px(0.),
+            colors: 0,
+            gutter: px(0.),
+            gutter_pad: px(0.),
+            view: px(400.),
+            lines: None,
+            heads: Vec::new(),
+            marks: Vec::new(),
+            blocks: None,
+        };
+        let run = |len| gpui::TextRun {
+            len,
+            font: gpui::font("Mono"),
+            color: gpui::Hsla::default(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let wraps = || WRAPS.with(|wraps| wraps.get());
+        let build =
+            |version, width, lines: &[String], previous: Option<&Layout>, window: &Window| {
+                let text = gpui::SharedString::from(lines.join("\n"));
+                let key = key(version, width);
+                let laid = Layout::build(key, &text, &[run(text.len())], previous, window);
+                (laid, wraps())
+            };
+        let reset = || WRAPS.with(|wraps| wraps.set(0));
+
+        let base: Vec<String> = (0..40).map(|n| format!("line {n}")).collect();
+        let (first, _) = build(1, None, &base, None, window);
+
+        reset();
+        let mut keyed = base.clone();
+        keyed[20].push('x');
+        let (second, shaped) = build(2, None, &keyed, Some(&first), window);
+        assert_eq!(shaped, 1, "a key in one line shapes that line only");
+
+        reset();
+        let mut inserted = keyed.clone();
+        inserted.insert(10, "new line".into());
+        let (third, shaped) = build(3, None, &inserted, Some(&second), window);
+        assert_eq!(shaped, 1, "an inserted line: the lines after it are reused");
+
+        reset();
+        let mut deleted = inserted.clone();
+        deleted.remove(5);
+        let (fourth, shaped) = build(4, None, &deleted, Some(&third), window);
+        assert_eq!(shaped, 0, "a deleted line: the lines after it are reused");
+
+        reset();
+        let (_, shaped) = build(5, Some(px(200.)), &deleted, Some(&fourth), window);
+        assert_eq!(shaped, deleted.len(), "a new width shapes every line again");
+    });
+}

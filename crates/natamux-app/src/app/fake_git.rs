@@ -178,6 +178,51 @@ impl FakeDaemon {
         data.git.files.entry(task_id.into()).or_default().push(diff);
     }
 
+    /// `count` more changed files of the bench's Changes list flow, 40 folders, each with a
+    /// one-line text change. Only that flow calls it, so the other flows keep their lists.
+    pub fn put_many_changes(&self, task_id: &str, count: usize) {
+        let mut guard = self.data();
+        let data = &mut *guard;
+        let list = data.changes.entry(task_id.into()).or_default();
+        let files = data.git.files.entry(task_id.into()).or_default();
+        for n in 0..count {
+            let path = format!("bench/many/d{:02}/file{n}.ts", n % 40);
+            list.push(ChangeEntry {
+                path: path.clone(),
+                status: ChangeStatus::Modified,
+                original_path: None,
+                added: Some(1),
+                removed: Some(1),
+            });
+            files.push(FileDiff {
+                path,
+                status: ChangeStatus::Modified,
+                original: Some(format!("export const a{n} = 1;\n")),
+                modified: Some(format!("export const a{n} = 2;\n")),
+                binary: false,
+                too_large: false,
+            });
+        }
+    }
+
+    /// The agent rewrites line `line` (0-based) of the working-tree text of a changed file, and
+    /// the daemon tells the workspace changed. The shown diff then reads the file again.
+    pub fn edit_change_line(&self, task_id: &str, path: &str, line: usize, text: &str) {
+        let mut data = self.data();
+        let files = data.git.files.get_mut(task_id);
+        let diff = files.and_then(|files| files.iter_mut().find(|file| file.path == path));
+        let Some(modified) = diff.and_then(|diff| diff.modified.as_mut()) else {
+            return;
+        };
+        let mut lines: Vec<&str> = modified.split('\n').collect();
+        if let Some(slot) = lines.get_mut(line) {
+            *slot = text;
+        }
+        let joined = lines.join("\n");
+        *modified = joined;
+        data.workspace_changed(task_id);
+    }
+
     pub fn file_diff(&self, task_id: &str, path: &str) -> Answer<FileDiff> {
         let data = self.data();
         let entry = data.change(task_id, path)?;

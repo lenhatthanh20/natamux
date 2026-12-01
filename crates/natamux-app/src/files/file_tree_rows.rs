@@ -82,6 +82,8 @@ pub fn tree_row(
     let chip = (row.key.clone(), row.name.clone(), row.kind);
     h_flex()
         .id(SharedString::from(format!("file-row-{}", row.key)))
+        // A list item is laid out on its own: without the width it takes its content's.
+        .w_full()
         .h(rems_from_px(28.0_f32))
         .pl(px(4. + 12. * (row.level.saturating_sub(1)) as f32))
         .pr_2()

@@ -26,6 +26,8 @@ pub struct Column {
     /// Cards the cap leaves out: "Show N more" is the last list item.
     hidden: usize,
     list: ListState,
+    /// Card data may have changed since the cards were last measured.
+    dirty: bool,
 }
 
 impl Column {
@@ -34,6 +36,7 @@ impl Column {
             cards: Vec::new(),
             hidden: 0,
             list: ListState::new(0, ListAlignment::Top, px(OVERDRAW)),
+            dirty: true,
         }
     }
 
@@ -67,8 +70,24 @@ impl TaskBoard {
             column.list.reset(items);
             column.list.scroll_to(top);
         }
-        // New data can change a card's height, not only the count.
-        column.list.remeasure_items(0..items);
+        // New data can change a card's height, not only the count. Done only when the data
+        // may have changed: a draw for the selection or a scroll keeps the measured cards.
+        // The column width is fixed, so a width change is not a trigger.
+        if std::mem::take(&mut column.dirty) {
+            column.list.remeasure_items(0..items);
+            #[cfg(test)]
+            {
+                self.measures += 1;
+            }
+        }
+    }
+
+    /// Card data may have changed: every column measures its cards again on its next draw. A
+    /// folded column keeps the mark until it is drawn.
+    pub(super) fn mark_dirty(&mut self) {
+        for (_, column) in &mut self.columns {
+            column.dirty = true;
+        }
     }
 
     /// The board shots: a column's list to its end (`None`) or with card `item` at the top.

@@ -1,5 +1,5 @@
 //! The first parse of a big text in the code view: a caret move while it runs in the background
-//! lets it finish, it does not start it again (B-10).
+//! lets it finish, it does not start it again (B-10). The tree follows typed keys.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -8,6 +8,7 @@ use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use super::code_view::CodeView;
 use super::text_input::TextInput;
 use crate::app::test_views::{self, Opener};
+use crate::git::languages::LANGS;
 
 /// The colour count of the code view and whether it has a tree.
 fn parse_state(input: &Entity<TextInput>, cx: &mut VisualTestContext) -> (u64, bool) {
@@ -39,4 +40,38 @@ fn a_caret_move_does_not_restart_a_parse_in_flight(cx: &mut TestAppContext) {
     );
     cx.run_until_parked();
     assert_eq!(parse_state(&input, cx), (2, true));
+}
+
+/// The tree of a fresh parse of `text`, as an s-expression.
+fn fresh_tree(text: &str) -> String {
+    let lang = LANGS.iter().find(|lang| lang.name == "JSON").unwrap();
+    let mut parser = tree_sitter::Parser::new();
+    parser.set_language(&(lang.grammar)()).unwrap();
+    parser.parse(text, None).unwrap().root_node().to_sexp()
+}
+
+#[gpui::test]
+fn the_tree_after_typed_keys_is_the_tree_of_a_fresh_parse(cx: &mut TestAppContext) {
+    let (_, _, cx) = test_views::init_app(cx, |_, _, cx| cx.new(Opener::new));
+    let text = "{\n  \"a\": [1, 2],\n  \"b\": \"x\"\n}\n";
+    let view = cx.update(|window, cx| CodeView::new("t.json", text, false, window, cx));
+    let input = view.input().clone();
+    // One replace per key: the model's edit moves the tree, with no byte diff of the texts.
+    for (at, put) in [(0, " "), (3, "\n"), (4, " ")] {
+        input.update(cx, |input, cx| {
+            input.model.move_to(at);
+            input.insert_at_caret(put, cx);
+        });
+    }
+    let at = input.read_with(cx, |input, _| input.model.text().find("[1").unwrap() + 1);
+    input.update(cx, |input, cx| {
+        input.model.select(at, at + 1);
+        input.insert_at_caret("30", cx);
+    });
+    let (tree, text) = input.read_with(cx, |input, _| {
+        let code = input.code.as_ref().unwrap();
+        let tree = code.tree().map(|tree| tree.root_node().to_sexp());
+        (tree, input.model.text().to_owned())
+    });
+    assert_eq!(tree, Some(fresh_tree(&text)));
 }
