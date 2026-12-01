@@ -2,18 +2,27 @@
 //! what motion costs (`scripts/motion-cost.sh`). Unlike the perf overlay, it forces no frame.
 //! `--open-task` opens a task for the same measure, with no shot: motion and the clock run.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext as _, WindowHandle};
 
 use crate::app::window::Root;
+use crate::components::motion_rules::Moving;
 
 /// What `--count-draws` prints.
 static DRAWS: AtomicU64 = AtomicU64::new(0);
 /// What `take` gives: a count of its own, so `--count-draws` and `--gate2` do not reset each
 /// other's.
 static TAKEN: AtomicU64 = AtomicU64::new(0);
+
+/// Set by `start`: the causes cost one relaxed load while `--count-draws` is off.
+static CAUSES_ON: AtomicBool = AtomicBool::new(false);
+/// Motion wakes that notified a view, in all and per kind (the order of `Moving::ALL`).
+static WAKES: AtomicU64 = AtomicU64::new(0);
+static KIND_WAKES: [AtomicU64; 3] = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+/// Views those wakes notified.
+static VIEWS: AtomicU64 = AtomicU64::new(0);
 
 /// How long `--open-task` waits for the dashboard to list the task.
 const TASK_WAIT: Duration = Duration::from_secs(15);
@@ -35,8 +44,42 @@ fn printed() -> u64 {
     DRAWS.swap(0, Ordering::Relaxed)
 }
 
-/// Prints `draws <n> active <true|false>` once a second.
+/// One motion wake: the kinds that changed and the views it notified.
+pub fn motion_wake(kinds: &[Moving], views: usize) {
+    // A wake that finds no view draws nothing, so it is no cause.
+    if views == 0 || !CAUSES_ON.load(Ordering::Relaxed) {
+        return;
+    }
+    WAKES.fetch_add(1, Ordering::Relaxed);
+    VIEWS.fetch_add(u64::try_from(views).unwrap_or(u64::MAX), Ordering::Relaxed);
+    for kind in kinds {
+        if let Some(at) = Moving::ALL.iter().position(|all| all == kind) {
+            KIND_WAKES[at].fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The causes line. A wake draws the window at most once, so the draws no wake asked for are
+/// `other`: a resize, an input, data or a terminal.
+fn causes_line(draws: u64, wakes: u64, kinds: [u64; 3], views: u64) -> String {
+    let other = draws.saturating_sub(wakes);
+    format!(
+        "draw-causes motion_wakes={wakes} beat={} spin={} pulse={} views={views} other={other}",
+        kinds[0], kinds[1], kinds[2]
+    )
+}
+
+/// Prints the causes of the last second. On stderr, so the stdout lines stay `draws <n> ...`.
+fn print_causes(draws: u64) {
+    let kinds = [0, 1, 2].map(|at| KIND_WAKES[at].swap(0, Ordering::Relaxed));
+    let wakes = WAKES.swap(0, Ordering::Relaxed);
+    let views = VIEWS.swap(0, Ordering::Relaxed);
+    eprintln!("{}", causes_line(draws, wakes, kinds, views));
+}
+
+/// Prints `draws <n> active <true|false>` once a second, and the causes line on stderr.
 pub fn start(handle: WindowHandle<Root>, cx: &mut App) {
+    CAUSES_ON.store(true, Ordering::Relaxed);
     cx.spawn(async move |cx| {
         loop {
             cx.background_executor().timer(Duration::from_secs(1)).await;
@@ -45,6 +88,7 @@ pub fn start(handle: WindowHandle<Root>, cx: &mut App) {
                 .update_window(handle.into(), |_, window, _| window.is_window_active())
                 .unwrap_or(false);
             println!("draws {draws} active {active}");
+            print_causes(draws);
         }
     })
     .detach();
@@ -90,5 +134,23 @@ mod tests {
         count();
         assert!(take() >= 2);
         assert!(printed() >= 2);
+    }
+
+    #[test]
+    fn the_causes_line_counts_motion_and_other_draws() {
+        let line = causes_line(10, 4, [2, 1, 1], 6);
+        assert_eq!(
+            line,
+            "draw-causes motion_wakes=4 beat=2 spin=1 pulse=1 views=6 other=6"
+        );
+        // More wakes than draws (one draw covers two wakes) never goes below zero.
+        assert!(causes_line(1, 3, [3, 0, 0], 3).ends_with("other=0"));
+    }
+
+    #[test]
+    fn motion_wakes_are_not_counted_while_the_mode_is_off() {
+        motion_wake(&[Moving::Beat], 2);
+        assert_eq!(WAKES.load(Ordering::Relaxed), 0);
+        assert_eq!(VIEWS.load(Ordering::Relaxed), 0);
     }
 }

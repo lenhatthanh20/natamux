@@ -15,12 +15,11 @@ use gpui::{
 use ui::prelude::*;
 
 use super::change_rules::{LineChange, Side};
-use super::diff_model::{self, FileDiff, Row, Status, inline_rows, word_chars};
+use super::diff_model::{self, FileDiff, Row, Status, inline_rows};
 use super::diff_rows::{self, SideRows};
 use super::diff_rules::{DiffRefresh, HunkRows, diff_refresh, line_change};
 use super::languages::lang_for;
 use super::review_blocks::ReviewInput;
-use super::whitespace_rules::diff_base;
 use crate::text_view::diff_side::{DiffSide, Place};
 use crate::text_view::text_input::actions::ToggleSelectedDiffHunks;
 use natamux_proto::workspaces::review_comments::ReviewComment;
@@ -75,6 +74,8 @@ pub struct DiffView {
     pub(super) version: u64,
     /// The read whose texts `hunks` were worked out from.
     pub(super) hunks_for: Option<u64>,
+    /// The read had no original (a new file): its hunks differ from those of an empty original.
+    pub(super) no_base: bool,
     pub(super) movable: bool,
     pub(super) moving: bool,
     options: Option<DiffOptions>,
@@ -97,6 +98,7 @@ impl DiffView {
             key: None,
             version: 0,
             hunks_for: None,
+            no_base: false,
             movable: false,
             moving: false,
             options: None,
@@ -134,13 +136,7 @@ impl DiffView {
         match diff_refresh(same_file, same_read, self.options == Some(options)) {
             DiffRefresh::Keep => {}
             DiffRefresh::Update if self.sides.is_some() => {
-                self.version = version;
-                self.work_out(original, modified);
-                // The changes come back open, as Zed's editor opened them all again.
-                self.closed.clear();
-                self.refresh_rows(cx);
-                cx.emit(DiffEvent::Ready);
-                cx.notify();
+                self.update(version, original, modified, cx);
             }
             _ if same_read && same_base => {
                 self.options = Some(options);
@@ -184,19 +180,6 @@ impl DiffView {
         if let (Some(scroll), Some(sides)) = (scroll, self.sides.as_ref()) {
             sides.right.set_scroll(scroll, cx);
         }
-    }
-
-    /// The hunks and the changed words of `original` (None: a new file) and `modified`.
-    fn work_out(&mut self, original: Option<&str>, modified: &str) {
-        let Some(options) = self.options else {
-            return;
-        };
-        let path = self.path.as_deref().unwrap_or_default();
-        let base = diff_base(original, modified, options.ignore_whitespace);
-        let diff = diff_model::diff(base.as_deref(), modified, word_chars(path));
-        self.hunks = diff.hunk_rows();
-        self.diff = Some(diff);
-        self.hunks_for = Some(self.version);
     }
 
     /// Another body shows: drop the sides, so a later show starts fresh.
@@ -656,6 +639,9 @@ impl Render for DiffView {
     }
 }
 
+#[path = "diff_update.rs"]
+mod update;
+
 #[cfg(test)]
 #[path = "diff_view_tests.rs"]
 mod tests;
@@ -663,3 +649,7 @@ mod tests;
 #[cfg(test)]
 #[path = "diff_mouse_tests.rs"]
 mod mouse_tests;
+
+#[cfg(test)]
+#[path = "diff_update_tests.rs"]
+mod update_tests;

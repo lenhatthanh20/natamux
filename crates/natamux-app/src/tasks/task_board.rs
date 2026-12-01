@@ -91,18 +91,28 @@ impl TaskBoard {
             return false;
         }
         self.rows = rows;
+        self.mark_dirty();
         cx.notify();
         true
     }
 
+    /// The dashboard data a card shows changed (diff stats, waits, activity): draw and measure
+    /// the cards again.
+    pub fn data_changed(&mut self, cx: &mut Context<Self>) {
+        self.mark_dirty();
+        cx.notify();
+    }
+
     fn fold(&mut self, state: TaskState, fold: bool, cx: &mut Context<Self>) {
         self.folds.set(state, fold);
+        self.mark_dirty();
         cx.notify();
     }
 
     /// "Show N more" under a capped column.
     fn more(&mut self, state: TaskState, cx: &mut Context<Self>) {
         self.limits.show_more(state);
+        self.mark_dirty();
         cx.notify();
     }
 

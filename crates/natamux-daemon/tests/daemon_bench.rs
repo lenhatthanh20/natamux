@@ -4,6 +4,8 @@
 //! summary before the targets are checked, and the numbers as JSON to `scripts/perf-check.py`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+// The `json!` of the results has about 40 entries, three expansions each.
+#![recursion_limit = "256"]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -62,6 +64,8 @@ unsafe impl GlobalAlloc for Counting {
 
 #[path = "daemon_bench_parts/agent_echoes.rs"]
 mod agent_echoes;
+#[path = "daemon_bench_parts/folder_scan.rs"]
+mod folder_scan;
 #[path = "daemon_bench_parts/loads.rs"]
 mod loads;
 #[path = "daemon_bench_parts/opens.rs"]
@@ -307,6 +311,7 @@ fn daemon_benchmark() {
     let (busy_mib, busy_grown_mib, busy_shell_mib) = loads::busy_shells();
     let (echo_p50, echo_p95) = echo_while_flooding();
     let (agent_p50, agent_p95) = agent_echoes::echo_while_agents_print();
+    let echo_split_p95 = agent_echoes::echo_split_while_flooding();
     let snapshot_ms = snapshots::full_history_snapshot();
     let opens = opens::measure();
     let ((full_kib, full_ms), (tail_kib, tail_ms)) = snapshots::catch_up();
@@ -316,6 +321,8 @@ fn daemon_benchmark() {
     let single = loads::hooks_single(loads::AGENTS_AT_ONCE);
     let paced = loads::hooks_paced(loads::AGENTS_AT_ONCE);
     let (staged_single, staged_paced) = staged_hooks::staged_hooks(loads::AGENTS_AT_ONCE);
+    let folder_stall = folder_scan::hook_folder_scan_stall_max();
+    let changes_list = folder_scan::changes_list_p50();
     let (busy, agents) = (loads::BUSY_SHELLS, loads::AGENTS_AT_ONCE);
     let table = format!(
         "| measure | value |\n|---|---|\n\
@@ -338,7 +345,10 @@ fn daemon_benchmark() {
          | hook with {agents} agents, 20 ms between hooks, p50 / p95 | {} / {} ms |\n\
          | hook with {agents} agents, 20 ms between hooks, max, over 50 ms | {} ms, {} |\n\
          | staged hook (stage runner, bus, sessions, usage), one thread p50 | {} ms |\n\
-         | staged hook, {agents} agents, 20 ms between hooks, p95 / max | {} / {} ms |\n",
+         | staged hook, {agents} agents, 20 ms between hooks, p95 / max | {} / {} ms |\n\
+         | slowest hook, 2,000 task files, 20 ms between hooks | {folder_stall} ms |\n\
+         | `list_changes` with counts, 20,000 files, 300 edited, 300 new, p50 | {changes_list} ms |\n\
+         | echo of a shell with two writes 1 ms apart while {FLOODING} flood, p95 | {echo_split_p95} ms |\n",
         opens.restore_ms,
         opens.save_ms,
         opens.first_output_text(),
@@ -388,6 +398,9 @@ fn daemon_benchmark() {
         "hook_staged_single_p50_ms": staged_single.p50,
         "hook_staged_paced_p95_ms": staged_paced.p95,
         "hook_staged_paced_max_ms": staged_paced.max,
+        "hook_folder_scan_stall_max_ms": folder_stall,
+        "changes_list_ms": changes_list,
+        "echo_split_p95_ms": echo_split_p95,
         "restore_snapshot_ms": opens.restore_ms,
         "screen_save_30_ms": opens.save_ms,
         "shell_first_output_ms": opens.first_output_ms,

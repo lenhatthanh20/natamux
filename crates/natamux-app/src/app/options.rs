@@ -25,7 +25,7 @@ pub const USAGE: &str =
   --open-task    open TASK once the dashboard has it, as a click on its row does
   --bench-flows  time the user flows on the fake daemon 5 times each, save the perf report,
                  print a `flow_bench: {...}` line of numbers, then quit (docs/perf.md)
-  --bench-only   run only this flow (resize); implies --bench-flows, for a profiler
+  --bench-only   run only this flow (resize, task_switch); implies --bench-flows, for a profiler
   --bench-repeat with --bench-only: run the flow's loop N times, 1 to 100 (default 1)
   --bench-tasks  with --bench-flows: the fake's task count for the event flows (default 200)
 
@@ -36,7 +36,7 @@ const BENCH_TASKS: usize = 200;
 const MAX_BENCH_TASKS: usize = 10_000;
 const MAX_BENCH_REPEAT: usize = 100;
 /// The flows `--bench-only` can run alone.
-const ONLY_FLOWS: [&str; 1] = ["resize"];
+const ONLY_FLOWS: [&str; 2] = ["resize", "task_switch"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThemeMode {

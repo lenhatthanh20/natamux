@@ -168,7 +168,7 @@ impl TaskView {
         if stale || changed.any(row_parts(layout)) {
             match layout {
                 Layout::Table => self.table.update(cx, |table, cx| table.data_changed(cx)),
-                Layout::Board => self.board.update(cx, |_, cx| cx.notify()),
+                Layout::Board => self.board.update(cx, |board, cx| board.data_changed(cx)),
                 Layout::Progress => self.progress.update(cx, |_, cx| cx.notify()),
             }
         }
@@ -237,7 +237,7 @@ impl TaskView {
         self.refresh(cx);
         match self.dashboard.read(cx).view().layout {
             Layout::Table => self.table.update(cx, |_, cx| cx.notify()),
-            Layout::Board => self.board.update(cx, |_, cx| cx.notify()),
+            Layout::Board => self.board.update(cx, |board, cx| board.data_changed(cx)),
             Layout::Progress => self.progress.update(cx, |_, cx| cx.notify()),
         }
     }

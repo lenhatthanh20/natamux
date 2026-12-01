@@ -7,8 +7,8 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use gpui::{
-    ClickEvent, ClipboardItem, Entity, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
-    Pixels, Point, ScrollHandle, Subscription, WeakEntity,
+    ClickEvent, ClipboardItem, Entity, FocusHandle, KeyDownEvent, ListAlignment, ListOffset,
+    ListState, MouseButton, MouseDownEvent, Pixels, Point, Subscription, WeakEntity, list,
 };
 use natamux_proto::workspaces::files::EntryKind;
 use ui::{ContextMenu, ContextMenuEntry, Tooltip, prelude::*};
@@ -25,6 +25,9 @@ use crate::components::skeleton::SkeletonList;
 use crate::components::toast_rules::ToastTone;
 use crate::sidebar::sidebar_text::{type_ahead_target, typed_word};
 
+/// Items past the view that the list has measured too (its overdraw is about 7 rows).
+const NEAR_ITEMS: usize = 4;
+
 pub struct FileTree {
     pub(super) dashboard: Entity<Dashboard>,
     pub(super) task_id: String,
@@ -35,7 +38,12 @@ pub struct FileTree {
     /// The file of the editor tab as last seen, so a new one opens its folders once.
     editor_file: Option<String>,
     focus: FocusHandle,
-    scroll: ScrollHandle,
+    /// Item 0 and the last item are 4 px spacers, so the padding scrolls with the rows.
+    list: ListState,
+    /// The rem size the list measured its rows at.
+    rem: Pixels,
+    #[cfg(test)]
+    built: std::cell::Cell<usize>,
     /// The word typed for type-ahead, and when its last letter came.
     typed: (String, i64),
     drafts: Entity<DraftStore>,
@@ -69,7 +77,10 @@ impl FileTree {
             cursor: None,
             editor_file: None,
             focus: cx.focus_handle().tab_stop(true),
-            scroll: ScrollHandle::new(),
+            list: ListState::new(0, ListAlignment::Top, px(200.)),
+            rem: px(0.),
+            #[cfg(test)]
+            built: std::cell::Cell::new(0),
             typed: (String::new(), 0),
             drafts,
             _subscriptions: subscriptions,
@@ -144,8 +155,31 @@ impl FileTree {
     fn move_to(&mut self, rows: &[ExplorerRow], index: usize, cx: &mut Context<Self>) {
         if let Some(row) = rows.get(index) {
             self.cursor = Some(row.key.clone());
-            self.scroll.scroll_to_item(index);
+            // Item 0 is the top spacer: the first and last rows reveal it and the bottom one.
+            let item = match index {
+                0 => 0,
+                _ if index + 1 == rows.len() => index + 2,
+                _ => index + 1,
+            };
+            self.reveal(item);
             cx.notify();
+        }
+    }
+
+    /// Shows list item `item`. `scroll_to_reveal_item` knows only the items the list has
+    /// measured, so an item far below the view is put at the bottom with `scroll_to`.
+    fn reveal(&self, item: usize) {
+        let top = self.list.logical_scroll_top().item_ix;
+        let row = f32::from(self.rem) * 28. / 16.;
+        let view = f32::from(self.list.viewport_bounds().size.height);
+        let fit = if row > 0. { (view / row) as usize } else { 0 };
+        if item <= top + fit + NEAR_ITEMS {
+            self.list.scroll_to_reveal_item(item);
+        } else {
+            self.list.scroll_to(ListOffset {
+                item_ix: item.saturating_sub(fit.saturating_sub(1)),
+                offset_in_item: px(0.),
+            });
         }
     }
 
@@ -287,45 +321,61 @@ impl FileTree {
                 .child(Label::new("No files.").color(Color::Muted))
                 .into_any_element();
         }
-        let focused = self.focus.contains_focused(window, cx);
-        let editor_file = self.editor_file.clone();
-        let items: Vec<AnyElement> = rows
-            .iter()
-            .enumerate()
-            .map(|(index, row)| {
-                let is_file = row.kind == EntryKind::File;
-                let look = RowLook {
-                    status: self.reads.marks.files.get(&row.key).copied(),
-                    changed_below: self.reads.marks.folders.contains(&row.key),
-                    unsaved: self.drafts.read(cx).file(&self.task_id, &row.key).is_some(),
-                    selected: is_file && editor_file.as_deref() == Some(row.key.as_str()),
-                    tree_focused: focused,
-                    at_cursor: focused && self.cursor.as_deref() == Some(row.key.as_str()),
-                };
-                let (key, pressed) = (row.key.clone(), row.key.clone());
-                tree_row(index, row, &self.task_id, &look, cx)
-                    .on_click(cx.listener(move |tree, _: &ClickEvent, window, cx| {
-                        tree.click(&key, window, cx)
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(move |tree, event: &MouseDownEvent, window, cx| {
-                            tree.open_row_menu(&pressed, event.position, window, cx)
-                        }),
-                    )
-                    .into_any_element()
-            })
-            .collect();
+        let count = rows.len() + 2;
+        if self.list.item_count() != count {
+            let top = self.list.logical_scroll_top();
+            self.list.reset(count);
+            self.list.scroll_to(top);
+        }
+        // The rows are measured once: a new text size measures them again.
+        if self.rem != window.rem_size() {
+            self.rem = window.rem_size();
+            self.list.remeasure_items(0..count);
+        }
+        let items = cx.processor(|tree, index: usize, window, cx| tree.item(index, window, cx));
         v_flex()
             .id("file-tree")
             .track_focus(&self.focus)
-            .track_scroll(&self.scroll)
             .on_key_down(cx.listener(Self::on_key))
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
-            .p_1()
-            .children(items)
+            .px_1()
+            .child(list(self.list.clone(), items).size_full())
+            .into_any_element()
+    }
+
+    /// Item `index` of the list: a spacer at each end, else the row `index - 1`.
+    fn item(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let rows = self.rows();
+        let Some((at, row)) = index
+            .checked_sub(1)
+            .and_then(|at| rows.get(at).map(|row| (at, row)))
+        else {
+            return div().w_full().h(rems_from_px(4.0_f32)).into_any_element();
+        };
+        #[cfg(test)]
+        self.built.set(self.built.get() + 1);
+        let focused = self.focus.contains_focused(window, cx);
+        let is_file = row.kind == EntryKind::File;
+        let look = RowLook {
+            status: self.reads.marks.files.get(&row.key).copied(),
+            changed_below: self.reads.marks.folders.contains(&row.key),
+            unsaved: self.drafts.read(cx).file(&self.task_id, &row.key).is_some(),
+            selected: is_file && self.editor_file.as_deref() == Some(row.key.as_str()),
+            tree_focused: focused,
+            at_cursor: focused && self.cursor.as_deref() == Some(row.key.as_str()),
+        };
+        let (key, pressed) = (row.key.clone(), row.key.clone());
+        tree_row(at, row, &self.task_id, &look, cx)
+            .on_click(
+                cx.listener(move |tree, _: &ClickEvent, window, cx| tree.click(&key, window, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |tree, event: &MouseDownEvent, window, cx| {
+                    tree.open_row_menu(&pressed, event.position, window, cx)
+                }),
+            )
             .into_any_element()
     }
 }
@@ -379,3 +429,7 @@ impl Render for FileTree {
             .child(body)
     }
 }
+
+#[cfg(test)]
+#[path = "file_tree_tests.rs"]
+mod tests;

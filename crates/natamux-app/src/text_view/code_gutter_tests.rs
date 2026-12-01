@@ -26,6 +26,15 @@ fn the_selected_lines_take_both_ends() {
     assert_eq!(selected_lines(text, 9..9), 3..4);
 }
 
+fn selected_lines(text: &str, range: Range<usize>) -> Range<usize> {
+    let lines = LineIndex::new(text, 0);
+    lines.row_of(range.start)..lines.row_of(range.end) + 1
+}
+
+fn line_bytes(text: &str, lines: &Range<usize>) -> Range<usize> {
+    LineIndex::new(text, 0).line_bytes(text, lines)
+}
+
 fn item(range: Range<usize>, head: usize) -> OutlineItem {
     OutlineItem {
         depth: 0,

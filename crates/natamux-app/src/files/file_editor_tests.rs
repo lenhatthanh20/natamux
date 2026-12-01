@@ -192,3 +192,23 @@ fn a_file_with_mixed_line_ends_is_saved_with_lf(cx: &mut TestAppContext) {
     save(&editor, cx);
     assert_eq!(on_disk("mixed.txt").as_deref(), Some("a\nB\nc\n"));
 }
+
+#[gpui::test]
+fn rendered_takes_the_text_again_only_after_an_edit(cx: &mut TestAppContext) {
+    let (editor, cx) = open_text(cx, "notes.md", "# one\n");
+    editor.update_in(cx, |editor, window, cx| {
+        editor.set_rendered(true, window, cx)
+    });
+    cx.run_until_parked();
+    let stale = |editor: &Entity<FileEditor>, cx: &mut VisualTestContext| {
+        editor.read_with(cx, |editor, _| {
+            editor.markdown.as_ref().unwrap().stale.get()
+        })
+    };
+    assert!(!stale(&editor, cx), "a frame took the text");
+    editor.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    assert!(!stale(&editor, cx), "a frame with the same text takes none");
+    type_text(&editor, "# two\n", cx);
+    assert!(!stale(&editor, cx), "the next frame took the new text");
+}

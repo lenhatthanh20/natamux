@@ -30,7 +30,7 @@ use theme::ActiveTheme;
 use super::code_runs::styled_runs;
 use super::code_view::{Code, CodeView, brackets_around};
 use super::element::Layout;
-use super::highlight::{Highlights, PARSE_BUDGET, Syntax};
+use super::highlight::{Highlights, Syntax};
 use super::outline::{outline, rows};
 use super::text_box::TextBox;
 use super::text_input::TextInput;
@@ -39,9 +39,9 @@ use crate::git::code_target::{BlameTarget, FindTarget, RowMenu};
 use crate::git::diff_model::FileDiff;
 #[cfg(test)]
 use crate::git::diff_model::Row;
+use crate::git::diff_rows::SideRows;
 #[cfg(test)]
 use crate::git::diff_rows::side_rows;
-use crate::git::diff_rows::{SideRows, line_ranges};
 use crate::git::languages::{Lang, lang_for};
 
 /// One file of a diff: its text, its lines, and its parse.
@@ -624,7 +624,15 @@ impl DiffSide {
                             },
                         )
                     });
-            let parsed = (!kept).then(|| parse_sources(texts, needed, lang, cx));
+            let parsed = (!kept).then(|| {
+                let old = input
+                    .code
+                    .as_mut()
+                    .and_then(|code| code.diff.as_mut())
+                    .map(|decor| std::mem::take(&mut decor.sources))
+                    .unwrap_or_default();
+                parse_sources(texts, needed, lang, old, cx)
+            });
             if let Some(code) = input.code.as_mut() {
                 code.lang = lang;
                 code.colors += 1;
@@ -681,6 +689,11 @@ impl DiffSide {
     #[cfg(test)]
     pub fn input(&self) -> &Entity<TextInput> {
         &self.input
+    }
+
+    #[cfg(test)]
+    pub fn text_version(&self, cx: &App) -> u64 {
+        self.input.read(cx).model.version()
     }
 
     /// Calls `changed` each time the side's box tells it changed (a caret move among others).
@@ -793,52 +806,6 @@ impl DiffSide {
     }
 }
 
-/// The `needed` files of a diff with their parse: drawn at once; a parse that runs out of time
-/// ends on a background thread and draws the side again (A5).
-fn parse_sources(
-    texts: [&str; 2],
-    needed: [bool; 2],
-    lang: Option<&'static Lang>,
-    cx: &mut Context<TextInput>,
-) -> ([Option<Source>; 2], Vec<Task<()>>) {
-    let mut parses = Vec::new();
-    let sources = [0, 1].map(|index| {
-        if !needed[index] {
-            return None;
-        }
-        let text: Arc<str> = Arc::from(texts[index]);
-        let mut syntax = lang.and_then(|lang| Syntax::new(lang).ok());
-        if let Some(syntax) = syntax.as_mut()
-            && !syntax.parse(&text, PARSE_BUDGET)
-        {
-            let job = syntax.job(text.clone());
-            parses.push(cx.spawn(async move |input, cx| {
-                let parsed = cx.background_spawn(async move { job.run() }).await;
-                input
-                    .update(cx, |input, cx| {
-                        if let Some(code) = input.code.as_mut()
-                            && let Some(diff) = code.diff.as_mut()
-                            && let Some(Some(source)) = diff.sources.get_mut(index)
-                            && let Some(syntax) = source.syntax.as_mut()
-                            && syntax.finish(parsed)
-                        {
-                            code.colors += 1;
-                            input.refresh_brackets();
-                            cx.notify();
-                        }
-                    })
-                    .ok();
-            }));
-        }
-        Some(Source {
-            lines: line_ranges(&text),
-            text,
-            syntax,
-        })
-    });
-    (sources, parses)
-}
-
 impl FindTarget for DiffSide {
     fn id(&self) -> EntityId {
         self.input.entity_id()
@@ -932,6 +899,12 @@ impl BlameTarget for DiffSide {
         self.set_labels(Vec::new(), cx);
     }
 }
+
+#[path = "diff_parse.rs"]
+mod parse;
+#[cfg(test)]
+pub(crate) use parse::counts as parse_counts;
+use parse::parse_sources;
 
 #[cfg(test)]
 #[path = "diff_side_tests.rs"]

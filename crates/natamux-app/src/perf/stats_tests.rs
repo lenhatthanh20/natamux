@@ -145,10 +145,10 @@ fn key_to_echo_ends_when_the_echo_reaches_the_screen() {
     stats.key("T-1/1", start);
     stats.output("T-1/1", 1, start + ms(5));
     stats.frame(start + ms(8));
-    stats.frame(start + ms(16));
+    stats.keys_drawn(start + ms(11));
     let summary = stats.summary(start + ms(16), false);
     assert_eq!(summary.key_to_echo_p95, Some(ms(5)));
-    assert_eq!(summary.key_to_glyph_p95, Some(ms(16)));
+    assert_eq!(summary.key_to_glyph_p95, Some(ms(11)));
     assert_eq!(stats.echo_samples().count(), 1);
 }
 
@@ -167,19 +167,36 @@ fn the_overlay_window_is_the_last_ten_seconds() {
 }
 
 #[test]
-fn key_to_glyph_ends_when_the_frame_with_the_echo_is_done() {
+fn key_to_glyph_ends_when_the_draw_with_the_echo_is_done() {
     let start = Instant::now();
     let mut stats = PerfStats::default();
     stats.key("T-1/1", start);
     stats.frame(start + ms(4));
+    stats.keys_drawn(start + ms(6));
     stats.output("T-1/1", 1, start + ms(6));
-    // This frame draws the echo; the next one starts once it is on screen.
     stats.frame(start + ms(8));
     assert_eq!(stats.summary(start + ms(8), false).key_to_glyph_p95, None);
-    stats.frame(start + ms(16));
+    stats.keys_drawn(start + ms(11));
     assert_eq!(
-        stats.summary(start + ms(16), false).key_to_glyph_p95,
-        Some(ms(16))
+        stats.summary(start + ms(11), false).key_to_glyph_p95,
+        Some(ms(11))
+    );
+}
+
+#[test]
+fn an_echo_parsed_after_the_frame_started_counts_in_the_next_frames_draw() {
+    let start = Instant::now();
+    let mut stats = PerfStats::default();
+    stats.key("T-1/1", start);
+    stats.frame(start + ms(8));
+    stats.output("T-1/1", 1, start + ms(9));
+    stats.keys_drawn(start + ms(12));
+    assert_eq!(stats.summary(start + ms(12), false).key_to_glyph_p95, None);
+    stats.frame(start + ms(16));
+    stats.keys_drawn(start + ms(20));
+    assert_eq!(
+        stats.summary(start + ms(20), false).key_to_glyph_p95,
+        Some(ms(20))
     );
 }
 
@@ -191,14 +208,16 @@ fn only_output_of_the_terminal_that_got_the_key_echoes_it() {
     // A bench terminal floods meanwhile: that is not the echo.
     stats.output("T-1/901", 65_536, start + ms(1));
     stats.frame(start + ms(8));
+    stats.keys_drawn(start + ms(10));
     stats.frame(start + ms(16));
+    stats.keys_drawn(start + ms(18));
     assert_eq!(stats.summary(start + ms(16), false).key_to_glyph_p95, None);
     stats.output("T-1/1", 1, start + ms(20));
     stats.frame(start + ms(24));
-    stats.frame(start + ms(32));
+    stats.keys_drawn(start + ms(27));
     assert_eq!(
-        stats.summary(start + ms(32), false).key_to_glyph_p95,
-        Some(ms(32))
+        stats.summary(start + ms(27), false).key_to_glyph_p95,
+        Some(ms(27))
     );
 }
 
