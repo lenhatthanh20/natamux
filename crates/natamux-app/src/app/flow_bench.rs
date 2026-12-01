@@ -55,7 +55,8 @@ pub fn run(
         if let Err(error) = result {
             eprintln!("flow_bench: {error:#}");
         }
-        finish(handle, &mut extra, cx);
+        // A flow run of its own has no memory number: its task count would mix into the median.
+        finish(handle, &mut extra, only.is_none(), cx);
         cx.update(|cx| cx.quit());
     })
     .detach();
@@ -79,8 +80,13 @@ fn note_rss(extra: &mut BTreeMap<String, f64>) {
 }
 
 /// Saves the report and prints the numbers.
-fn finish(handle: WindowHandle<Root>, extra: &mut BTreeMap<String, f64>, cx: &mut AsyncApp) {
-    if !extra.contains_key(APP_RSS) {
+fn finish(
+    handle: WindowHandle<Root>,
+    extra: &mut BTreeMap<String, f64>,
+    rss: bool,
+    cx: &mut AsyncApp,
+) {
+    if rss && !extra.contains_key(APP_RSS) {
         note_rss(extra);
     }
     match handle.update(cx, |root, _, cx| root.save_report(cx)) {

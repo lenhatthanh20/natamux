@@ -114,12 +114,16 @@ fn next_wait(motion: &Motion) -> Option<Duration> {
 fn notify_due(cx: &mut App) {
     let motion = cx.global_mut::<Motion>();
     let tick = tick_at(elapsed_ms(motion));
-    let due: HashSet<EntityId> = Moving::ALL
+    let kinds: Vec<Moving> = Moving::ALL
         .into_iter()
         .filter(|kind| changes(*kind, tick))
-        .filter_map(|kind| motion.watchers.remove(&kind))
+        .collect();
+    let due: HashSet<EntityId> = kinds
+        .iter()
+        .filter_map(|kind| motion.watchers.remove(kind))
         .flatten()
         .collect();
+    crate::perf::draws::motion_wake(&kinds, due.len());
     for view in due {
         cx.notify(view);
     }

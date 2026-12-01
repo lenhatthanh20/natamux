@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
-use gpui::{App, AsyncApp, Keystroke, Window, WindowHandle, px, size};
+use gpui::{App, AsyncApp, Focusable as _, Keystroke, Window, WindowHandle};
 
 use super::super::fake_daemon;
 use super::super::view_state::Layout;
@@ -33,11 +33,11 @@ const QUERY: &str = "bench";
 const PANES: usize = 6;
 /// The panes connect and draw their first screen within this.
 const PANES_OPEN: Duration = Duration::from_millis(1500);
-/// The window steps between two sizes this many times, this often.
-const RESIZES: usize = 40;
-const RESIZE_EVERY: Duration = Duration::from_millis(50);
-const SIZES: [(f32, f32); 2] = [(1280., 800.), (1100., 700.)];
+/// The `--bench-tasks` count of the extra task switch run: its rows have `_1000` in the name.
+const SWITCH_TASKS: usize = 1_000;
 
+#[path = "flow_bench_resize.rs"]
+mod resize;
 #[path = "flow_bench_term.rs"]
 mod term;
 
@@ -54,21 +54,28 @@ pub(super) async fn all(
     // An inactive window draws at most 30 frames a second (gate 2).
     in_window(handle, cx, |window, _| window.activate_window())?;
     sleep(Duration::from_secs(1), cx).await;
-    extra.insert("tasks".into(), tasks as f64);
-    // `--bench-only`: one flow alone, for a profiler (options.rs checks the name).
+    // `--bench-only`: one flow alone, for a profiler or a run of its own (options.rs checks the
+    // name). `tasks` stays out of those lines, so perf-check.py does not mix task counts.
     if only == Some("resize") {
-        note("resize", resize(handle, repeat, extra, cx).await);
+        note("resize", resize::resize(handle, repeat, extra, cx).await);
         return Ok(());
     }
-    note("task switch", task_switch(handle, cx).await);
+    if only == Some("task_switch") {
+        note("task switch", task_switch(handle, tasks, cx).await);
+        return Ok(());
+    }
+    extra.insert("tasks".into(), tasks as f64);
+    note("task switch", task_switch(handle, tasks, cx).await);
     note("event to row", event_to_row(handle, cx).await);
     note("event UI time", event_ui(handle, extra, cx).await);
     note("diff click", diff_click(handle, cx).await);
-    note("resize", resize(handle, 1, extra, cx).await);
+    note("resize", resize::resize(handle, 1, extra, cx).await);
+    note("resize full", resize::resize_full(handle, extra, cx).await);
     // The board first: its open columns keep the tasks of the event flows, as a busy day has.
     fake_daemon::shared().grow_tasks(tasks + BOARD_DONE, BOARD_DONE);
     sleep(Duration::from_secs(1), cx).await;
     note("board", board(handle, cx).await);
+    note("board select", board_select(handle, cx).await);
     // The palette over the table, as in the first runs of this bench.
     handle.update(cx, |root, _, cx| {
         root.dashboard()
@@ -77,11 +84,21 @@ pub(super) async fn all(
     fake_daemon::shared().grow_tasks(PALETTE_TASKS, 0);
     sleep(Duration::from_secs(1), cx).await;
     note("palette", palette(handle, cx).await);
-    // Last: they add a file and a change to the fake's reviewed task.
+    // Last: they add files and changes to the fake's reviewed task. The diff update needs the
+    // diff open before; the file tree leaves its panel open.
     note("editor typing", super::big::editor_type(handle, cx).await);
+    let typing_big = super::big::editor_type_50000(handle, cx).await;
+    note("editor typing 50000", typing_big);
     note("diff open", super::big::diff_open(handle, cx).await);
+    note(
+        "diff update",
+        super::big::diff_update(handle, extra, cx).await,
+    );
+    note("changes pick", super::big::changes_pick(handle, cx).await);
+    note("file tree", super::big::file_tree(handle, cx).await);
     super::note_rss(extra);
     note("terminal flood", term::flood(handle, extra, cx).await);
+    note("terminal grid", term::grid(handle, cx).await);
     let idle = term::key(handle, "terminal_key", false, extra, cx).await;
     note("terminal key", idle);
     let flooding = term::key(handle, "terminal_key_flood", true, extra, cx).await;
@@ -111,8 +128,8 @@ async fn wait_for_tasks(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result
 /// Task switch: `dashboard.open` to the end of the first frame drawn once the workspace has the
 /// task's change list. "Seen": two tasks opened in turn, both open before; "unseen": a task never
 /// open before. The git banner and the details have no state a bench can read, so only the
-/// change list counts.
-async fn task_switch(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<()> {
+/// change list counts. With `SWITCH_TASKS` tasks the rows are `task_switch_*_1000_*`.
+async fn task_switch(handle: WindowHandle<Root>, tasks: usize, cx: &mut AsyncApp) -> Result<()> {
     let ids = handle.update(cx, |root, _, cx| {
         let tasks = &root.dashboard().read(cx).data.tasks;
         let open = tasks
@@ -128,12 +145,16 @@ async fn task_switch(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<()
         sleep(SETTLE, cx).await;
     }
     let workspace = handle.update(cx, |root, _, _| root.workspace_view().clone())?;
-    let flows = [("task_switch_seen", None), ("task_switch_unseen", Some(2))];
+    let suffix = if tasks == SWITCH_TASKS { "_1000" } else { "" };
+    let flows = [
+        (format!("task_switch_seen{suffix}"), None),
+        (format!("task_switch_unseen{suffix}"), Some(2)),
+    ];
     for (flow, first) in flows {
         let ids = ids.clone();
         let workspace = workspace.clone();
         time_runs(
-            flow,
+            &flow,
             handle,
             cx,
             |index, root, _, cx| {
@@ -267,64 +288,6 @@ async fn diff_click(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<()>
     back(handle, cx)
 }
 
-/// Window resize with 6 panes in the Agents grid: the frame times while the window steps
-/// between two sizes, from the perf overlay's frame clock. The steps run `repeat` times.
-async fn resize(
-    handle: WindowHandle<Root>,
-    repeat: usize,
-    extra: &mut BTreeMap<String, f64>,
-    cx: &mut AsyncApp,
-) -> Result<()> {
-    let ids: Vec<String> = fake_daemon::shared()
-        .tasks_with_terminals()
-        .into_iter()
-        .take(PANES)
-        .collect();
-    extra.insert("resize_panes".into(), ids.len() as f64);
-    handle.update(cx, |root, _, cx| {
-        root.dashboard().update(cx, |dashboard, cx| {
-            dashboard.set_agent_panes(Some(ids), cx);
-            dashboard.open_agents(cx);
-        });
-    })?;
-    sleep(PANES_OPEN, cx).await;
-    overlay_on(true, handle, cx)?;
-    for step in 0..RESIZES * repeat {
-        let (width, height) = SIZES[step % SIZES.len()];
-        in_window(handle, cx, |window, _| {
-            window.resize(size(px(width), px(height)))
-        })?;
-        sleep(RESIZE_EVERY, cx).await;
-    }
-    let (summary, mut times) = cx.update(|cx| {
-        let stats = &cx.global::<overlay::Perf>().stats;
-        let times: Vec<Duration> = stats.frame_samples().map(|(took, _)| took).collect();
-        (stats.summary(Instant::now(), true), times)
-    });
-    times.sort();
-    overlay_on(false, handle, cx)?;
-    let (width, height) = SIZES[0];
-    in_window(handle, cx, |window, _| {
-        window.resize(size(px(width), px(height)))
-    })?;
-    if summary.frames == 0 {
-        return Err(anyhow!("no frame was drawn while the window resized"));
-    }
-    let ms = |duration: Duration| duration.as_secs_f64() * 1000.0;
-    extra.insert("resize_frame_p50_ms".into(), ms(summary.p50));
-    extra.insert("resize_frame_p99_ms".into(), ms(summary.p99));
-    let slow = summary.over_one_refresh as f64;
-    extra.insert("resize_frames_over_1_refresh".into(), slow);
-    extra.insert("resize_frames".into(), summary.frames as f64);
-    extra.insert(
-        "resize_frame_p95_ms".into(),
-        ms(stats::percentile(&times, 0.95)),
-    );
-    let max = times.last().copied().unwrap_or_default();
-    extra.insert("resize_frame_max_ms".into(), ms(max));
-    back(handle, cx)
-}
-
 /// The perf overlay's frame clock, as Tools > Toggle Perf Overlay starts it, with new samples.
 fn overlay_on(on: bool, handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<()> {
     cx.update(|cx| {
@@ -380,6 +343,37 @@ async fn board(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<()> {
         sleep(SETTLE, cx).await;
     }
     Ok(())
+}
+
+/// The board's selection moved one card by the Down key, through the keymap and the board's
+/// action, to the end of the frame that draws it (frame start to the end of its draw). Runs
+/// after `board`, so the board has its Done tasks.
+async fn board_select(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<()> {
+    let board = handle.update(cx, |root, _, cx| root.task_view().read(cx).board().clone())?;
+    in_window(handle, cx, |window, cx| {
+        window.focus(&board.focus_handle(cx), cx)
+    })?;
+    sleep(SETTLE, cx).await;
+    let down = Keystroke::parse("down").map_err(|error| anyhow!("{error}"))?;
+    for _ in 0..RUNS {
+        let before = selected(handle, cx)?;
+        in_window(handle, cx, |window, cx| {
+            window.dispatch_keystroke(down.clone(), cx)
+        })?;
+        let (start, drawn) = drawn_when(handle, cx, |_, _| true).await?;
+        let after = selected(handle, cx)?;
+        if after == before {
+            return Err(anyhow!("the Down key did not move the board's selection"));
+        }
+        let took = drawn.saturating_duration_since(start);
+        record("board_select_frame", took, cx);
+        sleep(SETTLE, cx).await;
+    }
+    Ok(())
+}
+
+fn selected(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<Option<String>> {
+    handle.update(cx, |root, _, cx| root.dashboard().read(cx).selected.clone())
 }
 
 fn open(handle: WindowHandle<Root>, id: &str, cx: &mut AsyncApp) -> Result<()> {

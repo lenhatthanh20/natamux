@@ -17,7 +17,7 @@ use anyhow::{Result, anyhow};
 use gpui::{App, AsyncApp, Entity, Focusable as _, Keystroke, WindowHandle};
 use natamux_proto::terminals::history::scrollback_lines;
 
-use super::super::{SETTLE, in_window, sleep};
+use super::super::{SETTLE, any_frame, drawn_when, in_window, record, sleep};
 use super::{PANES, PANES_OPEN, QUIET_FOR, back, overlay_on};
 use crate::app::fake_daemon;
 use crate::app::window::Root;
@@ -30,6 +30,11 @@ use crate::terminals::terminal_cache::{TerminalCache, terminal_key};
 /// An agent that prints fast, as a build log does.
 const LINES_PER_SECOND: u32 = 100;
 const FLOOD_FOR: Duration = Duration::from_secs(4);
+/// Flows of the frame's own work, frame start to end of draw: `<flow>_p50_ms`, `<flow>_p95_ms`.
+const FLOOD_DRAW: &str = "term_flood_draw";
+const GRID_DRAW: &str = "term_grid_draw";
+/// Lines a second of each pane in the grid flow: a pane of a busy agent.
+const GRID_LINES_PER_SECOND: u32 = 10;
 /// Letters typed into the echoing pane, as gate 2 types: a fast typist.
 const KEYS: usize = 60;
 const KEY_GAP: Duration = Duration::from_millis(150);
@@ -87,19 +92,57 @@ pub(super) async fn flood(
     }
     extra.insert("term_draws_per_wake".into(), drawn.max(0.) / wakes as f64);
     overlay_on(true, handle, cx)?;
-    sleep(FLOOD_FOR, cx).await;
+    let sampled = draw_times(handle, FLOOD_DRAW, FLOOD_FOR, cx).await;
     let mut times: Vec<Duration> = cx.update(|cx| {
         let stats = &cx.global::<overlay::Perf>().stats;
         stats.frame_samples().map(|(took, _)| took).collect()
     });
     overlay_on(false, handle, cx)?;
     drop(flood);
+    sampled?;
     times.sort();
     if times.is_empty() {
         return Err(anyhow!("no frame was drawn while the pane printed"));
     }
     let p95 = stats::percentile(&times, 0.95);
     extra.insert("term_flood_frame_p95_ms".into(), p95.as_secs_f64() * 1000.0);
+    back(handle, cx)
+}
+
+/// Every frame drawn in the next `span` is one run of `flow`: its start to the end of its draw,
+/// not the gap between frames.
+async fn draw_times(
+    handle: WindowHandle<Root>,
+    flow: &str,
+    span: Duration,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    let until = Instant::now() + span;
+    while Instant::now() < until {
+        let (start, drawn) = drawn_when(handle, cx, any_frame(0)).await?;
+        record(flow, drawn.saturating_duration_since(start), cx);
+    }
+    Ok(())
+}
+
+/// The Agents grid with all 6 panes printing `GRID_LINES_PER_SECOND` lines a second; the frames
+/// drawn meanwhile are the runs of `term_grid_draw`.
+pub(super) async fn grid(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<()> {
+    back(handle, cx)?;
+    let (ids, fresh) = candidates(handle, PANES, cx)?;
+    let fake = fake_daemon::shared();
+    let floods: Vec<_> = fresh
+        .iter()
+        .map(|id| fake.flood(id, "1", GRID_LINES_PER_SECOND))
+        .collect();
+    open_grid(handle, &ids, &fresh, cx)?;
+    sleep(PANES_OPEN, cx).await;
+    for flood in &floods {
+        flood.set_printing(true);
+    }
+    let sampled = draw_times(handle, GRID_DRAW, FLOOD_FOR, cx).await;
+    drop(floods);
+    sampled?;
     back(handle, cx)
 }
 
