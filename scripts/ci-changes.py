@@ -7,7 +7,8 @@ flags   writes key=value lines to $GITHUB_OUTPUT (stdout when unset): the job fl
         crates with their dependents (the flag `e2e` says whether the daemon image and the live
         client tests must run), `all` and the shot shards (`Shots:`
         line, `[ci: shots]` or `[ci: all]`; none on main) and `shots`, the states of the
-        `Shots:` line.
+        `Shots:` line. `daemon_sets`, `daemon_warm` and `daemon_shards` are the `cargo test`
+        calls of the daemon crates on macOS and Windows (daemon_test_sets).
         A head commit message with `[ci: all]` runs everything. A push to main reads the push
         event's before commit; a pull request and snapshot compare against origin/main.
 crates  prints the same crate list, one per line.
@@ -35,6 +36,10 @@ DAEMON_CRATES = [
     "natamux-stages",
     "natamux-daemon",
 ]
+# The slowest test targets of natamux-daemon on Windows: they are shard 1 of daemon-os, every
+# other target of the daemon crates is shard 2.
+HEAVY_DAEMON_TESTS = ["stage_runner", "routes", "workspace_service"]
+DAEMON_TESTS_DIR = "crates/natamux-daemon/tests"
 STAMP = pathlib.Path("target/.ci-commit")
 OLD_TIME = 946684800  # 2000-01-01
 
@@ -180,6 +185,42 @@ def changed_crates(files, graph):
     return sorted(out & set(graph))
 
 
+def daemon_test_targets(root="."):
+    """The integration test targets of natamux-daemon: tests/<name>.rs and tests/<name>/main.rs."""
+    tests = pathlib.Path(root) / DAEMON_TESTS_DIR
+    files = {p.stem for p in tests.glob("*.rs")}
+    folders = {p.parent.name for p in tests.glob("*/main.rs")}
+    return sorted(files | folders)
+
+
+def daemon_test_sets(crates, targets):
+    """The `cargo test` argument sets of the daemon crates, as [shard 1, shard 2]. One call per
+    crate, so a crate's dependencies build with the same features in every run and the cache
+    fits. natamux-daemon is cut by test target; a target not in HEAVY_DAEMON_TESTS is in shard 2."""
+    missing = sorted(set(HEAVY_DAEMON_TESTS) - set(targets))
+    if missing:
+        raise ValueError(f"HEAVY_DAEMON_TESTS names no test target: {' '.join(missing)}")
+    heavy, rest = [], []
+    for crate in crates:
+        if crate != "natamux-daemon":
+            rest.append(f"-p {crate}")
+            continue
+        heavy.append(" ".join(["-p natamux-daemon", *(f"--test {t}" for t in HEAVY_DAEMON_TESTS)]))
+        light = [t for t in targets if t not in HEAVY_DAEMON_TESTS]
+        rest.append(" ".join(["-p natamux-daemon --lib --bins", *(f"--test {t}" for t in light)]))
+        rest.append("-p natamux-daemon --doc")
+    return [heavy, rest]
+
+
+def daemon_shards(sets):
+    """The matrix of daemon-os: a shard with nothing to run is left out; the first one saves the
+    cache on main."""
+    rows = [{"shard": n, "sets": "|".join(s)} for n, s in enumerate(sets, 1) if s]
+    for row in rows:
+        row["save"] = row is rows[0]
+    return rows
+
+
 def parse_all(message):
     """True when the message has the tag `[ci: all]`."""
     return re.search(r"\[ci:\s*all\s*\]", message or "") is not None
@@ -203,8 +244,8 @@ def shot_shards(message, ref):
     return []
 
 
-def compute(files, message, run_all, graph, ref=""):
-    """All outputs of `flags`. run_all: from wants_all."""
+def compute(files, message, run_all, graph, ref="", targets=()):
+    """All outputs of `flags`. run_all: from wants_all. targets: from daemon_test_targets."""
     if run_all:
         files = None
     flags = path_flags(files, ref)
@@ -217,6 +258,12 @@ def compute(files, message, run_all, graph, ref=""):
     out = {k: str(v).lower() for k, v in flags.items()}
     out["crates"] = " ".join(crates)
     out["daemon_crates"] = " ".join(f"-p {c}" for c in daemon)
+    targets = list(targets) or list(HEAVY_DAEMON_TESTS)
+    sets = daemon_test_sets(daemon, targets)
+    out["daemon_sets"] = "|".join(sets[0] + sets[1])
+    # Every crate: what a main push builds before it saves the test caches.
+    out["daemon_warm"] = "|".join(sum(daemon_test_sets(DAEMON_CRATES, targets), []))
+    out["daemon_shards"] = json.dumps(daemon_shards(sets))
     out["all"] = str(run_all).lower()
     out["shards"] = str(shot_shards(message, ref))
     out["shots"] = shot_states(message, ref)
@@ -294,7 +341,7 @@ def outputs():
         files = changed_files(base, three_dot=False) if base else None
     else:
         files = changed_files(parse_base(message))
-    out = compute(files, message, run_all, workspace_graph(), ref)
+    out = compute(files, message, run_all, workspace_graph(), ref, daemon_test_targets())
     if pull_request:
         # As [ci: all], a PR reads its shot tags from its own head commit.
         head = pr_head_message()

@@ -1129,8 +1129,8 @@ If D1 says no new crates: the kit and theme become modules `components/kit/` and
 4. Push the same commit to `feat/mit-license` at milestones (end of each step), with the tag the step names. Do not push again until that run ends.
 - `gh` needs `-R lenhatthanh20/natamux` (the shell folder resets). Wait with the Monitor tool or a background loop; plain `sleep` is blocked.
 - Never `gh run rerun` a run that uploaded artifacts; make a new commit instead.
-- At most one full run at a time: the account has 5 macOS runners, and a full run uses up to 6 macOS jobs (`app-macos`, `app-macos-tests`, 4 shot shards).
-- Code under `cfg(target_os)` is compiled only by `app-macos`/`app-windows`, not by `check` (Linux). Keep it small and read it twice. From S0.2 `app-macos-tests` runs `cargo test -p natamux-app` (7.6), so the macOS branches are tested there; a check-only push to `natamux-ci/mit-check` does not run it.
+- At most one full run at a time: the account has 5 macOS runners, and a full run uses up to 6 macOS jobs (`app-macos`, `tests-macos`, 4 shot shards; `tests-macos` was `app-macos-tests` before T-0399).
+- Code under `cfg(target_os)` is compiled only by `app-macos`/`app-windows`, not by `check` (Linux). Keep it small and read it twice. From S0.2 `app-macos-tests` (`tests-macos` since T-0399) runs `cargo test -p natamux-app` (7.6), so the macOS branches are tested there; a check-only push to `natamux-ci/mit-check` does not run it.
 
 ### 8.3 Formatting
 
