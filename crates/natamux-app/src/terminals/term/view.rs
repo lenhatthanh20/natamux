@@ -295,9 +295,15 @@ impl TermView {
     }
 
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let model = self.model.read(cx);
+        let content = model.last_content();
+        let moved = content.selection.is_some() || content.display_offset != 0;
+        let draw = key_needs_draw(!self.blink.visible, model.bell(), moved);
         self.pause_blink(cx);
         self.model.update(cx, |model, _| model.clear_bell());
-        cx.notify();
+        if draw {
+            cx.notify();
+        }
         // The input method types this key's text.
         if event.prefer_character_input && event.keystroke.key_char.is_some() {
             return;
@@ -1017,21 +1023,12 @@ impl Render for TermView {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_drag_far_outside_scrolls_at_most_three_lines() {
-        assert_eq!(drag_lines(px(1.), px(16.9)), 1);
-        assert_eq!(drag_lines(px(40.), px(16.9)), 3);
-        assert_eq!(drag_lines(px(400.), px(16.9)), 3);
-    }
-
-    #[test]
-    fn a_path_is_quoted_as_the_shell_reads_it() {
-        assert_eq!(quoted(Path::new("/tmp/a b.txt")), "'/tmp/a b.txt'");
-        assert_eq!(quoted(Path::new("/tmp/it's.md")), "\"/tmp/it's.md\"");
-        assert_eq!(quoted(Path::new("/tmp/plain")), "/tmp/plain");
-    }
+/// Whether a key changes what is on the screen at once: the caret was in its off phase, a bell
+/// is shown, or typing clears a selection or scrolls to the bottom.
+fn key_needs_draw(caret_hidden: bool, bell: bool, selection_or_scroll: bool) -> bool {
+    caret_hidden || bell || selection_or_scroll
 }
+
+#[cfg(test)]
+#[path = "view_tests.rs"]
+mod tests;

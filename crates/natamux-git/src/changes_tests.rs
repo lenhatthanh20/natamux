@@ -220,6 +220,21 @@ fn counts_the_lines_of_modified_deleted_untracked_and_binary_files() {
 }
 
 #[test]
+fn counts_only_untracked_files_in_a_repository_without_a_commit() {
+    let root = TempDir::new("no-head");
+    let dir = root.path().join("repo");
+    std::fs::create_dir(&dir).unwrap();
+    run_git(&dir, &["init", "-b", "main"]);
+    std::fs::write(dir.join("new.txt"), "a\nb\n").unwrap();
+
+    let untracked = ChangeStatus::Untracked;
+    assert_eq!(
+        list_changes(&dir, true).unwrap(),
+        vec![counted("new.txt", untracked, None, (Some(2), Some(0)))]
+    );
+}
+
+#[test]
 fn still_lists_the_changes_when_a_new_folder_is_a_nested_repository() {
     let (_root, _repo, path) = repo_and_worktree();
     std::fs::write(path.join("new.txt"), "a\n").unwrap();

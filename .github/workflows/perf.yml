@@ -73,6 +73,15 @@ jobs:
           for run in 1 2 3 4 5; do
             target/release/natamux-app --bench-flows --size 1280x800 | tee -a perf/flows.txt
           done
+      # The task switch with 1,000 tasks, as `task_switch_*_1000_*`. Its own file, so the rows of
+      # the 200-task runs keep their medians.
+      - name: Task switch with 1,000 tasks (5 runs)
+        timeout-minutes: 10
+        run: |
+          for run in 1 2 3 4 5; do
+            target/release/natamux-app --bench-only task_switch --bench-tasks 1000 --size 1280x800 |
+              tee -a perf/flows-1000.txt
+          done
       # Where the frames of the resize go: the resize flow alone, 15 rounds (~30 s), under macOS
       # `sample`, into the perf-app artifact. perf-check.py does not read these files.
       # Process substitution keeps $! the app's pid, not tee's.
@@ -192,7 +201,7 @@ jobs:
         run: |
           shopt -s nullglob
           python3 scripts/perf-check.py --medians perf-medians.json \
-            perf/*/flows.txt perf/*/smoke.txt perf/*/slow-shell.txt perf/*/motion.txt \
+            perf/*/flows.txt perf/*/flows-1000.txt perf/*/smoke.txt perf/*/slow-shell.txt perf/*/motion.txt \
             perf/*/motion-task.txt perf/*/size.txt perf/*/gate2.txt \
             perf/*/daemon.json perf/*/terminal-bench.txt |
             tee -a "$GITHUB_STEP_SUMMARY"

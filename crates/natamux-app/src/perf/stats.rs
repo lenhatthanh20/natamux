@@ -80,7 +80,7 @@ pub struct PerfStats {
     keys: HashMap<String, Vec<Instant>>,
     /// Keys whose echo came, waiting for the frame that draws it to finish.
     echoed: Vec<Instant>,
-    /// Keys in the frame now being drawn.
+    /// Keys whose echo the frame now being drawn holds.
     drawing: Vec<Instant>,
     key_to_glyph: VecDeque<Duration>,
     /// From the key to its echo reaching the app: the shell, the daemon and the network, without
@@ -121,7 +121,13 @@ impl PerfStats {
         }
         self.last_frame = Some(now);
         self.first_frame.get_or_insert(now);
-        // The frame before this one drew the echo of these keys: it is on screen now.
+        // Echoes parsed before this frame started are drawn by it; `keys_drawn` stamps them.
+        self.drawing.append(&mut self.echoed);
+    }
+
+    /// The draw of the frame that `frame` started is done: the keys whose echo it draws are on
+    /// screen. This is the end of the draw, not the GPU present.
+    pub fn keys_drawn(&mut self, now: Instant) {
         for key in self.drawing.drain(..) {
             self.key_to_glyph
                 .push_back(now.saturating_duration_since(key));
@@ -129,7 +135,6 @@ impl PerfStats {
         while self.key_to_glyph.len() > KEY_SAMPLES {
             self.key_to_glyph.pop_front();
         }
-        self.drawing = std::mem::take(&mut self.echoed);
     }
 
     /// How many refreshes a frame took. Its start may be late or early by up to half a refresh:

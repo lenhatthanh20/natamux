@@ -4,7 +4,6 @@
 //! caret.
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -424,8 +423,6 @@ impl Layout {
             .map_or(&[], |previous| previous.lines.as_slice());
         // After an edit, the lines below it moved by the lines it added or removed.
         let shift = old_lines.len() as isize - (text.matches('\n').count() + 1) as isize;
-        // Every old line by its text, made only when a line is not found at its place.
-        let mut ready: Option<HashMap<&str, Vec<&Rc<Rows>>>> = None;
         let mut lines = Vec::new();
         let (mut start, mut row) = (0, 0);
         let (mut cursor, mut line_runs) = (RunCursor::new(runs), Vec::new());
@@ -456,22 +453,13 @@ impl Layout {
                 }
             } else {
                 let (shown, line_runs, tabs) = expand_tabs(source, &line_runs);
-                let ready = ready.get_or_insert_with(|| {
-                    let mut ready: HashMap<&str, Vec<&Rc<Rows>>> = HashMap::new();
-                    for line in old_lines {
-                        ready
-                            .entry(line.rows.text.as_str())
-                            .or_default()
-                            .push(&line.rows);
-                    }
-                    ready
-                });
-                let cached = ready.get(shown.as_str()).and_then(|found| {
-                    found
-                        .iter()
-                        .find(|rows| rows.runs == line_runs)
-                        .map(|rows| (*rows).clone())
-                });
+                // A line with tabs, or one the fast path missed, is compared by its shown text.
+                let cached = [Some(index), index.checked_add_signed(shift)]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|at| old_lines.get(at))
+                    .find(|old| *old.rows.text == *shown && old.rows.runs == line_runs)
+                    .map(|old| old.rows.clone());
                 let rows =
                     cached.unwrap_or_else(|| Rc::new(shape_rows(shown, &line_runs, &key, window)));
                 let mut line = Line {
