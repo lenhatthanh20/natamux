@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, MutexGuard};
 
 use natamux_proto::tasks::task::Task;
@@ -44,6 +45,8 @@ pub struct TaskSync {
     clock: Clock,
     checked_at: HashMap<String, i64>,
     folder_checked_at: i64,
+    /// Set while a disk pass of the folder runs, so only one does.
+    folder_running: Arc<AtomicBool>,
     pub started: bool,
     watch: Option<TaskWatch>,
     /// Set by `close`. A dropped watch may still call back once on some systems (Windows).
@@ -73,6 +76,7 @@ impl TaskSync {
             clock,
             checked_at: HashMap::new(),
             folder_checked_at: 0,
+            folder_running: Arc::new(AtomicBool::new(false)),
             started: false,
             watch: None,
             closed: false,
@@ -277,29 +281,6 @@ impl TaskSync {
         self.try_reload(task_id);
     }
 
-    /// The same for every task file, and files added by hand, every two seconds at most.
-    pub fn check_folder(&mut self) {
-        let now = (self.clock)();
-        if !self.started || now - self.folder_checked_at < LIST_CHECK_MS {
-            return;
-        }
-        self.folder_checked_at = now;
-        let ids = match list_task_ids(self.data_dir()) {
-            Ok(ids) => ids,
-            Err(error) => {
-                eprintln!("Could not read the task folder: {error}");
-                return;
-            }
-        };
-        for id in ids {
-            if self.writing(&id) {
-                continue;
-            }
-            self.checked_at.insert(id.clone(), now);
-            self.try_reload(&id);
-        }
-    }
-
     /// Stores a change of a task: its file, its event log, the map, then the index in one
     /// transaction. Without `write_file` the file keeps the task as it was. A file or log that
     /// cannot be written leaves the map as it was; a failed index does not.
@@ -490,6 +471,9 @@ impl TaskSync {
 
 #[path = "task_sync_reads.rs"]
 pub mod reads;
+
+#[path = "task_sync_scan.rs"]
+pub mod scan;
 
 #[cfg(test)]
 #[path = "task_sync_tests.rs"]

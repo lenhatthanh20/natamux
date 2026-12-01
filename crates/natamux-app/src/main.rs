@@ -575,7 +575,7 @@ fn start(
     app::appearance::apply(&view, cx);
     perf::report::timed("themes_ms", || theme::init(NatamuxAssets, cx))?;
     perf::report::timed("keymap_ms", || app::shortcuts::bind(cx));
-    perf::report::timed("menus_ms", || app::shortcuts::set_menus(cx));
+    app::shortcuts::set_menus_early(cx);
     perf::overlay::init(cx);
     components::motion::init(options.shot.is_some(), cx);
 
@@ -613,7 +613,10 @@ fn start(
         start_async::follow(started, window, owned, smoke, cx);
     }
     window.update(cx, |_, window, _| {
-        window.on_next_frame(|_, _| perf::report::mark_first_frame())
+        window.on_next_frame(|_, cx| {
+            perf::report::mark_first_frame();
+            app::shortcuts::set_menus_late(cx);
+        })
     })?;
     run_modes(options, window, cx);
     cx.activate(true);

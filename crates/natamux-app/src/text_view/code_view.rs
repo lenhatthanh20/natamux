@@ -21,14 +21,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{App, AppContext as _, Context, Entity, Pixels, Task, Window, px};
-use tree_sitter::Tree;
+use tree_sitter::{Point, Tree};
 
 use super::code_bar::{BAR_WIDTH, Bar};
 use super::code_editor::{Labels, OpenMenu};
 use super::code_gutter::Caches;
 use super::code_langs::typing_for;
 use super::code_rules::{Typing, find_all};
-use super::code_runs::{RunCache, input_edit};
+use super::code_runs::RunCache;
 use super::code_typing::Region;
 use super::diff_side::DiffDecor;
 use super::element::Layout;
@@ -38,7 +38,11 @@ use super::text_input::{Mode, TextInput};
 use crate::app::appearance::Appearance;
 use crate::git::code_target::RowMenu;
 use crate::git::languages::{Lang, lang_for};
-use crate::text::model::TextModel;
+use crate::text::model::{Splice, TextModel};
+
+#[path = "code_tree.rs"]
+mod tree;
+use tree::{no_edit, tree_edit};
 
 /// The scroll margin of the editor, in lines.
 const SCROLL_MARGIN: f32 = 3.;
@@ -190,8 +194,11 @@ pub struct Code {
     /// Long lines wrap; off, the view scrolls sideways (the editor tab's toggle).
     pub(super) wrap: bool,
     pub(super) syntax: Option<Syntax>,
-    /// The text the tree was last moved to.
-    parsed: Arc<str>,
+    /// The model version the tree was last moved to, the length of that text and where it ends.
+    /// The text itself is not kept: the model's edits say what moved (`code_tree.rs`).
+    parsed: Option<u64>,
+    parsed_len: usize,
+    parsed_end: Point,
     /// Goes up when the colours change with the text the same (a parse landed).
     pub(super) colors: u64,
     _parse: Option<Task<()>>,
@@ -242,7 +249,9 @@ impl Code {
             sticky: false,
             wrap: true,
             syntax: lang.and_then(|lang| Syntax::new(lang).ok()),
-            parsed: Arc::from(""),
+            parsed: None,
+            parsed_len: 0,
+            parsed_end: Point::new(0, 0),
             colors: 0,
             _parse: None,
             regions: Vec::new(),
@@ -306,19 +315,27 @@ impl TextInput {
         let Some(code) = self.code.as_mut() else {
             return;
         };
-        let edits = self.model.take_edits();
-        if !code.labels.is_empty() {
+        let logged = self.model.take_logged();
+        let edits: Option<Vec<Splice>> = logged
+            .as_ref()
+            .filter(|log| !log.whole)
+            .map(|log| log.edits.iter().map(|(splice, _)| *splice).collect());
+        if !code.labels.is_empty() || code.syntax.is_some() {
             self.model.track_edits();
         }
         let text = self.model.text();
+        let edit = if code.syntax.is_some() {
+            tree_edit(code, text, self.model.version(), logged.as_ref())
+        } else {
+            None
+        };
         if let Some(syntax) = code.syntax.as_mut()
-            && (*code.parsed != *text || (syntax.tree().is_none() && code._parse.is_none()))
+            && (edit.is_some() || (syntax.tree().is_none() && code._parse.is_none()))
         {
-            syntax.edit(&input_edit(&code.parsed, text));
-            code.parsed = Arc::from(text);
+            syntax.edit(&edit.unwrap_or_else(no_edit));
             code.colors += 1;
             if !syntax.parse(text, PARSE_BUDGET) {
-                let job = syntax.job(code.parsed.clone());
+                let job = syntax.job(Arc::from(text));
                 code._parse = Some(cx.spawn(async move |input, cx| {
                     let parsed = cx.background_spawn(async move { job.run() }).await;
                     input

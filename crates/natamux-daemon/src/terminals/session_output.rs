@@ -6,8 +6,9 @@ use hyper::body::Bytes;
 use natamux_screen::frames::{char_border, split_frames};
 
 use super::limits::{
-    CLIENT_HIGH_WATER, HIDDEN_BUDGET_BYTES, HIDDEN_BUDGET_WINDOW_MS, OUTPUT_COALESCE_MS,
-    OUTPUT_FRAME_BYTES, OUTPUT_IDLE_BYTES, OUTPUT_RING_BYTES, RESYNC_QUIET_WINDOW_MS,
+    CLIENT_HIGH_WATER, ECHO_SMALL_BYTES, ECHO_WINDOW_MS, HIDDEN_BUDGET_BYTES,
+    HIDDEN_BUDGET_WINDOW_MS, OUTPUT_COALESCE_MS, OUTPUT_FRAME_BYTES, OUTPUT_IDLE_BYTES,
+    OUTPUT_RING_BYTES, RESYNC_QUIET_WINDOW_MS,
 };
 use super::session_snapshot::catch_up_behind;
 use super::types::{ClientState, Frame, Phase, Session};
@@ -58,7 +59,12 @@ pub fn queue_output(session: &mut Session, bytes: &[u8]) {
     let idle = session
         .last_flush_at
         .is_none_or(|last| now >= last + OUTPUT_COALESCE_MS);
-    let delay = if idle && session.batch.len() < OUTPUT_IDLE_BYTES {
+    // The echo of a key comes in a few small writes; the second must not wait for the window.
+    let echo = session.batch.len() < ECHO_SMALL_BYTES
+        && session
+            .last_write
+            .is_some_and(|(at, _)| now < at + ECHO_WINDOW_MS);
+    let delay = if echo || (idle && session.batch.len() < OUTPUT_IDLE_BYTES) {
         0
     } else {
         OUTPUT_COALESCE_MS

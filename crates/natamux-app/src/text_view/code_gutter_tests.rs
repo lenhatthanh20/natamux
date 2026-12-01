@@ -26,6 +26,15 @@ fn the_selected_lines_take_both_ends() {
     assert_eq!(selected_lines(text, 9..9), 3..4);
 }
 
+fn selected_lines(text: &str, range: Range<usize>) -> Range<usize> {
+    let lines = LineIndex::new(text, 0);
+    lines.row_of(range.start)..lines.row_of(range.end) + 1
+}
+
+fn line_bytes(text: &str, lines: &Range<usize>) -> Range<usize> {
+    LineIndex::new(text, 0).line_bytes(text, lines)
+}
+
 fn item(range: Range<usize>, head: usize) -> OutlineItem {
     OutlineItem {
         depth: 0,
@@ -114,4 +123,61 @@ fn line_bytes_take_whole_lines_and_stop_at_the_end() {
     assert_eq!(line_bytes(text, &(0..0)), 0..0);
     assert_eq!(line_bytes(text, &(1..10)), 2..6);
     assert_eq!(line_bytes(text, &(5..6)), 6..6);
+}
+
+/// The editor tab's code view, 400 x 200 px.
+struct Host {
+    view: super::super::code_view::CodeView,
+}
+
+impl gpui::Render for Host {
+    fn render(&mut self, _: &mut Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+        use gpui::{ParentElement as _, Styled as _};
+        gpui::div()
+            .w(px(400.))
+            .h(px(200.))
+            .child(self.view.text_box())
+    }
+}
+
+/// The gutter of a scrolled view numbers the same lines a look at every line finds.
+#[gpui::test]
+fn the_gutter_numbers_only_the_lines_in_the_box(cx: &mut gpui::TestAppContext) {
+    use gpui::AppContext as _;
+    let text: String = (0..200).map(|n| format!("line {n}\n")).collect();
+    let (host, _, cx) = crate::app::test_views::init_app(cx, move |_, window, cx| {
+        let view = super::super::code_view::CodeView::editor("x.rs", &text, window, cx);
+        cx.new(|_| Host { view })
+    });
+    cx.run_until_parked();
+    let input = host.read_with(cx, |host, _| host.view.input().clone());
+    input.update_in(cx, |input, _, cx| {
+        input.scroll.y = px(1000.);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let (numbers, want) = input.update_in(cx, |input, window, cx| {
+        let bounds = input.last_bounds.expect("the view was drawn");
+        let laid = input.layout(window, cx);
+        let origin = bounds.origin + point(laid.inset, px(0.)) - input.scroll;
+        let mut paint = CodePaint::default();
+        input.gutter_paint(&laid, bounds, origin, &mut paint);
+        let gutter = paint.gutter.expect("the editor tab has a gutter");
+        let numbers: Vec<usize> = gutter.numbers.iter().map(|(_, at, _)| *at).collect();
+        let line_height = laid.line_height;
+        let shown = |line: &Line| {
+            let top = origin.y + line_height * line.first_row as f32;
+            top + line_height >= bounds.top() && top <= bounds.bottom()
+        };
+        let want: Vec<usize> = (0..laid.lines.len())
+            .filter(|index| shown(&laid.lines[*index]))
+            .map(|index| index + 1)
+            .collect();
+        (numbers, want)
+    });
+    assert!(
+        numbers.first().is_some_and(|first| *first > 40),
+        "{numbers:?}"
+    );
+    assert_eq!(numbers, want);
 }

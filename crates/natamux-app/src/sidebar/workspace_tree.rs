@@ -21,7 +21,7 @@ use crate::app::shortcuts::{
 };
 use crate::sidebar::snapshot_memo::{SnapshotKey, SnapshotMemo};
 use crate::sidebar::tree_entries::{EntryAction, TreeKey, move_target, tree_key};
-use crate::sidebar::tree_lines::{LinesChange, changed_lines, tree_news};
+use crate::sidebar::tree_lines::{Heights, LinesChange, changed_lines, follow};
 use crate::sidebar::tree_model::{Line, TaskLook, TreeInput, TreeModel};
 use crate::sidebar::tree_rename::Rename;
 use crate::sidebar::workspace_groups::{Hold, held_id, next_hold};
@@ -84,6 +84,7 @@ pub struct WorkspaceTree {
     model_fresh: bool,
     /// The dashboard parts the tree last followed.
     seen: Seen,
+    heights: Heights,
     #[cfg(test)]
     pub(super) builds: usize,
     #[cfg(test)]
@@ -98,17 +99,15 @@ pub struct WorkspaceTree {
 impl WorkspaceTree {
     pub fn new(dashboard: Entity<Dashboard>, cx: &mut Context<Self>) -> Self {
         let observe = Dashboard::observe(&dashboard, cx, |tree, dashboard, cx| {
-            let gens = dashboard.read(cx).data.gens;
-            let news = tree_news(&tree.seen.take(&gens));
+            let model = tree.model.as_ref();
+            let data = dashboard.read(cx);
+            let news = follow(&mut tree.heights, &mut tree.seen, data, &tree.list, model);
             if news.build {
                 tree.model_fresh = false;
             }
             if news.draw {
                 tree.memo.invalidate();
                 cx.notify();
-            }
-            if news.measure {
-                tree.list.remeasure_items(0..tree.list.item_count());
             }
         });
         WorkspaceTree {
@@ -124,6 +123,7 @@ impl WorkspaceTree {
             model: None,
             model_fresh: false,
             seen: Seen::default(),
+            heights: Heights::default(),
             #[cfg(test)]
             builds: 0,
             #[cfg(test)]
