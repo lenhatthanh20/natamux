@@ -34,7 +34,8 @@ impl DraftStore {
         self.files.get(task, path)
     }
 
-    /// None drops the draft.
+    /// None drops the draft. The text is stored on each key; observers wake only when the file
+    /// becomes dirty or clean, or its version moves (they show dirty and stale, not the text).
     pub fn set_file(
         &mut self,
         task: &str,
@@ -42,8 +43,17 @@ impl DraftStore {
         draft: Option<FileDraft>,
         cx: &mut Context<Self>,
     ) {
-        if self.files.get(task, path) != draft.as_ref() {
-            self.files.set(task, path, draft);
+        let before = self.files.get(task, path);
+        if before == draft.as_ref() {
+            return;
+        }
+        let shown_same = match (before, draft.as_ref()) {
+            (Some(old), Some(new)) => old.version == new.version,
+            (None, None) => true,
+            _ => false,
+        };
+        self.files.set(task, path, draft);
+        if !shown_same {
             cx.notify();
         }
     }
@@ -79,3 +89,7 @@ impl DraftStore {
         quit_question(&self.files.unsaved(), &docs)
     }
 }
+
+#[cfg(test)]
+#[path = "draft_store_tests.rs"]
+mod tests;

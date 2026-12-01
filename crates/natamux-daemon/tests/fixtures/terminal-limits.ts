@@ -8,6 +8,8 @@ export const TICKET_TTL_MS = 30_000
 // goes out on the next turn; anything else waits this long for more.
 export const OUTPUT_COALESCE_MS = 4
 export const OUTPUT_IDLE_BYTES = 1024
+export const ECHO_WINDOW_MS = 40
+export const ECHO_SMALL_BYTES = 256
 // No frame is larger, so a big snapshot or a flood never makes one huge message.
 export const OUTPUT_FRAME_BYTES = 64 * 1024
 // The last output sent, kept for a client that comes back and only needs what it missed.

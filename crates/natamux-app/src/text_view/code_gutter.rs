@@ -13,9 +13,8 @@ use gpui::{App, Bounds, Font, Pixels, TextAlign, TextRun, Window, fill, point, p
 use theme::ActiveTheme;
 
 use super::code_paint::CodePaint;
-use super::code_rules::{Guide, active_guides, guides};
-use super::code_runs::line_bytes;
-use super::element::Layout;
+use super::code_rules::{Guide, LineIndex};
+use super::element::{Layout, Line};
 use super::outline::{OutlineItem, containing, outline, outline_in};
 use super::text_input::TextInput;
 use crate::git::diff_model::Status;
@@ -34,9 +33,11 @@ const DIFF_RIGHT_PAD: f32 = 3.;
 /// Sticky scroll looks for items this many lines below the top one.
 pub(super) const STICKY_LINES: usize = 10;
 
-/// The guides and the outline of the text, kept until it changes.
+/// The line index, the guides and the outline of the text, kept until it changes.
 #[derive(Default)]
 pub(super) struct Caches {
+    /// Line starts and indent facts, by the text version.
+    pub(super) lines: LineIndex,
     /// By the text version.
     guides: Option<(u64, Rc<Vec<Guide>>)>,
     /// By the text version and the caret's line.
@@ -181,12 +182,6 @@ pub(super) fn head_offset(text: &str, item: &OutlineItem) -> usize {
     }
 }
 
-/// The lines the selection `range` of `text` touches, both ends included.
-pub(super) fn selected_lines(text: &str, range: Range<usize>) -> Range<usize> {
-    let line = |at: usize| text[..at.min(text.len())].matches('\n').count();
-    line(range.start)..line(range.end) + 1
-}
-
 impl TextInput {
     /// The guides of the text and the ones active with the caret on `caret_line`.
     pub(super) fn cached_guides(&self, caret_line: usize) -> (Rc<Vec<Guide>>, Rc<Vec<usize>>) {
@@ -197,10 +192,11 @@ impl TextInput {
         let text = self.model.text();
         let mut kept = code.caches.borrow_mut();
         let caches = &mut *kept;
+        caches.lines.ensure(text, version);
         let found = match &caches.guides {
             Some((at, found)) if *at == version => found.clone(),
             _ => {
-                let found = Rc::new(guides(text));
+                let found = Rc::new(caches.lines.guides());
                 caches.guides = Some((version, found.clone()));
                 caches.active = None;
                 found
@@ -209,7 +205,7 @@ impl TextInput {
         let active = match &caches.active {
             Some((at, line, active)) if *at == version && *line == caret_line => active.clone(),
             _ => {
-                let active = Rc::new(active_guides(text, &found, caret_line));
+                let active = Rc::new(caches.lines.active_guides(&found, caret_line));
                 caches.active = Some((version, caret_line, active.clone()));
                 active
             }
@@ -280,18 +276,25 @@ impl TextInput {
         let Some(code) = self.code.as_ref() else {
             return;
         };
-        let text = self.model.text();
         let line_height = laid.line_height;
         if laid.key.gutter > px(0.) {
-            let selected = selected_lines(text, self.model.selection().range());
+            let range = self.model.selection().range();
+            let selected =
+                self.with_lines(|lines, _| lines.row_of(range.start)..lines.row_of(range.end) + 1);
             let diff = code.diff.as_ref();
             let mut added = Vec::new();
-            let numbers = laid
+            let top_of = |line: &Line| origin.y + line_height * line.first_row as f32;
+            // The lines are in row order: only those from the first one in the box are looked at.
+            let first = laid
                 .lines
+                .partition_point(|line| top_of(line) + line_height < bounds.top());
+            let numbers = laid.lines[first..]
                 .iter()
                 .enumerate()
+                .map(|(at, line)| (first + at, line))
+                .take_while(|(_, line)| top_of(line) <= bounds.bottom())
                 .filter_map(|(index, line)| {
-                    let top = origin.y + line_height * line.first_row as f32;
+                    let top = top_of(line);
                     let shown = top + line_height >= bounds.top() && top <= bounds.bottom();
                     // A diff side numbers its lines as in their file; deleted lines have none.
                     let (number, is_added) = match diff {
@@ -327,7 +330,8 @@ impl TextInput {
         let scroll_top = self.scroll.y / line_height;
         let top_line = laid.line_index_of_row(scroll_top as usize);
         let last_line = laid.lines.len().saturating_sub(1);
-        let near = line_bytes(text, &(top_line..(top_line + STICKY_LINES).min(last_line)));
+        let lines = top_line..(top_line + STICKY_LINES).min(last_line);
+        let near = self.with_lines(|index, text| index.line_bytes(text, &lines));
         let around = self.near_outline(near);
         if around.is_empty() {
             return Vec::new();

@@ -15,12 +15,11 @@ use gpui::{
 use ui::prelude::*;
 
 use super::change_rules::{LineChange, Side};
-use super::diff_model::{self, FileDiff, Row, Status, inline_rows, word_chars};
-use super::diff_rows::{self, SideRows};
+use super::diff_model::{FileDiff, Status};
+use super::diff_rows;
 use super::diff_rules::{DiffRefresh, HunkRows, diff_refresh, line_change};
 use super::languages::lang_for;
 use super::review_blocks::ReviewInput;
-use super::whitespace_rules::diff_base;
 use crate::text_view::diff_side::{DiffSide, Place};
 use crate::text_view::text_input::actions::ToggleSelectedDiffHunks;
 use natamux_proto::workspaces::review_comments::ReviewComment;
@@ -75,6 +74,8 @@ pub struct DiffView {
     pub(super) version: u64,
     /// The read whose texts `hunks` were worked out from.
     pub(super) hunks_for: Option<u64>,
+    /// The read had no original (a new file): its hunks differ from those of an empty original.
+    pub(super) no_base: bool,
     pub(super) movable: bool,
     pub(super) moving: bool,
     options: Option<DiffOptions>,
@@ -87,6 +88,10 @@ pub struct DiffView {
     pub(super) closed: Vec<usize>,
     /// The change under the pointer on each side; its buttons show too.
     pub(super) hovered: [Option<usize>; 2],
+    /// The diff of a large newer read, worked out on a background thread (C7).
+    _pending: Option<gpui::Task<()>>,
+    /// Its result, put in at the next draw, so its main-thread work is in a frame.
+    arrived: Option<update::Worked>,
 }
 
 impl EventEmitter<DiffEvent> for DiffView {}
@@ -97,6 +102,7 @@ impl DiffView {
             key: None,
             version: 0,
             hunks_for: None,
+            no_base: false,
             movable: false,
             moving: false,
             options: None,
@@ -107,6 +113,8 @@ impl DiffView {
             sides: None,
             closed: Vec::new(),
             hovered: [None, None],
+            _pending: None,
+            arrived: None,
         }
     }
 
@@ -134,13 +142,7 @@ impl DiffView {
         match diff_refresh(same_file, same_read, self.options == Some(options)) {
             DiffRefresh::Keep => {}
             DiffRefresh::Update if self.sides.is_some() => {
-                self.version = version;
-                self.work_out(original, modified);
-                // The changes come back open, as Zed's editor opened them all again.
-                self.closed.clear();
-                self.refresh_rows(cx);
-                cx.emit(DiffEvent::Ready);
-                cx.notify();
+                self.update(version, original, modified, cx);
             }
             _ if same_read && same_base => {
                 self.options = Some(options);
@@ -179,24 +181,13 @@ impl DiffView {
         self.path = Some(path.to_owned());
         self.version = version;
         self.options = Some(options);
+        // Another file or another base: a diff still being worked out is not of it.
+        (self._pending, self.arrived) = (None, None);
         self.work_out(original, modified);
         self.build(window, cx);
         if let (Some(scroll), Some(sides)) = (scroll, self.sides.as_ref()) {
             sides.right.set_scroll(scroll, cx);
         }
-    }
-
-    /// The hunks and the changed words of `original` (None: a new file) and `modified`.
-    fn work_out(&mut self, original: Option<&str>, modified: &str) {
-        let Some(options) = self.options else {
-            return;
-        };
-        let path = self.path.as_deref().unwrap_or_default();
-        let base = diff_base(original, modified, options.ignore_whitespace);
-        let diff = diff_model::diff(base.as_deref(), modified, word_chars(path));
-        self.hunks = diff.hunk_rows();
-        self.diff = Some(diff);
-        self.hunks_for = Some(self.version);
     }
 
     /// Another body shows: drop the sides, so a later show starts fresh.
@@ -288,61 +279,6 @@ impl DiffView {
                 cx.notify();
             }
         })
-    }
-
-    /// The rows of each side for the shown diff, the options, the closed changes and the
-    /// comments, put into the sides (the same sides: the caret and the scroll stay).
-    pub(super) fn refresh_rows(&mut self, cx: &mut Context<Self>) {
-        let Some(options) = self.options else {
-            return;
-        };
-        let (Some(diff), Some(sides)) = (self.diff.as_ref(), self.sides.as_ref()) else {
-            return;
-        };
-        let mut shown = self.side_rows(diff, options, sides.left.is_some());
-        let comments = self.comment_blocks(&mut shown);
-        let path = self.path.clone().unwrap_or_default();
-        let targets: Vec<(DiffSide, SideRows, bool)> = shown
-            .into_iter()
-            .filter_map(|(index, rows)| Some((sides.get(index)?.clone(), rows, index == RIGHT)))
-            .collect();
-        for (side, rows, new_side) in targets {
-            side.show_rows(&path, diff, rows, new_side, cx);
-        }
-        if let Some(sides) = self.sides.as_mut() {
-            sides.comments = comments;
-        }
-    }
-
-    /// What each side shows: (side, rows), the left side first.
-    fn side_rows(
-        &self,
-        diff: &FileDiff,
-        options: DiffOptions,
-        two_sides: bool,
-    ) -> Vec<(usize, SideRows)> {
-        let (old_rows, new_rows) = (diff.old_rows(), diff.new_rows());
-        let hunks = &self.hunks;
-        if two_sides {
-            let rows =
-                |side| diff_model::side_rows(hunks, side, old_rows, new_rows, options.collapse);
-            return vec![
-                (LEFT, diff_rows::side_rows(diff, &rows(Side::Old), false)),
-                (RIGHT, diff_rows::side_rows(diff, &rows(Side::New), true)),
-            ];
-        }
-        let closed = |row: u32| {
-            self.closed
-                .iter()
-                .any(|&index| hunks.get(index).is_some_and(|hunk| hunk.old.contains(&row)))
-        };
-        let rows: Vec<Row> = inline_rows(hunks, new_rows, options.collapse)
-            .into_iter()
-            .filter(|row| !matches!(row, Row::Deleted { row } if closed(*row)))
-            .collect();
-        let mut side = diff_rows::side_rows(diff, &rows, true);
-        side.close(&self.closed);
-        vec![(RIGHT, side)]
     }
 
     /// Mod+' in an inline diff: the change at the caret closes or opens its deleted lines. Side
@@ -625,6 +561,9 @@ impl DiffView {
 
 impl Render for DiffView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(worked) = self.arrived.take() {
+            self.put_worked(worked, cx);
+        }
         let Some(sides) = &self.sides else {
             return div().size_full().into_any_element();
         };
@@ -656,6 +595,9 @@ impl Render for DiffView {
     }
 }
 
+#[path = "diff_update.rs"]
+mod update;
+
 #[cfg(test)]
 #[path = "diff_view_tests.rs"]
 mod tests;
@@ -663,3 +605,7 @@ mod tests;
 #[cfg(test)]
 #[path = "diff_mouse_tests.rs"]
 mod mouse_tests;
+
+#[cfg(test)]
+#[path = "diff_update_tests.rs"]
+mod update_tests;

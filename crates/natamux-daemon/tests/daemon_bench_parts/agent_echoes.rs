@@ -1,7 +1,7 @@
 //! The echo of a typed shell while 29 agents print, each shown in an acking pane (T-0210).
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -9,7 +9,7 @@ use natamux_daemon::terminals::service::AttachOptions;
 use natamux_daemon::terminals::types::{ClientRef, Frame, TerminalClient};
 use natamux_proto::terminals::messages::{ACK_EVERY_BYTES, ServerMessage};
 
-use super::{AGENTS, COLS, Echoes, Sink, TASK, echoes, emit, setup, size};
+use super::{AGENTS, COLS, ECHOES, Echoes, FLOODING, Sink, TASK, echoes, emit, ms, setup, size};
 
 /// An agent's TUI redraws this often, and scrolls a long answer this often.
 const AGENT_FRAME_MS: u64 = 100;
@@ -135,4 +135,96 @@ pub fn echo_while_agents_print() -> (f64, f64) {
     drop(panes);
     service.close_all();
     measured
+}
+
+/// Counts the bytes that reach the client once the catch-up ended, with the time of each chunk.
+struct SplitEchoes {
+    live: AtomicBool,
+    heard: Mutex<Sender<(Instant, usize)>>,
+}
+
+impl TerminalClient for SplitEchoes {
+    fn send(&self, frame: Frame) {
+        match frame {
+            Frame::Message(ServerMessage::Replayed { .. }) => {
+                self.live.store(true, Ordering::SeqCst);
+            }
+            Frame::Bytes(bytes) if self.live.load(Ordering::SeqCst) => {
+                self.heard
+                    .lock()
+                    .unwrap()
+                    .send((Instant::now(), bytes.len()))
+                    .ok();
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A shell that answers a key in two writes 1 ms apart while 5 others flood: p95 in ms from the
+/// input to the chunk that brings the second byte (the daemon may join the two writes).
+pub fn echo_split_while_flooding() -> f64 {
+    let (service, sinks) = setup();
+    for index in 1..=FLOODING {
+        super::open(&service, &format!("flood-{index}"));
+    }
+    let (heard, arrivals) = channel();
+    let split = Arc::new(SplitEchoes {
+        live: AtomicBool::new(false),
+        heard: Mutex::new(heard),
+    });
+    let client: ClientRef = split.clone();
+    let _detach = service
+        .attach(TASK, client, size(), "split", AttachOptions::default())
+        .unwrap();
+    let all: Vec<Sink> = sinks.lock().unwrap().clone();
+    let stop = Arc::new(AtomicBool::new(false));
+    let block: Vec<u8> = (0..600)
+        .flat_map(|line| format!("{line:05} {}\r\n", "f".repeat(100)).into_bytes())
+        .take(64 * 1024)
+        .collect();
+    let floods: Vec<_> = all[..FLOODING]
+        .iter()
+        .map(|sink| {
+            let (sink, stop, block) = (Arc::clone(sink), Arc::clone(&stop), block.clone());
+            std::thread::spawn(move || {
+                while !stop.load(Ordering::SeqCst) {
+                    emit(&sink, &block);
+                }
+            })
+        })
+        .collect();
+    std::thread::sleep(Duration::from_millis(300));
+    while arrivals.try_recv().is_ok() {}
+    let typed = &all[FLOODING];
+    let mut delays = Vec::with_capacity(ECHOES);
+    for _ in 0..ECHOES {
+        let start = Instant::now();
+        // A real key reaches the shell first; the echo path of the daemon keys on this write.
+        service.input(TASK, "split", None, "k");
+        emit(typed, b"k");
+        std::thread::sleep(Duration::from_millis(1));
+        emit(typed, b"j");
+        let mut got = 0;
+        loop {
+            let Ok((at, len)) = arrivals.recv_timeout(Duration::from_secs(1)) else {
+                delays.push(1000.0);
+                break;
+            };
+            got += len;
+            if got >= 2 {
+                delays.push(ms(at.duration_since(start)));
+                break;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(15));
+        while arrivals.try_recv().is_ok() {}
+    }
+    stop.store(true, Ordering::SeqCst);
+    for flood in floods {
+        flood.join().unwrap();
+    }
+    service.close_all();
+    delays.sort_by(f64::total_cmp);
+    delays[((delays.len() - 1) as f64 * 0.95).round() as usize]
 }

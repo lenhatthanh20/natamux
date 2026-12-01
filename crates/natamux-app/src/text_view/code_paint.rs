@@ -49,7 +49,6 @@ impl TextInput {
         let Some(code) = self.code.as_ref() else {
             return CodePaint::default();
         };
-        let text = self.model.text();
         let line_height = laid.line_height;
         let mut paint = CodePaint {
             all_whitespace: cx
@@ -69,7 +68,7 @@ impl TextInput {
             paint.markers = self.bar_markers(laid, bar, cx);
         }
         if code.guides {
-            let caret_row = text[..self.model.head()].matches('\n').count();
+            let caret_row = self.with_lines(|lines, _| lines.row_of(self.model.head()));
             let (found, active) = self.cached_guides(caret_row);
             for (index, guide) in found.iter().enumerate() {
                 let (Some(first), Some(last)) =

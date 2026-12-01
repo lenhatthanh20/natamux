@@ -46,6 +46,9 @@ pub struct TaskBoard {
     hover_shown: Option<String>,
     #[cfg(test)]
     pub draws: usize,
+    /// Times a column measured its cards again.
+    #[cfg(test)]
+    pub measures: usize,
     /// Cards the lists built, to see that off-screen cards are not.
     #[cfg(test)]
     pub built: std::cell::Cell<usize>,
@@ -72,6 +75,8 @@ impl TaskBoard {
             draws: 0,
             #[cfg(test)]
             built: std::cell::Cell::new(0),
+            #[cfg(test)]
+            measures: 0,
         }
     }
 
@@ -91,18 +96,37 @@ impl TaskBoard {
             return false;
         }
         self.rows = rows;
+        self.mark_dirty();
         cx.notify();
         true
     }
 
+    /// The dashboard data a card shows changed (diff stats, waits, activity): draw and measure
+    /// the cards again.
+    pub fn data_changed(&mut self, cx: &mut Context<Self>) {
+        self.mark_dirty();
+        cx.notify();
+    }
+
+    /// A dashboard change the board shows. `cards`: a part a card reads changed. A moved
+    /// selection alone changes no card's height, so it draws without a new measure.
+    pub fn changed(&mut self, cards: bool, cx: &mut Context<Self>) {
+        if cards {
+            self.mark_dirty();
+        }
+        cx.notify();
+    }
+
     fn fold(&mut self, state: TaskState, fold: bool, cx: &mut Context<Self>) {
         self.folds.set(state, fold);
+        self.mark_dirty();
         cx.notify();
     }
 
     /// "Show N more" under a capped column.
     fn more(&mut self, state: TaskState, cx: &mut Context<Self>) {
         self.limits.show_more(state);
+        self.mark_dirty();
         cx.notify();
     }
 

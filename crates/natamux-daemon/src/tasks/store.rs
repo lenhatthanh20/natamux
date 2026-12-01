@@ -171,6 +171,12 @@ impl Store {
     /// `list_tasks`. No copy of the task: a hook looks for its task by folder on every call.
     pub fn id_in_workspace(&mut self, holds: impl Fn(&str) -> bool) -> Option<String> {
         self.sync.check_folder();
+        self.id_in_workspace_known(holds)
+    }
+
+    /// As `id_in_workspace`, from the tasks in memory, with no folder pass: a hook must not pay
+    /// for the scan of 2,000 files.
+    pub fn id_in_workspace_known(&self, holds: impl Fn(&str) -> bool) -> Option<String> {
         self.sync
             .tasks
             .values()

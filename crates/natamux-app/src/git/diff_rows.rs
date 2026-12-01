@@ -257,17 +257,63 @@ impl HunkCursor<'_> {
 
 /// What a side shows for `rows` of `diff`: the rows of the working tree's side (`new_side`, also
 /// inline) or of the last commit's side of side by side.
+#[cfg(test)]
 pub fn side_rows(diff: &FileDiff, rows: &[Row], new_side: bool) -> SideRows {
+    side_work(diff, rows, new_side).rows()
+}
+
+/// `side_rows` before its `above`, which is an `Rc` as the layout keeps it: this part has none, so
+/// a background thread can build it (C7).
+#[derive(Debug)]
+pub struct RowsWork {
+    pub text: String,
+    lines: Vec<SideLine>,
+    line_starts: Vec<usize>,
+    blocks: Vec<Block>,
+    kinds: Vec<Kind>,
+    markers: Vec<(usize, usize)>,
+    words: Vec<(Range<usize>, Status)>,
+    shown: [Vec<Option<usize>>; 2],
+}
+
+impl RowsWork {
+    /// The side's rows, with the empty rows above each line.
+    pub fn rows(self) -> SideRows {
+        let mut above = vec![0; self.lines.len() + 1];
+        for block in &self.blocks {
+            above[block.line] += block.rows;
+        }
+        SideRows {
+            text: self.text,
+            lines: self.lines,
+            line_starts: self.line_starts,
+            blocks: self.blocks,
+            above: Rc::from(above),
+            kinds: self.kinds,
+            markers: self.markers,
+            words: self.words,
+            shown: self.shown,
+            closed: Vec::new(),
+            taken_len: 0,
+        }
+    }
+}
+
+/// `side_rows` less its `above`.
+pub fn side_work(diff: &FileDiff, rows: &[Row], new_side: bool) -> RowsWork {
     let sources = [line_ranges(&diff.old), line_ranges(&diff.new)];
     let hunks = diff.hunk_rows();
-    let mut side = SideRows::empty();
-    side.kinds = hunks.iter().map(Kind::of).collect();
+    let mut side = RowsWork {
+        text: String::new(),
+        lines: Vec::new(),
+        line_starts: vec![0],
+        blocks: Vec::new(),
+        kinds: hunks.iter().map(Kind::of).collect(),
+        markers: Vec::new(),
+        words: Vec::new(),
+        shown: [Vec::new(), Vec::new()],
+    };
     let shown = add_lines(&mut side, diff, &sources, rows, new_side);
-    let mut above = vec![0; side.lines.len() + 1];
-    for block in &side.blocks {
-        above[block.line] += block.rows;
-    }
-    side.above = Rc::from(above);
     // The working tree's side marks where a hunk's deleted lines were when none of them shows:
     // always side by side, and inline when the hunk is closed.
     if new_side {
@@ -294,7 +340,7 @@ pub fn side_rows(diff: &FileDiff, rows: &[Row], new_side: bool) -> SideRows {
 /// Puts the lines and the empty rows of `rows` into `side`. Gives, per file, the line of the
 /// side's text each of its rows shows on.
 fn add_lines(
-    side: &mut SideRows,
+    side: &mut RowsWork,
     diff: &FileDiff,
     sources: &[Vec<Range<usize>>; 2],
     rows: &[Row],
@@ -363,7 +409,7 @@ fn add_lines(
 
 /// Puts the changed words of `diff` that show into `side`, cut at line ends.
 fn add_words(
-    side: &mut SideRows,
+    side: &mut RowsWork,
     diff: &FileDiff,
     sources: &[Vec<Range<usize>>; 2],
     shown: &[Vec<Option<usize>>; 2],

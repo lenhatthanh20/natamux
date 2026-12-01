@@ -210,3 +210,25 @@ fn a_filter_or_a_sort_still_refreshes(cx: &mut TestAppContext) {
         assert!(!view.shown_ids.iter().any(|id| id == "T-0137"));
     });
 }
+
+fn board_measures(view: &Entity<TaskView>, cx: &mut VisualTestContext) -> usize {
+    view.read_with(cx, |view, cx| view.board.read(cx).measures)
+}
+
+#[gpui::test]
+fn a_moved_selection_draws_the_board_but_measures_no_card_again(cx: &mut TestAppContext) {
+    let (dashboard, view, cx) = all_tasks(cx);
+    dashboard.update(cx, |dashboard, cx| dashboard.set_layout(Layout::Board, cx));
+    cx.run_until_parked();
+    for id in ["T-0146", "T-0147"] {
+        let (drawn, measured) = (board_draws(&view, cx), board_measures(&view, cx));
+        dashboard.update(cx, |dashboard, cx| dashboard.select(Some(id.to_owned()), cx));
+        cx.run_until_parked();
+        assert!(board_draws(&view, cx) > drawn, "no draw for {id}");
+        assert_eq!(board_measures(&view, cx), measured, "measured for {id}");
+    }
+    // A change of what a card shows still measures.
+    let measured = board_measures(&view, cx);
+    send(&dashboard, diff_stats(&[("T-0146", 10)]), cx);
+    assert!(board_measures(&view, cx) > measured);
+}

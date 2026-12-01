@@ -44,7 +44,7 @@ The existing targets are in [plan-rust-migration.md, "Target numbers"](plan-rust
 
 `crates/natamux-app/src/app/flow_bench.rs` and `flow_bench_steps.rs`. The flag implies `--fake-daemon`. The fake grows its task list to `--bench-tasks N` (default 200) copies of the seed tasks; the shots never do this, so they keep the seed data. Each flow runs 5 times. At the end the app saves a perf report (its `flows` part has every run), prints one `flow_bench: {...}` line with `<flow>_p50_ms`, `<flow>_p95_ms` and `<flow>_runs` of each flow and the other numbers, and quits. A flow that cannot run prints `flow_bench: <flow> skipped: <why>` and the next one runs.
 
-`--bench-only resize` runs that flow alone (it implies `--bench-flows`); `--bench-repeat N` (1 to 100, default 1) repeats the 40 window steps N times. The `resize` flow also prints `resize_frames`, `resize_frame_p95_ms` and `resize_frame_max_ms`. The CI step "Profile of one flows run" runs `--bench-only resize --bench-repeat 15` (about 30 s) under `sample` into `perf/resize-sample.txt`, and its output line goes to `perf/resize-flows.txt`, which `scripts/perf-check.py` does not read.
+`--bench-only resize` runs that flow alone (it implies `--bench-flows`); `--bench-repeat N` (1 to 100, default 1) repeats the 40 window steps N times. `--bench-only task_switch` runs the task switch alone. The CI step "Task switch with 1,000 tasks" runs it 5 times with `--bench-tasks 1000` into `perf/flows-1000.txt`, which `scripts/perf-check.py` reads. With 1,000 tasks the rows are named `task_switch_seen_1000_*` and `task_switch_unseen_1000_*`, so the rows of the 200-task runs keep their meaning. A run of one flow prints no `tasks` and no `app_rss_mb`. The `resize` flow also prints `resize_frames`, `resize_frame_p95_ms` and `resize_frame_max_ms`. The CI step "Profile of one flows run" runs `--bench-only resize --bench-repeat 15` (about 30 s) under `sample` into `perf/resize-sample.txt`, and its output line goes to `perf/resize-flows.txt`, which `scripts/perf-check.py` does not read.
 
 "Drawn" below means: the end of the first frame whose frame callback sees the change. A frame callback runs before the frame's draw; a task spawned in it runs on the main thread right after that draw.
 
@@ -60,9 +60,23 @@ The existing targets are in [plan-rust-migration.md, "Target numbers"](plan-rust
 | `diff_open_10000_*` | a 10,000-line diff (about 140 hunks) picked in the Changes tab, after another file (the fake answers at once) | the first frame that draws it |
 | `resize_frame_p50_ms`, `resize_frame_p99_ms` | perf overlay frame times while the window steps 40 times between 1280×800 and 1100×700, 6 panes in the Agents grid | |
 | `palette_key_*` | the jump palette's query grows by one letter, 1,000 tasks | the next frame drawn |
+| `task_switch_seen_1000_draw_*` | the same flow with 1,000 tasks (`--bench-only task_switch --bench-tasks 1000`) | start of the frame that shows the change, to the end of its draw |
+| `resize_full_frame_p50_ms`, `resize_full_frame_p99_ms` | the same steps with a full history (`scrollback_lines(120)` lines of 120 columns) in each of the 6 panes, which are terminals never open before. `resize_frame_*` stays the control with empty screens | |
+| `board_select_frame_*` | the Down key sent to the focused board with Show finished, through the keymap, so the selection moves one card | frame start to the end of its draw (main-thread time) |
+| `editor_type_5000_draw_*`, `editor_type_50000_*`, `editor_type_50000_draw_*` | as `editor_type_5000_*`, and the same in a 50,000-line file (about 3 MB); `_draw_` starts at the frame start | `_draw_`: the end of the frame's draw |
+| `diff_open_10000_draw_*` | start of the frame that draws the 10,000-line diff | the end of its draw |
+| `changes_pick_2000_draw_*` | a far-away file picked in a Changes tab with 2,000 changed files | start of the first frame that shows the diff, to the end of its draw |
+| `file_tree_5000_frame_*` | the Files panel with 5,000 files in 50 open folders told to draw again, 20 times | frame start to the end of its draw |
+| `diff_update_10000_main_ms` | the fake rewrites one line of the shown 10,000-line file and sends `WorkspaceChanged`, as the daemon does; 5 runs | the heaviest frame within 1 s (frame start to the end of its draw), median of the runs. The diff and the rows of a large file are worked out on a background thread; the draw that shows them puts them into the sides, so this is main-thread time, not only the update call |
 | `<flow>_draw_p50_ms`, `<flow>_draw_p95_ms` (`task_switch_seen`, `task_switch_unseen`, `diff_click`, `palette_key`) | start of the frame that shows the change | end of its draw: the frame alone, without the wait for the display's next refresh |
 | `board_frame_*` | the board with Show finished, 300 Done tasks and the 200 open tasks of the event flows, told to draw again | frame start to the end of its draw (main-thread time) |
 | `app_rss_mb` | `ps` RSS of the app after the flows, before the terminal flood | |
+
+Terminal flows and gate 2 (`terminal_*`, `term_*`, `gate2_*`):
+
+- Key to glyph (`terminal_key_to_glyph_p95_ms`, `terminal_key_flood_to_glyph_p95_ms`, `gate2_key_to_glyph_p95_ms`): the key is sent, and the time ends at the end of the draw of the first frame whose draw holds the echo. A frame that starts before the echo was parsed does not count; the next one does. It is the end of the app's draw, not the GPU present or the display's refresh, which the app cannot see. So it no longer holds one more refresh, and the numbers before T-0396 (about 34 ms) are not the same measure. These rows have no baseline in `scripts/perf-baseline.json`, so nothing needs a reset.
+- `term_flood_draw_*`: every frame drawn while one pane prints 100 lines a second for 4 s, frame start to the end of its draw. `term_grid_draw_*`: the same with all 6 panes of the grid printing 10 lines a second each for 4 s.
+- The draw causes: `--count-draws` also prints a `draw-causes` line on stderr each second: wakes of the motion timer (`beat`, `spin`, `pulse`), the views they notified, and `other`, the draws that no wake explains. Stdout is as before.
 
 Known limits of the flow timers:
 
@@ -99,6 +113,9 @@ CPU and draws a second of the fake's task table with focus and behind Finder; it
 | `hook_paced_p50_ms`, `hook_paced_p95_ms` | the same from 30 threads, each starting 0.7 ms after the one before and waiting 20 ms after each hook (50 hooks a second each, far more than a real agent): what an agent waits for a hook. `hook_p95_ms` adds the queue of 30 busy threads on 4 cores, which no real use has |
 | `restore_snapshot_ms` | p50 of 10 runs: from `attach` to the first snapshot bytes the client gets, for a shell with a saved screen (120x40, 1,000 history rows) that the open-shells file lists. Asserted at 50 ms in `daemon_bench.rs`; the numbers are in `tests/daemon_bench_parts/opens.rs`. |
 | `screen_save_30_ms` | `TerminalService::save_screens` with 30 shells that each hold a full screen and printed since: the cost at shutdown. Reported; asserted at 1,000 ms in `daemon_bench.rs`. |
+| `hook_folder_scan_stall_max_ms` | the slowest hook while 30 agents send paced hooks (350 each, about 7 s) and `TaskService::init` has started the folder scan over 2,000 task files: a hook that waits for the scan. Reported only. |
+| `changes_list_ms` | p50 of 6 runs of `list_changes` with counts, in a repo of 20,000 tracked files with 300 edited and 300 untracked ones; the first run is dropped as a warm-up. Reported only. |
+| `echo_split_p95_ms` | as the echo bench with 5 flooding shells, but the typed shell writes `k`, waits 1 ms and writes `j`; the time is from the input to the chunk that brings the echo to 2 bytes. Reported only. |
 | `shell_first_output_ms` | p50 of 5 runs: from the real `spawn_shell` of the login shell in a temp folder to its first output byte. It depends on the shell and its startup files, so it is only reported. `null` when the spawn fails or on Windows. |
 
 ## Before and after (CI)
@@ -247,7 +264,7 @@ Notes on the numbers:
 - New daemon row `daemon_idle_shell_kib`: the RSS growth for one of the 30 idle shells. `daemon_idle_30_shells_rss_mb` is `daemon_idle_rss_mb` (the RSS of the whole test process) under a clearer name; the old name stays for the baselines.
 - New daemon row `daemon_busy_shell_mb`: `daemon_busy_grown_mb` for one of the 30 busy shells, to read against the 10 MB history budget of a terminal.
 - New daemon rows `hook_staged_single_p50_ms`, `hook_staged_paced_p95_ms`, `hook_staged_paced_max_ms`: the hook on the wiring of `start.rs` (`daemon_bench_parts/staged_hooks.rs`): the stage runner finds the lane from a `.natamux.json` with prompts, a dashboard listens on the event bus, the open shells keep the session, the usage service hears each turn end, each task has 500 events and the store 2,000 finished tasks. The runner is not started, so no agent launches. The `hook_*` rows stay the bare service.
-- New app rows `terminal_key_to_glyph_p95_ms`, `terminal_key_to_echo_p95_ms` and the same with `terminal_key_flood_`: 60 letters typed 150 ms apart into a pane whose fake terminal echoes them, in a quiet grid of 6 and while another pane prints; the same definition as gate 2, so the glyph time holds one more refresh (`app/flow_bench_term.rs`).
+- New app rows `terminal_key_to_glyph_p95_ms`, `terminal_key_to_echo_p95_ms` and the same with `terminal_key_flood_`: 60 letters typed 150 ms apart into a pane whose fake terminal echoes them, in a quiet grid of 6 and while another pane prints; the same definition as gate 2, (`app/flow_bench_term.rs`). T-0396 changed the end of the glyph time: it is now the end of the draw that holds the echo, not the next refresh (see "How each number is measured").
 - New app rows `app_rss_per_terminal_mb` and `app_rss_per_hidden_terminal_mb`: the RSS growth per terminal for 6 panes whose screens come with a full history (120-col lines, `scrollback_lines(120)` of them), once shown and once hidden with `set_visible(false)`; `app_rss_per_empty_terminal_mb` and `app_rss_per_hidden_empty_terminal_mb` the same with empty screens. One run per flows run, so read the median of the 5.
 - New start steps `keymap_ms`, `menus_ms`, `window_open_ms`, and `first_draw_ms` (the end of the start code to the first frame), and `app_rss_smoke_mb`, the RSS at the end of `--smoke`.
 - New idle rows `table_focus_draws` and the `task_*` case of `motion-cost.sh` (task T-0146 open), now a perf.yml step that may fail on the script's own limits; both cases also save a 10 s profile with focus (`perf/motion*-focus-sample.txt`).
@@ -296,6 +313,57 @@ The new rows, median of the 11 runs after:
 | `app_binary_mb` | 40.29 (40.29–40.29) |
 | `daemon_binary_mb` | 8.94 (8.94–8.94) |
 | `cli_binary_mb` | 1.86 (1.86–1.86) |
+
+## Fourth round: long lists, large files, echo (T-0396, 2026-12-01)
+
+New bench rows came first (a file tree of 5,000 rows, a Changes list of 2,000 files, typing in a 50,000-line file, a live update of a 10,000-line diff, a full terminal grid, a resize with full panes, a task switch with 1,000 tasks, an echo next to a flood, a folder scan next to hooks). Then seven fixes that needed no number, and the fixes of "Decisions from the numbers" below.
+
+"Before" is `main` (c8099900) plus the new bench rows; "after" is the branch. 10 `perf.yml` runs of each, pushed at the same time, so both sides share the runners of the hour. Median (lowest–highest), times in ms.
+
+| Number | Before | After |
+|---|---|---|
+| `file_tree_5000_frame_p50_ms` | 314.0 (254.6–419.8) | 6.4 (5.8–7.3) |
+| `file_tree_5000_frame_p95_ms` | 395.1 (260.9–532.5) | 11.6 (8.7–13.1) |
+| `editor_type_50000_draw_p50_ms` | 29.9 (23.9–37.1) | 13.6 (10.9–15.1) |
+| `editor_type_50000_draw_p95_ms` | 40.2 (29.1–50.1) | 19.1 (16.8–22.1) |
+| `editor_type_50000_p50_ms` | 42.0 (37.4–48.6) | 25.9 (23.2–27.0) |
+| `editor_type_5000_draw_p50_ms` | 10.5 (9.5–12.1) | 7.2 (5.4–7.7) |
+| `diff_update_10000_main_ms` | 29.7 (27.7–32.7) | 11.4 (10.8–12.7) |
+| `echo_split_p95_ms` | 6.8 (6.6–7.0) | 2.4 (2.1–2.7) |
+| `echo_flood_p95_ms` | 0.8 (0.7–0.9) | 0.85 (0.6–1.1) |
+| `board_frame_p50_ms` | 14.3 (12.6–17.9) | 10.8 (10.1–13.6) |
+| `board_frame_p95_ms` | 19.1 (15.9–21.6) | 14.9 (13.3–18.6) |
+| `changes_list_ms` | 69.6 (54.5–86.9) | 54.7 (47.4–86.2) |
+| `changes_pick_2000_draw_p50_ms` | 5.9 (4.6–8.4) | 5.8 (4.9–7.1) |
+| `task_switch_seen_1000_draw_p50_ms` | 21.3 (13.9–25.5) | 20.5 (11.9–22.3) |
+| `task_switch_seen_draw_p50_ms` | 14.1 (10.4–18.6) | 13.4 (9.6–14.3) |
+| `hook_folder_scan_stall_max_ms` | 60.7 (12.7–417.8) | 100.8 (8.0–276.1) |
+| `terminal_key_to_glyph_p95_ms` | 26.7 (25.5–29.7) | 27.2 (25.2–29.4) |
+| `gate2_key_to_glyph_p95_ms` | 22.2 (20.8–23.5) | 21.5 (20.7–23.8) |
+| `term_grid_draw_p95_ms` | 7.7 (7.0–10.1) | 7.9 (6.9–9.7) |
+| `resize_frame_p99_ms` / `resize_full_frame_p99_ms` | 41.3 / 47.5 | 41.3 / 47.6 |
+| `menus_ms` | 22.6 (10.8–85.7) | 16.4 (13.7–42.7) |
+| `app_rss_mb` | 179.6 (178.0–181.1) | 180.9 (178.1–183.8) |
+
+What was done:
+
+- **Files tree** (`files/file_tree.rs`): a gpui `list` builds only the rows in view; a cursor key reveals its row. A frame with 5,000 open rows went from 314 to 6 ms.
+- **Typing in a large file**: a key lays out only the lines it changed; the lines before and after are kept and moved (`text_view/layout_edit.rs`). The gutter and the text paint start at the first line in view. The parser takes its edit from the model's own edits, with a kept index of line starts, so no byte diff and no copy of the file per key. The draft store wakes its observers only when a file turns dirty or clean, not on every key.
+- **Live update of a shown diff**: for texts over 128 KiB together, the line diff, the side rows and the text edits are worked out on a background thread. A result older than the newest read is dropped; the old rows stay on screen until then; caret and scroll stay. The old parse tree is edited, not built again.
+- **Echo next to output** (`terminals/session_output.rs`): a chunk under 256 bytes that comes within 40 ms of input to the same session is sent at once, not after the 4 ms coalesce wait. Floods are batched as before (`echo_flood_p95_ms` did not move).
+- **Board**: the columns are worked out again only after the data changed, not on every frame.
+- **Changes list read** (`natamux-git/src/changes.rs`): the line counts of tracked files are read on a second thread next to the status.
+- **Menus** (macOS): the menu bar is set after the first frame.
+- **Markdown preview**: parsed again only after the text changed.
+- **Terminal key**: a key that changes nothing on screen (caret already shown, no bell, no selection) asks for no draw.
+- **Hooks and the task folder**: the folder pass reads the folder and the file times outside the store lock, and a hook looks its task up in memory first; it scans only when the task is not found.
+
+What did not move, and why:
+
+- `terminal_key_to_glyph_p95_ms` stays at 27 ms in the flows, over the 25 ms asked for. `gate2_key_to_glyph_p95_ms`, the same path in the smoke run with a real daemon, is 21.5 ms. The flows row is the echo inside the app (5–7 ms) plus one refresh plus the draw; the saved draw of a key does not show in a p95.
+- `hook_folder_scan_stall_max_ms` is a max of about 10,000 hooks on a shared runner: 8 to 418 ms on both sides. `hook_paced_max_ms`, which has no folder scan at all, shows the same stalls (4–265 ms). So the row measures the runner's disk, as found for the paced hooks in the third round. The change is covered by its tests, not by this row.
+- `task_switch_seen_1000_draw_p50_ms`: the tree now measures only the two lines a switch changed, but the row is inside the noise (21.3 to 20.5 ms). The cost of a switch with 1,000 tasks is elsewhere in the frame; not found yet.
+- `term_grid_draw_p50_ms` and `term_flood_draw_p50_ms` are about 0.07 ms, as most frames in those flows draw nothing. Read the p95.
 
 ## Rollback speed (T-0353, 2026-11-20)
 
@@ -383,7 +451,24 @@ The spec of T-0223 builds some steps only when a "before" number is over a thres
 | Background task-file writer (P7) | `hook_p95_ms` over 5 ms with the lock per task | 14.9–16.5 ms after | Not built: the bench's hooks write no task file, so a writer would not change the number (see above) |
 | Off-screen grid panes resize later | `resize_frame_p99_ms` over 1 refresh | 38.2 ms | Not built: all 6 panes of the measured grid are on screen, so the step would not change this number. The profile came in the second round (see below): the cost is in the draw of the window, not in the panes' grids |
 
+The fourth round (T-0396) did the same. "Number" is the median of 10 runs before the step; one refresh is 16.7 ms.
+
+| Step | Threshold | Number | Decision |
+|---|---|---|---|
+| C1: Files tree builds only the rows in view | `file_tree_5000_frame_p95_ms` over 16.7 ms | 395.1 ms | Built: 11.6 ms after |
+| C1: Changes list builds only the rows in view | `changes_pick_2000_draw_p50_ms` over 16.7 ms | 5.9 ms | Not built |
+| C2: pane header as a cached view | a spike cuts `term_grid_draw_p50_ms` by 0.5 ms | 0.06 ms | Not built: the row has no 0.5 ms to cut, and gpui does not reuse a cached view inside a parent that draws again |
+| C3: a grid applies a size once it held for a frame | `resize_full_frame_p99_ms` more than 20% over `resize_frame_p99_ms` | 47.5 against 41.3 ms (+15%) | Not built |
+| C4: the sidebar tree measures only the changed lines on a switch | `task_switch_seen_1000_draw_p50_ms` over 16.7 ms | 21.3 ms | Built: 20.5 ms after, inside the noise |
+| C5: the folder pass reads the disk outside the store lock | `hook_folder_scan_stall_max_ms` over 5 ms | 60.7 ms | Built: the row is runner disk noise on both sides (see the fourth round) |
+| C6: per key, no work over the whole file in the code view | `editor_type_50000_draw_p50_ms` over 16.7 ms | 29.9 ms | Built: 13.6 ms after |
+| C7, step 1: a diff update edits the old parse tree | `diff_update_10000_main_ms` over 16.7 ms | 29.7 ms | Built: 29.9 ms after it alone |
+| C7, step 2: diff and side rows on a background thread | still over 16.7 ms after step 1 | 29.9 ms | Built: 11.4 ms after |
+| C8: a small chunk right after input is sent at once | `echo_split_p95_ms` over 4 ms | 6.8 ms | Built: 2.4 ms after |
+
 ## Follow-ups
+
+- From the fourth round: where a task switch with 1,000 tasks spends its frame (`task_switch_seen_1000_draw_p50_ms`, 20 ms against 13 ms with 200 tasks); `terminal_key_to_glyph_p95_ms` in the flows (27 ms against the 25 ms target); the code view still counts the lines of the whole text for the gutter width and copies the text for a layout on each key (`text_view/text_input.rs`), about 0.5 ms each at 50,000 lines; the draft path copies the text about three times per key.
 
 - Reuse of a running daemon (T-0221 finding 1.2): not done. It is a start-error point, not speed. A running daemon may come from another app version, and a reused one would not stop with the app.
 - After P3, a task file edited by hand outside the daemon shows in the app within the 60 s fallback read, not at the next task event.
@@ -402,7 +487,7 @@ The spec of T-0223 builds some steps only when a "before" number is over a thres
 - Per hook, under the one store lock, a hook that logs an event (2 of the bench's 4) writes the task file (YAML, tmp file, rename, stat), appends a log line and commits one SQLite transaction; no fsync. `steps_of` (in `natamux-proto` `resolve_steps`) copies the whole stage catalog on each event; not changed, outside this task's files. Read `hook_single_*` for the work and `hook_paced_*` for the wait.
 - `hook_paced_p95_ms` was 5.4 ms in one CI run and 157 ms in the next, with p50 at 0.32 ms both times: about 60 of 1,200 hooks waited, so one or two stalls of about 150 ms under the store lock. By reading, the likely cause is the SQLite WAL auto-checkpoint (default 1,000 pages, `task_index.rs` `open`): it runs inside the commit that passes the limit and fsyncs the WAL and the database file. The tmp-file rename over an existing task file (`write_atomic`, ext4 forces the new data out) is a second candidate. Tried and dropped: with `wal_autocheckpoint=0`, a passive checkpoint from a worker thread after every 64 commits, and no index commit for an activity-only change, the next run was not better (paced p95 57.7 ms with 65 hooks over 50 ms, and one hook from ONE thread took 34 ms). So the stall is disk I/O of the runner on the task file write, not the checkpoint and not queueing; the two changes were not kept.
 - New bench numbers `hook_paced_max_ms`, `hook_paced_over_50`, `hook_single_max_ms`, `hook_single_over_50`. A stall with one thread too means disk I/O; only with 30 threads, queueing behind one slow commit. A max near 100-150 ms with 1 to 3 hooks over 50 ms confirms a checkpoint-sized stall.
-- `check_folder` still lists the task folder under the global lock every 2 s. The bench does not reach it, so it is not measured yet; it is a likely tail of `hook_p95_ms` (against 5 ms).
+- `check_folder` listed the task folder under the global lock every 2 s. Since T-0396 the folder and the file times are read outside the lock (`natamux-store/src/task_sync_scan.rs`), and `hook_folder_scan_stall_max_ms` runs hooks next to it.
 - `BYTES_PER_CELL` was 16 (the xterm.js cell) and is now 24, the size of the alacritty cell; a test in `natamux-screen` keeps it true. Not measured in the bench.
 - The palette flow has 5 runs, so its p95 is the slowest run. More runs would make it steadier.
 - A real-socket echo bench is needed to show `TCP_NODELAY`.

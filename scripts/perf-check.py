@@ -108,6 +108,36 @@ REPORTED |= {
     "gate2_show_latency_p95_ms",
     "gate2_panes_frame_p99_ms",
 }
+# T-0396 part A: draw times (frame start to the end of its draw), the full-history resize, the
+# board key, the 1,000-task switch (perf.yml "Task switch with 1,000 tasks"), and the daemon's scan,
+# changes list and split echo.
+REPORTED |= {
+    f"{flow}_{what}_ms"
+    for flow in (
+        "term_flood_draw",
+        "term_grid_draw",
+        "editor_type_5000_draw",
+        "editor_type_50000",
+        "editor_type_50000_draw",
+        "diff_open_10000_draw",
+        "changes_pick_2000_draw",
+        "file_tree_5000_frame",
+        "resize_full_frame",
+        "board_select_frame",
+        "task_switch_seen_1000",
+        "task_switch_seen_1000_draw",
+        "task_switch_unseen_1000",
+        "task_switch_unseen_1000_draw",
+    )
+    for what in ("p50", "p95")
+}
+REPORTED |= {
+    "diff_update_10000_main_ms",
+    "resize_full_frame_p99_ms",
+    "hook_folder_scan_stall_max_ms",
+    "changes_list_ms",
+    "echo_split_p95_ms",
+}
 HIGHER_IS_BETTER |= {"parse_plain_mb_s", "parse_sgr_mb_s"}
 
 
