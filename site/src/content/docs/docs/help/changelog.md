@@ -7,6 +7,11 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.1.2 (2026-12-01)
+
+- Faster with large files, long lists and busy terminals: the **Files** tree draws only the rows you see, typing in a large file redoes only the changed lines, diffs of large files update on a background thread, and what you type shows at once next to a flood of output.
+- **Progress** on the task rail shows the icon of the task's agent, with the state dot; clearer icons and group lines for the other views. See [In the desktop app](/docs/guides/dashboard/#in-the-desktop-app).
+
 ## v1.1.1 (2026-11-26)
 
 - Personal mode trusts a project once, in the dialog or with `natamux repo trust --approve`; later changes and every task folder stay trusted. Strict mode still asks per worktree. See [Repo trust](/docs/help/security-and-privacy/#repo-trust).
