@@ -2,22 +2,26 @@
 //! right edge of the window, as Zed's and VS Code's side bars. It stays while the panel is
 //! closed, so a view is one click away; a click on the picked view of an open panel closes it
 //! (`rail_click`). History covers main instead, and its icon toggles it (T-0351). Changes shows
-//! the count of files to commit. Progress is the task's home view, so it stands out: a bright
-//! icon with a dot in the task's state colour (T-0357). "..." at the bottom is the task's
-//! menu, as in the panel's header over the list.
+//! the count of files to commit. Progress is the task's home view, so it stands out: the task's
+//! agent icon (T-0395) with a dot in the task's state colour (T-0357). Thin lines part the
+//! groups: Progress, the views with a key (Changes, History, Docs), the others (Files,
+//! Details). "..." at the bottom is the task's menu, as in the panel's header over the list.
 
 use gpui::{Entity, Subscription};
 use natamux_proto::tasks::task::TaskState;
-use ui::{FixedWidth, IconButtonShape, Tooltip, prelude::*};
+use ui::{ButtonLike, Tooltip, prelude::*};
 
+use crate::agents::agent_choices::agent_label;
 use crate::app::commands::shortcut_of;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::Part;
 use crate::app::layout_mode::RAIL_WIDTH;
 use crate::app::tab_rules::details_tabs;
 use crate::app::view_rules::{DetailsView, WorkspaceTab};
+use crate::components::agent_badge::AgentIcon;
 use crate::components::chips::tip_with_keys;
 use crate::components::colors::state_colors;
+use crate::components::icons::icon_path;
 use crate::components::motion;
 use crate::components::motion_rules::{Moving, beat};
 use crate::components::shape::ShapeKind;
@@ -34,39 +38,73 @@ const DOT: f32 = 7.;
 const DOT_RING: f32 = 2.;
 /// The dot's distance from the top and the right of the button.
 const DOT_INSET: f32 = 3.;
+/// The line between two groups of buttons.
+const LINE_WIDTH: f32 = 20.;
 
-/// A view's button: its id, icon, name and the command whose key the tooltip shows.
-type ViewButton = (&'static str, IconName, &'static str, Option<&'static str>);
+/// A view's button: its id, Lucide icon (none for Progress, which shows the task's agent), name
+/// and the command whose key the tooltip shows.
+type ViewButton = (
+    &'static str,
+    Option<&'static str>,
+    &'static str,
+    Option<&'static str>,
+);
 
 fn view_button(view: DetailsView) -> ViewButton {
     match view {
-        DetailsView::Progress => (
-            "rail-progress",
-            IconName::ListTodo,
-            "Progress",
-            Some("progress.show"),
-        ),
+        DetailsView::Progress => ("rail-progress", None, "Progress", Some("progress.show")),
         DetailsView::Changes => (
             "rail-changes",
-            IconName::FileDiff,
+            Some("git-compare"),
             "Changes",
             Some("tab.changes"),
         ),
         DetailsView::History => (
             "rail-history",
-            IconName::GitGraph,
+            Some("history"),
             "History",
             Some("tab.history"),
         ),
-        DetailsView::Docs => (
-            "rail-docs",
-            IconName::FileTextOutlined,
-            "Docs",
-            Some("tab.docs"),
+        DetailsView::Docs => ("rail-docs", Some("book-open"), "Docs", Some("tab.docs")),
+        DetailsView::Files => (
+            "rail-files",
+            Some("folder-tree"),
+            "Files",
+            Some("files.show"),
         ),
-        DetailsView::Files => ("rail-files", IconName::Folder, "Files", Some("files.show")),
-        DetailsView::Details => ("rail-details", IconName::Info, "Details", None),
+        DetailsView::Details => ("rail-details", Some("info"), "Details", None),
     }
+}
+
+/// The group of a view: Progress, the views with a key (2 to 4), the views with none.
+fn rail_group(view: DetailsView) -> u8 {
+    match view {
+        DetailsView::Progress => 0,
+        DetailsView::Changes | DetailsView::History | DetailsView::Docs => 1,
+        DetailsView::Files | DetailsView::Details => 2,
+    }
+}
+
+/// A row of the rail: a view's button or the line between two groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RailItem {
+    View(DetailsView),
+    Line,
+}
+
+/// The shown views with a line wherever the group changes, so a hidden group leaves no line.
+pub fn with_lines(views: &[DetailsView]) -> Vec<RailItem> {
+    let mut items = Vec::with_capacity(views.len() + 2);
+    let mut last = None;
+    for &view in views {
+        let group = rail_group(view);
+        if last.is_some_and(|last| last != group) {
+            items.push(RailItem::Line);
+        }
+        last = Some(group);
+        items.push(RailItem::View(view));
+    }
+    items
 }
 
 /// The pill: History while main shows it, the other views while the open panel shows them.
@@ -101,9 +139,14 @@ pub fn view_tip(label: &str, badge: Option<usize>) -> String {
     }
 }
 
-/// The tooltip of Progress says the state too, as the dot's colour alone must not carry it.
-pub fn progress_tip(label: &str, state: TaskState) -> String {
-    format!("{label} · {}", ShapeKind::of(Some(state), false).label())
+/// The tooltip of Progress names the agent its icon shows, and the state, as the dot's colour
+/// alone must not carry it.
+pub fn progress_tip(label: &str, agent: Option<&str>, state: TaskState) -> String {
+    format!(
+        "{label} · {} · {}",
+        agent_label(agent),
+        ShapeKind::of(Some(state), false).label()
+    )
 }
 
 pub struct DetailsRail {
@@ -133,18 +176,19 @@ impl DetailsRail {
         view: DetailsView,
         on: bool,
         count: Option<usize>,
-        // The task's state, for Progress only.
-        state: Option<TaskState>,
+        // The task's agent and state, for Progress only.
+        progress: Option<(Option<&str>, TaskState)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let (id, icon, label, command) = view_button(view);
         let keys = command.and_then(shortcut_of);
         let badge = changes_badge(count);
-        let tip = match state {
-            Some(state) => progress_tip(label, state),
+        let tip = match progress {
+            Some((agent, state)) => progress_tip(label, agent, state),
             None => view_tip(label, badge),
         };
+        let state = progress.map(|(_, state)| state);
         let dot = state.map(|state| {
             let tick = (state == TaskState::Running)
                 .then(|| motion::frame(Moving::Beat, window, cx))
@@ -168,20 +212,24 @@ impl DetailsRail {
                 .justify_center()
                 .child(div().size(px(DOT)).rounded_full().bg(color))
         });
-        let button = IconButton::new(id, icon)
-            .shape(IconButtonShape::Wide)
+        // A path icon or the agent's image, so a ButtonLike: IconButton takes only an IconName.
+        let glyph = match icon {
+            Some(icon) => Icon::from_path(icon_path(icon))
+                .size(IconSize::Custom(rems_from_px(RAIL_ICON)))
+                // Grey, not the accent: the pill alone shows the picked view (T-0171).
+                .color(if on { Color::Default } else { Color::Muted })
+                .into_any_element(),
+            None => AgentIcon::new(progress.and_then(|(agent, _)| agent).map(str::to_owned))
+                .size(RAIL_ICON)
+                .fallback_color(Color::Default)
+                .into_any_element(),
+        };
+        let button = ButtonLike::new(id)
             .size(ButtonSize::Large)
             .width(px(RAIL_BUTTON))
-            // A bit larger than Zed's 16 px, as the owner asked (T-0183).
-            .icon_size(IconSize::Custom(rems_from_px(RAIL_ICON)))
-            .icon_color(if on || state.is_some() {
-                Color::Default
-            } else {
-                Color::Muted
-            })
-            // Grey, not the accent: the pill alone shows the picked view (T-0171).
-            .selected_icon_color(Color::Default)
             .toggle_state(on)
+            .aria_label(label)
+            .child(glyph)
             .map(|button| match keys {
                 Some(keys) => button.tooltip(tip_with_keys(tip, keys)),
                 None => button.tooltip(Tooltip::text(tip)),
@@ -235,13 +283,25 @@ impl Render for DetailsRail {
         // shortcut: the rail has no terminal rows, so an agent that works only in a side
         // terminal does not show as Running here; pass the rows when that matters.
         let state = task_glyph_state(task, &[]);
-        let buttons: Vec<AnyElement> = views
+        let agent = task.agent.clone();
+        let line_color = cx.theme().colors().border;
+        let buttons: Vec<AnyElement> = with_lines(&views)
             .into_iter()
-            .map(|view| {
-                let count = (view == DetailsView::Changes).then_some(count).flatten();
-                let on = rail_on(view, picked, main_history);
-                let state = (view == DetailsView::Progress).then_some(state);
-                self.button(view, on, count, state, window, cx)
+            .map(|item| match item {
+                RailItem::Line => div()
+                    .flex_none()
+                    .w(px(LINE_WIDTH))
+                    .h(px(1.))
+                    .my_0p5()
+                    .bg(line_color)
+                    .into_any_element(),
+                RailItem::View(view) => {
+                    let count = (view == DetailsView::Changes).then_some(count).flatten();
+                    let on = rail_on(view, picked, main_history);
+                    let progress =
+                        (view == DetailsView::Progress).then_some((agent.as_deref(), state));
+                    self.button(view, on, count, progress, window, cx)
+                }
             })
             .collect();
         let more = self
@@ -282,16 +342,63 @@ mod tests {
     }
 
     #[test]
-    fn says_the_state_in_the_tooltip_of_progress() {
+    fn says_the_agent_and_the_state_in_the_tooltip_of_progress() {
         assert_eq!(
-            progress_tip("Progress", TaskState::Running),
-            "Progress · Running"
+            progress_tip("Progress", Some("claude-code"), TaskState::Running),
+            "Progress · Claude Code · Running"
         );
         assert_eq!(
-            progress_tip("Progress", TaskState::NeedsInput),
-            "Progress · Needs input"
+            progress_tip("Progress", Some("codex"), TaskState::NeedsInput),
+            "Progress · Codex · Needs input"
         );
-        assert_eq!(progress_tip("Progress", TaskState::Done), "Progress · Done");
+        assert_eq!(
+            progress_tip("Progress", None, TaskState::Done),
+            "Progress · No agent · Done"
+        );
+    }
+
+    #[test]
+    fn parts_the_groups_with_one_line_each() {
+        use DetailsView::*;
+        use RailItem::{Line, View};
+        let all = [Progress, Changes, History, Docs, Files, Details];
+        assert_eq!(
+            with_lines(&all),
+            vec![
+                View(Progress),
+                Line,
+                View(Changes),
+                View(History),
+                View(Docs),
+                Line,
+                View(Files),
+                View(Details),
+            ]
+        );
+        // Beside the list the keyed views are hidden: one line, not two.
+        assert_eq!(
+            with_lines(&[Progress, Files, Details]),
+            vec![View(Progress), Line, View(Files), View(Details)]
+        );
+        assert_eq!(
+            with_lines(&[Progress, Details]),
+            vec![View(Progress), Line, View(Details)]
+        );
+        assert_eq!(with_lines(&[Progress]), vec![View(Progress)]);
+        assert_eq!(with_lines(&[]), vec![]);
+    }
+
+    #[test]
+    fn progress_shows_the_agent_and_the_others_a_lucide_icon_that_ships() {
+        use DetailsView::*;
+        assert_eq!(view_button(Progress).1, None);
+        for view in [Changes, History, Docs, Files, Details] {
+            let Some(icon) = view_button(view).1 else {
+                panic!("{view:?} has no icon");
+            };
+            let path = icon_path(icon);
+            assert!(crate::app::asset_table::find(&path).is_some(), "{path}");
+        }
     }
 
     #[test]
