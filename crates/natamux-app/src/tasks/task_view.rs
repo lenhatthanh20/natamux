@@ -136,8 +136,7 @@ impl TaskView {
     }
 
     /// A dashboard notify: sorts again only when what the order reads changed, and draws only
-    /// what reads the parts that changed. The board and the progress are cached, so each is
-    /// told on its own.
+    /// what reads the changed parts. The cached board and progress are each told on their own.
     /// While main shows something else nothing is sorted or drawn; the step back to the list
     /// bumps View, so this runs again before the list's first frame.
     fn follow(&mut self, cx: &mut Context<Self>) {
@@ -166,9 +165,10 @@ impl TaskView {
             cx.notify();
         }
         if stale || changed.any(row_parts(layout)) {
+            let cards = stale || changed.any_exact(row_parts(layout));
             match layout {
                 Layout::Table => self.table.update(cx, |table, cx| table.data_changed(cx)),
-                Layout::Board => self.board.update(cx, |_, cx| cx.notify()),
+                Layout::Board => self.board.update(cx, |board, cx| board.changed(cards, cx)),
                 Layout::Progress => self.progress.update(cx, |_, cx| cx.notify()),
             }
         }
@@ -237,7 +237,7 @@ impl TaskView {
         self.refresh(cx);
         match self.dashboard.read(cx).view().layout {
             Layout::Table => self.table.update(cx, |_, cx| cx.notify()),
-            Layout::Board => self.board.update(cx, |_, cx| cx.notify()),
+            Layout::Board => self.board.update(cx, |board, cx| board.data_changed(cx)),
             Layout::Progress => self.progress.update(cx, |_, cx| cx.notify()),
         }
     }

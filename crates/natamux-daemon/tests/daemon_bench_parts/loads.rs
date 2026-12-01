@@ -158,10 +158,15 @@ fn hook_setup(agents: usize) -> (Arc<HookBench>, PathBuf) {
     (Arc::new(bench), dir)
 }
 
-/// The hooks of agent `agent`: `HOOKS_PER_AGENT` hooks of its folder, `pause` between two.
-fn send_hooks(bench: &HookBench, agent: usize, pause: Option<Duration>) -> Vec<Duration> {
+/// The hooks of agent `agent`: `count` hooks of its folder, `pause` between two.
+fn send_hooks(
+    bench: &HookBench,
+    agent: usize,
+    pause: Option<Duration>,
+    count: usize,
+) -> Vec<Duration> {
     let cwd = &bench.workspaces[agent];
-    (0..HOOKS_PER_AGENT)
+    (0..count)
         .map(|step| {
             let mut raw = agent_hook(step, cwd);
             if let Some(home) = &bench.sessions {
@@ -207,6 +212,15 @@ fn hook_times(times: Vec<Duration>) -> HookTimes {
 /// One thread per agent. `pace`: the start of agent `i` is delayed by `i * stagger` and each
 /// agent waits `pause` after each hook; None: all start at once and send back to back.
 pub fn times_from_threads(bench: &Arc<HookBench>, pace: Option<(Duration, Duration)>) -> HookTimes {
+    times_for(bench, pace, HOOKS_PER_AGENT)
+}
+
+/// `times_from_threads` with `count` hooks for each agent.
+pub fn times_for(
+    bench: &Arc<HookBench>,
+    pace: Option<(Duration, Duration)>,
+    count: usize,
+) -> HookTimes {
     let agents = bench.workspaces.len();
     let start = Arc::new(Barrier::new(agents));
     let senders: Vec<_> = (0..agents)
@@ -217,7 +231,7 @@ pub fn times_from_threads(bench: &Arc<HookBench>, pace: Option<(Duration, Durati
                 if let Some((stagger, _)) = pace {
                     std::thread::sleep(stagger * agent as u32);
                 }
-                send_hooks(&bench, agent, pace.map(|(_, pause)| pause))
+                send_hooks(&bench, agent, pace.map(|(_, pause)| pause), count)
             })
         })
         .collect();
@@ -232,7 +246,7 @@ pub fn times_from_threads(bench: &Arc<HookBench>, pace: Option<(Duration, Durati
 pub fn times_single(bench: &HookBench) -> HookTimes {
     let agents = bench.workspaces.len();
     let times = (0..agents)
-        .flat_map(|agent| send_hooks(bench, agent, None))
+        .flat_map(|agent| send_hooks(bench, agent, None, HOOKS_PER_AGENT))
         .collect();
     hook_times(times)
 }

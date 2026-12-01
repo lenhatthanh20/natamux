@@ -197,3 +197,33 @@ fn edit_all_is_one_step_and_puts_the_selection() {
     model.redo();
     assert_eq!(model.text(), "  one\n  two");
 }
+
+#[test]
+fn the_log_keeps_what_each_replace_removed_and_the_version_it_started_at() {
+    let start = Instant::now();
+    let mut model = TextModel::with_text("ab\ncd");
+    model.track_edits();
+    model.edit(1..4, "X", EditKind::Other, start);
+    assert!(model.undo());
+    let log = model.take_logged().unwrap();
+    assert_eq!((log.from, log.whole), (0, false));
+    let seen: Vec<(Splice, &str)> = log.edits.iter().map(|(s, r)| (*s, r.as_str())).collect();
+    let splice = |start, removed, inserted| Splice {
+        start,
+        removed,
+        inserted,
+    };
+    assert_eq!(
+        seen,
+        vec![(splice(1, 3, 1), "b\nc"), (splice(1, 1, 3), "X")]
+    );
+    // `set_text` marks the list as one whole change: `take_edits` does not know the edits.
+    model.track_edits();
+    model.set_text("new", start);
+    let log = model.take_logged().unwrap();
+    assert!(log.whole);
+    assert_eq!(log.edits.len(), 1);
+    model.track_edits();
+    model.set_text("newer", start);
+    assert_eq!(model.take_edits(), None);
+}

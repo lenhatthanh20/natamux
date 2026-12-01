@@ -1,8 +1,13 @@
 //! Which lines of the sidebar list changed, so the list measures only those again, and what a
 //! change of the dashboard asks of the tree.
 
-use crate::app::dashboard_data::{Changed, Part};
-use crate::sidebar::tree_model::Line;
+use gpui::ListState;
+use serde_json::Value;
+
+use crate::app::dashboard::Dashboard;
+use crate::app::dashboard_data::{Changed, Part, Seen};
+use crate::app::theme_catalog::ThemeNames;
+use crate::sidebar::tree_model::{Line, TreeModel};
 
 /// What the tree builds from: the lines and the terminals each row reads.
 const MODEL_PARTS: &[Part] = &[Part::Tasks, Part::Repos, Part::Terminals, Part::View];
@@ -20,15 +25,109 @@ pub(super) struct TreeNews {
 /// The tree shows neither the selection nor a panel width, so a key move in the table and a
 /// drag of a panel edge ask nothing of it. The list measures its rows again by itself when its
 /// width changes.
-pub(super) fn tree_news(changed: &Changed) -> TreeNews {
+///
+/// `switch`: the open task is the only height input that moved, so a bump of View asks for no
+/// full measure (`Heights`).
+pub(super) fn tree_news(changed: &Changed, switch: bool) -> TreeNews {
     let build = changed.any_exact(MODEL_PARTS);
     TreeNews {
         build,
         // Cards also show the activity, the waiting boxes and the diff stat.
         draw: build || changed.any_exact(&[Part::Activity, Part::Events, Part::DiffStats]),
         // The waiting box and the blur change a card's height, not the lines.
-        measure: changed.any_exact(&[Part::Events, Part::View]),
+        measure: changed.any_exact(&[Part::Events])
+            || (changed.any_exact(&[Part::View]) && !switch),
     }
+}
+
+/// What View holds that sets the height of a line, besides the lines themselves.
+#[derive(Default, PartialEq)]
+struct Look {
+    blurred: Vec<String>,
+    ids: bool,
+    theme: String,
+    themes: Option<ThemeNames>,
+    ui_size: String,
+    zoom: i32,
+    font: Option<Value>,
+}
+
+/// The height inputs the tree saw at the last change of the dashboard.
+#[derive(Default)]
+pub(super) struct Heights {
+    open: Option<String>,
+    look: Look,
+    /// Lines measured again, for the tests.
+    #[cfg(test)]
+    pub(super) measured: usize,
+}
+
+/// The tree follows a change of the dashboard: measures the lines that may have changed height
+/// and says what else to do. A task switch measures only the old and the new open task's
+/// lines: a line whose card opened or closed was changed in the model, and the list measures it
+/// again by itself.
+pub(super) fn follow(
+    heights: &mut Heights,
+    seen: &mut Seen,
+    dashboard: &Dashboard,
+    list: &ListState,
+    model: Option<&TreeModel>,
+) -> TreeNews {
+    let view = dashboard.view();
+    let open = dashboard.open_task.clone();
+    let look = Look {
+        blurred: view.blurred.clone(),
+        ids: view.sidebar_ids,
+        theme: view.theme.clone(),
+        themes: Some(view.themes),
+        ui_size: view.ui_size.clone(),
+        zoom: view.zoom_level,
+        font: view.terminal_font.clone(),
+    };
+    let switch = heights.open != open && heights.look == look;
+    let was = std::mem::replace(&mut heights.open, open);
+    heights.look = look;
+    let news = tree_news(&seen.take(&dashboard.data.gens), switch);
+    let measured = if news.measure {
+        let all = list.item_count();
+        list.remeasure_items(0..all);
+        all
+    } else if switch {
+        measure_switch(list, model, was.as_deref(), heights.open.as_deref())
+    } else {
+        0
+    };
+    #[cfg(test)]
+    {
+        heights.measured += measured;
+    }
+    #[cfg(not(test))]
+    let _ = measured;
+    news
+}
+
+/// Measures again the lines of the old and the new open task, by the model the list was built
+/// from. Returns how many.
+fn measure_switch(
+    list: &ListState,
+    model: Option<&TreeModel>,
+    was: Option<&str>,
+    now: Option<&str>,
+) -> usize {
+    let Some(model) = model else {
+        return 0;
+    };
+    let mut lines: Vec<usize> = [was, now]
+        .into_iter()
+        .flatten()
+        .filter_map(|id| model.line_of(&format!("task:{id}")))
+        .collect();
+    lines.sort_unstable();
+    lines.dedup();
+    for &line in &lines {
+        list.remeasure_items(line..line + 1);
+    }
+    lines.len()
 }
 
 #[derive(Debug, PartialEq)]

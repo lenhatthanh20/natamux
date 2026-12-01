@@ -71,20 +71,6 @@ fn ts_point(text: &str, at: usize) -> tree_sitter::Point {
     tree_sitter::Point::new(row, at - line)
 }
 
-/// The byte range of `lines` (line indices, the end left out) in `text`.
-pub(super) fn line_bytes(text: &str, lines: &Range<usize>) -> Range<usize> {
-    let mut starts = std::iter::once(0).chain(text.match_indices('\n').map(|(at, _)| at + 1));
-    let start = starts.by_ref().nth(lines.start).unwrap_or(text.len());
-    let end = if lines.end > lines.start {
-        starts
-            .nth(lines.end - lines.start - 1)
-            .unwrap_or(text.len())
-    } else {
-        start
-    };
-    start..end.max(start)
-}
-
 /// The whole blocks from the one before `first` to the one after `last`.
 fn around(first: usize, last: usize) -> Range<usize> {
     let start = (first / BLOCK).saturating_sub(1) * BLOCK;
@@ -121,7 +107,7 @@ impl TextInput {
         let Some(bounds) = self.last_bounds.filter(|_| one_row_each) else {
             return 0..2 * BLOCK;
         };
-        let last_line = self.model.text().matches('\n').count();
+        let last_line = self.with_lines(|lines, _| lines.rows().saturating_sub(1));
         let line_height = line_height.max(gpui::px(1.));
         let line = |y: gpui::Pixels| ((y / line_height).max(0.) as usize).min(last_line);
         around(
@@ -145,11 +131,13 @@ impl TextInput {
         let first = laid.line_index_of_row((self.scroll.y / line_height).max(0.) as usize);
         let last_line = laid.lines.len().saturating_sub(1);
         let text = self.model.text();
-        let near = line_bytes(text, &(first..(first + STICKY_LINES).min(last_line)));
+        let near = self.with_lines(|index, text| {
+            index.line_bytes(text, &(first..(first + STICKY_LINES).min(last_line)))
+        });
         let mut heads: Vec<usize> = self
             .near_outline(near)
             .iter()
-            .map(|item| text[..head_offset(text, item)].matches('\n').count())
+            .map(|item| self.with_lines(|lines, _| lines.row_of(head_offset(text, item))))
             .filter(|line| *line < window.start)
             .collect();
         heads.sort_unstable();
@@ -181,15 +169,15 @@ impl TextInput {
         let mut cache = code.run_cache.borrow_mut();
         let stale = cache.colors != code.colors || cache.theme != theme_name;
         if stale || cache.lines != lines || cache.heads != heads || cache.runs.is_empty() {
-            let mut parts: Vec<Range<usize>> = heads
-                .iter()
-                .map(|line| line_bytes(text, &(*line..*line + 1)))
-                .collect();
-            parts.push(
-                lines
-                    .as_ref()
-                    .map_or(0..len, |lines| line_bytes(text, lines)),
-            );
+            let (mut parts, window) = self.with_lines(|index, text| {
+                let heads: Vec<Range<usize>> = heads
+                    .iter()
+                    .map(|line| index.line_bytes(text, &(*line..*line + 1)))
+                    .collect();
+                let window = lines.as_ref().map(|lines| index.line_bytes(text, lines));
+                (heads, window)
+            });
+            parts.push(window.unwrap_or(0..len));
             let keys = highlights.theme_keys(|key| theme.style_for_name(key).is_some());
             *cache = RunCache {
                 colors: code.colors,

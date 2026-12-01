@@ -123,6 +123,22 @@ impl TaskService {
         ran.result.map_err(TaskError::from)
     }
 
+    /// The disk pass of the task folder, when one is due, with the lock let go: a hook that
+    /// meets the scan no longer makes every other call wait for the stats. The call that finds a
+    /// pass running, or none due, goes on at once. The reads that follow find the folder checked.
+    fn scan_folder(&self) {
+        let Ok(Some(job)) = self.with(|store| Ok(store.sync.folder_job())) else {
+            return;
+        };
+        let found = job.run();
+        let _ = self.with(|store| {
+            store.sync.apply_folder(found);
+            Ok(())
+        });
+        // After the apply: a pass that ends early must not let the next one start inside it.
+        drop(job);
+    }
+
     /// Loads every task into memory and watches the task files, until `close`.
     pub fn init(&self) -> TaskResult<()> {
         let data_dir = self.with(|store| {
@@ -173,12 +189,14 @@ impl TaskService {
     }
 
     pub fn list_tasks(&self, state: Option<TaskState>) -> TaskResult<Vec<Task>> {
+        self.scan_folder();
         self.with(|store| Ok(store.list_tasks(state)))
     }
 
     /// What `pick` takes from each task, in no order, with no copy of the tasks: for timers that
     /// look at all tasks and need only a few fields.
     pub fn scan<T>(&self, pick: impl FnMut(&Task) -> Option<T>) -> TaskResult<Vec<T>> {
+        self.scan_folder();
         self.with(|store| {
             store.sync.check_folder();
             Ok(store.sync.tasks.values().filter_map(pick).collect())
@@ -186,32 +204,20 @@ impl TaskService {
     }
 
     /// The task a hook is for, in one lock take: the one the header names, else the one whose
-    /// workspace `holds` accepts. None when there is none.
+    /// workspace `holds` accepts. None when there is none. It looks in memory first and runs the
+    /// folder pass only on a miss, so a hook never pays for the scan of a task it already knows;
+    /// a task added by hand just before the hook is found by the second look.
     pub fn task_for_hook(
         &self,
         header: Option<&str>,
         holds: Option<&dyn Fn(&str) -> bool>,
     ) -> TaskResult<Option<Task>> {
-        self.with(|store| {
-            if let Some(header) = header {
-                match store.get_task(header) {
-                    Ok(task) => return Ok(Some(task)),
-                    Err(TaskError::NotFound(_)) => {}
-                    Err(error) => return Err(error),
-                }
-            }
-            let Some(holds) = holds else {
-                return Ok(None);
-            };
-            match store.id_in_workspace(holds) {
-                Some(id) => match store.get_task(&id) {
-                    Ok(task) => Ok(Some(task)),
-                    Err(TaskError::NotFound(_)) => Ok(None),
-                    Err(error) => Err(error),
-                },
-                None => Ok(None),
-            }
-        })
+        let first = self.with(|store| hook_lookup(store, header, holds))?;
+        if first.is_some() || holds.is_none() {
+            return Ok(first);
+        }
+        self.scan_folder();
+        self.with(|store| hook_lookup(store, header, holds))
     }
 
     pub fn has_task(&self, task_id: &str) -> TaskResult<bool> {
@@ -220,10 +226,12 @@ impl TaskService {
 
     /// The id of the task `list_tasks` lists first among those whose workspace `holds` accepts.
     pub fn id_in_workspace(&self, holds: impl Fn(&str) -> bool) -> TaskResult<Option<String>> {
+        self.scan_folder();
         self.with(|store| Ok(store.id_in_workspace(holds)))
     }
 
     pub fn workspace_list(&self) -> TaskResult<Vec<crate::tasks::store::WorkspaceRef>> {
+        self.scan_folder();
         self.with(|store| Ok(store.workspace_list()))
     }
 
@@ -415,4 +423,30 @@ pub fn is_task_ended(tasks: &TaskService, task_id: &str) -> bool {
     tasks
         .is_finished(task_id)
         .map_or(true, |finished| finished.unwrap_or(true))
+}
+
+/// The lookup of `task_for_hook`, from the tasks in memory.
+fn hook_lookup(
+    store: &mut Store,
+    header: Option<&str>,
+    holds: Option<&dyn Fn(&str) -> bool>,
+) -> TaskResult<Option<Task>> {
+    if let Some(header) = header {
+        match store.get_task(header) {
+            Ok(task) => return Ok(Some(task)),
+            Err(TaskError::NotFound(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let Some(holds) = holds else {
+        return Ok(None);
+    };
+    match store.id_in_workspace_known(holds) {
+        Some(id) => match store.get_task(&id) {
+            Ok(task) => Ok(Some(task)),
+            Err(TaskError::NotFound(_)) => Ok(None),
+            Err(error) => Err(error),
+        },
+        None => Ok(None),
+    }
 }

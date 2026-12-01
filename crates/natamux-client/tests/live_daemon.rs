@@ -88,8 +88,12 @@ fn types_into_a_shell_and_resumes_without_repeating_bytes() {
     runtime().block_on(async {
         let mut handle = client.open_terminal(SessionOptions::new(&task, TERMINAL, 100, 30, true));
         let mut screen = Screen::default();
-        // The shell's first prompt, then the echo of a command and its output.
-        read_until(&mut handle, &mut screen, |screen| !screen.live.is_empty()).await;
+        // The shell's first prompt, then the echo of a command and its output. A prompt printed
+        // before the socket joined comes as catch-up, and then no live byte follows it.
+        read_until(&mut handle, &mut screen, |screen| {
+            !screen.live.is_empty() || !screen.caught_up.is_empty()
+        })
+        .await;
         handle.input("echo natamux-$((40+2))\r");
         read_until(&mut handle, &mut screen, |screen| {
             screen.text().contains("natamux-42")

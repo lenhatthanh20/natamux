@@ -250,17 +250,26 @@ fn count_untracked(worktree: &Path, paths: &[&str]) -> Vec<LineCounts> {
     counted
 }
 
-fn line_counts(worktree: &Path, entries: Vec<ChangeEntry>) -> Vec<ChangeEntry> {
+// The counts of the tracked files, by path. It does not read the status output, so it can run
+// while `git status` does.
+fn read_tracked_counts(worktree: &Path) -> HashMap<String, LineCounts> {
     // `-M` finds renames even when the user's git config turns them off. A repository without a
     // commit has no HEAD to compare with: no counts then.
-    let tracked = git(
+    git(
         worktree,
         &["diff", "--numstat", "-z", "-M", "HEAD", "--"],
         None,
         &read_env(),
     )
     .map(|output| parse_numstat_z(&output))
-    .unwrap_or_default();
+    .unwrap_or_default()
+}
+
+fn apply_line_counts(
+    worktree: &Path,
+    entries: Vec<ChangeEntry>,
+    tracked: &HashMap<String, LineCounts>,
+) -> Vec<ChangeEntry> {
     let untracked: Vec<&str> = entries
         .iter()
         .filter(|entry| entry.status == ChangeStatus::Untracked)
@@ -318,18 +327,30 @@ pub fn locale_compare(a: &str, b: &str) -> Ordering {
 /// known). Without, it costs one git call and the counts are None: Node leaves the keys out, which
 /// `change_json` does with `with_counts` false.
 pub fn list_changes(worktree: &Path, counts: bool) -> Result<Vec<ChangeEntry>, GitError> {
-    let output = git(
-        worktree,
-        &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-        None,
-        &read_env(),
-    )?;
-    let mut entries = parse_status(&output);
-    entries.sort_by(|a, b| locale_compare(&a.path, &b.path));
-    Ok(if counts {
-        line_counts(worktree, entries)
+    let status = || {
+        git(
+            worktree,
+            &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+            None,
+            &read_env(),
+        )
+    };
+    let (output, tracked) = if counts {
+        // The numstat does not need the status output, so the two git calls overlap.
+        std::thread::scope(|scope| {
+            let numstat = scope.spawn(|| read_tracked_counts(worktree));
+            let output = status();
+            // A numstat thread that panicked leaves the tracked files without counts.
+            (output, Some(numstat.join().unwrap_or_default()))
+        })
     } else {
-        entries
+        (status(), None)
+    };
+    let mut entries = parse_status(&output?);
+    entries.sort_by(|a, b| locale_compare(&a.path, &b.path));
+    Ok(match tracked {
+        Some(tracked) => apply_line_counts(worktree, entries, &tracked),
+        None => entries,
     })
 }
 

@@ -141,3 +141,42 @@ fn keeps_the_last_good_task_while_its_file_cannot_be_read() {
     });
     assert_eq!(watching.get_task(&task.id).unwrap(), task);
 }
+
+#[test]
+fn a_hook_finds_a_task_added_by_hand_and_a_known_one_needs_no_scan() {
+    let fx = Fixture::new();
+    let watching = fx.make(None);
+    let known = create(&watching, "Known");
+    watching.init().unwrap();
+    let holds_known = |workspace: &str| workspace == "/work/known";
+    let holds_hand = |workspace: &str| workspace == "/work/by-hand";
+    write_task(
+        &fx,
+        &Task {
+            workspace: Some("/work/known".into()),
+            ..known.clone()
+        },
+    );
+    write_task(
+        &fx,
+        &Task {
+            id: "T-0008".into(),
+            title: "Added by hand".into(),
+            workspace: Some("/work/by-hand".into()),
+            ..known.clone()
+        },
+    );
+    // A miss runs the folder pass, which is due within two seconds of `init`.
+    let until = Instant::now() + SEEN;
+    loop {
+        let found = watching.task_for_hook(None, Some(&holds_hand)).unwrap();
+        if let Some(task) = found {
+            assert_eq!(task.id, "T-0008");
+            break;
+        }
+        assert!(Instant::now() < until, "the hook did not find the task");
+        sleep(Duration::from_millis(20));
+    }
+    let found = watching.task_for_hook(None, Some(&holds_known)).unwrap();
+    assert_eq!(found.map(|task| task.id), Some(known.id));
+}

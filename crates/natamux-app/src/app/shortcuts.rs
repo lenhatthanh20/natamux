@@ -295,6 +295,20 @@ pub fn set_menus(cx: &mut App) {
     cx.set_menus(MenuName::ALL.map(|name| Menu::new(name.title()).items(menu_of(name))));
 }
 
+/// Start step: off macOS the title bar's menu row reads the menus in the first frame.
+pub fn set_menus_early(cx: &mut App) {
+    if cfg!(not(target_os = "macos")) {
+        crate::perf::report::timed("menus_ms", || set_menus(cx));
+    }
+}
+
+/// Start step: the macOS menu bar is not drawn by the window, so it waits for the first frame.
+pub fn set_menus_late(cx: &mut App) {
+    if cfg!(target_os = "macos") {
+        crate::perf::report::timed("menus_ms", || set_menus(cx));
+    }
+}
+
 pub fn menu_of(name: MenuName) -> Vec<MenuItem> {
     let mut items = Vec::new();
     let mut last_section = None;

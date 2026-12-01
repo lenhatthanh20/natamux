@@ -4,7 +4,6 @@
 //! caret.
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -73,6 +72,9 @@ pub struct Line {
     /// The line with its tabs as spaces, in rows.
     rows: Rc<Rows>,
     tabs: Vec<Tab>,
+    /// The chars of its row with the most and that row (the first of equal ones), kept here so
+    /// the width of a long text is found without a look into each line's rows.
+    most: (usize, usize),
 }
 
 /// A line with its tabs as spaces, and its rows, each shaped alone as Zed's editor shaped its
@@ -253,6 +255,9 @@ pub struct Layout {
     pub width: Pixels,
     /// How far right of the box's left edge the text starts (`LayoutKey::inset`).
     pub inset: Pixels,
+    /// The shown text and its runs: the next layout finds the part an edit changed from them.
+    text: SharedString,
+    runs: Vec<TextRun>,
 }
 
 /// How far right of the box's left edge the text of an area or a full box starts: one descent of
@@ -404,11 +409,100 @@ impl<'a> RunCursor<'a> {
     }
 }
 
+/// The first row of `rows` with the most chars: its chars and its index.
+fn widest(rows: &Rows) -> (usize, usize) {
+    let mut most = (0, 0);
+    for (index, row) in rows.rows.iter().enumerate() {
+        if index == 0 || row.chars > most.0 {
+            most = (row.chars, index);
+        }
+    }
+    most
+}
+
+/// Line `index` of the text: `source`, at byte `start` and row `row`, with `line_runs` its part
+/// of the runs. An old line at its place, or `shift` lines on (the lines an edit added or
+/// removed), with the same text and runs gives its rows; else the line is shaped.
+fn line_from(
+    index: usize,
+    source: &str,
+    (start, row): (usize, usize),
+    line_runs: &[TextRun],
+    (old_lines, shift): (&[Line], isize),
+    key: &LayoutKey,
+    window: &Window,
+) -> Line {
+    let len = source.len();
+    let same = |old: &&Line| *old.rows.text == *source && old.rows.runs == line_runs;
+    // A line with no tab shows as it is: compare it with the old line at its place.
+    let kept = if source.contains('\t') {
+        None
+    } else {
+        old_lines.get(index).filter(same).or_else(|| {
+            let moved = index.checked_add_signed(shift)?;
+            old_lines.get(moved).filter(same)
+        })
+    };
+    if let Some(old) = kept {
+        return Line {
+            start,
+            len,
+            first_row: row,
+            row_starts: old.row_starts.clone(),
+            rows: old.rows.clone(),
+            tabs: Vec::new(),
+            most: old.most,
+        };
+    }
+    let (shown, line_runs, tabs) = expand_tabs(source, line_runs);
+    // A line with tabs, or one the fast path missed, is compared by its shown text.
+    let cached = [Some(index), index.checked_add_signed(shift)]
+        .into_iter()
+        .flatten()
+        .filter_map(|at| old_lines.get(at))
+        .find(|old| *old.rows.text == *shown && old.rows.runs == line_runs)
+        .map(|old| old.rows.clone());
+    let rows = cached.unwrap_or_else(|| Rc::new(shape_rows(shown, &line_runs, key, window)));
+    let mut line = Line {
+        start,
+        len,
+        first_row: row,
+        row_starts: Rc::from([]),
+        most: widest(&rows),
+        rows,
+        tabs,
+    };
+    // A row that starts inside a tab's spaces keeps the tab on the row above.
+    let starts = line.rows.rows.iter().map(|at| line.local(at.shown, true));
+    line.row_starts = starts.collect();
+    line
+}
+
+#[path = "layout_edit.rs"]
+mod edit;
+
 impl Layout {
     /// Lays `text` out line by line. A line of `previous` with the same text and runs, at the same
     /// font, size, colour and width, is taken as it is: a key shapes only the lines it changed,
-    /// also the coloured ones, whose shapes gpui keeps only from one frame to the next.
+    /// also the coloured ones, whose shapes gpui keeps only from one frame to the next. The lines
+    /// before and after the changed part are not even compared (`layout_edit.rs`).
     pub fn build(
+        key: LayoutKey,
+        text: &SharedString,
+        runs: &[TextRun],
+        previous: Option<&Layout>,
+        window: &Window,
+    ) -> Self {
+        if let Some(old) = previous.filter(|old| old.takes_edit(&key))
+            && let Some(edit) = old.edit_of(&key, text, runs, window)
+        {
+            return old.with_edit(edit, key, text, runs, window);
+        }
+        Layout::build_all(key, text, runs, previous, window)
+    }
+
+    /// `build` that splits the whole text and looks at each line.
+    fn build_all(
         key: LayoutKey,
         text: &SharedString,
         runs: &[TextRun],
@@ -424,8 +518,6 @@ impl Layout {
             .map_or(&[], |previous| previous.lines.as_slice());
         // After an edit, the lines below it moved by the lines it added or removed.
         let shift = old_lines.len() as isize - (text.matches('\n').count() + 1) as isize;
-        // Every old line by its text, made only when a line is not found at its place.
-        let mut ready: Option<HashMap<&str, Vec<&Rc<Rows>>>> = None;
         let mut lines = Vec::new();
         let (mut start, mut row) = (0, 0);
         let (mut cursor, mut line_runs) = (RunCursor::new(runs), Vec::new());
@@ -435,76 +527,35 @@ impl Layout {
             let len = source.len();
             row += above(index).unwrap_or(0);
             cursor.take_into(start..start + len, &mut line_runs);
-            let same = |old: &&Line| *old.rows.text == *source && old.rows.runs == line_runs;
-            // A line with no tab shows as it is: compare it with the old line at its place.
-            let kept = if source.contains('\t') {
-                None
-            } else {
-                old_lines.get(index).filter(same).or_else(|| {
-                    let moved = index.checked_add_signed(shift)?;
-                    old_lines.get(moved).filter(same)
-                })
-            };
-            let line = if let Some(old) = kept {
-                Line {
-                    start,
-                    len,
-                    first_row: row,
-                    row_starts: old.row_starts.clone(),
-                    rows: old.rows.clone(),
-                    tabs: Vec::new(),
-                }
-            } else {
-                let (shown, line_runs, tabs) = expand_tabs(source, &line_runs);
-                let ready = ready.get_or_insert_with(|| {
-                    let mut ready: HashMap<&str, Vec<&Rc<Rows>>> = HashMap::new();
-                    for line in old_lines {
-                        ready
-                            .entry(line.rows.text.as_str())
-                            .or_default()
-                            .push(&line.rows);
-                    }
-                    ready
-                });
-                let cached = ready.get(shown.as_str()).and_then(|found| {
-                    found
-                        .iter()
-                        .find(|rows| rows.runs == line_runs)
-                        .map(|rows| (*rows).clone())
-                });
-                let rows =
-                    cached.unwrap_or_else(|| Rc::new(shape_rows(shown, &line_runs, &key, window)));
-                let mut line = Line {
-                    start,
-                    len,
-                    first_row: row,
-                    row_starts: Rc::from([]),
-                    rows,
-                    tabs,
-                };
-                // A row that starts inside a tab's spaces keeps the tab on the row above.
-                let starts = line.rows.rows.iter().map(|at| line.local(at.shown, true));
-                line.row_starts = starts.collect();
-                line
-            };
+            let old = (old_lines, shift);
+            let line = line_from(index, source, (start, row), &line_runs, old, &key, window);
             let count = line.row_starts.len();
             lines.push(line);
             row += count;
             start += len + 1;
         }
         row += above(lines.len()).unwrap_or(0);
+        Layout::assemble(key, lines, row, (text.clone(), runs.to_vec()), window)
+    }
+
+    /// The layout of `lines`, `rows` rows in all, laid out from `shown` (the text and its runs).
+    fn assemble(
+        key: LayoutKey,
+        lines: Vec<Line>,
+        rows: usize,
+        (text, runs): (SharedString, Vec<TextRun>),
+        window: &Window,
+    ) -> Self {
         // The text is as wide as its row with the most chars, as Zed's editor measured it: only
         // that row is shaped for it (the first of equal ones).
-        let mut longest: Option<(&Line, usize, usize)> = None;
+        let mut longest: Option<&Line> = None;
         for line in &lines {
-            for (index, shown) in line.rows.rows.iter().enumerate() {
-                if longest.is_none_or(|(_, _, chars)| shown.chars > chars) {
-                    longest = Some((line, index, shown.chars));
-                }
+            if longest.is_none_or(|best| line.most.0 > best.most.0) {
+                longest = Some(line);
             }
         }
         let width = longest
-            .and_then(|(line, index, _)| line.rows.row(index))
+            .and_then(|line| line.rows.row(line.most.1))
             .map_or(px(0.), |(row, shaped)| {
                 row.indent + shaped.unwrapped_layout.width
             });
@@ -519,12 +570,14 @@ impl Layout {
             rows: if key.placeholder.is_some() {
                 1
             } else {
-                row.max(1)
+                rows.max(1)
             },
             width,
             inset: key.inset,
             lines,
             key,
+            text,
+            runs,
         }
     }
 
@@ -1128,11 +1181,18 @@ impl Element for TextElement {
                             .ok();
                     }
                 }
-                for line in &laid.lines {
+                // The lines are in row order: start at the first one that reaches the box.
+                let bottom_of = |line: &Line| {
                     let top = origin.y + line_height * line.first_row as f32;
-                    let bottom = top + line_height * line.row_starts.len() as f32;
-                    if bottom < bounds.top() || top > bounds.bottom() {
-                        continue;
+                    top + line_height * line.row_starts.len() as f32
+                };
+                let first = laid
+                    .lines
+                    .partition_point(|line| bottom_of(line) < bounds.top());
+                for line in &laid.lines[first..] {
+                    let top = origin.y + line_height * line.first_row as f32;
+                    if top > bounds.bottom() {
+                        break;
                     }
                     for row in 0..line.row_starts.len() {
                         let top = top + line_height * row as f32;
