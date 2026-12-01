@@ -3,15 +3,20 @@
 //! rail (`details_rail.rs`); over the list the header keeps them.
 
 use natamux_proto::tasks::task::Task;
-use ui::{Tab, Tooltip, prelude::*};
+use ui::{ButtonLike, Tab, Tooltip, prelude::*};
 
 use super::DetailsPanel;
 use crate::app::layout_mode::DetailsMode;
 use crate::app::tab_rules::details_tabs;
 use crate::app::view_rules::DetailsView;
+use crate::components::agent_badge::AgentIcon;
 use crate::components::chips::tip_with_keys;
+use crate::components::icons::icon_path;
 use crate::components::text_size::row_text;
 use crate::tasks::task_rules::stage_label;
+
+/// `IconSize::Small`, the size of the other header icons.
+const HEADER_ICON: f32 = 14.;
 
 impl DetailsPanel {
     /// The actions at the right end of the header: "..." (on the rail beside an open task),
@@ -97,24 +102,36 @@ impl DetailsPanel {
             .child(self.header_actions(Some(task), cx))
     }
 
-    /// The views as icon buttons, for the header while there is no rail (over the list).
+    /// The views as icon buttons, for the header while there is no rail (over the list). The
+    /// icons are the rail's: the task's agent for Progress (T-0395).
     fn view_buttons(&self, task: &Task, view: DetailsView, cx: &mut Context<Self>) -> gpui::Div {
         let views = details_tabs(task.workspace.is_some(), false);
         h_flex()
             .flex_none()
             .gap_0p5()
             .children(views.into_iter().map(|this| {
-                let (id, icon, label) = match this {
-                    DetailsView::Files => ("details-tab-files", IconName::Folder, "Files"),
-                    DetailsView::Details => ("details-tab-details", IconName::Info, "Details"),
-                    _ => ("details-tab-progress", IconName::ListTodo, "Progress"),
-                };
                 let picked = view == this;
-                IconButton::new(id, icon)
-                    .icon_size(IconSize::Small)
-                    .icon_color(if picked { Color::Default } else { Color::Muted })
-                    .selected_icon_color(Color::Default)
+                let (id, label, glyph) = match this {
+                    DetailsView::Files => ("details-tab-files", "Files", Some("folder-tree")),
+                    DetailsView::Details => ("details-tab-details", "Details", Some("info")),
+                    _ => ("details-tab-progress", "Progress", None),
+                };
+                let glyph = match glyph {
+                    Some(name) => Icon::from_path(icon_path(name))
+                        .size(IconSize::Small)
+                        .color(if picked { Color::Default } else { Color::Muted })
+                        .into_any_element(),
+                    None => AgentIcon::new(task.agent.clone())
+                        .size(HEADER_ICON)
+                        .fallback_color(Color::Default)
+                        .into_any_element(),
+                };
+                // A path icon or the agent's image, so a ButtonLike: IconButton takes only an
+                // IconName.
+                ButtonLike::new(id)
                     .toggle_state(picked)
+                    .aria_label(label)
+                    .child(glyph)
                     .tooltip(Tooltip::text(label))
                     .on_click(cx.listener(move |panel, _, _, cx| {
                         panel

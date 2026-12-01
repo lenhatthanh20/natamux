@@ -8,29 +8,48 @@ use ui::{Tooltip, prelude::*};
 use crate::agents::agent_choices::{agent_icon_path, agent_label};
 use crate::components::icons::icon_path;
 
-/// The icon of an agent at 12 px.
+/// The icon of an agent, 12 px unless `size` says otherwise.
 #[derive(IntoElement)]
 pub struct AgentIcon {
     agent: Option<String>,
+    size: f32,
+    fallback_color: Color,
 }
 
 impl AgentIcon {
     pub fn new(agent: Option<String>) -> Self {
-        AgentIcon { agent }
+        AgentIcon {
+            agent,
+            size: 12.,
+            fallback_color: Color::Muted,
+        }
+    }
+
+    /// The size in px, for the image and the generic bot.
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// The colour of the generic bot; the agent icons keep their own colours.
+    pub fn fallback_color(mut self, color: Color) -> Self {
+        self.fallback_color = color;
+        self
     }
 }
 
 impl RenderOnce for AgentIcon {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let light = cx.theme().appearance.is_light();
+        let size = rems_from_px(self.size);
         match agent_icon_path(self.agent.as_deref(), light) {
             Some(path) => img(SharedString::from(path))
                 .flex_none()
-                .size(rems_from_px(12.0_f32))
+                .size(size)
                 .into_any_element(),
             None => Icon::from_path(icon_path("bot"))
-                .size(IconSize::XSmall)
-                .color(Color::Muted)
+                .size(IconSize::Custom(size))
+                .color(self.fallback_color)
                 .into_any_element(),
         }
     }
