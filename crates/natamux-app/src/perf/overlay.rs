@@ -115,6 +115,13 @@ pub fn watch_frames(window: &mut Window) {
         let perf = cx.global_mut::<Perf>();
         if perf.enabled && !perf.quiet {
             perf.stats.frame(Instant::now());
+            // Frame callbacks run before the frame's draw; this task runs right after it.
+            cx.spawn(async move |cx| {
+                cx.update(|cx| {
+                    cx.global_mut::<Perf>().stats.keys_drawn(Instant::now());
+                });
+            })
+            .detach();
             watch_frames(window);
         }
     });
