@@ -246,3 +246,7 @@ pub(super) fn watch_focus(
     });
     [focus_in, focus_out]
 }
+
+#[cfg(test)]
+#[path = "remote_terminal_history_tests.rs"]
+mod history_tests;

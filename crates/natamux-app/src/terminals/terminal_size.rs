@@ -41,6 +41,13 @@ pub fn size_step(
     (seen == Some(now)).then_some(SizeStep::Resize(now))
 }
 
+/// A terminal that came on screen (`unconfirmed`) laid out at the size its shell already has:
+/// the client hears it, so its later claims use it, and sends nothing. Until then the client
+/// holds the size back: it is from before the terminal was hidden (T-0403).
+pub fn confirms(unconfirmed: bool, now: (u16, u16), sent: (u16, u16)) -> bool {
+    unconfirmed && now.0 > 0 && now.1 > 0 && now == sent
+}
+
 /// After a look at the grid size `now`: a size that is not the shell's yet is looked at again
 /// once it held. A grid with no columns or rows waits for its next layout instead.
 pub fn waits(now: (u16, u16), sent: (u16, u16)) -> bool {
@@ -51,12 +58,23 @@ pub fn waits(now: (u16, u16), sent: (u16, u16)) -> bool {
 mod tests {
     use natamux_proto::terminals::history::scrollback_lines;
 
-    use super::{SizeStep, history_lines, size_step, waits};
+    use super::{SizeStep, confirms, history_lines, size_step, waits};
 
     #[test]
     fn a_size_the_shell_does_not_have_is_looked_at_again() {
         assert!(waits((81, 24), (80, 24)));
         assert!(!waits((80, 24), (80, 24)));
+    }
+
+    // T-0403: a terminal shown again told its shell the size from before it was hidden.
+    #[test]
+    fn a_shown_terminal_confirms_only_the_size_its_shell_has() {
+        assert!(confirms(true, (80, 24), (80, 24)));
+        assert!(!confirms(false, (80, 24), (80, 24)));
+        // Another size goes through the settle rule, as any new size.
+        assert!(!confirms(true, (100, 30), (80, 24)));
+        assert!(waits((100, 30), (80, 24)));
+        assert!(!confirms(true, (0, 0), (0, 0)));
     }
 
     #[test]

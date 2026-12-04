@@ -37,7 +37,8 @@ pub struct Size {
     pub rows: u16,
 }
 
-/// The size of a shell started before any dashboard looks at it. The first resize fixes it.
+/// The size of a shell started before any client ever claimed a size. After that, such a shell
+/// starts at the last claimed size (`TerminalService::run`).
 pub const DEFAULT_SIZE: Size = Size {
     cols: 120,
     rows: 32,
@@ -120,8 +121,6 @@ pub struct ClientState {
 pub struct SnapshotJob {
     pub clients: Vec<ClientRef>,
     pub timer: Option<TimerId>,
-    /// A client in the job has no history yet (a first attach): the snapshot is the full one.
-    pub full: bool,
 }
 
 /// Input that waits for its turn, see `session_input::write`.
