@@ -38,6 +38,9 @@ pub(super) struct Inner {
     pub(super) next_attach: AtomicU64,
     /// Held while a shell starts, so two attaches at once start one shell, and the limit holds.
     pub(super) starting: Mutex<()>,
+    /// The size a client claimed last, for any shell. A shell that starts with nobody looking
+    /// takes it, so its first viewer does not resize it (T-0403).
+    pub(super) claimed_size: Mutex<Option<Size>>,
     /// The shells started since the daemon started: only the first start of a name shows the
     /// saved screen.
     pub(super) started: Mutex<HashSet<String>>,
@@ -104,6 +107,11 @@ impl Detach {
 impl Inner {
     pub(super) fn now(&self) -> u64 {
         self.options.scheduler.now()
+    }
+
+    /// A client on screen took a shell's size.
+    pub(super) fn claimed(&self, size: Size) {
+        *lock(&self.claimed_size) = Some(size);
     }
 
     pub(super) fn get(&self, task_id: &str, terminal: &str) -> Option<SessionRef> {

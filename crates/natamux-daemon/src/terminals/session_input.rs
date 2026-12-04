@@ -74,9 +74,43 @@ pub fn set_paused(session: &mut Session, paused: bool) {
 /// first.
 pub fn set_size(session: &mut Session, size: Size) {
     if session.size != size {
+        eprintln!(
+            "{}",
+            resize_line(&session.task_id, &session.terminal, session.size, size)
+        );
         flush_output(session);
         session.size = size;
         session.pty.resize(size.cols, size.rows);
         session.screen.resize(size.cols, size.rows);
+    }
+}
+
+/// The log line of a resize. A program such as Claude Code draws its screen again at every new
+/// width, so a report of repeated output starts with these lines (T-0403).
+fn resize_line(task_id: &str, terminal: &str, from: Size, to: Size) -> String {
+    format!(
+        "terminal {task_id}/{terminal}: resize {}x{} -> {}x{}",
+        from.cols, from.rows, to.cols, to.rows
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Size, resize_line};
+
+    #[test]
+    fn the_resize_line_names_the_shell_and_both_sizes() {
+        let from = Size {
+            cols: 210,
+            rows: 50,
+        };
+        let to = Size {
+            cols: 172,
+            rows: 50,
+        };
+        assert_eq!(
+            resize_line("T-0402", "1", from, to),
+            "terminal T-0402/1: resize 210x50 -> 172x50"
+        );
     }
 }
