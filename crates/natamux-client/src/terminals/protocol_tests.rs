@@ -1,6 +1,6 @@
 use super::*;
 
-fn open(protocol: &mut Protocol) -> Step {
+pub(super) fn open(protocol: &mut Protocol) -> Step {
     let _ = protocol.query("t".into());
     protocol.opened()
 }
@@ -161,67 +161,6 @@ fn a_catch_up_that_never_replays_ends_by_its_timeout() {
     let step = protocol.catch_up_timed_out();
     assert_eq!(step.send, [ClientMessage::Input { data: "q".into() }]);
     assert!(!protocol.in_catch_up());
-}
-
-#[test]
-fn coming_on_screen_claims_the_size_and_leaving_says_so() {
-    let mut protocol = Protocol::new("1", 80, 24, false);
-    open(&mut protocol);
-    assert!(
-        protocol.resize(100, 30).send.is_empty(),
-        "a hidden terminal does not resize"
-    );
-    assert_eq!(
-        protocol.set_visible(true).send,
-        [ClientMessage::Visible {
-            visible: true,
-            cols: Some(100),
-            rows: Some(30),
-            park: false,
-        }]
-    );
-    assert_eq!(
-        protocol.resize(110, 30).send,
-        [ClientMessage::Resize {
-            cols: 110,
-            rows: 30
-        }]
-    );
-    assert!(
-        protocol.resize(110, 30).send.is_empty(),
-        "same size twice sends once"
-    );
-    assert_eq!(
-        protocol.set_visible(false).send,
-        [ClientMessage::Visible {
-            visible: false,
-            cols: None,
-            rows: None,
-            park: true,
-        }]
-    );
-}
-
-#[test]
-fn a_claim_during_a_catch_up_waits_for_its_end() {
-    let mut protocol = Protocol::new("1", 80, 24, false);
-    open(&mut protocol);
-    protocol.server(ServerMessage::Snapshot { cols: 90, rows: 20 });
-    assert!(protocol.set_visible(true).send.is_empty());
-    protocol.server(ServerMessage::Replayed { offset: 1 });
-    let step = protocol.caught_up(1);
-    assert_eq!(
-        step.send,
-        [
-            ClientMessage::Ack { offset: 1 },
-            ClientMessage::Visible {
-                visible: true,
-                cols: Some(80),
-                rows: Some(24),
-                park: false,
-            },
-        ]
-    );
 }
 
 #[test]

@@ -1,5 +1,7 @@
-//! The catch-up snapshot of T-0223 P8 against the full one, at 80 cols as the spec measures it:
-//! a catch-up sends only the newest `CATCH_UP_HISTORY_ROWS` of the history.
+//! The full snapshot against one of the newest `CATCH_UP_HISTORY_ROWS` rows, at 80 cols as the
+//! spec of T-0223 P8 measures it. A catch-up sends the full one again since T-0403 (the short
+//! one lost history in the app), so the "full" numbers are its cost; the short one is what the
+//! daemon saves to disk for a restart.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -14,7 +16,7 @@ use super::{Nobody, TASK, emit, history, ms, open, setup, size};
 const CATCH_UP_COLS: u16 = 80;
 const CATCH_UP_ROWS: u16 = 24;
 
-/// The full snapshot and the catch-up one of a screen whose history is full: (KiB, ms) each.
+/// The full snapshot and the short one of a screen whose history is full: (KiB, ms) each.
 pub fn catch_up() -> ((f64, f64), (f64, f64)) {
     let mut screen = Screen::new(CATCH_UP_COLS, CATCH_UP_ROWS);
     screen.write(&full_history());
@@ -24,10 +26,10 @@ pub fn catch_up() -> ((f64, f64), (f64, f64)) {
     let start = Instant::now();
     let tail = screen.snapshot_tail(CATCH_UP_HISTORY_ROWS);
     let tail_ms = ms(start.elapsed());
-    // The P8 target: a catch-up at least 5 times smaller than the full snapshot.
+    // The P8 target: the short snapshot is at least 5 times smaller than the full one.
     assert!(
         tail.len() * 5 <= full.len(),
-        "the catch-up is {} bytes of {}",
+        "the short snapshot is {} bytes of {}",
         tail.len(),
         full.len()
     );

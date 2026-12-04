@@ -136,3 +136,70 @@ fn never_changes_the_size_for_a_client_that_leaves_the_screen() {
 
     assert_eq!(h.pty(0).sizes(), [pair(LARGE)]);
 }
+
+/// The size the pty of a shell was started at.
+fn started_at(h: &Harness, index: usize) -> (u16, u16) {
+    let pty = h.pty(index);
+    let state = pty.state();
+    (state.options.cols, state.options.rows)
+}
+
+// T-0403: a shell that a stage starts with nobody looking started at 120x32, and its first viewer
+// resized it after Claude Code had drawn, which draws everything again.
+#[test]
+fn a_shell_started_with_no_viewer_takes_the_last_claimed_size() {
+    let h = setup();
+    h.service.run("T-0001", "claude", "1", SMALL).unwrap();
+    // No client claimed a size yet: the size given.
+    assert_eq!(started_at(&h, 0), pair(SMALL));
+
+    let (_, viewer) = client();
+    visible_at(&h, &viewer, LARGE);
+    h.service.run("T-0002", "claude", "1", SMALL).unwrap();
+    assert_eq!(started_at(&h, 1), pair(LARGE));
+
+    // The same size at its first viewer: no resize.
+    let (_, second) = client();
+    h.attach_to("T-0002", &second, LARGE, "1", AttachOptions::default());
+    assert!(h.pty(1).sizes().is_empty());
+}
+
+#[test]
+fn a_resize_and_a_show_with_a_size_set_the_start_size_too() {
+    let h = setup();
+    let (_, viewer) = client();
+    visible_at(&h, &viewer, LARGE);
+
+    h.service.resize("T-0001", "1", Some(&viewer), MIDDLE);
+    h.service.run("T-0002", "claude", "1", SMALL).unwrap();
+    assert_eq!(started_at(&h, 1), pair(MIDDLE));
+
+    h.service
+        .visible("T-0001", "1", &viewer, true, Some(LARGE), false);
+    h.service.run("T-0003", "claude", "1", SMALL).unwrap();
+    assert_eq!(started_at(&h, 2), pair(LARGE));
+}
+
+#[test]
+fn a_client_off_screen_and_a_resume_do_not_set_the_start_size() {
+    let h = setup();
+    let (first, viewer) = client();
+    visible_at(&h, &viewer, LARGE);
+    let shell_id = first
+        .controls()
+        .iter()
+        .find_map(crate::support::hello_id)
+        .unwrap_or_default();
+
+    let (_, off) = client();
+    h.attach_to("T-0001", &off, SMALL, "1", hidden());
+    let (_, back) = client();
+    let resume = AttachOptions {
+        shell_id: Some(shell_id),
+        ..AttachOptions::default()
+    };
+    h.attach_to("T-0001", &back, MIDDLE, "1", resume);
+
+    h.service.run("T-0002", "claude", "1", SMALL).unwrap();
+    assert_eq!(started_at(&h, 1), pair(LARGE));
+}

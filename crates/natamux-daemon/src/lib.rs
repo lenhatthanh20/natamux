@@ -103,6 +103,7 @@ pub mod terminals {
     mod open_shells_sync;
     pub mod screen_files;
     pub mod service;
+    mod service_typing;
     pub mod session_input;
     pub mod session_lifecycle;
     pub mod session_output;

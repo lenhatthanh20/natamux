@@ -13,12 +13,11 @@ use std::sync::{Arc, Mutex};
 
 use hyper::body::Bytes;
 use natamux_proto::terminals::messages::ServerMessage;
-use natamux_proto::terminals::text::plain_text;
 use natamux_pty::Env;
 
 use super::input_trace::{Step, trace};
 use super::limits::{MAX_OPEN_TICKETS, parse_lanes};
-use super::session_input::{set_size, submit, touch, write};
+use super::session_input::{set_size, touch, write};
 use super::session_lifecycle::{EndWait, SpawnPty, session_key};
 use super::session_output::{flush_output, ring_since};
 use super::session_snapshot::{catch_up_behind, request_snapshot, resume};
@@ -70,7 +69,7 @@ pub struct AttachOptions {
 
 #[derive(Clone)]
 pub struct TerminalService {
-    inner: Arc<Inner>,
+    pub(super) inner: Arc<Inner>,
 }
 
 impl TerminalService {
@@ -86,6 +85,7 @@ impl TerminalService {
                 output_seen: Mutex::new(HashMap::new()),
                 next_attach: AtomicU64::new(1),
                 starting: Mutex::new(()),
+                claimed_size: Mutex::new(None),
                 started: Mutex::new(HashSet::new()),
                 saved_screens: Mutex::new(HashMap::new()),
                 parsing: Turns::with_lanes(parse_lanes()),
@@ -218,6 +218,7 @@ impl TerminalService {
             show_now: false,
         };
         if claims {
+            self.inner.claimed(size);
             guard.clients.push((Arc::clone(&client), state));
             if !started {
                 // The screen is drawn for this size, so the shell must know it before the snapshot.
@@ -234,9 +235,7 @@ impl TerminalService {
             shell_id: guard.shell_id.clone(),
         }));
         if resumed.is_none() || !resume(&mut guard, &client, options.offset) {
-            // Without an offset the client holds nothing yet: it needs the full history.
-            let full = resumed.is_none() || options.offset.is_none();
-            request_snapshot(&mut guard, &client, full);
+            request_snapshot(&mut guard, &client);
         }
         drop(guard);
         Ok(Detach {
@@ -286,6 +285,7 @@ impl TerminalService {
                 }
                 state.parked = !visible && park;
                 if let (true, Some(size)) = (visible, size) {
+                    self.inner.claimed(size);
                     touch(session, client);
                     if let Some((_, state)) = session.clients.last_mut() {
                         state.size = size;
@@ -355,36 +355,6 @@ impl TerminalService {
         }
     }
 
-    /// Types a command line into a shell of the task, starting the shell first when needed.
-    pub fn run(
-        &self,
-        task_id: &str,
-        line: &str,
-        terminal: &str,
-        size: Size,
-    ) -> Result<(), TerminalError> {
-        let (session, _) = self.inner.ensure(task_id, terminal, size)?;
-        write(&mut lock(&session), &format!("{line}\r"));
-        Ok(())
-    }
-
-    /// Pastes text into a shell and presses Enter, so the agent there takes it as its next
-    /// prompt. Bracketed paste keeps line breaks from sending the text early. The text loses
-    /// escapes and control bytes: one could end the paste early.
-    pub fn paste(&self, task_id: &str, text: &str, terminal: &str) -> Result<(), TerminalError> {
-        let session = self
-            .inner
-            .get(task_id, terminal)
-            .ok_or_else(|| TerminalError::NoTerminal(task_id.into()))?;
-        let mut guard = lock(&session);
-        write(
-            &mut guard,
-            &format!("\x1b[200~{}\x1b[201~", plain_text(text)),
-        );
-        submit(&mut guard);
-        Ok(())
-    }
-
     pub fn foreground(&self, task_id: &str, terminal: &str) -> Option<String> {
         let session = self.inner.get(task_id, terminal)?;
         lock(&session).pty.foreground()
@@ -428,6 +398,7 @@ impl TerminalService {
             && let Some((_, state)) = guard.clients.last_mut()
         {
             state.size = size;
+            self.inner.claimed(size);
         }
         set_size(&mut guard, size);
     }
