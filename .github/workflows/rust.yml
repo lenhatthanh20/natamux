@@ -605,7 +605,8 @@ jobs:
             start-task-one-agent start-task-error sidebar-blurred remove-workspace-anyway
             update-downloading update-ready update-failed settings-update-ready
             repo-trust-dialog review-config-toast repo-trust-task ci-approval-commits
-            whats-new diff-find editor-find editor-go-to-line editor-outline
+            whats-new diff-find editor-find editor-replace editor-tab-menu file-picker
+            editor-go-to-line editor-outline
             diff-blame editor-blame board-more board-scrolled
             terminal-look terminal-cursors terminal-cursors-underline terminal-cursors-bar
             terminal-selection terminal-alt-screen terminal-scrolled terminal-context-menu
@@ -651,7 +652,8 @@ jobs:
             start-task-one-agent start-task-error sidebar-blurred remove-workspace-anyway
             update-downloading update-ready update-failed settings-update-ready
             repo-trust-dialog review-config-toast repo-trust-task ci-approval-commits
-            whats-new diff-find editor-find editor-go-to-line editor-outline
+            whats-new diff-find editor-find editor-replace editor-tab-menu file-picker
+            editor-go-to-line editor-outline
             diff-blame editor-blame board-more board-scrolled
             terminal-look terminal-cursors terminal-cursors-underline terminal-cursors-bar
             terminal-selection terminal-alt-screen terminal-scrolled terminal-context-menu

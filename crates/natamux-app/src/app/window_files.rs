@@ -6,11 +6,15 @@
 use ui::prelude::*;
 
 use super::{Root, Tool};
-use crate::app::shortcuts::{CloseTab, Quit, ShowDocsTab, ShowOpenFile, ShowWorktreeFiles};
+use crate::app::shortcuts::{
+    CloseTab, NextFileTab, OpenFileByName, PreviousFileTab, Quit, ReopenClosedFile, ShowDocsTab,
+    ShowOpenFile, ShowWorktreeFiles,
+};
 use crate::app::view_rules::{DetailsView, WorkspaceTab};
 use crate::components::confirm::Confirm;
 use crate::files::draft_store::DraftStore;
 use crate::files::file_drafts::QuitQuestion;
+use crate::files::file_picker::open_file_picker;
 
 impl Root {
     pub(super) fn show_docs_tab(
@@ -37,6 +41,57 @@ impl Root {
         if let Some(id) = self.open_workspace_task(cx) {
             self.dashboard
                 .update(cx, |dashboard, cx| dashboard.close_open_file(&id, cx));
+        }
+    }
+
+    pub(super) fn next_file_tab(
+        &mut self,
+        _: &NextFileTab,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.step_file_tab(true, cx);
+    }
+
+    pub(super) fn previous_file_tab(
+        &mut self,
+        _: &PreviousFileTab,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.step_file_tab(false, cx);
+    }
+
+    fn step_file_tab(&mut self, forward: bool, cx: &mut Context<Self>) {
+        if let Some(id) = self.open_workspace_task(cx) {
+            self.dashboard.update(cx, |dashboard, cx| {
+                dashboard.step_file_tab(&id, forward, cx)
+            });
+        }
+    }
+
+    /// Mod+Shift+T: the file of the open workspace that closed last.
+    pub(super) fn reopen_closed_file(
+        &mut self,
+        _: &ReopenClosedFile,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(id) = self.open_workspace_task(cx) {
+            self.dashboard
+                .update(cx, |dashboard, cx| dashboard.reopen_closed_file(&id, cx));
+        }
+    }
+
+    /// Mod+P: the files of the open workspace, by name.
+    pub(super) fn open_file_by_name(
+        &mut self,
+        _: &OpenFileByName,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(id) = self.open_workspace_task(cx) {
+            open_file_picker(&self.dashboard, &id, window, cx);
         }
     }
 

@@ -2,7 +2,7 @@
 
 use natamux_proto::stages::actions::StageFileText;
 use natamux_proto::tasks::attachments::Attachment;
-use natamux_proto::workspaces::files::{SavedFile, TreeEntry, WorkspaceFile};
+use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
 
 use crate::{Answer, Client, stages, tasks, workspaces};
 
@@ -12,6 +12,14 @@ impl Client {
         let (task_id, folder) = (task_id.to_string(), folder.to_string());
         self.with_config(move |config| async move {
             workspaces::api::list_folder(&config, &task_id, &folder).await
+        })
+    }
+
+    /// Every file of the worktree that git tracks or would add.
+    pub fn list_files(&self, task_id: &str) -> Answer<FileList> {
+        let task_id = task_id.to_string();
+        self.with_config(move |config| async move {
+            workspaces::api::list_files(&config, &task_id).await
         })
     }
 

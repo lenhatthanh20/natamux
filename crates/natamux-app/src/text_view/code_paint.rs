@@ -65,7 +65,7 @@ impl TextInput {
         self.gutter_paint(laid, bounds, origin, &mut paint);
         paint.diff = self.diff_paint(laid, bounds, origin, cx);
         if let Some((bar, _, _)) = &paint.bar {
-            paint.markers = self.bar_markers(laid, bar, cx);
+            paint.markers = self.markers(laid, bar, cx);
         }
         if code.guides {
             let caret_row = self.with_lines(|lines, _| lines.row_of(self.model.head()));

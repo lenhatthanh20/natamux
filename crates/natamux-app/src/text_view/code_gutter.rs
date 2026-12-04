@@ -12,6 +12,7 @@ use std::rc::Rc;
 use gpui::{App, Bounds, Font, Pixels, TextAlign, TextRun, Window, fill, point, px, size};
 use theme::ActiveTheme;
 
+use super::code_marks::{StripMark, paint_strip};
 use super::code_paint::CodePaint;
 use super::code_rules::{Guide, LineIndex};
 use super::element::{Layout, Line};
@@ -57,6 +58,8 @@ pub(super) struct GutterPaint {
     pub numbers: Vec<(Pixels, usize, bool)>,
     pub added: Vec<bool>,
     pub background: bool,
+    /// The marks of the git strip (`code_marks.rs`).
+    pub strip: Vec<StripMark>,
 }
 
 /// A pinned row: the shown row, its line number and its top.
@@ -315,6 +318,7 @@ impl TextInput {
                 numbers,
                 added,
                 background: diff.is_none(),
+                strip: self.strip_marks(laid, bounds, origin),
             });
         }
         paint.sticky = self.sticky_paint(laid, bounds);
@@ -372,6 +376,8 @@ pub(super) fn paint_gutter(gutter: &GutterPaint, laid: &Layout, window: &mut Win
         };
         paint_number(*number, color, gutter.right, *top, laid, window, cx);
     }
+    let (left, line_height) = (gutter.bounds.left(), laid.line_height);
+    paint_strip(&gutter.strip, left, line_height, window, cx);
 }
 
 /// Paints the pinned rows over the text, deepest first, each with the gutter and the text

@@ -82,17 +82,17 @@ fn own_bindings(mac: bool) -> Vec<KeyBinding> {
             KeyBinding::new("cmd-shift-right", own::SelectToEndOfLine, any),
         ]);
     }
-    // The keys of the full boxes, with the keys and contexts of the registry.
+    keys.extend(registry_bindings(mac));
+    keys
+}
+
+/// The keys of the full boxes, with the keys and contexts of the registry (`commands_editor.rs`).
+fn registry_bindings(mac: bool) -> Vec<KeyBinding> {
+    use crate::text_view::text_input::actions as own;
+    let mut keys = Vec::new();
     push_in(
         "editor.select-next",
         own::SelectNext,
-        mac,
-        only_own,
-        &mut keys,
-    );
-    push_in(
-        "editor.select-all-matches",
-        own::SelectAllMatches,
         mac,
         only_own,
         &mut keys,
@@ -107,20 +107,6 @@ fn own_bindings(mac: bool) -> Vec<KeyBinding> {
     push_in(
         "editor.select-smaller",
         own::SelectSmallerSyntaxNode,
-        mac,
-        only_own,
-        &mut keys,
-    );
-    push_in(
-        "editor.add-cursor-above",
-        own::AddSelectionAbove,
-        mac,
-        only_own,
-        &mut keys,
-    );
-    push_in(
-        "editor.add-cursor-below",
-        own::AddSelectionBelow,
         mac,
         only_own,
         &mut keys,
@@ -142,6 +128,27 @@ fn own_bindings(mac: bool) -> Vec<KeyBinding> {
     push_in(
         "editor.duplicate-line",
         own::DuplicateLineDown,
+        mac,
+        only_own,
+        &mut keys,
+    );
+    push_in(
+        "editor.duplicate-line-up",
+        own::DuplicateLineUp,
+        mac,
+        only_own,
+        &mut keys,
+    );
+    push_in(
+        "editor.join-lines",
+        own::JoinLines,
+        mac,
+        only_own,
+        &mut keys,
+    );
+    push_in(
+        "editor.matching-bracket",
+        own::MoveToEnclosingBracket,
         mac,
         only_own,
         &mut keys,
@@ -332,13 +339,11 @@ mod tests {
     /// T-0316: the keys of the full editors.
     const EDITOR_ACTIONS: &[&str] = &[
         "editor::SelectNext",
-        "editor::SelectAllMatches",
         "editor::SelectLargerSyntaxNode",
         "editor::MoveLineUp",
         "editor::DuplicateLineDown",
         "editor::DeleteLine",
         "editor::ToggleComments",
-        "editor::AddSelectionBelow",
     ];
 
     #[gpui::test]
@@ -362,11 +367,7 @@ mod tests {
     /// of them (S3.3).
     #[gpui::test]
     fn the_editor_keys_reach_a_plain_box(cx: &mut TestAppContext) {
-        let more = [
-            "editor::SelectSmallerSyntaxNode",
-            "editor::AddSelectionAbove",
-            "editor::MoveLineDown",
-        ];
+        let more = ["editor::SelectSmallerSyntaxNode", "editor::MoveLineDown"];
         for name in EDITOR_ACTIONS.iter().chain(&more) {
             let keys = box_keys_for(cx, name, plain_box);
             assert!(!keys.is_empty(), "{name}");
@@ -389,6 +390,22 @@ mod tests {
         }
     }
 
+    /// T-0402: no editor command is only a line of the shortcut sheet. Each one runs an action
+    /// of the app, or is bound here with every key in every context.
+    #[test]
+    fn every_editor_command_is_bound() {
+        use crate::app::commands::EDITOR_COMMANDS;
+        let wanted: usize = EDITOR_COMMANDS
+            .iter()
+            .filter(|command| shortcuts::action_for(command.id).is_none())
+            .map(|command| command.keys.len() * command.contexts.len())
+            .sum();
+        assert!(wanted > 0);
+        for mac in [true, false] {
+            assert_eq!(super::registry_bindings(mac).len(), wanted, "mac {mac}");
+        }
+    }
+
     /// A registry id that is renamed or removed must not silently drop its keys.
     #[test]
     fn every_registry_entry_of_the_own_input_builds_its_bindings() {
@@ -397,6 +414,12 @@ mod tests {
         use gpui::Action as _;
         let entries = [
             ("editor.delete-line", own::DeleteLine.name()),
+            ("editor.duplicate-line-up", own::DuplicateLineUp.name()),
+            ("editor.join-lines", own::JoinLines.name()),
+            (
+                "editor.matching-bracket",
+                own::MoveToEnclosingBracket.name(),
+            ),
             ("editor.toggle-comments", own::ToggleComments.name()),
             ("editor.toggle-hunk", own::ToggleSelectedDiffHunks.name()),
         ];

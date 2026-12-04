@@ -107,6 +107,8 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("POST", "tasks/*/fan-out"),
     // A CI push needs a person's approval (F4).
     ("POST", "tasks/*/stages/*/ci-approve"),
+    // The whole file list is for the app's Open a file by name; an agent has its shell.
+    ("GET", "tasks/*/tree/files"),
     ("POST", "workspaces"),
     ("POST", "repos"),
     ("DELETE", "repos/*"),

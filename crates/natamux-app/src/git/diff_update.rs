@@ -5,7 +5,7 @@
 use gpui::{AppContext as _, Context};
 
 use super::super::change_rules::Side;
-use super::super::diff_model::{self, FileDiff, Row, inline_rows, word_chars};
+use super::super::diff_model::{self, Collapse, FileDiff, Row, inline_rows, word_chars};
 use super::super::diff_rows::{self, RowsWork, SideRows};
 use super::super::diff_rules::HunkRows;
 use super::super::whitespace_rules::diff_base;
@@ -38,13 +38,18 @@ fn diff_of(path: &str, options: DiffOptions, original: Option<&str>, modified: &
 fn side_works(
     diff: &FileDiff,
     hunks: &[HunkRows],
-    closed: &[usize],
+    (closed, opened): (&[usize], &[u32]),
     options: DiffOptions,
     two_sides: bool,
 ) -> Vec<(usize, RowsWork)> {
     let (old_rows, new_rows) = (diff.old_rows(), diff.new_rows());
+    let opened = diff_model::opened_changes(hunks, opened);
+    let collapse = Collapse {
+        on: options.collapse,
+        opened: &opened,
+    };
     if two_sides {
-        let rows = |side| diff_model::side_rows(hunks, side, old_rows, new_rows, options.collapse);
+        let rows = |side| diff_model::side_rows(hunks, side, old_rows, new_rows, collapse);
         return vec![
             (LEFT, diff_rows::side_work(diff, &rows(Side::Old), false)),
             (RIGHT, diff_rows::side_work(diff, &rows(Side::New), true)),
@@ -55,7 +60,7 @@ fn side_works(
             .iter()
             .any(|&index| hunks.get(index).is_some_and(|hunk| hunk.old.contains(&row)))
     };
-    let rows: Vec<Row> = inline_rows(hunks, new_rows, options.collapse)
+    let rows: Vec<Row> = inline_rows(hunks, new_rows, collapse)
         .into_iter()
         .filter(|row| !matches!(row, Row::Deleted { row } if closed(*row)))
         .collect();
@@ -72,7 +77,7 @@ pub(super) fn work(
     let diff = diff_of(&path, options, original.as_deref(), &modified);
     let hunks = diff.hunk_rows();
     let mut sides = Vec::new();
-    for (index, rows) in side_works(&diff, &hunks, &[], options, shown.len() == 2) {
+    for (index, rows) in side_works(&diff, &hunks, (&[], &[]), options, shown.len() == 2) {
         let Some((_, text, at)) = shown.iter().find(|(side, ..)| *side == index) else {
             continue;
         };
@@ -198,8 +203,10 @@ impl DiffView {
             .sides
             .as_ref()
             .is_some_and(|sides| sides.left.is_some());
-        // Other options since (wrap, collapse, side by side): the rows are worked out again here.
-        if self.options != Some(worked.options) || two_sides != (worked.sides.len() == 2) {
+        // Other options since (wrap, collapse, side by side), or gaps the user opened: the rows
+        // are worked out again here.
+        let stale = self.options != Some(worked.options) || !self.opened.is_empty();
+        if stale || two_sides != (worked.sides.len() == 2) {
             self.refresh_rows(cx);
         } else {
             let mut prepared = [None, None];
@@ -263,7 +270,8 @@ impl DiffView {
         options: DiffOptions,
         two_sides: bool,
     ) -> Vec<(usize, SideRows)> {
-        let works = side_works(diff, &self.hunks, &self.closed, options, two_sides);
+        let shown = (self.closed.as_slice(), self.opened.as_slice());
+        let works = side_works(diff, &self.hunks, shown, options, two_sides);
         works
             .into_iter()
             .map(|(index, work)| {

@@ -194,6 +194,7 @@ impl Dashboard {
         let news = self.data.tasks_news(&event);
         match &event {
             DashboardEvent::WorkspaceChanged { task_id } => {
+                self.files.forget_file_list(task_id);
                 cx.emit(DashboardChange::WorkspaceChanged(task_id.clone()))
             }
             DashboardEvent::ShellsChanged { task_id } => {

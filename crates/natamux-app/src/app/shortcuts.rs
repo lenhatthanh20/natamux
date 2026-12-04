@@ -11,8 +11,13 @@ pub use super::commands_app::{
     RestartToUpdate, ShowShortcuts, ShowWhatsNew, ToggleAutomaticUpdates, UseCompactSize,
     UseDarkTheme, UseDefaultSize, UseLargeSize, UseLightTheme, UseSystemTheme, ZoomIn, ZoomOut,
 };
-pub use super::commands_editor::{FindInEditor, GoToLine, ShowOutline};
-pub use super::commands_files::{CloseTab, SaveFile, ShowDocsTab, ShowOpenFile, ShowWorktreeFiles};
+pub use super::commands_editor::{
+    FindInEditor, GoToLine, ReplaceAll, ReplaceInEditor, ShowOutline,
+};
+pub use super::commands_files::{
+    CloseTab, NextFileTab, OpenFileByName, PreviousFileTab, ReopenClosedFile, SaveFile,
+    ShowDocsTab, ShowOpenFile, ShowWorktreeFiles,
+};
 pub use super::commands_stages::{MoveStageDown, MoveStageUp, ShowTasksProgress};
 use crate::ime::ime_check::SubmitWord;
 
@@ -80,6 +85,7 @@ actions!(
         NextChange,
         PrevChange,
         CommentOnDiff,
+        OpenInEditor,
         RollbackFile,
         DraftCommit,
         AddReviewComment,
@@ -166,6 +172,7 @@ command_actions! {
     "diff.next-file" => NextFile,
     "diff.next-change" => NextChange,
     "diff.prev-change" => PrevChange,
+    "diff.open-in-editor" => OpenInEditor,
     "diff.comment" => CommentOnDiff,
     "changes.rollback" => RollbackFile,
     "diff.undo-move" => UndoMove,
@@ -181,9 +188,15 @@ command_actions! {
     "files.show" => ShowWorktreeFiles,
     "file.save" => SaveFile,
     "tab.close" => CloseTab,
+    "tab.next-file" => NextFileTab,
+    "tab.previous-file" => PreviousFileTab,
+    "file.reopen" => ReopenClosedFile,
+    "files.open-by-name" => OpenFileByName,
     "editor.find" => FindInEditor,
     "editor.find-next" => FindNext,
     "editor.find-previous" => FindPrevious,
+    "editor.replace" => ReplaceInEditor,
+    "editor.replace-all" => ReplaceAll,
     "editor.go-to-line" => GoToLine,
     "editor.outline" => ShowOutline,
     "palette.open" => OpenPalette,
@@ -403,8 +416,9 @@ mod tests {
         // On macOS only Esc: Cmd chords never reach a shell.
         assert_eq!(terminal_keeps(true).len(), 1);
         // Esc, and Mod+Q, Mod+B, Mod+[, Mod+Alt+B, Mod+K, Mod+,, Mod+J, Mod+W (a shell's delete
-        // word) and the Mod+Alt tools: Ctrl chords without Shift elsewhere. F1 reaches the app.
-        assert_eq!(terminal_keeps(false).len(), 15);
+        // word), Mod+P (a shell's previous command) and the Mod+Alt tools: Ctrl chords without
+        // Shift elsewhere. F1 reaches the app.
+        assert_eq!(terminal_keeps(false).len(), 16);
     }
 
     #[test]

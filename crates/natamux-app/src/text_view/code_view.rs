@@ -27,6 +27,7 @@ use super::code_bar::{BAR_WIDTH, Bar};
 use super::code_editor::{Labels, OpenMenu};
 use super::code_gutter::Caches;
 use super::code_langs::typing_for;
+use super::code_marks::LineMark;
 use super::code_rules::{Typing, find_all};
 use super::code_runs::RunCache;
 use super::code_typing::Region;
@@ -106,8 +107,24 @@ impl CodeView {
         TextBox::of_input(&self.input)
     }
 
+    /// Calls `read` with the text, and the anchor and the head of the selection in it.
+    pub fn read_selection<R>(&self, cx: &App, read: impl FnOnce(&str, usize, usize) -> R) -> R {
+        let input = self.input.read(cx);
+        let selection = input.model.selection();
+        read(input.model.text(), selection.anchor, selection.head)
+    }
+
+    /// The width in spaces of one indent level, or None when the language indents with tabs.
+    pub fn indent_spaces(&self, cx: &App) -> Option<usize> {
+        let hard_tabs = self
+            .input
+            .read(cx)
+            .typing()
+            .is_some_and(|typing| typing.hard_tabs);
+        (!hard_tabs).then_some(super::text_input::TAB_SIZE)
+    }
+
     /// The name of the language the text is coloured as.
-    #[cfg(test)]
     pub fn language_name(&self, cx: &App) -> Option<&'static str> {
         let code = self.input.read(cx).code.as_ref()?;
         code.lang.map(|lang| lang.name)
@@ -238,6 +255,8 @@ pub struct Code {
     pub(super) dedented: Option<(usize, String, u64)>,
     /// The rows, colours and marks of one side of a diff (`diff_side.rs`).
     pub(super) diff: Option<DiffDecor>,
+    /// The lines that differ from the last commit (`code_marks.rs`), set by the editor tab.
+    pub(super) marks: Vec<LineMark>,
 }
 
 impl Code {
@@ -275,6 +294,7 @@ impl Code {
             grows_version: 0,
             dedented: None,
             diff: None,
+            marks: Vec::new(),
         }
     }
 

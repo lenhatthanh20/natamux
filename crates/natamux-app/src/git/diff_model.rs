@@ -11,15 +11,23 @@ use imara_diff::{Algorithm, Diff, InternedInput};
 
 use super::change_rules::Side;
 use super::diff_rules::{HunkRows, end_spacer, spacers};
+use super::diff_words::changed_words;
+#[cfg(test)]
+use super::diff_words::{tokens, word_diff};
 use super::languages::lang_for;
 
 /// Lines kept around each change while unchanged lines are collapsed (Monaco's context).
 pub const CONTEXT_LINES: u32 = 3;
 /// Hunks with more lines than this on a side get no word diff.
-const MAX_WORD_DIFF_LINES: u32 = 5;
+const MAX_WORD_DIFF_LINES: u32 = 20;
+/// The first rule (T-DIFF-1): hunks with the same number of lines on both sides, at most this
+/// many, always show their changed words.
+const SAME_SIZE_LINES: u32 = 5;
 
-/// One hunk: its rows, and the changed words when both sides have the same number of lines (at
-/// most 5). Old words are byte ranges of the hunk's old text, new words of the whole new text.
+/// One hunk: its rows, and the changed words when both sides have lines, at most 20 each. A
+/// hunk with sides of unequal size, or of more than 5 lines, shows none when more than half of
+/// its tokens changed (T-0402): a rewritten block is not a mess of marks. Old words are byte
+/// ranges of the hunk's old text, new words of the whole new text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Hunk {
     pub rows: HunkRows,
@@ -154,20 +162,23 @@ fn line_hunks(old: &str, new: &str, word_chars: &[char]) -> Vec<Hunk> {
     };
     diff.hunks()
         .map(|hunk| {
-            let lines = hunk.before.end - hunk.before.start;
-            let words = !hunk.after.is_empty()
-                && lines == hunk.after.end - hunk.after.start
-                && lines <= MAX_WORD_DIFF_LINES;
-            let (old_words, new_words) = if words {
+            let old_lines = hunk.before.end - hunk.before.start;
+            let new_lines = hunk.after.end - hunk.after.start;
+            let same_size = old_lines == new_lines && old_lines <= SAME_SIZE_LINES;
+            let words =
+                old_lines > 0 && new_lines > 0 && old_lines.max(new_lines) <= MAX_WORD_DIFF_LINES;
+            let found = words.then(|| {
                 let old_bytes = bytes(&old_starts, &hunk.before);
                 let new_bytes = bytes(&new_starts, &hunk.after);
-                let (old_words, new_words) =
-                    word_diff(&old[old_bytes], &new[new_bytes.clone()], word_chars);
-                let at = new_bytes.start;
-                let shift = |range: Range<usize>| range.start + at..range.end + at;
-                (old_words, new_words.into_iter().map(shift).collect())
-            } else {
-                (Vec::new(), Vec::new())
+                let found = changed_words(&old[old_bytes], &new[new_bytes.clone()], word_chars);
+                (found, new_bytes.start)
+            });
+            let (old_words, new_words) = match found {
+                Some((found, at)) if same_size || !found.rewritten() => {
+                    let shift = |range: Range<usize>| range.start + at..range.end + at;
+                    (found.old, found.new.into_iter().map(shift).collect())
+                }
+                _ => (Vec::new(), Vec::new()),
             };
             Hunk {
                 rows: HunkRows {
@@ -191,85 +202,6 @@ pub fn line_diff(old: &str, new: &str) -> Vec<(Range<u32>, Range<u32>)> {
         .collect()
 }
 
-/// What a char counts as when text is cut into tokens. Each punctuation char is its own class,
-/// so only a repeat of the same char stays in one token.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Class {
-    Word,
-    Space,
-    Punct(char),
-}
-
-/// Runs of chars of one class: `==` is one token and `=>` two.
-fn tokens<'a>(text: &'a str, word_chars: &[char]) -> Vec<&'a str> {
-    let class_of = |c: char| {
-        if c.is_alphanumeric() || c == '_' || word_chars.contains(&c) {
-            Class::Word
-        } else if c.is_whitespace() {
-            Class::Space
-        } else {
-            Class::Punct(c)
-        }
-    };
-    let mut cuts: Vec<usize> = text
-        .char_indices()
-        .zip(text.chars().skip(1))
-        .filter(|((_, a), b)| class_of(*a) != class_of(*b))
-        .map(|((at, a), _)| at + a.len_utf8())
-        .collect();
-    cuts.insert(0, 0);
-    cuts.push(text.len());
-    cuts.windows(2)
-        .filter(|w| w[0] < w[1])
-        .map(|w| &text[w[0]..w[1]])
-        .collect()
-}
-
-/// The bytes where each token starts, plus the end.
-fn token_starts(tokens: &[&str]) -> Vec<usize> {
-    let mut at = 0;
-    let mut starts = vec![0];
-    for token in tokens {
-        at += token.len();
-        starts.push(at);
-    }
-    starts
-}
-
-/// A range joins the last one when they touch.
-fn push_merged(ranges: &mut Vec<Range<usize>>, range: Range<usize>) {
-    if range.is_empty() {
-        return;
-    }
-    match ranges.last_mut() {
-        Some(last) if last.end >= range.start => last.end = range.end,
-        _ => ranges.push(range),
-    }
-}
-
-/// The changed words of two texts, as byte ranges of each.
-pub fn word_diff(
-    old: &str,
-    new: &str,
-    word_chars: &[char],
-) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
-    let old_tokens = tokens(old, word_chars);
-    let new_tokens = tokens(new, word_chars);
-    let mut input: InternedInput<&str> = InternedInput::default();
-    input.update_before(old_tokens.iter().copied());
-    input.update_after(new_tokens.iter().copied());
-    let old_at = token_starts(&old_tokens);
-    let new_at = token_starts(&new_tokens);
-    let (mut old_ranges, mut new_ranges) = (Vec::new(), Vec::new());
-    for hunk in Diff::compute(Algorithm::Histogram, &input).hunks() {
-        let range =
-            |at: &[usize], tokens: Range<u32>| at[tokens.start as usize]..at[tokens.end as usize];
-        push_merged(&mut old_ranges, range(&old_at, hunk.before));
-        push_merged(&mut new_ranges, range(&new_at, hunk.after));
-    }
-    (old_ranges, new_ranges)
-}
-
 /// How a row of text shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -289,19 +221,53 @@ pub enum Row {
     Gap { hidden: u32 },
 }
 
+/// "Collapse unchanged lines": on or off, and the gaps the user opened again (T-0402), each as
+/// the index of the change after it (`opened_changes`). `true` and `false` are the switch with
+/// no gap opened.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Collapse<'a> {
+    pub on: bool,
+    pub opened: &'a [usize],
+}
+
+impl From<bool> for Collapse<'_> {
+    fn from(on: bool) -> Self {
+        Collapse { on, opened: &[] }
+    }
+}
+
+/// The name of the gap before change `index`: the row of the last commit right after the change
+/// before it. The last commit's rows stay while the working tree changes, so the name still
+/// means the same lines after a newer read with more or fewer changes; an index would not.
+pub fn gap_name(hunks: &[HunkRows], index: usize) -> Option<u32> {
+    Some(hunks.get(index.checked_sub(1)?)?.old.end)
+}
+
+/// The changes of `hunks` whose gap before them is one of `names`, for `Collapse::opened`.
+pub fn opened_changes(hunks: &[HunkRows], names: &[u32]) -> Vec<usize> {
+    (0..hunks.len())
+        .filter(|&index| gap_name(hunks, index).is_some_and(|name| names.contains(&name)))
+        .collect()
+}
+
 /// The parts of a side that show, as inclusive row ranges: every row, or `CONTEXT_LINES` around
-/// each change, with parts that touch joined.
-pub fn parts(changes: &[Range<u32>], rows: u32, collapse: bool) -> Vec<RangeInclusive<u32>> {
+/// each change, with parts that touch joined, and the rows of an opened gap with them.
+pub fn parts<'a>(
+    changes: &[Range<u32>],
+    rows: u32,
+    collapse: impl Into<Collapse<'a>>,
+) -> Vec<RangeInclusive<u32>> {
+    let collapse = collapse.into();
     let last = rows.saturating_sub(1);
-    if !collapse || changes.is_empty() {
+    if !collapse.on || changes.is_empty() {
         return vec![RangeInclusive::new(0, last)];
     }
     let mut parts: Vec<RangeInclusive<u32>> = Vec::new();
-    for change in changes {
+    for (index, change) in changes.iter().enumerate() {
         let start = change.start.saturating_sub(CONTEXT_LINES).min(last);
         let end = (change.end + CONTEXT_LINES).min(last);
         match parts.last_mut() {
-            Some(part) if start <= part.end() + 1 => {
+            Some(part) if start <= part.end() + 1 || collapse.opened.contains(&index) => {
                 *part = *part.start()..=end.max(*part.end());
             }
             _ => parts.push(start..=end),
@@ -353,12 +319,12 @@ impl ChangeCursor<'_> {
 
 /// The rows of one side of a side by side diff: its lines, changed ones marked, with the empty
 /// rows of the spacers above their row (or at the end, past the last row or outside the parts).
-pub fn side_rows(
+pub fn side_rows<'a>(
     hunks: &[HunkRows],
     side: Side,
     old_rows: u32,
     new_rows: u32,
-    collapse: bool,
+    collapse: impl Into<Collapse<'a>>,
 ) -> Vec<Row> {
     let (rows, status) = match side {
         Side::Old => (old_rows, Status::Deleted),
@@ -407,7 +373,11 @@ pub fn side_rows(
 
 /// The rows of an inline diff: the new lines, added ones marked, with the old lines of each hunk
 /// as `Deleted` rows above the hunk's first new row.
-pub fn inline_rows(hunks: &[HunkRows], new_rows: u32, collapse: bool) -> Vec<Row> {
+pub fn inline_rows<'a>(
+    hunks: &[HunkRows],
+    new_rows: u32,
+    collapse: impl Into<Collapse<'a>>,
+) -> Vec<Row> {
     let changes: Vec<Range<u32>> = hunks.iter().map(|hunk| hunk.new.clone()).collect();
     let mut cursor = ChangeCursor {
         changes: &changes,

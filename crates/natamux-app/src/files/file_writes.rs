@@ -80,6 +80,7 @@ impl FileEditor {
                 let (task, path) = (self.task_id.clone(), self.path.clone());
                 self.store
                     .update(cx, |store, cx| store.set_file(&task, &path, next, cx));
+                self.refresh_marks(cx);
                 toast(&format!("Saved {name}."), ToastTone::Success, cx);
             }
             // The new version shows the banner that asks what to keep.

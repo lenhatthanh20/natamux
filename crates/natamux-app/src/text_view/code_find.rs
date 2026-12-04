@@ -9,6 +9,7 @@ use gpui::{App, EntityId, FocusHandle, Subscription, Window};
 use super::code_view::CodeView;
 use super::text_box::TextEvent;
 use crate::git::code_target::FindTarget;
+use crate::text::minimal::{Edit, map_offset};
 
 impl FindTarget for CodeView {
     fn id(&self) -> EntityId {
@@ -70,6 +71,20 @@ impl FindTarget for CodeView {
 
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.input_ref().read(cx).focus.clone()
+    }
+
+    fn writable(&self, cx: &App) -> bool {
+        !self.input_ref().read(cx).read_only
+    }
+
+    fn replace(&self, edits: &[Edit], caret: Option<usize>, cx: &mut App) {
+        self.input_ref().update(cx, |input, cx| {
+            if input.read_only || edits.is_empty() {
+                return;
+            }
+            let caret = caret.unwrap_or_else(|| map_offset(edits, input.model.head()));
+            input.edit_all(edits, caret, caret, cx);
+        });
     }
 
     fn on_edited(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription {

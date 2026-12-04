@@ -50,11 +50,14 @@ Click a file to see its diff. The toolbar above it has these controls.
 |---|---|
 | **Side by side** / **Inline** | Show the old and new text in two columns, or in one. Images say **Stacked** instead of **Inline**. |
 | **Previous change** / **Next change** | Jump between the changes in this file. The counter shows where you are. Keys: `Shift+Alt+F5` and `Alt+F5`. |
-| **Collapse unchanged lines** | Fold long runs of lines that did not change. On by default. |
+| **Collapse unchanged lines** | Fold long runs of lines that did not change. On by default. A folded run between two changes shows as a row that says **N unchanged lines**; click it to show those lines. |
 | **Wrap long lines** | Wrap lines instead of scrolling sideways. On by default for prose (`md`, `markdown`, `txt`, `rst` and files with no extension), off for code. The two have separate settings. |
 | **Diff options** > **Ignore leading and trailing whitespace** | Hide changes that only touch whitespace. On by default. |
 | **Diff options** > **Show moved code** | Mark blocks of code that moved. Off by default. |
 | **Copy path** | Copy the file path. |
+| **Open in editor** | Open the file in the editor tab, with the cursor on the line of the diff's cursor. Key: `F4`. Also **Open in Editor** in the right-click menu of the diff. Off for a deleted file, an image, a binary file and a file over 1 MB. |
+
+Inside a changed line, the words that changed are marked, also when a change has a different number of lines on the two sides (up to 20 lines a side). A block that was mostly rewritten shows no word marks. While the scrollbar of the diff shows, it has a mark at the place of each change.
 
 Side by side needs about 720 px for the diff itself. In a narrower window the diff is inline, and **Side by side** says **Needs a wider window**. Your choice comes back when the window is wide again.
 

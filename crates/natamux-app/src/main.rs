@@ -161,7 +161,10 @@ mod files {
     pub mod file_editor_tools;
     pub mod file_icon_view;
     pub mod file_icons;
+    pub mod file_picker;
+    pub mod file_picker_rules;
     pub mod file_reads;
+    pub mod file_status_bar;
     pub mod file_tab_strip;
     pub mod file_tree;
     pub mod file_tree_rows;
@@ -190,10 +193,12 @@ mod git {
     pub mod diff_rows;
     pub mod diff_rules;
     pub mod diff_view;
+    pub mod diff_words;
     pub mod editor_find;
     pub mod editor_find_rules;
     pub mod graph_lanes;
     pub mod graph_layout;
+    pub mod gutter_marks;
     pub mod history_view;
     pub mod image_rules;
     pub mod languages;
@@ -426,6 +431,9 @@ mod text_view {
     mod code_find;
     mod code_gutter;
     mod code_langs;
+    mod code_lines_edit;
+    /// Change marks in the gutter and on the scrollbar (T-0402).
+    pub mod code_marks;
     mod code_menu;
     #[cfg(test)]
     mod code_mouse_tests;

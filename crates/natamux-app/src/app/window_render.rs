@@ -185,6 +185,10 @@ impl Root {
             .on_action(cx.listener(Self::show_docs_tab))
             .on_action(cx.listener(Self::show_open_file))
             .on_action(cx.listener(Self::close_tab))
+            .on_action(cx.listener(Self::next_file_tab))
+            .on_action(cx.listener(Self::previous_file_tab))
+            .on_action(cx.listener(Self::reopen_closed_file))
+            .on_action(cx.listener(Self::open_file_by_name))
             .on_action(cx.listener(Self::show_worktree_files))
     }
 

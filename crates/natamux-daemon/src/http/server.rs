@@ -309,6 +309,9 @@ async fn workspace_route(
         (&Method::GET, ["tasks", id, "tree"]) => {
             workspace_files::tree(state, id.to_string(), query).await
         }
+        (&Method::GET, ["tasks", id, "tree", "files"]) => {
+            workspace_files::file_names(state, id.to_string()).await
+        }
         (&Method::GET, ["tasks", id, "file"]) => {
             workspace_files::read_file(state, id.to_string(), query).await
         }

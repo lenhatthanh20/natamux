@@ -3,7 +3,7 @@
 use natamux_client::Answer;
 use natamux_proto::stages::actions::StageFileText;
 use natamux_proto::tasks::attachments::Attachment;
-use natamux_proto::workspaces::files::{SavedFile, TreeEntry, WorkspaceFile};
+use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
 
 use super::Source;
 
@@ -14,6 +14,11 @@ impl Source {
             |c| c.list_folder(task_id, folder),
             |f| f.list_folder(task_id, folder),
         )
+    }
+
+    /// Every file of the worktree that git tracks or would add.
+    pub fn list_files(&self, task_id: &str) -> Answer<FileList> {
+        self.ask(|c| c.list_files(task_id), |f| f.list_files(task_id))
     }
 
     pub fn read_workspace_file(&self, task_id: &str, path: &str) -> Answer<WorkspaceFile> {

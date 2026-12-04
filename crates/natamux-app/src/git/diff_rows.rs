@@ -79,6 +79,8 @@ pub struct SideRows {
     pub blocks: Vec<Block>,
     /// The empty rows above each line, plus one entry for below the last line.
     pub above: Rc<[usize]>,
+    /// The lines each `Gap` block hides, in the order of the blocks.
+    pub gaps: Vec<u32>,
     /// The kind of each hunk of the diff.
     pub kinds: Vec<Kind>,
     /// A marker at the top of a line (or below the last line) for each hunk with no rows on this
@@ -185,12 +187,29 @@ impl SideRows {
             line_starts: vec![0],
             blocks: Vec::new(),
             above: Rc::from(vec![0, 0]),
+            gaps: Vec::new(),
             kinds: Vec::new(),
             markers: Vec::new(),
             words: Vec::new(),
             shown: [Vec::new(), Vec::new()],
             closed: Vec::new(),
             taken_len: 0,
+        }
+    }
+
+    /// The change after gap `gap` (the gaps counted from the top): the first change with a line
+    /// or a marker below the gap. The diff view finds the gap's name with it
+    /// (`diff_model::gap_name`).
+    pub fn change_after_gap(&self, gap: usize) -> Option<usize> {
+        let is_gap = |block: &&Block| block.kind == BlockKind::Gap;
+        let line = self.blocks.iter().filter(is_gap).nth(gap)?.line;
+        let lines = self.lines.get(line..).unwrap_or_default();
+        let in_lines = lines.iter().find_map(|line| line.hunk);
+        let marked = self.markers.iter().filter(|(at, _)| *at >= line);
+        let marked = marked.map(|(_, hunk)| *hunk).min();
+        match (in_lines, marked) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
         }
     }
 
@@ -270,6 +289,7 @@ pub struct RowsWork {
     lines: Vec<SideLine>,
     line_starts: Vec<usize>,
     blocks: Vec<Block>,
+    gaps: Vec<u32>,
     kinds: Vec<Kind>,
     markers: Vec<(usize, usize)>,
     words: Vec<(Range<usize>, Status)>,
@@ -289,6 +309,7 @@ impl RowsWork {
             line_starts: self.line_starts,
             blocks: self.blocks,
             above: Rc::from(above),
+            gaps: self.gaps,
             kinds: self.kinds,
             markers: self.markers,
             words: self.words,
@@ -308,6 +329,7 @@ pub fn side_work(diff: &FileDiff, rows: &[Row], new_side: bool) -> RowsWork {
         lines: Vec::new(),
         line_starts: vec![0],
         blocks: Vec::new(),
+        gaps: Vec::new(),
         kinds: hunks.iter().map(Kind::of).collect(),
         markers: Vec::new(),
         words: Vec::new(),
@@ -367,7 +389,8 @@ fn add_lines(
                 });
                 continue;
             }
-            Row::Gap { .. } => {
+            Row::Gap { hidden } => {
+                side.gaps.push(hidden);
                 side.blocks.push(Block {
                     line: side.lines.len(),
                     rows: 1,

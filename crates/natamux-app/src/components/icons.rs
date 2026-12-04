@@ -83,7 +83,7 @@ mod tests {
     use crate::app::asset_table;
 
     /// The Lucide icons Zed has no twin for.
-    const KEPT: [&str; 33] = [
+    const KEPT: [&str; 34] = [
         "bot",
         "circle-dot",
         "columns-3",
@@ -117,6 +117,7 @@ mod tests {
         "history",
         "book-open",
         "folder-tree",
+        "whole-word",
     ];
 
     #[test]

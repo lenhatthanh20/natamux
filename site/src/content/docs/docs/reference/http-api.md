@@ -121,6 +121,7 @@ Files, git, GitHub, terminals and templates.
 | `GET /tasks/:id/changes/image?path=<file>&side=original\|modified` | One side of a changed image |
 | `GET /tasks/:id/blame?path=<file>&side=original\|modified` | Who last changed each line: `{ path, tracked, commits, runs }`. `modified` (the default) is the file in the worktree, `original` a changed file at the last commit. Each commit has `sha`, `author`, `time` (unix seconds) and `summary`; a line not committed has a sha of 40 zeros. Each run is `{ start, count, commit }`: lines from `start` (0-based) and the index of their commit. `tracked` is false, with no runs, for a file git does not track. Answers 413 for a file larger than 1 MB |
 | `GET /tasks/:id/tree?path=<folder>` | One folder of the worktree: `{ entries }`. No `path` is the root. `.git` is never listed |
+| `GET /tasks/:id/tree/files` | Every file of the worktree that git tracks or would add, sorted: `{ files, truncated }`. Ignored files are left out. At most 20,000 paths; `truncated` is true when there are more. An agent token cannot call it |
 | `GET /tasks/:id/file?path=<file>` | One file of the worktree: `{ path, text, binary, tooLarge, version }` |
 | `PUT /tasks/:id/file?path=<file>` | Save a file that exists `{ text }`, with the `version` you read in `If-Match`. Answers 409 when the file changed since |
 | `POST /tasks/:id/agent/message` | Paste a comment into the agent's terminal `{ text }`. Answers 400 when no agent runs there |

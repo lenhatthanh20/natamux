@@ -86,6 +86,18 @@ pub const GIT_COMMANDS: &[Command] = &[
     in_workspace(keys(
         group(
             command(
+                "diff.open-in-editor",
+                "Open the file in the editor",
+                Category::Workspace,
+            ),
+            SheetGroup::Diff,
+        ),
+        &["F4"],
+        &[CHANGES_ANY],
+    )),
+    in_workspace(keys(
+        group(
+            command(
                 "diff.comment",
                 "Comment on the file or the selection for the agent",
                 Category::Workspace,

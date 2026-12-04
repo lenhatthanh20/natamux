@@ -7,6 +7,7 @@ use ui::prelude::*;
 use super::change_rules::{Side, Step, change_anchor, change_at, step_change, whole_lines};
 use super::comment_rules::Quote;
 use super::diff_rows::{SideRows, line_ranges};
+use super::diff_rules::new_row_for_old;
 use super::diff_view::DiffView;
 use super::review_rules::inline_old_spot;
 use crate::files::file_editor_body::line_offset;
@@ -183,6 +184,33 @@ impl DiffView {
         let right = sides.right.clone();
         move_to(&right, false, row, at - line_start, window, cx);
         right.focus(window, cx);
+    }
+
+    /// The line of the working tree (1-based) Open in editor goes to: the caret's line of the
+    /// side with the focus (from a line of the last commit, the nearest line of the working
+    /// tree), or the first line of the first change when no side has the focus.
+    pub fn new_line_for_editor(&self, window: &Window, cx: &App) -> Option<u32> {
+        let sides = self.sides.as_ref()?;
+        let focused = [sides.left.as_ref(), Some(&sides.right)]
+            .into_iter()
+            .flatten()
+            .find(|side| side.focus_handle(cx).contains_focused(window, cx));
+        let Some(side) = focused else {
+            return Some(self.hunks.first().map_or(0, |hunk| hunk.new.start) + 1);
+        };
+        let head = side.selection(cx).1;
+        let (old, row) = side
+            .rows(cx, |rows| {
+                let line = rows.lines.get(rows.line_at(head))?;
+                Some((line.old, line.row))
+            })
+            .flatten()?;
+        let row = if old {
+            new_row_for_old(&self.hunks, row)
+        } else {
+            row
+        };
+        Some(row + 1)
     }
 
     /// The side that has the focus, for find; the working tree when neither has it.

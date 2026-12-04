@@ -21,6 +21,29 @@ pub fn tracked_paths(worktree: &Path, paths: &[String]) -> Result<HashSet<String
         .collect())
 }
 
+/// The files of `worktree` for Open a file by name: the tracked ones and the new ones git would
+/// add (so no ignored file), sorted, at most `limit`; and whether more were left out.
+pub fn list_files(worktree: &Path, limit: usize) -> Result<(Vec<String>, bool), GitError> {
+    let args = [
+        "ls-files",
+        "-z",
+        "--cached",
+        "--others",
+        "--exclude-standard",
+    ];
+    let out = git_bytes(worktree, &args)?;
+    let mut files: Vec<String> = out
+        .split(|byte| *byte == 0)
+        .filter(|name| !name.is_empty())
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+        .collect();
+    files.sort();
+    files.dedup();
+    let truncated = files.len() > limit;
+    files.truncate(limit);
+    Ok((files, truncated))
+}
+
 #[cfg(test)]
 #[path = "tracked_tests.rs"]
 mod tests;

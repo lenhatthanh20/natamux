@@ -71,14 +71,14 @@ pub mod actions {
             Backtab,
             // The keys of the full boxes (`commands_editor.rs`).
             SelectNext,
-            SelectAllMatches,
             SelectLargerSyntaxNode,
             SelectSmallerSyntaxNode,
-            AddSelectionAbove,
-            AddSelectionBelow,
             MoveLineUp,
             MoveLineDown,
             DuplicateLineDown,
+            DuplicateLineUp,
+            JoinLines,
+            MoveToEnclosingBracket,
             DeleteLine,
             ToggleComments,
             // Taken by the diff view around the box (`git/diff_view.rs`).
@@ -1097,10 +1097,8 @@ impl TextInput {
             .collect()
     }
 
-    // The keys of the full boxes (`commands_editor.rs`). One selection only (D11): the keys that
-    // add selections, and the ones that need a language, do nothing in plain text.
-
-    fn nothing(&mut self, _: &mut Window, _: &mut Context<Self>) {}
+    // The keys of the full boxes (`commands_editor.rs`). One selection only (D11); the keys that
+    // need a language do nothing in plain text.
 
     /// With nothing selected, selects the word at the caret.
     fn select_word(&mut self, _: &mut Window, cx: &mut Context<Self>) {
@@ -1540,14 +1538,14 @@ impl Render for TextInput {
             Tab => tab(),
             Backtab => backtab(),
             SelectNext => select_word(),
-            SelectAllMatches => select_word(),
             SelectLargerSyntaxNode => grow_selection(),
             SelectSmallerSyntaxNode => shrink_selection(),
-            AddSelectionAbove => nothing(),
-            AddSelectionBelow => nothing(),
             MoveLineUp => move_lines(false),
             MoveLineDown => move_lines(true),
             DuplicateLineDown => duplicate_lines(),
+            DuplicateLineUp => duplicate_lines_up(),
+            JoinLines => join_lines(),
+            MoveToEnclosingBracket => go_to_matching_bracket(),
             DeleteLine => delete_lines(),
             ToggleComments => toggle_comments(),
         );

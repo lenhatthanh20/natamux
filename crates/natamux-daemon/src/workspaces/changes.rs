@@ -18,10 +18,11 @@ use natamux_git::exec::{GitError, current_branch};
 use natamux_git::file_diff::{read_file_diff, read_file_image, read_inside};
 use natamux_git::graph::{DEFAULT_LIMIT, graph_inputs, read_git_graph};
 use natamux_git::rollback::{has_commit, restore_from_snapshot, rollback_files, rollback_paths};
+use natamux_git::tracked::list_files;
 use natamux_proto::workspaces::changes::{
     BlameAnswer, ChangeStatus, FileDiff, ImageSide, MAX_FILE_BYTES,
 };
-use natamux_proto::workspaces::files::{SavedFile, TreeEntry, WorkspaceFile};
+use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
 use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
 
 use crate::shared::jobs::Clock;
@@ -35,6 +36,8 @@ use crate::workspaces::service::WorkspaceService;
 /// Dashboards ask for the changes, the graph and the diff stats on timers. Within this time they
 /// share one read, so git runs less often. A change made through this service is seen at once.
 pub const GIT_READ_MS: i64 = 5000;
+/// Open a file by name lists at most this many files of a worktree.
+const MAX_FILE_NAMES: usize = 20_000;
 
 /// What the undo of a rollback needs: the snapshot made just before it, and the paths it touched.
 struct LastRollback {
@@ -209,6 +212,12 @@ impl WorkspaceService {
     /// The files explorer: one folder, one file, and a save by hand.
     pub fn tree(&self, task_id: &str, path: &str) -> WorkspaceResult<Vec<TreeEntry>> {
         list_folder(&self.workspace_of(task_id)?, path)
+    }
+
+    /// Open a file by name: every file of the worktree git tracks or would add.
+    pub fn file_names(&self, task_id: &str) -> WorkspaceResult<FileList> {
+        let (files, truncated) = list_files(&self.workspace_of(task_id)?, MAX_FILE_NAMES)?;
+        Ok(FileList { files, truncated })
     }
 
     pub fn read_file(&self, task_id: &str, path: &str) -> WorkspaceResult<WorkspaceFile> {

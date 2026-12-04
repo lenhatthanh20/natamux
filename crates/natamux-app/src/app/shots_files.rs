@@ -14,7 +14,9 @@ use super::view_rules::DetailsView;
 use super::window::Root;
 use crate::files::draft_store::DraftStore;
 use crate::files::file_drafts::FileDraft;
+use crate::files::file_picker::open_file_picker;
 use crate::files::file_reads::keep_open_folders;
+use crate::files::file_tab_strip::open_tab_menu;
 use crate::terminals::pane_drop::set_drop_target;
 use crate::workspaces::docs_rules::DocDraft;
 
@@ -63,6 +65,9 @@ pub fn is_files_shot(shot: Shot) -> bool {
             | Shot::WorkspaceEditorMarkdown
             | Shot::TerminalDropTarget
             | Shot::EditorFind
+            | Shot::EditorReplace
+            | Shot::EditorTabMenu
+            | Shot::FilePicker
             | Shot::EditorGoToLine
             | Shot::EditorOutline
             | Shot::EditorBlame
@@ -81,6 +86,9 @@ pub async fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) {
     if matches!(
         shot,
         Shot::EditorFind
+            | Shot::EditorReplace
+            | Shot::EditorTabMenu
+            | Shot::FilePicker
             | Shot::EditorGoToLine
             | Shot::EditorOutline
             | Shot::EditorBlame
@@ -135,6 +143,9 @@ fn enter(shot: Shot, dashboard: &Entity<Dashboard>, cx: &mut App) {
         }
         Shot::WorkspaceEditorSource
         | Shot::EditorFind
+        | Shot::EditorReplace
+        | Shot::EditorTabMenu
+        | Shot::FilePicker
         | Shot::EditorGoToLine
         | Shot::EditorOutline
         | Shot::EditorBlame
@@ -191,6 +202,16 @@ fn editor_tool(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::
     } else {
         SOURCE
     };
+    if shot == Shot::FilePicker {
+        open_file_picker(root.dashboard(), REVIEWED, window, cx);
+        return;
+    }
+    if shot == Shot::EditorTabMenu {
+        // On the first tab at every shot size.
+        let at = gpui::point(gpui::px(60.), gpui::px(60.));
+        open_tab_menu(root.dashboard(), (REVIEWED, SOURCE), at, window, cx);
+        return;
+    }
     let editors = root.workspace_view().read(cx).file_editors().to_vec();
     let Some(editor) = editors.into_iter().find(|e| e.read(cx).path() == path) else {
         eprintln!("shot: {path} is not open");
@@ -199,6 +220,7 @@ fn editor_tool(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::
     editor.update(cx, |editor, cx| match shot {
         Shot::WorkspaceEditorMarkdown => editor.set_rendered(true, window, cx),
         Shot::EditorFind => editor.shot_find(FOUND_IN_SOURCE, window, cx),
+        Shot::EditorReplace => editor.shot_replace(FOUND_IN_SOURCE, "voucher", window, cx),
         Shot::EditorGoToLine => editor.go_to_line(window, cx),
         Shot::EditorBlame => editor.annotate(cx),
         _ => editor.outline(window, cx),

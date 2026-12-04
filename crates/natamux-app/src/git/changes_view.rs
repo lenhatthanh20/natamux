@@ -6,6 +6,7 @@
 //! over; this view reads the picked file and its images.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{Entity, FocusHandle, Focusable, Image, KeyContext, Subscription, WeakEntity};
@@ -97,6 +98,12 @@ impl ChangesView {
     ) -> Self {
         let diff = cx.new(|_| DiffView::new());
         let blame = cx.new(|_| BlameMarks::new(None));
+        let view = cx.weak_entity();
+        blame.update(cx, |blame, _| {
+            blame.set_own_items(Rc::new(move |menu, cx| {
+                tools::open_in_editor_item(menu, &view, cx)
+            }))
+        });
         let width = cx.new(|_| None);
         let mut subscriptions = Self::blame_subscriptions(&diff, &blame, cx);
         subscriptions.extend([

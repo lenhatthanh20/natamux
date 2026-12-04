@@ -248,6 +248,17 @@ impl TextInput {
         self.changed(false, cx);
     }
 
+    /// Mod+Shift+\: the caret goes to the other bracket of the pair it is at or inside.
+    pub(super) fn go_to_matching_bracket(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let pair = self.matching_brackets();
+        let Some(to) = bracket_jump(&pair, self.model.head()) else {
+            return;
+        };
+        self.model.move_to(to);
+        self.model.goal_x = None;
+        self.changed(false, cx);
+    }
+
     /// After a char typed with nothing selected: when the line's text before the caret now
     /// starts with one of the language's closing words or brackets, and the line that opened the
     /// block (the nearest line above with less indent) fits it, the line takes that line's
@@ -319,6 +330,23 @@ impl TextInput {
     }
 }
 
+/// Where the caret at `at` jumps for the bracket `pair` (the opening one, then the closing one):
+/// from the closing bracket to before the opening one, from anywhere else to after the closing
+/// one. So the key goes back and forth.
+fn bracket_jump(pair: &[Range<usize>], at: usize) -> Option<usize> {
+    let (open, close) = (pair.first()?, pair.get(1)?);
+    let (open, close) = if open.start <= close.start {
+        (open, close)
+    } else {
+        (close, open)
+    };
+    Some(if at == close.end {
+        open.start
+    } else {
+        close.end
+    })
+}
+
 /// The nearest line with text above the line at `start` whose indent is less than `indent`: its
 /// indent and its text.
 fn opener_above(text: &str, start: usize, indent: usize) -> Option<(String, &str)> {
@@ -352,6 +380,16 @@ mod tests {
             out.replace_range(change.edit.range.clone(), &change.edit.text);
         }
         out
+    }
+
+    #[test]
+    fn the_bracket_key_goes_back_and_forth() {
+        // `a{bc}`: the pair is at 1..2 and 4..5.
+        let pair = [1..2, 4..5];
+        assert_eq!(bracket_jump(&pair, 1), Some(5));
+        assert_eq!(bracket_jump(&pair, 3), Some(5));
+        assert_eq!(bracket_jump(&pair, 5), Some(1));
+        assert_eq!(bracket_jump(&[], 3), None);
     }
 
     #[test]

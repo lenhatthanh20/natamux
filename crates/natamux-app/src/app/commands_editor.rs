@@ -9,12 +9,19 @@ use super::commands::{
     Category, Command, DIFF_EDITOR, SheetGroup, When, command, group, hidden, keys, when,
 };
 
-actions!(natamux, [FindInEditor, GoToLine, ShowOutline]);
+actions!(
+    natamux,
+    [
+        FindInEditor,
+        GoToLine,
+        ShowOutline,
+        ReplaceInEditor,
+        ReplaceAll
+    ]
+);
 
 /// Every full editor: Zed's `Editor` in `mode == full`. Single-line and auto-height boxes are not.
 pub const FULL_EDITOR: &str = "Editor && mode == full";
-/// The editor of the editor tab only.
-pub const FILE_TEXT: &str = "NatamuxFileEditor > Editor";
 /// The diff view and the editor tab, around their editors.
 pub const DIFF_VIEW: &str = "NatamuxDiff";
 pub const FILE_VIEW: &str = "NatamuxFileEditor";
@@ -63,6 +70,23 @@ pub const EDITOR_COMMANDS: &[Command] = &[
         &["Shift+Enter"],
         &[EDITOR_FIND],
     ),
+    in_workspace(keys(
+        group(
+            command("editor.replace", "Replace in the file", Category::View),
+            SheetGroup::Editor,
+        ),
+        &["Mod+Alt+F"],
+        &[FILE_VIEW],
+    )),
+    keys(
+        hidden(command(
+            "editor.replace-all",
+            "Replace all matches",
+            Category::View,
+        )),
+        &["Mod+Enter"],
+        &[EDITOR_FIND],
+    ),
     // Ctrl on every platform: Cmd+G is find next on macOS.
     in_workspace(keys(
         group(
@@ -82,14 +106,8 @@ pub const EDITOR_COMMANDS: &[Command] = &[
     )),
     editor_key(
         "editor.select-next",
-        "Select the next match",
+        "Select the word at the cursor",
         &["Mod+D"],
-        &[FULL_EDITOR],
-    ),
-    editor_key(
-        "editor.select-all-matches",
-        "Select all matches",
-        &["Mod+Shift+L"],
         &[FULL_EDITOR],
     ),
     // Not Ctrl+Shift+Left/Right: off macOS those select a word.
@@ -103,18 +121,6 @@ pub const EDITOR_COMMANDS: &[Command] = &[
         "editor.select-smaller",
         "Shrink the selection to the syntax node",
         &["Ctrl+Shift+ArrowDown"],
-        &[FULL_EDITOR],
-    ),
-    editor_key(
-        "editor.add-cursor-above",
-        "Add a cursor above",
-        &["Mod+Alt+ArrowUp"],
-        &[FULL_EDITOR],
-    ),
-    editor_key(
-        "editor.add-cursor-below",
-        "Add a cursor below",
-        &["Mod+Alt+ArrowDown"],
         &[FULL_EDITOR],
     ),
     editor_key(
@@ -136,6 +142,25 @@ pub const EDITOR_COMMANDS: &[Command] = &[
         &[FULL_EDITOR],
     ),
     editor_key(
+        "editor.duplicate-line-up",
+        "Duplicate the line up",
+        &["Alt+Shift+ArrowUp"],
+        &[FULL_EDITOR],
+    ),
+    // Ctrl on every platform, as Go to line. Not Ctrl+J: off macOS that is Jump to a workspace.
+    editor_key(
+        "editor.join-lines",
+        "Join the lines",
+        &["Ctrl+Shift+J"],
+        &[FULL_EDITOR],
+    ),
+    editor_key(
+        "editor.matching-bracket",
+        "Go to the matching bracket",
+        &["Mod+Shift+\\"],
+        &[FULL_EDITOR],
+    ),
+    editor_key(
         "editor.delete-line",
         "Delete the line",
         &["Mod+Shift+K"],
@@ -146,24 +171,6 @@ pub const EDITOR_COMMANDS: &[Command] = &[
         "Comment or uncomment the lines",
         &["Mod+/"],
         &[FULL_EDITOR],
-    ),
-    editor_key(
-        "editor.toggle-fold",
-        "Fold or unfold the block",
-        &["Mod+Alt+["],
-        &[FILE_TEXT],
-    ),
-    editor_key(
-        "editor.fold-all",
-        "Fold all blocks",
-        &["Mod+Alt+Shift+["],
-        &[FILE_TEXT],
-    ),
-    editor_key(
-        "editor.unfold-all",
-        "Unfold all blocks",
-        &["Mod+Alt+Shift+]"],
-        &[FILE_TEXT],
     ),
     // Inline only: side by side keeps every change open.
     editor_key(
