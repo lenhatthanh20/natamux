@@ -202,6 +202,12 @@ pub enum BodyKind {
     Pending,
 }
 
+/// Open in editor works for a file that is there as text: not a deleted file, an image, a
+/// binary file or one too large (T-0402).
+pub fn opens_in_editor(kind: BodyKind, status: ChangeStatus) -> bool {
+    matches!(kind, BodyKind::Text | BodyKind::Whole) && status != ChangeStatus::Deleted
+}
+
 /// An image that cannot be shown as text, or an SVG that the reader wants to see drawn.
 pub fn shows_image(file: &FileDiff, svg_preview: bool) -> bool {
     image_type_of(&file.path).is_some() && (file.binary || file.too_large || svg_preview)

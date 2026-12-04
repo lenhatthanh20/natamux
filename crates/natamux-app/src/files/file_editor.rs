@@ -15,7 +15,7 @@ use super::file_drafts::{
     FileDraft, can_save, close_question, edit_draft, editor_text, is_crlf, is_stale, keep_mine,
     revert_question,
 };
-use super::file_editor_body::{Edited, FileEditorBody};
+use super::file_editor_body::{Edited, FileEditorBody, GoToLineAsked};
 use super::file_icon_view::file_icon;
 use crate::app::dashboard::Dashboard;
 use crate::app::shortcuts::SaveFile;
@@ -24,7 +24,6 @@ use crate::app::view_rules::WorkspaceTab;
 use crate::components::button_style::{action_button, key_hint, quiet_button};
 use crate::components::colors::signal;
 use crate::components::confirm::Confirm;
-use crate::components::segmented::Segmented;
 use crate::components::skeleton::SkeletonList;
 use crate::components::terminals_button::terminals_button;
 use crate::components::toast_rules::ToastTone;
@@ -32,6 +31,7 @@ use crate::git::blame_marks::{BlameFailed, BlameMarks, Blocked};
 use crate::git::change_rules::{is_markdown, split_path};
 use crate::git::code_target::BlameTarget;
 use crate::git::editor_find::EditorFind;
+use crate::git::gutter_marks::GutterMarks;
 use crate::terminals::pane_header::icon_button;
 
 pub struct FileEditor {
@@ -48,13 +48,17 @@ pub struct FileEditor {
     pub(super) body: Option<Entity<FileEditorBody>>,
     pub(super) find: Option<Entity<EditorFind>>,
     blame: Entity<BlameMarks>,
+    /// The lines that differ from the last commit, in the gutter (T-0402).
+    pub(super) marks: Entity<GutterMarks>,
     pub(super) saving: bool,
     /// A Markdown file shows rendered instead of the editor. Per open file, not stored.
     pub(super) rendered: bool,
     /// Made on the first Rendered pick.
     markdown: Option<RenderedMarkdown>,
+    /// The line and column the cursor goes to once the text is there (Open in editor).
+    pub(super) go_to: Option<(u32, Option<u32>)>,
     focus: FocusHandle,
-    view_focus: FocusHandle,
+    pub(super) view_focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -93,9 +97,11 @@ impl FileEditor {
             body: None,
             find: None,
             blame,
+            marks: cx.new(|_| GutterMarks::default()),
             saving: false,
             rendered: false,
             markdown: None,
+            go_to: None,
             focus: cx.focus_handle(),
             view_focus: cx.focus_handle().tab_stop(true),
             _subscriptions: subscriptions,
@@ -200,9 +206,17 @@ impl FileEditor {
                 }
             }
             Some(_) => {}
-            None => self.body = None,
+            None => {
+                self.body = None;
+                self.marks.update(cx, |marks, _| marks.detach());
+            }
+        }
+        if let Some(body) = &self.body {
+            let crlf = self.crlf;
+            body.update(cx, |body, cx| body.set_crlf(crlf, cx));
         }
         self.disk = Some(file);
+        self.refresh_marks(cx);
         cx.notify();
     }
 
@@ -219,14 +233,27 @@ impl FileEditor {
             .map(|draft| draft.text)
             .or_else(|| file.text.clone())
             .unwrap_or_default();
+        let disk_text = file.text.clone();
         let path = self.path.clone();
         let body = cx.new(|cx| FileEditorBody::new(&path, &text, window, cx));
         self._subscriptions
             .push(cx.subscribe(&body, |this, _, edited: &Edited, cx| {
                 this.edited(&edited.0, cx)
             }));
+        self._subscriptions.push(cx.subscribe_in(
+            &body,
+            window,
+            |this, _, _: &GoToLineAsked, window, cx| this.go_to_line(window, cx),
+        ));
+        let crlf = self.crlf;
+        body.update(cx, |body, cx| body.set_crlf(crlf, cx));
         if let Some(source) = self.dashboard.read(cx).source().cloned() {
             let target = body.read(cx).view().clone();
+            let file = (self.task_id.as_str(), self.path.as_str());
+            let (view, from) = (target.clone(), source.clone());
+            self.marks.update(cx, |marks, cx| {
+                marks.attach(from, file, view, disk_text.as_deref(), cx)
+            });
             let sides: Vec<(Rc<dyn BlameTarget>, ImageSide)> =
                 vec![(Rc::new(target), ImageSide::Modified)];
             self.blame.update(cx, |blame, cx| {
@@ -241,6 +268,7 @@ impl FileEditor {
     /// The text after an edit. A text that came from disk equals the disk text: no draft.
     fn edited(&mut self, text: &str, cx: &mut Context<Self>) {
         self.markdown.iter().for_each(RenderedMarkdown::mark);
+        self.marks.update(cx, |marks, cx| marks.edited(cx));
         let Some(disk) = self.disk.as_ref() else {
             return;
         };
@@ -269,7 +297,7 @@ impl FileEditor {
     }
 
     /// Drops the draft and shows the text on disk.
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
         self.markdown.iter().for_each(RenderedMarkdown::mark);
         self.set_draft(None, cx);
         let text = self.disk.as_ref().and_then(|file| file.text.clone());
@@ -278,7 +306,7 @@ impl FileEditor {
         }
     }
 
-    fn keep_mine(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn keep_mine(&mut self, cx: &mut Context<Self>) {
         let (Some(draft), Some(disk)) = (self.draft(cx), self.disk.as_ref()) else {
             return;
         };
@@ -340,6 +368,7 @@ impl Focusable for FileEditor {
 impl Render for FileEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_body(window, cx);
+        self.go_to_asked(window, cx);
         let stale = self.stale_now(cx);
         let root = v_flex()
             .id("file-editor")
@@ -413,59 +442,6 @@ impl FileEditor {
                 terminals_button("editor-terminals").on_click(move |_, _, cx| {
                     dashboard.update(cx, |d, cx| d.pick_tab(WorkspaceTab::Terminal, cx));
                 }),
-            )
-    }
-
-    /// Source | Rendered, for a Markdown file once its text shows.
-    fn view_switch(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !is_markdown(&self.path) || self.body.is_none() {
-            return None;
-        }
-        let this = cx.entity();
-        Some(
-            Segmented::new(
-                "editor-view",
-                &self.view_focus,
-                [
-                    ("Source".into(), IconName::FileCode),
-                    ("Rendered".into(), IconName::FileMarkdown),
-                ],
-                usize::from(self.rendered),
-                move |index, window, cx| {
-                    this.update(cx, |this, cx| this.set_rendered(index == 1, window, cx));
-                },
-            )
-            .into_any_element(),
-        )
-    }
-
-    fn render_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = cx.theme().colors();
-        h_flex()
-            .flex_none()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py_1p5()
-            .border_b_1()
-            .border_color(colors.border)
-            .child(
-                div().flex_1().min_w_0().child(
-                    Label::new("This file changed on disk.")
-                        .size(LabelSize::Small)
-                        .color(Color::Custom(signal(cx).fg)),
-                ),
-            )
-            .child(
-                action_button("file-reload", "Reload")
-                    .label_size(LabelSize::Small)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reload(cx))),
-            )
-            .child(
-                action_button("file-keep-mine", "Keep mine")
-                    .label_size(LabelSize::Small)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.keep_mine(cx))),
             )
     }
 

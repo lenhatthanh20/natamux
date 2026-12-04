@@ -332,3 +332,19 @@ fn says_why_a_file_with_the_same_text_shows_no_diff() {
     );
     assert_eq!(notice_text(&mode, false), None);
 }
+
+/// T-0402: Open in editor (the button, the menu item and F4) is off for a file that is not
+/// there as text.
+#[test]
+fn open_in_editor_needs_a_file_that_is_there_as_text() {
+    assert!(opens_in_editor(BodyKind::Text, Modified));
+    assert!(opens_in_editor(BodyKind::Text, Renamed));
+    assert!(opens_in_editor(BodyKind::Whole, Added));
+    assert!(opens_in_editor(BodyKind::Whole, Untracked));
+    // A deleted file shows whole, from the last commit.
+    assert!(!opens_in_editor(BodyKind::Whole, Deleted));
+    // An image, and a binary or too large file (a notice).
+    assert!(!opens_in_editor(BodyKind::Image, Modified));
+    assert!(!opens_in_editor(BodyKind::Notice, Modified));
+    assert!(!opens_in_editor(BodyKind::Pending, Modified));
+}

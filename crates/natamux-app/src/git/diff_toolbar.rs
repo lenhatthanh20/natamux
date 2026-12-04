@@ -14,6 +14,7 @@ use super::ChangesView;
 use super::rows::{counts_label, zed_button};
 use crate::app::view_rules::WorkspaceTab;
 use crate::app::view_state::DiffFlags;
+use crate::components::chips::tip_with_keys;
 use crate::components::segmented::Segmented;
 use crate::components::terminals_button::terminals_button;
 use crate::components::toast_rules::ToastTone;
@@ -93,7 +94,9 @@ impl ChangesView {
     }
 
     /// The path (an old one first for a rename), Copy path, and the new or deleted badge.
-    fn path_part(&self, entry: &ChangeEntry, cx: &App) -> impl IntoElement + use<> {
+    fn path_part(&self, entry: &ChangeEntry, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let can_open = self.can_open_in_editor(cx);
+        let open = cx.listener(|view, _: &ClickEvent, window, cx| view.open_in_editor(window, cx));
         let (folder, name) = split_path(&entry.path);
         let path_tip = match &entry.original_path {
             Some(old) => format!("Renamed from {old} to {}", entry.path),
@@ -142,6 +145,12 @@ impl ChangesView {
                         cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
                         toast("Copied the path.", ToastTone::Success, cx);
                     }),
+            )
+            .child(
+                icon_button("diff-open-in-editor", "pencil")
+                    .disabled(!can_open)
+                    .tooltip(tip_with_keys("Open in editor", "F4"))
+                    .on_click(open),
             )
             .children(badge)
     }

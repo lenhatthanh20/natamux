@@ -222,7 +222,7 @@ fn a_new_file_is_one_hunk_of_every_line() {
 }
 
 #[test]
-fn a_word_diff_needs_the_same_line_count_on_both_sides() {
+fn a_word_diff_of_a_small_hunk_shows_and_a_rewritten_block_shows_none() {
     let diff = diff(Some("a\nold x\nb\n"), "a\nnew x\nb\n", &[]);
     let hunk = &diff.hunks[0];
     assert_eq!(
@@ -234,6 +234,41 @@ fn a_word_diff_needs_the_same_line_count_on_both_sides() {
         (1, Some(&(2..5)))
     );
     let diff = super::diff(Some("a\nold\nb\n"), "a\nnew\nmore\nb\n", &[]);
+    assert!(diff.hunks[0].old_words.is_empty() && diff.hunks[0].new_words.is_empty());
+}
+
+/// T-0402: one line that became three keeps most of its tokens, so the new ones are marked.
+#[test]
+fn a_hunk_of_unequal_size_shows_its_changed_words() {
+    let old = "a\ncall(one, two, three);\nb\n";
+    let new = "a\ncall(\n    one, two, four,\n);\nb\n";
+    let diff = super::diff(Some(old), new, &[]);
+    let hunk = &diff.hunks[0];
+    assert_eq!((hunk.rows.old.clone(), hunk.rows.new.clone()), (1..2, 1..4));
+    let old_words: Vec<&str> = hunk
+        .old_words
+        .iter()
+        .map(|r| &old[2..][r.clone()])
+        .collect();
+    assert!(old_words.contains(&"three"), "{old_words:?}");
+    let new_words: Vec<&str> = hunk.new_words.iter().map(|r| &new[r.clone()]).collect();
+    assert!(
+        new_words.iter().any(|word| word.contains("four")),
+        "{new_words:?}"
+    );
+    assert!(!new_words.iter().any(|word| word.contains("one")));
+}
+
+#[test]
+fn a_hunk_of_more_than_twenty_lines_shows_no_words() {
+    let lines = |count: usize, word: &str| -> String {
+        (0..count)
+            .map(|line| format!("keep {line} {word};\n"))
+            .collect()
+    };
+    let diff = super::diff(Some(&lines(20, "old")), &lines(20, "new"), &[]);
+    assert!(!diff.hunks[0].new_words.is_empty());
+    let diff = super::diff(Some(&lines(21, "old")), &lines(21, "new"), &[]);
     assert!(diff.hunks[0].old_words.is_empty() && diff.hunks[0].new_words.is_empty());
 }
 
@@ -284,4 +319,93 @@ fn a_gap_counts_the_rows_it_hides() {
 fn the_plain_line_diff_gives_the_changed_rows() {
     assert_eq!(line_diff("a\nb\nc\n", "a\nx\nc\n"), [(1..2, 1..2)]);
     assert!(line_diff("a\n", "a\n").is_empty());
+}
+
+/// T-0402: an opened gap joins the parts around it; the other gaps stay.
+#[test]
+fn an_opened_gap_shows_its_rows() {
+    let changes = [3..4, 20..21, 40..41];
+    assert_eq!(parts(&changes, 60, true), [0..=7, 17..=24, 37..=44]);
+    let opened = Collapse {
+        on: true,
+        opened: &[1],
+    };
+    assert_eq!(parts(&changes, 60, opened), [0..=24, 37..=44]);
+    let hunks: Vec<HunkRows> = changes
+        .iter()
+        .map(|rows| HunkRows {
+            old: rows.clone(),
+            new: rows.clone(),
+        })
+        .collect();
+    let gaps = |rows: Vec<Row>| -> Vec<u32> {
+        rows.iter()
+            .filter_map(|row| match row {
+                Row::Gap { hidden } => Some(*hidden),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(gaps(inline_rows(&hunks, 60, true)), [9, 12]);
+    assert_eq!(gaps(inline_rows(&hunks, 60, opened)), [12]);
+    assert_eq!(gaps(side_rows(&hunks, Side::Old, 60, 60, opened)), [12]);
+    // With the switch off every row shows, opened or not.
+    let off = Collapse {
+        on: false,
+        opened: &[1],
+    };
+    assert_eq!(parts(&changes, 60, off).first(), Some(&(0..=59)));
+}
+
+/// Review 1 of T-0402: an opened gap was named by the index of the change after it, so a change
+/// added above it opened another gap. Its name is a row of the last commit.
+#[test]
+fn an_opened_gap_stays_open_when_a_change_comes_above_it() {
+    let same = |rows: std::ops::Range<u32>| HunkRows {
+        old: rows.clone(),
+        new: rows,
+    };
+    let gaps = |hunks: &[HunkRows], rows: u32, names: &[u32]| -> Vec<u32> {
+        let opened = opened_changes(hunks, names);
+        let collapse = Collapse {
+            on: true,
+            opened: &opened,
+        };
+        inline_rows(hunks, rows, collapse)
+            .iter()
+            .filter_map(|row| match row {
+                Row::Gap { hidden } => Some(*hidden),
+                _ => None,
+            })
+            .collect()
+    };
+    let before = [same(3..4), same(20..21), same(40..41)];
+    // The user opens the second gap: the one before the change at row 40.
+    let name = gap_name(&before, 2).unwrap();
+    assert_eq!(name, 21);
+    assert_eq!(gaps(&before, 60, &[]), [9, 12]);
+    assert_eq!(gaps(&before, 60, &[name]), [9]);
+    // The agent adds a line at row 1: every change after it is one index and one row further.
+    let after = [
+        HunkRows {
+            old: 1..1,
+            new: 1..2,
+        },
+        HunkRows {
+            old: 3..4,
+            new: 4..5,
+        },
+        HunkRows {
+            old: 20..21,
+            new: 21..22,
+        },
+        HunkRows {
+            old: 40..41,
+            new: 41..42,
+        },
+    ];
+    assert_eq!(opened_changes(&after, &[name]), [3]);
+    assert_eq!(gaps(&after, 61, &[]), [9, 12]);
+    assert_eq!(gaps(&after, 61, &[name]), [9]);
+    assert_eq!(gap_name(&after, 0), None);
 }

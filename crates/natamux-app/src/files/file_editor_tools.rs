@@ -4,13 +4,17 @@
 
 use std::rc::Rc;
 
-use gpui::{ClickEvent, Stateful};
+use gpui::{ClickEvent, Focusable as _, Stateful};
 use ui::{Tooltip, prelude::*};
 
 use super::file_editor::FileEditor;
 use super::outline_picker::open_outline;
-use crate::app::shortcuts::{FindInEditor, GoToLine, ShowOutline};
+use crate::app::shortcuts::{FindInEditor, GoToLine, ReplaceInEditor, ShowOutline};
+use crate::components::button_style::action_button;
+use crate::components::colors::signal;
 use crate::components::go_to_line::open_go_to_line;
+use crate::components::segmented::Segmented;
+use crate::git::change_rules::is_markdown;
 use crate::git::editor_find::open_editor_find;
 use crate::terminals::pane_header::icon_button;
 
@@ -20,26 +24,46 @@ impl FileEditor {
         root: Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        root.on_action(cx.listener(|this, _: &FindInEditor, window, cx| this.find(window, cx)))
-            .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
-            .on_action(cx.listener(|this, _: &ShowOutline, window, cx| this.outline(window, cx)))
+        root.on_action(
+            cx.listener(|this, _: &FindInEditor, window, cx| this.find(false, window, cx)),
+        )
+        .on_action(cx.listener(|this, _: &ReplaceInEditor, window, cx| this.find(true, window, cx)))
+        .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
+        .on_action(cx.listener(|this, _: &ShowOutline, window, cx| this.outline(window, cx)))
     }
 
     /// Find with `term` typed: the `editor-find` shot.
     pub fn shot_find(&mut self, term: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.find(window, cx);
+        self.find(false, window, cx);
         if let Some(find) = &self.find {
             find.update(cx, |find, cx| find.set_term(term, window, cx));
         }
     }
 
-    fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Replace with `term` and `with` typed: the `editor-replace` shot.
+    pub fn shot_replace(
+        &mut self,
+        term: &str,
+        with: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.shot_find(term, window, cx);
+        if let Some(find) = &self.find {
+            find.update(cx, |find, cx| find.set_replace(with, window, cx));
+        }
+    }
+
+    /// The find bar; `replace` with its Replace row (Mod+Alt+F).
+    fn find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.set_rendered(false, window, cx);
         let Some(body) = self.body.clone() else {
             return;
         };
         let target = Rc::new(body.read(cx).view().clone());
-        open_editor_find(&mut self.find, target, window, cx, |this| &mut this.find);
+        open_editor_find(&mut self.find, target, replace, window, cx, |this| {
+            &mut this.find
+        });
     }
 
     pub fn go_to_line(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -95,6 +119,88 @@ impl FileEditor {
                 }))
                 .into_any_element(),
         )
+    }
+
+    /// The banner of a file that changed on disk while it has a draft.
+    pub(super) fn render_banner(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors();
+        h_flex()
+            .flex_none()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_1p5()
+            .border_b_1()
+            .border_color(colors.border)
+            .child(
+                div().flex_1().min_w_0().child(
+                    Label::new("This file changed on disk.")
+                        .size(LabelSize::Small)
+                        .color(Color::Custom(signal(cx).fg)),
+                ),
+            )
+            .child(
+                action_button("file-reload", "Reload")
+                    .label_size(LabelSize::Small)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.reload(cx))),
+            )
+            .child(
+                action_button("file-keep-mine", "Keep mine")
+                    .label_size(LabelSize::Small)
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.keep_mine(cx))),
+            )
+    }
+
+    /// Source | Rendered, for a Markdown file once its text shows.
+    pub(super) fn view_switch(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !is_markdown(&self.path) || self.body.is_none() {
+            return None;
+        }
+        let this = cx.entity();
+        Some(
+            Segmented::new(
+                "editor-view",
+                &self.view_focus,
+                [
+                    ("Source".into(), IconName::FileCode),
+                    ("Rendered".into(), IconName::FileMarkdown),
+                ],
+                usize::from(self.rendered),
+                move |index, window, cx| {
+                    this.update(cx, |this, cx| this.set_rendered(index == 1, window, cx));
+                },
+            )
+            .into_any_element(),
+        )
+    }
+
+    /// Open in editor of the diff, or a file picked by name with a line: the cursor goes to
+    /// `line` and `column` (1-based) once the text is there.
+    pub fn go_to_when_ready(&mut self, line: u32, column: Option<u32>, cx: &mut Context<Self>) {
+        self.go_to = Some((line, column));
+        cx.notify();
+    }
+
+    /// Goes to the line asked for, in the Source view, once the editor is there.
+    pub(super) fn go_to_asked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(body) = self.body.clone().filter(|_| self.go_to.is_some()) else {
+            return;
+        };
+        let Some((line, column)) = self.go_to.take() else {
+            return;
+        };
+        self.set_rendered(false, window, cx);
+        body.update(cx, |body, cx| body.go_to(line, column, window, cx));
+        window.focus(&body.read(cx).focus_handle(cx), cx);
+    }
+
+    /// The file was read or saved: the gutter's change marks ask for the last commit's text
+    /// again.
+    pub(super) fn refresh_marks(&self, cx: &mut Context<Self>) {
+        let disk = self.disk.as_ref().and_then(|file| file.text.clone());
+        self.marks
+            .update(cx, |marks, cx| marks.refresh(disk.as_deref(), cx));
     }
 
     pub(super) fn find_bar(&self) -> Option<AnyElement> {

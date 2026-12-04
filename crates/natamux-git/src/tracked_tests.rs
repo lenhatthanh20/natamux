@@ -35,3 +35,30 @@ fn fails_outside_a_repository() {
     let dir = crate::test_support::TempDir::new("not-a-repo");
     assert!(tracked_paths(dir.path(), &[".mcp.json".into()]).is_err());
 }
+
+/// T-0402: Open a file by name lists tracked and new files, not ignored ones.
+#[test]
+fn lists_tracked_and_new_files_without_ignored_ones() {
+    let (_root, repo) = test_repo();
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::create_dir_all(repo.join("target")).unwrap();
+    std::fs::write(repo.join(".gitignore"), "target/\n").unwrap();
+    std::fs::write(repo.join("src/b.rs"), "").unwrap();
+    run_git(&repo, &["add", "."]);
+    run_git(&repo, &["commit", "-m", "files"]);
+    std::fs::write(repo.join("src/a.rs"), "").unwrap();
+    std::fs::write(repo.join("target/out"), "").unwrap();
+
+    let (files, truncated) = list_files(&repo, 100).unwrap();
+
+    assert!(!truncated);
+    assert!(files.contains(&"src/a.rs".to_owned()), "{files:?}");
+    assert!(files.contains(&"src/b.rs".to_owned()), "{files:?}");
+    assert!(!files.iter().any(|file| file.starts_with("target/")));
+    let mut sorted = files.clone();
+    sorted.sort();
+    assert_eq!(files, sorted);
+
+    let (few, truncated) = list_files(&repo, 1).unwrap();
+    assert_eq!((few.len(), truncated), (1, true));
+}

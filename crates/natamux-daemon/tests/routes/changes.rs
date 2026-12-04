@@ -109,6 +109,26 @@ async fn lists_one_folder_of_the_worktree_without_git() {
     assert_eq!(src["entries"], json!([{ "name": "a.ts", "kind": "file" }]));
 }
 
+/// T-0402: Open a file by name.
+#[tokio::test(flavor = "multi_thread")]
+async fn lists_every_file_git_tracks_or_would_add() {
+    let (d, workspace) = with_workspace("tree-files").await;
+    std::fs::create_dir(workspace.join("src")).unwrap();
+    std::fs::write(workspace.join("src").join("a.ts"), "").unwrap();
+    std::fs::write(workspace.join(".gitignore"), "out/\n").unwrap();
+    std::fs::create_dir(workspace.join("out")).unwrap();
+    std::fs::write(workspace.join("out").join("built.js"), "").unwrap();
+
+    let (status, list) = d.get("/tasks/T-0001/tree/files").await;
+
+    assert_eq!(status, 200, "{list}");
+    assert_eq!(
+        list,
+        json!({ "files": [".gitignore", "README.md", "src/a.ts"], "truncated": false })
+    );
+    assert_eq!(d.get("/tasks/T-0404/tree/files").await.0, 404);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn refuses_folders_and_files_outside_the_worktree_or_inside_git() {
     let (d, _) = with_workspace("tree-refuse").await;

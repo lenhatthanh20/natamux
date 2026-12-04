@@ -17,6 +17,10 @@ use crate::app::source::{Source, reason};
 /// True while the file has unsaved edits: blame reads the file on disk.
 pub type Blocked = Box<dyn Fn(&App) -> bool>;
 
+/// Items of the owner in the same menu, above the blame items (the diff's Open in Editor). It
+/// gets the app, so an item can be off for what shows now.
+pub type OwnItems = Rc<dyn Fn(ContextMenu, &App) -> ContextMenu>;
+
 /// Why the column could not show; the owner shows it as a toast.
 pub struct BlameFailed(pub String);
 
@@ -34,6 +38,7 @@ pub struct BlameMarks {
     on: bool,
     sides: Vec<Side>,
     blocked: Option<Blocked>,
+    own_items: Option<OwnItems>,
     /// Drops an answer when a newer request, or Close, came after it.
     asked: u64,
 }
@@ -49,8 +54,13 @@ impl BlameMarks {
             on: false,
             sides: Vec::new(),
             blocked,
+            own_items: None,
             asked: 0,
         }
+    }
+
+    pub fn set_own_items(&mut self, items: OwnItems) {
+        self.own_items = Some(items);
     }
 
     /// The editors of `path` now. Another file starts with the column off; the same file asks
@@ -198,6 +208,10 @@ fn set_menu(target: &dyn BlameTarget, index: usize, marks: WeakEntity<BlameMarks
                 return menu;
             };
             let items = shown.read(cx).items(index, row, cx);
+            let menu = match shown.read(cx).own_items.clone() {
+                Some(own) => own(menu.separator(), cx),
+                None => menu,
+            };
             fill(menu.separator(), items, marks.clone())
         },
     );

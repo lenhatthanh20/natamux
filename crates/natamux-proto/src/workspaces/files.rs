@@ -23,6 +23,16 @@ pub struct TreeList {
     pub entries: Vec<TreeEntry>,
 }
 
+/// The answer of `GET /tasks/:id/tree/files`: every file of the worktree that git tracks or
+/// would add, sorted. `truncated`: the worktree has more than the daemon lists.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct FileList {
+    #[serde(default)]
+    pub files: Vec<String>,
+    #[serde(default)]
+    pub truncated: bool,
+}
+
 /// A file of the worktree as the editor opens it. `text` is None for a binary or too large file.
 /// `version` is the sha256 of the bytes; a save sends it back in `If-Match`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]

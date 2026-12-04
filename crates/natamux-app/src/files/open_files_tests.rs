@@ -117,3 +117,107 @@ fn names_a_tab_by_its_file_and_adds_the_folder_for_a_shared_name() {
     assert_eq!(labels[0], ("mod.rs".to_owned(), None));
     assert_eq!(labels[1], ("mod.rs".to_owned(), Some("a".to_owned())));
 }
+
+// T-0402: the tab menu, the tab keys and Reopen.
+fn three_tabs() -> FileViews {
+    let mut files = FileViews::default();
+    for path in ["a.ts", "b.ts", "c.ts"] {
+        files.open("T-0004", path);
+    }
+    files
+}
+
+#[test]
+fn close_others_and_close_to_the_right_name_their_tabs() {
+    let files = three_tabs();
+    assert_eq!(
+        files.others("T-0004", "b.ts", false),
+        paths(&["a.ts", "c.ts"])
+    );
+    assert_eq!(files.others("T-0004", "b.ts", true), paths(&["c.ts"]));
+    assert!(files.others("T-0004", "c.ts", true).is_empty());
+    assert!(files.others("T-0004", "x.ts", false).is_empty());
+    assert!(files.others("T-0005", "a.ts", false).is_empty());
+}
+
+#[test]
+fn the_tab_keys_walk_the_strip_and_wrap() {
+    let mut files = three_tabs();
+    assert_eq!(files.step("T-0004", true), Some("a.ts"));
+    assert_eq!(files.step("T-0004", false), Some("b.ts"));
+    files.open("T-0004", "a.ts");
+    assert_eq!(files.step("T-0004", false), Some("c.ts"));
+    assert_eq!(files.step("T-0004", true), Some("b.ts"));
+    let mut one = FileViews::default();
+    one.open("T-0004", "a.ts");
+    assert_eq!(one.step("T-0004", true), None);
+    assert_eq!(one.step("T-0005", true), None);
+}
+
+#[test]
+fn reopen_takes_the_file_closed_last_and_skips_one_that_is_open_again() {
+    let mut files = three_tabs();
+    files.close("T-0004", "a.ts", None, None);
+    files.close("T-0004", "c.ts", None, None);
+    assert_eq!(files.closed_files("T-0004"), ["c.ts", "a.ts"]);
+    files.open("T-0004", "c.ts");
+    assert_eq!(files.closed_files("T-0004"), ["a.ts"]);
+    assert_eq!(files.take_closed("T-0004").as_deref(), Some("a.ts"));
+    assert_eq!(files.take_closed("T-0004"), None);
+    assert_eq!(files.take_closed("T-0005"), None);
+}
+
+#[test]
+fn a_task_keeps_its_last_ten_closed_files() {
+    let mut files = FileViews::default();
+    for index in 0..12 {
+        let path = format!("{index}.ts");
+        files.open("T-0004", &path);
+        files.open("T-0005", &path);
+        files.close("T-0004", &path, None, None);
+    }
+    files.close("T-0005", "0.ts", None, None);
+    let closed = files.closed_files("T-0004");
+    assert_eq!(closed.len(), 10);
+    assert_eq!(closed.first(), Some(&"11.ts"));
+    assert_eq!(closed.last(), Some(&"2.ts"));
+    assert_eq!(files.closed_files("T-0005"), ["0.ts"]);
+}
+
+#[test]
+fn the_editor_of_the_file_takes_its_line_once() {
+    let mut files = FileViews::default();
+    files.request_line("T-0004", "a.ts", 12, Some(3));
+    assert_eq!(files.take_line_request("T-0004", "b.ts"), None);
+    assert_eq!(files.take_line_request("T-0005", "a.ts"), None);
+    assert_eq!(
+        files.take_line_request("T-0004", "a.ts"),
+        Some((12, Some(3)))
+    );
+    assert_eq!(files.take_line_request("T-0004", "a.ts"), None);
+}
+
+/// Review 1 of T-0402: the file list of Open a file by name is kept per task until the
+/// workspace changes.
+#[test]
+fn a_file_list_is_kept_until_the_workspace_changes() {
+    let list = || Rc::new(paths(&["a.ts"]));
+    let mut files = FileViews::default();
+    assert_eq!(files.file_list("T-0004"), None);
+    files.keep_file_list("T-0004", list(), files.list_mark());
+    assert_eq!(files.file_list("T-0004"), Some(list()));
+    assert_eq!(files.file_list("T-0005"), None);
+    files.forget_file_list("T-0005");
+    assert_eq!(files.file_list("T-0004"), Some(list()));
+    files.forget_file_list("T-0004");
+    assert_eq!(files.file_list("T-0004"), None);
+}
+
+#[test]
+fn a_list_read_before_a_change_of_the_workspace_is_not_kept() {
+    let mut files = FileViews::default();
+    let mark = files.list_mark();
+    files.forget_file_list("T-0004");
+    files.keep_file_list("T-0004", Rc::new(paths(&["a.ts"])), mark);
+    assert_eq!(files.file_list("T-0004"), None);
+}

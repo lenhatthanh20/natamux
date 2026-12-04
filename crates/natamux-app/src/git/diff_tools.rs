@@ -4,26 +4,58 @@
 
 use std::rc::Rc;
 
-use ui::prelude::*;
+use gpui::WeakEntity;
+use ui::{ContextMenu, ContextMenuEntry, prelude::*};
 
 use super::ChangesView;
-use crate::app::shortcuts::{FindInEditor, GoToLine, ShowOutline};
+use crate::app::shortcuts::{FindInEditor, GoToLine, OpenInEditor, ShowOutline};
 use crate::components::go_to_line::open_go_to_line;
 use crate::files::outline_picker::open_outline;
+use crate::git::change_rules::{BodyKind, opens_in_editor};
 use crate::git::editor_find::open_editor_find;
 
+/// "Open in Editor" for the right-click menu of the diff: off for a file Open in editor cannot
+/// open (`opens_in_editor`), as the toolbar's button is.
+pub(super) fn open_in_editor_item(
+    menu: ContextMenu,
+    view: &WeakEntity<ChangesView>,
+    cx: &App,
+) -> ContextMenu {
+    let can_open = view
+        .upgrade()
+        .is_some_and(|view| view.read(cx).can_open_in_editor(cx));
+    let view = view.clone();
+    menu.item(
+        ContextMenuEntry::new("Open in Editor")
+            .disabled(!can_open)
+            .handler(move |window, cx| {
+                view.update(cx, |view, cx| view.open_in_editor(window, cx))
+                    .ok();
+            }),
+    )
+}
+
 impl ChangesView {
+    /// The shown file is there as text, so Open in editor can open it.
+    pub(super) fn can_open_in_editor(&self, cx: &App) -> bool {
+        self.shown_entry(cx)
+            .is_some_and(|entry| opens_in_editor(self.body_kind(), entry.status))
+    }
+
     pub(super) fn with_editor_tools(&self, root: Div, cx: &mut Context<Self>) -> Div {
         root.on_action(cx.listener(|view, _: &FindInEditor, window, cx| view.find(window, cx)))
             .on_action(cx.listener(|view, _: &GoToLine, window, cx| view.go_to_line(window, cx)))
             .on_action(cx.listener(|view, _: &ShowOutline, window, cx| view.outline(window, cx)))
+            .on_action(
+                cx.listener(|view, _: &OpenInEditor, window, cx| view.open_in_editor(window, cx)),
+            )
     }
 
     pub(super) fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(target) = self.diff.read(cx).focused_side(window, cx) else {
             return;
         };
-        open_editor_find(&mut self.find, Rc::new(target), window, cx, |view| {
+        open_editor_find(&mut self.find, Rc::new(target), false, window, cx, |view| {
             &mut view.find
         });
     }
@@ -59,6 +91,24 @@ impl ChangesView {
             window,
             cx,
         );
+    }
+
+    /// Open in editor (F4, the toolbar's button, the diff's menu): the shown file in the editor
+    /// tab, the cursor on the line of the diff's caret.
+    pub(super) fn open_in_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(task), Some(entry)) = (self.task_id.clone(), self.shown_entry(cx)) else {
+            return;
+        };
+        let kind = self.body_kind();
+        if !self.can_open_in_editor(cx) {
+            return;
+        }
+        let line = (kind == BodyKind::Text)
+            .then(|| self.diff.read(cx).new_line_for_editor(window, cx))
+            .flatten();
+        self.dashboard.update(cx, |dashboard, cx| {
+            dashboard.open_file_at(&task, &entry.path, (line.unwrap_or(1), None), cx)
+        });
     }
 
     /// The find bar, while its side is still one of the diff's; a rebuilt diff drops it.

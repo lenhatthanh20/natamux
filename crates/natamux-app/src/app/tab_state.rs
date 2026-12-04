@@ -9,6 +9,7 @@ use super::Dashboard;
 use crate::app::tab_rules::shown_tab;
 use crate::app::view_rules::{DetailsView, WorkspaceTab};
 use crate::app::view_state::DiffFlags;
+use crate::files::draft_store::DraftStore;
 pub use crate::files::open_files::FileViews;
 use crate::git::change_tree::FileViewMode;
 use crate::workspaces::workspace_rules::{shown_after_remember, tab_to_open};
@@ -27,6 +28,58 @@ impl Dashboard {
         if let Some(path) = self.files.editor_file(id).map(String::from) {
             self.close_file(id, &path, cx);
         }
+    }
+
+    /// Close Others, or Close to the Right (`right_only`), of a tab's menu. A tab with unsaved
+    /// text stays open, so nothing is asked.
+    pub fn close_other_files(
+        &mut self,
+        id: &str,
+        path: &str,
+        right_only: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let drafts = DraftStore::global(cx);
+        for other in self.files.others(id, path, right_only) {
+            if drafts.read(cx).file(id, &other).is_none() {
+                self.close_file(id, &other, cx);
+            }
+        }
+    }
+
+    /// Ctrl+Tab and Ctrl+Shift+Tab: the next or the previous file tab, while the editor shows.
+    pub fn step_file_tab(&mut self, id: &str, forward: bool, cx: &mut Context<Self>) {
+        if self.shown_workspace_tab() != WorkspaceTab::Editor {
+            return;
+        }
+        if let Some(path) = self.files.step(id, forward).map(String::from) {
+            self.open_file(id, &path, cx);
+        }
+    }
+
+    /// Mod+Shift+T: opens the file closed last again. One that can no longer be read is
+    /// skipped, and the one closed before it is tried.
+    pub fn reopen_closed_file(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(path) = self.files.take_closed(id) else {
+            return;
+        };
+        let Some(source) = self.source().cloned() else {
+            return;
+        };
+        let answer = source.read_workspace_file(id, &path);
+        let id = id.to_owned();
+        cx.spawn(async move |this, cx| {
+            let found = answer.await.is_ok();
+            this.update(cx, |this, cx| {
+                if found {
+                    this.open_file(&id, &path, cx);
+                } else {
+                    this.reopen_closed_file(&id, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Key 1, Terminals, Esc, a pick in the Changes or Docs list, History's "N files not
@@ -126,6 +179,24 @@ impl Dashboard {
         }
         self.workspace_tab = self.files.open(id, path);
         self.touch_view(cx);
+    }
+
+    /// Open in editor of the diff, and a file picked by name with a line: the file's editor
+    /// with the cursor on `line` and `column` (1-based).
+    pub fn open_file_at(
+        &mut self,
+        id: &str,
+        path: &str,
+        (line, column): (u32, Option<u32>),
+        cx: &mut Context<Self>,
+    ) {
+        self.files.request_line(id, path, line, column);
+        self.open_file(id, path, cx);
+    }
+
+    /// The editor of the task's file takes the line it should go to, once.
+    pub fn take_line_request(&mut self, id: &str, path: &str) -> Option<(u32, Option<u32>)> {
+        self.files.take_line_request(id, path)
     }
 
     /// `closeFile`: the file's tab closes. After the last one, back to the tab the user picked

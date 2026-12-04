@@ -16,7 +16,11 @@ actions!(
         ShowOpenFile,
         ShowWorktreeFiles,
         SaveFile,
-        CloseTab
+        CloseTab,
+        NextFileTab,
+        PreviousFileTab,
+        ReopenClosedFile,
+        OpenFileByName
     ]
 );
 
@@ -65,6 +69,44 @@ pub const FILE_COMMANDS: &[Command] = &[
             SheetGroup::Global,
         ),
         &["Mod+W"],
+        &[],
+    )),
+    // T-0402. Ctrl on every platform, as in other editors. In the editor tab only, so a shell
+    // keeps Ctrl+Tab.
+    in_workspace(keys(
+        group(
+            command("tab.next-file", "Next file tab", Category::View),
+            SheetGroup::Global,
+        ),
+        &["Ctrl+Tab"],
+        &[FILE_EDITOR],
+    )),
+    in_workspace(keys(
+        group(
+            command("tab.previous-file", "Previous file tab", Category::View),
+            SheetGroup::Global,
+        ),
+        &["Ctrl+Shift+Tab"],
+        &[FILE_EDITOR],
+    )),
+    in_workspace(keys(
+        group(
+            command("file.reopen", "Reopen the closed file", Category::View),
+            SheetGroup::Global,
+        ),
+        &["Mod+Shift+T"],
+        &[],
+    )),
+    in_workspace(keys(
+        group(
+            command(
+                "files.open-by-name",
+                "Open a file by name",
+                Category::Workspace,
+            ),
+            SheetGroup::Global,
+        ),
+        &["Mod+P"],
         &[],
     )),
 ];

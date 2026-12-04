@@ -12,7 +12,7 @@ use natamux_client::{ClientError, DashboardEvent};
 use natamux_proto::stages::actions::{StageFile, StageFileText};
 use natamux_proto::tasks::attachments::Attachment;
 use natamux_proto::workspaces::changes::FileDiff;
-use natamux_proto::workspaces::files::{EntryKind, SavedFile, TreeEntry, WorkspaceFile};
+use natamux_proto::workspaces::files::{EntryKind, FileList, SavedFile, TreeEntry, WorkspaceFile};
 use serde_json::Value;
 
 use super::{Answer, Data, FakeDaemon, NOW, not_found};
@@ -205,6 +205,15 @@ fn not_in_workspace(path: &str) -> ClientError {
 
 impl FakeDaemon {
     /// One folder, folders first. The root is the empty path.
+    pub fn list_files(&self, task_id: &str) -> Answer<FileList> {
+        let data = self.data();
+        let files = data.worktree(task_id)?.keys().cloned().collect();
+        Ok(FileList {
+            files,
+            truncated: false,
+        })
+    }
+
     pub fn list_folder(&self, task_id: &str, folder: &str) -> Answer<Vec<TreeEntry>> {
         check_inside(folder)?;
         let data = self.data();

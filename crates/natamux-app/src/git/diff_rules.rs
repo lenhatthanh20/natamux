@@ -25,6 +25,23 @@ pub struct HunkRows {
     pub new: Range<u32>,
 }
 
+/// The row of the working tree (0-based) nearest to row `old_row` of the last commit: the same
+/// line when it is unchanged, else the first row of its change.
+pub fn new_row_for_old(hunks: &[HunkRows], old_row: u32) -> u32 {
+    let mut shift: i64 = 0;
+    for hunk in hunks {
+        if old_row < hunk.old.start {
+            break;
+        }
+        if old_row < hunk.old.end {
+            return hunk.new.start;
+        }
+        shift += i64::from(hunk.new.end - hunk.new.start);
+        shift -= i64::from(hunk.old.end - hunk.old.start);
+    }
+    (i64::from(old_row) + shift).max(0) as u32
+}
+
 /// Monaco's shape of a change: 1-based lines, and an end of 0 with the line it follows as the
 /// start when a side has no lines.
 pub fn line_change(hunk: &HunkRows) -> LineChange {
@@ -198,6 +215,21 @@ mod tests {
 
     fn hunk(old: Range<u32>, new: Range<u32>) -> HunkRows {
         HunkRows { old, new }
+    }
+
+    /// T-0402: Open in editor from a line of the last commit.
+    #[test]
+    fn an_old_row_maps_to_the_nearest_row_of_the_working_tree() {
+        // Two lines added before row 2, rows 10 to 12 became one row, row 20 deleted.
+        let hunks = [hunk(2..2, 2..4), hunk(10..12, 12..13), hunk(20..21, 21..21)];
+        assert_eq!(new_row_for_old(&hunks, 0), 0);
+        assert_eq!(new_row_for_old(&hunks, 2), 4);
+        assert_eq!(new_row_for_old(&hunks, 10), 12);
+        assert_eq!(new_row_for_old(&hunks, 11), 12);
+        assert_eq!(new_row_for_old(&hunks, 12), 13);
+        assert_eq!(new_row_for_old(&hunks, 20), 21);
+        assert_eq!(new_row_for_old(&hunks, 21), 21);
+        assert_eq!(new_row_for_old(&[], 7), 7);
     }
 
     #[test]

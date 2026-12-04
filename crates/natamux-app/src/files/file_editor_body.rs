@@ -4,6 +4,7 @@
 use gpui::{EventEmitter, FocusHandle, Focusable, Subscription};
 use ui::prelude::*;
 
+use super::file_status_bar::{Status, caret_info, status_bar};
 use crate::text_view::code_view::CodeView;
 use crate::text_view::text_box::TextEvent;
 
@@ -11,12 +12,18 @@ use crate::text_view::text_box::TextEvent;
 /// compares it with the disk text, so it makes no draft.
 pub struct Edited(pub String);
 
+/// A click on the position in the status bar: the owner opens Go to line.
+pub struct GoToLineAsked;
+
 pub struct FileEditorBody {
     view: CodeView,
-    _subscription: Subscription,
+    /// The file on disk has CRLF line ends: the status bar says so.
+    crlf: bool,
+    _subscriptions: [Subscription; 2],
 }
 
 impl EventEmitter<Edited> for FileEditorBody {}
+impl EventEmitter<GoToLineAsked> for FileEditorBody {}
 
 impl FileEditorBody {
     /// `text` is what the editor shows first: the draft, or the file as read.
@@ -27,9 +34,28 @@ impl FileEditorBody {
                 cx.emit(Edited(text_box.text(cx)));
             }
         });
+        // The status bar follows the caret.
+        let caret = view.text_box().observe(cx, |_, _, cx| cx.notify());
         FileEditorBody {
             view,
-            _subscription: subscription,
+            crlf: false,
+            _subscriptions: [subscription, caret],
+        }
+    }
+
+    pub fn set_crlf(&mut self, crlf: bool, cx: &mut Context<Self>) {
+        if self.crlf != crlf {
+            self.crlf = crlf;
+            cx.notify();
+        }
+    }
+
+    fn status(&self, cx: &App) -> Status {
+        Status {
+            caret: self.view.read_selection(cx, caret_info),
+            spaces: self.view.indent_spaces(cx),
+            crlf: self.crlf,
+            language: self.view.language_name(cx),
         }
     }
 
@@ -130,7 +156,11 @@ impl Focusable for FileEditorBody {
 mod tests;
 
 impl Render for FileEditorBody {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.view.text_box())
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let go_to_line = cx.listener(|_, _: &gpui::ClickEvent, _, cx| cx.emit(GoToLineAsked));
+        v_flex()
+            .size_full()
+            .child(div().flex_1().min_h_0().child(self.view.text_box()))
+            .child(status_bar(&self.status(cx), go_to_line, cx))
     }
 }

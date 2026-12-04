@@ -9,7 +9,9 @@ use natamux_proto::workspaces::changes::{
     BlameAnswer, CommitAnswer, CommitInput, CommitMessageDraft, FileDiff, ImageSide, RollbackInput,
     RollbackResult,
 };
-use natamux_proto::workspaces::files::{FileText, SavedFile, TreeEntry, TreeList, WorkspaceFile};
+use natamux_proto::workspaces::files::{
+    FileList, FileText, SavedFile, TreeEntry, TreeList, WorkspaceFile,
+};
 use natamux_proto::workspaces::workspace::{
     ChangeEntry, ChangeList, CreateWorkspaceInput, DiffStat, DiffStatList, FanOutAnswer,
     FanOutInput, GitGraph, NewWorkspaceInput, PreparingList, PreparingStep, RemoveWorkspaceAnswer,
@@ -221,6 +223,12 @@ pub async fn list_folder(
     let path = format!("/tasks/{}/tree?path={}", encode(task_id), encode(folder));
     let list: TreeList = call(config, Method::GET, &path).await?;
     Ok(list.entries)
+}
+
+/// Every file of the worktree that git tracks or would add, sorted.
+pub async fn list_files(config: &Config, task_id: &str) -> Result<FileList, ClientError> {
+    let path = format!("/tasks/{}/tree/files", encode(task_id));
+    call(config, Method::GET, &path).await
 }
 
 /// A file of the worktree. 409: the path leaves the worktree (`OutsideWorkspaceError`), 404: no

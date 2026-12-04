@@ -9,6 +9,8 @@ use std::rc::Rc;
 use gpui::{App, EntityId, FocusHandle, Subscription, Window};
 use ui::ContextMenu;
 
+use crate::text::minimal::Edit;
+
 pub trait FindTarget {
     /// The same view gives the same id: a second Mod+F on it only refocuses the bar.
     fn id(&self) -> EntityId;
@@ -26,6 +28,13 @@ pub trait FindTarget {
     fn focus_handle(&self, cx: &App) -> FocusHandle;
     /// Calls `changed` after each edit of the text.
     fn on_edited(&self, changed: Box<dyn Fn(&mut App)>, cx: &mut App) -> Subscription;
+    /// Whether the text can be edited: the bar then offers Replace.
+    fn writable(&self, _cx: &App) -> bool {
+        false
+    }
+    /// Makes `edits` (front to back, with ranges of the text now) as one undo step. The caret
+    /// goes to `caret` of the text after them, or stays on its text.
+    fn replace(&self, _edits: &[Edit], _caret: Option<usize>, _cx: &mut App) {}
 }
 
 /// Adds the items of a 0-based row of the text (None for a point on no row of it) to the

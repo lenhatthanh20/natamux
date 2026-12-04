@@ -175,6 +175,18 @@ pub async fn tree(state: Arc<AppState>, id: String, query: &str) -> Answer {
     .await
 }
 
+/// Every file of the worktree that git tracks or would add, for Open a file by name.
+pub async fn file_names(state: Arc<AppState>, id: String) -> Answer {
+    let id = match param(&id) {
+        Ok(id) => id,
+        Err(answer) => return *answer,
+    };
+    answer(StatusCode::OK, move || {
+        Ok(to_value(&state.workspaces.file_names(&id)?))
+    })
+    .await
+}
+
 pub async fn read_file(state: Arc<AppState>, id: String, query: &str) -> Answer {
     let id = match param(&id) {
         Ok(id) => id,

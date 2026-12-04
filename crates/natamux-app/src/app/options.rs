@@ -160,6 +160,11 @@ pub enum Shot {
     DiffFind,
     /// T-0316: the editor tab's find bar, Go to line and Go to symbol.
     EditorFind,
+    /// T-0402: the find bar with its Replace row.
+    EditorReplace,
+    /// T-0402: the menu of a file tab, and Open a file by name.
+    EditorTabMenu,
+    FilePicker,
     EditorGoToLine,
     EditorOutline,
     /// T-0318: Annotate with Git Blame on in the diff and in the editor tab.
@@ -216,7 +221,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 179] = [
+    pub const ALL: [Shot; 182] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -326,6 +331,9 @@ impl Shot {
         Shot::WhatsNew,
         Shot::DiffFind,
         Shot::EditorFind,
+        Shot::EditorReplace,
+        Shot::EditorTabMenu,
+        Shot::FilePicker,
         Shot::EditorGoToLine,
         Shot::EditorOutline,
         Shot::DiffBlame,
@@ -509,6 +517,9 @@ impl Shot {
             Shot::WhatsNew => "whats-new",
             Shot::DiffFind => "diff-find",
             Shot::EditorFind => "editor-find",
+            Shot::EditorReplace => "editor-replace",
+            Shot::EditorTabMenu => "editor-tab-menu",
+            Shot::FilePicker => "file-picker",
             Shot::EditorGoToLine => "editor-go-to-line",
             Shot::EditorOutline => "editor-outline",
             Shot::DiffBlame => "diff-blame",
