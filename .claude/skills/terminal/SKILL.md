@@ -55,7 +55,7 @@ Output is binary. Everything else is one JSON text frame. Socket: `server.ts` (t
 | `error` `{message}` | to client | Could not start |
 | `input` `{data}` | to daemon | Typing, up to 64 K chars |
 | `resize` `{cols, rows}` | to daemon | The client's size. Claims the shell's size |
-| `visible` `{visible, cols?, rows?, park?}` | to daemon | On or off screen. Size only when the terminal itself came on screen: that claims. `park: true` with `visible: false` (native app only, left out when false): no live output until visible again |
+| `visible` `{visible, cols?, rows?, park?}` | to daemon | On or off screen. With a size it claims. The native app sends no size when a terminal comes on screen (the size it knows is from before it was hidden, T-0403); it sends one only at the end of a catch-up, once the pane laid out again. `park: true` with `visible: false` (native app only, left out when false): no live output until visible again |
 | `ack` `{offset}` | to daemon | Output parsed so far, every `ACK_EVERY_BYTES` and after each catch-up. Drives flow control |
 | `ping` | to daemon | Heartbeat, every `HEARTBEAT_MS` while the page is visible |
 
@@ -94,6 +94,7 @@ Close codes (core): `CLOSE_UNAUTHORIZED` 4401 (bad ticket or query), `CLOSE_REFU
 - **Short history** (`history <= sliceRows`, or the whole history is one wrapped line): one `serialize()` call, no join.
 - **Shared snapshot.** `SnapshotJob` has the clients and the cut offset. A new client joins the running job, unless its frames are being sent, when `cut === -1` (still waiting for a frame), or when nothing was sent since the cut (`cut === session.offset`, empty batch) and the shell size is the same. Otherwise it goes to `nextSnapshot`; its output is dropped until that cut. When the job ends (`endSnapshot`), the next job starts with all of them.
 - **Send.** `snapshot` to every client of the job, then the frames (`splitFrames`) over several turns: at most `SNAPSHOT_SEND_BYTES` (256 KB) or `SERIALIZE_SLICE_MS` per turn, then `setImmediate`. Meanwhile the clients stay in the snapshot phase (new output goes to `waiting`), the job is `sending` (a new client waits for the next job instead of joining), and a client that leaves gets nothing more. Then per client: its `waiting` frames, `replayed {offset}`; then phase `live`.
+- **Always the full history** (T-0403). The app builds a new screen from each snapshot, so rows left out are lost there. A catch-up once sent only `CATCH_UP_HISTORY_ROWS` (1000); that constant now limits only the screen files saved for a restart.
 - `settled()` waits for the screen, the running job and the flush. Tests use it.
 
 ## Flow control (daemon)
@@ -150,8 +151,9 @@ A dropped socket does not end the shell. The client comes back by itself and get
 - Who claims: a visible attach (`visible=1`), `input`, `resize`, and `visible` with a size (via `touch`). The client used last is last in the map.
 - Who does not: a client attached with `visible=0` or a resume (`shellId`), both put first in the map as used least, and a `visible` message without a size (page back to the front, or hidden).
 - Detach: the last client in the map that claimed gives its size back. No claiming client left: size stays; with no client at all, the idle close may start.
-- `setSize` tells the pty only when the size really changes (a resize makes programs redraw).
-- Client side: `claimed` starts as the page visibility at `start`. `sendSize` sets it when a resize goes out. `sendInput` claims first when not claimed. A textarea focus claims (`claimSize`). `sendVisible(true)` claims with the size.
+- `setSize` tells the pty only when the size really changes (a resize makes programs redraw). Each real resize writes `terminal <task>/<name>: resize 210x50 -> 172x50` to `daemon.log` (T-0403): read these first when output repeats.
+- **Start size.** A shell that `run` starts with no client (a stage, an agent) takes the size a client claimed last, for any shell in this daemon run (`Inner.claimed_size`); `DEFAULT_SIZE` (120x32) only before any claim. So its first viewer usually needs no resize. A hidden attach and a resume do not set it.
+- Client side: `claimed` starts as the page visibility at `start`. `sendSize` sets it when a resize goes out. `sendInput` claims first when not claimed. A textarea focus claims (`claimSize`). `sendVisible(true)` claimed with the size in the web client; the native client holds every size back after a show until the layout confirmed it (see Native app below).
 - Native app (`natamux-client` `protocol.rs`, `natamux-app` `remote_terminal.rs`, T-0173):
   - A new grid size goes out only once two size checks in a row (100 ms apart) saw it (`size_step`). The first connect does not wait; a grid with 0 columns or rows does nothing.
   - No timer runs while the size stays the same. `terminal_screen.rs` checks the grid after each layout and starts one 100 ms check only while a new size waits.
@@ -159,6 +161,7 @@ A dropped socket does not end the shell. The client comes back by itself and get
   - Output is parsed in 4 KiB pieces, with a yield between them (`terminal_parser.rs`).
   - Many busy terminals (T-0210). Each terminal has a lane (`terminal_parser.rs` `lane`): focused 4 ms wakeup pace and `Priority::High` parser, shown 16 ms and `Medium`, hidden 250 ms and `Low`. The pace is the Zed fork's `Terminal::set_wakeup_pace` (patch 3); patch 3 also asks for IME coordinates only from the focused view. A new priority hands the parser over (`Job::Handoff`): the old task stops at that job and gives back its writer and queue, so no job changes order.
   - A hidden terminal sends `visible: false` with `park: true` (also right after a hidden connect): the daemon sends it nothing until it is shown, then catches it up at once. The cache keeps 30 hidden terminals (`KEEP_ALIVE_TERMINALS`).
+  - A terminal that comes on screen sends `visible: true` with no size (T-0403): the size it knows is from before it was hidden. `Protocol.confirmed` holds every size message back until the pane laid out again (`remote_terminal_size.rs` `came_on_screen`, `tell_size`; `terminal_size.rs` `confirms`). Same grid: nothing is sent. Another grid: one `resize`, after the settle rule. A client that never claimed claims at that first layout.
   - `natamux-client` `session.rs` joins binary frames that already wait in the socket into one `Output` (at most 256 KiB); a text frame ends the join, so control messages keep their place. The client runtime has 4 worker threads.
   - The first snapshot shows the skeleton. A later one (a terminal that already showed a screen) is written to a screen and view of its own (`remote_terminal_events.rs` `reset`); the old screen stays until the parser wrote the whole catch-up (`Job::CaughtUp` tells it), then the new one takes its place, its input sink, and the focus when the old view had it. The old view is notified first: it is the one in the drawn tree, so the cached views around the pane draw again.
   - Logs: a terminal reconnect (with `TerminalHandle::last_loss`) and every change of the client link go to `<data folder>/logs/app.log`, cut to its last 1 MB at start. A slow client read no longer shows "Reconnecting": only a lost `/events` socket, or 3 failed task-list reads in a row, do.

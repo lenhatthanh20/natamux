@@ -58,7 +58,7 @@ impl Render for Root {
 
 /// A shown terminal of the fake daemon, connected: its first layout connects, and the fake's
 /// screen comes as live output.
-fn open(cx: &mut TestAppContext) -> (Entity<RemoteTerminal>, &mut VisualTestContext) {
+pub(super) fn open(cx: &mut TestAppContext) -> (Entity<RemoteTerminal>, &mut VisualTestContext) {
     let (terminal, _, cx) = open_in(cx, false);
     (terminal, cx)
 }
@@ -90,7 +90,7 @@ fn open_in(
     (terminal, host, cx)
 }
 
-fn apply(
+pub(super) fn apply(
     terminal: &Entity<RemoteTerminal>,
     events: Vec<TerminalEvent>,
     cx: &mut VisualTestContext,
@@ -108,18 +108,21 @@ fn draw(cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-fn output(text: &str, end: Option<u64>) -> TerminalEvent {
+pub(super) fn output(text: &str, end: Option<u64>) -> TerminalEvent {
     TerminalEvent::Output {
         bytes: text.as_bytes().to_vec(),
         end,
     }
 }
 
-fn reset() -> TerminalEvent {
+pub(super) fn reset() -> TerminalEvent {
     TerminalEvent::Reset { cols: 80, rows: 24 }
 }
 
-fn shown_text(terminal: &Entity<RemoteTerminal>, cx: &mut VisualTestContext) -> String {
+pub(super) fn shown_text(
+    terminal: &Entity<RemoteTerminal>,
+    cx: &mut VisualTestContext,
+) -> String {
     terminal.read_with(cx, |terminal, cx| {
         terminal.terminal().read(cx).get_content()
     })

@@ -1,16 +1,16 @@
-//! A catch-up snapshot holds the last `CATCH_UP_HISTORY_ROWS` history rows; a first attach holds
-//! all of them.
+//! A catch-up snapshot holds the full history, as a first attach does (T-0403). It held only the
+//! last `CATCH_UP_HISTORY_ROWS` rows before, and the app's new screen lost the rest.
 
 use natamux_daemon::terminals::service::AttachOptions;
-use natamux_proto::terminals::history::CATCH_UP_HISTORY_ROWS;
 
 use super::util::{MAIN, TASK};
 use crate::support::{SIZE, client, hello_id, numbered, numbered_lines, setup};
 
+// More rows than the old cap of a catch-up (1000).
 const LINES: usize = 3000;
 
 #[test]
-fn a_first_attach_gets_the_full_history_and_a_missed_offset_only_the_last_rows() {
+fn a_first_attach_and_a_missed_offset_both_get_the_full_history() {
     let h = setup();
     let (first, first_ref) = client();
     let detach = h.attach(&first_ref);
@@ -30,7 +30,7 @@ fn a_first_attach_gets_the_full_history_and_a_missed_offset_only_the_last_rows()
     h.settled(TASK, MAIN);
     assert_eq!(fresh.screen(SIZE), all);
 
-    // An offset the ring never had: a catch-up, so the last rows only.
+    // An offset the ring never had: a catch-up. It loses no row of the history.
     let (back, back_ref) = client();
     let options = AttachOptions {
         shell_id: Some(shell_id.clone()),
@@ -39,9 +39,7 @@ fn a_first_attach_gets_the_full_history_and_a_missed_offset_only_the_last_rows()
     };
     h.attach_to(TASK, &back_ref, SIZE, MAIN, options);
     h.settled(TASK, MAIN);
-    let rows = back.screen(SIZE);
-    let kept = CATCH_UP_HISTORY_ROWS + usize::from(SIZE.rows) - 1;
-    assert_eq!(rows, all[LINES - kept..]);
+    assert_eq!(back.screen(SIZE), all);
 
     // A resume with no offset is a first attach too: the full history.
     let (blank, blank_ref) = client();

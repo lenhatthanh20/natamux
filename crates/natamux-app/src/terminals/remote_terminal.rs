@@ -4,7 +4,7 @@
 //! The terminal is the own one (`terminals/term`), under the names Zed's had (`screen`).
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
@@ -18,13 +18,7 @@ use self::events::{Screen, build_screen};
 use super::paste_rules::bracketed;
 use super::terminal_parser::{Job, Parser, lane};
 use crate::app::source::Source;
-use crate::terminals::terminal_size::{
-    FIRST_HISTORY_COLS, SizeStep, history_lines, size_step, waits,
-};
-
-/// A new pane size goes to the shell once it held this long (two looks, T-0173). Output and input
-/// never wait for it.
-const SIZE_SETTLE: Duration = Duration::from_millis(100);
+use crate::terminals::terminal_size::{FIRST_HISTORY_COLS, history_lines};
 
 pub struct RemoteTerminal {
     pub view: Entity<TerminalView>,
@@ -44,6 +38,9 @@ pub struct RemoteTerminal {
     laid: Option<(u16, u16)>,
     /// Counts the waits for a new size to hold; only the newest one looks again.
     settle: u64,
+    /// It came on screen and its pane did not lay out since: the shell's size is not known to
+    /// fit the pane yet.
+    unconfirmed: bool,
     source: Arc<Source>,
     target: Target,
     /// "T-1/1": the task and terminal, for the perf overlay.
@@ -127,6 +124,7 @@ impl RemoteTerminal {
             seen: None,
             laid: None,
             settle: 0,
+            unconfirmed: false,
             source,
             target,
             label,
@@ -262,7 +260,9 @@ impl RemoteTerminal {
         }
         self.visible = visible;
         self.shown_at = visible.then(Instant::now);
-        if !visible {
+        if visible {
+            self.came_on_screen();
+        } else {
             self.view.update(cx, |view, _| view.drop_frame());
         }
         if let Some(handle) = &self.handle {
@@ -339,26 +339,6 @@ impl RemoteTerminal {
         self.type_text(&bracketed(text, on));
     }
 
-    /// The grid size the view laid out; 0 before it did.
-    fn grid_size(&self, cx: &App) -> Option<(u16, u16)> {
-        let content = self.terminal.read(cx).last_content();
-        let cols = u16::try_from(content.columns).ok()?.min(1000);
-        let rows = u16::try_from(content.screen_lines).ok()?.min(1000);
-        Some((cols, rows))
-    }
-
-    /// The view laid out at another grid size than the last one looked at. Read only, so a
-    /// paint can ask it.
-    pub fn layout_changed(&self, cx: &App) -> bool {
-        self.grid_size(cx) != self.laid
-    }
-
-    /// The view laid out at a new grid size: connect at it, or send it once it held.
-    pub fn laid_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.laid = self.grid_size(cx);
-        self.check_size(Some(window), cx);
-    }
-
     /// The terminal keeps the history limit it was built with, and the pane's width is known
     /// only once the view laid out. So the terminal is built again at its first size, before the
     /// shell connects and any output comes, with the daemon's rule at that width. A later resize
@@ -396,67 +376,6 @@ impl RemoteTerminal {
     fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
         self.view.update(cx, |_, cx| cx.notify());
         (self.terminal, self.view, self._focus) = (screen.terminal, screen.view, screen._focus);
-    }
-
-    /// Connects a terminal that never lays out, such as a hidden bench shell, at `size`.
-    pub fn connect_unshown(
-        &mut self,
-        size: (u16, u16),
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.handle.is_none() {
-            self.connect_at(size, Some(window), cx);
-        }
-    }
-
-    /// `window`: None from the settle timer; the terminal is then not built again for the width.
-    fn connect_at(
-        &mut self,
-        size: (u16, u16),
-        window: Option<&mut Window>,
-        cx: &mut Context<Self>,
-    ) {
-        self.size = size;
-        if let Some(window) = window {
-            self.build_at(size.0, window, cx);
-        }
-        let (source, target) = (self.source.clone(), self.target.clone());
-        self.connect(&source, &target, size, cx);
-    }
-
-    /// Connects once the view knows its size, so the shell starts at that size; later sends a
-    /// new size once it settled. `window`: None from the settle timer.
-    fn check_size(&mut self, window: Option<&mut Window>, cx: &mut Context<Self>) {
-        let Some(now) = self.grid_size(cx) else {
-            return;
-        };
-        let seen = self.seen.replace(now);
-        match size_step(self.handle.is_some(), seen, now, self.size) {
-            Some(SizeStep::Connect(size)) => self.connect_at(size, window, cx),
-            Some(SizeStep::Resize(size)) => {
-                self.size = size;
-                if let Some(handle) = &self.handle {
-                    handle.resize(size.0, size.1);
-                }
-            }
-            None => {}
-        }
-        // A later layout or look starts a new wait; the older one then does nothing.
-        self.settle += 1;
-        if waits(now, self.size) {
-            let settle = self.settle;
-            cx.spawn(async move |this, cx| {
-                cx.background_executor().timer(SIZE_SETTLE).await;
-                this.update(cx, |this, cx| {
-                    if this.settle == settle {
-                        this.check_size(None, cx);
-                    }
-                })
-                .ok();
-            })
-            .detach();
-        }
     }
 
     fn connect(
@@ -573,6 +492,7 @@ pub mod sent {
     thread_local! {
         static SENT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
         static CLAIMS: Cell<usize> = const { Cell::new(0) };
+        static SIZES: RefCell<Vec<(u16, u16)>> = const { RefCell::new(Vec::new()) };
     }
 
     pub fn record(text: &str) {
@@ -586,6 +506,15 @@ pub mod sent {
 
     pub fn claimed() {
         CLAIMS.with(|claims| claims.set(claims.get() + 1));
+    }
+
+    pub fn sized(size: (u16, u16)) {
+        SIZES.with(|sizes| sizes.borrow_mut().push(size));
+    }
+
+    /// The pane sizes told to the shell since the last take.
+    pub fn sizes() -> Vec<(u16, u16)> {
+        SIZES.with(|sizes| std::mem::take(&mut *sizes.borrow_mut()))
     }
 
     /// The size claims since the last look.
@@ -602,6 +531,8 @@ mod events;
 #[cfg(test)]
 #[path = "term_golden_tests.rs"]
 mod golden_tests;
+#[path = "remote_terminal_size.rs"]
+mod sizing;
 #[cfg(test)]
 #[path = "remote_terminal_tests.rs"]
 mod tests;

@@ -88,6 +88,10 @@ pub struct Protocol {
     /// Typing during a catch-up waits for its end, as the screen is not shown meanwhile.
     typed: Vec<String>,
     size: (u16, u16),
+    /// The pane laid out at `size` since the terminal came on screen. A size from before it was
+    /// hidden may be stale, and a shell told a stale size and then the real one resizes twice:
+    /// a program such as Claude Code draws everything again each time (T-0403).
+    confirmed: bool,
     sent_size: Option<(u16, u16)>,
     /// The shell's size, from this socket's snapshot.
     shell_size: Option<(u16, u16)>,
@@ -114,6 +118,7 @@ impl Protocol {
             catch_up: false,
             typed: Vec::new(),
             size: (cols, rows),
+            confirmed: visible,
             sent_size: None,
             shell_size: None,
             claimed: false,
@@ -291,17 +296,25 @@ impl Protocol {
         step
     }
 
+    /// The pane laid out at this size. On screen that confirms it; the first one after a show
+    /// also claims for a client that never did.
     pub fn resize(&mut self, cols: u16, rows: u16) -> Step {
         self.size = (cols, rows);
+        let first = self.visible && !self.confirmed;
+        self.confirmed |= self.visible;
         let mut step = Step::default();
         if self.connected && !self.catch_up && self.visible {
-            self.send_size(false, &mut step);
+            self.send_size(first && !self.claimed, &mut step);
         }
         step
     }
 
-    /// The terminal came on screen or left it. Coming on screen claims the shell's size.
+    /// The terminal came on screen or left it. Coming on screen sends no size: the one known
+    /// is from before it was hidden, so the claim waits for the next `resize`.
     pub fn set_visible(&mut self, visible: bool) -> Step {
+        if visible && !self.visible {
+            self.confirmed = false;
+        }
         self.visible = visible;
         let mut step = Step::default();
         if visible && self.paused {
@@ -394,20 +407,24 @@ impl Protocol {
         }
     }
 
+    /// Tells the daemon the terminal is on screen, with its size once the layout confirmed it.
     fn claim(&mut self, step: &mut Step) {
         self.sent_visible = true;
-        self.claimed = true;
-        self.sent_size = Some(self.size);
+        let size = self.confirmed.then_some(self.size);
+        if size.is_some() {
+            self.claimed = true;
+            self.sent_size = size;
+        }
         step.send.push(ClientMessage::Visible {
             visible: true,
-            cols: Some(self.size.0),
-            rows: Some(self.size.1),
+            cols: size.map(|size| size.0),
+            rows: size.map(|size| size.1),
             park: false,
         });
     }
 
     fn send_size(&mut self, always: bool, step: &mut Step) {
-        if self.catch_up || !self.connected {
+        if self.catch_up || !self.connected || !self.confirmed {
             return;
         }
         if always || self.sent_size != Some(self.size) {
@@ -453,6 +470,9 @@ fn close_reason(code: Option<u16>) -> String {
     }
 }
 
+#[cfg(test)]
+#[path = "protocol_show_tests.rs"]
+mod show_tests;
 #[cfg(test)]
 #[path = "protocol_tests.rs"]
 mod tests;
