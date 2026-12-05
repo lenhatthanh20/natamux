@@ -7,6 +7,12 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.1.3 (2026-12-05)
+
+- Editor: **Replace** and **Replace all**, **Match whole word**, open a file by name with `Mod+P`, git change marks, a status bar, a tab menu and new line commands. See [Files of the worktree](/docs/guides/dashboard/#files-of-the-worktree) and [Shortcuts](/docs/reference/shortcuts/#editor).
+- Diff view: **Open in editor** (`F4`), clickable **N unchanged lines** rows, word marks for changes of unequal size, and change marks on the scrollbar. See [Read a diff](/docs/guides/changes-and-history/#read-a-diff).
+- A terminal that was hidden keeps its full history, and a terminal that comes back on screen no longer resizes the shell.
+
 ## v1.1.2 (2026-12-01)
 
 - Faster with large files, long lists and busy terminals: the **Files** tree draws only the rows you see, typing in a large file redoes only the changed lines, diffs of large files update on a background thread, and what you type shows at once next to a flood of output.
