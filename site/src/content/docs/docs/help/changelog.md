@@ -7,6 +7,10 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.1.4 (2026-12-06)
+
+- A shell no longer stays at an old size after its terminal shows its history again.
+
 ## v1.1.3 (2026-12-05)
 
 - Editor: **Replace** and **Replace all**, **Match whole word**, open a file by name with `Mod+P`, git change marks, a status bar, a tab menu and new line commands. See [Files of the worktree](/docs/guides/dashboard/#files-of-the-worktree) and [Shortcuts](/docs/reference/shortcuts/#editor).
