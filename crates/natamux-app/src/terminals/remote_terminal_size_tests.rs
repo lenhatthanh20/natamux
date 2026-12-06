@@ -62,7 +62,9 @@ fn apply(
     events: Vec<TerminalEvent>,
     cx: &mut VisualTestContext,
 ) {
-    terminal.update_in(cx, |terminal, window, cx| terminal.apply(events, window, cx));
+    terminal.update_in(cx, |terminal, window, cx| {
+        terminal.apply(events, window, cx)
+    });
     cx.run_until_parked();
 }
 
@@ -83,7 +85,11 @@ fn swap_before_the_settle_timer(
     let old = terminal.read_with(cx, |terminal, _| terminal.size);
     // A later snapshot: it gets a screen of its own.
     terminal.update(cx, |terminal, _| terminal.drawn = true);
-    apply(terminal, vec![TerminalEvent::Reset { cols: 80, rows: 20 }], cx);
+    apply(
+        terminal,
+        vec![TerminalEvent::Reset { cols: 80, rows: 20 }],
+        cx,
+    );
     resize_pane(host, PANE.width + px(160.), cx);
     draw(cx);
     let view = terminal.read_with(cx, |terminal, _| terminal.view.entity_id());
