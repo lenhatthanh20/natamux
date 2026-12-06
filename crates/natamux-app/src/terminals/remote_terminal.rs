@@ -38,6 +38,8 @@ pub struct RemoteTerminal {
     laid: Option<(u16, u16)>,
     /// Counts the waits for a new size to hold; only the newest one looks again.
     settle: u64,
+    /// The newest of those waits still runs.
+    waiting: bool,
     /// It came on screen and its pane did not lay out since: the shell's size is not known to
     /// fit the pane yet.
     unconfirmed: bool,
@@ -124,6 +126,7 @@ impl RemoteTerminal {
             seen: None,
             laid: None,
             settle: 0,
+            waiting: false,
             unconfirmed: false,
             source,
             target,
@@ -376,6 +379,7 @@ impl RemoteTerminal {
     fn show(&mut self, screen: Screen, cx: &mut Context<Self>) {
         self.view.update(cx, |_, cx| cx.notify());
         (self.terminal, self.view, self._focus) = (screen.terminal, screen.view, screen._focus);
+        self.screen_swapped();
     }
 
     fn connect(
@@ -483,46 +487,6 @@ pub fn send_input(handle: &TerminalHandle, text: String) {
     handle.input(text);
 }
 
-/// What `send_input` sent on this test's thread, in order, and how often focus claimed the
-/// shell's size.
-#[cfg(test)]
-pub mod sent {
-    use std::cell::{Cell, RefCell};
-
-    thread_local! {
-        static SENT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-        static CLAIMS: Cell<usize> = const { Cell::new(0) };
-        static SIZES: RefCell<Vec<(u16, u16)>> = const { RefCell::new(Vec::new()) };
-    }
-
-    pub fn record(text: &str) {
-        SENT.with(|sent| sent.borrow_mut().push(text.to_owned()));
-    }
-
-    /// What was sent since the last take.
-    pub fn take() -> Vec<String> {
-        SENT.with(|sent| std::mem::take(&mut *sent.borrow_mut()))
-    }
-
-    pub fn claimed() {
-        CLAIMS.with(|claims| claims.set(claims.get() + 1));
-    }
-
-    pub fn sized(size: (u16, u16)) {
-        SIZES.with(|sizes| sizes.borrow_mut().push(size));
-    }
-
-    /// The pane sizes told to the shell since the last take.
-    pub fn sizes() -> Vec<(u16, u16)> {
-        SIZES.with(|sizes| std::mem::take(&mut *sizes.borrow_mut()))
-    }
-
-    /// The size claims since the last look.
-    pub fn claims() -> usize {
-        CLAIMS.with(|claims| claims.take())
-    }
-}
-
 #[cfg(test)]
 #[path = "term_behaviour_tests.rs"]
 mod behaviour_tests;
@@ -531,6 +495,9 @@ mod events;
 #[cfg(test)]
 #[path = "term_golden_tests.rs"]
 mod golden_tests;
+#[cfg(test)]
+#[path = "remote_terminal_sent.rs"]
+pub mod sent;
 #[path = "remote_terminal_size.rs"]
 mod sizing;
 #[cfg(test)]
