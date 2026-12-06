@@ -54,11 +54,46 @@ pub fn waits(now: (u16, u16), sent: (u16, u16)) -> bool {
     now.0 > 0 && now.1 > 0 && now != sent
 }
 
+/// A drawn frame of a connected terminal whose grid is not the size its shell was told, with no
+/// wait for it: nothing would look at the size again, so the frame starts a look (T-0407).
+pub fn heals(connected: bool, waiting: bool, now: (u16, u16), sent: (u16, u16)) -> bool {
+    connected && !waiting && waits(now, sent)
+}
+
+/// The `app.log` line of a heal, so the next report shows which path left the size behind.
+pub fn heal_line(label: &str, told: (u16, u16), pane: (u16, u16)) -> String {
+    format!(
+        "terminal {label}: size {}x{} told, pane {}x{}: sending the pane's size",
+        told.0, told.1, pane.0, pane.1
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use natamux_proto::terminals::history::scrollback_lines;
 
-    use super::{SizeStep, confirms, history_lines, size_step, waits};
+    use super::{SizeStep, confirms, heal_line, heals, history_lines, size_step, waits};
+
+    // T-0407: shells stayed at the size of an older pane grid, and nothing looked again.
+    #[test]
+    fn a_frame_heals_only_a_connected_terminal_with_another_size_and_no_wait() {
+        assert!(heals(true, false, (47, 20), (47, 43)));
+        // Not connected: a failed connect is not tried again at the same size.
+        assert!(!heals(false, false, (47, 20), (47, 43)));
+        // The settle timer looks at it already.
+        assert!(!heals(true, true, (47, 20), (47, 43)));
+        assert!(!heals(true, false, (47, 20), (47, 20)));
+        assert!(!heals(true, false, (0, 20), (47, 43)));
+        assert!(!heals(true, false, (47, 0), (47, 43)));
+    }
+
+    #[test]
+    fn the_heal_line_names_the_terminal_and_both_sizes() {
+        assert_eq!(
+            heal_line("T-1/1", (47, 43), (47, 20)),
+            "terminal T-1/1: size 47x43 told, pane 47x20: sending the pane's size"
+        );
+    }
 
     #[test]
     fn a_size_the_shell_does_not_have_is_looked_at_again() {
