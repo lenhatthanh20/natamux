@@ -7,9 +7,7 @@ use gpui::Entity;
 use natamux_proto::tasks::task::{Task, TaskState};
 use ui::prelude::*;
 
-use super::task_rules::{
-    actions_for, cancel_task_description, delete_task_description, delete_task_label,
-};
+use super::task_rules::{actions_for, cancel_task_description, delete_task_description};
 use super::task_view_rules::{
     DELETE_CHECKOUT_TASK, delete_all_description, delete_all_label, delete_all_title, worktree_ids,
 };
@@ -18,9 +16,9 @@ use crate::app::source::read_uncommitted;
 use crate::components::confirm::{Confirm, ConfirmDialog};
 
 /// Asks before the task, its notes, its history and its worktree are deleted. The confirm and its
-/// main button work at once (T-0307, T-0337); the files that are not committed are read meanwhile.
-/// When there are any, the confirm then names them and only then the delete discards them. A
-/// delete confirmed before is not forced: the daemon refuses a worktree with such files.
+/// one button work at once (T-0307, T-0337) and always discard the files of the worktree that are
+/// not committed (T-0411): an early click was refused by the daemon. Their count is read
+/// meanwhile, and only the text names it.
 pub fn confirm_delete_task(
     dashboard: &Entity<Dashboard>,
     task: &Task,
@@ -36,27 +34,27 @@ pub(crate) fn open_confirm_delete_task(
     window: &mut Window,
     cx: &mut App,
 ) -> Entity<ConfirmDialog> {
-    let (description, label, run) = delete_task_text(dashboard, &task.id, 0);
-    // A main checkout task is only detached: its changes stay, so none are read or named.
+    let title = format!("Delete {}?", task.id);
+    // A main checkout task is only detached: its changes stay, so none are read, named or forced.
     if task.main_checkout == Some(true) {
-        let title = format!("Delete {}?", task.id);
-        return Confirm::new(title, DELETE_CHECKOUT_TASK, label, run).open_view(window, cx);
+        let run = delete_run(dashboard, &task.id, false);
+        return Confirm::new(title, DELETE_CHECKOUT_TASK, "Delete task", run).open_view(window, cx);
     }
-    let confirm = Confirm::new(format!("Delete {}?", task.id), description, label, run);
-    let source = dashboard.read(cx).source().cloned();
-    let (Some(source), Some(_)) = (source, &task.workspace) else {
-        return confirm.open_view(window, cx);
+    let worktree = task.workspace.is_some();
+    let description = delete_task_description(worktree.then_some(0));
+    let run = delete_run(dashboard, &task.id, worktree);
+    let dialog = Confirm::new(title, description, "Delete task", run).open_view(window, cx);
+    let Some(source) = dashboard.read(cx).source().cloned().filter(|_| worktree) else {
+        return dialog;
     };
-    let dialog = confirm.open_view(window, cx);
     let changes = source.list_changes(&task.id);
-    let (dashboard, id, weak) = (dashboard.clone(), task.id.clone(), dialog.downgrade());
+    let weak = dialog.downgrade();
     cx.spawn(async move |cx| {
-        // A failed read counts as none: the daemon then still refuses changes.
+        // A failed read counts as none read: the general warning stays.
         let count = changes.await.map_or(0, |files| files.len());
         // Closed before the read ended: nothing to update.
         weak.update(cx, |dialog, cx| {
-            let (description, label, run) = delete_task_text(&dashboard, &id, count);
-            dialog.resolve(description, label, run, cx);
+            dialog.resolve(delete_task_description(Some(count)), cx);
         })
         .ok();
     })
@@ -64,28 +62,19 @@ pub(crate) fn open_confirm_delete_task(
     dialog
 }
 
-/// The text and the action of the Delete task confirm for `uncommitted` files.
-fn delete_task_text(
+/// The action of the Delete task confirm.
+fn delete_run(
     dashboard: &Entity<Dashboard>,
     id: &str,
-    uncommitted: usize,
-) -> (
-    String,
-    &'static str,
-    impl Fn(&mut Window, &mut App) + 'static,
-) {
+    force: bool,
+) -> impl Fn(&mut Window, &mut App) + 'static {
     let dashboard = dashboard.clone();
     let task_id = id.to_string();
-    let run = move |_: &mut Window, cx: &mut App| {
+    move |_: &mut Window, cx: &mut App| {
         dashboard.update(cx, |dashboard, cx| {
-            dashboard.delete_task(&task_id, uncommitted > 0, cx);
+            dashboard.delete_task(&task_id, force, cx);
         });
-    };
-    (
-        delete_task_description(uncommitted),
-        delete_task_label(uncommitted),
-        run,
-    )
+    }
 }
 
 /// Asks before the task is cancelled. Does nothing for a state that has no Cancel.

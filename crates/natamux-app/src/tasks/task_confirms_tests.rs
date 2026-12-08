@@ -1,5 +1,5 @@
-//! The Delete task confirm opens at once, and its main button works before the read of the files
-//! that are not committed ends (T-0307, T-0337).
+//! The Delete task confirm opens at once, and its one button deletes with the files that are not
+//! committed, before and after their read ends (T-0307, T-0337, T-0411).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -12,6 +12,7 @@ use super::open_confirm_delete_task;
 use crate::app::dashboard::Dashboard;
 use crate::app::source::Source;
 use crate::app::test_views::{self, Counted};
+use crate::components::confirm::ConfirmDialog;
 use crate::components::dialog::{DialogLayer, DialogView};
 
 /// A dashboard on the fake daemon, and its T-0137: a worktree with 2 files that are not committed.
@@ -31,25 +32,23 @@ fn setup(cx: &mut TestAppContext) -> (Entity<Dashboard>, Task, &mut VisualTestCo
     (dashboard, task, cx)
 }
 
-#[gpui::test]
-fn the_delete_button_works_before_the_read_ends(cx: &mut TestAppContext) {
-    let (dashboard, task, cx) = setup(cx);
-    let dialog = cx.update(|window, cx| open_confirm_delete_task(&dashboard, &task, window, cx));
-    assert!(cx.update(|_, cx| DialogLayer::is_open(cx)));
-    dialog.read_with(cx, |dialog, _| {
-        assert_eq!(dialog.confirm.confirm_label.as_ref(), "Delete task");
-    });
-
-    // A job that never ends holds the queue, so the delete never reaches the fake daemon, which
-    // all tests of the process share: T-0137 stays for them.
+/// A job that never ends holds the queue, so a delete never reaches the fake daemon, which all
+/// tests of the process share: T-0137 stays for them.
+fn hold_the_queue(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) {
     dashboard.update(cx, |dashboard, _| {
         dashboard
             .deletes
             .push(vec!["T-HOLD".into()], Vec::new(), false);
         dashboard.deletes.start_next();
     });
+}
 
-    // Before the read ends: the delete is queued at once, without force.
+/// Submits the confirm, then checks the queued T-0137 job forces the delete.
+fn submit_and_expect_force(
+    dashboard: &Entity<Dashboard>,
+    dialog: &Entity<ConfirmDialog>,
+    cx: &mut VisualTestContext,
+) {
     dialog.update_in(cx, |dialog, window, cx| dialog.submit(window, cx));
     assert!(!cx.update(|_, cx| DialogLayer::is_open(cx)));
     dashboard.update(cx, |dashboard, _| {
@@ -57,8 +56,28 @@ fn the_delete_button_works_before_the_read_ends(cx: &mut TestAppContext) {
         dashboard.deletes.finish();
         let job = dashboard.deletes.start_next().expect("the T-0137 job");
         assert_eq!(job.ids, vec!["T-0137".to_string()]);
-        assert!(job.force.is_empty());
+        assert_eq!(job.force, vec!["T-0137".to_string()]);
     });
+}
+
+// Regression (T-0411): a click before the read ended sent no force, and the daemon refused the
+// worktree with files that are not committed.
+#[gpui::test]
+fn the_delete_button_forces_before_the_read_ends(cx: &mut TestAppContext) {
+    let (dashboard, task, cx) = setup(cx);
+    let dialog = cx.update(|window, cx| open_confirm_delete_task(&dashboard, &task, window, cx));
+    assert!(cx.update(|_, cx| DialogLayer::is_open(cx)));
+    dialog.read_with(cx, |dialog, _| {
+        assert_eq!(dialog.confirm.confirm_label.as_ref(), "Delete task");
+        assert!(
+            dialog
+                .confirm
+                .description
+                .contains("Files in the worktree that are not committed are lost too.")
+        );
+    });
+    hold_the_queue(&dashboard, cx);
+    submit_and_expect_force(&dashboard, &dialog, cx);
 }
 
 #[gpui::test]
@@ -68,7 +87,9 @@ fn the_delete_confirm_names_the_files_after_the_read(cx: &mut TestAppContext) {
 
     cx.run_until_parked();
     dialog.read_with(cx, |dialog, _| {
-        assert_eq!(dialog.confirm.confirm_label.as_ref(), "Delete anyway");
+        assert_eq!(dialog.confirm.confirm_label.as_ref(), "Delete task");
         assert!(dialog.confirm.description.contains("2 files"));
     });
+    hold_the_queue(&dashboard, cx);
+    submit_and_expect_force(&dashboard, &dialog, cx);
 }
