@@ -4,7 +4,10 @@
 //! with the version that was read, so a file another client changed shows Reload and Overwrite.
 //! The draft stays while the person looks at other pages; Discard drops it. The page draws its own
 //! header (`settings_header.rs`) and bottom bar (`settings_bar.rs`), so the tabs and Save stay
-//! while the body scrolls (layout-b 5).
+//! while the body scrolls (layout-b 5). While open, the page reads the file again every
+//! `FILE_POLL`: a clean draft takes a changed file, a draft with edits shows the conflict alert.
+
+use std::time::Duration;
 
 use gpui::{Entity, EventEmitter, FocusHandle, Focusable, ScrollHandle, Subscription};
 use natamux_proto::projects::repo::{LoadedSettings, SkillList};
@@ -31,6 +34,10 @@ use crate::text_view::text_box::TextBox;
 /// The content width of the General tab; Stages and JSON are wider.
 const CONTENT_MAX: f32 = 760.;
 const WIDE_CONTENT_MAX: f32 = 860.;
+
+/// The daemon has no settings event, and it reads the file again only when its mtime moved, so a
+/// read this often is cheap.
+pub(super) const FILE_POLL: Duration = Duration::from_secs(2);
 
 /// Discard was confirmed: Settings makes the page again from the file.
 pub struct Discarded;
@@ -65,6 +72,11 @@ pub struct ProjectSettingsPage {
     focus: FocusHandle,
     pub(super) discard: FocusHandle,
     pub(super) submit: FocusHandle,
+    /// A read of the file by the poll is running.
+    pub(super) checking: bool,
+    /// Saves sent so far: a check sent before a save is out of date when it answers.
+    pub(super) saves: u32,
+    _poll: gpui::Task<()>,
     _reads: Vec<gpui::Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -97,6 +109,9 @@ impl ProjectSettingsPage {
             focus: cx.focus_handle(),
             discard: cx.focus_handle(),
             submit: cx.focus_handle(),
+            checking: false,
+            saves: 0,
+            _poll: Self::poll_file(cx),
             _reads: Vec::new(),
             _subscriptions: Vec::new(),
         };
