@@ -68,3 +68,11 @@ fn task_title_size_follows_the_task_tier() {
         assert_eq!(task_title_size(state), 12.0);
     }
 }
+
+// T-0415: an outer shadow drew a band outside the current card's border.
+#[test]
+fn the_current_card_draws_nothing_outside_its_border() {
+    let frame = title_source(include_str!("task_card.rs"), "pub(super) fn card_frame(");
+    assert!(!frame.contains("BoxShadow"));
+    assert!(!frame.contains(".shadow("));
+}
