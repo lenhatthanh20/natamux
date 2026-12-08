@@ -296,6 +296,7 @@ mod stages {
     #[cfg(test)]
     pub mod editor_fixtures;
     pub mod editor_labels;
+    pub mod editor_merge;
     pub mod editor_moves;
     pub mod flow_lines;
     pub mod flow_rules;

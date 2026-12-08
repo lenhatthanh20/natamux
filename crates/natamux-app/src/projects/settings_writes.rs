@@ -18,8 +18,9 @@ use crate::app::settings_reads::SettingsReads;
 use crate::app::source::reason;
 use crate::components::confirm::Confirm;
 use crate::components::toast_rules::ToastTone;
-use crate::stages::editor_draft::{format_settings, merge_changes, parse_draft};
+use crate::stages::editor_draft::{format_settings, parse_draft};
 use crate::stages::editor_fields::shell_fields;
+use crate::stages::editor_merge::merge_changes;
 
 impl ProjectSettingsPage {
     /// Save and Mod+Enter: ignored while reading, saving, with problems, or with nothing changed.
@@ -120,8 +121,9 @@ impl ProjectSettingsPage {
         .detach();
     }
 
-    /// Saves the edits over the file as it is now: keys the person did not change keep the
-    /// values of the new file, so the other client's edits are not lost.
+    /// Saves the edits over the file as it is now (`merge_changes`): keys and stages the person
+    /// did not change keep the values of the new file; where both changed the same key or field,
+    /// the person's value wins.
     pub(super) fn overwrite(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(base), Some(stages)) = (&self.base, &self.stages) else {
             return;
