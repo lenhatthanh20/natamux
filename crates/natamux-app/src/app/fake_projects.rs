@@ -288,6 +288,31 @@ impl FakeDaemon {
         self.data().add_repo(input)
     }
 
+    /// `PUT /repos/order`: 409 unless `ids` names each project once, as the daemon.
+    pub fn reorder_repos(&self, ids: &[String]) -> Answer<()> {
+        let mut data = self.data();
+        let mut ordered = Vec::with_capacity(ids.len());
+        for id in ids {
+            let found = data.repos.iter().find(|repo| &repo.id == id);
+            match found {
+                Some(repo) if !ordered.iter().any(|kept: &Repo| &kept.id == id) => {
+                    ordered.push(repo.clone());
+                }
+                _ => break,
+            }
+        }
+        if ordered.len() != ids.len() || ids.len() != data.repos.len() {
+            return Err(ClientError::Status {
+                status: 409,
+                message: "The project list changed. Try again".into(),
+            });
+        }
+        data.repos = ordered;
+        let event = data.repos_event();
+        data.send(event);
+        Ok(())
+    }
+
     pub fn list_issues(&self, repo: Option<&str>) -> Answer<Vec<GitHubIssue>> {
         let data = self.data();
         data.gh()?;

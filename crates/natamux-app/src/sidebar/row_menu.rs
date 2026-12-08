@@ -115,6 +115,7 @@ impl WorkspaceTree {
             return;
         };
         let info = &model.infos[group];
+        let ids = self.repo_ids(cx);
         let input = ProjectMenuInput {
             known: !info.gone,
             blurred: self
@@ -131,6 +132,8 @@ impl WorkspaceTree {
                 .bulk
                 .running(BulkRun::RemoveFinished),
             workspaces: info.workspaces,
+            first: ids.first().is_some_and(|id| id == repo_id),
+            last: ids.last().is_some_and(|id| id == repo_id),
         };
         let items = project_menu(input);
         let tree = cx.weak_entity();

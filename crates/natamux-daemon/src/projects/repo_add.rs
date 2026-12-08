@@ -1,8 +1,9 @@
-//! Adding and removing projects (`RepoService.add` and `remove` in `repo-service.ts`).
+//! Adding, removing and ordering projects (`RepoService.add` and `remove` in `repo-service.ts`).
 
 use std::path::{Component, Path, PathBuf};
 
-use natamux_core::zod::{Issues, Rule, ZodError, object, string};
+use natamux_core::formats::REPO_ID;
+use natamux_core::zod::{Issues, Length, Rule, ZodError, array, object, string};
 use natamux_git::exec::repository_root;
 use natamux_proto::projects::repo::Repo;
 use serde_json::{Value, json};
@@ -221,4 +222,49 @@ impl Repos {
         self.save_repos(&kept)?;
         self.forget_trust(id)
     }
+
+    /// Saves the projects in the order of `ids` (`PUT /repos/order`). `ids` must name every
+    /// stored project once: a list that changed since the app read it is a conflict.
+    pub fn reorder(&self, raw: &Value) -> Result<(), RepoError> {
+        let ids = parse_order(raw)?;
+        let _edit = self
+            .edit
+            .lock()
+            .map_err(|_| RepoError::Failed("The project list failed earlier".into()))?;
+        let stored = self.list()?;
+        let ordered = order_by(&stored, &ids)
+            .ok_or_else(|| RepoError::ListChanged("The project list changed. Try again".into()))?;
+        self.save_repos(&ordered)
+    }
+}
+
+/// `{ ids: z.array(repoId) }`.
+fn parse_order(raw: &Value) -> Result<Vec<String>, RepoError> {
+    let mut issues = Issues::default();
+    let Some(map) = object(Some(raw), &[], &mut issues) else {
+        return Err(RepoError::Invalid(ZodError(issues.0)));
+    };
+    let ids = array(
+        map.get("ids"),
+        &[json!("ids")],
+        Length::default(),
+        &mut issues,
+        |value, path, issues| string(Some(value), path, &REPO_ID, issues),
+    );
+    Ok(issues.into_result(ids)?)
+}
+
+/// The stored projects in the order of `ids`. None when `ids` is not each stored id once.
+pub(crate) fn order_by(stored: &[Repo], ids: &[String]) -> Option<Vec<Repo>> {
+    if ids.len() != stored.len() {
+        return None;
+    }
+    let mut out: Vec<Repo> = Vec::with_capacity(ids.len());
+    for id in ids {
+        if out.iter().any(|repo| &repo.id == id) {
+            return None;
+        }
+        out.push(stored.iter().find(|repo| &repo.id == id)?.clone());
+    }
+    Some(out)
 }

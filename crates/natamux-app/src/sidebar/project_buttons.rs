@@ -139,6 +139,8 @@ impl WorkspaceTree {
             ProjectCommand::ToggleBlur => self
                 .dashboard
                 .update(cx, |dashboard, cx| dashboard.toggle_blurred(&repo_id, cx)),
+            ProjectCommand::MoveUp => self.move_project_by(&repo_id, true, cx),
+            ProjectCommand::MoveDown => self.move_project_by(&repo_id, false, cx),
             ProjectCommand::RemoveFinished => {
                 remove_finished::open(&self.dashboard, repo_id, window, cx);
             }

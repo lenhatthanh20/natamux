@@ -255,6 +255,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::POST, ["tasks", _, "workspace" | "commit" | "rollback" | "fan-out"])
         | (&Method::POST, ["workspaces"])
         | (&Method::POST, ["repos"])
+        | (&Method::PUT, ["repos", "order"])
         | (&Method::PUT, ["repos", _, "settings"])
         | (&Method::POST, ["repos", _, "trust"])
         | (&Method::POST, ["tasks", _, "launch-check"])
@@ -422,6 +423,7 @@ async fn with_body(
             review_comments::update(state, id, cid, body, by_agent).await
         }
         (&Method::POST, ["repos"]) => projects::add_repo(state, body).await,
+        (&Method::PUT, ["repos", "order"]) => projects::reorder_repos(state, body, by_agent).await,
         (&Method::PUT, ["repos", id, "settings"]) => {
             projects::put_settings(state, id.to_string(), head.headers, body, by_agent).await
         }

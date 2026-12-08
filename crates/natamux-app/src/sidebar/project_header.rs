@@ -3,11 +3,14 @@
 //! `project_buttons.rs`), the "N finished" fold, the lines of an empty group and the pinned
 //! header. Also the loop that draws every line of the tree in order.
 
-use gpui::{AnyElement, ClickEvent, Entity, FontWeight, Hsla, MouseButton, MouseDownEvent};
+use gpui::{
+    AnyElement, ClickEvent, DragMoveEvent, Entity, FontWeight, Hsla, MouseButton, MouseDownEvent,
+};
 use ui::{Tooltip, prelude::*};
 
 use super::blur_bar::{BlurBar, private_text};
 use super::project_buttons::hover_button_busy;
+use super::project_moves::{DraggedProject, ProjectGhost};
 use super::sidebar::{lucide, private, small, state_dot};
 use super::workspace_tree::{Snapshot, WorkspaceTree};
 use crate::app::dashboard::Dashboard;
@@ -126,10 +129,8 @@ impl WorkspaceTree {
         let ring = focus_ring(&key, snap, cx);
         let fold = self.header_fold(repo_group, info, snap, cx);
         let buttons = self.header_buttons(repo, info, snap, cx);
-        // Padding, not margin: a list line is a root.
-        div()
-            .w_full()
-            .pt(rems_from_px(6.0_f32))
+        let row = div()
+            .relative()
             .child(header_row(
                 SharedString::from(format!("header-{}", repo.id)),
                 ring,
@@ -138,6 +139,26 @@ impl WorkspaceTree {
                 26.0,
                 cx,
             ))
+            .children(self.project_drop_line(&repo.id, cx));
+        // A project that is gone is not in the stored order: no drop on it.
+        let row = if info.gone {
+            row
+        } else {
+            let (over, dropped) = (repo.id.clone(), repo.id.clone());
+            row.on_drag_move(cx.listener(
+                move |tree, event: &DragMoveEvent<DraggedProject>, _, cx| {
+                    tree.project_drag_over(&over, event, cx);
+                },
+            ))
+            .on_drop(cx.listener(move |tree, dragged: &DraggedProject, _, cx| {
+                tree.project_dropped(&dropped, dragged, cx);
+            }))
+        };
+        // Padding, not margin: a list line is a root.
+        div()
+            .w_full()
+            .pt(rems_from_px(6.0_f32))
+            .child(row)
             .into_any_element()
     }
 
@@ -165,7 +186,10 @@ impl WorkspaceTree {
         } else {
             IconName::ChevronDown
         };
-        h_flex()
+        // The ghost says what the header says: a blurred name stays hidden.
+        let ghost = SharedString::from(name.to_uppercase());
+        let drag = (!info.gone).then(|| DraggedProject(repo.id.clone()));
+        let fold = h_flex()
             .id(SharedString::from(key.clone()))
             .flex_1()
             .min_w_0()
@@ -217,8 +241,15 @@ impl WorkspaceTree {
                     tree.open_project_menu(&menu_repo, event.position, window, cx);
                     cx.stop_propagation();
                 }),
-            )
-            .into_any_element()
+            );
+        match drag {
+            Some(drag) => fold
+                .on_drag(drag, move |_, _, _, cx| {
+                    cx.new(|_| ProjectGhost(ghost.clone()))
+                })
+                .into_any_element(),
+            None => fold.into_any_element(),
+        }
     }
 
     fn finished_row(

@@ -1,4 +1,4 @@
-//! The project routes (`routes/projects.ts`): the list, add and remove of projects, their
+//! The project routes (`routes/projects.ts`): the list, add, remove and order of projects, their
 //! settings and skills, and the branches of a repository, which a new workspace can start from.
 
 use std::path::{Path, PathBuf};
@@ -137,6 +137,25 @@ pub async fn remove_repo(state: Arc<AppState>, id: String) -> Answer {
         let state = Arc::clone(&state);
         move || {
             state.repos.remove(&repo_param(&id)?)?;
+            Ok(None)
+        }
+    })
+    .await;
+    if answer.status() == StatusCode::NO_CONTENT {
+        state.bus.publish(DaemonMessage::ReposChanged);
+    }
+    answer
+}
+
+/// `PUT /repos/order` with `{ ids }`: the projects in a new order. Agents may not call it.
+pub async fn reorder_repos(state: Arc<AppState>, body: Option<Value>, by_agent: bool) -> Answer {
+    if by_agent {
+        return forbidden("reorder projects");
+    }
+    let answer = run(StatusCode::NO_CONTENT, {
+        let state = Arc::clone(&state);
+        move || {
+            state.repos.reorder(&body.unwrap_or(Value::Null))?;
             Ok(None)
         }
     })

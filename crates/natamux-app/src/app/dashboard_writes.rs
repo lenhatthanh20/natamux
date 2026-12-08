@@ -322,6 +322,32 @@ impl Dashboard {
         )
     }
 
+    /// Shows the projects in the order of `ids` at once, then saves it. A failed save puts the
+    /// old order back; the toast says why.
+    pub fn reorder_repos(&mut self, ids: Vec<String>, cx: &mut Context<Self>) -> Written<()> {
+        let Some(source) = self.source.clone() else {
+            return Self::no_daemon();
+        };
+        let before = self.data.repos.clone();
+        let place = |id: &str| ids.iter().position(|each| each == id).unwrap_or(usize::MAX);
+        self.data.repos.sort_by_key(|repo| place(repo.id.as_str()));
+        self.data.gens.bump(Part::Repos);
+        cx.notify();
+        let saved = self.write(source.reorder_repos(&ids), false, cx, |_, _, _| {});
+        cx.spawn(async move |this, cx| {
+            let result = saved.await;
+            if result.is_err() {
+                this.update(cx, |this, cx| {
+                    this.data.repos = before;
+                    this.data.gens.bump(Part::Repos);
+                    cx.notify();
+                })
+                .ok();
+            }
+            result
+        })
+    }
+
     pub fn start_agent(
         &mut self,
         task_id: &str,

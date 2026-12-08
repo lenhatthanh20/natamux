@@ -235,6 +235,8 @@ pub const COMMANDS: &[Command] = &[
     command("project.settings", "Settings", App),
     command("project.blur", "Blur names", App),
     command("project.show-names", "Show names", App),
+    command("project.move-up", "Move up", App),
+    command("project.move-down", "Move down", App),
     command("project.remove-finished", "Remove finished workspaces", App),
     command("project.remove", "Remove project", App),
     task_action("task.task.readied", "Mark ready", "task.readied"),

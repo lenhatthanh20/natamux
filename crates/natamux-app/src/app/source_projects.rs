@@ -15,6 +15,11 @@ impl Source {
         self.ask(|c| c.add_repo(input), |f| f.add_repo(input))
     }
 
+    /// `PUT /repos/order`: every project id once, in the new order.
+    pub fn reorder_repos(&self, ids: &[String]) -> Answer<()> {
+        self.ask(|c| c.reorder_repos(ids), |f| f.reorder_repos(ids))
+    }
+
     /// `GET /repos/:id/trust`: the commands the project runs, and whether they are approved.
     /// `task`: the agent config of that task's worktree (`?task=`).
     pub fn repo_trust(&self, repo_id: &str, task: Option<&str>) -> Answer<RepoTrustView> {
