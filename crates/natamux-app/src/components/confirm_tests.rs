@@ -1,4 +1,4 @@
-//! `resolve` swaps the text, the label and the action of an open confirm (T-0307, T-0337).
+//! `resolve` swaps the text of an open confirm; its label and action stay (T-0307, T-0411).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -12,7 +12,7 @@ use crate::app::test_views;
 use crate::components::dialog::DialogView;
 
 #[gpui::test]
-fn resolve_swaps_the_text_and_the_action(cx: &mut TestAppContext) {
+fn resolve_swaps_only_the_text(cx: &mut TestAppContext) {
     test_views::init(cx);
     let runs = Rc::new(Cell::new(0));
     let first = runs.clone();
@@ -29,14 +29,11 @@ fn resolve_swaps_the_text_and_the_action(cx: &mut TestAppContext) {
     dialog.update_in(cx, |dialog, window, cx| dialog.submit(window, cx));
     assert_eq!(runs.get(), 1);
 
-    let resolved = runs.clone();
-    dialog.update(cx, |dialog, cx| {
-        dialog.resolve("Dirty", "Delete anyway", move |_, _| resolved.set(10), cx)
-    });
+    dialog.update(cx, |dialog, cx| dialog.resolve("Dirty", cx));
     dialog.read_with(cx, |dialog, _| {
         assert_eq!(dialog.confirm.description.as_ref(), "Dirty");
-        assert_eq!(dialog.confirm.confirm_label.as_ref(), "Delete anyway");
+        assert_eq!(dialog.confirm.confirm_label.as_ref(), "Delete task");
     });
     dialog.update_in(cx, |dialog, window, cx| dialog.submit(window, cx));
-    assert_eq!(runs.get(), 10);
+    assert_eq!(runs.get(), 2);
 }

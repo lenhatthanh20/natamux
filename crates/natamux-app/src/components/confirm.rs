@@ -100,17 +100,10 @@ pub struct ConfirmDialog {
 impl EventEmitter<DismissEvent> for ConfirmDialog {}
 
 impl ConfirmDialog {
-    /// A read that ended after the confirm opened: the text and action it decided.
-    pub fn resolve(
-        &mut self,
-        description: impl Into<SharedString>,
-        confirm_label: impl Into<SharedString>,
-        on_confirm: impl Fn(&mut Window, &mut App) + 'static,
-        cx: &mut Context<Self>,
-    ) {
+    /// A read that ended after the confirm opened: the text it decided. The button and its
+    /// action stay, so a click before and after the read does the same (T-0411).
+    pub fn resolve(&mut self, description: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.confirm.description = description.into();
-        self.confirm.confirm_label = confirm_label.into();
-        self.confirm.on_confirm = Rc::new(on_confirm);
         cx.notify();
     }
 }

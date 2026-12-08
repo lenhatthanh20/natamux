@@ -93,12 +93,15 @@ pub fn actions_for(state: TaskState) -> Vec<TaskAction> {
 }
 
 /// What the delete confirmation says. The worktree folder and the branch go with the task, also
-/// commits that are not merged, and the `uncommitted` files of the worktree.
-pub fn delete_task_description(uncommitted: usize) -> String {
+/// commits that are not merged, and the files of the worktree that are not committed.
+/// `uncommitted`: None for a task with no worktree. Else their count; 0 also while it is not read
+/// yet or when the read failed, so the warning never goes without a read that found none.
+pub fn delete_task_description(uncommitted: Option<usize>) -> String {
     let files = match uncommitted {
-        0 => String::new(),
-        1 => "1 file in the worktree is not committed. It is lost too. ".into(),
-        n => format!("{n} files in the worktree are not committed. They are lost too. "),
+        None => String::new(),
+        Some(0) => "Files in the worktree that are not committed are lost too. ".into(),
+        Some(1) => "1 file in the worktree is not committed. It is lost too. ".into(),
+        Some(n) => format!("{n} files in the worktree are not committed. They are lost too. "),
     };
     format!(
         "This deletes the task, its notes and its history. The worktree folder and the branch go \
@@ -125,14 +128,6 @@ pub fn uncommitted_sentence(dirty: &[(String, usize)]) -> Option<String> {
         "{have} files that are not committed: {}. Those files are lost too.",
         names.join(", ")
     ))
-}
-
-pub fn delete_task_label(uncommitted: usize) -> &'static str {
-    if uncommitted == 0 {
-        "Delete task"
-    } else {
-        "Delete anyway"
-    }
 }
 
 /// What a cancel stops and what it keeps.
@@ -450,23 +445,28 @@ mod tests {
 
     #[test]
     fn says_what_a_delete_removes() {
-        let text = delete_task_description(0);
+        let text = delete_task_description(None);
         assert!(text.contains("The worktree folder and the branch go with it"));
         assert!(text.contains("not merged. This cannot be undone."));
         assert!(!text.contains("not committed"));
-        assert_eq!(delete_task_label(0), "Delete task");
     }
 
     #[test]
-    fn names_the_files_that_are_not_committed_and_deletes_anyway() {
-        assert!(delete_task_description(1).contains(
+    fn warns_about_files_that_are_not_committed_before_the_read() {
+        assert!(delete_task_description(Some(0)).contains(
+            "not merged. Files in the worktree that are not committed are lost too. This cannot"
+        ));
+    }
+
+    #[test]
+    fn names_the_files_that_are_not_committed() {
+        assert!(delete_task_description(Some(1)).contains(
             "not merged. 1 file in the worktree is not committed. It is lost too. This cannot"
         ));
         assert!(
-            delete_task_description(3)
+            delete_task_description(Some(3))
                 .contains("3 files in the worktree are not committed. They are lost too.")
         );
-        assert_eq!(delete_task_label(3), "Delete anyway");
     }
 
     #[test]
