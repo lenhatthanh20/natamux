@@ -20,8 +20,9 @@ use tokio::time::Instant;
 
 use crate::config::Config;
 use crate::error::ClientError;
-use crate::events::stale::{DashboardEvent, Halt, Stale, send};
+use crate::events::stale::{DashboardEvent, Halt, Stale, changed_shells, send};
 use crate::events::task_body::merge_task;
+use crate::events::terminal_lists::{TerminalLists, halted};
 use crate::terminals::backoff::reconnect_delay;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -69,7 +70,8 @@ pub struct DashboardFeed {
 }
 
 /// The tasks whose terminals the app shows. The feed reads a task's terminals when it is added
-/// here, on its `shells.changed`, and every `terminals_every`.
+/// here and on its `shells.changed`, both at once (`terminal_lists.rs`), and every
+/// `terminals_every`.
 pub struct TerminalRows {
     shown: watch::Sender<BTreeSet<String>>,
     active: watch::Sender<bool>,
@@ -185,9 +187,11 @@ async fn run(
 }
 
 /// One `/events` socket, until it is lost. Each burst of changes is one read per part: while
-/// reads run, new messages wait in the socket, and the ones already there join the next reads.
+/// reads run, new messages are taken from the socket and held, and they join the next reads. The
+/// terminal lists have a lane of their own (`terminal_lists.rs`): a `shells.changed` of a shown
+/// task goes to it at once, also while a round of reads runs.
 async fn follow(
-    config: &Config,
+    config: &Arc<Config>,
     times: FeedTimes,
     events: &UnboundedSender<DashboardEvent>,
     shown: &mut watch::Receiver<BTreeSet<String>>,
@@ -198,6 +202,7 @@ async fn follow(
     // Subscribed first, then read: a change in between is not lost.
     let mut rows = shown.borrow_and_update().clone();
     let mut stale = Stale::everything(&rows);
+    let (lists, mut halts) = TerminalLists::start(config.clone(), events.clone(), rows.clone());
     let mut live = false;
     let mut next_poll = Instant::now() + times.fallback_every;
     let mut next_rows = Instant::now() + times.terminals_every;
@@ -213,16 +218,48 @@ async fn follow(
         })
     };
     loop {
-        stale
-            .read(config, times.diff_stats_every, &mut live, events)
-            .await?;
+        // The messages that came while the round ran.
+        let mut held = Vec::new();
+        {
+            let round = stale.read(config, times.diff_stats_every, &mut live, events);
+            tokio::pin!(round);
+            loop {
+                tokio::select! {
+                    done = &mut round => {
+                        done?;
+                        break;
+                    }
+                    frame = socket.next() => {
+                        if let Some(text) = text_of(frame).map_err(|()| gone())? {
+                            // The list may come before the task id of its message here: the
+                            // id goes out with the next round.
+                            lists.read_all(changed_shells(&text, &rows));
+                            held.push(text);
+                        }
+                    }
+                    changed = shown.changed(), if rows_open => match changed {
+                        Ok(()) => show_rows(shown, &mut rows, &lists),
+                        Err(_) => rows_open = false,
+                    },
+                    halt = halted(&mut halts) => return Err(halt),
+                }
+            }
+        }
         if live {
             *tries = 0;
+        }
+        // After the round, as before the lane: a connect, a `resync` and the poll.
+        lists.read_all(std::mem::take(&mut stale.terminals));
+        let noted = !held.is_empty();
+        for text in held {
+            note(&mut stale, &text, &rows, events)?;
         }
         let wake = [
             Some(next_poll),
             Some(next_rows),
             stale.due(times.diff_stats_every),
+            // What was held is read now, and the timers still get their turn.
+            noted.then(Instant::now),
         ]
         .into_iter()
         .flatten()
@@ -230,11 +267,19 @@ async fn follow(
         .unwrap_or(next_poll);
         tokio::select! {
             frame = socket.next() => {
-                take(frame, &mut stale, &rows, events).ok_or_else(gone)??;
+                let mut changed = Vec::new();
+                let mut next = Some(frame);
                 // Messages that are already here join these reads.
-                while let Some(frame) = socket.next().now_or_never() {
-                    take(frame, &mut stale, &rows, events).ok_or_else(gone)??;
+                while let Some(frame) = next {
+                    if let Some(text) = text_of(frame).map_err(|()| gone())? {
+                        changed.extend(changed_shells(&text, &rows));
+                        note(&mut stale, &text, &rows, events)?;
+                    }
+                    next = socket.next().now_or_never();
                 }
+                // The task ids first, then the lists read for them.
+                stale.send_passed(events)?;
+                lists.read_all(changed);
             }
             () = tokio::time::sleep_until(wake) => {
                 let now = Instant::now();
@@ -263,19 +308,28 @@ async fn follow(
                 Err(_) => active_open = false,
             },
             changed = shown.changed(), if rows_open => match changed {
-                Ok(()) => {
-                    let now_shown = shown.borrow_and_update().clone();
-                    stale.terminals.extend(now_shown.difference(&rows).cloned());
-                    rows = now_shown;
-                }
+                Ok(()) => show_rows(shown, &mut rows, &lists),
                 // The app let go of its TerminalRows: the rows stay as they are.
                 Err(_) => rows_open = false,
             },
+            halt = halted(&mut halts) => return Err(halt),
         }
         if events.is_closed() {
             return Err(Halt::AppGone);
         }
     }
+}
+
+/// The app shows other tasks: the lists of the new ones are read at once.
+fn show_rows(
+    shown: &mut watch::Receiver<BTreeSet<String>>,
+    rows: &mut BTreeSet<String>,
+    lists: &TerminalLists,
+) {
+    let now_shown = shown.borrow_and_update().clone();
+    lists.show(&now_shown);
+    lists.read_all(now_shown.difference(rows).cloned());
+    *rows = now_shown;
 }
 
 async fn connect(config: &Config) -> Result<WebSocketStream<ConnectStream>, Halt> {
@@ -306,19 +360,24 @@ async fn connect(config: &Config) -> Result<WebSocketStream<ConnectStream>, Halt
     }
 }
 
-/// Notes one frame. None when the socket is gone.
-fn take(
-    frame: Option<Result<Message, tungstenite::Error>>,
+/// The text of one frame; None for a frame that carries no message. Err: the socket is gone.
+fn text_of(frame: Option<Result<Message, tungstenite::Error>>) -> Result<Option<String>, ()> {
+    match frame {
+        Some(Ok(Message::Text(text))) => Ok(Some(text.as_str().to_string())),
+        Some(Ok(Message::Close(_))) | Some(Err(_)) | None => Err(()),
+        Some(Ok(_)) => Ok(None),
+    }
+}
+
+/// Notes one message; a workspace step goes on at once.
+fn note(
     stale: &mut Stale,
+    text: &str,
     shown: &BTreeSet<String>,
     events: &UnboundedSender<DashboardEvent>,
-) -> Option<Result<(), Halt>> {
-    match frame {
-        Some(Ok(Message::Text(text))) => Some(match stale.note(text.as_str(), shown) {
-            Some(step) => send(events, DashboardEvent::WorkspaceStep(step)),
-            None => Ok(()),
-        }),
-        Some(Ok(Message::Close(_))) | Some(Err(_)) | None => None,
-        Some(Ok(_)) => Some(Ok(())),
+) -> Result<(), Halt> {
+    match stale.note(text, shown) {
+        Some(step) => send(events, DashboardEvent::WorkspaceStep(step)),
+        None => Ok(()),
     }
 }

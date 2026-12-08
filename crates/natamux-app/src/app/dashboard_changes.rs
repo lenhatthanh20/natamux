@@ -38,6 +38,7 @@ impl DashboardData {
             | DashboardEvent::ShellsChanged { .. }
             | DashboardEvent::ReviewCommentsChanged { .. }
             | DashboardEvent::TaskLogged { .. }
+            | DashboardEvent::SlowRead { .. }
             | DashboardEvent::SecurityChanged => false,
         }
     }
@@ -67,6 +68,7 @@ impl DashboardData {
             | DashboardEvent::ShellsChanged { .. }
             | DashboardEvent::ReviewCommentsChanged { .. }
             | DashboardEvent::TaskLogged { .. }
+            | DashboardEvent::SlowRead { .. }
             | DashboardEvent::SecurityChanged => &[],
         };
         for &part in parts {

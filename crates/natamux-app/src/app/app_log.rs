@@ -58,6 +58,9 @@ pub fn log_status(
     source: &Option<Arc<Source>>,
     cx: &mut App,
 ) {
+    if let DashboardEvent::SlowRead { part, ms } = event {
+        write(&slow_read_line(part, *ms));
+    }
     let DashboardEvent::Status(status) = event else {
         return;
     };
@@ -70,6 +73,12 @@ pub fn log_status(
     if let (Some(line), false) = (line, fake) {
         write(&line);
     }
+}
+
+/// The `app.log` line of a feed read that took 1 s or more (T-0420): `part` is the part read, or
+/// `terminals:<task id>`. A pane that follows its stage late can be traced to the slow read.
+pub fn slow_read_line(part: &str, ms: u64) -> String {
+    format!("feed: slow read: {part} took {ms} ms")
 }
 
 /// The `app.log` line for a link status, and the update of when the link went down.
@@ -266,6 +275,14 @@ mod link_tests {
             None
         );
         assert_eq!(down, None);
+    }
+
+    #[test]
+    fn a_slow_feed_read_logs_its_part_and_its_time() {
+        assert_eq!(
+            slow_read_line("terminals:T-0420", 2300),
+            "feed: slow read: terminals:T-0420 took 2300 ms"
+        );
     }
 
     #[test]

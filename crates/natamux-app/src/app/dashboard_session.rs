@@ -127,6 +127,10 @@ impl Dashboard {
                 let timed = crate::perf::stats::timing_events().then(Instant::now);
                 let applied = this.update(cx, |this, cx| {
                     for event in batch {
+                        if let natamux_client::DashboardEvent::Terminals { task_id, .. } = &event {
+                            let now = cx.background_executor().now();
+                            this.data.list_came(task_id, now);
+                        }
                         this.apply(event, cx);
                     }
                 });

@@ -10,7 +10,8 @@ use crate::terminals::terminal_cache::{TerminalCache, terminal_key};
 use crate::terminals::terminal_tabs::unconfirmed_shells;
 
 /// The grid draws right after an answer while it is on screen. An answer older than this came
-/// while another view filled the window, and its list may be stale again by now.
+/// while another view filled the window, and its list may be stale again by now. The same holds
+/// for a list the feed brought.
 const ANSWER_FRESH: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -57,7 +58,11 @@ impl ShellPanes {
             })
         };
         let now = cx.background_executor().now();
-        match (unconfirmed.is_empty(), self.list_read.state) {
+        // A list the feed brought just now is as new as the answer of a read (T-0420): a second
+        // read would only draw the skeleton in place of every pane.
+        let came = self.dashboard.read(cx).data.list_at(task_id);
+        let fresh = came.is_some_and(|at| now.saturating_duration_since(at) <= ANSWER_FRESH);
+        match (unconfirmed.is_empty() || fresh, self.list_read.state) {
             (true, _) => {
                 self.list_read.reset();
                 false

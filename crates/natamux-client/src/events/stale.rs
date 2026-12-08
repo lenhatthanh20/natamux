@@ -23,7 +23,7 @@ use crate::error::ClientError;
 use crate::events::live::LinkStatus;
 use crate::events::task_body::{has_moved, task_of};
 use crate::terminals::backoff::reconnect_delay;
-use crate::{agents, projects, tasks, terminals, workspaces};
+use crate::{agents, projects, tasks, workspaces};
 
 /// Task list reads in a row that fail before the daemon is taken for gone.
 const TASK_LIST_TRIES: u32 = 3;
@@ -86,6 +86,45 @@ pub enum DashboardEvent {
     },
     /// The security settings changed. No read of its own: the app reads `GET /security`.
     SecurityChanged,
+    /// One read of the feed took `SLOW_READ` or more: its part, or `terminals:<task id>`.
+    SlowRead {
+        part: String,
+        ms: u64,
+    },
+}
+
+/// A feed read this slow is told to the app, which logs it (T-0420).
+pub const SLOW_READ: Duration = Duration::from_secs(1);
+
+/// The event of a read that took `took`. None for a read faster than `SLOW_READ`.
+pub fn slow_read(part: &str, took: Duration) -> Option<DashboardEvent> {
+    (took >= SLOW_READ).then(|| DashboardEvent::SlowRead {
+        part: part.to_string(),
+        ms: u64::try_from(took.as_millis()).unwrap_or(u64::MAX),
+    })
+}
+
+/// Runs one read of `part` and tells the app when it was slow.
+pub(crate) async fn timed<T>(
+    part: &str,
+    events: &UnboundedSender<DashboardEvent>,
+    read: impl Future<Output = T>,
+) -> T {
+    let started = Instant::now();
+    let answer = read.await;
+    if let Some(event) = slow_read(part, started.elapsed()) {
+        // An app that is gone is seen by the send of the answer.
+        let _ = events.unbounded_send(event);
+    }
+    answer
+}
+
+/// The shown task whose shells a message says changed. Its list has a lane of its own
+/// (`terminal_lists.rs`), so it never waits for the reads of the other parts.
+pub(crate) fn changed_shells(text: &str, shown: &BTreeSet<String>) -> Option<String> {
+    let resource = EventKind::parse(text).and_then(EventKind::resource)?;
+    let id = task_id_of(text).filter(|_| matches!(resource, Resource::Shells))?;
+    shown.contains(&id).then_some(id)
 }
 
 /// Why the feed stops following one socket.
@@ -112,9 +151,11 @@ pub(crate) struct Stale {
     /// Events that go out as they are, with no read: task ids, and the tasks, activity, usage and
     /// jobs of message bodies.
     passed: Vec<DashboardEvent>,
+    /// The shown tasks whose lists a connect, a `resync` or the poll reads again. `live::follow`
+    /// hands them to the lane of the lists after the round.
     pub terminals: BTreeSet<String>,
     /// Parts whose last read failed to connect or timed out: they stay stale and wait here.
-    /// The key is the part's name, or `terminals:<task id>`.
+    /// The key is the part's name.
     retries: BTreeMap<String, Retry>,
     /// Task list reads that failed in a row.
     task_failures: u32,
@@ -122,9 +163,20 @@ pub(crate) struct Stale {
 
 /// The wait before a part is read again after a read that did not get an answer.
 #[derive(Clone, Copy)]
-struct Retry {
+pub(crate) struct Retry {
     tries: u32,
-    not_before: Instant,
+    pub(crate) not_before: Instant,
+}
+
+impl Retry {
+    /// The wait after one more read with no answer.
+    pub(crate) fn after(before: Option<Retry>) -> Retry {
+        let tries = before.map_or(0, |retry| retry.tries);
+        Retry {
+            tries: tries.saturating_add(1),
+            not_before: Instant::now() + reconnect_delay(tries, fastrand::f64()),
+        }
+    }
 }
 
 /// The data an `activity.changed`, `usage.changed` or `jobs.changed` carries. The daemon builds
@@ -220,14 +272,10 @@ impl Stale {
                         .push(DashboardEvent::WorkspaceChanged { task_id });
                 }
             }
+            // The list itself: `changed_shells`.
             Resource::Shells => {
-                if let Some(id) = task_id_of(text) {
-                    self.passed.push(DashboardEvent::ShellsChanged {
-                        task_id: id.clone(),
-                    });
-                    if shown.contains(&id) {
-                        self.terminals.insert(id);
-                    }
+                if let Some(task_id) = task_id_of(text) {
+                    self.passed.push(DashboardEvent::ShellsChanged { task_id });
                 }
             }
             Resource::Preparing => return PreparingMessage::parse(text),
@@ -274,12 +322,7 @@ impl Stale {
     }
 
     fn back_off(&mut self, key: &str) {
-        let tries = self.retries.get(key).map_or(0, |retry| retry.tries);
-        let wait = reconnect_delay(tries, fastrand::f64());
-        let retry = Retry {
-            tries: tries.saturating_add(1),
-            not_before: Instant::now() + wait,
-        };
+        let retry = Retry::after(self.retries.get(key).copied());
         self.retries.insert(key.to_string(), retry);
     }
 
@@ -310,10 +353,19 @@ impl Stale {
         Ok(retry)
     }
 
+    /// The events that need no read go out as they are, in the order of their messages.
+    pub fn send_passed(&mut self, events: &UnboundedSender<DashboardEvent>) -> Result<(), Halt> {
+        for event in std::mem::take(&mut self.passed) {
+            send(events, event)?;
+        }
+        Ok(())
+    }
+
     /// One read of each part that is out of date, task list first. A read that gets no answer
     /// leaves its part stale for a later read: only the socket decides that the link is lost,
     /// with the task list as the one exception. The passed events go out before the reads: a
-    /// list read now is newer than every task body noted before it, so it must come last.
+    /// list read now is newer than every task body noted before it, so it must come last. The
+    /// terminal lists are not read here: `terminal_lists.rs`.
     pub async fn read(
         &mut self,
         config: &Config,
@@ -321,65 +373,40 @@ impl Stale {
         live: &mut bool,
         events: &UnboundedSender<DashboardEvent>,
     ) -> Result<(), Halt> {
-        for event in std::mem::take(&mut self.passed) {
-            send(events, event)?;
-        }
+        self.send_passed(events)?;
         if self.tasks && self.ready("tasks") {
             self.tasks = false;
             self.read_tasks(config, live, events).await?;
         }
         if self.repos && self.ready("repos") {
-            let read = projects::api::list_repos(config).await;
+            let read = timed("repos", events, projects::api::list_repos(config)).await;
             self.repos = self.pass("repos", read, events, |list| DashboardEvent::Repos {
                 repos: list.repos,
                 worktrees_dir: list.worktrees_dir,
             })?;
         }
         if self.preparing && self.ready("preparing") {
-            let read = workspaces::api::list_preparing(config).await;
+            let read = timed("preparing", events, workspaces::api::list_preparing(config)).await;
             self.preparing = self.pass("preparing", read, events, DashboardEvent::Preparing)?;
         }
         if self.jobs && self.ready("jobs") {
-            let read = tasks::api::list_jobs(config).await;
+            let read = timed("jobs", events, tasks::api::list_jobs(config)).await;
             self.jobs = self.pass("jobs", read, events, DashboardEvent::Jobs)?;
         }
         if self.activity && self.ready("activity") {
-            let read = agents::api::activity(config).await;
+            let read = timed("activity", events, agents::api::activity(config)).await;
             self.activity = self.pass("activity", read, events, DashboardEvent::Activity)?;
         }
         if self.usage && self.ready("usage") {
-            let read = agents::api::usage(config).await;
+            let read = timed("usage", events, agents::api::usage(config)).await;
             self.usage = self.pass("usage", read, events, DashboardEvent::Usage)?;
         }
         if self.limits && self.ready("limits") {
-            let read = agents::api::limits(config).await;
+            let read = timed("limits", events, agents::api::limits(config)).await;
             self.limits = self.pass("limits", read, events, DashboardEvent::Limits)?;
         }
         self.read_diff_stats(config, diff_stats_every, events)
-            .await?;
-        for task_id in std::mem::take(&mut self.terminals) {
-            let key = format!("terminals:{task_id}");
-            if !self.ready(&key) {
-                self.terminals.insert(task_id);
-                continue;
-            }
-            let read = terminals::api::list_terminals(config, &task_id).await;
-            let id = task_id.clone();
-            let again = self.pass(&key, read, events, |terminals| DashboardEvent::Terminals {
-                task_id: id,
-                terminals,
-            })?;
-            if again {
-                self.terminals.insert(task_id);
-            }
-        }
-        // A task that is no longer shown must not keep the feed waking up for it.
-        let shown = &self.terminals;
-        self.retries.retain(|key, _| {
-            key.strip_prefix("terminals:")
-                .is_none_or(|id| shown.contains(id))
-        });
-        Ok(())
+            .await
     }
 
     /// The daemon is likely gone after `TASK_LIST_TRIES` failed reads in a row: the socket alone
@@ -390,7 +417,7 @@ impl Stale {
         live: &mut bool,
         events: &UnboundedSender<DashboardEvent>,
     ) -> Result<(), Halt> {
-        match tasks::api::list_tasks(config).await {
+        match timed("tasks", events, tasks::api::list_tasks(config)).await {
             Ok(list) => {
                 self.task_failures = 0;
                 self.retries.remove("tasks");
@@ -435,7 +462,7 @@ impl Stale {
             self.dirty_read_at = Some(now);
         }
         (self.diff_stats, self.dirty) = (false, false);
-        let read = workspaces::api::diff_stats(config).await;
+        let read = timed("diff_stats", events, workspaces::api::diff_stats(config)).await;
         self.diff_stats = self.pass("diff_stats", read, events, DashboardEvent::DiffStats)?;
         Ok(())
     }

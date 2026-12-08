@@ -25,6 +25,7 @@ use natamux_stages::prompts::stage_prompt;
 use serde_json::{Map, Value, json};
 
 use crate::agents::runner::OwnAgent;
+use crate::shared::event_bus::DaemonMessage;
 use crate::stages::errors::StageResult;
 use crate::stages::run::{Launched, StageRun, key};
 use crate::terminals::types::DEFAULT_SIZE;
@@ -287,7 +288,14 @@ impl StageRun {
                 &own_agent,
             );
             started
-                .map(|_| self.note_launch(task_id, terminal, agent))
+                .map(|_| {
+                    self.note_launch(task_id, terminal, agent);
+                    // The list read for the start of the shell may have come before the note,
+                    // with no agent in the shell: its pane would have no stage (T-0420).
+                    self.options.bus.publish(DaemonMessage::ShellsChanged {
+                        task_id: task_id.into(),
+                    });
+                })
                 .map_err(|error| error.to_string())
         };
         match result {
