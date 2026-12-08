@@ -169,7 +169,7 @@ impl ShellPanes {
         {
             return;
         }
-        let reserved = list.map(|list| list.reserved.as_slice()).unwrap_or_default();
+        let reserved = list.map(|list| &list.reserved[..]).unwrap_or_default();
         let name = next_terminal_name(&names, reserved);
         self.added.push(name.clone());
         self.shown = Some(name.clone());

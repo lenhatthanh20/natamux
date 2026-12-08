@@ -398,7 +398,10 @@ fn runs_a_stage_command_beside_a_shell_that_waits_to_come_back() {
     let release = Stage::new("release", StageKind::Release, Gate::Manual);
     set_stages(&f, vec![implement, testing, release]);
     let task = f.implementing("implement");
-    let list = [shell("1", Some("claude-code"), Some("s-1")), shell("2", None, None)];
+    let list = [
+        shell("1", Some("claude-code"), Some("s-1")),
+        shell("2", None, None),
+    ];
     let open = restart(&mut f, &task.id, &list);
     assert_eq!(open.waiting(&task.id), ["2"]);
 

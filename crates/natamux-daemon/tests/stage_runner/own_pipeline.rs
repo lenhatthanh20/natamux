@@ -238,7 +238,9 @@ fn keeps_the_name_of_a_closed_command_terminal_from_a_new_terminal() {
     assert_eq!(reserved, ["1", "2"]);
     let name = free_terminal(&f.terminals.list(&task.id), &reserved);
     assert_eq!(name, "3");
-    f.terminals.run(&task.id, "vim", &name, DEFAULT_SIZE).unwrap();
+    f.terminals
+        .run(&task.id, "vim", &name, DEFAULT_SIZE)
+        .unwrap();
     let hand = f.ptys().len() - 1;
 
     act_to(&f, &task.id, StageAction::Reopen, Some("testing"), None);

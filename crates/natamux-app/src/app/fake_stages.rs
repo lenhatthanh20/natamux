@@ -170,7 +170,11 @@ impl Data {
             return Vec::new();
         };
         let steps = resolve_steps(&steps_of(task), &reference_pipeline());
-        let events = self.events.get(task_id).map(Vec::as_slice).unwrap_or_default();
+        let events = self
+            .events
+            .get(task_id)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
         let pinned = pinned_terminals_of(events.iter().map(|each| (each.accepted, &each.event)));
         stage_terminals(&steps, &pinned)
     }
