@@ -30,6 +30,12 @@ const SOURCE: &str = "src/checkout.ts";
 /// The term of the editor's find shot.
 const FOUND_IN_SOURCE: &str = "coupon";
 const SPEC: &str = "spec.md";
+/// The stage files of the Docs shots of other types (T-0422).
+const REPORT: &str = "report.html";
+const REPORT_TEXT: &str = "<!doctype html>\n<html>\n  <head><title>Checkout report</title></head>\n  \
+                           <body>\n    <h1>Checkout report</h1>\n    <p>All 12 checks pass.</p>\n  \
+                           </body>\n</html>\n";
+const SCREEN: &str = "screen.png";
 const TABS: [&str; 11] = [
     README,
     ".gitignore",
@@ -57,6 +63,8 @@ pub fn is_files_shot(shot: Shot) -> bool {
             | Shot::WorkspaceDocs
             | Shot::WorkspaceDocsEdit
             | Shot::WorkspaceDocsEditSelection
+            | Shot::WorkspaceDocsHtml
+            | Shot::WorkspaceDocsImage
             | Shot::WorkspaceEditor
             | Shot::WorkspaceEditorSource
             | Shot::WorkspaceEditorDraft
@@ -124,6 +132,18 @@ fn enter(shot: Shot, dashboard: &Entity<Dashboard>, cx: &mut App) {
             dashboard.update(cx, |dashboard, cx| {
                 dashboard.open(REVIEWED, cx);
                 dashboard.show_view(DetailsView::Docs, cx);
+            });
+        }
+        Shot::WorkspaceDocsHtml | Shot::WorkspaceDocsImage => {
+            let (name, text) = match shot {
+                Shot::WorkspaceDocsHtml => (REPORT, REPORT_TEXT),
+                _ => (SCREEN, ""),
+            };
+            fake_daemon::shared()
+                .write_stage_file(REVIEWED, name, text.to_owned())
+                .ok();
+            dashboard.update(cx, |dashboard, cx| {
+                dashboard.open_stage_file(REVIEWED, name, cx)
             });
         }
         Shot::WorkspaceDocsEdit | Shot::WorkspaceDocsEditSelection => {

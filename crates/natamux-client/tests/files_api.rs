@@ -191,3 +191,13 @@ fn lists_the_attachments_and_reads_the_bytes_of_one() {
     );
     assert_eq!(status_error(answer), (404, "T-1 has no x.png".into()));
 }
+
+#[test]
+fn reads_the_raw_bytes_of_a_stage_file() {
+    let bytes = "\u{89}PNG\r\n\u{1a}\n\u{0}";
+    let (got, sent) = ok("GET /tasks/T-1/files/shot.png/raw", bytes, |client| {
+        client.read_stage_file_bytes("T-1", "shot.png")
+    });
+    assert_eq!(got, bytes.as_bytes());
+    assert_eq!(sent, Value::Null);
+}

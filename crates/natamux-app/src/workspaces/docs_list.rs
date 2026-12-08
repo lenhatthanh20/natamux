@@ -1,15 +1,16 @@
 //! The list of Docs (`DocsTab.tsx` `nav`; the left column, or the details panel since T-0183):
 //! the stage files, then the attachments, and the image view an attached image opens in place of
-//! the file.
+//! the file. A stage image file draws the same way (T-0422).
 
 use std::sync::Arc;
 
 use gpui::{FontWeight, Image, ImageFormat, ObjectFit, img};
+use natamux_core::tasks::attachments::preview_type_of;
 use natamux_proto::stages::actions::StageFile;
 use natamux_proto::tasks::attachments::Attachment;
 use ui::prelude::*;
 
-use super::docs_rules::{DocDraft, attachment_meta};
+use super::docs_rules::{DocDraft, DocKind, attachment_meta, doc_kind};
 use super::docs_tab::DocsTab;
 use super::docs_view::terminals_to_main;
 use crate::app::clock::now_ms;
@@ -20,10 +21,18 @@ use crate::components::icons::icon_path;
 use crate::components::text_size::row_text;
 use crate::tasks::task_time::{AgeStyle, format_age};
 
+type ImageRead = Option<Result<Arc<Image>, String>>;
+
 /// An attached image shown in place of the file; `read` is None while it loads.
 pub(super) struct ShownAttachment {
     pub name: String,
-    pub read: Option<Result<Arc<Image>, String>>,
+    pub read: ImageRead,
+}
+
+/// The image of a stage image file, for its name and `modified_at`.
+pub(super) struct StageImage {
+    pub key: (String, String),
+    pub read: ImageRead,
 }
 
 impl DocsTab {
@@ -48,6 +57,11 @@ impl DocsTab {
                     .doc(&self.task_id, &file.name)
                     .is_some_and(DocDraft::is_dirty);
                 let age = format_age(&file.modified_at, now_ms(), AgeStyle::Short, 0);
+                let icon = match doc_kind(&file.name, None) {
+                    DocKind::Image => Icon::new(IconName::Image),
+                    DocKind::Html => Icon::new(IconName::FileCode),
+                    _ => Icon::from_path(icon_path("file-text")),
+                };
                 v_flex()
                     .id(SharedString::from(format!("doc-{name}")))
                     .w_full()
@@ -64,11 +78,7 @@ impl DocsTab {
                     .child(
                         h_flex()
                             .gap_1p5()
-                            .child(
-                                Icon::from_path(icon_path("file-text"))
-                                    .size(IconSize::Small)
-                                    .color(Color::Muted),
-                            )
+                            .child(icon.size(IconSize::Small).color(Color::Muted))
                             .child(
                                 Label::new(file.name.clone())
                                     .size(row_text())
@@ -214,21 +224,60 @@ impl DocsTab {
         cx.notify();
     }
 
+    /// Reads the bytes of a stage image when it is new or its time changed. The old image stays
+    /// until the new one is read.
+    pub(super) fn ensure_image(&mut self, key: (String, String), cx: &mut Context<Self>) {
+        if self
+            .stage_image
+            .as_ref()
+            .is_some_and(|shown| shown.key == key)
+        {
+            return;
+        }
+        let Some(source) = self.dashboard.read(cx).source().cloned() else {
+            return;
+        };
+        let kept = self.stage_image.take().filter(|shown| shown.key.0 == key.0);
+        self.stage_image = Some(StageImage {
+            key: key.clone(),
+            read: kept.and_then(|shown| shown.read),
+        });
+        let format = image_format(preview_type_of(&key.0).unwrap_or_default());
+        let answer = source.read_stage_file_bytes(&self.task_id, &key.0);
+        cx.spawn(async move |this, cx| {
+            let read = answer
+                .await
+                .map(|bytes| Arc::new(Image::from_bytes(format, bytes)))
+                .map_err(|error| reason(&error));
+            this.update(cx, |this, cx| {
+                // Another file or a newer time has its own read.
+                if let Some(shown) = this.stage_image.as_mut().filter(|shown| shown.key == key) {
+                    shown.read = Some(read);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The body of a stage image file.
+    pub(super) fn stage_image_body(&self, name: &str) -> AnyElement {
+        let read = self
+            .stage_image
+            .as_ref()
+            .filter(|shown| shown.key.0 == name)
+            .and_then(|shown| shown.read.as_ref());
+        v_flex()
+            .size_full()
+            .min_h_0()
+            .child(image_body("docs-stage-image", read))
+            .into_any_element()
+    }
+
     pub(super) fn image_view(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(shown) = &self.image else {
             return div().into_any_element();
-        };
-        let body = match &shown.read {
-            None => Label::new("Loading the image")
-                .color(Color::Muted)
-                .into_any_element(),
-            Some(Err(message)) => Label::new(message.clone())
-                .color(Color::Error)
-                .into_any_element(),
-            Some(Ok(image)) => img(image.clone())
-                .max_w_full()
-                .object_fit(ObjectFit::Contain)
-                .into_any_element(),
         };
         v_flex()
             .flex_1()
@@ -250,17 +299,34 @@ impl DocsTab {
                     .child(div().flex_1())
                     .child(terminals_to_main(&self.dashboard)),
             )
-            .child(
-                div()
-                    .id("docs-image")
-                    .flex_1()
-                    .min_h_0()
-                    .p_4()
-                    .overflow_scroll()
-                    .child(body),
-            )
+            .child(image_body("docs-image", shown.read.as_ref()))
             .into_any_element()
     }
+}
+
+/// An image that scrolls, "Loading the image" while `read` is None, or the error.
+fn image_body(id: &'static str, read: Option<&Result<Arc<Image>, String>>) -> AnyElement {
+    let body = match read {
+        None => Label::new("Loading the image")
+            .color(Color::Muted)
+            .into_any_element(),
+        Some(Err(message)) => Label::new(message.clone())
+            .color(Color::Error)
+            .into_any_element(),
+        Some(Ok(image)) => img(image.clone())
+            .max_w_full()
+            .object_fit(ObjectFit::Contain)
+            .into_any_element(),
+    };
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .flex_1()
+        .min_h_0()
+        .p_4()
+        .overflow_scroll()
+        .child(body)
+        .into_any_element()
 }
 
 fn image_format(kind: &str) -> ImageFormat {

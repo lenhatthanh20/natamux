@@ -36,7 +36,7 @@ fn orders_by_path_then_line_then_id_number() {
 #[test]
 fn a_missing_file_has_no_comments_and_a_saved_one_reads_back() {
     let dir = TempDir::new("review-comments");
-    let path = dir.path().join("task").join(STORE_FILE);
+    let path = dir.path().join("task").join(REVIEW_COMMENTS_STORE);
     assert_eq!(load(&path).unwrap(), ReviewCommentsFile::default());
 
     let file = ReviewCommentsFile {

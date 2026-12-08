@@ -1,10 +1,16 @@
 //! The shown file of the Docs tab: its header, the stale line, and the body (edit box, source,
-//! Markdown, or the empty state). The header ends with the Terminals button (T-0183).
+//! Markdown, an image, or the empty state). The header ends with the Terminals button (T-0183).
+//! Only Markdown has Rendered | Source; an HTML file opens in the browser (T-0422).
+
+use std::path::{Path, PathBuf};
 
 use gpui::Entity;
+use natamux_proto::stages::actions::STAGE_DIR;
 use ui::prelude::*;
 
-use super::docs_rules::{EMPTY_TEXT, STALE_LINE, is_stale};
+use super::docs_rules::{
+    DocControls, DocKind, EMPTY_TEXT, NOT_TEXT_LINE, STALE_LINE, doc_controls, doc_kind, is_stale,
+};
 use super::docs_tab::DocsTab;
 use crate::app::dashboard::Dashboard;
 use crate::app::view_rules::WorkspaceTab;
@@ -31,6 +37,7 @@ impl DocsTab {
             self.source = Some((editor.clone(), text.to_owned()));
         }
         div()
+            .debug_selector(|| "docs-source".into())
             .size_full()
             .min_h_0()
             .p_3()
@@ -40,7 +47,6 @@ impl DocsTab {
 
     pub(super) fn header(&self, name: &str, cx: &mut Context<Self>) -> AnyElement {
         let draft = self.store.read(cx).doc(&self.task_id, name).is_some();
-        let failed = self.text_failed(name);
         let busy = self.saving;
         let row = h_flex()
             .min_h(rems_from_px(40.0_f32))
@@ -76,7 +82,9 @@ impl DocsTab {
         let dashboard = self.dashboard.clone();
         let off = self.text_of(name).is_none() && self.modified_of(name).is_some();
         let own = name.to_owned();
-        row.when(!failed, |row| {
+        let (controls, page) = self.controls(name, cx);
+        let page_name = name.to_owned();
+        row.when(controls.switch, |row| {
             row.child(Segmented::new(
                 "docs-view",
                 &self.view_focus,
@@ -90,14 +98,40 @@ impl DocsTab {
                 },
             ))
         })
-        .child(
-            action_button("docs-edit", "Edit")
-                .label_size(LabelSize::Small)
-                .disabled(off)
-                .on_click(cx.listener(move |this, _, _, cx| this.start_edit(&own, cx))),
-        )
+        .when_some(page, |row, page| {
+            row.child(
+                quiet_button("docs-open-browser", "Open in browser")
+                    .label_size(LabelSize::Small)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_in_browser(&page, &page_name, cx)
+                    })),
+            )
+        })
+        .when(controls.edit, |row| {
+            row.child(
+                action_button("docs-edit", "Edit")
+                    .label_size(LabelSize::Small)
+                    .disabled(off)
+                    .on_click(cx.listener(move |this, _, _, cx| this.start_edit(&own, cx))),
+            )
+        })
         .child(terminals_to_main(&self.dashboard))
         .into_any_element()
+    }
+
+    /// The header buttons of `name`, and the real path that Open in browser opens.
+    pub(super) fn controls(&self, name: &str, cx: &App) -> (DocControls, Option<PathBuf>) {
+        let kind = doc_kind(name, self.text_of(name));
+        // The real file, so links to files beside it work; an archived task has no such folder.
+        let workspace = self
+            .dashboard
+            .read(cx)
+            .data
+            .task(&self.task_id)
+            .and_then(|task| task.workspace.as_deref())
+            .map(|workspace| Path::new(workspace).join(STAGE_DIR).join(name));
+        let controls = doc_controls(kind, self.text_failed(name), workspace.is_some());
+        (controls, workspace.filter(|_| controls.open_in_browser))
     }
 
     pub(super) fn text_failed(&self, name: &str) -> bool {
@@ -118,6 +152,9 @@ impl DocsTab {
                 .child(edit.editor.clone())
                 .into_any_element();
         }
+        if doc_kind(name, None) == DocKind::Image {
+            return self.stage_image_body(name);
+        }
         if let Some((_, message)) = self.text_error.as_ref().filter(|(own, _)| own == name) {
             return div()
                 .p_4()
@@ -132,11 +169,18 @@ impl DocsTab {
                 .content(div())
                 .into_any_element();
         };
-        if self.dashboard.read(cx).view().docs_source {
-            return self.source_view(&text, window, cx);
+        match doc_kind(name, Some(&text)) {
+            DocKind::Binary => div()
+                .debug_selector(|| "docs-not-text".into())
+                .p_4()
+                .child(Label::new(NOT_TEXT_LINE).color(Color::Muted))
+                .into_any_element(),
+            DocKind::Markdown if !self.dashboard.read(cx).view().docs_source => {
+                self.markdown.set_text(&text, cx);
+                self.markdown.view(window, cx)
+            }
+            _ => self.source_view(&text, window, cx),
         }
-        self.markdown.set_text(&text, cx);
-        self.markdown.view(window, cx)
     }
 
     pub(super) fn section(

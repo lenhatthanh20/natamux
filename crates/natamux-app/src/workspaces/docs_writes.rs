@@ -1,12 +1,14 @@
-//! What the Docs tab writes: Cancel, Save of a stage file, and the download of an attachment.
+//! What the Docs tab writes: Cancel, Save of a stage file, the download of an attachment, and
+//! Open in browser of an HTML file.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use natamux_proto::tasks::attachments::Attachment;
 use ui::prelude::*;
 
 use super::docs_rules::{cancel_question, is_stale, save_question};
 use super::docs_tab::DocsTab;
+use crate::app::links::open_local_html;
 use crate::app::source::reason;
 use crate::components::confirm::Confirm;
 use crate::components::toast_rules::ToastTone;
@@ -113,6 +115,18 @@ impl DocsTab {
             .ok();
         })
         .detach();
+    }
+
+    /// Open in browser of an HTML stage file.
+    pub(super) fn open_in_browser(&self, path: &Path, name: &str, cx: &mut Context<Self>) {
+        if !open_local_html(path, cx) {
+            self.toast(
+                &format!("Could not open {name}."),
+                ToastTone::Error,
+                None,
+                cx,
+            );
+        }
     }
 
     fn toast(&self, text: &str, tone: ToastTone, detail: Option<String>, cx: &mut Context<Self>) {

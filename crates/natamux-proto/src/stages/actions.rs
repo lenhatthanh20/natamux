@@ -61,6 +61,9 @@ pub struct StageToggle {
     pub on: bool,
 }
 
+/// The folder in a worktree where agents read and write the stage files. Git ignores it.
+pub const STAGE_DIR: &str = ".natamux-task";
+
 /// A file a stage wrote, as `GET /tasks/:id/files` lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]

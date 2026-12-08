@@ -176,6 +176,7 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
             | ["attachments", _]
             | ["files"]
             | ["files", _]
+            | ["files", _, "raw"]
             | ["changes"]
             | ["changes", "file" | "image"]
             | ["blame"]

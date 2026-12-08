@@ -31,6 +31,7 @@ mod review_comments;
 mod security;
 mod server;
 mod socket;
+mod stage_files;
 mod stages;
 mod task_events;
 mod task_extras;

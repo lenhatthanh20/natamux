@@ -117,3 +117,60 @@ fn lists_the_attachments_under_the_stage_files_with_their_sizes() {
     assert_eq!(attachment_meta(12_300, false), "12.3 KB");
     assert_eq!(attachment_meta(512, true), "512 B \u{b7} download");
 }
+
+#[test]
+fn shows_each_stage_file_by_its_kind() {
+    for (name, text, kind) in [
+        ("a.md", None, DocKind::Markdown),
+        ("A.MARKDOWN", None, DocKind::Markdown),
+        ("x.png", None, DocKind::Image),
+        ("x.JPG", None, DocKind::Image),
+        ("x.webp", None, DocKind::Image),
+        ("x.svg", Some("<svg/>"), DocKind::Text),
+        ("r.html", None, DocKind::Html),
+        ("r.HTM", None, DocKind::Html),
+        ("log", Some("line"), DocKind::Text),
+        ("d.json", Some("{}"), DocKind::Text),
+        ("d.bin", Some("a\0b"), DocKind::Binary),
+        ("d.bin", None, DocKind::Text),
+    ] {
+        assert_eq!(doc_kind(name, text), kind, "{name}");
+    }
+}
+
+#[test]
+fn shows_the_header_buttons_each_kind_allows() {
+    let all = |switch, open_in_browser, edit| DocControls {
+        switch,
+        open_in_browser,
+        edit,
+    };
+    assert_eq!(
+        doc_controls(DocKind::Markdown, false, true),
+        all(true, false, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Markdown, true, true),
+        all(false, false, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Text, false, true),
+        all(false, false, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Html, false, true),
+        all(false, true, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Html, false, false),
+        all(false, false, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Image, false, true),
+        all(false, false, false)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Binary, false, true),
+        all(false, false, false)
+    );
+}

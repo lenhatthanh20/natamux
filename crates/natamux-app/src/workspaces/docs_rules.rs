@@ -1,6 +1,8 @@
 //! The rules of the Docs tab that need no window (`features/workspaces/DocsTab.tsx`): which file
 //! shows, the edit draft, the questions, the view mode, which links open.
 
+use natamux_core::tasks::attachments::preview_type_of;
+
 use super::new_workspace_rules::format_bytes;
 
 /// The file "Write context.md" starts.
@@ -11,6 +13,54 @@ pub const STALE_LINE: &str =
 
 pub const EMPTY_TEXT: &str = "No stage files yet. The Context stage writes context.md, and each \
                               stage after it adds its own.";
+
+pub const NOT_TEXT_LINE: &str = "This file is not text, so it is not shown.";
+
+/// How a stage file shows in Docs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DocKind {
+    Markdown,
+    Image,
+    Html,
+    Text,
+    Binary,
+}
+
+/// By name first; `Binary` only once the text is read. SVG is text, as for attachments.
+pub fn doc_kind(name: &str, text: Option<&str>) -> DocKind {
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "md" | "markdown" => DocKind::Markdown,
+        "html" | "htm" => DocKind::Html,
+        _ if preview_type_of(name).is_some() => DocKind::Image,
+        // Git's own test: a NUL in the first 8000 bytes.
+        _ if text.is_some_and(|text| text.bytes().take(8000).any(|byte| byte == 0)) => {
+            DocKind::Binary
+        }
+        _ => DocKind::Text,
+    }
+}
+
+/// The buttons of a shown file's header, besides its name and Terminals.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DocControls {
+    /// Rendered | Source.
+    pub switch: bool,
+    pub open_in_browser: bool,
+    pub edit: bool,
+}
+
+/// `failed`: the text read failed. `has_workspace`: the file has a real path to open.
+pub fn doc_controls(kind: DocKind, failed: bool, has_workspace: bool) -> DocControls {
+    DocControls {
+        switch: kind == DocKind::Markdown && !failed,
+        open_in_browser: kind == DocKind::Html && has_workspace,
+        edit: !matches!(kind, DocKind::Image | DocKind::Binary),
+    }
+}
 
 /// Which file shows: the picked one when the list has it, else the first, else `context.md` after
 /// "Write context.md", else none.

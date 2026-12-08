@@ -3,14 +3,9 @@
 
 use std::sync::Arc;
 
-use http_body_util::Full;
-use hyper::body::Bytes;
-use hyper::header::{
-    CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderValue,
-};
-use hyper::{Response, StatusCode};
+use hyper::StatusCode;
 use natamux_core::events::schema::{DAEMON_ONLY_EVENT_TYPES, GATE_EVENT_TYPES};
-use natamux_core::tasks::attachments::{base64_length, preview_type_of};
+use natamux_core::tasks::attachments::base64_length;
 use natamux_core::tasks::inputs::{
     apply_event_input, attachment_params, attachments_body, issue_link_body, list_query,
     task_id_param, task_repo_body, template_id_param,
@@ -22,8 +17,8 @@ use serde_json::{Value, json};
 
 use crate::http::agent_rules::{Caller, audit_denied_later};
 use crate::http::errors::{
-    Answer, error_answer, forbidden, internal_error, json_answer, task_error, workspace_error,
-    zod_answer,
+    Answer, error_answer, file_answer, forbidden, internal_error, json_answer, task_error,
+    workspace_error, zod_answer,
 };
 use crate::http::routes::agent_fields;
 use crate::http::routes::stages::stage_answer;
@@ -245,8 +240,7 @@ pub async fn list_task_attachments(state: Arc<AppState>, id: String) -> Answer {
     .await
 }
 
-/// An image the dashboard shows comes with its type. Any other file, SVG and HTML too, only
-/// downloads, so it never runs as a page of the dashboard.
+/// The bytes of an attachment, sent as `file_answer` says.
 pub async fn get_attachment(state: Arc<AppState>, id: String, name: String) -> Answer {
     let work = move || -> TaskResult<Result<(String, Vec<u8>), Answer>> {
         let (id, name) = attachment_params(&id, &name)?;
@@ -268,33 +262,7 @@ pub async fn get_attachment(state: Arc<AppState>, id: String, name: String) -> A
         Ok(Err(error)) => return task_error(&error),
         Err(_) => return internal_error(),
     };
-    let mut response = Response::new(Full::new(Bytes::from(bytes)));
-    let headers = response.headers_mut();
-    match preview_type_of(&name) {
-        Some(kind) => {
-            headers.insert(CONTENT_TYPE, HeaderValue::from_static(kind));
-        }
-        None => {
-            headers.insert(
-                CONTENT_TYPE,
-                HeaderValue::from_static("application/octet-stream"),
-            );
-            if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
-                headers.insert(CONTENT_DISPOSITION, value);
-            }
-        }
-    }
-    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    headers.insert(
-        "x-content-type-options",
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(
-        CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
-    );
-    *response.status_mut() = StatusCode::OK;
-    response
+    file_answer(&name, bytes)
 }
 
 pub async fn link_issue(state: Arc<AppState>, id: String, body: Option<Value>) -> Answer {

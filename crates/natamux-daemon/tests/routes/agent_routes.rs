@@ -35,6 +35,7 @@ GET /attachments/a.png
 GET /review-comments
 GET /files
 GET /files/spec.md
+GET /files/shot.png/raw
 GET /changes
 GET /changes/file
 GET /changes/image
@@ -139,6 +140,8 @@ async fn the_allowed_routes_answer_as_for_the_user() {
         "/tasks/T-0001/events",
         "/tasks/T-0001/terminals",
         "/tasks/T-0001/files",
+        "/tasks/T-0001/files/shot.png/raw",
+        "/tasks/T-0003/files/shot.png/raw",
         "/tasks/T-0003",
         "/tasks/T-0003/events",
     ] {
