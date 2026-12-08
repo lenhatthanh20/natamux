@@ -296,7 +296,11 @@ mod tests {
         assert!(reads.ask("T-2", now));
         assert!(!reads.ended("T-2", false));
         reads.show(BTreeSet::new());
-        assert_eq!(reads.next_due(), None, "a hidden task keeps the lane waking");
+        assert_eq!(
+            reads.next_due(),
+            None,
+            "a hidden task keeps the lane waking"
+        );
         assert!(!reads.ended("T-1", true));
         assert!(reads.tasks.is_empty());
     }

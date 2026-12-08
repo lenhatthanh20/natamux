@@ -221,9 +221,7 @@ fn held(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) -> Vec<String
 /// T-0420: after Approve the feed brings the list with the shell of the next stage. The grid
 /// read the list once more for that shell and drew the skeleton in place of every pane.
 #[gpui::test]
-fn a_shell_of_a_list_the_feed_just_brought_gets_its_terminal_with_no_read(
-    cx: &mut TestAppContext,
-) {
+fn a_shell_of_a_list_the_feed_just_brought_gets_its_terminal_with_no_read(cx: &mut TestAppContext) {
     let (dashboard, cx) = open_after_a_feed_list(Duration::ZERO, cx);
 
     assert!(cached("T-0146/2", cx), "Terminal 2 did not show");

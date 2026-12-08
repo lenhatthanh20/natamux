@@ -405,8 +405,7 @@ impl Stale {
             let read = timed("limits", events, agents::api::limits(config)).await;
             self.limits = self.pass("limits", read, events, DashboardEvent::Limits)?;
         }
-        self.read_diff_stats(config, diff_stats_every, events)
-            .await
+        self.read_diff_stats(config, diff_stats_every, events).await
     }
 
     /// The daemon is likely gone after `TASK_LIST_TRIES` failed reads in a row: the socket alone
