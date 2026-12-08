@@ -1,5 +1,6 @@
 //! A pick of Rendered or Source moves the focus to the shown part, so the editor tab's keys
-//! still work (T-0323, review rev 1). A CRLF file keeps its line ends (T-0343).
+//! still work (T-0323, review rev 1). A CRLF file keeps its line ends (T-0343). The header shows
+//! only the folder, as the tab shows the icon and the name (T-0418).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -7,7 +8,7 @@ use std::sync::Arc;
 
 use gpui::{AppContext as _, Entity, Focusable, TestAppContext, VisualTestContext};
 
-use super::FileEditor;
+use super::{FileEditor, header_folder};
 use crate::app::dashboard::Dashboard;
 use crate::app::fake_daemon;
 use crate::app::source::Source;
@@ -211,4 +212,10 @@ fn rendered_takes_the_text_again_only_after_an_edit(cx: &mut TestAppContext) {
     assert!(!stale(&editor, cx), "a frame with the same text takes none");
     type_text(&editor, "# two\n", cx);
     assert!(!stale(&editor, cx), "the next frame took the new text");
+}
+
+#[test]
+fn the_header_shows_only_the_folder() {
+    assert_eq!(header_folder(".gitattributes"), None);
+    assert_eq!(header_folder("src/lib/a.ts"), Some("src/lib/"));
 }

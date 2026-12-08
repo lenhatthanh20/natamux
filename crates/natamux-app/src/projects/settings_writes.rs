@@ -1,15 +1,17 @@
 //! What the bottom bar and the conflict alert of Project settings do (`ProjectSettingsDialog.tsx`):
 //! Save, Overwrite, Reload, Reset to default, Import and Export. Import and Export change only the
-//! draft or the picked file; only Save and Overwrite write `.natamux.json`.
+//! draft or the picked file; only Save and Overwrite write `.natamux.json`. The poll of the file
+//! while the page is open lives here too.
 
 use std::path::{Path, PathBuf};
 
 use gpui::PathPromptOptions;
+use natamux_proto::projects::repo::LoadedSettings;
 use natamux_proto::stages::catalog::default_pipeline;
 use serde_json::{Map, Value};
 use ui::prelude::*;
 
-use super::project_settings_page::ProjectSettingsPage;
+use super::project_settings_page::{FILE_POLL, ProjectSettingsPage};
 use super::settings_tab_rules::reset_ask;
 use super::settings_text::{
     MAX_IMPORT_BYTES, base_of, commands_only_in, import_question, overwrite_question,
@@ -17,6 +19,7 @@ use super::settings_text::{
 use crate::app::settings_reads::SettingsReads;
 use crate::app::source::reason;
 use crate::components::confirm::Confirm;
+use crate::components::motion;
 use crate::components::toast_rules::ToastTone;
 use crate::stages::editor_draft::{format_settings, parse_draft};
 use crate::stages::editor_fields::shell_fields;
@@ -66,6 +69,7 @@ impl ProjectSettingsPage {
             return;
         };
         self.saving = true;
+        self.saves += 1;
         self.conflict = false;
         self.problem = None;
         let answer = source.save_settings(&self.repo_id, raw, version.clone());
@@ -74,7 +78,7 @@ impl ProjectSettingsPage {
             this.update(cx, |this, cx| {
                 this.saving = false;
                 match answer {
-                    Ok(_) => this.saved(cx),
+                    Ok(saved) => this.saved(saved.version, cx),
                     Err(error) if error.is_conflict() && version.is_some() => this.conflict = true,
                     Err(error) => this.problem = Some(reason(&error)),
                 }
@@ -86,7 +90,11 @@ impl ProjectSettingsPage {
         cx.notify();
     }
 
-    fn saved(&mut self, cx: &mut Context<Self>) {
+    fn saved(&mut self, version: Option<String>, cx: &mut Context<Self>) {
+        // The poll must not take the page's own save for a change by someone else.
+        if let Some(base) = &mut self.base {
+            base.version = version;
+        }
         let text = format!(
             "Saved .natamux.json of {}. Commit it to share it.",
             self.repo_name
@@ -194,22 +202,89 @@ impl ProjectSettingsPage {
             let Ok(fresh) = fresh.await else {
                 return;
             };
-            this.update(cx, |this, cx| {
-                let base = base_of(&fresh);
-                if let Some(stages) = &this.stages {
-                    let text = base.text.clone();
-                    stages
-                        .editor
-                        .update(cx, |editor, cx| editor.set_text(&text, cx));
+            this.update(cx, |this, cx| this.take_file(&fresh, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// The file as read becomes the draft and its base.
+    fn take_file(&mut self, fresh: &LoadedSettings, cx: &mut Context<Self>) {
+        let base = base_of(fresh);
+        if let Some(stages) = &self.stages {
+            let text = base.text.clone();
+            stages
+                .editor
+                .update(cx, |editor, cx| editor.set_text(&text, cx));
+        }
+        self.base = Some(base);
+        self.conflict = false;
+        self.problem = None;
+        cx.notify();
+    }
+
+    /// Checks the file every `FILE_POLL` while the window has focus; ends with the page.
+    pub(super) fn poll_file(cx: &mut Context<Self>) -> gpui::Task<()> {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(FILE_POLL).await;
+                let tick = |this: &mut Self, cx: &mut Context<Self>| {
+                    if motion::window_active(cx) {
+                        this.check_file(cx);
+                    }
+                };
+                if this.update(cx, tick).is_err() {
+                    break;
                 }
-                this.base = Some(base);
-                this.conflict = false;
-                this.problem = None;
-                cx.notify();
+            }
+        })
+    }
+
+    fn check_file(&mut self, cx: &mut Context<Self>) {
+        if self.checking || self.saving || self.conflict || self.base.is_none() {
+            return;
+        }
+        let Some(source) = self.dashboard.read(cx).source().cloned() else {
+            return;
+        };
+        self.checking = true;
+        let saves = self.saves;
+        let fresh = source.load_settings(&self.repo_id);
+        cx.spawn(async move |this, cx| {
+            let fresh = fresh.await.ok();
+            this.update(cx, |this, cx| {
+                this.checking = false;
+                if let Some(fresh) = fresh {
+                    this.took_check(&fresh, saves, cx);
+                }
             })
             .ok();
         })
         .detach();
+    }
+
+    /// A clean draft takes a changed file; edits stay, and the alert lets the person choose. The
+    /// base keeps the version first read, so Save cannot replace the new file unasked. `saves` is
+    /// the save count when the check was sent.
+    pub(super) fn took_check(
+        &mut self,
+        fresh: &LoadedSettings,
+        saves: u32,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(base) = &self.base else {
+            return;
+        };
+        // A save sent after the check moves the version itself; the check's file is older.
+        let stale = saves != self.saves;
+        if stale || self.saving || self.conflict || fresh.version == base.version {
+            return;
+        }
+        if self.dirty(cx) {
+            self.conflict = true;
+            cx.notify();
+        } else {
+            self.take_file(fresh, cx);
+        }
     }
 
     /// Puts the default stages back in the draft, after asking. Text that cannot be read is

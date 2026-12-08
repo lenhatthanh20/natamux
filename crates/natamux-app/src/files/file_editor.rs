@@ -16,7 +16,6 @@ use super::file_drafts::{
     revert_question,
 };
 use super::file_editor_body::{Edited, FileEditorBody, GoToLineAsked};
-use super::file_icon_view::file_icon;
 use crate::app::dashboard::Dashboard;
 use crate::app::shortcuts::SaveFile;
 use crate::app::source::reason;
@@ -399,15 +398,17 @@ impl FileEditor {
             .px_3()
             .border_b_1()
             .border_color(colors.border)
-            .child(file_icon(&self.path, cx))
             .child(
-                div().flex_1().min_w_0().child(
-                    Label::new(self.path.clone())
-                        .size(LabelSize::Small)
-                        .color(Color::Muted)
-                        .buffer_font(cx)
-                        .truncate(),
-                ),
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .children(header_folder(&self.path).map(|folder| {
+                        Label::new(folder.to_owned())
+                            .size(LabelSize::Small)
+                            .color(Color::Muted)
+                            .buffer_font(cx)
+                            .truncate()
+                    })),
             )
             .children(self.view_switch(cx))
             .children(self.wrap_button(cx))
@@ -480,6 +481,12 @@ impl FileEditor {
             None => div().flex_1().into_any_element(),
         }
     }
+}
+
+/// The header's text: the folder only, as the file tab already shows the icon and the name.
+/// None for a file at the root.
+fn header_folder(path: &str) -> Option<&str> {
+    Some(split_path(path).0).filter(|folder| !folder.is_empty())
 }
 
 #[path = "file_editor_rendered.rs"]

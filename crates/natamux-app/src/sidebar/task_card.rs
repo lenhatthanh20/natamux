@@ -1,7 +1,7 @@
 //! A task as a card in the sidebar (Option F): the closed card, the one-line finished row, and the
 //! pieces the open card (`task_card_open.rs`) shares: the frame and the first line.
 
-use gpui::{AnyElement, BoxShadow, ClickEvent, MouseButton, MouseDownEvent, Stateful, point};
+use gpui::{AnyElement, ClickEvent, MouseButton, MouseDownEvent, Stateful};
 use natamux_proto::tasks::task::Task;
 use ui::{Tooltip, prelude::*};
 
@@ -108,7 +108,7 @@ impl WorkspaceTree {
             .into_any_element()
     }
 
-    /// The frame both cards share: border, ring when current, click and right click.
+    /// The frame both cards share: border, fill when current, click and right click.
     pub(super) fn card_frame(
         &self,
         task: &Task,
@@ -129,20 +129,12 @@ impl WorkspaceTree {
             CardBorder::Plain if open => colors.border,
             CardBorder::Plain => colors.border_variant,
         };
-        // Opaque: the ring is a box shadow, which shows through a see-through fill.
         let bg = if current {
             colors
                 .panel_background
                 .blend(colors.text_accent.opacity(0.06))
         } else {
             colors.element_background
-        };
-        let ring = BoxShadow {
-            color: colors.text_accent.opacity(0.13),
-            offset: point(px(0.), px(0.)),
-            blur_radius: px(0.),
-            spread_radius: px(3.),
-            inset: false,
         };
         let hover = colors.element_hover;
         let active = colors.element_active;
@@ -167,7 +159,6 @@ impl WorkspaceTree {
             .cursor_pointer()
             .when(!current, |card| card.hover(|style| style.bg(hover)))
             .active(|style| style.bg(active))
-            .when(current, |card| card.shadow(vec![ring]))
             .on_click(cx.listener(move |tree, _: &ClickEvent, window, cx| {
                 tree.focus_key(open_key.clone(), window, cx);
                 tree.activate(&open_key, cx);
