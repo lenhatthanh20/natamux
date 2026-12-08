@@ -64,6 +64,10 @@ pub struct TerminalList {
     /// The shells that close at the turn end of their agent: their stage is over.
     #[serde(default)]
     pub closing: Vec<String>,
+    /// The names the task's stages may use. A terminal the user adds never takes one, so no stage
+    /// pastes into it or closes it. Empty from a daemon before T-0419.
+    #[serde(default)]
+    pub reserved: Vec<String>,
     /// The daemon's shell id of each open shell: a new shell under an old name has a new id.
     #[serde(default)]
     pub shells: BTreeMap<String, String>,

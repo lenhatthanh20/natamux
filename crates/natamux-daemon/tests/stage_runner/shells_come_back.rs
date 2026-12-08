@@ -13,10 +13,12 @@ use natamux_daemon::terminals::open_shells::{OpenShells, OpenShellsOptions};
 use natamux_daemon::terminals::shell_files::{
     OpenShell, open_shells_path, read_open_shells, save_open_shells,
 };
+use natamux_proto::stages::schema::{Gate, Stage, StageKind};
 use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::json;
 
 use crate::Fixture;
+use crate::context::{report, set_stages};
 use crate::resume_restart::{ev, script_has};
 
 fn shell(name: &str, agent: Option<&str>, session: Option<&str>) -> OpenShell {
@@ -381,4 +383,31 @@ fn starts_a_paused_agent_with_a_review_comment_as_its_prompt() {
 
     assert!(script_has(&f, &task.id, "1", "--resume 's-1'"));
     assert!(script_has(&f, &task.id, "1", "Fix the typo"));
+}
+
+/// T-0419: a shell a person opened waits to come back after a restart. The stage command that
+/// starts meanwhile must not take its name.
+#[test]
+fn runs_a_stage_command_beside_a_shell_that_waits_to_come_back() {
+    let mut f = Fixture::new();
+    let testing = Stage {
+        command: Some("make test".into()),
+        ..Stage::new("testing", StageKind::Testing, Gate::Auto)
+    };
+    let implement = Stage::new("implement", StageKind::Agent, Gate::Auto);
+    let release = Stage::new("release", StageKind::Release, Gate::Manual);
+    set_stages(&f, vec![implement, testing, release]);
+    let task = f.implementing("implement");
+    let list = [shell("1", Some("claude-code"), Some("s-1")), shell("2", None, None)];
+    let open = restart(&mut f, &task.id, &list);
+    assert_eq!(open.waiting(&task.id), ["2"]);
+
+    report(&f, &task.id, "1");
+    f.settle();
+
+    assert_eq!(f.task(&task.id).stage, "testing");
+    let names = f.terminals.list(&task.id);
+    assert!(names.contains(&"3".to_string()), "{names:?}");
+    assert!(!names.contains(&"2".to_string()), "{names:?}");
+    assert_eq!(open.waiting(&task.id), ["2"]);
 }

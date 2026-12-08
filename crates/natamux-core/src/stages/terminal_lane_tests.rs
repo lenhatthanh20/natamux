@@ -428,3 +428,57 @@ fn would_end_shell_1_for_a_stage_in_a_path_of_a_branch() {
     })];
     assert!(ends(&steps, "implement"));
 }
+
+fn testing_command(id: &str) -> Stage {
+    Stage {
+        command: Some("make test".into()),
+        ..Stage::new(id, StageKind::Testing, Gate::Auto)
+    }
+}
+
+#[test]
+fn reserves_the_terminals_stages_may_use_for_new_terminals() {
+    // T-0419: the owner's pipeline. A hand terminal took 13, then ci-cd-watch pasted into it.
+    let steps = vec![
+        Step::Stage(agent("context")),
+        Step::Stage(agent("spec")),
+        Step::Group(StageGroup {
+            id: "build".into(),
+            name: None,
+            parallel: vec![with_own(agent("test-spec")), agent("implement")],
+        }),
+        Step::Stage(Stage::new("review", StageKind::Review, Gate::Manual)),
+        Step::Stage(Stage::new("testing", StageKind::Testing, Gate::Auto)),
+        Step::Stage(with_own(agent("agent-review"))),
+        Step::Stage(with_own(agent("ci-cd-watch"))),
+        Step::Stage(with_own(agent("merge-prs"))),
+        Step::Stage(Stage::new("release", StageKind::Release, Gate::Manual)),
+    ];
+    assert_eq!(
+        stage_terminals(&steps, &Vec::new()),
+        ["1", "8", "12", "13", "14"]
+    );
+    // A pin from older settings stays reserved too.
+    let pinned = pins(&[("spec", "1"), ("agent-review", "9")]);
+    assert_eq!(
+        stage_terminals(&steps, &pinned),
+        ["1", "8", "9", "12", "13", "14"]
+    );
+}
+
+#[test]
+fn reserves_no_lane_for_a_stage_that_runs_a_command() {
+    // Smoke's command runs in a terminal of its own, so lane 2 stays free.
+    let steps = [
+        Step::Group(StageGroup {
+            id: "check".into(),
+            name: None,
+            parallel: vec![agent("implement"), testing_command("smoke")],
+        }),
+        Step::Stage(testing_command("testing")),
+    ];
+    assert_eq!(terminal_of_stage(&steps, "smoke"), "2");
+    assert_eq!(stage_terminals(&steps, &Vec::new()), ["1"]);
+    let pinned = pins(&[("smoke", "2"), ("testing", "1")]);
+    assert_eq!(stage_terminals(&steps, &pinned), ["1"]);
+}

@@ -8,13 +8,14 @@ use natamux_agents::launch::{Platform, quote_argument};
 use natamux_agents::skill_resolve::{SkillContext, fill_skills};
 use natamux_core::stages::capabilities::runs_workflow;
 use natamux_core::stages::terminal_lane::{
-    StageAgent, stage_agent, terminal_at_start, terminal_of_stage_pinned,
+    StageAgent, stage_agent, stage_terminals, terminal_at_start, terminal_of_stage_pinned,
 };
 use natamux_core::tasks::dependencies::{open_subtasks, waiting_on};
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::projects::repo_trust::UNTRUSTED_REASON;
 use natamux_proto::stages::actions::STAGE_TICKET_ENV;
 use natamux_proto::stages::schema::{Stage, StageKind};
+use natamux_proto::stages::terminal_lane::free_terminal;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::send_back_reason;
 use natamux_stages::checks::current_head;
@@ -80,6 +81,19 @@ impl StageRun {
             stage_id,
             &self.pinned(&task.id),
         ))
+    }
+
+    /// The terminals a stage of the task may use, and its command terminal, sorted by number.
+    /// New terminal skips them, so no stage pastes into a terminal a person opened, nor closes it.
+    pub fn reserved_terminals(&self, task: &Task) -> StageResult<Vec<String>> {
+        let steps = self.steps(task)?;
+        let mut names = stage_terminals(&steps, &self.pinned(&task.id));
+        let command = self.state().command_terminals.get(&task.id).cloned();
+        if let Some(command) = command.filter(|command| !names.contains(command)) {
+            names.push(command);
+            names.sort_by_key(|name| (name.parse::<u32>().unwrap_or(u32::MAX), name.clone()));
+        }
+        Ok(names)
     }
 
     pub fn skill_context(&self, task: &Task, agent: &str) -> SkillContext {
@@ -319,15 +333,15 @@ impl StageRun {
         if let Some(previous) = &previous {
             self.options.terminals.close_one(&task.id, previous);
         }
+        // A free name, so the command never runs in a terminal a person opened (T-0419). A
+        // shell that waits to come back after a restart still has its name.
         let terminal = previous.unwrap_or_else(|| {
-            let highest = self
-                .options
-                .terminals
-                .list(&task.id)
-                .iter()
-                .filter_map(|name| name.parse::<u32>().ok())
-                .fold(1, u32::max);
-            (highest + 1).to_string()
+            let mut taken = self.options.terminals.list(&task.id);
+            if let Some(open) = self.options.open_shells.as_ref() {
+                taken.extend(open.waiting(&task.id));
+            }
+            let reserved = self.reserved_terminals(task).unwrap_or_default();
+            free_terminal(&taken, &reserved)
         });
         self.state()
             .command_terminals

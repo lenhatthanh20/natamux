@@ -1,5 +1,6 @@
 //! The order and names of the terminal tabs.
 
+use natamux_proto::stages::terminal_lane::free_terminal;
 use natamux_proto::terminals::list::TerminalList;
 
 // A name that is no number sorts last, by its text.
@@ -19,13 +20,9 @@ pub fn terminal_names(open: &[String], added: &[String]) -> Vec<String> {
     names
 }
 
-pub fn next_terminal_name(names: &[String]) -> String {
-    let highest = names
-        .iter()
-        .filter_map(|name| name.parse::<u64>().ok())
-        .max()
-        .unwrap_or(0);
-    (highest + 1).to_string()
+/// The name of a terminal the user adds: free in the grid, and no stage of the task may use it.
+pub fn next_terminal_name(names: &[String], reserved: &[String]) -> String {
+    free_terminal(names, reserved)
 }
 
 /// The agent shells that the list of open terminals does not have: the daemon opened them after
@@ -87,17 +84,23 @@ mod tests {
     }
 
     #[test]
-    fn takes_the_number_after_the_highest() {
-        assert_eq!(next_terminal_name(&names(&["1"])), "2");
-        assert_eq!(next_terminal_name(&names(&["1", "10", "3"])), "11");
+    fn takes_the_lowest_free_number() {
+        assert_eq!(next_terminal_name(&names(&["1"]), &[]), "2");
+        assert_eq!(next_terminal_name(&names(&["1", "10", "2"]), &[]), "3");
     }
 
     #[test]
     fn does_not_take_a_name_that_a_stage_shell_or_an_added_shell_has() {
-        // Shell 3 is a stage shell, Shell 4 was added by hand.
-        let all = terminal_names(&names(&["1", "3"]), &names(&["4"]));
-        assert_eq!(next_terminal_name(&all), "5");
-        assert_eq!(next_terminal_name(&names(&["1", "3"])), "4");
+        // Shell 3 is a stage shell, Shell 2 was added by hand.
+        let all = terminal_names(&names(&["1", "3"]), &names(&["2"]));
+        assert_eq!(next_terminal_name(&all, &[]), "4");
+    }
+
+    #[test]
+    fn does_not_take_a_name_a_stage_may_use_later() {
+        // T-0419: ci-cd-watch runs in 13 next; a hand terminal there got its prompt.
+        let reserved = names(&["1", "2", "12", "13"]);
+        assert_eq!(next_terminal_name(&names(&["1", "12"]), &reserved), "3");
     }
 
     #[test]

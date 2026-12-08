@@ -247,3 +247,17 @@ async fn answers_404_for_a_task_that_is_gone() {
     assert_eq!(status, 404);
     assert!(d.ptys().is_empty());
 }
+
+// T-0419: New terminal skips these, so no stage pastes into a terminal a person opened.
+#[tokio::test(flavor = "multi_thread")]
+async fn lists_the_terminals_the_stages_of_a_task_may_use() {
+    let d = bare("reserved").await;
+    d.set_full_pipeline();
+    let id = d.make_task("Export tasks").await;
+    let (status, body) = d
+        .call(Method::GET, &format!("/tasks/{id}/terminals"), Some(TOKEN))
+        .await;
+    assert_eq!(status, 200);
+    // Test spec's lane of the build group, and Agent review's own shell.
+    assert_eq!(body["reserved"], json!(["1", "2", "5"]));
+}

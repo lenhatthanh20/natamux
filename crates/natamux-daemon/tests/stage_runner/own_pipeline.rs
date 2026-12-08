@@ -4,7 +4,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use natamux_daemon::stages::act::StageActionInput;
-use natamux_proto::stages::schema::{Gate, Stage, StageKind};
+use natamux_daemon::terminals::types::DEFAULT_SIZE;
+use natamux_proto::stages::schema::{Gate, Stage, StageGroup, StageKind, Step};
+use natamux_proto::stages::terminal_lane::free_terminal;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::StageAction;
 use natamux_stages::checks::Ran;
@@ -187,4 +189,61 @@ fn runs_a_stage_command_as_one_unit_in_the_same_terminal_each_time() {
     assert!(f.pty(0).killed());
     assert_eq!(f.ptys().len(), 2);
     assert_eq!(f.terminals.list(&task.id), ["2"]);
+}
+
+/// T-0419: the command took the first number after the open shells, which can be a lane a later
+/// stage starts its agent in. The agent's launch line then went into the test shell.
+#[test]
+fn runs_a_stage_command_in_a_terminal_no_stage_may_use() {
+    let f = fixture();
+    let testing = Stage {
+        command: Some("make test".into()),
+        ..Stage::new("testing", StageKind::Testing, Gate::Auto)
+    };
+    let notes = Stage {
+        output: Some("notes.md".into()),
+        ..Stage::new("notes", StageKind::Agent, Gate::Auto)
+    };
+    f.settings.lock().unwrap().stages = vec![
+        Step::Stage(testing),
+        Step::Group(StageGroup {
+            id: "build".into(),
+            name: None,
+            parallel: vec![Stage::new("implement", StageKind::Agent, Gate::Auto), notes],
+        }),
+        Step::Stage(Stage::new("release", StageKind::Release, Gate::Manual)),
+    ];
+    let task = started(&f, json!({}));
+
+    // Notes runs in Terminal 2 later.
+    assert_eq!(f.terminals.list(&task.id), ["3"]);
+}
+
+/// T-0419: the person closed the command's terminal and opened a new one. The command still
+/// owns its name, so the new terminal gets another and the next run closes only its own.
+#[test]
+fn keeps_the_name_of_a_closed_command_terminal_from_a_new_terminal() {
+    let f = fixture();
+    let testing = Stage {
+        command: Some("make test".into()),
+        ..Stage::new("testing", StageKind::Testing, Gate::Auto)
+    };
+    let release = Stage::new("release", StageKind::Release, Gate::Manual);
+    set_stages(&f, vec![testing, release]);
+    let task = started(&f, json!({}));
+    assert_eq!(f.terminals.list(&task.id), ["2"]);
+    f.terminals.close_one(&task.id, "2");
+
+    let reserved = f.runner.run.reserved_terminals(&f.task(&task.id)).unwrap();
+    assert_eq!(reserved, ["1", "2"]);
+    let name = free_terminal(&f.terminals.list(&task.id), &reserved);
+    assert_eq!(name, "3");
+    f.terminals.run(&task.id, "vim", &name, DEFAULT_SIZE).unwrap();
+    let hand = f.ptys().len() - 1;
+
+    act_to(&f, &task.id, StageAction::Reopen, Some("testing"), None);
+
+    assert!(!f.pty(hand).killed());
+    assert_eq!(f.pty(hand).written(), ["vim\r"]);
+    assert_eq!(f.terminals.list(&task.id), ["2", "3"]);
 }

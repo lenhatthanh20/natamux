@@ -411,6 +411,7 @@ Each lived in the web `components/ui/` folder (removed) unless noted. "Keys" lis
 - Row 36, bottom border line. Tab: pad x 10, 13/500, icon 14 + label gap 6, muted; hover ink; selected ink + 2px ink bar at the bottom (inside the row). Optional count badge.
 - `role="tablist"`/`tab`/`tabpanel`, `aria-controls`. One tab stop; Left/Right/Home/End move and activate. Number keys 1-4 activate workspace tabs (see 5.1).
 - Overflow: horizontal scroll with 16px edge fades; no wrap. Right side of the row holds tab-specific actions (New terminal, layout).
+- New terminal takes the lowest free number from 2 that no stage of the task may use (`reserved` of `GET /tasks/<id>/terminals`), so no stage pastes into it or closes it. It waits for the first terminal list of an unfinished task.
 
 ### 4.8 List row (generic)
 - Height 28, pad x 8, radius 6, gap 6, icon 14, text 13. Trailing meta 12 muted, right-aligned, tabular.

@@ -246,3 +246,31 @@ fn a_maximized_task_shows_each_terminal_switched_to_full_size(cx: &mut TestAppCo
         "Restore did not draw every pane"
     );
 }
+
+fn add_terminal(panes: &Entity<ShellPanes>, cx: &mut VisualTestContext) -> Option<String> {
+    panes.update(cx, |panes, cx| panes.add(cx));
+    panes.read_with(cx, |panes, _| panes.added.last().cloned())
+}
+
+/// T-0419: a terminal opened by hand took the number of a stage's lane, so that stage pasted its
+/// prompt into it and closed it at its end.
+#[gpui::test]
+fn new_terminal_skips_the_names_the_stages_may_use(cx: &mut TestAppContext) {
+    let (dashboard, panes, cx) = open_task("T-0141", listed(&["1"]), cx);
+    dashboard.update(cx, |dashboard, _| {
+        let list = dashboard.data.terminals.get_mut("T-0141").unwrap();
+        list.reserved = vec!["1".into(), "2".into()];
+    });
+
+    assert_eq!(add_terminal(&panes, cx).as_deref(), Some("3"));
+}
+
+#[gpui::test]
+fn new_terminal_waits_for_the_list_of_a_running_task(cx: &mut TestAppContext) {
+    let (dashboard, panes, cx) = open_task("T-0141", listed(&["1"]), cx);
+    dashboard.update(cx, |dashboard, _| {
+        dashboard.data.terminals.remove("T-0141");
+    });
+
+    assert_eq!(add_terminal(&panes, cx), None);
+}

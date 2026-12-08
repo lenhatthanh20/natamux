@@ -8,6 +8,8 @@ use natamux_stages::actions::StageAction;
 
 use crate::{Fixture, SEND_BACK_LIMIT, expect_submitted, expect_written};
 
+#[path = "end_shell_hand.rs"]
+mod hand;
 #[path = "end_shell_more.rs"]
 mod more;
 #[path = "end_shell_turn.rs"]

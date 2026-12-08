@@ -158,13 +158,19 @@ impl ShellPanes {
         self.scroll.max_offset().y
     }
 
-    /// New terminal (Ctrl+Shift+`): the next number; its pane's socket starts the shell.
+    /// New terminal (Ctrl+Shift+`): a free number; its pane's socket starts the shell.
     pub fn add(&mut self, cx: &mut Context<Self>) {
-        let names = self.names(self.list(cx));
-        if self.task_id.is_none() || names.len() >= MAX_PANES {
+        let (list, data) = (self.list(cx), &self.dashboard.read(cx).data);
+        // With no list yet, the names the stages use are not known; a finished task runs none.
+        let task = self.task_id.as_ref().and_then(|id| data.task(id));
+        let names = self.names(list);
+        if task.is_none_or(|task| list.is_none() && !is_finished_state(task.state))
+            || names.len() >= MAX_PANES
+        {
             return;
         }
-        let name = next_terminal_name(&names);
+        let reserved = list.map(|list| list.reserved.as_slice()).unwrap_or_default();
+        let name = next_terminal_name(&names, reserved);
         self.added.push(name.clone());
         self.shown = Some(name.clone());
         self.focus_next = Some(name);
