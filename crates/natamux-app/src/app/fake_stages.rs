@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use natamux_client::ClientError;
+use natamux_core::stages::terminal_lane::{pinned_terminals_of, stage_terminals};
 use natamux_proto::agents::activity::TaskUsage;
 use natamux_proto::events::task_event::{StoredEvent, TaskEvent};
 use natamux_proto::stages::actions::{StageAction, StageActionInput, StageFile};
@@ -160,6 +161,33 @@ impl Data {
         self.stage_files.extend(files);
         let usage: BTreeMap<String, TaskUsage> = part!(seed, "usage");
         self.usage.extend(usage);
+    }
+
+    /// The names the task's stages may use, as the daemon's `reserved` (T-0419). The fake runs
+    /// no stage command, so it has no command terminal to add.
+    pub(super) fn reserved_of(&self, task_id: &str) -> Vec<String> {
+        let Some(task) = self.tasks.iter().find(|task| task.id == task_id) else {
+            return Vec::new();
+        };
+        let steps = resolve_steps(&steps_of(task), &reference_pipeline());
+        let events = self
+            .events
+            .get(task_id)
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let pinned = pinned_terminals_of(events.iter().map(|each| (each.accepted, &each.event)));
+        stage_terminals(&steps, &pinned)
+    }
+
+    /// Fills `reserved` of every seeded terminal list, so New terminal skips stage lanes here too.
+    pub(super) fn add_reserved_seed(&mut self) {
+        let ids: Vec<String> = self.terminals.keys().cloned().collect();
+        for id in ids {
+            let reserved = self.reserved_of(&id);
+            if let Some(list) = self.terminals.get_mut(&id) {
+                list.reserved = reserved;
+            }
+        }
     }
 
     /// Logs an accepted event of the task at the time of every fake write.

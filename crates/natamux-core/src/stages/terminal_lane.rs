@@ -103,10 +103,39 @@ pub fn terminal_at_start(steps: &[Step], stage_id: &str, pinned: &PinnedTerminal
     }
 }
 
+/// A testing stage with a command runs it in a terminal of its own, not in its lane's.
+fn runs_a_command(stage: &Stage) -> bool {
+    stage.kind == StageKind::Testing && stage.command.is_some()
+}
+
+/// The terminals the stages of a task may use: each one's terminal at its next start and its pin,
+/// sorted by number. The command terminal is the runner's to add. A terminal a person opens never
+/// takes one of these (T-0419).
+pub fn stage_terminals(steps: &[Step], pinned: &PinnedTerminals) -> Vec<String> {
+    let all: Vec<&Stage> = steps.iter().flat_map(Step::stages).collect();
+    let commands: Vec<&str> = all
+        .iter()
+        .filter(|stage| runs_a_command(stage))
+        .map(|stage| stage.id.as_str())
+        .collect();
+    let at_start = all
+        .iter()
+        .filter(|stage| !runs_a_command(stage))
+        .map(|stage| terminal_at_start(steps, &stage.id, pinned));
+    let pins = pinned
+        .iter()
+        .filter(|(stage, _)| !commands.contains(&stage.as_str()))
+        .map(|(_, terminal)| terminal.clone());
+    let mut names: Vec<String> = at_start.chain(pins).collect();
+    names.sort_by_key(|name| (name.parse::<u32>().unwrap_or(u32::MAX), name.clone()));
+    names.dedup();
+    names
+}
+
 /// `endsShell1`: Terminal 1 keeps the task's agent and its session, so endShell never closes it. A
 /// testing stage with a command runs it in a terminal of its own, which it may end.
 pub fn ends_shell1(steps: &[Step], stage: &Stage, pinned: &PinnedTerminals) -> bool {
-    if stage.kind == StageKind::Testing && stage.command.is_some() {
+    if runs_a_command(stage) {
         return false;
     }
     terminal_of_stage_pinned(steps, &stage.id, pinned) == "1"

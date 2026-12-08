@@ -145,6 +145,8 @@ fn terminals_of(state: &AppState, id: &str) -> Answer {
     }
     let mut closing = run.closing_shells(id);
     closing.sort_by_key(|name| name.parse::<u32>().unwrap_or(u32::MAX));
+    // The names stages may use: New terminal in the app skips them (T-0419).
+    let reserved = run.reserved_terminals(&task).unwrap_or_default();
     ok(json!({
         "terminals": terminals,
         "agents": agents,
@@ -152,6 +154,7 @@ fn terminals_of(state: &AppState, id: &str) -> Answer {
         "programs": programs,
         "restoring": restoring,
         "closing": closing,
+        "reserved": reserved,
         "shells": state.terminals.shell_ids(id),
     }))
 }

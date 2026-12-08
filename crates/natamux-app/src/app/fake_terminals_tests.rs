@@ -90,3 +90,22 @@ fn input_to_a_terminal_with_no_echo_goes_nowhere() {
     assert_eq!(heard(&mut handle.events).len(), 2);
     assert_eq!(block_on(handle.events.next()), None);
 }
+
+/// T-0419: demo mode lists the names the stages use, as the daemon does, so New terminal skips
+/// them there too.
+#[test]
+fn a_terminal_list_has_the_names_the_stages_of_its_task_may_use() {
+    let fake = FakeDaemon::default();
+    let list = fake.list_terminals("T-0146").unwrap();
+    assert!(list.reserved.contains(&"1".to_string()));
+    assert_eq!(list.reserved, fake.data().reserved_of("T-0146"));
+
+    // T-0139 has no list before: the reopen makes one. It is done and lists no stages, so it
+    // gets one here.
+    let one = vec![serde_json::json!("implement")];
+    fake.data().task_mut("T-0139").unwrap().stages = one;
+    fake.reopen_agent("T-0139").unwrap();
+    let reopened = fake.list_terminals("T-0139").unwrap();
+    assert!(reopened.reserved.contains(&"1".to_string()));
+    assert_eq!(reopened.reserved, fake.data().reserved_of("T-0139"));
+}

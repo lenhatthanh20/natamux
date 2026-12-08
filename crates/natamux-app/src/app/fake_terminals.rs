@@ -323,7 +323,9 @@ impl FakeDaemon {
         let mut data = self.data();
         let task = data.task_mut(task_id)?.clone();
         let agent = task.agent.clone();
+        let reserved = data.reserved_of(task_id);
         let list = data.terminals.entry(task_id.into()).or_default();
+        list.reserved = reserved;
         if !list.terminals.iter().any(|name| name == "1") {
             list.terminals.insert(0, "1".into());
         }

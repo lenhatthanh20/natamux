@@ -47,6 +47,19 @@ pub fn terminal_of_stage(steps: &[Step], stage_id: &str) -> String {
     }
 }
 
+/// The highest terminal name the daemon takes (`/^[1-9]\d{0,2}$/`).
+const LAST_TERMINAL: u32 = 999;
+
+/// The name of a terminal a person opens: the lowest number from 2 that no open terminal has and
+/// no stage may use. A stage then never pastes into it nor closes it. Terminal 1 is the task's.
+pub fn free_terminal(taken: &[String], reserved: &[String]) -> String {
+    let used = |name: &String| taken.contains(name) || reserved.contains(name);
+    (2..=LAST_TERMINAL)
+        .map(|number| number.to_string())
+        .find(|name| !used(name))
+        .unwrap_or_else(|| LAST_TERMINAL.to_string())
+}
+
 /// `canHaveOwnAgent`: a stage that an agent works on may use another one, wherever it runs. One
 /// that would run in Terminal 1 then runs in a terminal of its own, so Terminal 1 keeps the task's
 /// agent and its session.

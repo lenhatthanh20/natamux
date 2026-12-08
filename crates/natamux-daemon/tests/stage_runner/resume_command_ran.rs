@@ -93,7 +93,8 @@ fn runs_the_command_again_in_a_new_shell_with_no_agent() {
         ("testing", TaskState::Running)
     );
     assert_eq!(f.ptys().len(), shells_before + 1);
-    assert_eq!(shells(&f, &task.id), ["2"]);
+    // Terminal 2 is Test spec's lane in the build group, so the command takes 3 (T-0419).
+    assert_eq!(shells(&f, &task.id), ["3"]);
     assert_eq!(written_of_last(&f), [sh_line(&f, &task.id)]);
     let script = std::fs::read_to_string(script_of(&f, &task.id)).unwrap();
     assert!(script.contains("make test"));
@@ -113,7 +114,7 @@ fn runs_the_command_again_for_a_task_with_no_agent_or_one_natamux_cannot_start()
             "{agent}"
         );
         assert_eq!(f.task(&task.id).state, TaskState::Running, "{agent}");
-        assert_eq!(shells(&f, &task.id), ["2"], "{agent}");
+        assert_eq!(shells(&f, &task.id), ["3"], "{agent}");
         assert_eq!(written_of_last(&f), [sh_line(&f, &task.id)], "{agent}");
     }
 }
@@ -131,7 +132,7 @@ fn runs_the_command_again_for_each_task_in_its_own_shell() {
     for task in [&first, &second] {
         assert_eq!(last_two(&f, &task.id), ["agent.stopped", "stage.started"]);
         assert_eq!(f.task(&task.id).state, TaskState::Running);
-        assert_eq!(shells(&f, &task.id), ["2"]);
+        assert_eq!(shells(&f, &task.id), ["3"]);
         let script = std::fs::read_to_string(script_of(&f, &task.id)).unwrap();
         assert!(script.contains("make test"));
     }
@@ -163,7 +164,7 @@ fn runs_the_command_again_when_another_task_is_at_a_stage_the_settings_lost() {
     f.settle();
 
     assert_eq!(f.task(&task.id).state, TaskState::Running);
-    assert_eq!(shells(&f, &task.id), ["2"]);
+    assert_eq!(shells(&f, &task.id), ["3"]);
     assert_eq!(written_of_last(&f), [sh_line(&f, &task.id)]);
 }
 
@@ -200,7 +201,7 @@ fn runs_the_command_again_once_its_ci_check_has_a_result() {
     resume_all(&f);
 
     assert_eq!(last_two(&f, &task.id), ["agent.stopped", "stage.started"]);
-    assert_eq!(shells(&f, &task.id), ["2"]);
+    assert_eq!(shells(&f, &task.id), ["3"]);
 }
 
 // The settings schema keeps a testing stage out of a group, but the runner reads lanes the same
@@ -324,7 +325,7 @@ fn runs_the_command_once_the_task_gets_its_workspace() {
     f.with_workspace(&task.id);
 
     assert_eq!(f.task(&task.id).state, TaskState::Running);
-    assert_eq!(shells(&f, &task.id), ["2"]);
+    assert_eq!(shells(&f, &task.id), ["3"]);
 }
 
 // 'a stage that waits': the daemon stops, which ends every shell, and starts again.

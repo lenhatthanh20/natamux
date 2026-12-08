@@ -286,3 +286,22 @@ fn gives_the_lanes_of_a_group_in_a_path_the_terminals_of_a_group() {
     let ids = ["repro", "look", "fix", "plan"];
     assert_eq!(shells(&steps, &ids), ["1", "2", "1", "1"]);
 }
+
+fn names(list: &[&str]) -> Vec<String> {
+    list.iter().map(|name| name.to_string()).collect()
+}
+
+#[test]
+fn gives_a_hand_terminal_the_lowest_number_no_shell_or_stage_has() {
+    assert_eq!(free_terminal(&names(&["1"]), &[]), "2");
+    assert_eq!(free_terminal(&names(&["1", "3"]), &[]), "2");
+    // T-0419: a stage's own agent runs in 13 next; New terminal must not take it.
+    let reserved = names(&["1", "8", "12", "13", "14"]);
+    assert_eq!(free_terminal(&names(&["1", "12"]), &reserved), "2");
+    // The build group's Test spec lane is Terminal 2.
+    assert_eq!(free_terminal(&names(&["1"]), &names(&["1", "2"])), "3");
+    // Agent review with ownShell is Terminal 5.
+    let open = names(&["1", "2", "3", "4"]);
+    assert_eq!(free_terminal(&open, &names(&["1", "5"])), "6");
+    assert_eq!(free_terminal(&names(&["1", "x"]), &names(&["y"])), "2");
+}

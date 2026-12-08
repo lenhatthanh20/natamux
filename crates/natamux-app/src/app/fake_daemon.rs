@@ -153,6 +153,7 @@ impl Data {
         data.add_settings_seed();
         data.add_files_seed();
         data.add_projects_seed();
+        data.add_reserved_seed();
         data
     }
 
