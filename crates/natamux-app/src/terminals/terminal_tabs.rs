@@ -1,5 +1,7 @@
 //! The order and names of the terminal tabs.
 
+use std::collections::BTreeSet;
+
 use natamux_proto::stages::terminal_lane::free_terminal;
 use natamux_proto::terminals::list::TerminalList;
 
@@ -20,9 +22,20 @@ pub fn terminal_names(open: &[String], added: &[String]) -> Vec<String> {
     names
 }
 
-/// The name of a terminal the user adds: free in the grid, and no stage of the task may use it.
-pub fn next_terminal_name(names: &[String], reserved: &[String]) -> String {
-    free_terminal(names, reserved)
+/// The name of a terminal the user adds: free in the grid, and no stage of the task may use it
+/// (`list.reserved`). A terminal that still closes keeps its name too, in `list` or in `closing`
+/// (closed here, the daemon has not answered): the close would end the new terminal's shell.
+pub fn next_terminal_name(
+    names: &[String],
+    list: Option<&TerminalList>,
+    closing: &BTreeSet<String>,
+) -> String {
+    let listed = list.map(|list| list.closing.as_slice()).unwrap_or_default();
+    let taken: Vec<String> = names.iter().chain(listed).chain(closing).cloned().collect();
+    let reserved = list
+        .map(|list| list.reserved.as_slice())
+        .unwrap_or_default();
+    free_terminal(&taken, reserved)
 }
 
 /// The agent shells that the list of open terminals does not have: the daemon opened them after
@@ -85,22 +98,50 @@ mod tests {
 
     #[test]
     fn takes_the_lowest_free_number() {
-        assert_eq!(next_terminal_name(&names(&["1"]), &[]), "2");
-        assert_eq!(next_terminal_name(&names(&["1", "10", "2"]), &[]), "3");
+        assert_eq!(
+            next_terminal_name(&names(&["1"]), None, &BTreeSet::new()),
+            "2"
+        );
+        assert_eq!(
+            next_terminal_name(&names(&["1", "10", "2"]), None, &BTreeSet::new()),
+            "3"
+        );
     }
 
     #[test]
     fn does_not_take_a_name_that_a_stage_shell_or_an_added_shell_has() {
         // Shell 3 is a stage shell, Shell 2 was added by hand.
         let all = terminal_names(&names(&["1", "3"]), &names(&["2"]));
-        assert_eq!(next_terminal_name(&all, &[]), "4");
+        assert_eq!(next_terminal_name(&all, None, &BTreeSet::new()), "4");
     }
 
     #[test]
     fn does_not_take_a_name_a_stage_may_use_later() {
         // T-0419: ci-cd-watch runs in 13 next; a hand terminal there got its prompt.
-        let reserved = names(&["1", "2", "12", "13"]);
-        assert_eq!(next_terminal_name(&names(&["1", "12"]), &reserved), "3");
+        let list = TerminalList {
+            reserved: names(&["1", "2", "12", "13"]),
+            ..TerminalList::default()
+        };
+        let open = names(&["1", "12"]);
+        assert_eq!(
+            next_terminal_name(&open, Some(&list), &BTreeSet::new()),
+            "3"
+        );
+    }
+
+    #[test]
+    fn does_not_take_the_name_of_a_terminal_that_still_closes() {
+        // T-0421: Terminal 2 closed and New terminal at once gave 2 again; the close in flight
+        // then ended the new terminal's shell.
+        let list = TerminalList {
+            closing: names(&["3"]),
+            ..TerminalList::default()
+        };
+        let closing = BTreeSet::from(["2".to_string()]);
+        assert_eq!(
+            next_terminal_name(&names(&["1"]), Some(&list), &closing),
+            "4"
+        );
     }
 
     #[test]

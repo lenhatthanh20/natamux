@@ -294,3 +294,20 @@ fn keeps_the_stages_on_disk_when_start_and_draft_are_both_the_default() {
     let saved = merge_changes(&none, &none, &settings(stages.clone()));
     assert_eq!(saved.get("stages"), Some(&stages));
 }
+
+// T-0421: no `stages` on disk reads as the default stages. The merge took them for stages added
+// on disk and saved them between the person's own stages.
+#[test]
+fn takes_the_draft_stages_as_a_whole_when_the_file_has_none_now() {
+    let start = settings(json!([stage("a"), stage("b")]));
+    let draft = json!([stage_with("a", "name", "Mine"), stage("b")]);
+    let gone = object(json!({ "team": "web" }));
+    assert_eq!(
+        Value::Object(merge_changes(&start, &settings(draft.clone()), &gone)),
+        json!({ "team": "web", "stages": draft })
+    );
+    assert_eq!(
+        merge_changes(&start, &settings(draft.clone()), &RawSettings::new()).get("stages"),
+        Some(&draft)
+    );
+}

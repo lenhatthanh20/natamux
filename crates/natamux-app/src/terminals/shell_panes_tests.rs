@@ -325,3 +325,14 @@ fn new_terminal_waits_for_the_list_of_a_running_task(cx: &mut TestAppContext) {
 
     assert_eq!(add_terminal(&panes, cx), None);
 }
+
+/// T-0421: the close of Terminal 2 was still on its way when New terminal gave 2 again.
+#[gpui::test]
+fn new_terminal_skips_the_name_of_a_terminal_that_still_closes(cx: &mut TestAppContext) {
+    let (_dashboard, panes, cx) = open_task("T-0141", listed(&["1", "2"]), cx);
+    panes.update(cx, |panes, _| {
+        panes.closing.insert("2".to_owned());
+    });
+
+    assert_eq!(add_terminal(&panes, cx).as_deref(), Some("3"));
+}

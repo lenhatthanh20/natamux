@@ -4,8 +4,8 @@
 //! draft; Mod+Enter is ignored while saving; Esc leaves the Add stage sheet open, then closes
 //! Settings once the sheet is closed; Tab
 //! walks the page's stops and wraps. Reload, Overwrite, Reset, Import and Export have no focus
-//! stop, so the tests call what their click calls. A file another client changes while the page
-//! is open reloads a clean draft, and shows the alert over edits.
+//! stop, so the tests call what their click calls. The poll of the file while the page is open:
+//! `project_settings_poll_tests.rs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,7 +15,7 @@ use gpui::{AppContext as _, Entity, FocusHandle, TestAppContext, VisualTestConte
 use natamux_proto::stages::catalog::default_pipeline;
 use serde_json::{Map, Value};
 
-use super::{FILE_POLL, ProjectSettingsPage};
+use super::ProjectSettingsPage;
 use crate::app::dashboard::Dashboard;
 use crate::app::fake_daemon;
 use crate::app::settings_rules::{SettingsFocus, SettingsPage};
@@ -23,19 +23,18 @@ use crate::app::settings_view::SettingsView;
 use crate::app::test_driver::{activate, press, press_now};
 use crate::app::test_views::{self, PROJECT};
 use crate::components::dialog::DialogLayer;
-use crate::components::motion;
 use crate::stages::add_stage_dialog;
 use crate::stages::pipeline_editor::PipelineEditor;
 
-struct Open {
+pub(super) struct Open {
     settings: Entity<SettingsView>,
     dashboard: Entity<Dashboard>,
-    page: Entity<ProjectSettingsPage>,
+    pub(super) page: Entity<ProjectSettingsPage>,
     pipeline: Entity<PipelineEditor>,
 }
 
 /// Settings on the project's page, with the focus on the page, as its Settings button opens it.
-fn open_settings(cx: &mut TestAppContext) -> (Open, &mut VisualTestContext) {
+pub(super) fn open_settings(cx: &mut TestAppContext) -> (Open, &mut VisualTestContext) {
     let (settings, dashboard, cx) = test_views::init_app(cx, |dashboard, window, cx| {
         cx.new(|cx| SettingsView::new(dashboard, window, cx))
     });
@@ -61,18 +60,18 @@ fn open_settings(cx: &mut TestAppContext) -> (Open, &mut VisualTestContext) {
 }
 
 /// The file of the fake now: its version and its keys.
-fn file() -> (Option<String>, Map<String, Value>) {
+pub(super) fn file() -> (Option<String>, Map<String, Value>) {
     let loaded = fake_daemon::shared().load_settings(PROJECT).unwrap();
     let text = loaded.text.unwrap_or_default();
     let raw = serde_json::from_str(&text).unwrap_or_default();
     (loaded.version, raw)
 }
 
-fn send_backs_of(raw: &Map<String, Value>) -> Option<u64> {
+pub(super) fn send_backs_of(raw: &Map<String, Value>) -> Option<u64> {
     raw.get("agents")?.get("maxSendBacks")?.as_u64()
 }
 
-fn edit(open: &Open, most: usize, cx: &mut VisualTestContext) {
+pub(super) fn edit(open: &Open, most: usize, cx: &mut VisualTestContext) {
     open.pipeline.update(cx, |pipeline, cx| {
         pipeline.set_max_send_backs(Some(most), cx)
     });
@@ -380,101 +379,4 @@ fn t15_tab_walks_the_stops_of_the_page_and_wraps(cx: &mut TestAppContext) {
     assert!(!in_page);
     press(cx, "shift-tab");
     assert!(focused(ring.last().unwrap(), cx));
-}
-
-/// Another client writes the file: `maxSendBacks` becomes `most`.
-fn other_client_sets(most: u64) {
-    let (_, mut raw) = file();
-    raw.entry("agents")
-        .or_insert_with(|| Value::Object(Map::new()))
-        .as_object_mut()
-        .unwrap()
-        .insert("maxSendBacks".into(), Value::from(most));
-    fake_daemon::shared()
-        .save_settings(PROJECT, raw, None)
-        .unwrap();
-}
-
-/// One poll of the file, with the window active.
-fn poll_once(cx: &mut VisualTestContext) {
-    cx.update(|_, cx| motion::set_active(true, cx));
-    cx.executor().advance_clock(FILE_POLL);
-    cx.run_until_parked();
-}
-
-fn base_version(open: &Open, cx: &mut VisualTestContext) -> Option<String> {
-    open.page
-        .read_with(cx, |page, _| page.base.as_ref().unwrap().version.clone())
-}
-
-#[gpui::test]
-fn a_changed_file_reloads_a_clean_draft_by_itself(cx: &mut TestAppContext) {
-    let (open, cx) = open_settings(cx);
-    other_client_sets(4);
-    poll_once(cx);
-    let (conflict, dirty, most) = open.page.read_with(cx, |page, cx| {
-        let most = page.pipeline().unwrap().read(cx).max_send_backs();
-        (page.conflict, page.dirty(cx), most)
-    });
-    assert!(!conflict);
-    assert!(!dirty);
-    assert_eq!(most, Some(4));
-    assert_eq!(base_version(&open, cx), file().0);
-}
-
-#[gpui::test]
-fn a_changed_file_keeps_edits_and_shows_the_alert(cx: &mut TestAppContext) {
-    let (open, cx) = open_settings(cx);
-    let first = base_version(&open, cx);
-    edit(&open, 3, cx);
-    other_client_sets(4);
-    poll_once(cx);
-    let (conflict, most) = open.page.read_with(cx, |page, cx| {
-        let most = page.pipeline().unwrap().read(cx).max_send_backs();
-        (page.conflict, most)
-    });
-    assert!(conflict);
-    assert_eq!(most, Some(3));
-    // Save still checks the version first read, so it cannot replace the new file.
-    assert_eq!(base_version(&open, cx), first);
-
-    open.page.update(cx, |page, cx| page.reload(cx));
-    cx.run_until_parked();
-    let (conflict, dirty, most) = open.page.read_with(cx, |page, cx| {
-        let most = page.pipeline().unwrap().read(cx).max_send_backs();
-        (page.conflict, page.dirty(cx), most)
-    });
-    assert!(!conflict);
-    assert!(!dirty);
-    assert_eq!(most, Some(4));
-}
-
-#[gpui::test]
-fn the_own_save_does_not_show_the_alert(cx: &mut TestAppContext) {
-    let (open, cx) = open_settings(cx);
-    edit(&open, 3, cx);
-    press(cx, "mod-enter");
-    poll_once(cx);
-    assert!(!open.page.read_with(cx, |page, _| page.conflict));
-    assert_eq!(base_version(&open, cx), file().0);
-}
-
-/// Review 1: a check sent before a save and answered after it is out of date.
-#[gpui::test]
-fn a_check_sent_before_a_save_is_dropped(cx: &mut TestAppContext) {
-    let (open, cx) = open_settings(cx);
-    let saves = open.page.read_with(cx, |page, _| page.saves);
-    let before = fake_daemon::shared().load_settings(PROJECT).unwrap();
-    edit(&open, 3, cx);
-    press(cx, "mod-enter");
-    open.page
-        .update(cx, |page, cx| page.took_check(&before, saves, cx));
-    cx.run_until_parked();
-    let (conflict, most) = open.page.read_with(cx, |page, cx| {
-        let most = page.pipeline().unwrap().read(cx).max_send_backs();
-        (page.conflict, most)
-    });
-    assert!(!conflict);
-    assert_eq!(most, Some(3));
-    assert_eq!(base_version(&open, cx), file().0);
 }

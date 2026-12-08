@@ -2,6 +2,7 @@
 //! up and Move down in the project menu. The order is the daemon's (`PUT /repos/order`).
 
 use gpui::DragMoveEvent;
+use natamux_proto::projects::repo::Repo;
 use ui::prelude::*;
 
 use super::workspace_tree::WorkspaceTree;
@@ -58,6 +59,17 @@ pub fn move_project(ids: &[String], id: &str, up: bool) -> Vec<String> {
         out.swap(at, to);
     }
     out
+}
+
+/// The projects to show after the save of an order failed: `before`, but only while the list
+/// still has the order that was `shown` for the save. A list the daemon sent meanwhile is newer
+/// than `before`, so it stays.
+pub fn after_failed_order(now: Vec<Repo>, before: Vec<Repo>, shown: &[String]) -> Vec<Repo> {
+    if now.iter().map(|repo| &repo.id).eq(shown) {
+        before
+    } else {
+        now
+    }
 }
 
 impl WorkspaceTree {

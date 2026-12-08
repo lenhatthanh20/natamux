@@ -14,3 +14,4 @@ GHSA-c3g6-c3ff-69cg 2026-05-08 agent terminal tool; not in the kept crates
 GHSA-63qj-jc2q-7hg5 2026-05-08 SSH and WSL remote; not in the kept crates
 GHSA-fj2r-rmw6-h222 2026-05-08 git integration; not in the kept crates
 GHSA-rqq3-p6x4-q866 2026-05-08 agent terminal tool; not in the kept crates
+GHSA-j58f-3f5r-956h 2026-11-27 worktree trust for .zed/tasks.json and debug.json (crates/project); not in the kept crates
