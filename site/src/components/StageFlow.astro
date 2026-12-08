@@ -74,12 +74,12 @@ const captions: [number, number, string][] = [
   [0, 6, 'Context: Natamux collects the task into context.md.'],
   [6, 18, 'Spec: agent A writes spec.md, then waits for your approval.'],
   [18, 30, 'Plan: agent A writes plan.md in the same session. You approve it.'],
-  [30, 46, 'Two agents at once: agent B writes the test spec in Shell 2 while agent A implements in Shell 1.'],
+  [30, 46, 'Two agents at once: agent B writes the test spec in Terminal 2 while agent A implements in Terminal 1.'],
   [46, 52, 'Automated tests: agent A adds a test for each case and runs all tests.'],
-  [52, 58, 'Review: agent C reads the changes in Shell 5, in a session of its own.'],
+  [52, 58, 'Review: agent C reads the changes in Terminal 5, in a session of its own.'],
   [58, 66, 'Findings: the review agent sends the task back to Implement, with the reasons.'],
   [66, 80, 'Implement runs again with “What to change: …”, then the tests. Test spec stays done.'],
-  [80, 88, 'Review runs again. A third send back is refused, and the task waits for you instead.'],
+  [80, 88, 'Review runs again. With a limit of 2 send backs, a third is refused and the task waits for you.'],
   [88, 97, 'No findings: Release waits for you to open the pull request. The merge finishes the task.'],
 ]
 captions.forEach(([a, b], i) => (timeline[`cap-${i}`] = [[a, b]]))
@@ -360,9 +360,9 @@ const check = (cx: number, cy: number) =>
   </div>
 
   <ul class="sf-legend">
-    <li><span class="sf-dot" style="--c: var(--sf-a)">A</span> The task's agent, Shell 1</li>
-    <li><span class="sf-dot" style="--c: var(--sf-b)">B</span> Test spec agent, Shell 2</li>
-    <li><span class="sf-dot" style="--c: var(--sf-c)">C</span> Review agent, Shell 5</li>
+    <li><span class="sf-dot" style="--c: var(--sf-a)">A</span> The task's agent, Terminal 1</li>
+    <li><span class="sf-dot" style="--c: var(--sf-b)">B</span> Test spec agent, Terminal 2</li>
+    <li><span class="sf-dot" style="--c: var(--sf-c)">C</span> Review agent, Terminal 5</li>
     <li><span class="sf-person" aria-hidden="true"></span> Waits for your approval</li>
   </ul>
 
@@ -370,18 +370,18 @@ const check = (cx: number, cy: number) =>
     <summary>The flow in words</summary>
     <ol>
       <li>Context: Natamux writes <code>context.md</code> from your notes, a GitHub issue or a skill.</li>
-      <li>Spec: the task's agent (A) writes <code>spec.md</code> in Shell 1. You approve it.</li>
+      <li>Spec: the task's agent (A) writes <code>spec.md</code> in Terminal 1. You approve it.</li>
       <li>Plan: agent A writes <code>plan.md</code> in the same session. You approve it.</li>
       <li>
-        Test spec and Implement start together. Agent B writes <code>test-spec.md</code> in Shell 2
-        without reading the code; you approve it. Agent A writes the tests and the code in Shell 1.
+        Test spec and Implement start together. Agent B writes <code>test-spec.md</code> in Terminal 2
+        without reading the code; you approve it. Agent A writes the tests and the code in Terminal 1.
       </li>
       <li>Automated tests: when both are done, agent A adds a test for each case and runs all tests.</li>
-      <li>Review: agent C starts in Shell 5 and writes <code>review.md</code>.</li>
+      <li>Review: agent C starts in Terminal 5 and writes <code>review.md</code>.</li>
       <li>
         With findings, agent C sends the task back to Implement with the reasons. Implement,
-        Automated tests and Review run again. A third send back is refused, and the task waits
-        for you instead.
+        Automated tests and Review run again. With a limit of 2 send backs, a third is refused,
+        and the task waits for you instead.
       </li>
       <li>Without findings, the task goes to Release. You open the pull request; the merge finishes the task.</li>
     </ol>
@@ -622,11 +622,14 @@ const check = (cx: number, cy: number) =>
     gap: 0.4rem;
     margin: 0;
   }
+  /* Sized in em, so the circle grows with its letter when the browser makes text larger. */
   .sf-dot {
     display: inline-grid;
+    flex: none;
     place-items: center;
-    width: 1.25rem;
-    height: 1.25rem;
+    width: 1.8em;
+    height: 1.8em;
+    line-height: 1;
     border: 1px solid var(--c);
     border-radius: 50%;
     background: color-mix(in srgb, var(--c) 20%, transparent);
@@ -635,8 +638,9 @@ const check = (cx: number, cy: number) =>
     font-weight: 700;
   }
   .sf-person {
-    width: 1.25rem;
-    height: 1.25rem;
+    flex: none;
+    width: 1.55em;
+    height: 1.55em;
     border: 1.5px solid var(--sf-you);
     border-radius: 50%;
     background:

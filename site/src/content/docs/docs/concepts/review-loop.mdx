@@ -52,7 +52,7 @@ Test spec waits for your approval because the test cases decide what **Automated
 
 ## The review agent
 
-**Review** is an `agent` stage with its own terminal (`"ownShell": true`). It runs in **Terminal 5**, apart from the agent that wrote the code.
+**Review** is an `agent` stage with its own terminal (`"ownShell": true`). By default it runs in **Terminal 5**, apart from the agent that wrote the code. With an agent of its own, it gets another terminal (see [Choose the review agent](#choose-the-review-agent)).
 
 - It reads `spec.md` and the reports of earlier stages, such as `test-spec.md` in this workflow, then the changes: what is not committed (`git status`, `git diff`) and the commits of the branch that are not on the default branch.
 - It does not change code.
@@ -93,7 +93,7 @@ In the file, these are the `agent` and `args` fields of the Review stage:
 }
 ```
 
-The agent can be `claude-code`, `codex`, `gemini`, `copilot` or `cursor`. The same works for **Test spec**, which also starts its own agent. There is no global review setting: each project sets it on its Review stage. See [Choose a model](/docs/concepts/stages/#choose-a-model).
+The agent can be any agent in the list, such as `claude-code`, `codex` or `gemini`, or one of your own (see [Agents](/docs/agents/)). With its own agent or arguments, Review no longer runs in Terminal 5: it gets a terminal of its own, Terminal 6 plus its place among the stages. The same works for **Test spec**, which also starts its own agent. There is no global review setting: each project sets it on its Review stage. See [Choose a model](/docs/concepts/stages/#choose-a-model).
 
 ## Findings send the task back
 
@@ -107,7 +107,7 @@ and stops, without `natamux done`. Then:
 
 1. The task goes back to **Implement**, the last agent stage before Review. **Test spec** is done and does not run again.
 2. Agent A gets the Implement prompt again, with `What to change: <the reasons>` added at the end. It goes into the same session in Terminal 1.
-3. **Automated tests** and **Review** run again after it. The review agent gets its prompt in the same Terminal 5 session, so it knows what it asked for.
+3. **Automated tests** and **Review** run again after it. The review agent gets its prompt in the same terminal and session as before, so it knows what it asked for.
 4. The Implement card in **Progress** shows **Sent back 1×**, and the panel counts the times the task was sent back.
 
 <Figure src="/screens/native/task-sent-back" width={1600} height={900} alt="A native task workspace with its terminals and Progress panel. Review has a second-run count and the task waits at Manual review." caption="Review has run twice and the task waits at Manual review. The native workspace keeps its terminals and stage progress together. Terminal output is scripted." />
@@ -142,7 +142,7 @@ In [project settings](/docs/guides/project-settings/) you can:
 
 - turn **Test spec** or **Review** off, or turn **Wait for my approval** on for Review;
 - add **Manual review** after Review, so a person reads the diff before release;
-- add more report stages, such as **Security review**. All stages with their own terminal share **Terminal 5**: when the Review agent still runs there, a later report stage gets its prompt in that same session, not a new agent;
+- add more report stages, such as **Security review**. Stages with their own terminal and no agent or arguments of their own share **Terminal 5**: when the Review agent still runs there, a later report stage gets its prompt in that same session, not a new agent;
 - add a CI watcher stage that sends the task back when a check fails (see the examples in [Build a workflow](/docs/guides/workflows/));
 - run a hard stage, such as Implement, as a [workflow](/docs/concepts/stages/#run-a-stage-as-a-workflow) with Claude Code.
 
