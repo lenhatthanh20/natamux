@@ -21,7 +21,7 @@ use crate::app::source::reason;
 use crate::components::confirm::Confirm;
 use crate::components::motion;
 use crate::components::toast_rules::ToastTone;
-use crate::stages::editor_draft::{format_settings, parse_draft};
+use crate::stages::editor_draft::{format_settings, parse_draft, same_settings};
 use crate::stages::editor_fields::shell_fields;
 use crate::stages::editor_merge::merge_changes;
 
@@ -146,6 +146,9 @@ impl ProjectSettingsPage {
         let Some(draft) = stages.editor.read(cx).raw().cloned() else {
             return;
         };
+        // From the click on: a second click while the file is read would save twice, and the
+        // second save, with the version of before the first, would show the alert again.
+        self.saving = true;
         let seen = parse_draft(&format_settings(&draft))
             .map(|seen| shell_fields(&seen.steps))
             .unwrap_or_default();
@@ -153,6 +156,7 @@ impl ProjectSettingsPage {
         cx.spawn_in(window, async move |this, cx| {
             let fresh = fresh.await.ok();
             this.update_in(cx, |this, window, cx| {
+                this.saving = false;
                 // A file that cannot be read keeps none of its keys: the edits replace it.
                 let now = fresh
                     .as_ref()
@@ -262,7 +266,8 @@ impl ProjectSettingsPage {
         .detach();
     }
 
-    /// A clean draft takes a changed file; edits stay, and the alert lets the person choose. The
+    /// A clean draft takes a changed file; edits stay, and the alert lets the person choose. A
+    /// file with the same settings in other bytes only moves the base. The
     /// base keeps the version first read, so Save cannot replace the new file unasked. `saves` is
     /// the save count when the check was sent.
     pub(super) fn took_check(
@@ -277,6 +282,12 @@ impl ProjectSettingsPage {
         // A save sent after the check moves the version itself; the check's file is older.
         let stale = saves != self.saves;
         if stale || self.saving || self.conflict || fresh.version == base.version {
+            return;
+        }
+        let next = base_of(fresh);
+        if next.broken.is_none() && same_settings(&next.text, &base.text) {
+            // Only the bytes changed (line ends, key order, a format tool): nothing to choose.
+            self.base = Some(next);
             return;
         }
         if self.dirty(cx) {

@@ -169,8 +169,7 @@ impl ShellPanes {
         {
             return;
         }
-        let reserved = list.map(|list| &list.reserved[..]).unwrap_or_default();
-        let name = next_terminal_name(&names, reserved);
+        let name = next_terminal_name(&names, list, &self.closing);
         self.added.push(name.clone());
         self.shown = Some(name.clone());
         self.focus_next = Some(name);

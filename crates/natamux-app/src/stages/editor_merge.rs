@@ -29,7 +29,8 @@ const MAX_DEPTH: usize = 8;
 ///     draft's order, with the stages added on disk put after their neighbour on disk;
 ///   - a node the person removed goes; one removed on disk goes too, unless the person edited it;
 ///   - a node moved by the person stays where the person put it.
-/// - Stages that cannot be read on one side: the draft's `stages` win as a whole.
+/// - Stages that cannot be read on one side, or no `stages` on disk now: the draft's `stages` win
+///   as a whole.
 pub fn merge_changes(start: &RawSettings, draft: &RawSettings, now: &RawSettings) -> RawSettings {
     let merged = merge_keys(start, draft, now);
     let sides = [start, draft, now].map(|raw| read_steps(raw.get("stages")));
@@ -46,6 +47,11 @@ pub fn merge_changes(start: &RawSettings, draft: &RawSettings, now: &RawSettings
             }
             None => without(&merged, "stages"),
         };
+    }
+    if !now.contains_key("stages") {
+        // No stages on disk now (the key or the file is gone) reads as the default stages, and
+        // nobody added those: the draft's `stages` win as a whole.
+        return merged;
     }
     match merge_steps(&start_steps, &draft_steps, &now_steps) {
         Some(steps) => with_steps(&merged, &steps),

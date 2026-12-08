@@ -300,6 +300,10 @@ impl EventEmitter<Discarded> for ProjectSettingsPage {}
 #[path = "project_settings_page_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "project_settings_poll_tests.rs"]
+mod poll_tests;
+
 impl Focusable for ProjectSettingsPage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus.clone()

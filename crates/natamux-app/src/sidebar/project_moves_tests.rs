@@ -44,3 +44,31 @@ fn move_up_and_down_stop_at_the_ends() {
     assert_eq!(move_project(&three, "c", false), three);
     assert_eq!(move_project(&three, "x", true), three);
 }
+
+fn repos(list: &[&str]) -> Vec<Repo> {
+    let repo = |id: &&str| Repo {
+        id: (*id).to_owned(),
+        name: format!("project {id}"),
+        path: format!("/src/{id}"),
+        worktrees_dir: None,
+    };
+    list.iter().map(repo).collect()
+}
+
+#[test]
+fn a_failed_order_puts_the_old_list_back() {
+    let before = repos(&["a", "b", "c"]);
+    let shown = ids(&["b", "a", "c"]);
+    let now = repos(&["b", "a", "c"]);
+    assert_eq!(after_failed_order(now, before.clone(), &shown), before);
+}
+
+// T-0421: another client added project z, so the save answered 409. The list with z came
+// before the answer; the old list put back over it lost z until the next change.
+#[test]
+fn a_failed_order_keeps_a_list_the_daemon_sent_meanwhile() {
+    let before = repos(&["a", "b", "c"]);
+    let shown = ids(&["b", "a", "c"]);
+    let newer = repos(&["a", "b", "c", "z"]);
+    assert_eq!(after_failed_order(newer.clone(), before, &shown), newer);
+}

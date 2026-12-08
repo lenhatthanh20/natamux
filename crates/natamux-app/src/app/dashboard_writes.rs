@@ -16,6 +16,7 @@ use crate::components::toast_rules::ToastTone;
 use crate::components::toasts::{ToastAction, push_toast};
 use crate::projects::repo_trust_dialog::rules::repo_name;
 use crate::projects::repo_trust_dialog::{config_refused, review_task};
+use crate::sidebar::project_moves::after_failed_order;
 use crate::sidebar::workspace_groups::DEFAULT_REPO_ID;
 use crate::tasks::delete_finished::{DeleteJob, DeleteOutcome, delete_summary, delete_toast};
 use crate::tasks::task_rules::actions_for;
@@ -323,7 +324,7 @@ impl Dashboard {
     }
 
     /// Shows the projects in the order of `ids` at once, then saves it. A failed save puts the
-    /// old order back; the toast says why.
+    /// old order back, unless the daemon sent a list meanwhile; the toast says why.
     pub fn reorder_repos(&mut self, ids: Vec<String>, cx: &mut Context<Self>) -> Written<()> {
         let Some(source) = self.source.clone() else {
             return Self::no_daemon();
@@ -331,6 +332,7 @@ impl Dashboard {
         let before = self.data.repos.clone();
         let place = |id: &str| ids.iter().position(|each| each == id).unwrap_or(usize::MAX);
         self.data.repos.sort_by_key(|repo| place(repo.id.as_str()));
+        let shown: Vec<String> = self.data.repos.iter().map(|repo| repo.id.clone()).collect();
         self.data.gens.bump(Part::Repos);
         cx.notify();
         let saved = self.write(source.reorder_repos(&ids), false, cx, |_, _, _| {});
@@ -338,7 +340,8 @@ impl Dashboard {
             let result = saved.await;
             if result.is_err() {
                 this.update(cx, |this, cx| {
-                    this.data.repos = before;
+                    let now = std::mem::take(&mut this.data.repos);
+                    this.data.repos = after_failed_order(now, before, &shown);
                     this.data.gens.bump(Part::Repos);
                     cx.notify();
                 })
