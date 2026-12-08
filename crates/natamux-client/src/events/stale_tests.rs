@@ -6,12 +6,41 @@ fn shown(ids: &[&str]) -> BTreeSet<String> {
 
 #[test]
 fn shells_of_a_task_not_shown_are_not_read() {
+    let shown = shown(&["T-1"]);
+    let of = |text: &str| changed_shells(text, &shown);
+    assert_eq!(of(r#"{"kind":"shells.changed","taskId":"T-2"}"#), None);
+    let read = of(r#"{"kind":"shells.changed","taskId":"T-1"}"#);
+    assert_eq!(read.as_deref(), Some("T-1"));
+    // Another kind of message for a shown task reads no list.
+    assert_eq!(of(r#"{"kind":"workspace.dirty","taskId":"T-1"}"#), None);
+}
+
+/// T-0420: the list of a `shells.changed` is read in its own lane, so the round of the other
+/// parts must not read it a second time.
+#[test]
+fn a_shells_change_leaves_the_list_to_its_lane() {
     let mut stale = Stale::default();
     let shown = shown(&["T-1"]);
-    stale.note(r#"{"kind":"shells.changed","taskId":"T-2"}"#, &shown);
-    assert!(stale.terminals.is_empty());
     stale.note(r#"{"kind":"shells.changed","taskId":"T-1"}"#, &shown);
-    assert_eq!(stale.terminals, shown);
+    assert!(stale.terminals.is_empty());
+    assert_eq!(
+        stale.passed,
+        [DashboardEvent::ShellsChanged {
+            task_id: "T-1".into()
+        }]
+    );
+}
+
+#[test]
+fn only_a_read_of_a_second_or_more_is_told_as_slow() {
+    assert_eq!(slow_read("tasks", Duration::from_millis(999)), None);
+    assert_eq!(
+        slow_read("terminals:T-1", Duration::from_millis(1250)),
+        Some(DashboardEvent::SlowRead {
+            part: "terminals:T-1".into(),
+            ms: 1250
+        })
+    );
 }
 
 #[test]

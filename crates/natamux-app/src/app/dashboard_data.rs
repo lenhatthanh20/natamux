@@ -116,6 +116,8 @@ pub struct DashboardData {
     /// `GET /security`, read at connect and on `security.changed`.
     pub security: natamux_proto::projects::security::SecurityView,
     pub terminals: BTreeMap<String, TerminalList>,
+    /// When the feed last brought the list of each task (`list_came`).
+    lists_at: BTreeMap<String, Instant>,
     pub preparing: BTreeMap<String, PreparingStep>,
     /// The event log of each task that shows an attention card, with the `updatedAt` it was
     /// read for: the question or the failure reason.
@@ -156,6 +158,7 @@ impl Default for DashboardData {
             diff_stats: BTreeMap::new(),
             security: Default::default(),
             terminals: BTreeMap::new(),
+            lists_at: BTreeMap::new(),
             preparing: BTreeMap::new(),
             events: BTreeMap::new(),
             announced: BTreeSet::new(),
@@ -248,9 +251,20 @@ impl DashboardData {
             | DashboardEvent::ShellsChanged { .. }
             | DashboardEvent::ReviewCommentsChanged { .. }
             | DashboardEvent::TaskLogged { .. }
+            | DashboardEvent::SlowRead { .. }
             | DashboardEvent::SecurityChanged => {}
         }
         None
+    }
+
+    /// The feed brought the list of a task at `at`. A grid that draws soon after needs no read
+    /// of its own to trust it (T-0420, `ShellPanes::waits_for_list`).
+    pub fn list_came(&mut self, task_id: &str, at: Instant) {
+        self.lists_at.insert(task_id.to_owned(), at);
+    }
+
+    pub fn list_at(&self, task_id: &str) -> Option<Instant> {
+        self.lists_at.get(task_id).copied()
     }
 
     /// Takes a whole list. A task equal to the one held keeps the Arc held, so the rows that
@@ -464,6 +478,7 @@ impl DashboardData {
     fn drop_parts_of(&mut self, id: &str) {
         self.events.remove(id);
         self.terminals.remove(id);
+        self.lists_at.remove(id);
         for part in [Part::Tasks, Part::Events, Part::Terminals] {
             self.gens.bump(part);
         }

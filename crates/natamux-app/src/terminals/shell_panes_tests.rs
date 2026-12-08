@@ -188,6 +188,57 @@ fn an_answer_that_waited_long_for_a_draw_ends_no_wait(cx: &mut TestAppContext) {
     assert!(cached("T-0141/1", cx), "Terminal 1 did not show");
 }
 
+/// The grid of T-0146 once the feed brought a list with Terminals 1 and 2, `age` ago. The fake
+/// daemon lists Terminals 1, 2, 10 and 12, so a read of the grid's own shows in the list held.
+fn open_after_a_feed_list(
+    age: Duration,
+    cx: &mut TestAppContext,
+) -> (Entity<Dashboard>, &mut VisualTestContext) {
+    test_views::init(cx);
+    let source = Arc::new(Source::FakeDaemon);
+    let dashboard = cx.new(|cx| Dashboard::new(Ok(source), Default::default(), cx));
+    cx.run_until_parked();
+    dashboard.update(cx, |dashboard, cx| {
+        let now = cx.background_executor().now();
+        let list = listed(&["1", "2"]);
+        dashboard.data.terminals.insert("T-0146".into(), list);
+        dashboard.data.list_came("T-0146", now);
+    });
+    cx.executor().advance_clock(age);
+    let shown = dashboard.clone();
+    let (panes, cx) = cx.add_window_view(move |_, cx| ShellPanes::new(shown, cx));
+    panes.update(cx, |panes, cx| panes.set_task(Some("T-0146".into()), cx));
+    cx.run_until_parked();
+    (dashboard, cx)
+}
+
+fn held(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) -> Vec<String> {
+    dashboard.read_with(cx, |dashboard, _| {
+        dashboard.data.terminals["T-0146"].terminals.clone()
+    })
+}
+
+/// T-0420: after Approve the feed brings the list with the shell of the next stage. The grid
+/// read the list once more for that shell and drew the skeleton in place of every pane.
+#[gpui::test]
+fn a_shell_of_a_list_the_feed_just_brought_gets_its_terminal_with_no_read(cx: &mut TestAppContext) {
+    let (dashboard, cx) = open_after_a_feed_list(Duration::ZERO, cx);
+
+    assert!(cached("T-0146/2", cx), "Terminal 2 did not show");
+    assert_eq!(held(&dashboard, cx), ["1", "2"], "the grid read the list");
+}
+
+#[gpui::test]
+fn a_shell_of_a_list_the_feed_brought_long_ago_still_waits_for_a_read(cx: &mut TestAppContext) {
+    let (dashboard, cx) = open_after_a_feed_list(Duration::from_secs(2), cx);
+
+    assert_eq!(
+        held(&dashboard, cx),
+        ["1", "2", "10", "12"],
+        "the grid trusted an old list"
+    );
+}
+
 fn shown(panes: &Entity<ShellPanes>, cx: &mut VisualTestContext) -> Option<String> {
     panes.read_with(cx, |panes, _| panes.shown.clone())
 }

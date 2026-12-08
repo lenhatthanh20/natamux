@@ -17,6 +17,7 @@ pub mod events {
     pub mod live;
     pub mod stale;
     pub(crate) mod task_body;
+    pub(crate) mod terminal_lists;
 }
 pub mod projects {
     pub mod api;

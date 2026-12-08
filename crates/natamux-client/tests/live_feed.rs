@@ -47,6 +47,7 @@ fn route_of(event: &DashboardEvent) -> Option<String> {
         | DashboardEvent::WorkspaceChanged { .. }
         | DashboardEvent::ShellsChanged { .. }
         | DashboardEvent::TaskLogged { .. }
+        | DashboardEvent::SlowRead { .. }
         | DashboardEvent::ReviewCommentsChanged { .. } => return None,
     };
     Some(route.to_string())

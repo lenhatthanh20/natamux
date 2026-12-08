@@ -153,3 +153,30 @@ fn names_the_agent_it_started_where_the_processes_cannot_be_listed() {
     set(Some(&["codex"]));
     assert_eq!(agent_in(&f, &task.id, "1").as_deref(), Some("codex"));
 }
+
+/// T-0420: the shell of a stage tells the dashboards when it starts, before the runner notes its
+/// agent. A list read in between has the shell with no agent, so its pane shows no stage. The
+/// dashboards are told once more after the note.
+#[test]
+fn a_stage_start_tells_the_shells_again_once_its_agent_is_noted() {
+    use natamux_daemon::shared::event_bus::DaemonMessage;
+
+    let f = Fixture::new();
+    let task = f.implementing("implement");
+    let messages = f.messages.lock().unwrap().clone();
+    let launched = messages.iter().position(|message| match message {
+        DaemonMessage::TaskUpdated { event, .. } => event.kind == "agent.launched",
+        _ => false,
+    });
+    let told = messages.iter().rposition(|message| {
+        matches!(message, DaemonMessage::ShellsChanged { task_id } if *task_id == task.id)
+    });
+    assert!(launched.is_some(), "no agent started");
+    assert!(
+        told > launched,
+        "no shells.changed after the launch: the first list has no agent"
+    );
+    let started = f.last_of(&task.id, "stage.started").unwrap();
+    let terminal = started.payload["terminal"].as_str().unwrap().to_string();
+    assert!(f.runner.run.agent_runs(&task.id, &terminal));
+}

@@ -83,6 +83,10 @@ pub struct State {
     pub heads: Vec<String>,
     /// How long each answer waits, to keep a read running.
     pub delay: Duration,
+    /// The wait of the answers of one "METHOD /target", in place of `delay`.
+    pub delays: HashMap<String, Duration>,
+    /// How many of the next requests of a "METHOD /target" get no answer: the socket closes.
+    pub drops: HashMap<String, u32>,
 }
 
 impl State {
@@ -219,12 +223,23 @@ pub async fn serve(
     stream.read_exact(&mut buffer).await.unwrap();
     let body = String::from_utf8_lossy(&buffer[head.len()..]).to_string();
     let route = format!("{method} {target}");
-    let delay = {
+    let (delay, dropped) = {
         let mut state = state.lock().unwrap();
         state.requests.push((route.clone(), body));
         state.heads.push(head.clone());
-        state.delay
+        let dropped = match state.drops.get_mut(&route) {
+            Some(left) if *left > 0 => {
+                *left -= 1;
+                true
+            }
+            _ => false,
+        };
+        let delay = state.delays.get(&route).copied().unwrap_or(state.delay);
+        (delay, dropped)
     };
+    if dropped {
+        return;
+    }
     tokio::time::sleep(delay).await;
     let authorized = lower.contains(&format!("authorization: bearer {TOKEN}"));
     let (status, body) = if !authorized {
