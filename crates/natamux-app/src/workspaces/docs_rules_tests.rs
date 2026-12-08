@@ -145,11 +145,32 @@ fn shows_the_header_buttons_each_kind_allows() {
         open_in_browser,
         edit,
     };
-    assert_eq!(doc_controls(DocKind::Markdown, false, true), all(true, false, true));
-    assert_eq!(doc_controls(DocKind::Markdown, true, true), all(false, false, true));
-    assert_eq!(doc_controls(DocKind::Text, false, true), all(false, false, true));
-    assert_eq!(doc_controls(DocKind::Html, false, true), all(false, true, true));
-    assert_eq!(doc_controls(DocKind::Html, false, false), all(false, false, true));
-    assert_eq!(doc_controls(DocKind::Image, false, true), all(false, false, false));
-    assert_eq!(doc_controls(DocKind::Binary, false, true), all(false, false, false));
+    assert_eq!(
+        doc_controls(DocKind::Markdown, false, true),
+        all(true, false, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Markdown, true, true),
+        all(false, false, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Text, false, true),
+        all(false, false, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Html, false, true),
+        all(false, true, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Html, false, false),
+        all(false, false, true)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Image, false, true),
+        all(false, false, false)
+    );
+    assert_eq!(
+        doc_controls(DocKind::Binary, false, true),
+        all(false, false, false)
+    );
 }

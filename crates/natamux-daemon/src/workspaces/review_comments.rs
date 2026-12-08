@@ -17,7 +17,7 @@ use natamux_proto::workspaces::review_comments::{
     ReviewCommentsFile,
 };
 use natamux_stages::files::write_stage_file;
-use natamux_store::task_files::{REVIEW_COMMENTS_FILE, archive_dir, write_atomic};
+use natamux_store::task_files::{REVIEW_COMMENTS_STORE, archive_dir, write_atomic};
 
 use crate::http::routes::agents::paste_prompt;
 use crate::http::server::AppState;
@@ -36,7 +36,7 @@ fn failed(text: String) -> StageError {
 }
 
 fn store_path(state: &AppState, task_id: &str) -> PathBuf {
-    archive_dir(&state.data_dir, task_id).join(REVIEW_COMMENTS_FILE)
+    archive_dir(&state.data_dir, task_id).join(REVIEW_COMMENTS_STORE)
 }
 
 fn load(path: &Path) -> StageResult<ReviewCommentsFile> {

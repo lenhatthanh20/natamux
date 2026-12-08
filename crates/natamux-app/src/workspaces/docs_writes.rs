@@ -120,7 +120,12 @@ impl DocsTab {
     /// Open in browser of an HTML stage file.
     pub(super) fn open_in_browser(&self, path: &Path, name: &str, cx: &mut Context<Self>) {
         if !open_local_html(path, cx) {
-            self.toast(&format!("Could not open {name}."), ToastTone::Error, None, cx);
+            self.toast(
+                &format!("Could not open {name}."),
+                ToastTone::Error,
+                None,
+                cx,
+            );
         }
     }
 

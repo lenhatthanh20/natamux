@@ -227,7 +227,11 @@ impl DocsTab {
     /// Reads the bytes of a stage image when it is new or its time changed. The old image stays
     /// until the new one is read.
     pub(super) fn ensure_image(&mut self, key: (String, String), cx: &mut Context<Self>) {
-        if self.stage_image.as_ref().is_some_and(|shown| shown.key == key) {
+        if self
+            .stage_image
+            .as_ref()
+            .is_some_and(|shown| shown.key == key)
+        {
             return;
         }
         let Some(source) = self.dashboard.read(cx).source().cloned() else {

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use natamux_core::js::iso_string;
 use natamux_core::workspaces::safe_write::{copy_inside, write_inside};
-use natamux_store::task_files::{REVIEW_COMMENTS_FILE, STAGE_DIR, archive_dir};
+use natamux_store::task_files::{REVIEW_COMMENTS_STORE, STAGE_DIR, archive_dir};
 
 use crate::git::common_dir;
 
@@ -40,7 +40,7 @@ fn is_file_name(name: &str) -> bool {
     name.split('.')
         .all(|part| !part.is_empty() && part.chars().all(is_word))
         && !name.ends_with(".tmp")
-        && name != REVIEW_COMMENTS_FILE
+        && name != REVIEW_COMMENTS_STORE
 }
 
 pub fn check_file_name(name: &str) -> Result<&str, StageFileError> {

@@ -38,10 +38,18 @@ async fn lists_reads_and_writes_files_that_are_not_markdown() {
     assert_eq!((status, file["text"].as_str()), (200, Some("<p>r</p>")));
     let body = json!({ "text": "new" });
     let (status, _) = d
-        .send(Method::PUT, "/tasks/T-0001/files/notes.txt", Some(TOKEN), &body)
+        .send(
+            Method::PUT,
+            "/tasks/T-0001/files/notes.txt",
+            Some(TOKEN),
+            &body,
+        )
         .await;
     assert_eq!(status, 200);
-    assert_eq!(std::fs::read_to_string(stage.join("notes.txt")).unwrap(), "new");
+    assert_eq!(
+        std::fs::read_to_string(stage.join("notes.txt")).unwrap(),
+        "new"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

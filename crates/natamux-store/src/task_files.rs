@@ -17,7 +17,7 @@ use crate::yaml_load::date_of;
 pub use natamux_proto::stages::actions::STAGE_DIR;
 
 /// The review comments of a task, kept in its archive folder beside the stage file copies.
-pub const REVIEW_COMMENTS_FILE: &str = "review-comments.json";
+pub const REVIEW_COMMENTS_STORE: &str = "review-comments.json";
 
 pub fn tasks_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("tasks")

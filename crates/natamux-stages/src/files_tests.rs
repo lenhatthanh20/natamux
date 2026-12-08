@@ -46,7 +46,13 @@ fn lists_reads_and_writes_files_of_any_type() {
     let workspace = work.path().to_str().unwrap();
     let dir = work.path().join(".natamux-task");
     std::fs::create_dir_all(dir.join("attachments")).unwrap();
-    for name in ["spec.md", "report.html", "notes.txt", ".DS_Store", "my notes.txt"] {
+    for name in [
+        "spec.md",
+        "report.html",
+        "notes.txt",
+        ".DS_Store",
+        "my notes.txt",
+    ] {
         std::fs::write(dir.join(name), name).unwrap();
     }
     std::fs::write(dir.join("shot.png"), [0x89, b'P', b'N', b'G', 0, 0xff]).unwrap();
@@ -70,7 +76,10 @@ fn lists_reads_and_writes_files_of_any_type() {
         assert!(read_stage_file_bytes(data.path(), "T-1", Some(workspace), bad).is_err());
     }
     write_stage_file(data.path(), "T-1", Some(workspace), "notes.txt", "new").unwrap();
-    assert_eq!(std::fs::read_to_string(dir.join("notes.txt")).unwrap(), "new");
+    assert_eq!(
+        std::fs::read_to_string(dir.join("notes.txt")).unwrap(),
+        "new"
+    );
     assert!(write_stage_file(data.path(), "T-1", Some(workspace), ".env", "x").is_err());
     assert!(write_stage_file(data.path(), "T-1", Some(workspace), "a/b.txt", "x").is_err());
 }
