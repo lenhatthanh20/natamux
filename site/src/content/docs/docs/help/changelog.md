@@ -7,6 +7,14 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.1.5 (2026-12-09)
+
+- Change the order of projects in the sidebar: drag a project onto another one, or use **Move up** and **Move down** in its menu. See [Sidebar](/docs/guides/dashboard/#sidebar).
+- The project Settings page shows changes to `.natamux.json` made on disk, and **Overwrite** keeps the changes on disk to stages you did not edit. See [When the file changes](/docs/guides/project-settings/#when-the-file-changes).
+- The **Docs** tab lists every stage file: images show as pictures, HTML files have **Open in browser**, and other text files can be edited. See [The Docs tab](/docs/concepts/stages/#the-docs-tab).
+- The **Delete task** button works at once, and the current task card no longer draws a band outside its border. The editor header shows only the folder of the file.
+- **New terminal** skips the numbers that stages of the task use, and the next stage's pane shows in about a second after a stage ends.
+
 ## v1.1.4 (2026-12-06)
 
 - A shell no longer stays at an old size after its terminal shows its history again.
