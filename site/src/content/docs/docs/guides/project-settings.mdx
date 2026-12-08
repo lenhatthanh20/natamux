@@ -88,7 +88,7 @@ To use an exported file in another project, import it there, or copy it into the
 ## When the file changes
 
 - While the screen is open, Natamux checks the file every few seconds. If it changed (another editor, an agent, a pull) and you have no edits, the screen shows the new file at once.
-- If you have edits, Natamux keeps them and says "The file changed on disk since you opened it." **Reload** reads the file again and drops your edits. **Overwrite** saves your version over it.
+- If you have edits, Natamux keeps them and says "The file changed on disk since you opened it." **Reload** reads the file again and drops your edits. **Overwrite** saves your changes over it: settings and stages you did not change keep the new values from disk, and where both changed the same thing, your change wins.
 - Closing the screen with edits asks "Discard your changes?".
 - If the file is not valid, the screen shows the error and the default settings, and **Save** asks before it replaces the file.
 - The daemon reads the file again when it changes, so an edit in your own editor counts at once.

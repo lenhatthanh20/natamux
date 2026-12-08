@@ -142,7 +142,7 @@ fn read_step(index: usize, value: &Value) -> Result<Step, String> {
 
 /// The steps the Stages tab can show. Wrong values of a rule are left for `pipeline_issues`, which
 /// names them next to their stage; only a shape the list cannot draw is refused here.
-fn read_steps(value: Option<&Value>) -> Result<Vec<Step>, String> {
+pub(super) fn read_steps(value: Option<&Value>) -> Result<Vec<Step>, String> {
     let Some(value) = value else {
         return Ok(default_pipeline());
     };
@@ -170,7 +170,7 @@ pub fn parse_draft(text: &str) -> Result<Draft, String> {
     Ok(Draft { raw, steps })
 }
 
-fn without(raw: &RawSettings, skip: &str) -> RawSettings {
+pub(super) fn without(raw: &RawSettings, skip: &str) -> RawSettings {
     raw.iter()
         .filter(|(key, _)| key.as_str() != skip)
         .map(|(key, value)| (key.clone(), value.clone()))
@@ -300,33 +300,6 @@ fn with_agents_key(raw: &RawSettings, key: &str, value: Option<Value>) -> RawSet
     let mut next = raw.clone();
     next.insert("agents".to_string(), Value::Object(agents));
     next
-}
-
-/// The settings to save over a file that changed on disk: the keys the person changed since
-/// `start` (the file as it was loaded) take the draft's value; every other key keeps the value of
-/// the file now.
-pub fn merge_changes(start: &RawSettings, draft: &RawSettings, now: &RawSettings) -> RawSettings {
-    let changed: Vec<&String> = start
-        .keys()
-        .chain(draft.keys())
-        .filter(|key| start.get(*key) != draft.get(*key))
-        .collect();
-    let mut merged = RawSettings::new();
-    for (key, value) in now {
-        if !changed.contains(&key) {
-            merged.insert(key.clone(), value.clone());
-        } else if let Some(mine) = draft.get(key) {
-            merged.insert(key.clone(), mine.clone());
-        }
-    }
-    for key in changed {
-        if let Some(mine) = draft.get(key)
-            && !merged.contains_key(key)
-        {
-            merged.insert(key.clone(), mine.clone());
-        }
-    }
-    merged
 }
 
 #[cfg(test)]

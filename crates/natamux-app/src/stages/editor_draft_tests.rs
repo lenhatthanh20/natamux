@@ -196,43 +196,6 @@ fn compares_the_settings_not_the_text() {
 }
 
 #[test]
-fn c15_keeps_the_keys_of_the_new_file_that_the_person_did_not_change() {
-    let start =
-        object(json!({ "tracker": { "type": "github" }, "agents": { "permissionMode": "auto" } }));
-    let stages = json!([{ "id": "implement", "kind": "agent", "gate": "auto" }]);
-    let mut draft = start.clone();
-    draft.insert("stages".into(), stages.clone());
-    let now = object(json!({
-        "tracker": { "type": "none" },
-        "agents": { "permissionMode": "auto" },
-        "team": "web"
-    }));
-    assert_eq!(
-        Value::Object(merge_changes(&start, &draft, &now)),
-        json!({
-            "tracker": { "type": "none" },
-            "agents": { "permissionMode": "auto" },
-            "team": "web",
-            "stages": stages
-        })
-    );
-}
-
-#[test]
-fn c15_removes_a_key_the_person_removed_and_takes_the_value_of_the_draft_on_a_clash() {
-    let start = object(json!({ "stages": [], "tracker": { "type": "github" } }));
-    let draft = object(json!({ "tracker": { "type": "none" } }));
-    let now = object(json!({
-        "stages": [{ "id": "spec" }],
-        "tracker": { "type": "github", "linkInPr": false }
-    }));
-    assert_eq!(
-        Value::Object(merge_changes(&start, &draft, &now)),
-        json!({ "tracker": { "type": "none" } })
-    );
-}
-
-#[test]
 fn reads_the_most_send_backs_of_the_draft() {
     assert_eq!(max_send_backs_of(&object(json!({}))), None);
     let three = object(json!({ "agents": { "maxSendBacks": 3 } }));
