@@ -7,7 +7,7 @@ use natamux_proto::stages::actions::StageFile;
 use natamux_proto::tasks::attachments::Attachment;
 use ui::prelude::*;
 
-use super::docs_rules::{DocDraft, current_doc};
+use super::docs_rules::{DocDraft, DocKind, current_doc, doc_kind};
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::Part;
 use crate::app::source::reason;
@@ -45,6 +45,7 @@ pub struct DocsTab {
     pub(super) text_error: Option<(String, String)>,
     reading: Option<(String, String)>,
     pub(super) image: Option<super::docs_list::ShownAttachment>,
+    pub(super) stage_image: Option<super::docs_list::StageImage>,
     pub(super) markdown: MarkdownDoc,
     pub(super) source: Option<(TextBox, String)>,
     pub(super) edit: Option<EditBox>,
@@ -80,6 +81,7 @@ impl DocsTab {
             text_error: None,
             reading: None,
             image: None,
+            stage_image: None,
             markdown: MarkdownDoc::new(cx),
             source: None,
             edit: None,
@@ -193,6 +195,10 @@ impl DocsTab {
         let Some(modified) = self.modified_of(&name) else {
             return;
         };
+        if doc_kind(&name, None) == DocKind::Image {
+            self.ensure_image((name, modified), cx);
+            return;
+        }
         let have = self
             .shown
             .as_ref()
@@ -383,3 +389,7 @@ impl Render for DocsTab {
         page.into_any_element()
     }
 }
+
+#[cfg(test)]
+#[path = "docs_tab_tests.rs"]
+mod tests;

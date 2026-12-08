@@ -6,11 +6,13 @@ use std::path::{Path, PathBuf};
 
 use natamux_core::js::iso_string;
 use natamux_core::workspaces::safe_write::{copy_inside, write_inside};
-use natamux_store::task_files::{STAGE_DIR, archive_dir};
+use natamux_store::task_files::{REVIEW_COMMENTS_FILE, STAGE_DIR, archive_dir};
 
 use crate::git::common_dir;
 
 pub const MAX_STAGE_FILE_BYTES: usize = 1_000_000;
+/// The raw read is for images, which are often larger than a text file.
+pub const MAX_STAGE_RAW_BYTES: u64 = 20_000_000;
 
 /// A stage file name or size the routes refuse; the text is the message.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,12 +34,13 @@ fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
-/// `FILE_NAME`: `^[\w-]+(\.[\w-]+)*\.md$`.
+/// `^[\w-]+(\.[\w-]+)*$`, any extension. Not a temporary file of an atomic write, and not the
+/// review comments store, which shares the archive folder with the stage files.
 fn is_file_name(name: &str) -> bool {
-    name.strip_suffix(".md").is_some_and(|rest| {
-        rest.split('.')
-            .all(|part| !part.is_empty() && part.chars().all(is_word))
-    })
+    name.split('.')
+        .all(|part| !part.is_empty() && part.chars().all(is_word))
+        && !name.ends_with(".tmp")
+        && name != REVIEW_COMMENTS_FILE
 }
 
 pub fn check_file_name(name: &str) -> Result<&str, StageFileError> {
@@ -45,7 +48,8 @@ pub fn check_file_name(name: &str) -> Result<&str, StageFileError> {
         Ok(name)
     } else {
         Err(StageFileError(format!(
-            "\"{name}\" is not a stage file. Stage files are markdown, like spec.md"
+            "\"{name}\" is not a stage file name. Use letters, digits, \"-\", \"_\" and dots, \
+             like spec.md"
         )))
     }
 }
@@ -108,14 +112,15 @@ pub fn list_stage_files(data_dir: &Path, task_id: &str, workspace: Option<&str>)
         .collect()
 }
 
-/// The text of a file, None when it is not there or is a link or not a regular file (a repo can
-/// commit a link to a secret as `spec.md`). A file over `MAX_STAGE_FILE_BYTES` is refused.
-pub fn read_stage_file(
+/// The bytes of a file, None when it is not there or is a link or not a regular file (a repo can
+/// commit a link to a secret as `spec.md`). A file over `max` bytes is refused with `too_big`.
+fn read_plain(
     data_dir: &Path,
     task_id: &str,
     workspace: Option<&str>,
     name: &str,
-) -> Result<Option<String>, StageFileError> {
+    (max, too_big): (u64, &str),
+) -> Result<Option<Vec<u8>>, StageFileError> {
     let dir = working_dir(data_dir, task_id, workspace);
     let path = dir.join(check_file_name(name)?);
     let Some(info) = is_plain_dir(&dir)
@@ -125,11 +130,39 @@ pub fn read_stage_file(
     else {
         return Ok(None);
     };
-    if info.len() > MAX_STAGE_FILE_BYTES as u64 {
-        return Err(StageFileError(format!("{name} is larger than 1 MB")));
+    if info.len() > max {
+        return Err(StageFileError(format!("{name} is larger than {too_big}")));
     }
-    let bytes = fs::read(path).map_err(io_error)?;
-    Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
+    fs::read(path).map(Some).map_err(io_error)
+}
+
+/// The text of a file, as `read_plain`; over `MAX_STAGE_FILE_BYTES` is refused.
+pub fn read_stage_file(
+    data_dir: &Path,
+    task_id: &str,
+    workspace: Option<&str>,
+    name: &str,
+) -> Result<Option<String>, StageFileError> {
+    let limit = (MAX_STAGE_FILE_BYTES as u64, "1 MB");
+    let bytes = read_plain(data_dir, task_id, workspace, name, limit)?;
+    Ok(bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+}
+
+/// The bytes of a file for the Docs image view, as `read_plain`; over `MAX_STAGE_RAW_BYTES` is
+/// refused.
+pub fn read_stage_file_bytes(
+    data_dir: &Path,
+    task_id: &str,
+    workspace: Option<&str>,
+    name: &str,
+) -> Result<Option<Vec<u8>>, StageFileError> {
+    read_plain(
+        data_dir,
+        task_id,
+        workspace,
+        name,
+        (MAX_STAGE_RAW_BYTES, "20 MB"),
+    )
 }
 
 pub fn write_stage_file(

@@ -2,10 +2,14 @@
 
 use http_body_util::Full;
 use hyper::body::Bytes;
+use hyper::header::{
+    CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderValue,
+};
 use hyper::{Response, StatusCode};
 use serde_json::{Value, json};
 
 use natamux_core::json::to_js_string;
+use natamux_core::tasks::attachments::preview_type_of;
 use natamux_core::zod::ZodError;
 
 use crate::agents::errors::{AgentError, HookError};
@@ -29,10 +33,42 @@ pub fn json_answer(status: StatusCode, body: &Value) -> Answer {
     let mut answer = Response::new(Full::new(Bytes::from(to_js_string(body))));
     *answer.status_mut() = status;
     answer.headers_mut().insert(
-        hyper::header::CONTENT_TYPE,
-        hyper::header::HeaderValue::from_static("application/json; charset=utf-8"),
+        CONTENT_TYPE,
+        HeaderValue::from_static("application/json; charset=utf-8"),
     );
     answer
+}
+
+/// The bytes of a task file. An image the dashboard shows comes with its type; any other file,
+/// SVG and HTML too, only downloads, so it never runs as a page.
+pub fn file_answer(name: &str, bytes: Vec<u8>) -> Answer {
+    let mut response = Response::new(Full::new(Bytes::from(bytes)));
+    let headers = response.headers_mut();
+    match preview_type_of(name) {
+        Some(kind) => {
+            headers.insert(CONTENT_TYPE, HeaderValue::from_static(kind));
+        }
+        None => {
+            headers.insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static("application/octet-stream"),
+            );
+            if let Ok(value) = HeaderValue::from_str(&format!("attachment; filename=\"{name}\"")) {
+                headers.insert(CONTENT_DISPOSITION, value);
+            }
+        }
+    }
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+    );
+    *response.status_mut() = StatusCode::OK;
+    response
 }
 
 pub fn unauthorized() -> Answer {

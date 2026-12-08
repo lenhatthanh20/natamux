@@ -2,25 +2,109 @@ use super::*;
 use natamux_git::test_support::{TempDir, run_git, test_repo};
 
 #[test]
-fn accepts_markdown_names_only() {
-    for name in ["spec.md", "test-spec.md", "a.b.md", "A_1.md"] {
+fn accepts_any_plain_file_name() {
+    for name in [
+        "spec.md",
+        "test-spec.md",
+        "a.b.md",
+        "A_1.md",
+        "report.html",
+        "notes.txt",
+        "shot.png",
+        "Makefile",
+    ] {
         assert!(check_file_name(name).is_ok(), "{name}");
     }
     for name in [
         ".md",
-        "spec.txt",
+        ".DS_Store",
+        ".env",
         "a..md",
         "../x.md",
         "a/b.md",
+        "a/b.txt",
         "a b.md",
+        "my notes.txt",
         "spec.md\n",
+        "spec.md.tmp",
+        "review-comments.json",
         "",
     ] {
         assert!(check_file_name(name).is_err(), "{name:?}");
     }
     assert_eq!(
-        check_file_name("x.txt").unwrap_err().0,
-        "\"x.txt\" is not a stage file. Stage files are markdown, like spec.md"
+        check_file_name("a b.txt").unwrap_err().0,
+        "\"a b.txt\" is not a stage file name. Use letters, digits, \"-\", \"_\" and dots, like \
+         spec.md"
+    );
+}
+
+#[test]
+fn lists_reads_and_writes_files_of_any_type() {
+    let data = TempDir::new("data");
+    let work = TempDir::new("work");
+    let workspace = work.path().to_str().unwrap();
+    let dir = work.path().join(".natamux-task");
+    std::fs::create_dir_all(dir.join("attachments")).unwrap();
+    for name in ["spec.md", "report.html", "notes.txt", ".DS_Store", "my notes.txt"] {
+        std::fs::write(dir.join(name), name).unwrap();
+    }
+    std::fs::write(dir.join("shot.png"), [0x89, b'P', b'N', b'G', 0, 0xff]).unwrap();
+    let files = list_stage_files(data.path(), "T-1", Some(workspace));
+    let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+    assert_eq!(names, ["notes.txt", "report.html", "shot.png", "spec.md"]);
+    assert_eq!(
+        read_stage_file(data.path(), "T-1", Some(workspace), "report.html"),
+        Ok(Some("report.html".to_string()))
+    );
+    assert_eq!(
+        read_stage_file_bytes(data.path(), "T-1", Some(workspace), "shot.png"),
+        Ok(Some(vec![0x89, b'P', b'N', b'G', 0, 0xff]))
+    );
+    assert_eq!(
+        read_stage_file_bytes(data.path(), "T-1", Some(workspace), "gone.png"),
+        Ok(None)
+    );
+    for bad in ["../x", ".DS_Store", "my notes.txt"] {
+        assert!(read_stage_file(data.path(), "T-1", Some(workspace), bad).is_err());
+        assert!(read_stage_file_bytes(data.path(), "T-1", Some(workspace), bad).is_err());
+    }
+    write_stage_file(data.path(), "T-1", Some(workspace), "notes.txt", "new").unwrap();
+    assert_eq!(std::fs::read_to_string(dir.join("notes.txt")).unwrap(), "new");
+    assert!(write_stage_file(data.path(), "T-1", Some(workspace), ".env", "x").is_err());
+    assert!(write_stage_file(data.path(), "T-1", Some(workspace), "a/b.txt", "x").is_err());
+}
+
+#[test]
+fn refuses_raw_bytes_over_20_mb() {
+    let data = TempDir::new("data");
+    let archive = archive_dir(data.path(), "T-1");
+    std::fs::create_dir_all(&archive).unwrap();
+    let file = std::fs::File::create(archive.join("big.png")).unwrap();
+    file.set_len(MAX_STAGE_RAW_BYTES + 1).unwrap();
+    assert_eq!(
+        read_stage_file_bytes(data.path(), "T-1", None, "big.png")
+            .unwrap_err()
+            .0,
+        "big.png is larger than 20 MB"
+    );
+}
+
+#[test]
+fn never_lists_or_writes_the_review_comments_store() {
+    // Regression: the archive folder holds review-comments.json beside the stage file copies.
+    let data = TempDir::new("data");
+    let archive = archive_dir(data.path(), "T-1");
+    std::fs::create_dir_all(&archive).unwrap();
+    std::fs::write(archive.join("review-comments.json"), "{}").unwrap();
+    std::fs::write(archive.join("spec.md"), "s").unwrap();
+    let files = list_stage_files(data.path(), "T-1", None);
+    let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+    assert_eq!(names, ["spec.md"]);
+    assert!(write_stage_file(data.path(), "T-1", None, "review-comments.json", "x").is_err());
+    assert_eq!(
+        std::fs::read_to_string(archive.join("review-comments.json")).unwrap(),
+        "{}"
     );
 }
 
@@ -58,7 +142,7 @@ fn refuses_a_file_over_1_mb_and_a_bad_name() {
             .0,
         "a.md is larger than 1 MB"
     );
-    assert!(write_stage_file(data.path(), "T-1", None, "a.txt", "x").is_err());
+    assert!(write_stage_file(data.path(), "T-1", None, "a b.txt", "x").is_err());
     assert!(read_stage_file(data.path(), "T-1", None, "../a.md").is_err());
 }
 
@@ -68,13 +152,19 @@ fn archives_and_restores_the_stage_files() {
     let work = TempDir::new("work");
     let workspace = work.path().to_str().unwrap();
     write_stage_file(data.path(), "T-1", Some(workspace), "spec.md", "s").unwrap();
-    std::fs::write(work.path().join(".natamux-task/notes.txt"), "no").unwrap();
+    let stage = work.path().join(".natamux-task");
+    std::fs::write(stage.join("report.html"), "<p>r</p>").unwrap();
+    std::fs::write(stage.join("shot.png"), [0x89, 0]).unwrap();
+    std::fs::write(stage.join(".hidden"), "no").unwrap();
     archive_stage_files(data.path(), "T-1", Some(workspace)).unwrap();
     assert_eq!(
         read_stage_file(data.path(), "T-1", None, "spec.md"),
         Ok(Some("s".to_string()))
     );
-    assert!(!archive_dir(data.path(), "T-1").join("notes.txt").exists());
+    let archive = archive_dir(data.path(), "T-1");
+    assert!(archive.join("report.html").exists());
+    assert!(archive.join("shot.png").exists());
+    assert!(!archive.join(".hidden").exists());
 
     let fresh = TempDir::new("fresh");
     let fresh_workspace = fresh.path().to_str().unwrap();
@@ -83,6 +173,11 @@ fn archives_and_restores_the_stage_files() {
         read_stage_file(data.path(), "T-1", Some(fresh_workspace), "spec.md"),
         Ok(Some("s".to_string()))
     );
+    assert_eq!(
+        read_stage_file_bytes(data.path(), "T-1", Some(fresh_workspace), "shot.png"),
+        Ok(Some(vec![0x89, 0]))
+    );
+    assert!(fresh.path().join(".natamux-task/report.html").exists());
     // No workspace and no archive: nothing to do.
     assert!(archive_stage_files(data.path(), "T-1", None).is_ok());
     assert!(restore_stage_files(data.path(), "T-9", Some(fresh_workspace)).is_ok());

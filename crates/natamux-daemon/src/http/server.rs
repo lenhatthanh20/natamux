@@ -275,6 +275,9 @@ async fn stage_route(method: &Method, parts: &[&str], state: Arc<AppState>) -> O
         (&Method::GET, ["tasks", id, "files", name]) => {
             stages::read_file(state, id.to_string(), name.to_string()).await
         }
+        (&Method::GET, ["tasks", id, "files", name, "raw"]) => {
+            stages::read_file_raw(state, id.to_string(), name.to_string()).await
+        }
         (&Method::POST, ["tasks", id, "agent", "reopen"]) => {
             agents::reopen_agent(state, id.to_string()).await
         }

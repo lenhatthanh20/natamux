@@ -202,6 +202,8 @@ pub enum Shot {
     WorkspaceDocsSource,
     WorkspaceDocsSourceFocused,
     WorkspaceDocsRich,
+    WorkspaceDocsHtml,
+    WorkspaceDocsImage,
     WorkspaceEditorLong,
     WorkspaceEditorWrapped,
     ChangesDiffSideBySide,
@@ -221,7 +223,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 182] = [
+    pub const ALL: [Shot; 184] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -364,6 +366,8 @@ impl Shot {
         Shot::WorkspaceDocsSource,
         Shot::WorkspaceDocsSourceFocused,
         Shot::WorkspaceDocsRich,
+        Shot::WorkspaceDocsHtml,
+        Shot::WorkspaceDocsImage,
         Shot::WorkspaceEditorLong,
         Shot::WorkspaceEditorWrapped,
         Shot::ChangesDiffSideBySide,
@@ -550,6 +554,8 @@ impl Shot {
             Shot::WorkspaceDocsSource => "workspace-docs-source",
             Shot::WorkspaceDocsSourceFocused => "workspace-docs-source-focused",
             Shot::WorkspaceDocsRich => "workspace-docs-rich",
+            Shot::WorkspaceDocsHtml => "workspace-docs-html",
+            Shot::WorkspaceDocsImage => "workspace-docs-image",
             Shot::WorkspaceEditorLong => "workspace-editor-long",
             Shot::WorkspaceEditorWrapped => "workspace-editor-wrapped",
             Shot::ChangesDiffSideBySide => "changes-diff-side-by-side",

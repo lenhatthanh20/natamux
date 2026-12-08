@@ -14,8 +14,10 @@ use serde_json::{Map, Value};
 use crate::front_matter;
 use crate::yaml_load::date_of;
 
-/// The folder in a worktree where agents read and write the stage files. Git ignores it.
-pub const STAGE_DIR: &str = ".natamux-task";
+pub use natamux_proto::stages::actions::STAGE_DIR;
+
+/// The review comments of a task, kept in its archive folder beside the stage file copies.
+pub const REVIEW_COMMENTS_FILE: &str = "review-comments.json";
 
 pub fn tasks_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("tasks")

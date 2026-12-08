@@ -8,12 +8,15 @@ use natamux_core::tasks::inputs::task_id_param;
 use natamux_core::zod::{Issues, Pattern, Rule, ZodError, invalid_type, object, one_of, string};
 use natamux_proto::stages::actions::STAGE_TICKET_HEADER;
 use natamux_stages::actions::{AGENT_REFUSED_ACTIONS, STAGE_ACTIONS, StageAction};
-use natamux_stages::files::{list_stage_files, read_stage_file, write_stage_file};
+use natamux_stages::files::{
+    list_stage_files, read_stage_file, read_stage_file_bytes, write_stage_file,
+};
 use serde_json::{Value, json};
 
 use crate::http::agent_rules::{Caller, audit_denied_later};
 use crate::http::errors::{
-    Answer, error_answer, forbidden, internal_error, json_answer, stage_error, zod_answer,
+    Answer, error_answer, file_answer, forbidden, internal_error, json_answer, stage_error,
+    zod_answer,
 };
 use crate::http::server::AppState;
 use crate::stages::act::StageActionInput;
@@ -294,6 +297,28 @@ pub async fn read_file(state: Arc<AppState>, id: String, name: String) -> Answer
     .await;
     match read {
         Ok(Ok(Some(body))) => json_answer(StatusCode::OK, &body),
+        Ok(Ok(None)) => error_answer(StatusCode::NOT_FOUND, "not_found", &missing),
+        Ok(Err(error)) => stage_error(&error),
+        Err(_) => internal_error(),
+    }
+}
+
+/// The bytes of a stage file, for the Docs image view. Only an image comes with its type.
+pub async fn read_file_raw(state: Arc<AppState>, id: String, name: String) -> Answer {
+    let (id, name) = match file_params(&id, &name) {
+        Ok(params) => params,
+        Err(error) => return zod_answer(&error),
+    };
+    let missing = format!("{id} has no {name}");
+    let own = name.clone();
+    let read = tokio::task::spawn_blocking(move || -> StageResult<Option<Vec<u8>>> {
+        let task = state.tasks.get_task(&id)?;
+        read_stage_file_bytes(&state.data_dir, &task.id, task.workspace.as_deref(), &own)
+            .map_err(|error| StageError::File(error.to_string()))
+    })
+    .await;
+    match read {
+        Ok(Ok(Some(bytes))) => file_answer(&name, bytes),
         Ok(Ok(None)) => error_answer(StatusCode::NOT_FOUND, "not_found", &missing),
         Ok(Err(error)) => stage_error(&error),
         Err(_) => internal_error(),

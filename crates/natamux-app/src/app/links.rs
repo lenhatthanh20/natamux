@@ -1,6 +1,8 @@
 //! Links the app opens outside itself. One check, so a file or an agent cannot start a program
 //! through another scheme.
 
+use std::path::Path;
+
 use gpui::App;
 
 /// Only web and mail addresses open, so a file cannot start a program through another scheme.
@@ -19,6 +21,25 @@ pub fn open_link(url: &str, cx: &App) {
     if is_safe_link(url) {
         cx.open_url(url);
     }
+}
+
+/// A stage HTML file opens in the default browser, so a Docs report shows as a page. Only a plain
+/// `.html` or `.htm` file: a link or another type could start a program.
+pub fn is_openable_html(path: &Path) -> bool {
+    let html = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"));
+    html && std::fs::symlink_metadata(path).is_ok_and(|info| info.is_file())
+}
+
+/// Opens an HTML file in the system handler; false when `is_openable_html` refuses it.
+pub fn open_local_html(path: &Path, cx: &App) -> bool {
+    if !is_openable_html(path) {
+        return false;
+    }
+    cx.open_with_system(path);
+    true
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@ use natamux_proto::workspaces::files::FileText;
 
 use crate::config::Config;
 use crate::error::ClientError;
-use crate::http::{call, call_with};
+use crate::http::{call, call_with, send};
 
 /// Approves, skips, sends back or starts a stage by hand.
 pub async fn stage_action(
@@ -104,6 +104,16 @@ pub async fn read_stage_file(
 ) -> Result<StageFileText, ClientError> {
     let path = format!("/tasks/{}/files/{}", encode(task_id), encode(name));
     call(config, Method::GET, &path).await
+}
+
+/// The raw bytes of one stage file, for the Docs image view. 404: "<id> has no <name>".
+pub async fn read_stage_file_bytes(
+    config: &Config,
+    task_id: &str,
+    name: &str,
+) -> Result<Vec<u8>, ClientError> {
+    let path = format!("/tasks/{}/files/{}/raw", encode(task_id), encode(name));
+    Ok(send(config, Method::GET, &path, None).await?.to_vec())
 }
 
 /// An edit by hand of a stage file.

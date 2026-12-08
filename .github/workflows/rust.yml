@@ -615,6 +615,7 @@ jobs:
             workspace-editor-scrollbar editor-whitespace editor-sticky editor-sticky-end
             edit-form tree-rename settings-font-error send-back-long
             workspace-docs-source workspace-docs-source-focused workspace-docs-rich
+            workspace-docs-html workspace-docs-image
             workspace-editor-long workspace-editor-wrapped changes-diff-side-by-side
             changes-diff-collapsed changes-diff-wrapped changes-diff-deleted-only
             changes-diff-focused changes-diff-scrollbar menu-keyboard button-focus
@@ -662,6 +663,7 @@ jobs:
             workspace-editor-scrollbar editor-whitespace editor-sticky editor-sticky-end
             edit-form tree-rename settings-font-error send-back-long
             workspace-docs-source workspace-docs-source-focused workspace-docs-rich
+            workspace-docs-html workspace-docs-image
             workspace-editor-long workspace-editor-wrapped changes-diff-side-by-side
             changes-diff-collapsed changes-diff-wrapped changes-diff-deleted-only
             changes-diff-focused changes-diff-scrollbar menu-keyboard button-focus

@@ -63,6 +63,13 @@ impl Source {
         )
     }
 
+    pub fn read_stage_file_bytes(&self, task_id: &str, name: &str) -> Answer<Vec<u8>> {
+        self.ask(
+            |c| c.read_stage_file_bytes(task_id, name),
+            |f| f.read_stage_file_bytes(task_id, name),
+        )
+    }
+
     pub fn list_attachments(&self, task_id: &str) -> Answer<Vec<Attachment>> {
         self.ask(
             |c| c.list_attachments(task_id),

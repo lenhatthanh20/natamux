@@ -380,6 +380,18 @@ impl FakeDaemon {
         Ok(attachment_bytes(name).to_vec())
     }
 
+    /// A listed stage file: the banner for a `.png`, else its text.
+    pub fn read_stage_file_bytes(&self, task_id: &str, name: &str) -> Answer<Vec<u8>> {
+        let listed = self.list_stage_files(task_id)?;
+        if !listed.iter().any(|each| each.name == name) {
+            return Err(status(404, format!("{task_id} has no {name}")));
+        }
+        if name.ends_with(".png") {
+            return Ok(attachment_bytes(name).to_vec());
+        }
+        Ok(self.read_stage_file(task_id, name)?.text.into_bytes())
+    }
+
     /// A file of a `--shot` state that only that state shows, such as a code sample.
     pub fn put_workspace_file(&self, task_id: &str, path: &str, text: String) {
         let file = FileState {

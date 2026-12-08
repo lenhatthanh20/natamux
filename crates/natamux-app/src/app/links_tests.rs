@@ -61,3 +61,29 @@ fn only_links_rs_calls_open_url() {
         .collect();
     assert!(found.is_empty(), "use open_link instead: {found:?}");
 }
+
+#[test]
+fn opens_only_a_plain_html_file() {
+    let unique = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let folder = std::env::temp_dir().join(format!("natamux-links-{unique}"));
+    std::fs::create_dir_all(&folder).unwrap();
+    for name in ["report.html", "page.HTM"] {
+        std::fs::write(folder.join(name), "<p>r</p>").unwrap();
+        assert!(is_openable_html(&folder.join(name)), "{name}");
+    }
+    std::fs::write(folder.join("run.command"), "x").unwrap();
+    std::fs::write(folder.join("notes.txt"), "x").unwrap();
+    std::fs::create_dir(folder.join("dir.html")).unwrap();
+    for name in ["run.command", "notes.txt", "dir.html", "gone.html"] {
+        assert!(!is_openable_html(&folder.join(name)), "{name}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(folder.join("run.command"), folder.join("link.html")).unwrap();
+        assert!(!is_openable_html(&folder.join("link.html")));
+    }
+    std::fs::remove_dir_all(&folder).ok();
+}

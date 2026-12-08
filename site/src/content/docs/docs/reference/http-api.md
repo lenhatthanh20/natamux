@@ -113,7 +113,8 @@ Files, git, GitHub, terminals and templates.
 | Method and path | Meaning |
 |---|---|
 | `GET /tasks/:id/files` | The stage files of a task: `{ files }` |
-| `GET /tasks/:id/files/:name` | One stage file, such as `spec.md`: `{ name, text }`. Answers 404 when it does not exist |
+| `GET /tasks/:id/files/:name` | One stage file, such as `spec.md` or `report.html`: `{ name, text }`. A name has letters, digits, `-`, `_` and dots, and does not start with a dot. Up to 1 MB. Answers 404 when it does not exist |
+| `GET /tasks/:id/files/:name/raw` | The bytes of one stage file, up to 20 MB. An image (png, jpeg, gif, webp) comes with its type; any other file comes as a download. Answers 404 when it does not exist |
 | `PUT /tasks/:id/files/:name` | Replace a stage file `{ text }`, for example to fix the spec before you approve it |
 | `GET /tasks/:id/attachments` | The files attached to a task: `{ attachments }` |
 | `GET /tasks/:id/attachments/:name` | One attachment. Images come with their type, any other file downloads |

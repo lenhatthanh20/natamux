@@ -51,6 +51,13 @@ impl Client {
         })
     }
 
+    pub fn read_stage_file_bytes(&self, task_id: &str, name: &str) -> Answer<Vec<u8>> {
+        let (task_id, name) = (task_id.to_string(), name.to_string());
+        self.with_config(move |config| async move {
+            stages::api::read_stage_file_bytes(&config, &task_id, &name).await
+        })
+    }
+
     pub fn write_stage_file(
         &self,
         task_id: &str,
