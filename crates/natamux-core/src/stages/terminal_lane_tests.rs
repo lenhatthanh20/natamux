@@ -439,13 +439,18 @@ fn testing_command(id: &str) -> Stage {
 #[test]
 fn reserves_the_terminals_stages_may_use_for_new_terminals() {
     // T-0419: the owner's pipeline. A hand terminal took 13, then ci-cd-watch pasted into it.
+    // Test spec writes a file, as in the catalog, so Implement is the group's code stage in 1.
+    let test_spec = Stage {
+        output: Some("test-spec.md".into()),
+        ..with_own(agent("test-spec"))
+    };
     let steps = vec![
         Step::Stage(agent("context")),
         Step::Stage(agent("spec")),
         Step::Group(StageGroup {
             id: "build".into(),
             name: None,
-            parallel: vec![with_own(agent("test-spec")), agent("implement")],
+            parallel: vec![test_spec, agent("implement")],
         }),
         Step::Stage(Stage::new("review", StageKind::Review, Gate::Manual)),
         Step::Stage(Stage::new("testing", StageKind::Testing, Gate::Auto)),
@@ -458,11 +463,11 @@ fn reserves_the_terminals_stages_may_use_for_new_terminals() {
         stage_terminals(&steps, &Vec::new()),
         ["1", "8", "12", "13", "14"]
     );
-    // A pin from older settings stays reserved too.
+    // A pin of the same kind replaces the settings number: Agent review keeps 9, so 12 is free.
     let pinned = pins(&[("spec", "1"), ("agent-review", "9")]);
     assert_eq!(
         stage_terminals(&steps, &pinned),
-        ["1", "8", "9", "12", "13", "14"]
+        ["1", "8", "9", "13", "14"]
     );
 }
 
