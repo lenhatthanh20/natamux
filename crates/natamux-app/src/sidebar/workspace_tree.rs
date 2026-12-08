@@ -76,6 +76,8 @@ pub struct WorkspaceTree {
     pub(super) active: Option<String>,
     hold: Hold,
     pub(super) rename: Option<Rename>,
+    /// The project header a dragged project is over, and which half.
+    pub(super) project_target: Option<(String, crate::stages::editor_moves::Side)>,
     /// The word typed for type-ahead, and when its last letter came.
     pub(super) typed: (String, i64),
     /// The tree as last drawn, for keys and menus.
@@ -119,6 +121,7 @@ impl WorkspaceTree {
             active: None,
             hold: Hold::default(),
             rename: None,
+            project_target: None,
             typed: (String::new(), 0),
             model: None,
             model_fresh: false,

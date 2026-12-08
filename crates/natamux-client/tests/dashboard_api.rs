@@ -259,6 +259,16 @@ fn removes_a_project_that_answers_with_no_body() {
 }
 
 #[test]
+fn saves_the_order_of_the_projects() {
+    let ids = vec!["web".to_string(), "natamux".to_string()];
+    let (answer, sent) = exchange("PUT /repos/order", "204 No Content", "", |client| {
+        client.reorder_repos(&ids)
+    });
+    assert_eq!(answer, Ok(()));
+    assert_eq!(sent, json!({ "ids": ["web", "natamux"] }));
+}
+
+#[test]
 fn starts_an_agent() {
     let answer = format!(r#"{{"task":{TASK}}}"#);
     let (_, sent) = ok("POST /tasks/T-0009/agent", &answer, |client| {

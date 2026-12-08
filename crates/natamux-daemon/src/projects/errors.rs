@@ -22,6 +22,8 @@ pub enum RepoError {
     SettingsInput(String),
     /// `SettingsChangedError`: 409 `conflict`.
     SettingsChanged(String),
+    /// The ids of `PUT /repos/order` are not the stored projects: 409 `conflict`.
+    ListChanged(String),
     /// 500: the disk failed.
     Failed(String),
 }
@@ -32,7 +34,9 @@ impl RepoError {
         match self {
             Self::Invalid(_) | Self::Input(_) | Self::SettingsInput(_) => (400, "invalid_request"),
             Self::NotFound(_) => (404, "not_found"),
-            Self::Git(_) | Self::InUse(_) | Self::SettingsChanged(_) => (409, "conflict"),
+            Self::Git(_) | Self::InUse(_) | Self::SettingsChanged(_) | Self::ListChanged(_) => {
+                (409, "conflict")
+            }
             Self::Failed(_) => (500, "internal_error"),
         }
     }
@@ -48,6 +52,7 @@ impl std::fmt::Display for RepoError {
             | Self::NotFound(text)
             | Self::SettingsInput(text)
             | Self::SettingsChanged(text)
+            | Self::ListChanged(text)
             | Self::Failed(text) => f.write_str(text),
         }
     }

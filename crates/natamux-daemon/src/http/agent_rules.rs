@@ -256,6 +256,7 @@ mod tests {
         for (method, path) in [
             (Method::POST, "/workspaces"),
             (Method::POST, "/repos"),
+            (Method::PUT, "/repos/order"),
             (Method::PUT, "/repos/app/settings"),
             (Method::POST, "/repos/app/trust"),
             (Method::GET, "/repos/app/trust"),

@@ -260,6 +260,7 @@ mod sidebar {
     pub mod project_buttons;
     pub mod project_color;
     pub mod project_header;
+    pub mod project_moves;
     pub mod row_menu;
     pub mod shell_rows;
     pub mod sidebar;

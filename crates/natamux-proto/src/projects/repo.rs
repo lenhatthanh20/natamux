@@ -30,6 +30,12 @@ pub struct AddRepo {
     pub worktrees_dir: Option<String>,
 }
 
+/// The body of `PUT /repos/order`: every project id once, in the new order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ReorderRepos {
+    pub ids: Vec<String>,
+}
+
 /// The answer of `POST /repos` (201).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct AddedRepo {

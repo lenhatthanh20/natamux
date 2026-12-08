@@ -287,6 +287,13 @@ impl Client {
         })
     }
 
+    pub fn reorder_repos(&self, ids: &[String]) -> Answer<()> {
+        let ids = ids.to_vec();
+        self.with_config(
+            move |config| async move { projects::api::reorder_repos(&config, &ids).await },
+        )
+    }
+
     pub fn list_branches(&self, repo: Option<&str>) -> Answer<BranchList> {
         let repo = repo.map(str::to_string);
         self.with_config(move |config| async move {

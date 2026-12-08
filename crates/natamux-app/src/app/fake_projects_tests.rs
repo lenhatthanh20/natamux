@@ -86,6 +86,44 @@ fn adding_a_project_sends_repos_changed() {
     }
 }
 
+fn repo_ids(fake: &FakeDaemon) -> Vec<String> {
+    fake.data()
+        .repos
+        .iter()
+        .map(|repo| repo.id.clone())
+        .collect()
+}
+
+#[test]
+fn reordering_saves_the_order_and_sends_repos_changed() {
+    let fake = FakeDaemon::default();
+    let mut ids = repo_ids(&fake);
+    assert!(ids.len() > 1, "{ids:?}");
+    ids.reverse();
+    let mut feed = watch(&fake);
+    fake.reorder_repos(&ids).unwrap();
+    assert_eq!(repo_ids(&fake), ids);
+    assert!(matches!(
+        feed.try_recv().unwrap(),
+        natamux_client::DashboardEvent::Repos { .. }
+    ));
+}
+
+#[test]
+fn reordering_with_a_list_that_changed_answers_409_and_keeps_the_order() {
+    let fake = FakeDaemon::default();
+    let before = repo_ids(&fake);
+    let mut doubled = before.clone();
+    doubled[0] = before[1].clone();
+    let mut unknown = before.clone();
+    unknown[0] = "gone".into();
+    for wrong in [before[1..].to_vec(), doubled, unknown] {
+        let error = fake.reorder_repos(&wrong).unwrap_err();
+        assert_eq!(code(error).0, 409, "{wrong:?}");
+    }
+    assert_eq!(repo_ids(&fake), before);
+}
+
 #[test]
 fn the_daemon_has_a_worktree_folder() {
     assert!(FakeDaemon::default().data().worktrees_dir.is_some());

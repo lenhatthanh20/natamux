@@ -7,6 +7,7 @@
 mod add;
 mod default_once;
 mod remove;
+mod reorder;
 
 use std::fs;
 use std::path::{Path, PathBuf};

@@ -209,6 +209,8 @@ fn project_input() -> ProjectMenuInput {
         finished: 0,
         removing_finished: false,
         workspaces: 0,
+        first: true,
+        last: true,
     }
 }
 
@@ -241,6 +243,44 @@ fn project_menu_offers_remove_finished_only_while_the_group_has_some() {
             "Remove project"
         ]
     );
+}
+
+#[test]
+fn project_menu_moves_a_project_only_where_it_can_go() {
+    let middle = ProjectMenuInput {
+        first: false,
+        last: false,
+        ..project_input()
+    };
+    let labels = labels_of(&project_menu(middle));
+    assert_eq!(
+        &labels[..5],
+        &[
+            "Start a task",
+            "Settings",
+            "Blur names",
+            "Move up",
+            "Move down"
+        ]
+    );
+    let top = ProjectMenuInput {
+        last: false,
+        ..project_input()
+    };
+    let labels = labels_of(&project_menu(top));
+    assert!(labels.contains(&"Move down") && !labels.contains(&"Move up"));
+    let bottom = ProjectMenuInput {
+        first: false,
+        ..project_input()
+    };
+    let labels = labels_of(&project_menu(bottom));
+    assert!(labels.contains(&"Move up") && !labels.contains(&"Move down"));
+    let gone = ProjectMenuInput {
+        known: false,
+        ..middle
+    };
+    let labels = labels_of(&project_menu(gone));
+    assert!(!labels.contains(&"Move up") && !labels.contains(&"Move down"));
 }
 
 #[test]
@@ -426,6 +466,8 @@ fn every_row_and_project_menu_item_is_a_command_of_the_registry() {
     ids.extend(ids_of(&row_menu(&running, true)));
     let full = ProjectMenuInput {
         finished: 2,
+        first: false,
+        last: false,
         ..project_input()
     };
     ids.extend(ids_of(&project_menu(full)));

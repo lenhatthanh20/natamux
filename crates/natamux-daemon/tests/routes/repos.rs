@@ -13,7 +13,7 @@ use crate::git_repo::git_daemon;
 use crate::server::{TOKEN, TestDaemon, start_daemon};
 
 /// A folder `name` in the test root that is a git repository on `trunk`.
-fn make_repo(d: &TestDaemon, name: &str, commit: bool) -> PathBuf {
+pub fn make_repo(d: &TestDaemon, name: &str, commit: bool) -> PathBuf {
     let folder = d.root.join(name);
     std::fs::create_dir(&folder).unwrap();
     run_git(&folder, &["init", "-b", "trunk"]);
@@ -26,11 +26,11 @@ fn make_repo(d: &TestDaemon, name: &str, commit: bool) -> PathBuf {
     folder
 }
 
-fn path_text(path: &Path) -> String {
+pub fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-async fn add(d: &TestDaemon, body: Value) -> (u16, Value) {
+pub async fn add(d: &TestDaemon, body: Value) -> (u16, Value) {
     d.post("/repos", &body).await
 }
 

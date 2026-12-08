@@ -2,7 +2,7 @@
 
 use hyper::Method;
 use natamux_proto::projects::repo::{
-    AddRepo, AddedRepo, BranchList, LoadedSettings, RemoteBranchList, Repo, RepoList,
+    AddRepo, AddedRepo, BranchList, LoadedSettings, RemoteBranchList, ReorderRepos, Repo, RepoList,
     SavedSettings, SkillList,
 };
 use natamux_proto::projects::repo_trust::{ApproveRepo, RepoTrustView};
@@ -26,6 +26,15 @@ pub async fn add_repo(config: &Config, input: &AddRepo) -> Result<Repo, ClientEr
 pub async fn remove_repo(config: &Config, repo_id: &str) -> Result<(), ClientError> {
     let path = format!("/repos/{}", encode(repo_id));
     send(config, Method::DELETE, &path, None).await.map(|_| ())
+}
+
+/// Saves the order of the projects. 409 when the list changed since it was read.
+pub async fn reorder_repos(config: &Config, ids: &[String]) -> Result<(), ClientError> {
+    let body = serde_json::to_vec(&ReorderRepos { ids: ids.to_vec() })
+        .map_err(|error| ClientError::BadAnswer(error.to_string()))?;
+    send(config, Method::PUT, "/repos/order", Some(body))
+        .await
+        .map(|_| ())
 }
 
 /// The branches of a project. None: the daemon's default project.

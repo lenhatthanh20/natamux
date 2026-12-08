@@ -163,6 +163,8 @@ pub enum ProjectCommand {
     StartTask,
     Settings,
     ToggleBlur,
+    MoveUp,
+    MoveDown,
     RemoveFinished,
     RemoveProject,
 }
@@ -180,6 +182,9 @@ pub struct ProjectMenuInput {
     pub removing_finished: bool,
     /// Workspaces of the project, also the ones the filter hides: the daemon refuses to remove it.
     pub workspaces: usize,
+    /// The first or the last of the stored projects: it cannot move further that way.
+    pub first: bool,
+    pub last: bool,
 }
 
 /// The project menu (docs/ui-spec.md 4.9).
@@ -215,6 +220,22 @@ pub fn project_menu(input: ProjectMenuInput) -> Vec<MenuItem<ProjectCommand>> {
         ));
     }
     items.push(blur);
+    if input.known && !input.first {
+        items.push(item(
+            "project.move-up",
+            "Move up",
+            "arrow-up",
+            ProjectCommand::MoveUp,
+        ));
+    }
+    if input.known && !input.last {
+        items.push(item(
+            "project.move-down",
+            "Move down",
+            "arrow-down",
+            ProjectCommand::MoveDown,
+        ));
+    }
     if input.finished > 0 {
         items.push(MenuItem::Separator);
         items.push(disabled(
