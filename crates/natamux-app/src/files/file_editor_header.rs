@@ -18,8 +18,9 @@ use crate::components::terminals_button::{terminals_button, terminals_icon_butto
 use crate::git::change_rules::split_path;
 use crate::tasks::state_filter::width_probe;
 
-const HEADER_HEIGHT: f32 = 34.;
-const TOOL_SIZE: f32 = 24.;
+/// Also the height of the Docs file bar (T-0426).
+pub const HEADER_HEIGHT: f32 = 34.;
+pub const TOOL_SIZE: f32 = 24.;
 /// Below this header width Terminals shows only its icon.
 pub const TERMINALS_LABEL_FROM: f32 = 720.;
 
@@ -214,7 +215,7 @@ fn chevron() -> Icon {
         .color(Color::Placeholder)
 }
 
-fn divider(cx: &App) -> Div {
+pub fn divider(cx: &App) -> Div {
     div()
         .flex_none()
         .w_px()

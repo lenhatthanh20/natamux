@@ -1,24 +1,28 @@
 //! The shown file of the Docs tab: its header, the stale line, and the body (edit box, source,
-//! Markdown, an image, or the empty state). The header ends with the Terminals button (T-0183).
+//! Markdown, an image, or the empty state). The header ends with the Terminals button (T-0183)
+//! and looks like the editor header (T-0426).
 //! Only Markdown has Rendered | Source; an HTML file opens in the browser (T-0422).
 
 use std::path::{Path, PathBuf};
 
-use gpui::Entity;
+use gpui::{ClickEvent, FontWeight};
 use natamux_proto::stages::actions::STAGE_DIR;
 use ui::prelude::*;
 
 use super::docs_rules::{
-    DocControls, DocKind, EMPTY_TEXT, NOT_TEXT_LINE, STALE_LINE, doc_controls, doc_kind, is_stale,
+    DocControls, DocKind, EMPTY_TEXT, NOT_TEXT_LINE, STAGE_CRUMB, STALE_LINE, doc_controls,
+    doc_kind, is_stale,
 };
 use super::docs_tab::DocsTab;
-use crate::app::dashboard::Dashboard;
 use crate::app::view_rules::WorkspaceTab;
-use crate::components::button_style::{action_button, busy as busy_button, quiet_button};
+use crate::components::button_style::{action_button, busy as busy_button, key_hint, quiet_button};
 use crate::components::colors::signal;
 use crate::components::segmented::Segmented;
 use crate::components::skeleton::{Loading, SkeletonList};
-use crate::components::terminals_button::terminals_button;
+use crate::components::terminals_button::{terminals_button, terminals_icon_button};
+use crate::files::file_editor_header::{HEADER_HEIGHT, TERMINALS_LABEL_FROM, TOOL_SIZE, divider};
+use crate::files::file_icon_view::file_icon;
+use crate::tasks::state_filter::width_probe;
 use crate::text_view::code_view::CodeView;
 
 impl DocsTab {
@@ -45,37 +49,110 @@ impl DocsTab {
             .into_any_element()
     }
 
-    pub(super) fn header(&self, name: &str, cx: &mut Context<Self>) -> AnyElement {
-        let draft = self.store.read(cx).doc(&self.task_id, name).is_some();
-        let busy = self.saving;
-        let row = h_flex()
-            .min_h(rems_from_px(40.0_f32))
-            .flex_none()
-            .flex_wrap()
-            .gap_2()
-            .px_3()
-            .border_b_1()
-            .border_color(cx.theme().colors().border)
+    /// The bar of a shown file, as the editor header (T-0425): icon, crumb and name on the left.
+    /// The caller adds the controls and ends with `terminals_end`.
+    pub(super) fn file_bar(
+        &self,
+        name: &str,
+        crumb: &'static str,
+        meta: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let colors = cx.theme().colors();
+        let left = h_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .overflow_hidden()
+            .child(file_icon(name, cx).size(rems_from_px(14.0_f32)))
             .child(
-                Label::new(name.to_owned())
-                    .size(LabelSize::Small)
-                    .buffer_font(cx)
-                    .color(Color::Muted),
+                div().min_w_0().child(
+                    Label::new(crumb)
+                        .size(LabelSize::Small)
+                        .color(Color::Muted)
+                        .truncate(),
+                ),
             )
-            .child(div().flex_1());
-        if draft {
+            .child(
+                div().flex_none().child(
+                    Label::new(name.to_owned())
+                        .size(LabelSize::Small)
+                        .weight(FontWeight::MEDIUM),
+                ),
+            )
+            .children(meta.map(|meta| {
+                div()
+                    .flex_none()
+                    .ml_1()
+                    .child(Label::new(meta).size(LabelSize::Small).color(Color::Muted))
+            }));
+        h_flex()
+            .debug_selector(|| "docs-header".into())
+            .relative()
+            .h(rems_from_px(HEADER_HEIGHT))
+            .flex_none()
+            .items_center()
+            .gap(rems_from_px(6.0_f32))
+            .pl_3()
+            .pr(rems_from_px(10.0_f32))
+            .bg(colors.editor_background)
+            .border_b_1()
+            .border_color(colors.border_variant)
+            .child(width_probe(&self.header_width))
+            .child(left)
+    }
+
+    /// Terminals, only its icon while the bar is narrow, as in the editor header.
+    pub(super) fn terminals_end(&self, cx: &App) -> AnyElement {
+        let narrow = self
+            .header_width
+            .read(cx)
+            .is_some_and(|width| width < TERMINALS_LABEL_FROM);
+        let dashboard = self.dashboard.clone();
+        let show = move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+            dashboard.update(cx, |d, cx| d.pick_tab(WorkspaceTab::Terminal, cx));
+        };
+        if narrow {
+            terminals_icon_button("docs-terminals")
+                .on_click(show)
+                .into_any_element()
+        } else {
+            terminals_button("docs-terminals")
+                .on_click(show)
+                .into_any_element()
+        }
+    }
+
+    pub(super) fn header(&self, name: &str, cx: &mut Context<Self>) -> AnyElement {
+        let draft = self.store.read(cx).doc(&self.task_id, name).cloned();
+        let row = self.file_bar(name, STAGE_CRUMB, None, cx);
+        if let Some(draft) = draft {
             return row
+                .child(divider(cx))
+                .when(draft.is_dirty(), |row| {
+                    row.child(
+                        div().debug_selector(|| "docs-modified".into()).child(
+                            Label::new("Modified")
+                                .size(LabelSize::XSmall)
+                                .color(Color::Custom(signal(cx).fg)),
+                        ),
+                    )
+                })
                 .child(
                     quiet_button("docs-cancel", "Cancel")
                         .label_size(LabelSize::Small)
+                        .height(rems_from_px(TOOL_SIZE).into())
                         .on_click(cx.listener(|this, _, window, cx| this.cancel(window, cx))),
                 )
                 .child(
-                    busy_button(action_button("docs-save", "Save"), busy)
+                    busy_button(action_button("docs-save", "Save"), self.saving)
                         .label_size(LabelSize::Small)
+                        .height(rems_from_px(TOOL_SIZE).into())
+                        .key_binding(key_hint("mod-s", self.saving))
                         .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
                 )
-                .child(terminals_to_main(&self.dashboard))
+                .child(divider(cx))
+                .child(self.terminals_end(cx))
                 .into_any_element();
         }
         let source = self.dashboard.read(cx).view().docs_source;
@@ -102,20 +179,23 @@ impl DocsTab {
             row.child(
                 quiet_button("docs-open-browser", "Open in browser")
                     .label_size(LabelSize::Small)
+                    .height(rems_from_px(TOOL_SIZE).into())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_in_browser(&page, &page_name, cx)
                     })),
             )
         })
         .when(controls.edit, |row| {
-            row.child(
+            row.child(divider(cx)).child(
                 action_button("docs-edit", "Edit")
                     .label_size(LabelSize::Small)
+                    .height(rems_from_px(TOOL_SIZE).into())
                     .disabled(off)
                     .on_click(cx.listener(move |this, _, _, cx| this.start_edit(&own, cx))),
             )
         })
-        .child(terminals_to_main(&self.dashboard))
+        .child(divider(cx))
+        .child(self.terminals_end(cx))
         .into_any_element()
     }
 
@@ -234,12 +314,4 @@ impl DocsTab {
             .child(self.attachment_rows(true, cx))
             .into_any_element()
     }
-}
-
-/// The Terminals button of the file bars: main shows the terminals again.
-pub(super) fn terminals_to_main(dashboard: &Entity<Dashboard>) -> Button {
-    let dashboard = dashboard.clone();
-    terminals_button("docs-terminals").on_click(move |_, _, cx| {
-        dashboard.update(cx, |d, cx| d.pick_tab(WorkspaceTab::Terminal, cx));
-    })
 }

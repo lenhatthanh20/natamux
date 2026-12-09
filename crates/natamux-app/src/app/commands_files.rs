@@ -28,6 +28,8 @@ actions!(
 pub const DOCS: &str = "NatamuxDocs && not_editing";
 /// The editor tab: Save works in its editor.
 pub const FILE_EDITOR: &str = "NatamuxFileEditor";
+/// Docs, also while its edit box has the focus: Save works there too (T-0426).
+pub const DOCS_ANY: &str = "NatamuxDocs";
 
 const fn in_workspace(command: Command) -> Command {
     when(command, When::InWorkspace)
@@ -60,7 +62,7 @@ pub const FILE_COMMANDS: &[Command] = &[
     in_workspace(keys(
         hidden(command("file.save", "Save the file", Category::Task)),
         &["Mod+S"],
-        &[FILE_EDITOR],
+        &[FILE_EDITOR, DOCS_ANY],
     )),
     // Mod+W closes the active file's tab (T-0220).
     in_workspace(keys(
