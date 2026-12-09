@@ -7,6 +7,12 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.1.6 (2026-12-09)
+
+- The editor header shows the folders, the name and the code symbol at the cursor, with icon buttons for **Wrap long lines**, **Find** and **Go to symbol**. See [Files of the worktree](/docs/guides/dashboard/#files-of-the-worktree).
+- The Docs list and the bar of the shown file look like the Files tab and the editor header, and `Mod+S` saves a doc you edit. See [The Docs tab](/docs/concepts/stages/#the-docs-tab).
+- Creating a workspace in a repository that lost git objects ("unable to read tree") downloads the branch again once and tries again, and a failed create leaves no branch behind. See [Troubleshooting](/docs/help/troubleshooting/#creating-a-workspace-says-unable-to-read-tree).
+
 ## v1.1.5 (2026-12-09)
 
 - Change the order of projects in the sidebar: drag a project onto another one, or use **Move up** and **Move down** in its menu. See [Sidebar](/docs/guides/dashboard/#sidebar).
