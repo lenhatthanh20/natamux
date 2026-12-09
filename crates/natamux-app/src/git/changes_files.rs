@@ -37,13 +37,21 @@ pub const FILES_LIMITS: Limits = Limits {
 
 impl ChangesView {
     fn set_folded(&mut self, folded: BTreeSet<String>, cx: &mut Context<Self>) {
+        // A fold that hides the cursor row puts the cursor on the folder in its place.
+        let hiding = self
+            .cursor
+            .as_deref()
+            .and_then(|key| self.folder_hiding(key, &folded));
+        if hiding.is_some() {
+            self.cursor = hiding;
+        }
         if let Some(id) = self.task_id.clone() {
             self.folded.insert(id, folded);
         }
         cx.notify();
     }
 
-    fn toggle_folder(&mut self, key: &str, cx: &mut Context<Self>) {
+    pub(super) fn toggle_folder(&mut self, key: &str, cx: &mut Context<Self>) {
         let mut folded = self.folded_now();
         if !folded.remove(key) {
             folded.insert(key.to_owned());
@@ -51,7 +59,7 @@ impl ChangesView {
         self.set_folded(folded, cx);
     }
 
-    fn fold_all(&mut self, fold: bool, cx: &mut Context<Self>) {
+    pub(super) fn fold_all(&mut self, fold: bool, cx: &mut Context<Self>) {
         let keys = self
             .list
             .as_deref()

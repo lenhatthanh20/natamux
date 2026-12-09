@@ -1,7 +1,7 @@
 //! What the file panel of the Changes tab derives from the list, kept between frames: the tree,
 //! the files in the panel's order, the folder keys and the rows. A list of thousands of files
 //! would cost a tree build per draw otherwise. `set_list` drops it all when the list changes;
-//! the rows are also built again when the mode, the folded folders or the picked file change.
+//! the rows are also built again when the mode or the folded folders change.
 
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
@@ -33,7 +33,6 @@ pub(super) struct Kept {
 struct KeptRows {
     mode: FileViewMode,
     folded: Option<BTreeSet<String>>,
-    picked: Option<String>,
     rows: Rc<Vec<RowFacts>>,
 }
 
@@ -154,12 +153,9 @@ impl ChangesView {
     /// The rows of the panel, built again only when what they show changed.
     pub(super) fn rows(&mut self, cx: &App) -> Rc<Vec<RowFacts>> {
         let mode = self.mode(cx);
-        // The picked file opens its folders, which only the tree has.
-        let picked = self.picked.clone().filter(|_| mode == FileViewMode::Tree);
         let folded = self.task_id.as_ref().and_then(|id| self.folded.get(id));
         if let Some(kept) = &self.kept.rows
             && kept.mode == mode
-            && kept.picked == picked
             && kept.folded.as_ref() == folded
         {
             return kept.rows.clone();
@@ -169,7 +165,6 @@ impl ChangesView {
         self.kept.rows = Some(KeptRows {
             mode,
             folded,
-            picked,
             rows: rows.clone(),
         });
         #[cfg(test)]
@@ -195,20 +190,35 @@ impl ChangesView {
         }
     }
 
-    /// The folded folders of the task on screen; the picked file's folders are always open.
+    /// The folded folders of the task on screen.
     pub(super) fn folded_now(&self) -> BTreeSet<String> {
-        let mut folded = self
-            .task_id
+        self.task_id
             .as_ref()
             .and_then(|id| self.folded.get(id))
             .cloned()
-            .unwrap_or_default();
-        if let (Some(list), Some(path)) = (self.list.as_deref(), self.picked.as_deref()) {
-            for key in ancestor_keys(self.kept.tree(list), path) {
-                folded.remove(&key);
-            }
+            .unwrap_or_default()
+    }
+
+    /// Opens the folders around a picked file. Only once: the user may fold them again (T-0429).
+    pub(super) fn reveal(&mut self, path: &str) {
+        let (Some(id), Some(list)) = (self.task_id.as_ref(), self.list.as_deref()) else {
+            return;
+        };
+        let Some(folded) = self.folded.get_mut(id) else {
+            return;
+        };
+        for key in ancestor_keys(self.kept.tree(list), path) {
+            folded.remove(&key);
         }
-        folded
+    }
+
+    /// The outermost folded folder around the row `key`: the row that stays in view for it.
+    pub(super) fn folder_hiding(&self, key: &str, folded: &BTreeSet<String>) -> Option<String> {
+        let list = self.list.as_deref()?;
+        let path = key.get(2..)?;
+        ancestor_keys(self.kept.tree(list), path)
+            .into_iter()
+            .find(|folder| folded.contains(folder))
     }
 
     /// The changed files a row stands for: its file, or every file under its folder.
