@@ -232,6 +232,18 @@ pub fn containing(items: &[OutlineItem], range: Range<usize>) -> Vec<OutlineItem
     found
 }
 
+/// The shown text of every item around byte `at`, outer first, joined by " › ": the symbol of the
+/// editor header (T-0425). An item holds its first byte, not the byte after its last. None when
+/// no item holds `at`.
+pub fn symbol_path(items: &[OutlineItem], at: usize) -> Option<String> {
+    let parts: Vec<&str> = items
+        .iter()
+        .filter(|item| item.range.start <= at && at < item.range.end)
+        .map(|item| item.text.as_str())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" › "))
+}
+
 /// An item inside another item's range is one level deeper.
 fn set_depths(items: &mut [OutlineItem]) {
     let mut ends: Vec<usize> = Vec::new();

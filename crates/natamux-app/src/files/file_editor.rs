@@ -1,37 +1,32 @@
-//! The editor tab of a workspace (`FileEditor.tsx`): the header, the banner for a file that
-//! changed on disk, and the body. One editor per task and file; the unsaved text is a draft in
-//! the `DraftStore`, so it stays when this view is dropped. It covers the terminals in main, so
-//! its header ends with the Terminals button.
+//! The editor tab of a workspace (`FileEditor.tsx`): the header (`file_editor_header.rs`), the
+//! banner for a file that changed on disk, and the body. One editor per task and file; the
+//! unsaved text is a draft in the `DraftStore`, so it stays when this view is dropped. It covers
+//! the terminals in main, so its header ends with the Terminals button.
 
 use std::rc::Rc;
 
-use gpui::{ClickEvent, Entity, FocusHandle, Focusable, Subscription};
+use gpui::{Entity, FocusHandle, Focusable, Subscription};
 use natamux_proto::workspaces::changes::ImageSide;
 use natamux_proto::workspaces::files::WorkspaceFile;
-use ui::{Tooltip, prelude::*};
+use ui::prelude::*;
 
 use super::draft_store::DraftStore;
 use super::file_drafts::{
-    FileDraft, can_save, close_question, edit_draft, editor_text, is_crlf, is_stale, keep_mine,
+    FileDraft, close_question, edit_draft, editor_text, is_crlf, is_stale, keep_mine,
     revert_question,
 };
 use super::file_editor_body::{Edited, FileEditorBody, GoToLineAsked};
 use crate::app::dashboard::Dashboard;
 use crate::app::shortcuts::SaveFile;
 use crate::app::source::reason;
-use crate::app::view_rules::WorkspaceTab;
-use crate::components::button_style::{action_button, key_hint, quiet_button};
-use crate::components::colors::signal;
 use crate::components::confirm::Confirm;
 use crate::components::skeleton::SkeletonList;
-use crate::components::terminals_button::terminals_button;
 use crate::components::toast_rules::ToastTone;
 use crate::git::blame_marks::{BlameFailed, BlameMarks, Blocked};
 use crate::git::change_rules::{is_markdown, split_path};
 use crate::git::code_target::BlameTarget;
 use crate::git::editor_find::EditorFind;
 use crate::git::gutter_marks::GutterMarks;
-use crate::terminals::pane_header::icon_button;
 
 pub struct FileEditor {
     pub(super) dashboard: Entity<Dashboard>,
@@ -56,6 +51,11 @@ pub struct FileEditor {
     markdown: Option<RenderedMarkdown>,
     /// The line and column the cursor goes to once the text is there (Open in editor).
     pub(super) go_to: Option<(u32, Option<u32>)>,
+    /// The outline items around the caret, shown in the header; kept so a caret move redraws
+    /// the header only when it changes.
+    pub(super) symbol: Option<String>,
+    /// The header's width after the last layout, for its narrow form.
+    pub(super) header_width: Entity<Option<f32>>,
     focus: FocusHandle,
     pub(super) view_focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -77,8 +77,10 @@ impl FileEditor {
             store.read(cx).file(task, path).is_some()
         });
         let blame = cx.new(|_| BlameMarks::new(Some(blocked)));
+        let header_width = cx.new(|_| None);
         let subscriptions = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.observe(&header_width, |_, _, cx| cx.notify()),
             cx.subscribe(&blame, |this, _, failed: &BlameFailed, cx| {
                 this.dashboard.update(cx, |dashboard, cx| {
                     dashboard.toast(&failed.0, ToastTone::Error, None, cx)
@@ -101,6 +103,8 @@ impl FileEditor {
             rendered: false,
             markdown: None,
             go_to: None,
+            symbol: None,
+            header_width,
             focus: cx.focus_handle(),
             view_focus: cx.focus_handle().tab_stop(true),
             _subscriptions: subscriptions,
@@ -244,6 +248,15 @@ impl FileEditor {
             window,
             |this, _, _: &GoToLineAsked, window, cx| this.go_to_line(window, cx),
         ));
+        // The body redraws on each caret move; the header follows only when the symbol changes.
+        self._subscriptions
+            .push(cx.observe(&body, |this, body, cx| {
+                let symbol = body.read(cx).view().symbol_at_caret(cx);
+                if symbol != this.symbol {
+                    this.symbol = symbol;
+                    cx.notify();
+                }
+            }));
         let crlf = self.crlf;
         body.update(cx, |body, cx| body.set_crlf(crlf, cx));
         if let Some(source) = self.dashboard.read(cx).source().cloned() {
@@ -313,7 +326,7 @@ impl FileEditor {
         self.set_draft(Some(kept), cx);
     }
 
-    fn revert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn revert(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let this = cx.entity();
         Confirm::new(
             "Revert changes",
@@ -324,7 +337,7 @@ impl FileEditor {
         .open(window, cx);
     }
 
-    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (task, path) = (self.task_id.clone(), self.path.clone());
         close_file_asking(self.dashboard.clone(), task, path, window, cx);
     }
@@ -384,68 +397,6 @@ impl Render for FileEditor {
 }
 
 impl FileEditor {
-    fn render_header(&self, stale: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let has_draft = self.draft_ref(cx).is_some();
-        let can = can_save(self.draft_ref(cx), stale, self.saving);
-        let colors = cx.theme().colors();
-        let dashboard = self.dashboard.clone();
-        h_flex()
-            .min_h(rems_from_px(40.0_f32))
-            .flex_none()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .border_b_1()
-            .border_color(colors.border)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .children(header_folder(&self.path).map(|folder| {
-                        Label::new(folder.to_owned())
-                            .size(LabelSize::Small)
-                            .color(Color::Muted)
-                            .buffer_font(cx)
-                            .truncate()
-                    })),
-            )
-            .children(self.view_switch(cx))
-            .children(self.wrap_button(cx))
-            .children(has_draft.then(|| {
-                Label::new("Modified")
-                    .size(LabelSize::XSmall)
-                    .color(Color::Custom(signal(cx).fg))
-            }))
-            .child(
-                quiet_button("file-revert", "Revert")
-                    .label_size(LabelSize::Small)
-                    .disabled(!has_draft)
-                    .on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| this.revert(window, cx)),
-                    ),
-            )
-            .child(
-                action_button("file-save", "Save")
-                    .label_size(LabelSize::Small)
-                    .key_binding(key_hint("mod-s", !can))
-                    .disabled(!can)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save(cx))),
-            )
-            .child(
-                icon_button("file-close", "x")
-                    .tooltip(Tooltip::text("Close the file"))
-                    .on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| this.close(window, cx)),
-                    ),
-            )
-            .child(
-                terminals_button("editor-terminals").on_click(move |_, _, cx| {
-                    dashboard.update(cx, |d, cx| d.pick_tab(WorkspaceTab::Terminal, cx));
-                }),
-            )
-    }
-
     fn render_body(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if let Some(message) = self.error.as_ref().filter(|_| self.disk.is_none()) {
             return notice(message.clone(), Color::Error);
@@ -481,12 +432,6 @@ impl FileEditor {
             None => div().flex_1().into_any_element(),
         }
     }
-}
-
-/// The header's text: the folder only, as the file tab already shows the icon and the name.
-/// None for a file at the root.
-fn header_folder(path: &str) -> Option<&str> {
-    Some(split_path(path).0).filter(|folder| !folder.is_empty())
 }
 
 #[path = "file_editor_rendered.rs"]

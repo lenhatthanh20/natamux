@@ -1,8 +1,8 @@
 //! A button with a label, optional icons before and after it, and an optional key hint.
 
 use gpui::{
-    AnyElement, App, Div, ElementId, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-    Window,
+    AnyElement, App, DefiniteLength, Div, ElementId, IntoElement, ParentElement, RenderOnce,
+    SharedString, Styled, Window,
 };
 
 use crate::button_like::ButtonLike;
@@ -94,6 +94,14 @@ impl Button {
     pub fn key_binding_position(self, position: KeybindingPosition) -> Self {
         Self {
             hint_first: position == KeybindingPosition::Start,
+            ..self
+        }
+    }
+
+    /// A box height other than the ones of `ButtonSize`.
+    pub fn height(self, height: DefiniteLength) -> Self {
+        Self {
+            base: self.base.height(height),
             ..self
         }
     }
