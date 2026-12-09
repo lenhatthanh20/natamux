@@ -1,6 +1,6 @@
 //! A pick of Rendered or Source moves the focus to the shown part, so the editor tab's keys
 //! still work (T-0323, review rev 1). A CRLF file keeps its line ends (T-0343). The header shows
-//! only the folder, as the tab shows the icon and the name (T-0418).
+//! the folders as crumbs and the outline items around the caret (T-0425).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -8,11 +8,12 @@ use std::sync::Arc;
 
 use gpui::{AppContext as _, Entity, Focusable, TestAppContext, VisualTestContext};
 
-use super::{FileEditor, header_folder};
+use super::FileEditor;
 use crate::app::dashboard::Dashboard;
 use crate::app::fake_daemon;
 use crate::app::source::Source;
 use crate::app::test_views;
+use crate::files::file_editor_header::header_crumbs;
 
 const REVIEWED: &str = "T-0143";
 
@@ -215,7 +216,40 @@ fn rendered_takes_the_text_again_only_after_an_edit(cx: &mut TestAppContext) {
 }
 
 #[test]
-fn the_header_shows_only_the_folder() {
-    assert_eq!(header_folder(".gitattributes"), None);
-    assert_eq!(header_folder("src/lib/a.ts"), Some("src/lib/"));
+fn the_header_crumbs_are_the_folders() {
+    assert!(header_crumbs(".gitattributes").is_empty());
+    assert_eq!(header_crumbs("src/lib/a.ts"), vec!["src", "lib"]);
+}
+
+fn header_symbol(editor: &Entity<FileEditor>, cx: &mut VisualTestContext) -> Option<String> {
+    editor.read_with(cx, |editor, _| editor.symbol.clone())
+}
+
+/// The caret to `line` and `column` (1-based), as Go to line moves it.
+fn caret_to(editor: &Entity<FileEditor>, line: u32, column: u32, cx: &mut VisualTestContext) {
+    editor.update_in(cx, |editor, window, cx| {
+        let body = editor.body.clone().expect("the body is drawn");
+        body.update(cx, |body, cx| body.go_to(line, Some(column), window, cx));
+    });
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_header_symbol_follows_the_caret(cx: &mut TestAppContext) {
+    let text = "fn first() {\n    1;\n}\n\nfn second() {}\n";
+    let (editor, cx) = open_text(cx, "src/header_symbol.rs", text);
+    caret_to(&editor, 2, 5, cx);
+    let symbol = header_symbol(&editor, cx);
+    assert!(
+        symbol.as_deref().is_some_and(|symbol| symbol.contains("first")),
+        "{symbol:?}"
+    );
+    caret_to(&editor, 4, 1, cx);
+    assert_eq!(header_symbol(&editor, cx), None, "between the items");
+    caret_to(&editor, 5, 4, cx);
+    let symbol = header_symbol(&editor, cx);
+    assert!(
+        symbol.as_deref().is_some_and(|symbol| symbol.contains("second")),
+        "{symbol:?}"
+    );
 }

@@ -8,6 +8,7 @@ use gpui::{ClickEvent, Focusable as _, Stateful};
 use ui::{Tooltip, prelude::*};
 
 use super::file_editor::FileEditor;
+use super::file_editor_header::tool_button;
 use super::outline_picker::open_outline;
 use crate::app::shortcuts::{FindInEditor, GoToLine, ReplaceInEditor, ShowOutline};
 use crate::components::button_style::action_button;
@@ -16,7 +17,6 @@ use crate::components::go_to_line::open_go_to_line;
 use crate::components::segmented::Segmented;
 use crate::git::change_rules::is_markdown;
 use crate::git::editor_find::open_editor_find;
-use crate::terminals::pane_header::icon_button;
 
 impl FileEditor {
     pub(super) fn with_editor_tools(
@@ -55,7 +55,7 @@ impl FileEditor {
     }
 
     /// The find bar; `replace` with its Replace row (Mod+Alt+F).
-    fn find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn find(&mut self, replace: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.set_rendered(false, window, cx);
         let Some(body) = self.body.clone() else {
             return;
@@ -108,7 +108,7 @@ impl FileEditor {
         }
         let on = self.body.as_ref()?.read(cx).wraps(cx);
         Some(
-            icon_button("file-wrap", "text-wrap")
+            tool_button("file-wrap", "text-wrap", "Wrap long lines", IconSize::Small)
                 .toggle_state(on)
                 .tooltip(Tooltip::text("Wrap long lines"))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {

@@ -158,6 +158,7 @@ mod files {
     pub mod file_drafts;
     pub mod file_editor;
     pub mod file_editor_body;
+    pub mod file_editor_header;
     pub mod file_editor_tools;
     pub mod file_icon_view;
     pub mod file_icons;

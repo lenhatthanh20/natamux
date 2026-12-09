@@ -50,6 +50,8 @@ const TABS: [&str; 11] = [
     SOURCE,
     "src/format.ts",
 ];
+/// A line inside `checkout` of the source file.
+const CARET_LINE: u32 = 4;
 /// The edits of the draft shots.
 const SOURCE_EDIT: &str = "\n// Keep the total at zero or more, also with two coupons.\n";
 const SPEC_EDIT: &str = "\n- A coupon equal to the cart total makes the total zero.\n";
@@ -101,6 +103,7 @@ pub async fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) {
             | Shot::EditorOutline
             | Shot::EditorBlame
             | Shot::WorkspaceEditorMarkdown
+            | Shot::WorkspaceEditorSource
     ) {
         // The file is read and drawn; CI takes the picture 3 s after start.
         cx.background_executor().timer(READ + READ / 2).await;
@@ -215,7 +218,7 @@ fn select_in_doc(handle: WindowHandle<Root>, cx: &mut AsyncApp) {
 }
 
 /// T-0316: the find bar, Go to line or Go to symbol over the source file's editor. T-0323:
-/// README.md rendered.
+/// README.md rendered. T-0425: the caret inside `checkout`, so the header shows its symbol.
 fn editor_tool(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::Context<Root>) {
     let path = if shot == Shot::WorkspaceEditorMarkdown {
         README
@@ -243,6 +246,7 @@ fn editor_tool(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::
         Shot::EditorReplace => editor.shot_replace(FOUND_IN_SOURCE, "voucher", window, cx),
         Shot::EditorGoToLine => editor.go_to_line(window, cx),
         Shot::EditorBlame => editor.annotate(cx),
+        Shot::WorkspaceEditorSource => editor.go_to_when_ready(CARET_LINE, Some(3), cx),
         _ => editor.outline(window, cx),
     });
 }

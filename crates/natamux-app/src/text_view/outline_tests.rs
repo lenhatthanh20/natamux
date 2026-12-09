@@ -179,6 +179,35 @@ fn containing_takes_the_items_that_meet_the_range() {
 }
 
 #[test]
+fn symbol_path_joins_the_items_around_an_offset() {
+    let item = |text: &str, range: Range<usize>| OutlineItem {
+        depth: 0,
+        text: text.into(),
+        selection: range.clone(),
+        source: range.clone(),
+        range,
+        body: None,
+        names: Vec::new(),
+    };
+    let items = [
+        item("impl FileEditor", 0..50),
+        item("fn render_header", 10..30),
+        item("fn crumbs", 35..45),
+        item("fn chevron", 60..70),
+    ];
+    assert_eq!(
+        symbol_path(&items, 20).as_deref(),
+        Some("impl FileEditor › fn render_header")
+    );
+    assert_eq!(symbol_path(&items, 32).as_deref(), Some("impl FileEditor"));
+    assert_eq!(symbol_path(&items, 55), None);
+    assert_eq!(symbol_path(&items, 60).as_deref(), Some("fn chevron"));
+    assert_eq!(symbol_path(&items, 69).as_deref(), Some("fn chevron"));
+    assert_eq!(symbol_path(&items, 70), None);
+    assert_eq!(symbol_path(&[], 0), None);
+}
+
+#[test]
 fn a_language_with_no_query_has_no_items() {
     let lang = lang_for("deploy.sh").unwrap();
     assert!(item_rows(lang, "echo hi\n").is_empty());
