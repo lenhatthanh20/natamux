@@ -17,6 +17,7 @@ mod diff_stats;
 mod draft;
 mod graph;
 mod jobs;
+mod lost_objects;
 mod named_branch;
 mod on_created;
 mod publish;

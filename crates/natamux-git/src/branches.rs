@@ -91,6 +91,19 @@ fn default_branch(repo: &Path, branches: &[String], current: Option<&str>) -> Op
         .map(str::to_string)
 }
 
+/// True when `branch` is a local branch.
+pub fn branch_exists(repo: &Path, branch: &str) -> bool {
+    let name = format!("refs/heads/{branch}");
+    checked_ref(branch).is_ok()
+        && git(
+            repo,
+            &["rev-parse", "--verify", "--quiet", &name],
+            None,
+            &[],
+        )
+        .is_ok()
+}
+
 /// Deletes the branch only when it is fully merged. Returns false when git keeps it.
 pub fn delete_merged_branch(repo: &Path, branch: &str) -> bool {
     checked_ref(branch).is_ok() && git(repo, &["branch", "-d", branch], None, &[]).is_ok()

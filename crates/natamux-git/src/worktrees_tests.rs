@@ -421,3 +421,21 @@ fn a_new_branch_follows_nothing() {
         .unwrap();
     assert!(!output.status.success());
 }
+
+#[test]
+fn prune_forgets_a_worktree_whose_folder_is_gone() {
+    let (root, repo) = test_repo();
+    let path = worktree_path(root.path());
+    add_worktree(&repo, &path, BRANCH, WorktreeBranch::New(None)).unwrap();
+    std::fs::remove_dir_all(&path).unwrap();
+    assert_eq!(worktree_state(&repo, &path).unwrap(), WorktreeState::Stale);
+
+    prune_worktrees(&repo).unwrap();
+
+    assert_eq!(
+        worktree_state(&repo, &path).unwrap(),
+        WorktreeState::Missing
+    );
+    // The branch stays: only the worktree entry goes.
+    assert!(branch_exists(&repo, BRANCH));
+}

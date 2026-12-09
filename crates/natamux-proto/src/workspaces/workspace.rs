@@ -81,6 +81,8 @@ pub struct FanOutAnswer {
 pub enum PreparingStep {
     Fetch,
     Checkout,
+    /// Git objects the repository lost are downloaded again.
+    Repair,
     /// A step of a later daemon.
     #[serde(other)]
     Unknown,
@@ -308,6 +310,9 @@ mod tests {
         assert_eq!(list.preparing["T-1"], PreparingStep::Fetch);
         assert_eq!(list.preparing["T-2"], PreparingStep::Checkout);
         assert_eq!(list.preparing["T-3"], PreparingStep::Unknown);
+        let repair: PreparingList =
+            serde_json::from_str(r#"{"preparing":{"T-4":"repair"}}"#).unwrap();
+        assert_eq!(repair.preparing["T-4"], PreparingStep::Repair);
         let none: PreparingList = serde_json::from_str(r#"{"preparing":{}}"#).unwrap();
         assert!(none.preparing.is_empty());
     }

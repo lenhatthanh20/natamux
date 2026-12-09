@@ -14,6 +14,8 @@ impl WorkspaceService {
         let current = self.sync_branch(id)?;
         if current.workspace.is_some() {
             self.remove_for_delete(id, force)?;
+        } else if current.branch.is_none() {
+            self.remove_failed_create(&current);
         }
         self.delete_branches_of(&current)?;
         Ok(self.tasks.delete_task(id)?)

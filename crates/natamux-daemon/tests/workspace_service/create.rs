@@ -202,11 +202,24 @@ fn keeps_local_commits_that_are_not_pushed_and_works_without_a_remote_or_a_netwo
     );
 }
 
+// A lock file of the new branch's ref: git cannot make the branch. (A branch with the name that
+// is already there no longer fails: it is what a failed create left, and it gives way.)
+fn lock_the_branch(fx: &Fx) {
+    let heads = fx
+        .repo
+        .join(".git")
+        .join("refs")
+        .join("heads")
+        .join("default");
+    fs::create_dir_all(&heads).unwrap();
+    fs::write(heads.join("t-0001-fix-the-bug.lock"), "").unwrap();
+}
+
 #[test]
 fn leaves_the_task_as_it_was_when_git_fails() {
     let fx = Fx::new();
     let task = fx.task("Fix the bug");
-    run_git(&fx.repo, &["branch", BRANCH]);
+    lock_the_branch(&fx);
 
     assert!(is_git(&fx.ws.create(&task.id, None, None)));
 
@@ -279,7 +292,7 @@ fn steps_tells_the_error_when_git_fails() {
     let fx = Fx::new();
     let (watched, steps) = watched(&fx);
     let task = fx.task("Fix the bug");
-    run_git(&fx.repo, &["branch", BRANCH]);
+    lock_the_branch(&fx);
 
     assert!(is_git(&watched.create(&task.id, None, None)));
 

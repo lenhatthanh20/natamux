@@ -138,12 +138,17 @@ pub(crate) fn run_checked(
 /// both reach a remote from commands the backstop does not know.
 pub(crate) fn call_env(cwd: &Path, env: &[(String, String)]) -> Vec<(String, String)> {
     let mut env = env.to_vec();
-    if natamux_core::offline::offline() || network_for(cwd).egress != Egress::Open {
+    if lazy_fetch_blocked(cwd) {
         for key in ["GIT_NO_LAZY_FETCH", "GIT_LFS_SKIP_SMUDGE"] {
             env.push((key.to_string(), "1".to_string()));
         }
     }
     env
+}
+
+/// True when git in `cwd` may not fetch the missing objects of a partial clone by itself.
+pub fn lazy_fetch_blocked(cwd: &Path) -> bool {
+    natamux_core::offline::offline() || network_for(cwd).egress != Egress::Open
 }
 
 /// The variables of a program that runs git in `cwd` by itself (gh): while the hardening is on,

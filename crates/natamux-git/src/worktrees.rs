@@ -54,6 +54,11 @@ pub fn add_worktree(
     git(repo, &args, Some(WORKTREE_TIMEOUT), &add_worktree_env()).map(|_| ())
 }
 
+/// Forgets the worktrees whose folder is gone, such as one a failed or killed add left.
+pub fn prune_worktrees(repo: &Path) -> Result<(), GitError> {
+    git(repo, &["worktree", "prune"], Some(WORKTREE_TIMEOUT), &[]).map(|_| ())
+}
+
 /// Refuses to remove a worktree that has changes that are not committed, or submodules checked
 /// out. `force` removes it either way.
 pub fn remove_worktree(repo: &Path, worktree: &Path, force: bool) -> Result<(), GitError> {

@@ -140,6 +140,21 @@ Natamux refuses to remove a worktree that has files not committed: "T-0001 has N
 
 The branch is deleted only when git says it is fully merged (`git branch -d`). A branch that GitHub merged with a squash or a rebase also goes, when the task's pull request is merged and origin has every commit of the branch. Otherwise it stays, and you delete it with git when you are sure. Deleting a task with the force choice deletes its branch, merged or not.
 
+## Creating a workspace says "unable to read tree"
+
+The project's git repository lost objects, for example after a fetch that was cut short. Git still has the commit, but not its files, so it cannot check them out: "fatal: unable to read tree (…)" or "bad tree object".
+
+Natamux checks the start of a new workspace first. When its files are missing, it downloads the remote branch again once (`git fetch --refetch`), and the step reads "Downloading missing git objects again…". For a big repository this can take some minutes.
+
+When that is not possible (the network is closed, the branch has no remote branch, or git is older than 2.36), the error says why. Then repair the repository yourself:
+
+```sh
+git -C <project folder> fetch --refetch origin
+git -C <project folder> fsck --connectivity-only
+```
+
+The second command lists refs that still point to lost commits. Delete each one with `git update-ref -d <ref>`, fetch again, then click **Create workspace** again. A failed create leaves no branch behind, so the next try starts from the branch you pick in **Branch from**.
+
 ## Push or pull request fails
 
 - **Push** uses your own git login. For github.com it also asks `gh auth git-credential`, so `gh auth login` or `GH_TOKEN` is enough.

@@ -147,7 +147,7 @@ fn fetches_a_branch_that_is_not_checked_out_and_starts_from_its_remote_copy() {
     let newer = release_behind_origin(&f);
     let local = head_of(&f.dir, "release");
 
-    fetch_upstream(&f.dir, "release");
+    fetch_upstream(&f.dir, "release").unwrap();
 
     assert_eq!(
         start_ref(&f.dir, "release").as_deref(),
@@ -166,7 +166,7 @@ fn starts_from_the_local_branch_when_it_has_commits_that_are_not_pushed() {
     commit_empty(&f.dir, "local only");
     run_git(&f.dir, &["checkout", "main"]);
 
-    fetch_upstream(&f.dir, "release");
+    fetch_upstream(&f.dir, "release").unwrap();
 
     assert_eq!(start_ref(&f.dir, "release"), None);
 }
@@ -176,9 +176,46 @@ fn starts_from_the_local_branch_when_it_follows_no_remote_branch() {
     let f = fixture();
     run_git(&f.dir, &["branch", "release"]);
 
-    fetch_upstream(&f.dir, "release");
+    fetch_upstream(&f.dir, "release").unwrap();
 
     assert_eq!(start_ref(&f.dir, "release"), None);
+}
+
+#[test]
+fn says_why_the_fetch_of_an_upstream_failed() {
+    let f = fixture();
+    release_behind_origin(&f);
+    std::fs::remove_dir_all(f.root.path().join("origin.git")).unwrap();
+
+    assert!(fetch_upstream(&f.dir, "release").is_err());
+}
+
+#[test]
+fn gives_the_remote_and_the_branch_an_upstream_is() {
+    let f = fixture();
+    release_behind_origin(&f);
+    run_git(&f.dir, &["branch", "local-only"]);
+
+    assert_eq!(
+        upstream_parts(&f.dir, "release"),
+        Some(("origin".to_string(), "refs/heads/release".to_string()))
+    );
+    assert_eq!(upstream_parts(&f.dir, "local-only"), None);
+    run_git(&f.dir, &["branch", "--set-upstream-to=main", "local-only"]);
+    assert_eq!(upstream_parts(&f.dir, "local-only"), None);
+}
+
+#[test]
+fn knows_a_commit_in_the_history_of_another() {
+    let f = fixture();
+    run_git(&f.dir, &["branch", "old"]);
+    commit_empty(&f.dir, "newer");
+
+    assert!(is_ancestor(&f.dir, "old", "main"));
+    assert!(is_ancestor(&f.dir, "main", "main"));
+    assert!(!is_ancestor(&f.dir, "main", "old"));
+    assert!(!is_ancestor(&f.dir, "nope", "main"));
+    assert!(!is_ancestor(&f.dir, "--all", "main"));
 }
 
 // main: init, then "main moved" after the branch started. The branch: "one", then "two".

@@ -1,5 +1,5 @@
 use super::*;
-use crate::graph::fetch_origin_branch;
+use crate::graph::{fetch_origin_branch, fetch_origin_branch_report, no_such_remote_branch};
 use crate::test_support::{bare_origin, run_git, test_repo};
 use crate::worktrees::{WorktreeBranch, add_worktree, remove_worktree};
 use std::path::PathBuf;
@@ -242,6 +242,31 @@ fn says_no_for_a_branch_origin_does_not_have_or_a_name_that_is_not_a_branch() {
     assert!(!fetch_origin_branch(&repo, "*"));
     assert!(!fetch_origin_branch(&repo, "main:refs/heads/x"));
     assert!(run_git(&repo, &["for-each-ref", "refs/remotes"]).is_empty());
+}
+
+#[test]
+fn says_when_origin_has_no_such_branch() {
+    let (root, repo) = test_repo();
+    let origin = bare_origin(root.path());
+    push_unfetched(&repo, &origin, &["main"]);
+
+    let report = fetch_origin_branch_report(&repo, "nope");
+
+    assert!(!report.known);
+    assert!(no_such_remote_branch(&report.error.unwrap()));
+}
+
+#[test]
+fn says_when_origin_cannot_be_reached() {
+    let (root, repo) = test_repo();
+    let origin = bare_origin(root.path());
+    std::fs::remove_dir_all(origin).unwrap();
+
+    let report = fetch_origin_branch_report(&repo, "feature/x");
+
+    assert!(!report.known);
+    let error = report.error.unwrap();
+    assert!(!no_such_remote_branch(&error), "{error}");
 }
 
 #[test]

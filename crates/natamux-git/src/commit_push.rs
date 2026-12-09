@@ -14,6 +14,7 @@ use crate::exec::{
     GITHUB_CREDENTIALS, GitError, checked_ref, current_branch, git, with_git_config,
 };
 use crate::graph::FIELD;
+use crate::repair::with_fetch_lock;
 use crate::rollback::path_batches;
 
 /// The text of `NothingToCommitError`.
@@ -128,6 +129,10 @@ pub fn push_branch(worktree: &Path, branch: &str) -> Result<(), GitError> {
 /// Brings in the new commits of the branch's upstream, such as the merged pull requests of
 /// subtasks. False when the branch has no upstream. Fails when the two went different ways.
 pub fn pull_fast_forward(worktree: &Path) -> Result<bool, GitError> {
+    with_fetch_lock(worktree, || pull_locked(worktree))
+}
+
+fn pull_locked(worktree: &Path) -> Result<bool, GitError> {
     if run(worktree, &["rev-parse", "--abbrev-ref", "@{upstream}"]).is_err() {
         return Ok(false);
     }
