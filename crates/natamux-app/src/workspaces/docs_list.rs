@@ -4,21 +4,22 @@
 
 use std::sync::Arc;
 
-use gpui::{FontWeight, Image, ImageFormat, ObjectFit, img};
+use gpui::{FontWeight, Image, ImageFormat, ObjectFit, Stateful, img};
 use natamux_core::tasks::attachments::preview_type_of;
 use natamux_proto::stages::actions::StageFile;
 use natamux_proto::tasks::attachments::Attachment;
 use ui::prelude::*;
 
-use super::docs_rules::{DocDraft, DocKind, attachment_meta, doc_kind};
+use super::docs_rules::{ATTACHMENT_CRUMB, DocDraft, attachment_meta};
 use super::docs_tab::DocsTab;
-use super::docs_view::terminals_to_main;
 use crate::app::clock::now_ms;
 use crate::app::source::reason;
 use crate::app::view_rules::WorkspaceTab;
 use crate::components::colors::signal;
 use crate::components::icons::icon_path;
 use crate::components::text_size::row_text;
+use crate::files::file_editor_header::divider;
+use crate::files::file_icon_view::file_icon;
 use crate::tasks::task_time::{AgeStyle, format_age};
 
 type ImageRead = Option<Result<Arc<Image>, String>>;
@@ -43,65 +44,34 @@ impl DocsTab {
         fill: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let colors = cx.theme().colors();
-        let (hover, selected) = (colors.ghost_element_hover, colors.ghost_element_selected);
-        let edited_color = Color::Custom(signal(cx).fg);
         let rows: Vec<AnyElement> = entries
             .iter()
             .map(|file| {
                 let name = file.name.clone();
-                let picked = file.name == current && self.image.is_none();
                 let edited = self
                     .store
                     .read(cx)
                     .doc(&self.task_id, &file.name)
                     .is_some_and(DocDraft::is_dirty);
-                let age = format_age(&file.modified_at, now_ms(), AgeStyle::Short, 0);
-                let icon = match doc_kind(&file.name, None) {
-                    DocKind::Image => Icon::new(IconName::Image),
-                    DocKind::Html => Icon::new(IconName::FileCode),
-                    _ => Icon::from_path(icon_path("file-text")),
+                let look = DocRow {
+                    id: SharedString::from(format!("doc-{name}")),
+                    icon: file_icon(&file.name, cx).into_any_element(),
+                    name: file.name.clone(),
+                    edited,
+                    right: format_age(&file.modified_at, now_ms(), AgeStyle::Short, 0),
+                    picked: file.name == current && self.image.is_none(),
                 };
-                v_flex()
-                    .id(SharedString::from(format!("doc-{name}")))
-                    .w_full()
-                    .px_2()
-                    .py_1p5()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .hover(move |row| row.bg(hover))
-                    .when(picked, move |row| row.bg(selected))
+                doc_row(look, cx)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.pick(name.clone(), cx);
                         this.show_docs(cx);
                     }))
-                    .child(
-                        h_flex()
-                            .gap_1p5()
-                            .child(icon.size(IconSize::Small).color(Color::Muted))
-                            .child(
-                                Label::new(file.name.clone())
-                                    .size(row_text())
-                                    .buffer_font(cx),
-                            )
-                            .when(edited, |row| {
-                                row.child(
-                                    Label::new("edited")
-                                        .size(LabelSize::Small)
-                                        .color(edited_color),
-                                )
-                            }),
-                    )
-                    .child(
-                        Label::new(format!("changed {age}"))
-                            .size(LabelSize::Small)
-                            .color(Color::Muted),
-                    )
                     .into_any_element()
             })
             .collect();
         v_flex()
             .id("docs-list")
+            .debug_selector(|| "docs-list".into())
             .when(fill, |list| list.w_full())
             .when(!fill, |list| {
                 list.w(rems_from_px(208.0_f32))
@@ -110,8 +80,8 @@ impl DocsTab {
             })
             .flex_none()
             .h_full()
-            .p_2()
-            .gap_0p5()
+            .p_1()
+            .gap_px()
             .overflow_y_scroll()
             .children(rows)
             .child(self.attachment_rows(false, cx))
@@ -123,57 +93,43 @@ impl DocsTab {
         if self.attachments.is_empty() {
             return div().into_any_element();
         }
-        let colors = cx.theme().colors();
-        let (hover, selected) = (colors.ghost_element_hover, colors.ghost_element_selected);
         let rows: Vec<AnyElement> = self
             .attachments
             .iter()
             .map(|item| {
                 let download = all_download || item.kind.is_none();
-                let shown = self
-                    .image
-                    .as_ref()
-                    .is_some_and(|image| image.name == item.name);
                 let icon = if download {
                     Icon::from_path(icon_path("download"))
+                        .size(IconSize::Small)
+                        .color(Color::Muted)
+                        .into_any_element()
                 } else {
-                    Icon::new(IconName::Image)
+                    file_icon(&item.name, cx).into_any_element()
+                };
+                let look = DocRow {
+                    id: SharedString::from(format!("attachment-{}", item.name)),
+                    icon,
+                    name: item.name.clone(),
+                    edited: false,
+                    right: attachment_meta(item.size, download),
+                    picked: self
+                        .image
+                        .as_ref()
+                        .is_some_and(|image| image.name == item.name),
                 };
                 let own = item.clone();
-                v_flex()
-                    .id(SharedString::from(format!("attachment-{}", item.name)))
-                    .w_full()
-                    .px_2()
-                    .py_1p5()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .hover(move |row| row.bg(hover))
-                    .when(shown, move |row| row.bg(selected))
+                doc_row(look, cx)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_attachment(own.clone(), all_download, cx)
                     }))
-                    .child(
-                        h_flex()
-                            .gap_1p5()
-                            .child(icon.size(IconSize::Small).color(Color::Muted))
-                            .child(
-                                Label::new(item.name.clone())
-                                    .size(row_text())
-                                    .buffer_font(cx),
-                            ),
-                    )
-                    .child(
-                        Label::new(attachment_meta(item.size, download))
-                            .size(LabelSize::Small)
-                            .color(Color::Muted),
-                    )
                     .into_any_element()
             })
             .collect();
         v_flex()
             .w_full()
+            .gap_px()
             .child(
-                div().px_2().pt_3().pb_1().child(
+                h_flex().h(rems_from_px(ROW_HEIGHT)).px_2().child(
                     Label::new("ATTACHMENTS")
                         .size(LabelSize::Custom(rems_from_px(11_f32)))
                         .weight(FontWeight::SEMIBOLD)
@@ -279,29 +235,84 @@ impl DocsTab {
         let Some(shown) = &self.image else {
             return div().into_any_element();
         };
+        let size = self
+            .attachments
+            .iter()
+            .find(|item| item.name == shown.name)
+            .map(|item| attachment_meta(item.size, false));
+        let bar = self
+            .file_bar(&shown.name, ATTACHMENT_CRUMB, size, cx)
+            .child(divider(cx))
+            .child(self.terminals_end(cx));
         v_flex()
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .child(
-                h_flex()
-                    .h(rems_from_px(40.0_f32))
-                    .flex_none()
-                    .px_3()
-                    .border_b_1()
-                    .border_color(cx.theme().colors().border)
-                    .child(
-                        Label::new(shown.name.clone())
-                            .size(LabelSize::Small)
-                            .buffer_font(cx)
-                            .color(Color::Muted),
-                    )
-                    .child(div().flex_1())
-                    .child(terminals_to_main(&self.dashboard)),
-            )
+            .child(bar)
             .child(image_body("docs-image", shown.read.as_ref()))
             .into_any_element()
     }
+}
+
+const ROW_HEIGHT: f32 = 28.;
+
+/// What one row of the list shows.
+struct DocRow {
+    id: SharedString,
+    icon: AnyElement,
+    name: String,
+    edited: bool,
+    /// The age of a stage file, the size of an attachment.
+    right: String,
+    picked: bool,
+}
+
+/// One line, as a row of the Files tab (`tree_row`): icon, name, `edited`, then the right text.
+/// The caller adds the click.
+fn doc_row(row: DocRow, cx: &App) -> Stateful<Div> {
+    let colors = cx.theme().colors();
+    let (hover, selected) = (colors.ghost_element_hover, colors.ghost_element_selected);
+    let selector = row.id.clone();
+    h_flex()
+        .id(row.id)
+        .debug_selector(move || selector.to_string())
+        .w_full()
+        .h(rems_from_px(ROW_HEIGHT))
+        .flex_none()
+        .pl_1()
+        .pr_2()
+        .gap_1p5()
+        .rounded_sm()
+        .cursor_pointer()
+        .hover(move |this| this.bg(hover))
+        .when(row.picked, move |this| this.bg(selected))
+        .child(
+            div()
+                .w(rems_from_px(16.0_f32))
+                .flex_none()
+                .flex()
+                .justify_center()
+                .child(row.icon),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(Label::new(row.name).size(row_text()).truncate()),
+        )
+        .when(row.edited, |this| {
+            this.child(
+                Label::new("edited")
+                    .size(LabelSize::XSmall)
+                    .color(Color::Custom(signal(cx).fg)),
+            )
+        })
+        .child(
+            Label::new(row.right)
+                .size(LabelSize::Small)
+                .color(Color::Muted)
+                .single_line(),
+        )
 }
 
 /// An image that scrolls, "Loading the image" while `read` is None, or the error.

@@ -14,6 +14,10 @@ pub const STALE_LINE: &str =
 pub const EMPTY_TEXT: &str = "No stage files yet. The Context stage writes context.md, and each \
                               stage after it adds its own.";
 
+/// The crumb before the name in the file bar: where a stage file or an attachment lives.
+pub const STAGE_CRUMB: &str = ".natamux-task \u{203a}";
+pub const ATTACHMENT_CRUMB: &str = "Attachments \u{203a}";
+
 pub const NOT_TEXT_LINE: &str = "This file is not text, so it is not shown.";
 
 /// How a stage file shows in Docs.

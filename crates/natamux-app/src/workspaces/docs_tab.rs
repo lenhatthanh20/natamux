@@ -10,6 +10,7 @@ use ui::prelude::*;
 use super::docs_rules::{DocDraft, DocKind, current_doc, doc_kind};
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::Part;
+use crate::app::shortcuts::SaveFile;
 use crate::app::source::reason;
 use crate::app::view_rules::DetailsView;
 use crate::components::docs_markdown::MarkdownDoc;
@@ -52,7 +53,9 @@ pub struct DocsTab {
     pub(super) focus_edit: bool,
     pub(super) saving: bool,
     pub(super) store: Entity<DraftStore>,
-    _subscriptions: [Subscription; 2],
+    /// The width of the file bar, for the narrow Terminals button.
+    pub(super) header_width: Entity<Option<f32>>,
+    _subscriptions: [Subscription; 3],
 }
 
 impl DocsTab {
@@ -67,6 +70,8 @@ impl DocsTab {
         // The workspace caches this view. From the dashboard it draws the Source switch and
         // whether the details panel has the list (View, and the open task's workspace: Tasks).
         let follow = Dashboard::redraw_on(&dashboard, &[Part::Tasks, Part::View], cx);
+        let header_width = cx.new(|_| None);
+        let resize = cx.observe(&header_width, |_, _, cx| cx.notify());
         let tab = Self {
             dashboard,
             task_id,
@@ -88,7 +93,8 @@ impl DocsTab {
             focus_edit: false,
             saving: false,
             store,
-            _subscriptions: [observe, follow],
+            header_width,
+            _subscriptions: [observe, follow, resize],
         };
         tab.read_list(cx);
         tab.read_attachments(cx);
@@ -336,7 +342,11 @@ impl DocsTab {
         if !typing {
             context.add("not_editing");
         }
-        v_flex().key_context(context).size_full().min_h_0()
+        v_flex()
+            .key_context(context)
+            .on_action(cx.listener(|this, _: &SaveFile, window, cx| this.save(window, cx)))
+            .size_full()
+            .min_h_0()
     }
 
     fn reading_state(&self) -> AnyElement {

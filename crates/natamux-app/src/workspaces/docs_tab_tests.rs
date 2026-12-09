@@ -1,5 +1,6 @@
 //! T-0422: how the Docs view shows a stage file that is not Markdown, on the fake daemon: the
-//! header buttons each kind gets, and what the body draws.
+//! header buttons each kind gets, and what the body draws. T-0426: the row and bar sizes,
+//! Modified and Mod+S.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -109,4 +110,60 @@ fn a_binary_file_shows_the_not_text_line(cx: &mut TestAppContext) {
         "the not-text line was not drawn"
     );
     assert!(cx.debug_bounds("docs-source").is_none());
+}
+
+fn mod_key(key: &str) -> String {
+    let modifier = if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    format!("{modifier}-{key}")
+}
+
+/// T-0426: the list rows look like the Files tab, the bar like the editor header.
+#[gpui::test]
+fn rows_are_one_line_and_the_bar_is_as_high_as_the_editor_header(cx: &mut TestAppContext) {
+    let (_, cx) = docs_with(WITH_WORKSPACE, "notes.txt", "first", cx);
+    // No details panel shows Docs here, so the list is the 208 px column of main.
+    let list = cx.debug_bounds("docs-list").expect("no list column");
+    assert_eq!(list.size.width, gpui::px(208.));
+    let row = cx.debug_bounds("doc-notes.txt").expect("no row");
+    assert_eq!(row.size.height, gpui::px(28.));
+    let bar = cx.debug_bounds("docs-header").expect("no file bar");
+    assert_eq!(bar.size.height, gpui::px(34.));
+}
+
+#[gpui::test]
+fn modified_shows_only_once_the_text_changed(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(WITH_WORKSPACE, "notes.txt", "first", cx);
+    docs.update(cx, |docs, cx| docs.start_edit("notes.txt", cx));
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("docs-modified").is_none(),
+        "nothing changed yet"
+    );
+    docs.update(cx, |docs, cx| {
+        docs.set_draft_text("notes.txt", "second".to_owned(), cx)
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("docs-modified").is_some(), "no Modified");
+}
+
+#[gpui::test]
+fn mod_s_saves_the_edit(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(WITH_WORKSPACE, "keys.txt", "first", cx);
+    docs.update(cx, |docs, cx| docs.start_edit("keys.txt", cx));
+    cx.run_until_parked();
+    docs.update(cx, |docs, cx| {
+        docs.set_draft_text("keys.txt", "second".to_owned(), cx)
+    });
+    cx.run_until_parked();
+    // The edit box has the focus, as after a click on Edit.
+    cx.simulate_keystrokes(&mod_key("s"));
+    cx.run_until_parked();
+    let saved = fake_daemon::shared()
+        .read_stage_file(WITH_WORKSPACE, "keys.txt")
+        .unwrap();
+    assert_eq!(saved.text, "second");
 }
