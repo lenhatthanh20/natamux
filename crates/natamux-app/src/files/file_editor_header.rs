@@ -198,10 +198,10 @@ pub(super) fn tool_button(
         .child(button_icon(icon).size(size))
 }
 
-fn tool_tip(
-    title: &'static str,
-    command: &str,
-) -> Box<dyn Fn(&mut Window, &mut App) -> AnyView + 'static> {
+/// Builds a tooltip view, as `.tooltip(...)` takes it.
+type TipBuilder = Box<dyn Fn(&mut Window, &mut App) -> AnyView + 'static>;
+
+fn tool_tip(title: &'static str, command: &str) -> TipBuilder {
     match shortcut_of(command) {
         Some(keys) => Box::new(tip_with_keys(title, keys)),
         None => Box::new(Tooltip::text(title)),
