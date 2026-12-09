@@ -130,10 +130,8 @@ fn the_kept_rows_match_a_fresh_build(cx: &mut TestAppContext) {
     assert_eq!(frame(&changes, cx), 3, "a fold builds the rows");
     assert_eq!(kept_rows(&changes, cx), fresh_tree(&list, &["d:src/part3"]));
 
-    // The picked file's folders stay open.
-    changes.update(cx, |changes, _| {
-        changes.picked = Some("src/part3/file3.ts".to_owned());
-    });
+    // A pick opens the picked file's folders.
+    changes.update(cx, |changes, cx| changes.pick("src/part3/file3.ts", cx));
     assert_eq!(frame(&changes, cx), 4, "a pick builds the rows");
     assert_eq!(kept_rows(&changes, cx), fresh_tree(&list, &[]));
 
@@ -153,6 +151,66 @@ fn the_kept_rows_match_a_fresh_build(cx: &mut TestAppContext) {
         changes.set_list(TASK, Some(fewer.clone()), None, cx)
     });
     assert_eq!(frame(&changes, cx), 1, "the same list keeps the rows");
+}
+
+const PICKED: &str = "src/part3/file3.ts";
+
+fn tree_panel(cx: &mut TestAppContext) -> (Entity<ChangesView>, &mut VisualTestContext) {
+    let (changes, cx) = panel(cx);
+    let dashboard = changes.read_with(cx, |changes, _| changes.dashboard.clone());
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.set_changes_view(FileViewMode::Tree, cx)
+    });
+    changes.update(cx, |changes, cx| changes.pick(PICKED, cx));
+    (changes, cx)
+}
+
+fn folded(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) -> BTreeSet<String> {
+    changes.read_with(cx, |changes, _| changes.folded_now())
+}
+
+// Regression (T-0429): the folders of the picked file did not fold, a click did nothing.
+#[gpui::test]
+fn the_picked_files_folder_folds_and_opens(cx: &mut TestAppContext) {
+    let (changes, cx) = tree_panel(cx);
+    let list = many(FILES);
+    changes.update(cx, |changes, cx| changes.toggle_folder("d:src/part3", cx));
+    assert!(folded(&changes, cx).contains("d:src/part3"));
+    assert_eq!(kept_rows(&changes, cx), fresh_tree(&list, &["d:src/part3"]));
+    let shown = changes.read_with(cx, |changes, cx| changes.shown_path(cx));
+    assert_eq!(shown.as_deref(), Some(PICKED), "the diff keeps the file");
+
+    changes.update(cx, |changes, cx| changes.toggle_folder("d:src/part3", cx));
+    assert_eq!(kept_rows(&changes, cx), fresh_tree(&list, &[]));
+}
+
+// Regression (T-0429): Collapse all left the picked file's folders open.
+#[gpui::test]
+fn collapse_all_folds_the_picked_files_folders_too(cx: &mut TestAppContext) {
+    let (changes, cx) = tree_panel(cx);
+    changes.update(cx, |changes, cx| changes.fold_all(true, cx));
+    let all: BTreeSet<String> = changes.update(cx, |changes, _| {
+        let list = changes.list.clone().unwrap_or_default();
+        changes.kept.folder_keys(&list).iter().cloned().collect()
+    });
+    assert_eq!(folded(&changes, cx), all);
+    // The cursor was on the picked file's row, now hidden: it goes to the folder in its place.
+    let cursor = changes.read_with(cx, |changes, _| changes.cursor.clone());
+    assert_eq!(cursor.as_deref(), Some("d:src"));
+    let rows = kept_rows(&changes, cx);
+    assert!(rows.iter().any(|row| Some(&row.0) == cursor.as_ref()));
+}
+
+#[gpui::test]
+fn a_pick_opens_a_folded_folder(cx: &mut TestAppContext) {
+    let (changes, cx) = tree_panel(cx);
+    changes.update(cx, |changes, cx| changes.fold_all(true, cx));
+    changes.update(cx, |changes, cx| changes.pick("src/part4/file4.ts", cx));
+    let folded = folded(&changes, cx);
+    assert!(!folded.contains("d:src") && !folded.contains("d:src/part4"));
+    assert!(folded.contains("d:src/part3"), "other folders stay folded");
+    let cursor = changes.read_with(cx, |changes, _| changes.cursor.clone());
+    assert_eq!(cursor.as_deref(), Some("f:src/part4/file4.ts"));
 }
 
 #[test]

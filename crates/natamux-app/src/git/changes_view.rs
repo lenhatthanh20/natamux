@@ -222,12 +222,15 @@ impl ChangesView {
     }
 
     pub(super) fn pick(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.reveal(path);
         if self.shown_path(cx).as_deref() == Some(path) {
             self.picked = Some(path.to_owned());
+            cx.notify();
             return;
         }
         self.picked = Some(path.to_owned());
-        self.cursor = Some(path.to_owned());
+        // The row key, so the keys of the file panel start from this row.
+        self.cursor = Some(format!("f:{path}"));
         // Another file drops the quote and the result of the last send.
         self.quote = None;
         self.sent = None;
