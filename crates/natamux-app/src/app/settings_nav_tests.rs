@@ -25,6 +25,7 @@ fn lists_the_app_pages_the_projects_then_add_project() {
         vec![
             NavItem::Page(SettingsPage::General),
             NavItem::Page(SettingsPage::Appearance),
+            NavItem::Page(SettingsPage::Editor),
             NavItem::Page(SettingsPage::Agents),
             NavItem::Page(SettingsPage::Security),
             NavItem::Shortcuts,
@@ -39,6 +40,7 @@ fn lists_the_app_pages_the_projects_then_add_project() {
         [
             "General",
             "Appearance",
+            "Editor",
             "Agents",
             "Security",
             "Keyboard shortcuts",

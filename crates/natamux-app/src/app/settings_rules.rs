@@ -19,6 +19,8 @@ pub const SECURITY_SUMMARY: &str =
 pub enum SettingsPage {
     General,
     Appearance,
+    /// Saving and languages: Clean on save and the user's file types (T-0428).
+    Editor,
     /// The built-in agents and the custom ones (`custom-agents.json`).
     Agents,
     /// Strict mode and its keys (`security.json`, `GET /security`).
@@ -96,6 +98,7 @@ pub fn page_title(page: &SettingsPage, repos: &[Repo]) -> String {
     match page {
         SettingsPage::General => "General".to_owned(),
         SettingsPage::Appearance => "Appearance".to_owned(),
+        SettingsPage::Editor => "Editor".to_owned(),
         SettingsPage::Agents => "Agents".to_owned(),
         SettingsPage::Security => "Security".to_owned(),
         SettingsPage::Project(id) => repos
@@ -111,6 +114,7 @@ pub fn page_tile(page: &SettingsPage) -> Option<(&'static str, TileColor)> {
     match page {
         SettingsPage::General => Some(("sliders-vertical", TileColor::Gray)),
         SettingsPage::Appearance => Some(("palette", TileColor::Blue)),
+        SettingsPage::Editor => Some(("braces", TileColor::Violet)),
         SettingsPage::Agents => Some(("bot", TileColor::Green)),
         SettingsPage::Security => Some(("shield", TileColor::Red)),
         SettingsPage::Project(_) => None,
@@ -120,12 +124,11 @@ pub fn page_tile(page: &SettingsPage) -> Option<(&'static str, TileColor)> {
 /// The line under an app page's title. A project page writes its own.
 pub fn page_summary(page: &SettingsPage) -> &'static str {
     match page {
-        SettingsPage::General => {
-            "Notifications, updates and the editor \u{b7} changes apply at once"
-        }
+        SettingsPage::General => "Notifications and updates \u{b7} changes apply at once",
         SettingsPage::Appearance => {
             "Theme, UI size, sidebar and terminal font \u{b7} changes apply at once"
         }
+        SettingsPage::Editor => "Saving and languages \u{b7} changes apply at once",
         SettingsPage::Agents => AGENTS_SUMMARY,
         SettingsPage::Security => SECURITY_SUMMARY,
         SettingsPage::Project(_) => "",
@@ -145,6 +148,10 @@ pub enum SettingRow {
     UpdatesVersion,
     UpdatesAuto,
     CleanOnSave,
+    /// The language whose extra extensions the next row edits (T-0428).
+    Language,
+    /// The picked language's extra extensions, as `phpx` for PHP.
+    Extensions,
     Theme,
     LightTheme,
     DarkTheme,
@@ -156,7 +163,7 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 15] = [
+    pub const ALL: [SettingRow; 17] = [
         SettingRow::Notify,
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
@@ -164,6 +171,8 @@ impl SettingRow {
         SettingRow::UpdatesVersion,
         SettingRow::UpdatesAuto,
         SettingRow::CleanOnSave,
+        SettingRow::Language,
+        SettingRow::Extensions,
         SettingRow::Theme,
         SettingRow::LightTheme,
         SettingRow::DarkTheme,
@@ -181,8 +190,10 @@ impl SettingRow {
             | SettingRow::NotifyBackground
             | SettingRow::FlagBackground
             | SettingRow::UpdatesVersion
-            | SettingRow::UpdatesAuto
-            | SettingRow::CleanOnSave => SettingsPage::General,
+            | SettingRow::UpdatesAuto => SettingsPage::General,
+            SettingRow::CleanOnSave | SettingRow::Language | SettingRow::Extensions => {
+                SettingsPage::Editor
+            }
             SettingRow::CustomAgents => SettingsPage::Agents,
             _ => SettingsPage::Appearance,
         }
@@ -196,7 +207,8 @@ impl SettingRow {
             | SettingRow::NotifyBackground
             | SettingRow::FlagBackground => "Notifications",
             SettingRow::UpdatesVersion | SettingRow::UpdatesAuto => "Updates",
-            SettingRow::CleanOnSave => "Editor",
+            SettingRow::CleanOnSave => "Saving",
+            SettingRow::Language | SettingRow::Extensions => "Languages",
             SettingRow::Theme
             | SettingRow::LightTheme
             | SettingRow::DarkTheme
@@ -216,6 +228,8 @@ impl SettingRow {
             SettingRow::UpdatesVersion => "Version",
             SettingRow::UpdatesAuto => "Check for updates automatically",
             SettingRow::CleanOnSave => "Clean on save",
+            SettingRow::Language => "Language",
+            SettingRow::Extensions => "Extensions",
             SettingRow::Theme => "Theme",
             SettingRow::LightTheme => "Light theme",
             SettingRow::DarkTheme => "Dark theme",
@@ -244,6 +258,8 @@ impl SettingRow {
             SettingRow::CleanOnSave => {
                 "Trim trailing whitespace and end the file with one line break when you save."
             }
+            SettingRow::Language => "Pick which syntax a custom extension uses.",
+            SettingRow::Extensions => "Extra extensions of the language, comma separated, as phpx.",
             SettingRow::Theme => "Follow the system, or always light or dark.",
             SettingRow::LightTheme => "The theme used when the app is light.",
             SettingRow::DarkTheme => "The theme used when the app is dark.",
@@ -265,6 +281,8 @@ impl SettingRow {
             SettingRow::UpdatesVersion => "update version release check now",
             SettingRow::UpdatesAuto => "update version release automatically",
             SettingRow::CleanOnSave => "editor file trailing whitespace newline line break format",
+            SettingRow::Language => "editor type association syntax highlight icon custom php",
+            SettingRow::Extensions => "editor extension association custom phpx php",
             SettingRow::Theme => "dark light system colors",
             SettingRow::LightTheme => {
                 "color scheme colors ayu catppuccin latte github gruvbox rose pine dawn solarized"
@@ -284,7 +302,10 @@ impl SettingRow {
 /// The groups of an app page: (title, rows). The Agents page draws its own lists, so its one
 /// row shows in the results only.
 pub fn page_groups(page: &SettingsPage) -> Vec<(&'static str, Vec<SettingRow>)> {
-    if !matches!(page, SettingsPage::General | SettingsPage::Appearance) {
+    if !matches!(
+        page,
+        SettingsPage::General | SettingsPage::Appearance | SettingsPage::Editor
+    ) {
         return Vec::new();
     }
     let mut groups: Vec<(&'static str, Vec<SettingRow>)> = Vec::new();
@@ -318,6 +339,7 @@ pub fn results_groups(found: &SearchResults) -> Vec<(SettingsPage, &'static str,
     [
         (SettingsPage::General, "General"),
         (SettingsPage::Appearance, "Appearance"),
+        (SettingsPage::Editor, "Editor"),
         (SettingsPage::Agents, "Agents"),
     ]
     .into_iter()

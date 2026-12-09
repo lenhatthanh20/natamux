@@ -25,6 +25,7 @@ use crate::app::source::reason;
 use crate::app::view_rules::DetailsView;
 use crate::components::empty_state::EmptyState;
 use crate::components::skeleton::{Loading, SkeletonList};
+use crate::files::file_types::lang_of;
 use crate::tasks::state_filter::width_probe;
 use crate::text_view::text_box::TextBox;
 use crate::workspaces::workspace_rules::GitStep;
@@ -194,10 +195,7 @@ impl ChangesView {
         if changed && let Some(list) = &list {
             // The colours of the listed files' languages are ready before a file is picked.
             let mut langs: Vec<&'static super::languages::Lang> = Vec::new();
-            for lang in list
-                .iter()
-                .filter_map(|entry| super::languages::lang_for(&entry.path))
-            {
+            for lang in list.iter().filter_map(|entry| lang_of(&entry.path, cx)) {
                 if !langs.iter().any(|known| std::ptr::eq(*known, lang)) {
                     langs.push(lang);
                 }

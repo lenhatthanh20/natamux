@@ -36,6 +36,7 @@ pub fn nav_items(repos: &[Repo]) -> Vec<(NavItem, String)> {
             NavItem::Page(SettingsPage::Appearance),
             "Appearance".to_owned(),
         ),
+        (NavItem::Page(SettingsPage::Editor), "Editor".to_owned()),
         (NavItem::Page(SettingsPage::Agents), "Agents".to_owned()),
         (NavItem::Page(SettingsPage::Security), "Security".to_owned()),
         (NavItem::Shortcuts, "Keyboard shortcuts".to_owned()),

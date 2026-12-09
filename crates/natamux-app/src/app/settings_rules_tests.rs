@@ -58,9 +58,15 @@ fn rows_sit_on_their_pages() {
         SettingRow::FlagBackground,
         SettingRow::UpdatesVersion,
         SettingRow::UpdatesAuto,
-        SettingRow::CleanOnSave,
     ] {
         assert_eq!(row.page(), SettingsPage::General);
+    }
+    for row in [
+        SettingRow::CleanOnSave,
+        SettingRow::Language,
+        SettingRow::Extensions,
+    ] {
+        assert_eq!(row.page(), SettingsPage::Editor);
     }
     for row in [
         SettingRow::Theme,
@@ -196,6 +202,18 @@ fn keeps_the_font_size_from_8_to_32() {
 }
 
 #[test]
+fn finds_the_language_rows_by_their_words() {
+    for query in ["extension", "language", "association", "phpx", "php"] {
+        let found = search(query, &[]).unwrap_or_default();
+        assert!(found.rows.contains(&SettingRow::Extensions), "{query}");
+    }
+    for query in ["language", "syntax", "php"] {
+        let found = search(query, &[]).unwrap_or_default();
+        assert!(found.rows.contains(&SettingRow::Language), "{query}");
+    }
+}
+
+#[test]
 fn finds_the_version_row_by_check() {
     let found = search("check now", &[]).unwrap_or_default();
     assert!(found.rows.contains(&SettingRow::UpdatesVersion));
@@ -219,7 +237,16 @@ fn app_pages_draw_their_rows_in_groups() {
                 "Updates",
                 vec![SettingRow::UpdatesVersion, SettingRow::UpdatesAuto]
             ),
-            ("Editor", vec![SettingRow::CleanOnSave]),
+        ]
+    );
+    assert_eq!(
+        page_groups(&SettingsPage::Editor),
+        vec![
+            ("Saving", vec![SettingRow::CleanOnSave]),
+            (
+                "Languages",
+                vec![SettingRow::Language, SettingRow::Extensions]
+            ),
         ]
     );
     assert_eq!(
@@ -248,7 +275,11 @@ fn app_pages_draw_their_rows_in_groups() {
 
 #[test]
 fn a_group_lists_rows_of_its_own_page_only() {
-    for page in [SettingsPage::General, SettingsPage::Appearance] {
+    for page in [
+        SettingsPage::General,
+        SettingsPage::Appearance,
+        SettingsPage::Editor,
+    ] {
         for (group, rows) in page_groups(&page) {
             for row in rows {
                 assert_eq!(row.page(), page, "{row:?}");
@@ -283,7 +314,16 @@ fn app_pages_have_a_tile_and_a_summary() {
     assert_eq!(page_tile(&SettingsPage::Project("r1".to_owned())), None);
     assert_eq!(
         page_summary(&SettingsPage::General),
-        "Notifications, updates and the editor \u{b7} changes apply at once"
+        "Notifications and updates \u{b7} changes apply at once"
+    );
+    assert_eq!(
+        page_tile(&SettingsPage::Editor),
+        Some(("braces", TileColor::Violet))
+    );
+    assert_eq!(page_title(&SettingsPage::Editor, &[]), "Editor");
+    assert_eq!(
+        page_summary(&SettingsPage::Editor),
+        "Saving and languages \u{b7} changes apply at once"
     );
     assert_eq!(
         page_summary(&SettingsPage::Appearance),
@@ -302,6 +342,7 @@ fn results_group_rows_by_page_in_page_order() {
             SettingRow::FontSize,
             SettingRow::CustomAgents,
             SettingRow::Notify,
+            SettingRow::Extensions,
             SettingRow::Theme,
         ],
         projects: Vec::new(),
@@ -315,6 +356,7 @@ fn results_group_rows_by_page_in_page_order() {
                 "Appearance",
                 vec![SettingRow::FontSize, SettingRow::Theme]
             ),
+            (SettingsPage::Editor, "Editor", vec![SettingRow::Extensions]),
             (
                 SettingsPage::Agents,
                 "Agents",

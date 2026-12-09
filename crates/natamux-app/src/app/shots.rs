@@ -13,7 +13,7 @@ use super::command_types::MenuName;
 use super::dashboard::Dashboard;
 use super::fake_daemon::{self, FakeLink, NOW, PINNED};
 use super::menu_bar::{force_menu_row, open_under};
-use super::options::Shot;
+use super::options::{CodeLang, Shot};
 use super::shortcuts::{FindInTerminal, OpenRowMenu};
 use super::shots_files;
 use super::shots_settings;
@@ -139,8 +139,12 @@ pub fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut App) {
     if fixed.is_err() {
         return;
     }
-    if matches!(shot, Shot::DiffFind | Shot::EditorWhitespace) {
-        // `use_view` only stores the view; Show whitespace reaches the views through `apply`.
+    if matches!(
+        shot,
+        Shot::DiffFind | Shot::EditorWhitespace | Shot::SettingsEditor | Shot::Code(CodeLang::Phpx)
+    ) {
+        // `use_view` only stores the view; Show whitespace and the extra extensions reach the
+        // views through `apply`.
         super::appearance::apply(&view_of(shot), cx);
     }
     cx.spawn(async move |cx| {

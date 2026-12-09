@@ -18,8 +18,8 @@ use super::change_rules::{LineChange, Side};
 use super::diff_model::{FileDiff, Status};
 use super::diff_rows;
 use super::diff_rules::{DiffRefresh, HunkRows, diff_refresh, line_change};
-use super::languages::lang_for;
 use super::review_blocks::ReviewInput;
+use crate::files::file_types::lang_of;
 use crate::text_view::diff_side::{DiffSide, Place};
 use natamux_proto::workspaces::review_comments::ReviewComment;
 
@@ -207,7 +207,7 @@ impl DiffView {
     /// with no language, as the old editor's check was.
     pub fn parsed(&self, path: &str, cx: &App) -> bool {
         self.shown(path)
-            && lang_for(path).is_some()
+            && lang_of(path, cx).is_some()
             && self
                 .sides
                 .as_ref()
@@ -220,7 +220,7 @@ impl DiffView {
             return false;
         };
         let path = sides.path.as_deref().unwrap_or_default();
-        lang_for(path).is_some()
+        lang_of(path, cx).is_some()
             && sides.right.parsed(cx)
             && sides.left.as_ref().is_none_or(|left| left.parsed(cx))
     }

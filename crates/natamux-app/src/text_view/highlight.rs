@@ -100,6 +100,16 @@ impl Highlights {
         while let Some((found, index)) = captures.next() {
             let capture = &found.captures[*index];
             let node = capture.node;
+            let blank = self.names[capture.index as usize].as_deref() == Some(BLANK);
+            let key = if blank {
+                None
+            } else {
+                keys.get(capture.index as usize).cloned().flatten()
+            };
+            // A capture with no colour (`@spell`) must not take the node from the next one.
+            if key.is_none() && !blank {
+                continue;
+            }
             if let Some(file) = self.first_wins_file[found.pattern_index] {
                 if node.start_byte() != taken_at {
                     taken.clear();
@@ -109,15 +119,6 @@ impl Highlights {
                     continue;
                 }
                 taken.push((node.id(), file));
-            }
-            let blank = self.names[capture.index as usize].as_deref() == Some(BLANK);
-            let key = if blank {
-                None
-            } else {
-                keys.get(capture.index as usize).cloned().flatten()
-            };
-            if key.is_none() && !blank {
-                continue;
             }
             paint.until(node.start_byte().min(range.end));
             paint.stack.push((node.end_byte(), key));

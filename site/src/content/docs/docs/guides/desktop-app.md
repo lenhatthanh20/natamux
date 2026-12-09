@@ -49,6 +49,12 @@ You can also add Natamux under **Developer Tools**, so programs built in Natamux
 
 **Settings → Agents** lists the built-in agents and your custom agents. A custom agent runs a built-in agent with your own command, such as a shell function that points Claude Code at another model, or runs any other agent CLI. Click **Add agent**, fill in **Id**, **Based on** and **Command**, then click **Save**. The new agent shows in every agent picker at once. See [Custom agents](/docs/agents/other-agents/#custom-agents-a-built-in-agent-with-your-own-command).
 
+## Custom file extensions
+
+Some projects keep code in files with an extension of their own, such as PHP code in `.phpx` files. To colour such files and show their icon, open **Settings → Editor → Languages**, pick the language (for example **PHP**) and type the extensions in **Extensions**, split by commas: `phpx, inc`. Press Enter, or click elsewhere, to save. The line under the group lists every extra extension. An open file takes the new colours when you open it again.
+
+The editor colours Shell, C, C#, C++, CSS, Go, Haskell, HTML, Java, JavaScript, JSON, Julia, Markdown, OCaml, PHP, Python, Ruby, Rust, Scala, TypeScript and YAML files, and a few more.
+
 ## Task ids in the sidebar
 
 A sidebar row shows the task's title, so long titles have room. To see each task's id before its title, turn on **Settings → Appearance → Task ids in the sidebar**. With it off, the id is still in the row's tooltip, the title bar and the details panel, and the sidebar filter still finds a task by its id.

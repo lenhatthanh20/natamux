@@ -5,7 +5,7 @@ Other notices are in `THIRD-PARTY-NOTICES.md`.
 
 ## Licenses used
 
-- [MIT License](#MIT) (536 crates)
+- [MIT License](#MIT) (545 crates)
 - [Unicode License v3](#Unicode-3.0) (19 crates)
 - [Apache License 2.0](#Apache-2.0) (16 crates)
 - [BSD 3-Clause "New" or "Revised" License](#BSD-3-Clause) (5 crates)
@@ -6658,6 +6658,37 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 Used by:
 
+- tree-sitter-ocaml 0.26.0 (https://github.com/tree-sitter/tree-sitter-ocaml)
+
+```
+MIT License
+
+Copyright (c) 2020 Max Brunsfeld and Pieter Goetschalckx
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+## MIT License {#MIT}
+
+Used by:
+
 - zed-xim 0.4.0-zed (https://github.com/Riey/xim-rs)
 
 ```
@@ -7119,9 +7150,13 @@ Used by:
 - tauri-winrt-notification 0.7.3 (https://github.com/tauri-apps/winrt-notification)
 - tree-sitter-css 0.23.2 (https://github.com/tree-sitter/tree-sitter-css)
 - tree-sitter-diff 0.1.0 (https://github.com/tree-sitter/tree-sitter-diff)
+- tree-sitter-html 0.23.2 (https://github.com/tree-sitter/tree-sitter-html)
+- tree-sitter-java 0.23.5 (https://github.com/tree-sitter/tree-sitter-java)
 - tree-sitter-jsdoc 0.23.2 (https://github.com/tree-sitter/tree-sitter-jsdoc)
 - tree-sitter-json 0.24.8 (https://github.com/tree-sitter/tree-sitter-json)
+- tree-sitter-julia 0.23.1 (https://github.com/tree-sitter/tree-sitter-julia)
 - tree-sitter-regex 0.24.3 (https://github.com/tree-sitter/tree-sitter-regex)
+- tree-sitter-ruby 0.23.1 (https://github.com/tree-sitter/tree-sitter-ruby)
 - wasip2 1.0.1+wasi-0.2.4 (https://github.com/bytecodealliance/wasi-rs)
 - wasip3 0.4.0+wasi-0.3.0-rc-2026-01-06 (https://github.com/bytecodealliance/wasi-rs)
 - winapi-i686-pc-windows-gnu 0.4.0 (https://github.com/retep998/winapi-rs)
@@ -7321,6 +7356,7 @@ Copyright 2013-2014 RAD Game Tools and Valve Software
 Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2017 Frommi
 Copyright (c) 2017-2024 oyvindln
+
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -7901,6 +7937,7 @@ Used by:
 - tree-sitter-cpp 0.23.4 (https://github.com/tree-sitter/tree-sitter-cpp)
 - tree-sitter-c 0.24.2 (https://github.com/tree-sitter/tree-sitter-c)
 - tree-sitter-go 0.25.0 (https://github.com/tree-sitter/tree-sitter-go)
+- tree-sitter-haskell 0.24.1 (https://github.com/tree-sitter/tree-sitter-haskell)
 
 ```
 The MIT License (MIT)
@@ -8051,6 +8088,37 @@ FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+```
+
+## MIT License {#MIT}
+
+Used by:
+
+- tree-sitter-c-sharp 0.24.0 (https://github.com/tree-sitter/tree-sitter-c-sharp)
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2014-2023 Max Brunsfeld, Damien Guard, Amaan Qureshi, and contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ```
 
@@ -8439,6 +8507,38 @@ SOFTWARE.
 
 Used by:
 
+- tree-sitter-php 0.25.2 (https://github.com/tree-sitter/tree-sitter-php)
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2017 Josh Vera, GitHub
+Copyright (c) 2019 Max Brunsfeld, Amaan Qureshi, Christian Frøystad, Caleb White
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+## MIT License {#MIT}
+
+Used by:
+
 - tree-sitter-typescript 0.23.2 (https://github.com/tree-sitter/tree-sitter-typescript)
 - tree-sitter-bash 0.25.1 (https://github.com/tree-sitter/tree-sitter-bash)
 
@@ -8571,6 +8671,37 @@ Used by:
 The MIT License (MIT)
 
 Copyright (c) 2018 Max Brunsfeld
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+```
+
+## MIT License {#MIT}
+
+Used by:
+
+- tree-sitter-scala 0.26.14 (https://github.com/tree-sitter/tree-sitter-scala)
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2018 Max Brunsfeld and GitHub
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

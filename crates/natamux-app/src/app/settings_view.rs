@@ -13,6 +13,7 @@ use ui::{ToggleButtonGroup, ToggleButtonGroupStyle, ToggleButtonSimple, prelude:
 use super::dashboard::Dashboard;
 use super::dashboard_data::{Part, Seen};
 use super::settings_agents::AgentRows;
+use super::settings_file_types::FileTypesRows;
 use super::settings_font::FontRows;
 use super::settings_rules::{
     SettingRow, SettingsFocus, SettingsPage, page_title, search, shown_page,
@@ -54,6 +55,7 @@ pub struct SettingsView {
     strict_focus: FocusHandle,
     ci_push_focus: FocusHandle,
     pub(super) font: FontRows,
+    pub(super) file_types: FileTypesRows,
     pub(super) agents: AgentRows,
     /// One stop per nav row. Grown while drawing.
     nav_stops: Vec<FocusHandle>,
@@ -90,6 +92,7 @@ impl SettingsView {
             cx.notify();
         });
         let font = FontRows::new(dashboard.clone(), window, cx);
+        let file_types = FileTypesRows::new(dashboard.clone(), window, cx);
         let agents = AgentRows::new(dashboard.clone(), cx);
         let keys = Self::watch_keys(cx);
         let updates = cx.observe_global::<UpdateChanged>(|_, cx| cx.notify());
@@ -112,6 +115,7 @@ impl SettingsView {
             strict_focus: cx.focus_handle(),
             ci_push_focus: cx.focus_handle().tab_stop(true),
             font,
+            file_types,
             agents,
             nav_stops: Vec::new(),
             projects: BTreeMap::new(),
@@ -144,6 +148,8 @@ impl SettingsView {
 
     /// Moves the focus after Settings opened (Root, on `SettingsOpened`).
     pub fn show(&mut self, focus: SettingsFocus, window: &mut Window, cx: &mut Context<Self>) {
+        // The view lives as long as the window: the saved extensions may be newer than the field.
+        self.file_types.show_saved(window, cx);
         let target = match (self.page(cx), focus) {
             (_, SettingsFocus::Font) => self.font.family.focus_handle(cx),
             (SettingsPage::Project(id), SettingsFocus::Page) => {
@@ -274,8 +280,11 @@ impl SettingsView {
                 self.flag_background_focus.clone(),
                 self.check_focus.clone(),
                 self.update_focus.clone(),
-                self.clean_focus.clone(),
             ]),
+            SettingsPage::Editor => {
+                ring.push(self.clean_focus.clone());
+                ring.extend(self.file_types.stops(cx));
+            }
             SettingsPage::Appearance => {
                 ring.extend([
                     self.theme_focus.clone(),
@@ -311,6 +320,8 @@ impl SettingsView {
             SettingRow::UpdatesVersion => vec![self.check_focus.clone()],
             SettingRow::UpdatesAuto => vec![self.update_focus.clone()],
             SettingRow::CleanOnSave => vec![self.clean_focus.clone()],
+            SettingRow::Language => vec![self.file_types.pick_stop()],
+            SettingRow::Extensions => vec![self.file_types.field_stop(cx)],
             SettingRow::Theme => vec![self.theme_focus.clone()],
             SettingRow::LightTheme => vec![self.light_focus.clone()],
             SettingRow::DarkTheme => vec![self.dark_focus.clone()],

@@ -235,3 +235,45 @@ fn rows_count_rows_and_chars_in_one_pass() {
     assert_eq!((back[0].row, back[0].column), (1, 0));
     assert_eq!((back[1].row, back[1].column), (0, 3));
 }
+
+/// The added languages with an outline list their types and methods (T-0428).
+#[test]
+fn php_java_and_c_sharp_list_types_and_methods() {
+    let texts = |path: &str, text: &str| -> Vec<(usize, String)> {
+        let lang = lang_for(path).unwrap();
+        items_of(lang, text)
+            .into_iter()
+            .map(|item| (item.depth, item.text))
+            .collect()
+    };
+    let php = "<?php\nnamespace shop\\mail;\n\nclass MailSender\n{\n    public function \
+               startTool(string $path): void\n    {\n    }\n}\n\nfunction helper() {}\n";
+    assert_eq!(
+        texts("MailSender.php", php),
+        [
+            (0, "namespace shop\\mail".to_owned()),
+            (0, "class MailSender".to_owned()),
+            (1, "public function startTool".to_owned()),
+            (0, "function helper".to_owned()),
+        ]
+    );
+    let java = "class Cart {\n    Cart() {}\n    int total() { return 0; }\n}\n";
+    assert_eq!(
+        texts("Cart.java", java),
+        [
+            (0, "class Cart".to_owned()),
+            (1, "Cart".to_owned()),
+            (1, "total".to_owned()),
+        ]
+    );
+    let c_sharp =
+        "namespace Shop {\n    class Cart {\n        int Total() { return 0; }\n    }\n}\n";
+    assert_eq!(
+        texts("Cart.cs", c_sharp),
+        [
+            (0, "namespace Shop".to_owned()),
+            (1, "class Cart".to_owned()),
+            (2, "Total".to_owned()),
+        ]
+    );
+}
