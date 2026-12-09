@@ -34,6 +34,7 @@ use super::highlight::{Highlights, Syntax};
 use super::outline::{outline, rows};
 use super::text_box::TextBox;
 use super::text_input::TextInput;
+use crate::files::file_types::lang_of;
 use crate::files::outline_rules::OutlineRow;
 use crate::git::code_target::{BlameTarget, FindTarget, RowMenu};
 use crate::git::diff_model::FileDiff;
@@ -42,7 +43,7 @@ use crate::git::diff_model::Row;
 use crate::git::diff_rows::SideRows;
 #[cfg(test)]
 use crate::git::diff_rows::side_rows;
-use crate::git::languages::{Lang, lang_for};
+use crate::git::languages::Lang;
 
 /// One file of a diff: its text, its lines, and its parse.
 struct Source {
@@ -599,7 +600,7 @@ impl DiffSide {
         prepared: Option<Prepared>,
         cx: &mut App,
     ) {
-        let lang = lang_for(path);
+        let lang = lang_of(path, cx);
         let texts = [diff.old.as_str(), diff.new.as_str()];
         let text = side.take_text();
         self.input.update(cx, |input, cx| {

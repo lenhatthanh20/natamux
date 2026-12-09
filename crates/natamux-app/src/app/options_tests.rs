@@ -206,10 +206,11 @@ fn names_a_code_state_after_each_language() {
             _ => None,
         })
         .collect();
-    assert_eq!(names.len(), 22);
+    assert_eq!(names.len(), 23);
     assert!(names.iter().all(|name| name.starts_with("code-")));
     assert!(names.contains(&"code-markdown-inline"));
     assert!(names.contains(&"code-typescript"));
+    assert!(names.contains(&"code-phpx"));
 }
 
 #[test]

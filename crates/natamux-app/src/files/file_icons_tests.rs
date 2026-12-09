@@ -53,3 +53,28 @@ fn takes_the_light_version_when_there_is_one() {
         assert!(KNOWN_ICONS.contains(light), "{light}");
     }
 }
+
+/// The languages added in T-0428 show their own icon.
+#[test]
+fn the_added_languages_have_their_icons() {
+    let cases = [
+        ("a.php", "php"),
+        ("a.phtml", "php"),
+        ("a.xhtml", "html"),
+        ("A.java", "java"),
+        ("A.csx", "csharp"),
+        ("a.rake", "ruby"),
+        ("a.gemspec", "ruby"),
+        ("Rakefile", "ruby"),
+        ("a.scala", "scala"),
+        ("build.sbt", "scala"),
+        ("a.sc", "scala"),
+        ("A.hs", "haskell"),
+        ("a.ml", "ocaml"),
+        ("a.mli", "ocaml"),
+        ("a.jl", "julia"),
+    ];
+    for (path, icon) in cases {
+        assert_eq!(file_icon_name(path, false), icon, "{path}");
+    }
+}

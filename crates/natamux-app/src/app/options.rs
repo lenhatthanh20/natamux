@@ -117,6 +117,7 @@ pub enum Shot {
     Settings,
     SettingsGeneral,
     SettingsAppearance,
+    SettingsEditor,
     SettingsAgents,
     SettingsAgentSheet,
     SettingsSearch,
@@ -223,7 +224,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 184] = [
+    pub const ALL: [Shot; 186] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -294,6 +295,7 @@ impl Shot {
         Shot::Settings,
         Shot::SettingsGeneral,
         Shot::SettingsAppearance,
+        Shot::SettingsEditor,
         Shot::SettingsAgents,
         Shot::SettingsAgentSheet,
         Shot::SettingsSearch,
@@ -408,6 +410,7 @@ impl Shot {
         Shot::Code(CodeLang::Tsx),
         Shot::Code(CodeLang::TypeScript),
         Shot::Code(CodeLang::Yaml),
+        Shot::Code(CodeLang::Phpx),
     ];
 
     pub fn name(self) -> &'static str {
@@ -482,6 +485,7 @@ impl Shot {
             Shot::Settings => "settings",
             Shot::SettingsGeneral => "settings-general",
             Shot::SettingsAppearance => "settings-appearance",
+            Shot::SettingsEditor => "settings-editor",
             Shot::SettingsAgents => "settings-agents",
             Shot::SettingsAgentSheet => "settings-agent-sheet",
             Shot::SettingsSearch => "settings-search",
@@ -659,6 +663,8 @@ pub enum CodeLang {
     Tsx,
     TypeScript,
     Yaml,
+    /// A PHP file with a custom extension (`phpx`, mapped in Settings > Editor).
+    Phpx,
 }
 
 impl CodeLang {
@@ -687,6 +693,7 @@ impl CodeLang {
             CodeLang::Tsx => "code-tsx",
             CodeLang::TypeScript => "code-typescript",
             CodeLang::Yaml => "code-yaml",
+            CodeLang::Phpx => "code-phpx",
         }
     }
 }

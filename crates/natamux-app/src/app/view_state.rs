@@ -14,6 +14,7 @@ use crate::app::view_rules::{
     DetailsView, Entries, MAX_RECENT, WorkspaceTab, parse_pinned, with_maximized, with_seen,
     with_tab, with_terminal,
 };
+use crate::files::file_types::{Associations, clean, lang_named};
 use crate::git::change_tree::FileViewMode;
 use crate::sidebar::sidebar_tree::{Folds, with_fold};
 use crate::terminals::pane_rules::{PaneLayout, parse_pane_layout};
@@ -102,6 +103,9 @@ pub struct ViewState {
     pub whats_new_seen: Option<String>,
     /// The editor tab trims trailing whitespace and ends the file with one newline on save.
     pub clean_on_save: bool,
+    /// `fileAssociations`: the user's extra extensions, extension to language name
+    /// (`files/file_types.rs`).
+    pub file_associations: Associations,
 }
 
 impl Default for ViewState {
@@ -143,6 +147,7 @@ impl Default for ViewState {
             recent: Vec::new(),
             whats_new_seen: None,
             clean_on_save: false,
+            file_associations: Vec::new(),
         }
     }
 }
@@ -299,6 +304,7 @@ impl ViewState {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             clean_on_save: flag(map.get("cleanOnSave"), default.clean_on_save),
+            file_associations: associations_of(map.get("fileAssociations")),
         }
     }
 
@@ -372,6 +378,11 @@ impl ViewState {
             "recent": self.recent,
             "whatsNewSeen": self.whats_new_seen,
             "cleanOnSave": self.clean_on_save,
+            "fileAssociations": self
+                .file_associations
+                .iter()
+                .map(|(from, to)| (from.clone(), Value::from(to.as_str())))
+                .collect::<Map<String, Value>>(),
         });
         format!("{value:#}\n")
     }
@@ -392,6 +403,18 @@ fn with_section(current: &[(String, bool)], id: &str, open: bool) -> Vec<(String
 
 fn strings(value: Option<&Value>) -> Vec<String> {
     parse_pinned(value.map(Value::to_string).as_deref())
+}
+
+/// The extra extensions of `fileAssociations`; an entry whose language the app does not have is
+/// dropped.
+fn associations_of(value: Option<&Value>) -> Associations {
+    let Some(map) = value.and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    map.iter()
+        .filter_map(|(from, to)| Some((clean(from), lang_named(to.as_str()?)?.name.to_owned())))
+        .filter(|(from, _)| !from.is_empty())
+        .collect()
 }
 
 fn text_or(value: Option<&Value>, fallback: &str) -> String {

@@ -227,3 +227,107 @@ fn a_slow_parse_moves_to_a_job_and_an_edit_drops_a_late_one() {
     assert!(syntax.parse(&edited, Duration::from_secs(60)));
     assert_eq!(syntax.tree().unwrap().root_node().end_byte(), edited.len());
 }
+
+/// The capture names the runs of `text` take, in the language of `path`, before the theme.
+fn capture_names(path: &str, text: &str) -> Vec<String> {
+    let lang = lang_for(path).unwrap_or_else(|| panic!("{path}: no language"));
+    let highlights = Highlights::of(lang).unwrap();
+    let keys = highlights.theme_keys(|_| true);
+    let mut syntax = Syntax::new(lang).unwrap();
+    assert!(syntax.parse(text, Duration::from_secs(60)), "{path}");
+    let mut names: Vec<String> = highlights
+        .runs(syntax.tree().unwrap(), text, 0..text.len(), &keys)
+        .into_iter()
+        .map(|(_, key)| key)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// Each language added in T-0428 colours its keywords (tags in HTML), strings and comments.
+#[test]
+fn the_added_languages_colour_keywords_strings_and_comments() {
+    const CODE: [&str; 3] = ["keyword", "string", "comment"];
+    let samples = [
+        (
+            "error/MailSender.php",
+            "<?php\n// note\nclass A { public function f() { return 'x'; } }\n",
+            CODE,
+        ),
+        (
+            "index.html",
+            "<!-- note -->\n<div class=\"a\">hi</div>\n",
+            ["tag", "string", "comment"],
+        ),
+        (
+            "Cart.java",
+            "// note\nclass Cart { String f() { return \"x\"; } }\n",
+            CODE,
+        ),
+        (
+            "Cart.cs",
+            "// note\nclass Cart { string F() { return \"x\"; } }\n",
+            CODE,
+        ),
+        ("cart.rb", "# note\ndef total\n  \"x\"\nend\n", CODE),
+        (
+            "Cart.scala",
+            "// note\nobject Cart { def f = \"x\" }\n",
+            CODE,
+        ),
+        ("Cart.hs", "-- note\nmodule Cart where\nf = \"x\"\n", CODE),
+        ("cart.ml", "(* note *)\nlet f = \"x\"\n", CODE),
+        (
+            "cart.mli",
+            "(* note *)\nval f : string\n",
+            ["keyword", "comment", "comment"],
+        ),
+        ("cart.jl", "# note\nfunction f()\n  \"x\"\nend\n", CODE),
+    ];
+    let mut problems = Vec::new();
+    for (path, text, parts) in samples {
+        let names = capture_names(path, text);
+        for part in parts {
+            if !names.iter().any(|name| name.starts_with(part)) {
+                problems.push(format!("{path}: no {part} in {names:?}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn the_added_languages_are_found_by_their_extensions() {
+    let name = |path| lang_for(path).map(|lang| lang.name);
+    for (path, lang) in [
+        ("a.php", "PHP"),
+        ("a.phtml", "PHP"),
+        ("a.php3", "PHP"),
+        ("a.php4", "PHP"),
+        ("a.php5", "PHP"),
+        ("a.phps", "PHP"),
+        ("a.html", "HTML"),
+        ("a.htm", "HTML"),
+        ("a.xhtml", "HTML"),
+        ("A.java", "Java"),
+        ("A.cs", "C#"),
+        ("a.csx", "C#"),
+        ("a.rb", "Ruby"),
+        ("a.rake", "Ruby"),
+        ("a.gemspec", "Ruby"),
+        ("config.ru", "Ruby"),
+        ("Gemfile", "Ruby"),
+        ("Rakefile", "Ruby"),
+        ("a.scala", "Scala"),
+        ("a.sc", "Scala"),
+        ("build.sbt", "Scala"),
+        ("A.hs", "Haskell"),
+        ("a.ml", "OCaml"),
+        ("a.mli", "OCaml Interface"),
+        ("a.jl", "Julia"),
+    ] {
+        assert_eq!(name(path), Some(lang), "{path}");
+    }
+    assert_eq!(name("MailSender.phpx"), None);
+}

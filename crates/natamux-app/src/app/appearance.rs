@@ -1,6 +1,6 @@
-//! Theme, UI size and terminal font: the app rebuilds its theme settings from `view.json` and
-//! sets them again, so a change applies at once (`lib/theme.ts`, `lib/ui-size.ts`,
-//! `terminal-font.ts` of the web).
+//! Theme, UI size, terminal font and file types: the app rebuilds its theme settings from
+//! `view.json` and sets them again, so a change applies at once (`lib/theme.ts`,
+//! `lib/ui-size.ts`, `terminal-font.ts` of the web).
 
 use gpui::{App, Font, Global, Pixels, SharedString};
 use theme::ThemeSettings;
@@ -11,6 +11,7 @@ use super::appearance_rules::{
 use super::options::ThemeMode;
 use super::theme_catalog::ThemeKind;
 use super::view_state::ViewState;
+use crate::files::file_types;
 use crate::terminals::terminal_font::{
     FontSource, ResolvedFont, parse_terminal_font, terminal_font,
 };
@@ -101,6 +102,7 @@ pub fn apply(view: &ViewState, cx: &mut App) {
     look.show_whitespace = view.diff.show_whitespace;
     theme::set_appearance(cx, |shown| *shown = settings);
     cx.set_global(look);
+    file_types::set(&view.file_associations, cx);
 }
 
 #[cfg(test)]

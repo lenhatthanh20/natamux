@@ -595,7 +595,8 @@ jobs:
             workspace-editor-tabs workspace-editor-markdown
             terminal-drop-target
             palette palette-query palette-no-match palette-jump shortcuts account-menu
-            settings settings-general settings-appearance settings-agents settings-agent-sheet
+            settings settings-general settings-appearance settings-editor settings-agents
+            settings-agent-sheet
             settings-search settings-security settings-security-warning projects project-settings
             project-settings-tab-general
             project-settings-tab-json project-settings-json-error project-settings-trust import-issues sign-in
@@ -626,7 +627,7 @@ jobs:
             code-bash code-c code-cpp code-css code-diff code-env code-gitcommit code-go
             code-gomod code-gowork code-javascript code-jsdoc code-json code-jsonc code-markdown
             code-markdown-inline code-python code-regex code-rust code-tsx code-typescript
-            code-yaml
+            code-yaml code-phpx
           DOCKED: >-
             tasks-table workspace-terminal-running terminal-find workspace-terminal-needs-input
             workspace-terminal-review no-workspace workspace-preparing finished-wrap-up agents-grid
@@ -643,7 +644,8 @@ jobs:
             workspace-editor-tabs workspace-editor-markdown
             terminal-drop-target
             palette palette-query palette-no-match palette-jump shortcuts account-menu
-            settings settings-general settings-appearance settings-agents settings-agent-sheet
+            settings settings-general settings-appearance settings-editor settings-agents
+            settings-agent-sheet
             settings-search settings-security settings-security-warning projects project-settings
             project-settings-tab-general
             project-settings-tab-json project-settings-json-error project-settings-trust import-issues sign-in
@@ -674,7 +676,7 @@ jobs:
             code-bash code-c code-cpp code-css code-diff code-env code-gitcommit code-go
             code-gomod code-gowork code-javascript code-jsdoc code-json code-jsonc code-markdown
             code-markdown-inline code-python code-regex code-rust code-tsx code-typescript
-            code-yaml
+            code-yaml code-phpx
         run: |
           mkdir -p shots
           only=$ONLY

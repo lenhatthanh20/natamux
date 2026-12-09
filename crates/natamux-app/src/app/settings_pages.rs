@@ -21,6 +21,7 @@ use crate::components::button_style::{action_button, button_icon, quiet_button};
 use crate::components::colors::TileColor;
 use crate::components::settings_card::{SeparatorInset, SettingsCard, SettingsGroup, SettingsRow};
 use crate::components::settings_tile::{SettingsTile, TileSize};
+use crate::files::file_types;
 
 /// The choices of "Flag background work older than", in minutes; 0 is off.
 const FLAG_MINUTES: [u32; 5] = [0, 30, 60, 120, 240];
@@ -78,6 +79,11 @@ impl SettingsView {
             SettingRow::UpdatesVersion => self.version_row(),
             SettingRow::UpdatesAuto => Self::plain_row(row).control(self.updates_switch(cx)),
             SettingRow::CleanOnSave => Self::plain_row(row).control(self.clean_switch(cx)),
+            SettingRow::Language => Self::plain_row(row).control(self.file_types.pick_control(cx)),
+            SettingRow::Extensions => SettingsRow::new("settings-row-Extensions", row.label())
+                .help(self.file_types.built_in())
+                .error(self.file_types.error(cx))
+                .control(self.file_types.field_control(cx)),
             SettingRow::Theme => Self::plain_row(row).spacing(0., 12.).control(theme_tiles(
                 &self.theme_focus,
                 &self.dashboard,
@@ -323,6 +329,10 @@ impl SettingsView {
             if title == SettingRow::UpdatesAuto.group() {
                 group = group.footnote(UPDATES_FOOT);
             }
+            if title == SettingRow::Language.group() {
+                let map = &self.dashboard.read(cx).view().file_associations;
+                group = group.footnote(file_types::summary(map));
+            }
             if font {
                 let (text, reset) = self.font.footnote(cx);
                 group = group.footnote(text);
@@ -334,6 +344,7 @@ impl SettingsView {
         }
         let id = match page {
             SettingsPage::General => "settings-general",
+            SettingsPage::Editor => "settings-editor",
             _ => "settings-appearance",
         };
         scroll_body(id, v_flex().children(groups))

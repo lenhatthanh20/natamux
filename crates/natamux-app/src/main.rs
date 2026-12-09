@@ -44,6 +44,7 @@ mod app {
     pub mod read_pace;
     pub mod security_rules;
     pub mod settings_agents;
+    pub mod settings_file_types;
     pub mod settings_font;
     pub mod settings_reads;
     pub mod settings_rules;
@@ -169,6 +170,7 @@ mod files {
     pub mod file_tab_strip;
     pub mod file_tree;
     pub mod file_tree_rows;
+    pub mod file_types;
     pub mod file_writes;
     pub mod open_files;
     pub mod outline_picker;
@@ -434,6 +436,7 @@ mod text_view {
     mod code_find;
     mod code_gutter;
     mod code_langs;
+    mod code_langs_extra;
     mod code_lines_edit;
     /// Change marks in the gutter and on the scrollbar (T-0402).
     pub mod code_marks;

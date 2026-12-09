@@ -77,6 +77,7 @@ pub fn is_screen7_shot(shot: Shot) -> bool {
             | Shot::Settings
             | Shot::SettingsGeneral
             | Shot::SettingsAppearance
+            | Shot::SettingsEditor
             | Shot::SettingsAgents
             | Shot::SettingsAgentSheet
             | Shot::SettingsSearch
@@ -182,6 +183,9 @@ fn enter(
         }
         Shot::SettingsGeneral => {
             root.show_settings(SettingsPage::General, window, cx);
+        }
+        Shot::SettingsEditor => {
+            root.show_settings(SettingsPage::Editor, window, cx);
         }
         Shot::SettingsAgents | Shot::SettingsAgentSheet => {
             // The fake has none, so other shots' agent menus stay as they were.

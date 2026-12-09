@@ -1,0 +1,27 @@
+<?php
+// A PHP file with a custom extension: Settings > Editor > Languages maps phpx to PHP.
+namespace shop\mail;
+
+use shop\log\Writer;
+
+/**
+ * Sends a mail and logs what went wrong.
+ */
+class MailSender
+{
+    private const EXIT_CODE = 2;
+
+    public function __construct(private Writer $writer)
+    {
+    }
+
+    public function send(\Throwable $error, string $to): int
+    {
+        $message = sprintf("%s: %s", $to, $error->getMessage());
+        $this->writer->line($message);
+        if ($error->getCode() > 0) {
+            return $error->getCode();
+        }
+        return self::EXIT_CODE;
+    }
+}

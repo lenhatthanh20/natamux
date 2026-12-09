@@ -50,12 +50,15 @@ static COMPILED: [OnceLock<Option<Compiled>>; LANG_COUNT] = [const { OnceLock::n
 fn source(lang: &Lang) -> Option<&'static str> {
     Some(match lang.name {
         "C" => include_str!("../../assets/queries/c/outline.scm"),
+        "C#" => include_str!("../../assets/queries/c-sharp/outline.scm"),
         "C++" => include_str!("../../assets/queries/cpp/outline.scm"),
         "CSS" => include_str!("../../assets/queries/css/outline.scm"),
         "Go" => include_str!("../../assets/queries/go/outline.scm"),
+        "Java" => include_str!("../../assets/queries/java/outline.scm"),
         "JavaScript" => include_str!("../../assets/queries/javascript/outline.scm"),
         "JSON" | "JSONC" => include_str!("../../assets/queries/json/outline.scm"),
         "Markdown" => include_str!("../../assets/queries/markdown/outline.scm"),
+        "PHP" => include_str!("../../assets/queries/php/outline.scm"),
         "Python" => include_str!("../../assets/queries/python/outline.scm"),
         "Rust" => include_str!("../../assets/queries/rust/outline.scm"),
         "TSX" | "TypeScript" => include_str!("../../assets/queries/typescript/outline.scm"),

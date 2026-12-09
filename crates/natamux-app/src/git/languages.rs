@@ -47,7 +47,7 @@ const TS_EXTRA: QueryFile = query!("typescript", "extra", false);
 const JSX_EXTRA: QueryFile = query!("tsx", "extra", false);
 const C: QueryFile = query!("c", "highlights");
 
-pub const LANG_COUNT: usize = 22;
+pub const LANG_COUNT: usize = 32;
 
 /// The languages in alphabetical order of their ids. A lookup takes the last one that fits: that
 /// is why a `.c` file gets C++ (its suffix `C` fits without case).
@@ -87,6 +87,13 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         suffixes: &["c"],
         grammar: || tree_sitter_c::LANGUAGE.into(),
         queries: &[C],
+        renames: &[],
+    },
+    Lang {
+        name: "C#",
+        suffixes: &["cs", "csx"],
+        grammar: || tree_sitter_c_sharp::LANGUAGE.into(),
+        queries: &[query!("c-sharp", "highlights")],
         renames: &[],
     },
     Lang {
@@ -173,6 +180,28 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         renames: &[],
     },
     Lang {
+        name: "Haskell",
+        suffixes: &["hs"],
+        grammar: || tree_sitter_haskell::LANGUAGE.into(),
+        queries: &[query!("haskell", "highlights")],
+        // A spell-check mark, not a colour.
+        renames: &[("spell", None)],
+    },
+    Lang {
+        name: "HTML",
+        suffixes: &["html", "htm", "xhtml"],
+        grammar: || tree_sitter_html::LANGUAGE.into(),
+        queries: &[query!("html", "highlights")],
+        renames: &[],
+    },
+    Lang {
+        name: "Java",
+        suffixes: &["java"],
+        grammar: || tree_sitter_java::LANGUAGE.into(),
+        queries: &[query!("java", "highlights")],
+        renames: &[],
+    },
+    Lang {
         name: "JavaScript",
         suffixes: &["js", "jsx", "mjs", "cjs"],
         grammar: || tree_sitter_typescript::LANGUAGE_TSX.into(),
@@ -227,6 +256,13 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         ],
     },
     Lang {
+        name: "Julia",
+        suffixes: &["jl"],
+        grammar: || tree_sitter_julia::LANGUAGE.into(),
+        queries: &[query!("julia", "highlights")],
+        renames: &[],
+    },
+    Lang {
         name: "Markdown",
         suffixes: &["md", "mdx", "mdwn", "mdc", "markdown", "MD"],
         grammar: || tree_sitter_md::LANGUAGE.into(),
@@ -246,6 +282,27 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         suffixes: &[],
         grammar: || tree_sitter_md::INLINE_LANGUAGE.into(),
         queries: &[query!("markdown-inline", "highlights")],
+        renames: &[],
+    },
+    Lang {
+        name: "OCaml",
+        suffixes: &["ml"],
+        grammar: || tree_sitter_ocaml::LANGUAGE_OCAML.into(),
+        queries: &[query!("ocaml", "highlights")],
+        renames: &[],
+    },
+    Lang {
+        name: "OCaml Interface",
+        suffixes: &["mli"],
+        grammar: || tree_sitter_ocaml::LANGUAGE_OCAML_INTERFACE.into(),
+        queries: &[query!("ocaml", "highlights")],
+        renames: &[],
+    },
+    Lang {
+        name: "PHP",
+        suffixes: &["php", "phtml", "php3", "php4", "php5", "phps"],
+        grammar: || tree_sitter_php::LANGUAGE_PHP.into(),
+        queries: &[query!("php", "highlights")],
         renames: &[],
     },
     Lang {
@@ -270,6 +327,13 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         renames: &[],
     },
     Lang {
+        name: "Ruby",
+        suffixes: &["rb", "rake", "gemspec", "ru", "Gemfile", "Rakefile"],
+        grammar: || tree_sitter_ruby::LANGUAGE.into(),
+        queries: &[query!("ruby", "highlights")],
+        renames: &[],
+    },
+    Lang {
         name: "Rust",
         suffixes: &["rs"],
         grammar: || tree_sitter_rust::LANGUAGE.into(),
@@ -282,6 +346,14 @@ pub static LANGS: [Lang; LANG_COUNT] = [
             ("label", None),
             ("variable.builtin", Some("variable.special")),
         ],
+    },
+    Lang {
+        name: "Scala",
+        suffixes: &["scala", "sc", "sbt"],
+        grammar: || tree_sitter_scala::LANGUAGE.into(),
+        queries: &[query!("scala", "highlights")],
+        // A spell-check mark, not a colour.
+        renames: &[("spell", None)],
     },
     Lang {
         name: "TSX",
