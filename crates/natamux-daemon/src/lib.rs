@@ -149,6 +149,7 @@ pub mod workspaces {
     pub mod branch_sync;
     pub mod changes;
     pub mod create;
+    pub mod create_repair;
     pub mod delete_task;
     pub mod diff_stats;
     pub mod dirty;

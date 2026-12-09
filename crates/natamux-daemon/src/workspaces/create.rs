@@ -2,22 +2,27 @@
 //! (`workspace.preparing`).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use natamux_git::branches::list_branches;
-use natamux_git::graph::{fetch_origin_branch, fetch_upstream, start_ref};
-use natamux_git::worktrees::{WorktreeBranch, add_worktree, remove_worktree, worktree_of_branch};
-use natamux_proto::projects::repo::ORIGIN_PREFIX;
+use natamux_git::branches::{delete_branch_force, list_branches};
+use natamux_git::graph::{
+    fetch_origin_branch_report, fetch_upstream, has_remote, is_ancestor, no_such_remote_branch,
+    start_ref, upstream_parts,
+};
+use natamux_git::repair::tree_readable;
+use natamux_git::worktrees::{WorktreeBranch, remove_worktree, worktree_of_branch};
+use natamux_proto::projects::repo::{BranchList, ORIGIN_PREFIX};
 use natamux_proto::tasks::task::Task;
 
 use crate::shared::event_bus::DaemonMessage;
 use crate::tasks::records::WorkspaceChange;
 use crate::workspaces::branch_name::{branch_name_for, branch_name_from, is_branch_name};
+use crate::workspaces::create_repair::{Add, Source};
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 use crate::workspaces::service::WorkspaceService;
 
 /// How long each step of a new workspace took, in ms, in the order the steps ended.
-type StepTimes = Vec<(&'static str, i64)>;
+pub(crate) type StepTimes = Vec<(&'static str, i64)>;
 
 /// The job label of a new worktree.
 pub const CREATING: &str = "Creating worktree";
@@ -125,95 +130,168 @@ impl WorkspaceService {
     ) -> WorkspaceResult<Made> {
         let repo = self.repos.get(task.repo.as_deref())?;
         let repo_dir = PathBuf::from(&repo.path);
-        let listed = list_branches(&repo_dir)?;
-        let branches = &listed.branches;
+        let mut listed = list_branches(&repo_dir)?;
         let worktree_path = self.worktree_path_for(task);
+        let add = Add {
+            task_id: &task.id,
+            repo_dir: &repo_dir,
+            worktree: &worktree_path,
+        };
         let made = |branch: String| Made {
             repo_dir: repo_dir.clone(),
             worktree_path: worktree_path.clone(),
             branch,
         };
         // A workspace removed with its branch kept leaves the task's work there: go on with it.
-        if let Some(kept) = task.branch.as_ref().filter(|kept| branches.contains(kept)) {
-            self.timed(&task.id, "checkout", times, || {
-                add_worktree(&repo_dir, &worktree_path, kept, WorktreeBranch::Existing)
-            })?;
+        if let Some(kept) = task
+            .branch
+            .as_ref()
+            .filter(|kept| listed.branches.contains(kept))
+        {
+            self.add_checked(&add, kept, WorktreeBranch::Existing, None, times)?;
             return Ok(made(kept.clone()));
         }
         let named = match branch {
             Some(branch) => Some(branch.to_string()),
-            None => {
-                let settings = self.repos.settings_of(task.repo.as_deref());
-                let pattern = settings.git.branch_name;
-                pattern.map(|pattern| {
-                    branch_name_from(Some(&pattern), &repo.name, &task.id, &task.title)
-                })
-            }
+            None => self.pattern_name(task, &repo.name),
         };
-        // A named branch that exists, here or on origin, is checked out with its work; the base
-        // does not count then. The default name holds the task id, so it is never there.
-        if let Some(name) = &named
-            && self.add_named_worktree(task, &repo_dir, &worktree_path, branches, name, times)?
+        let name = named
+            .clone()
+            .unwrap_or_else(|| branch_name_for(&repo.name, &task.id, &task.title));
+        if branch.is_none()
+            && task.branch.is_none()
+            && self.drop_left_over(&add, task, base, &listed, &name)?
         {
-            return Ok(made(name.clone()));
+            listed.branches.retain(|known| *known != name);
         }
-        let branch = named.unwrap_or_else(|| branch_name_for(&repo.name, &task.id, &task.title));
+        // A named branch that exists, here or on origin, is checked out with its work; the base
+        // does not count then.
+        if let Some(named) = &named
+            && self.add_named_worktree(&add, &listed.branches, named, times)?
+        {
+            return Ok(made(named.clone()));
+        }
+        let (start, source) = self.start_of(&add, task, base, &listed, times)?;
+        let how = WorktreeBranch::New(start.as_deref());
+        self.add_checked(&add, &name, how, source.as_ref(), times)?;
+        Ok(made(name))
+    }
+
+    /// The name the project's `git.branchName` gives the task, if the project has one.
+    pub(crate) fn pattern_name(&self, task: &Task, project: &str) -> Option<String> {
+        let settings = self.repos.settings_of(task.repo.as_deref());
+        let pattern = settings.git.branch_name?;
+        Some(branch_name_from(
+            Some(&pattern),
+            project,
+            &task.id,
+            &task.title,
+        ))
+    }
+
+    /// Deletes branch `name` when a create that failed left it: no worktree holds it, it is not
+    /// where the task starts, and it has no commit of its own (it is in the history of a start,
+    /// or git cannot read its files). The base counts again then. Says whether it deleted it.
+    pub(crate) fn drop_left_over(
+        &self,
+        add: &Add,
+        task: &Task,
+        base: Option<&str>,
+        listed: &BranchList,
+        name: &str,
+    ) -> WorkspaceResult<bool> {
+        let is_local = listed.branches.iter().any(|known| known == name);
+        if !is_local || listed.default_branch.as_deref() == Some(name) {
+            return Ok(false);
+        }
+        let Some(from) = self.local_start(task, base, listed)? else {
+            return Ok(false);
+        };
+        if from == name || worktree_of_branch(add.repo_dir, name)?.is_some() {
+            return Ok(false);
+        }
+        let local = format!("refs/heads/{name}");
+        let starts = [format!("{from}@{{upstream}}"), from];
+        // A branch git cannot read holds no work git could check out either.
+        let no_own_commits = !tree_readable(add.repo_dir, &local)
+            || starts
+                .iter()
+                .any(|start| is_ancestor(add.repo_dir, &local, start));
+        if !no_own_commits || !delete_branch_force(add.repo_dir, name) {
+            return Ok(false);
+        }
+        (self.log)(&format!(
+            "{} workspace: deleted the branch {name} that a failed create left",
+            add.task_id
+        ));
+        Ok(true)
+    }
+
+    // Where a new branch starts (None: HEAD), and the remote branch that can repair that start.
+    fn start_of(
+        &self,
+        add: &Add,
+        task: &Task,
+        base: Option<&str>,
+        listed: &BranchList,
+        times: &mut StepTimes,
+    ) -> WorkspaceResult<(Option<String>, Option<Source>)> {
         // A base that is not a local branch can be a branch of origin, perhaps never fetched.
-        if let Some(base) = base.filter(|base| !branches.iter().any(|known| known == base)) {
+        if let Some(base) = base.filter(|base| !listed.branches.iter().any(|known| known == base)) {
             let Some(name) = base.strip_prefix(ORIGIN_PREFIX) else {
                 return Err(WorkspaceError::Conflict(format!(
                     "There is no local branch named {base}"
                 )));
             };
-            let start = self.origin_start(&task.id, &repo_dir, name, times)?;
-            let how = WorktreeBranch::New(Some(&start));
-            self.timed(&task.id, "checkout", times, || {
-                add_worktree(&repo_dir, &worktree_path, &branch, how)
-            })?;
-            return Ok(made(branch));
+            let start = self.origin_start(add, name, times)?;
+            return Ok((Some(start), Some(("origin".to_string(), name.to_string()))));
         }
-        // A subtask's work is merged into its parent's branch, so it starts there.
+        let Some(from) = self.local_start(task, base, listed)? else {
+            return Ok((None, None));
+        };
+        let fetched = self.timed(add.task_id, "fetch", times, || {
+            Ok::<_, WorkspaceError>(fetch_upstream(add.repo_dir, &from))
+        })?;
+        if let Err(error) = fetched {
+            (self.log)(&format!(
+                "{} workspace: the fetch of {from} failed, so it starts from the commits known \
+                 here: {error}",
+                add.task_id
+            ));
+        }
+        let source = upstream_parts(add.repo_dir, &from).map(|(remote, merge)| {
+            let name = merge
+                .strip_prefix("refs/heads/")
+                .unwrap_or(&merge)
+                .to_string();
+            (remote, name)
+        });
+        let start = start_ref(add.repo_dir, &from).unwrap_or(from);
+        Ok((Some(start), source))
+    }
+
+    // The branch a new branch starts from: the base, else the parent's branch for a subtask (its
+    // work is merged there), else the default branch.
+    fn local_start(
+        &self,
+        task: &Task,
+        base: Option<&str>,
+        listed: &BranchList,
+    ) -> WorkspaceResult<Option<String>> {
         let parent = match &task.parent_id {
             Some(parent_id) => self.tasks.get_task(parent_id)?.branch,
             None => None,
         };
-        let from = base
+        Ok(base
             .map(str::to_string)
-            .or_else(|| parent.filter(|parent| branches.contains(parent)))
-            .or(listed.default_branch.clone());
-        let Some(from) = from else {
-            self.timed(&task.id, "checkout", times, || {
-                add_worktree(
-                    &repo_dir,
-                    &worktree_path,
-                    &branch,
-                    WorktreeBranch::New(None),
-                )
-            })?;
-            return Ok(made(branch));
-        };
-        self.timed(&task.id, "fetch", times, || {
-            fetch_upstream(&repo_dir, &from);
-            Ok::<_, WorkspaceError>(())
-        })?;
-        let start = start_ref(&repo_dir, &from).unwrap_or(from);
-        self.timed(&task.id, "checkout", times, || {
-            add_worktree(
-                &repo_dir,
-                &worktree_path,
-                &branch,
-                WorktreeBranch::New(Some(&start)),
-            )
-        })?;
-        Ok(made(branch))
+            .or_else(|| parent.filter(|parent| listed.branches.contains(parent)))
+            .or(listed.default_branch.clone()))
     }
 
     // Checks out `name` when it is a local branch or one of origin, and says whether it did.
     fn add_named_worktree(
         &self,
-        task: &Task,
-        repo_dir: &Path,
-        worktree_path: &Path,
+        add: &Add,
         branches: &[String],
         name: &str,
         times: &mut StepTimes,
@@ -224,57 +302,58 @@ impl WorkspaceService {
             )));
         }
         if branches.iter().any(|known| known == name) {
-            if let Some(path) = worktree_of_branch(repo_dir, name)? {
+            if let Some(path) = worktree_of_branch(add.repo_dir, name)? {
                 return Err(WorkspaceError::Conflict(format!(
                     "Branch {name} is checked out in {path}"
                 )));
             }
-            self.timed(&task.id, "checkout", times, || {
-                add_worktree(repo_dir, worktree_path, name, WorktreeBranch::Existing)
-            })?;
+            self.add_checked(add, name, WorktreeBranch::Existing, None, times)?;
             return Ok(true);
         }
-        let on_origin = self.timed(&task.id, "fetch", times, || {
-            Ok::<_, WorkspaceError>(fetch_origin_branch(repo_dir, name))
+        let fetched = self.timed(add.task_id, "fetch", times, || {
+            Ok::<_, WorkspaceError>(fetch_origin_branch_report(add.repo_dir, name))
         })?;
-        if !on_origin {
+        // A broken copy is still origin's branch: `add_checked` downloads its files again.
+        if !fetched.known && !fetched.broken {
             return Ok(false);
         }
         // The full name: a tag called `origin/<name>` would win over the short one.
         let remote_ref = format!("refs/remotes/origin/{name}");
-        self.timed(&task.id, "checkout", times, || {
-            add_worktree(
-                repo_dir,
-                worktree_path,
-                name,
-                WorktreeBranch::Track(&remote_ref),
-            )
-        })?;
+        let source = ("origin".to_string(), name.to_string());
+        let how = WorktreeBranch::Track(&remote_ref);
+        self.add_checked(add, name, how, Some(&source), times)?;
         Ok(true)
     }
 
     // Fetches branch `name` of origin, and gives where the worktree starts: its remote copy.
     fn origin_start(
         &self,
-        task_id: &str,
-        repo_dir: &Path,
+        add: &Add,
         name: &str,
         times: &mut StepTimes,
     ) -> WorkspaceResult<String> {
-        let known = self.timed(task_id, "fetch", times, || {
-            Ok::<_, WorkspaceError>(fetch_origin_branch(repo_dir, name))
+        let fetched = self.timed(add.task_id, "fetch", times, || {
+            Ok::<_, WorkspaceError>(fetch_origin_branch_report(add.repo_dir, name))
         })?;
-        if !known {
-            return Err(WorkspaceError::Conflict(format!(
-                "There is no branch {name} on origin"
-            )));
+        if !fetched.known && !fetched.broken {
+            // A fetch that failed for another reason than a missing branch says why.
+            let why = fetched.error.filter(|error| {
+                !no_such_remote_branch(error) && has_remote(add.repo_dir, "origin")
+            });
+            return Err(WorkspaceError::Conflict(match why {
+                Some(error) => {
+                    let reason = error.0.lines().next().unwrap_or_default().to_string();
+                    format!("Could not reach origin ({reason})")
+                }
+                None => format!("There is no branch {name} on origin"),
+            }));
         }
         // The full name: a tag called `origin/<name>` would win over the short one.
         Ok(format!("refs/remotes/origin/{name}"))
     }
 
     // Runs one step: tells it, and writes down how long it took, also when it fails.
-    fn timed<T, E>(
+    pub(crate) fn timed<T, E>(
         &self,
         task_id: &str,
         name: &'static str,

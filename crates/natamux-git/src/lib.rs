@@ -17,6 +17,7 @@ pub mod gh_egress;
 pub mod graph;
 pub mod offline;
 pub mod process;
+pub mod repair;
 pub mod rollback;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

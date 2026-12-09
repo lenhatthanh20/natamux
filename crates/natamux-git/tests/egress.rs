@@ -255,7 +255,7 @@ fn a_remote_that_starts_with_a_dash_runs_no_command() {
     assert!(error.starts_with("egress policy:"), "{error}");
     let error = push_branch(&repo, "main").unwrap_err().0;
     assert!(error.starts_with("egress policy:"), "{error}");
-    fetch_upstream(&repo, "main");
+    let _ = fetch_upstream(&repo, "main");
     assert!(!marker.exists());
 }
 
@@ -273,6 +273,6 @@ fn an_upstream_remote_that_starts_with_a_dash_runs_no_command_with_open_egress()
         ),
     );
     let _net = force_network(NetworkSettings::defaults(false));
-    fetch_upstream(&repo, "main");
+    let _ = fetch_upstream(&repo, "main");
     assert!(!marker.exists());
 }

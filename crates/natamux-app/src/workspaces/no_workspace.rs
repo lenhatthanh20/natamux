@@ -39,6 +39,9 @@ pub fn step_text(step: PreparingStep) -> &'static str {
     match step {
         PreparingStep::Fetch => "Fetching the newest commits of the base branch\u{2026}",
         PreparingStep::Checkout => "Checking out the files\u{2026}",
+        PreparingStep::Repair => {
+            "Downloading missing git objects again\u{2026} This can take some minutes."
+        }
         // A step of a later daemon: the spinner says enough.
         PreparingStep::Unknown => "",
     }
@@ -266,6 +269,10 @@ mod tests {
         assert_eq!(
             step_text(PreparingStep::Checkout),
             "Checking out the files\u{2026}"
+        );
+        assert_eq!(
+            step_text(PreparingStep::Repair),
+            "Downloading missing git objects again\u{2026} This can take some minutes."
         );
     }
 }

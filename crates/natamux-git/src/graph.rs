@@ -14,6 +14,7 @@ use natamux_proto::workspaces::workspace::{GitGraph, GraphCommit, PushStatus};
 
 use crate::egress::{RemoteOp, git_remote};
 use crate::exec::{GitError, checked_ref, current_branch, git, git_dirs};
+use crate::repair::{tree_readable, with_fetch_lock};
 
 /// `FIELD`: the separator of the fields of one log record.
 pub const FIELD: &str = "\u{1f}";
@@ -52,50 +53,79 @@ pub fn start_ref(repo_dir: &Path, branch: &str) -> Option<String> {
     Some(upstream)
 }
 
-/// Brings the remote branch of `branch` up to date. The local branch does not move. Without a
-/// network, or a remote, the work starts from what is known, so a failure is not an error.
-pub fn fetch_upstream(repo_dir: &Path, branch: &str) {
-    let fetch = || -> Result<(), GitError> {
-        let remote = run(
-            repo_dir,
-            &["config", "--get", &format!("branch.{branch}.remote")],
-        )?;
-        let merge = run(
-            repo_dir,
-            &["config", "--get", &format!("branch.{branch}.merge")],
-        )?;
-        // Both become arguments: a value such as `--upload-pack=<cmd>` would run a command.
-        let (remote, merge) = (
-            checked_ref(js_trim(&remote))?,
-            checked_ref(js_trim(&merge))?,
-        );
-        // A fetch of a URL updates no remote-tracking ref by itself, so the pinned call names it.
-        let short = merge.strip_prefix("refs/heads/").unwrap_or(merge);
-        let tracking = format!("+{merge}:refs/remotes/{remote}/{short}");
-        let args = |to: &str, pinned: bool| {
-            let spec = if pinned { tracking.as_str() } else { merge };
-            ["fetch", "--quiet", to, spec].map(str::to_string).to_vec()
+/// The remote and the branch of that remote (`refs/heads/<name>`) that `branch` follows. None
+/// without one, or for an upstream in this repository (remote `.`).
+pub fn upstream_parts(repo_dir: &Path, branch: &str) -> Option<(String, String)> {
+    let config = |key: &str| {
+        let name = format!("branch.{branch}.{key}");
+        run(repo_dir, &["config", "--get", &name]).ok()
+    };
+    let (remote, merge) = (config("remote")?, config("merge")?);
+    // Both become arguments: a value such as `--upload-pack=<cmd>` would run a command.
+    let remote = checked_ref(js_trim(&remote)).ok()?;
+    let merge = checked_ref(js_trim(&merge)).ok()?;
+    (remote != ".").then(|| (remote.to_string(), merge.to_string()))
+}
+
+/// Brings the remote branch of `branch` up to date. The local branch does not move. A branch
+/// with no remote is not an error. Without a network the work can start from what is known, so
+/// the caller decides what a failure means.
+pub fn fetch_upstream(repo_dir: &Path, branch: &str) -> Result<(), GitError> {
+    let Some((remote, merge)) = upstream_parts(repo_dir, branch) else {
+        return Ok(());
+    };
+    // A fetch of a URL updates no remote-tracking ref by itself, so the pinned call names it.
+    let short = merge.strip_prefix("refs/heads/").unwrap_or(&merge);
+    let tracking = format!("+{merge}:refs/remotes/{remote}/{short}");
+    let args = |to: &str, pinned: bool| {
+        let spec = if pinned {
+            tracking.as_str()
+        } else {
+            merge.as_str()
         };
+        ["fetch", "--quiet", to, spec].map(str::to_string).to_vec()
+    };
+    with_fetch_lock(repo_dir, || {
         git_remote(
             repo_dir,
             RemoteOp::Fetch,
-            remote,
+            &remote,
             &args,
             Some(FETCH_TIMEOUT),
             &[],
-        )?;
-        Ok(())
-    };
-    let _ = fetch();
+        )
+    })
+    .map(|_| ())
+}
+
+/// What a fetch of one branch of origin found.
+#[derive(Debug)]
+pub struct OriginFetch {
+    /// `origin/<name>` is known after the fetch, with its files: without a network, a copy
+    /// fetched earlier counts.
+    pub known: bool,
+    /// `origin/<name>` is there, but git cannot read its files: the repository lost them.
+    pub broken: bool,
+    /// Why the fetch failed, also when origin has no such branch.
+    pub error: Option<GitError>,
 }
 
 /// Fetches branch `name` of origin into `origin/<name>`, also one never fetched before. True when
 /// `origin/<name>` is known after: without a network, a copy fetched earlier still counts.
 pub fn fetch_origin_branch(repo_dir: &Path, name: &str) -> bool {
+    fetch_origin_branch_report(repo_dir, name).known
+}
+
+/// `fetch_origin_branch`, with the error of the fetch.
+pub fn fetch_origin_branch_report(repo_dir: &Path, name: &str) -> OriginFetch {
     // A name such as `*` or `a:b` would make another refspec.
     let local = format!("refs/remotes/origin/{name}");
     if run(repo_dir, &["check-ref-format", &local]).is_err() {
-        return false;
+        return OriginFetch {
+            known: false,
+            broken: false,
+            error: None,
+        };
     }
     let refspec = format!("+refs/heads/{name}:{local}");
     let args = |to: &str, _: bool| {
@@ -103,16 +133,42 @@ pub fn fetch_origin_branch(repo_dir: &Path, name: &str) -> bool {
             .map(str::to_string)
             .to_vec()
     };
-    let _ = git_remote(
-        repo_dir,
-        RemoteOp::Fetch,
-        "origin",
-        &args,
-        Some(FETCH_TIMEOUT),
-        &[],
-    );
+    let fetched = with_fetch_lock(repo_dir, || {
+        git_remote(
+            repo_dir,
+            RemoteOp::Fetch,
+            "origin",
+            &args,
+            Some(FETCH_TIMEOUT),
+            &[],
+        )
+    });
     let commit = format!("{local}^{{commit}}");
-    run(repo_dir, &["rev-parse", "--verify", "--quiet", &commit]).is_ok()
+    let there = run(repo_dir, &["rev-parse", "--verify", "--quiet", &commit]).is_ok();
+    let readable = there && tree_readable(repo_dir, &local);
+    OriginFetch {
+        known: readable,
+        broken: there && !readable,
+        error: fetched.err(),
+    }
+}
+
+/// True when origin's answer to a fetch says it has no such branch (not a network failure).
+pub fn no_such_remote_branch(error: &GitError) -> bool {
+    error.0.contains("couldn't find remote ref")
+}
+
+/// True when the repository has a remote called `name`.
+pub fn has_remote(repo_dir: &Path, name: &str) -> bool {
+    checked_ref(name).is_ok() && run(repo_dir, &["remote", "get-url", name]).is_ok()
+}
+
+/// True when commit `older` is in the history of `newer`, or is `newer`.
+pub fn is_ancestor(repo_dir: &Path, older: &str, newer: &str) -> bool {
+    let (Ok(older), Ok(newer)) = (checked_ref(older), checked_ref(newer)) else {
+        return false;
+    };
+    run(repo_dir, &["merge-base", "--is-ancestor", older, newer]).is_ok()
 }
 
 /// "HEAD -> natamux/t-0001, tag: v1, main" becomes ["natamux/t-0001", "tag: v1", "main"].

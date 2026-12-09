@@ -87,3 +87,41 @@ pub fn bare_origin(root: &Path) -> PathBuf {
     );
     remote
 }
+
+/// Commits a file on the branch checked out in `repo`, so the commit has a tree of its own (git
+/// always has the empty tree). Gives the commit.
+pub fn commit_a_file(repo: &Path, name: &str) -> String {
+    let path = repo.join(name);
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).unwrap();
+    }
+    std::fs::write(path, format!("{name}\n")).unwrap();
+    run_git(repo, &["add", "--all"]);
+    run_git(repo, &["commit", "-m", name]);
+    run_git(repo, &["rev-parse", "HEAD"]).trim().to_string()
+}
+
+/// Deletes the root tree of `rev` from `repo`, as a lost pack does: the commit stays, its files
+/// cannot be read. Gives the tree.
+pub fn lose_tree_of(repo: &Path, rev: &str) -> String {
+    lose_object(repo, &format!("{rev}^{{tree}}"))
+}
+
+/// Deletes the object `rev` names (such as `<commit>:dir`) from `repo`. It must be a loose
+/// object, as the objects of a fresh commit are. Gives its id.
+pub fn lose_object(repo: &Path, rev: &str) -> String {
+    let id = run_git(repo, &["rev-parse", rev]).trim().to_string();
+    let common = run_git(repo, &["rev-parse", "--git-common-dir"]);
+    let objects = repo.join(common.trim()).join("objects");
+    let file = objects.join(&id[..2]).join(&id[2..]);
+    // Git writes objects read-only, and Windows does not delete a read-only file.
+    let mut permissions = std::fs::metadata(&file).unwrap().permissions();
+    #[allow(
+        clippy::permissions_set_readonly_false,
+        reason = "the file is deleted next"
+    )]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&file, permissions).unwrap();
+    std::fs::remove_file(file).unwrap();
+    id
+}
