@@ -1091,6 +1091,10 @@ criteria = "safe-to-deploy"
 version = "0.24.2"
 criteria = "safe-to-deploy"
 
+[[exemptions.tree-sitter-c-sharp]]
+version = "0.24.0"
+criteria = "safe-to-deploy"
+
 [[exemptions.tree-sitter-css]]
 version = "0.23.2"
 criteria = "safe-to-deploy"
@@ -1103,12 +1107,36 @@ criteria = "safe-to-deploy"
 version = "0.25.0"
 criteria = "safe-to-deploy"
 
+[[exemptions.tree-sitter-haskell]]
+version = "0.24.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.tree-sitter-html]]
+version = "0.23.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.tree-sitter-java]]
+version = "0.23.5"
+criteria = "safe-to-deploy"
+
 [[exemptions.tree-sitter-jsdoc]]
 version = "0.23.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.tree-sitter-json]]
 version = "0.24.8"
+criteria = "safe-to-deploy"
+
+[[exemptions.tree-sitter-julia]]
+version = "0.23.1"
+criteria = "safe-to-deploy"
+
+[[exemptions.tree-sitter-ocaml]]
+version = "0.26.0"
+criteria = "safe-to-deploy"
+
+[[exemptions.tree-sitter-php]]
+version = "0.25.2"
 criteria = "safe-to-deploy"
 
 [[exemptions.tree-sitter-python]]
@@ -1119,8 +1147,16 @@ criteria = "safe-to-deploy"
 version = "0.24.3"
 criteria = "safe-to-deploy"
 
+[[exemptions.tree-sitter-ruby]]
+version = "0.23.1"
+criteria = "safe-to-deploy"
+
 [[exemptions.tree-sitter-rust]]
 version = "0.24.2"
+criteria = "safe-to-deploy"
+
+[[exemptions.tree-sitter-scala]]
+version = "0.26.14"
 criteria = "safe-to-deploy"
 
 [[exemptions.ttf-parser]]

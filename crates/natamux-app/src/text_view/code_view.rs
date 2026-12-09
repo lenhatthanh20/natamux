@@ -38,8 +38,9 @@ use super::outline::symbol_path;
 use super::text_box::TextBox;
 use super::text_input::{Mode, TextInput};
 use crate::app::appearance::Appearance;
+use crate::files::file_types::lang_of;
 use crate::git::code_target::RowMenu;
-use crate::git::languages::{Lang, lang_for};
+use crate::git::languages::Lang;
 use crate::text::model::{Splice, TextModel};
 
 #[path = "code_tree.rs"]
@@ -69,7 +70,7 @@ impl CodeView {
         window: &mut Window,
         cx: &mut App,
     ) -> Self {
-        let lang = lang_for(path);
+        let lang = lang_of(path, cx);
         let input = cx.new(|cx| {
             let mut input = TextInput::full(current_line, false, window, cx);
             input.model = TextModel::with_text(text);

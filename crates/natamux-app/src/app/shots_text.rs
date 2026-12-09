@@ -105,6 +105,9 @@ pub fn adjust_view(shot: Shot, view: &mut ViewState) {
         Shot::ChangesDiffWrapped => view.diff.wrap_code = true,
         // The sidebar and the panel closed: the diff column has room for both sides.
         Shot::ChangesDiffSideBySide => view.sidebar_open = false,
+        Shot::Code(CodeLang::Phpx) | Shot::SettingsEditor => {
+            view.file_associations = vec![("phpx".into(), "PHP".into())];
+        }
         _ => {}
     }
 }
@@ -539,6 +542,7 @@ pub fn code_sample(lang: CodeLang) -> (&'static str, &'static str) {
         CodeLang::Tsx => sample!("Cart.tsx"),
         CodeLang::TypeScript => sample!("orders.ts"),
         CodeLang::Yaml => sample!("deploy.yaml"),
+        CodeLang::Phpx => sample!("MailSender.phpx"),
     }
 }
 

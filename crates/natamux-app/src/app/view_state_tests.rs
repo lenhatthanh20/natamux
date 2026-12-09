@@ -64,6 +64,7 @@ fn a_saved_view_reads_back_the_same() {
         recent: vec!["T-2".into(), "T-1".into()],
         whats_new_seen: Some("1.0.19".into()),
         clean_on_save: true,
+        file_associations: vec![("inc".into(), "PHP".into()), ("phpx".into(), "PHP".into())],
     };
     state.remember_base("r1", "main");
     let folder = temp_folder("round");
@@ -539,6 +540,27 @@ fn keeps_the_theme_the_text_size_the_terminal_font_and_the_recent_workspaces() {
     assert_eq!(default.theme, "system");
     assert_eq!(default.ui_size, "default");
     assert_eq!(default.terminal_font, None);
+}
+
+#[test]
+fn keeps_the_extra_extensions_and_drops_wrong_entries() {
+    let state = ViewState::parse(
+        r#"{"fileAssociations":{".PHPX":"PHP","inc":"php","bad":3,"":"PHP","x":"Cobol"}}"#,
+    );
+    let pairs: Vec<(&str, &str)> = state
+        .file_associations
+        .iter()
+        .map(|(from, to)| (from.as_str(), to.as_str()))
+        .collect();
+    assert_eq!(pairs, [("phpx", "PHP"), ("inc", "PHP")]);
+    assert!(state.to_json().contains(r#""phpx": "PHP""#));
+    // An old file without them, and a wrong value, give none.
+    assert!(ViewState::parse("{}").file_associations.is_empty());
+    assert!(
+        ViewState::parse(r#"{"fileAssociations":"phpx=php"}"#)
+            .file_associations
+            .is_empty()
+    );
 }
 
 #[test]

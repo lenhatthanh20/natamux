@@ -8,7 +8,7 @@
 use gpui::{Hsla, Rgba};
 use serde_json::Value;
 
-use crate::app::options::Shot;
+use crate::app::options::{CodeLang, Shot};
 use crate::app::shots_text::code_sample;
 
 /// The reviewed task of the shots, and the files of it the shots show in the editor tab.
@@ -23,7 +23,10 @@ const SHOT_FILES: [(&str, &str); 3] = [
 pub(crate) fn fixtures() -> Vec<(String, String, String)> {
     let mut out = Vec::new();
     for shot in Shot::ALL {
-        if let Shot::Code(lang) = shot {
+        // The custom-extension sample is PHP, which the old editor had no golden files of.
+        if let Shot::Code(lang) = shot
+            && lang != CodeLang::Phpx
+        {
             let (path, text) = code_sample(lang);
             out.push((lang.state().to_owned(), path.to_owned(), text.to_owned()));
         }

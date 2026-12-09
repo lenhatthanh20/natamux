@@ -25,6 +25,7 @@ use super::super::view_state::ViewState;
 use super::saves::Wait;
 use super::{Dashboard, DashboardChange};
 use crate::agents::agent_choices::{custom_agents_set_count, set_custom_agents};
+use crate::files::file_types::Associations;
 use crate::tasks::task_attention::Attention;
 
 /// Events that came together apply in one update, at most this many.
@@ -64,6 +65,12 @@ impl Dashboard {
     /// None: the terminals use the built-in font (Zed's buffer font).
     pub fn set_terminal_font(&mut self, font: Option<Value>, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.terminal_font = font);
+        appearance::apply(&self.view, cx);
+    }
+
+    /// The user's file types (Settings > Editor > Languages), as `files/file_types.rs` reads them.
+    pub fn set_file_associations(&mut self, map: Associations, cx: &mut Context<Self>) {
+        self.update_view(cx, |view| view.file_associations = map);
         appearance::apply(&self.view, cx);
     }
 

@@ -6,6 +6,7 @@ use gpui::{App, Img, img};
 use ui::prelude::*;
 
 use super::file_icons::file_icon_name;
+use super::file_types::typed_path;
 
 /// The bundled icon of a Material name.
 pub fn file_icon_path(name: &str) -> String {
@@ -15,8 +16,9 @@ pub fn file_icon_path(name: &str) -> String {
 /// The icon of a path at 12 px, in the light version when the window is light.
 pub fn file_icon(path: &str, cx: &App) -> Img {
     let light = cx.theme().appearance.is_light();
+    let path = typed_path(path, cx);
     img(SharedString::from(file_icon_path(file_icon_name(
-        path, light,
+        &path, light,
     ))))
     .flex_none()
     .size(rems_from_px(12.0_f32))

@@ -8,6 +8,7 @@
 //! The comment Mod+/ puts on and the closing words and brackets that move a line back follow the
 //! old editor's results in the `code_commands` golden files.
 
+use super::code_langs_extra as extra;
 use super::code_rules::{AUTO, Closer, NEWLINE, NO_COMMENT, NO_STRING, Pair, Typing, pair};
 
 const BASE: Typing = Typing {
@@ -499,6 +500,7 @@ pub fn typing_for(name: &str) -> Option<&'static Typing> {
     Some(match name {
         "Shell Script" => &SHELL,
         "C" => &C,
+        "C#" => &extra::C_SHARP,
         "C++" => &CPP,
         "CSS" => &CSS,
         "Diff" => &BASE,
@@ -507,14 +509,22 @@ pub fn typing_for(name: &str) -> Option<&'static Typing> {
         "Go" => &GO,
         "Go Mod" | "Go Work" => &GO_FILE,
         "JavaScript" => &JAVASCRIPT,
+        "Haskell" => &extra::HASKELL,
+        "HTML" => &extra::HTML,
+        "Java" => &extra::JAVA,
         "JSDoc" => &JSDOC,
         "JSON" => &JSON,
         "JSONC" => &JSONC,
+        "Julia" => &extra::JULIA,
         "Markdown" => &MARKDOWN,
         "Markdown-Inline" => &BASE,
+        "OCaml" | "OCaml Interface" => &extra::OCAML,
+        "PHP" => &extra::PHP,
         "Python" => &PYTHON,
         "Regex" => &REGEX,
+        "Ruby" => &extra::RUBY,
         "Rust" => &RUST,
+        "Scala" => &extra::SCALA,
         "TSX" => &TSX,
         "TypeScript" => &TYPESCRIPT,
         "YAML" => &YAML,
