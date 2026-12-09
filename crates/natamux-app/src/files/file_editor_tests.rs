@@ -241,7 +241,9 @@ fn the_header_symbol_follows_the_caret(cx: &mut TestAppContext) {
     caret_to(&editor, 2, 5, cx);
     let symbol = header_symbol(&editor, cx);
     assert!(
-        symbol.as_deref().is_some_and(|symbol| symbol.contains("first")),
+        symbol
+            .as_deref()
+            .is_some_and(|symbol| symbol.contains("first")),
         "{symbol:?}"
     );
     caret_to(&editor, 4, 1, cx);
@@ -249,7 +251,9 @@ fn the_header_symbol_follows_the_caret(cx: &mut TestAppContext) {
     caret_to(&editor, 5, 4, cx);
     let symbol = header_symbol(&editor, cx);
     assert!(
-        symbol.as_deref().is_some_and(|symbol| symbol.contains("second")),
+        symbol
+            .as_deref()
+            .is_some_and(|symbol| symbol.contains("second")),
         "{symbol:?}"
     );
 }

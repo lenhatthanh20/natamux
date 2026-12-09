@@ -2,7 +2,7 @@
 //! the folders as crumbs, the name and the outline items around the caret; on the right the
 //! view switch, the tools, the draft actions, Close and Terminals.
 
-use gpui::{ClickEvent, FontWeight};
+use gpui::{AnyView, ClickEvent, FontWeight};
 use ui::{ButtonLike, Tooltip, prelude::*};
 
 use super::file_drafts::can_save;
@@ -63,9 +63,11 @@ impl FileEditor {
             .child(
                 tool_button("file-find", "search", "Find", IconSize::Small)
                     .tooltip(tool_tip("Find", "editor.find"))
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.find(false, window, cx)
-                    })),
+                    .on_click(
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.find(false, window, cx)
+                        }),
+                    ),
             )
             .child(
                 tool_button("file-outline", "list-tree", "Go to symbol", IconSize::Small)

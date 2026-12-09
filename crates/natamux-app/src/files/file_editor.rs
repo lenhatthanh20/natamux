@@ -12,7 +12,7 @@ use ui::prelude::*;
 
 use super::draft_store::DraftStore;
 use super::file_drafts::{
-    FileDraft, can_save, close_question, edit_draft, editor_text, is_crlf, is_stale, keep_mine,
+    FileDraft, close_question, edit_draft, editor_text, is_crlf, is_stale, keep_mine,
     revert_question,
 };
 use super::file_editor_body::{Edited, FileEditorBody, GoToLineAsked};
@@ -249,13 +249,14 @@ impl FileEditor {
             |this, _, _: &GoToLineAsked, window, cx| this.go_to_line(window, cx),
         ));
         // The body redraws on each caret move; the header follows only when the symbol changes.
-        self._subscriptions.push(cx.observe(&body, |this, body, cx| {
-            let symbol = body.read(cx).view().symbol_at_caret(cx);
-            if symbol != this.symbol {
-                this.symbol = symbol;
-                cx.notify();
-            }
-        }));
+        self._subscriptions
+            .push(cx.observe(&body, |this, body, cx| {
+                let symbol = body.read(cx).view().symbol_at_caret(cx);
+                if symbol != this.symbol {
+                    this.symbol = symbol;
+                    cx.notify();
+                }
+            }));
         let crlf = self.crlf;
         body.update(cx, |body, cx| body.set_crlf(crlf, cx));
         if let Some(source) = self.dashboard.read(cx).source().cloned() {
