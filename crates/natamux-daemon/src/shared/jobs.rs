@@ -6,9 +6,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use natamux_core::js::iso_from_millis;
-use natamux_proto::tasks::job::Job;
+use natamux_proto::tasks::job::{Job, JobProgress};
 
 use crate::shared::event_bus::{DaemonMessage, EventBus};
+
+/// `jobs.changed` for the progress of a job goes out at most this often.
+pub const PROGRESS_MS: i64 = 500;
 
 /// Milliseconds since 1970.
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
@@ -26,6 +29,8 @@ pub struct Jobs {
     next: AtomicU64,
     bus: Option<Arc<EventBus>>,
     now: Clock,
+    /// When each job's progress was last sent.
+    told: Mutex<std::collections::HashMap<String, i64>>,
 }
 
 /// Drops the job when its work ends, also when the work is dropped half way.
@@ -47,6 +52,13 @@ pub struct JobGuard {
     id: String,
 }
 
+impl JobGuard {
+    /// Files done and to do. See `Jobs::set_progress`.
+    pub fn set_progress(&self, done: u64, total: u64) {
+        self.jobs.set_progress(&self.id, done, total);
+    }
+}
+
 impl Drop for JobGuard {
     fn drop(&mut self) {
         self.jobs.end(&self.id);
@@ -60,6 +72,7 @@ impl Jobs {
             next: AtomicU64::new(1),
             bus,
             now,
+            told: Mutex::default(),
         }
     }
 
@@ -109,6 +122,7 @@ impl Jobs {
             label: label.into(),
             task_id: task_id.map(str::to_string),
             started_at: iso_from_millis((self.now)()),
+            progress: None,
         };
         if let Ok(mut jobs) = self.jobs.lock() {
             jobs.push(job);
@@ -117,9 +131,33 @@ impl Jobs {
         id
     }
 
+    /// Sets the progress of a job. The value is kept at once; `jobs.changed` goes out when the
+    /// last one is `PROGRESS_MS` old, so a fast build does not flood the dashboards.
+    pub fn set_progress(&self, id: &str, done: u64, total: u64) {
+        let now = (self.now)();
+        if let Ok(mut jobs) = self.jobs.lock()
+            && let Some(job) = jobs.iter_mut().find(|job| job.id == id)
+        {
+            job.progress = Some(JobProgress { done, total });
+        }
+        {
+            let Ok(mut told) = self.told.lock() else {
+                return;
+            };
+            if told.get(id).is_some_and(|last| now - last < PROGRESS_MS) {
+                return;
+            }
+            told.insert(id.to_string(), now);
+        }
+        self.publish();
+    }
+
     fn end(&self, id: &str) {
         if let Ok(mut jobs) = self.jobs.lock() {
             jobs.retain(|job| job.id != id);
+        }
+        if let Ok(mut told) = self.told.lock() {
+            told.remove(id);
         }
         self.publish();
     }
@@ -196,6 +234,38 @@ mod tests {
             messages.lock().unwrap().last(),
             Some(&DaemonMessage::JobsChanged { jobs: Vec::new() })
         );
+    }
+
+    #[test]
+    fn sends_the_progress_of_a_job_at_most_every_500_ms() {
+        let bus = EventBus::new();
+        let messages: Arc<Mutex<Vec<DaemonMessage>>> = Arc::default();
+        let sink = Arc::clone(&messages);
+        bus.subscribe(move |message| sink.lock().unwrap().push(message.clone()));
+        let now = Arc::new(AtomicI64::new(1_000_000));
+        let clock = Arc::clone(&now);
+        let jobs = Arc::new(Jobs::new(
+            Some(bus),
+            Arc::new(move || clock.load(Ordering::SeqCst)),
+        ));
+        let guard = Jobs::start(&jobs, "index", "Indexing x", None);
+        let sent = || messages.lock().unwrap().len();
+        assert_eq!(sent(), 1);
+        guard.set_progress(1, 10);
+        assert_eq!(sent(), 2);
+        now.fetch_add(100, Ordering::SeqCst);
+        guard.set_progress(2, 10);
+        now.fetch_add(100, Ordering::SeqCst);
+        guard.set_progress(3, 10);
+        assert_eq!(sent(), 2);
+        // The value is kept, the message waits.
+        assert_eq!(
+            jobs.list()[0].progress,
+            Some(JobProgress { done: 3, total: 10 })
+        );
+        now.fetch_add(500, Ordering::SeqCst);
+        guard.set_progress(4, 10);
+        assert_eq!(sent(), 3);
     }
 
     #[test]

@@ -11,9 +11,9 @@ use std::sync::Arc;
 use gpui::{
     App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId,
     ElementInputHandler, Entity, Font, GlobalElementId, Hsla, IndentAdjustment, InspectorElementId,
-    IntoElement, LayoutId, LineFragment, MouseButton, MouseMoveEvent, MouseUpEvent, Path, Pixels,
-    Point, SharedString, Style, TextAlign, TextRun, Window, WindowTextSystem, WrappedLine, fill,
-    point, px, relative, size,
+    IntoElement, LayoutId, LineFragment, ModifiersChangedEvent, MouseButton, MouseMoveEvent,
+    MouseUpEvent, Path, Pixels, Point, SharedString, Style, TextAlign, TextRun, Window,
+    WindowTextSystem, WrappedLine, fill, point, px, relative, size,
 };
 use theme::ActiveTheme;
 
@@ -1021,6 +1021,7 @@ impl Element for TextElement {
         };
         let cursor = player.cursor;
         let invisible = colors.editor_invisible;
+        let accent = colors.text_accent;
         let line_height = laid.line_height;
         let (guide, active_guide, highlight) = (
             colors.editor_indent_guide,
@@ -1065,6 +1066,13 @@ impl Element for TextElement {
             if phase == DispatchPhase::Bubble {
                 moved.update(cx, |input, cx| input.mouse_move(event, window, cx));
             }
+        });
+        let held = self.input.clone();
+        window.on_modifiers_changed(move |event: &ModifiersChangedEvent, window, cx| {
+            let position = window.mouse_position();
+            held.update(cx, |input, cx| {
+                input.hover_link(position, event.modifiers, window, cx)
+            });
         });
         let released = self.input.clone();
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
@@ -1202,6 +1210,15 @@ impl Element for TextElement {
                         line.paint_row(row, point(origin.x, top), line_height, window, cx);
                     }
                 }
+                // The Mod+hover link of Go to Definition (T-0434).
+                for rect in &code.link {
+                    let line = Bounds::new(
+                        point(rect.left(), rect.bottom() - px(3.)),
+                        size(rect.size.width, px(1.)),
+                    );
+                    let line = window.pixel_snap_bounds(line);
+                    window.paint_quad(fill(line, accent));
+                }
                 let carets = caret.then_some((head, end_bias)).into_iter();
                 for (at, bias) in carets.chain(drop_at.map(|at| (at, false))) {
                     let at = laid.position(at, bias);
@@ -1221,6 +1238,11 @@ impl Element for TextElement {
             }
             // The scrollbar's track is not part of a pinned row for the pointer.
             let right = bar.map_or(bounds.right(), |(bar, _)| bar.track.left());
+            if !code.link.is_empty()
+                && let Some(pointer) = &pointer
+            {
+                pointer.hand(window);
+            }
             let hovered = pointer.and_then(|pointer| {
                 let tops = super::code_sticky::tops(&code.sticky);
                 pointer.paint(tops, (bounds.left(), right), line_height, window)

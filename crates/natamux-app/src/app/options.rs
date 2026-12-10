@@ -176,6 +176,12 @@ pub enum Shot {
     FindInFolderMenu,
     EditorGoToLine,
     EditorOutline,
+    /// T-0434: the definition picker, Go to symbol in workspace, the Mod+hover link, and the
+    /// footer's index bar.
+    EditorDefinitions,
+    EditorWorkspaceSymbols,
+    EditorLinkHover,
+    StatusIndexing,
     /// T-0318: Annotate with Git Blame on in the diff and in the editor tab.
     DiffBlame,
     EditorBlame,
@@ -232,7 +238,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 193] = [
+    pub const ALL: [Shot; 197] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -355,6 +361,10 @@ impl Shot {
         Shot::FindInFolderMenu,
         Shot::EditorGoToLine,
         Shot::EditorOutline,
+        Shot::EditorDefinitions,
+        Shot::EditorWorkspaceSymbols,
+        Shot::EditorLinkHover,
+        Shot::StatusIndexing,
         Shot::DiffBlame,
         Shot::EditorBlame,
         Shot::BoardMore,
@@ -552,6 +562,10 @@ impl Shot {
             Shot::FindInFolderMenu => "find-in-folder-menu",
             Shot::EditorGoToLine => "editor-go-to-line",
             Shot::EditorOutline => "editor-outline",
+            Shot::EditorDefinitions => "editor-definitions",
+            Shot::EditorWorkspaceSymbols => "editor-workspace-symbols",
+            Shot::EditorLinkHover => "editor-link-hover",
+            Shot::StatusIndexing => "status-indexing",
             Shot::DiffBlame => "diff-blame",
             Shot::EditorBlame => "editor-blame",
             Shot::BoardMore => "board-more",

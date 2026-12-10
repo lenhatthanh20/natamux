@@ -214,6 +214,8 @@ natamux/
 └── pnpm-workspace.yaml
 ```
 
+`crates/natamux-syntax` (T-0434, layer L1, no gpui): the language table with its tree-sitter grammars and queries, and what is read from a syntax tree: the outline, the definitions the symbol index stores, the PHP class facts, and the lookup of the name at the cursor. The app (highlight, outline, Go to Definition) and the daemon (the symbol index, `workspaces/symbols/`) both use it, so the daemon parses code without gpui. The index is search-based code navigation, not a language server; a language server stays a later, opt-in step.
+
 Inside each package, code is grouped by feature (`tasks`, `stages`, `workspaces`, `terminals`, …). The rules are in `AGENTS.md` (Code layout).
 
 ## 10. Build order

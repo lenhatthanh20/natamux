@@ -3,7 +3,18 @@
 use natamux_client::DashboardEvent;
 use natamux_proto::tasks::task::Task;
 
-use super::dashboard_data::{DashboardData, Link, Part};
+use super::dashboard_data::{DashboardData, Link, Notice, Part};
+use crate::components::toast_rules::ToastTone;
+
+impl Notice {
+    /// The toast of a code index build that failed (T-0434).
+    pub fn index_failed(repo: &str, reason: &str) -> Notice {
+        Notice {
+            text: format!("Could not index {repo}: {reason}"),
+            tone: ToastTone::Error,
+        }
+    }
+}
 
 impl DashboardData {
     /// Whether `apply` of this event changes what the views show. The feed sends a part again
@@ -33,7 +44,9 @@ impl DashboardData {
                 self.terminals.get(task_id) != Some(terminals)
             }
             DashboardEvent::Preparing(preparing) => self.preparing != *preparing,
-            DashboardEvent::WorkspaceStep(_) | DashboardEvent::Status(_) => true,
+            DashboardEvent::WorkspaceStep(_)
+            | DashboardEvent::IndexFailed { .. }
+            | DashboardEvent::Status(_) => true,
             DashboardEvent::WorkspaceChanged { .. }
             | DashboardEvent::ShellsChanged { .. }
             | DashboardEvent::ReviewCommentsChanged { .. }
@@ -69,6 +82,7 @@ impl DashboardData {
             | DashboardEvent::ReviewCommentsChanged { .. }
             | DashboardEvent::TaskLogged { .. }
             | DashboardEvent::SlowRead { .. }
+            | DashboardEvent::IndexFailed { .. }
             | DashboardEvent::SecurityChanged => &[],
         };
         for &part in parts {

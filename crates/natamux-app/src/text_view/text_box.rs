@@ -20,6 +20,8 @@ pub enum TextEvent {
     Edited,
     /// The box lost the focus.
     Blurred,
+    /// A Mod+click on the name at this byte of a code view (T-0434): Go to Definition.
+    GoToDefinition(usize),
 }
 
 #[derive(Clone)]

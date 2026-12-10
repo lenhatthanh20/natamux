@@ -11,6 +11,7 @@ use super::diff_rules::new_row_for_old;
 use super::diff_view::DiffView;
 use super::review_rules::inline_old_spot;
 use crate::files::file_editor_body::line_offset;
+use crate::text_view::code_jump::Jump;
 use crate::text_view::diff_side::{DiffSide, Reveal};
 
 /// The offset of `column` (bytes, clamped to the line) of row `row` of a file of the side: the
@@ -246,6 +247,26 @@ impl DiffView {
         if let Some(sides) = &self.sides {
             sides.right.focus(window, cx);
         }
+    }
+
+    /// Go to Definition at shown byte `at` of the working tree's side, or at its caret (F12;
+    /// not while the last commit's side has the focus). With the caret's place in the file.
+    pub fn definition_at(
+        &self,
+        at: Option<usize>,
+        window: &Window,
+        cx: &App,
+    ) -> Option<(Jump, (u32, u32))> {
+        let sides = self.sides.as_ref()?;
+        let left_focused = sides
+            .left
+            .as_ref()
+            .is_some_and(|left| left.focus_handle(cx).contains_focused(window, cx));
+        if left_focused && at.is_none() {
+            return None;
+        }
+        let jump = sides.right.jump_at(at, cx)?;
+        Some((jump, sides.right.caret_place(cx)))
     }
 
     /// The items of Go to symbol: those of the working tree's file.

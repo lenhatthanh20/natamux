@@ -14,6 +14,9 @@ impl WorkspaceService {
         let current = self.sync_branch(id)?;
         if current.workspace.is_some() {
             self.remove_for_delete(id, force)?;
+            if let Some(workspace) = &current.workspace {
+                self.forget_index(workspace);
+            }
         } else if current.branch.is_none() {
             self.remove_failed_create(&current);
         }

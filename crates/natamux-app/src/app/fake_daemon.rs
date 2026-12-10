@@ -337,6 +337,22 @@ impl FakeDaemon {
         self.data().jobs.clear();
     }
 
+    /// One index job at 42 %, the only one: the `status-indexing` shot.
+    pub fn set_index_job(&self) {
+        let job = Job {
+            id: "job-index".into(),
+            kind: "index".into(),
+            label: "Indexing natamux".into(),
+            task_id: None,
+            started_at: "2026-10-22T09:30:42.000Z".into(),
+            progress: Some(natamux_proto::tasks::job::JobProgress {
+                done: 12_000,
+                total: 28_500,
+            }),
+        };
+        self.data().jobs = vec![job];
+    }
+
     /// The terminal rows of these tasks, to one feed. Tasks with no terminals send nothing, as
     /// the daemon's 404 does.
     pub fn send_terminals(&self, feed: &UnboundedSender<DashboardEvent>, ids: &BTreeSet<String>) {
@@ -598,6 +614,9 @@ mod settings;
 
 #[path = "fake_files.rs"]
 mod files;
+
+#[path = "fake_symbols.rs"]
+mod symbols;
 
 #[path = "fake_projects.rs"]
 mod projects;

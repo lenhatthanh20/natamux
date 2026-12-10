@@ -66,6 +66,8 @@ unsafe impl GlobalAlloc for Counting {
 mod agent_echoes;
 #[path = "daemon_bench_parts/folder_scan.rs"]
 mod folder_scan;
+#[path = "daemon_bench_parts/index_build.rs"]
+mod index_build;
 #[path = "daemon_bench_parts/loads.rs"]
 mod loads;
 #[path = "daemon_bench_parts/opens.rs"]
@@ -312,6 +314,7 @@ fn daemon_benchmark() {
     let (echo_p50, echo_p95) = echo_while_flooding();
     let (agent_p50, agent_p95) = agent_echoes::echo_while_agents_print();
     let echo_split_p95 = agent_echoes::echo_split_while_flooding();
+    index_build::echo_during_index_build();
     let snapshot_ms = snapshots::full_history_snapshot();
     let opens = opens::measure();
     let ((full_kib, full_ms), (tail_kib, tail_ms)) = snapshots::catch_up();

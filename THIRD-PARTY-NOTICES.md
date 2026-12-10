@@ -40,12 +40,12 @@ package of the lock.
 ## Query files
 
 - Used by: the syntax colours and the outline of the code views
-  (`crates/natamux-app/assets/queries/`).
+  (`crates/natamux-syntax/assets/queries/`).
 - The highlight queries come from the tree-sitter grammar repos (MIT). The Markdown queries say
   they come from nvim-treesitter (Apache-2.0); they are vendored with no changes (the `Changes:`
   line at the top of each file).
 - The license texts, with their copyright lines, are in "Query file licenses" at the end of this
-  file. Source: `crates/natamux-app/assets/queries/LICENSES`.
+  file. Source: `crates/natamux-syntax/assets/queries/LICENSES`.
 
 ## Fonts
 
@@ -79,14 +79,14 @@ package of the lock.
 
 ## Query file licenses
 
-The text of `crates/natamux-app/assets/queries/LICENSES`, as the app ships the queries:
+The text of `crates/natamux-syntax/assets/queries/LICENSES`, as the app ships the queries:
 
 ```
 Licenses of the vendored query files in this folder.
 
 The `highlights*.scm` files come from the grammar repos below, each under the MIT License.
 The `extra.scm` files, `env/highlights.scm` and the `outline.scm` files are Natamux's own. The
-`outline.scm` files use Natamux's own capture names (`text_view/outline.rs`) and were written
+`outline.scm` files use Natamux's own capture names (`natamux-syntax/src/outline/outline.rs`) and were written
 again for the MIT move in their own layout from the outline golden files (the old editor's
 output) and the grammars' node names. What they share with other outline queries is what the
 golden files and the grammars force: the node names of an item and the words it shows.

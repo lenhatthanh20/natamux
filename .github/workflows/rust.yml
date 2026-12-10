@@ -609,7 +609,8 @@ jobs:
             whats-new diff-find editor-find editor-replace editor-tab-menu file-picker
             file-picker-match find-in-files find-in-files-empty find-in-files-none
             replace-in-files replace-in-files-confirm find-in-folder-menu
-            editor-go-to-line editor-outline
+            editor-go-to-line editor-outline editor-definitions editor-workspace-symbols
+            editor-link-hover status-indexing
             diff-blame editor-blame board-more board-scrolled
             terminal-look terminal-cursors terminal-cursors-underline terminal-cursors-bar
             terminal-selection terminal-alt-screen terminal-scrolled terminal-context-menu
@@ -660,7 +661,8 @@ jobs:
             whats-new diff-find editor-find editor-replace editor-tab-menu file-picker
             file-picker-match find-in-files find-in-files-empty find-in-files-none
             replace-in-files replace-in-files-confirm find-in-folder-menu
-            editor-go-to-line editor-outline
+            editor-go-to-line editor-outline editor-definitions editor-workspace-symbols
+            editor-link-hover status-indexing
             diff-blame editor-blame board-more board-scrolled
             terminal-look terminal-cursors terminal-cursors-underline terminal-cursors-bar
             terminal-selection terminal-alt-screen terminal-scrolled terminal-context-menu
@@ -1210,7 +1212,7 @@ jobs:
     if: ${{ !endsWith(github.ref, '-check') && needs.changes.outputs.terminal == 'true' }}
     # As net-trace, whose cache it reads (net-trace builds these tests on main).
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -1238,6 +1240,14 @@ jobs:
         env:
           NATAMUX_BENCH: "1"
         run: cargo test --release --locked -p natamux-daemon --test daemon_bench -- --nocapture
+      # T-0434: the code index of a generated repo (acceptance 10 and 11). Times and heap are
+      # logged as `index_*` lines, not asserted; the echo with a build running is `index_build_echo_*`
+      # in the daemon bench step above.
+      - name: Run the code index at the spec size
+        env:
+          NATAMUX_BIG_FILES: "40000"
+          NATAMUX_BIG_WORKTREES: "13"
+        run: cargo test --release --locked -p natamux-daemon --lib big_tests -- --nocapture --test-threads=1
 
   # The Linux release binaries must not reach past loopback when they start (scripts/net-trace.py),
   # the same two runs as release.yml. A PR or snapshot runs it when app, update or daemon start code

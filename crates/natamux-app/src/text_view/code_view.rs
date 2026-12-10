@@ -266,6 +266,10 @@ pub struct Code {
     pub(super) diff: Option<DiffDecor>,
     /// The lines that differ from the last commit (`code_marks.rs`), set by the editor tab.
     pub(super) marks: Vec<LineMark>,
+    /// Go to Definition is on (`code_jump.rs`): Mod+click, and the word under the pointer with
+    /// Mod held, the link.
+    pub(super) jump: bool,
+    pub(super) link: Option<Range<usize>>,
 }
 
 impl Code {
@@ -304,6 +308,8 @@ impl Code {
             dedented: None,
             diff: None,
             marks: Vec::new(),
+            jump: false,
+            link: None,
         }
     }
 
