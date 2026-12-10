@@ -124,8 +124,10 @@ impl SearchPreview {
         self._read = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SETTLE).await;
             let read = source.read_workspace_file(&task, &target.path).await;
-            this.update(cx, |this, cx| this.read_done(request, target, read.ok(), cx))
-                .ok();
+            this.update(cx, |this, cx| {
+                this.read_done(request, target, read.ok(), cx)
+            })
+            .ok();
         }));
     }
 
@@ -163,9 +165,10 @@ impl SearchPreview {
         let (Some(target), Some(text)) = (self.target.clone(), self.ready.take()) else {
             return;
         };
-        let same = self.shown.as_ref().is_some_and(|(old, _)| {
-            old.path == target.path && old.version == target.version
-        });
+        let same = self
+            .shown
+            .as_ref()
+            .is_some_and(|(old, _)| old.path == target.path && old.version == target.version);
         let view = match self.shown.take() {
             Some((_, view)) if same => view,
             _ => {

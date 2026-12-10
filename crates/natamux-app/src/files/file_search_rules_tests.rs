@@ -87,10 +87,10 @@ fn history_keeps_twenty_distinct_terms_newest_first() {
 fn rows_group_by_file_and_fold() {
     let answer = answer();
     let none = BTreeSet::new();
-    let all = rows_of(&answer, &none, &none, false);
+    let all = rows_of(&answer, &none, &BTreeSet::new(), false);
     assert_eq!(all, [header(0), row(0, 0), row(0, 1), header(1), row(1, 0)]);
     let folded = BTreeSet::from(["a.rs".to_owned()]);
-    let rows = rows_of(&answer, &folded, &none, false);
+    let rows = rows_of(&answer, &folded, &BTreeSet::new(), false);
     assert_eq!(rows, [header(0), header(1), row(1, 0)]);
     assert_eq!(header_of(&all, 2), Some(0));
     assert_eq!(header_of(&all, 4), Some(3));
@@ -130,7 +130,7 @@ fn a_header_dismisses_all_its_lines_then_brings_them_back() {
 fn the_selection_stays_on_the_same_path_and_line() {
     let answer = answer();
     let none = BTreeSet::new();
-    let rows = rows_of(&answer, &none, &none, false);
+    let rows = rows_of(&answer, &none, &BTreeSet::new(), false);
     let key = row_key(&answer, row(1, 0));
     assert_eq!(key, Some(("b/c.rs".to_owned(), Some(2))));
     assert_eq!(keep_selection(&answer, &rows, key.as_ref()), 4);
@@ -153,8 +153,14 @@ fn the_count_label_says_how_many_or_why_not() {
     let mut answer = answer();
     assert_eq!(count_label("", false, false, false, Some(&answer)), "");
     assert_eq!(count_label("(", true, false, false, None), "Invalid regex");
-    assert_eq!(count_label("foo", false, true, false, None), "Searching\u{2026}");
-    assert_eq!(count_label("foo", false, false, true, None), "Search failed");
+    assert_eq!(
+        count_label("foo", false, true, false, None),
+        "Searching\u{2026}"
+    );
+    assert_eq!(
+        count_label("foo", false, false, true, None),
+        "Search failed"
+    );
     assert_eq!(
         count_label("foo", false, false, false, Some(&answer)),
         "4 matches in 2 files"
@@ -169,7 +175,10 @@ fn the_count_label_says_how_many_or_why_not() {
         Some("1000+ matches. Narrow the search.")
     );
     let empty = SearchAnswer::default();
-    assert_eq!(count_label("foo", false, false, false, Some(&empty)), "No results");
+    assert_eq!(
+        count_label("foo", false, false, false, Some(&empty)),
+        "No results"
+    );
     assert_eq!(truncated_note(&empty), None);
 }
 
@@ -229,7 +238,12 @@ fn replace_all_sends_whole_files_and_the_starts_of_the_rest() {
     assert_eq!(plan.files[0].starts, None);
     assert_eq!(plan.matches, 4);
     dismissed.insert(("a.rs".to_owned(), 3));
-    let plan = replace_plan(&answer, &ReplaceScope::All, &dismissed, &["b/c.rs".to_owned()]);
+    let plan = replace_plan(
+        &answer,
+        &ReplaceScope::All,
+        &dismissed,
+        &["b/c.rs".to_owned()],
+    );
     assert_eq!(plan.files.len(), 1);
     assert_eq!(plan.files[0].starts, Some(vec![4, 10]));
     assert_eq!(plan.files[0].version, "va");
@@ -249,7 +263,11 @@ fn replace_of_a_row_or_a_file_sends_only_that() {
     assert_eq!(plan.files[0].starts, None);
     // A dismissed row is never replaced.
     let dismissed = BTreeSet::from([("a.rs".to_owned(), 3)]);
-    assert!(replace_plan(&answer, &scope, &dismissed, &[]).files.is_empty());
+    assert!(
+        replace_plan(&answer, &scope, &dismissed, &[])
+            .files
+            .is_empty()
+    );
 }
 
 #[test]
@@ -289,12 +307,13 @@ fn the_toast_counts_what_was_replaced_and_skipped() {
     assert_eq!(text, "Replaced 5 matches in 2 files.");
     assert_eq!(
         detail.as_deref(),
-        Some(
-            "1 file changed on disk. 1 file has unsaved edits. 2 files could not be written."
-        )
+        Some("1 file changed on disk. 1 file has unsaved edits. 2 files could not be written.")
     );
     let one = ReplaceAnswer {
         files: vec![file("a", 1, None)],
     };
-    assert_eq!(toast_text(&one, 0), ("Replaced 1 match in 1 file.".into(), None));
+    assert_eq!(
+        toast_text(&one, 0),
+        ("Replaced 1 match in 1 file.".into(), None)
+    );
 }

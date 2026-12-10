@@ -18,9 +18,9 @@ use natamux_core::workspaces::text_find::{FindOptions, is_valid};
 use natamux_proto::workspaces::search::{SearchAnswer, SearchQuery};
 use ui::prelude::*;
 
-pub use super::file_search_rules::SearchMode;
 use super::draft_store::DraftStore;
 use super::file_search_preview::{SearchPreview, target_of};
+pub use super::file_search_rules::SearchMode;
 use super::file_search_rules::{
     LineKey, RowKey, SearchForm, SearchRow, TaskSearch, keep_selection, push_history, row_key,
     rows_of,
@@ -71,7 +71,9 @@ pub fn open_file_search(
     let open = memory(cx).open.as_ref().and_then(WeakEntity::upgrade);
     let open = open.filter(|open| DialogLayer::is_open(cx) && open.read(cx).task_id == task_id);
     if let Some(open) = open {
-        open.update(cx, |search, cx| search.reopen(mode, folder, term, window, cx));
+        open.update(cx, |search, cx| {
+            search.reopen(mode, folder, term, window, cx)
+        });
         return;
     }
     let kept = memory(cx)
@@ -83,7 +85,9 @@ pub fn open_file_search(
     let search = cx.new(|cx| FileSearch::new(dashboard.clone(), task_id, kept, window, cx));
     memory(cx).open = Some(search.downgrade());
     DialogLayer::open(search.clone(), window, cx);
-    search.update(cx, |search, cx| search.reopen(mode, folder, term, window, cx));
+    search.update(cx, |search, cx| {
+        search.reopen(mode, folder, term, window, cx)
+    });
 }
 
 pub struct FileSearch {
@@ -391,7 +395,11 @@ impl FileSearch {
                 .scroll_to_item(self.selected, ScrollStrategy::Nearest);
         }
         let target = self.answer.as_ref().and_then(|answer| {
-            target_of(answer, *self.rows.get(self.selected)?, self.searched.as_ref()?)
+            target_of(
+                answer,
+                *self.rows.get(self.selected)?,
+                self.searched.as_ref()?,
+            )
         });
         self.preview
             .update(cx, |preview, cx| preview.show(target, cx));

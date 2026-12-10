@@ -57,7 +57,11 @@ impl SearchForm {
 
 /// A folder as the daemon wants it: `/` between parts, none at the ends.
 pub fn clean_folder(folder: &str) -> String {
-    folder.trim().replace('\\', "/").trim_matches('/').to_owned()
+    folder
+        .trim()
+        .replace('\\', "/")
+        .trim_matches('/')
+        .to_owned()
 }
 
 /// A line of a file, by its path and line number.
@@ -124,7 +128,11 @@ pub fn rows_of(
         }
         rows.push(SearchRow::Header { file });
         if !folded.contains(&matches.path) {
-            rows.extend(shown.into_iter().map(|line| SearchRow::Match { file, line }));
+            rows.extend(
+                shown
+                    .into_iter()
+                    .map(|line| SearchRow::Match { file, line }),
+            );
         }
     }
     rows
@@ -182,7 +190,10 @@ fn lines_of_row(answer: &SearchAnswer, row: SearchRow) -> Vec<LineKey> {
     match row {
         SearchRow::Match { file, line } => line_key(answer, file, line).into_iter().collect(),
         SearchRow::Header { file } => {
-            let count = answer.files.get(file).map_or(0, |found| found.matches.len());
+            let count = answer
+                .files
+                .get(file)
+                .map_or(0, |found| found.matches.len());
             (0..count)
                 .filter_map(|line| line_key(answer, file, line))
                 .collect()
@@ -309,7 +320,14 @@ pub fn line_pieces(line: &LineMatch, replace: Option<&SearchForm>) -> Vec<Piece>
     let text = line.line_text.as_str();
     let new_texts = replace
         .and_then(|form| {
-            replacements(text, &form.term, form.options, &form.with, form.keeps_case()).ok()
+            replacements(
+                text,
+                &form.term,
+                form.options,
+                &form.with,
+                form.keeps_case(),
+            )
+            .ok()
         })
         .unwrap_or_default();
     let mut pieces = Vec::new();
@@ -319,7 +337,11 @@ pub fn line_pieces(line: &LineMatch, replace: Option<&SearchForm>) -> Vec<Piece>
         if end <= start {
             continue;
         }
-        push(&mut pieces, text.get(at..start).unwrap_or(""), PieceKind::Plain);
+        push(
+            &mut pieces,
+            text.get(at..start).unwrap_or(""),
+            PieceKind::Plain,
+        );
         let found = text.get(start..end).unwrap_or("");
         match replace {
             None => push(&mut pieces, found, PieceKind::Found),

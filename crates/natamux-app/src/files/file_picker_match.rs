@@ -70,8 +70,8 @@ fn score(at: &[usize], chars: &[char]) -> i32 {
 pub fn match_chars(query: &[char], text: &str) -> Option<(i32, Vec<usize>)> {
     let chars: Vec<char> = text.chars().collect();
     let lowered: Vec<char> = chars.iter().map(|c| lower(*c)).collect();
-    let at = pick(query, &chars, &lowered, true)
-        .or_else(|| pick(query, &chars, &lowered, false))?;
+    let at =
+        pick(query, &chars, &lowered, true).or_else(|| pick(query, &chars, &lowered, false))?;
     Some((score(&at, &chars), at))
 }
 

@@ -7,9 +7,7 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{
-    ClickEvent, FontWeight, HighlightStyle, StrikethroughStyle, StyledText, uniform_list,
-};
+use gpui::{ClickEvent, FontWeight, HighlightStyle, StrikethroughStyle, StyledText, uniform_list};
 use natamux_proto::workspaces::search::SearchAnswer;
 use ui::{ButtonLike, Tooltip, prelude::*};
 
@@ -30,7 +28,10 @@ const UNSAVED_TIP: &str = "This file has unsaved edits. The search read the save
 impl FileSearch {
     /// The rows, and a muted note under them when the answer is cut or the folder is missing.
     pub(super) fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
-        let note = self.answer.as_ref().and_then(|answer| self.note(answer, cx));
+        let note = self
+            .answer
+            .as_ref()
+            .and_then(|answer| self.note(answer, cx));
         let note = note.map(|text| {
             div()
                 .flex_none()
@@ -38,25 +39,29 @@ impl FileSearch {
                 .py_1()
                 .child(Label::new(text).size(LabelSize::Small).color(Color::Muted))
         });
-        let list = self.answer.clone().filter(|_| !self.rows.is_empty()).map(|answer| {
-            let rows = self.rows.clone();
-            let form = (self.mode == SearchMode::Replace).then(|| self.form(cx));
-            uniform_list(
-                "file-search-rows",
-                rows.len(),
-                cx.processor(move |this, range: Range<usize>, _, cx| {
-                    range
-                        .filter_map(|index| Some((index, *rows.get(index)?)))
-                        .map(|(index, row)| {
-                            this.render_row(&answer, index, row, form.as_ref(), cx)
-                        })
-                        .collect()
-                }),
-            )
-            .track_scroll(&self.scroll)
-            .flex_1()
-            .min_h_0()
-        });
+        let list = self
+            .answer
+            .clone()
+            .filter(|_| !self.rows.is_empty())
+            .map(|answer| {
+                let rows = self.rows.clone();
+                let form = (self.mode == SearchMode::Replace).then(|| self.form(cx));
+                uniform_list(
+                    "file-search-rows",
+                    rows.len(),
+                    cx.processor(move |this, range: Range<usize>, _, cx| {
+                        range
+                            .filter_map(|index| Some((index, *rows.get(index)?)))
+                            .map(|(index, row)| {
+                                this.render_row(&answer, index, row, form.as_ref(), cx)
+                            })
+                            .collect()
+                    }),
+                )
+                .track_scroll(&self.scroll)
+                .flex_1()
+                .min_h_0()
+            });
         v_flex()
             .size_full()
             .children(list)
@@ -95,9 +100,10 @@ impl FileSearch {
             }
         };
         let count = match row {
-            SearchRow::Header { file } => answer.files.get(file).map(|found| {
-                CountBadge::new(found.match_count as usize).into_any_element()
-            }),
+            SearchRow::Header { file } => answer
+                .files
+                .get(file)
+                .map(|found| CountBadge::new(found.match_count as usize).into_any_element()),
             SearchRow::Match { .. } => None,
         };
         let actions = self.row_actions(index, row, cx);
@@ -210,7 +216,13 @@ impl FileSearch {
                 }
                 cx.stop_propagation();
             });
-            actions.push(action_button((id, index), "pencil", tip, self.replacing, replace));
+            actions.push(action_button(
+                (id, index),
+                "pencil",
+                tip,
+                self.replacing,
+                replace,
+            ));
         }
         let dismiss = cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.dismiss(index, cx);

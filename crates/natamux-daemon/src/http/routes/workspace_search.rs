@@ -25,7 +25,11 @@ fn to_value<T: serde::Serialize>(value: &T) -> Value {
 }
 
 fn invalid(message: &str) -> Box<Answer> {
-    Box::new(error_answer(StatusCode::BAD_REQUEST, "invalid_request", message))
+    Box::new(error_answer(
+        StatusCode::BAD_REQUEST,
+        "invalid_request",
+        message,
+    ))
 }
 
 fn param(id: &str) -> Result<String, Box<Answer>> {

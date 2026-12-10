@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 use natamux_proto::workspaces::search::{FileMatches, LineMatch, SearchAnswer, SearchQuery};
 
 use super::*;
@@ -81,7 +81,10 @@ fn a_late_answer_of_an_older_search_is_dropped(cx: &mut TestAppContext) {
         search.got(1, query("old"), Some(answer_with("old.rs")), cx);
         assert!(search.answer.is_none());
         search.got(2, query("new"), Some(answer_with("new.rs")), cx);
-        let path = search.answer.as_ref().map(|answer| answer.files[0].path.clone());
+        let path = search
+            .answer
+            .as_ref()
+            .map(|answer| answer.files[0].path.clone());
         assert_eq!(path.as_deref(), Some("new.rs"));
         assert_eq!(search.rows.len(), 2);
     });
@@ -124,7 +127,10 @@ fn opening_a_row_closes_the_dialog_and_keeps_the_state(cx: &mut TestAppContext) 
     assert!(!cx.update(|_, cx| DialogLayer::is_open(cx)));
     let kept = cx.update(|_, cx| {
         let tasks = &memory(cx).tasks;
-        tasks.iter().find(|(task, _)| task == TASK).map(|(_, kept)| kept.clone())
+        tasks
+            .iter()
+            .find(|(task, _)| task == TASK)
+            .map(|(_, kept)| kept.clone())
     });
     let kept = kept.expect("the state of the task");
     assert_eq!(kept.form.term, "foo");
@@ -145,10 +151,15 @@ fn replace_all_asks_first_with_the_counts(cx: &mut TestAppContext) {
         search.got(request, query("foo"), Some(answer_with("a.rs")), cx);
         search.replace_all(window, cx);
     });
-    let top = cx.update(|_, cx| DialogLayer::top_view(cx)).expect("a dialog");
+    let top = cx
+        .update(|_, cx| DialogLayer::top_view(cx))
+        .expect("a dialog");
     let confirm = top.downcast::<ConfirmDialog>().ok().expect("the confirm");
     confirm.read_with(cx, |confirm, _| {
-        assert_eq!(confirm.confirm.title.as_ref(), "Replace 2 matches in 1 file?");
+        assert_eq!(
+            confirm.confirm.title.as_ref(),
+            "Replace 2 matches in 1 file?"
+        );
         assert_eq!(confirm.confirm.confirm_label.as_ref(), "Replace All");
     });
 }
@@ -165,9 +176,16 @@ fn only_a_change_of_its_own_workspace_searches_again(cx: &mut TestAppContext) {
         search.read_with(cx, |search, _| search.debounce.is_some())
     };
     // The edit of the open runs its own search first.
-    cx.executor().advance_clock(std::time::Duration::from_millis(400));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
     cx.run_until_parked();
     assert!(!search.read_with(cx, |search, _| search.debounce.is_some()));
-    assert!(!changed("T-0001", cx), "another task's change waits for no search");
-    assert!(changed(TASK, cx), "its own change searches again after the pause");
+    assert!(
+        !changed("T-0001", cx),
+        "another task's change waits for no search"
+    );
+    assert!(
+        changed(TASK, cx),
+        "its own change searches again after the pause"
+    );
 }

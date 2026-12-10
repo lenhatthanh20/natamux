@@ -2,7 +2,7 @@
 //! the search field with its history arrow and toggles, the replace field, the scope row, and
 //! the history menu.
 
-use gpui::{ClickEvent, DismissEvent, FontWeight, point};
+use gpui::{ClickEvent, DismissEvent, Focusable, FontWeight, point};
 use ui::{ButtonLike, ContextMenu, Tooltip, prelude::*};
 
 use super::file_search::{FileSearch, SearchMode, Switch, search_history};
@@ -55,14 +55,22 @@ impl FileSearch {
         let lens = button_icon("search").into_any_element();
         let search = h_flex()
             .gap(rems_from_px(8_f32))
-            .child(field_box(&self.field, Some(lens), search_end, self.invalid, cx))
+            .child(field_box(
+                &self.field,
+                Some(lens),
+                search_end,
+                self.invalid,
+                cx,
+            ))
             .child(
                 h_flex()
                     .flex_none()
                     .w(rems_from_px(COUNT_WIDTH))
                     .justify_end()
                     .gap_1()
-                    .when(self.slow, |column| column.child(Spinner::new(IconSize::Small)))
+                    .when(self.slow, |column| {
+                        column.child(Spinner::new(IconSize::Small))
+                    })
                     .child(
                         Label::new(count)
                             .size(LabelSize::Custom(rems_from_px(12_f32)))
@@ -134,9 +142,7 @@ impl FileSearch {
             .width(rems_from_px(24_f32))
             .child(button_icon("chevron-down"))
             .tooltip(tip_with_keys("Search history", "alt-down"))
-            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                this.open_history(window, cx)
-            }))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_history(window, cx)))
             .into_any_element()
     }
 
@@ -187,9 +193,7 @@ impl FileSearch {
                     .color(Color::Muted),
             )
             .tooltip(Tooltip::text("Preserve case"))
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.toggle(Switch::KeepCase, cx)
-            }))
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.toggle(Switch::KeepCase, cx)))
             .into_any_element()
     }
 

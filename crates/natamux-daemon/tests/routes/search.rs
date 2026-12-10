@@ -136,6 +136,8 @@ async fn an_agent_token_may_not_search_or_replace() {
         let (status, _) = d.send(Method::POST, path, Some(&agent), &body).await;
         assert_eq!(status, 403, "{path}");
     }
-    let (status, _) = d.send(Method::POST, "/tasks/T-0001/search", Some(TOKEN), &body).await;
+    let (status, _) = d
+        .send(Method::POST, "/tasks/T-0001/search", Some(TOKEN), &body)
+        .await;
     assert_eq!(status, 200);
 }

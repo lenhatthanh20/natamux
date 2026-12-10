@@ -264,7 +264,11 @@ impl FilePicker {
             .iter()
             .position(|item| *item == Item::Row(self.active));
         // A first row shows its label too.
-        let line = if self.active == 0 { 0 } else { line.unwrap_or(0) };
+        let line = if self.active == 0 {
+            0
+        } else {
+            line.unwrap_or(0)
+        };
         self.scroll.scroll_to_item(line);
         cx.notify();
     }

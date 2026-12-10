@@ -4,8 +4,8 @@
 use natamux_core::workspaces::file_mask::FileMask;
 use natamux_core::workspaces::text_find::{FindOptions, find_ranges, is_valid, replacements};
 use natamux_proto::workspaces::search::{
-    FileMatches, LineMatch, ReplaceAnswer, ReplaceFile, ReplaceRequest, ReplacedFile,
-    SearchAnswer, SearchQuery, Skipped, Truncated,
+    FileMatches, LineMatch, ReplaceAnswer, ReplaceFile, ReplaceRequest, ReplacedFile, SearchAnswer,
+    SearchQuery, Skipped, Truncated,
 };
 
 use super::{Answer, FakeDaemon, FileState, check_inside, status};
@@ -41,10 +41,14 @@ fn rows(text: &str, ranges: &[std::ops::Range<usize>]) -> Vec<LineMatch> {
     let mut out: Vec<LineMatch> = Vec::new();
     for range in ranges {
         let line_start = text[..range.start].rfind('\n').map_or(0, |at| at + 1);
-        if let Some(row) = out.last_mut().filter(|row| row.line_start == line_start as u64) {
+        if let Some(row) = out
+            .last_mut()
+            .filter(|row| row.line_start == line_start as u64)
+        {
             let from = text[line_start..range.start].chars().count() as u32;
             let to = from + text[range.clone()].chars().count() as u32;
-            row.ranges.push((from, to.min(row.line_text.chars().count() as u32)));
+            row.ranges
+                .push((from, to.min(row.line_text.chars().count() as u32)));
             row.starts.push(range.start as u64);
             continue;
         }
@@ -139,8 +143,8 @@ impl FakeDaemon {
             if !in_folder(path, &query.folder) || !mask.passes(name) {
                 continue;
             }
-            let ranges = find_ranges(text, &query.term, options)
-                .map_err(|_| bad_regex(&query.term))?;
+            let ranges =
+                find_ranges(text, &query.term, options).map_err(|_| bad_regex(&query.term))?;
             if ranges.is_empty() {
                 continue;
             }

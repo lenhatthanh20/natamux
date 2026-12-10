@@ -43,8 +43,16 @@ fn the_shot_term_matches_on_several_lines_of_four_files() {
 fn a_row_has_the_line_the_column_and_the_char_ranges() {
     let fake = FakeDaemon::default();
     let found = fake.search_files(TASK, query("MAX_FILE_BYTES")).unwrap();
-    let cart = found.files.iter().find(|f| f.path == "src/cart.ts").unwrap();
-    let text = fake.read_workspace_file(TASK, "src/cart.ts").unwrap().text.unwrap();
+    let cart = found
+        .files
+        .iter()
+        .find(|f| f.path == "src/cart.ts")
+        .unwrap();
+    let text = fake
+        .read_workspace_file(TASK, "src/cart.ts")
+        .unwrap()
+        .text
+        .unwrap();
     for row in &cart.matches {
         let line = text.lines().nth(row.line as usize - 1).unwrap();
         assert_eq!(row.line_text, line);
@@ -53,7 +61,10 @@ fn a_row_has_the_line_the_column_and_the_char_ranges() {
         let hit: String = chars[from as usize..to as usize].iter().collect();
         assert_eq!(hit, "MAX_FILE_BYTES");
         assert_eq!(row.column, from + 1);
-        assert_eq!(&text[row.start as usize..row.end as usize], "MAX_FILE_BYTES");
+        assert_eq!(
+            &text[row.start as usize..row.end as usize],
+            "MAX_FILE_BYTES"
+        );
     }
 }
 
@@ -125,7 +136,11 @@ fn a_replace_changes_the_text_and_moves_the_version() {
         .replace_in_files(TASK, replace_all("MAX_FILE_BYTES", "LIMIT", &found))
         .unwrap();
     assert_eq!(done.files.len(), found.files.len());
-    assert!(done.files.iter().all(|f| f.skipped.is_none() && f.replaced > 0));
+    assert!(
+        done.files
+            .iter()
+            .all(|f| f.skipped.is_none() && f.replaced > 0)
+    );
     let after = fake.search_files(TASK, query("MAX_FILE_BYTES")).unwrap();
     assert_eq!(after.file_count, 0);
     let cart = fake.read_workspace_file(TASK, "src/cart.ts").unwrap();
@@ -137,7 +152,11 @@ fn a_replace_changes_the_text_and_moves_the_version() {
 fn a_replace_can_take_single_matches_by_their_start() {
     let fake = FakeDaemon::default();
     let found = fake.search_files(TASK, query("MAX_FILE_BYTES")).unwrap();
-    let cart = found.files.iter().find(|f| f.path == "src/cart.ts").unwrap();
+    let cart = found
+        .files
+        .iter()
+        .find(|f| f.path == "src/cart.ts")
+        .unwrap();
     let mut request = replace_all("MAX_FILE_BYTES", "LIMIT", &found);
     request.files.retain(|f| f.path == "src/cart.ts");
     request.files[0].starts = Some(vec![cart.matches[0].start]);
@@ -177,5 +196,9 @@ fn a_binary_or_missing_file_is_unreadable() {
         });
     }
     let done = fake.replace_in_files(TASK, request).unwrap();
-    assert!(done.files.iter().all(|f| f.skipped == Some(Skipped::Unreadable)));
+    assert!(
+        done.files
+            .iter()
+            .all(|f| f.skipped == Some(Skipped::Unreadable))
+    );
 }

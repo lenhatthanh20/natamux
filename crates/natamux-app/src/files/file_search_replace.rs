@@ -30,7 +30,8 @@ impl FileSearch {
 
     /// Replace (Mod+Shift+1): the matches of the selected row, then the next row is selected.
     pub(super) fn replace_selected(&mut self, cx: &mut Context<Self>) {
-        let (Some(answer), Some(row)) = (self.answer.clone(), self.rows.get(self.selected).copied())
+        let (Some(answer), Some(row)) =
+            (self.answer.clone(), self.rows.get(self.selected).copied())
         else {
             return;
         };
@@ -87,7 +88,10 @@ impl FileSearch {
 
     fn send(&mut self, scope: &ReplaceScope, cx: &mut Context<Self>) {
         // A dismissed row has nothing to send.
-        if let Some(plan) = self.plan(scope).filter(|plan| plan.unsaved + plan.files.len() > 0) {
+        if let Some(plan) = self
+            .plan(scope)
+            .filter(|plan| plan.unsaved + plan.files.len() > 0)
+        {
             self.request(plan, cx);
         }
     }
@@ -175,9 +179,7 @@ impl FileSearch {
                     .disabled(off),
                 self.replacing,
             )
-            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                this.replace_all(window, cx)
-            }))
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.replace_all(window, cx)))
         });
         h_flex()
             .flex_none()

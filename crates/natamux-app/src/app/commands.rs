@@ -31,7 +31,9 @@ pub const COMMENT_BOX: &str = "NatamuxCommentBox";
 pub(super) const SINGLE: &[&str] = &[BODY, LIST, DETAILS];
 
 pub use super::command_types::{Category, Command, MenuName, SheetGroup};
-pub(super) use super::command_types::{command, group, hidden, keys, menu, off_mac, suggested, when};
+pub(super) use super::command_types::{
+    command, group, hidden, keys, menu, off_mac, suggested, when,
+};
 pub use super::command_when::{CommandState, When};
 pub use super::commands_app::{APP_COMMANDS, ZOOM_COMMANDS};
 pub use super::commands_editor::EDITOR_COMMANDS;

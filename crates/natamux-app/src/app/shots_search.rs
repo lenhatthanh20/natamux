@@ -105,7 +105,10 @@ fn enter(shot: Shot, dashboard: &Entity<Dashboard>, cx: &mut App) {
 fn folder_menu(handle: WindowHandle<Root>, cx: &mut AsyncApp) {
     let at = handle.update(cx, |_, window, _| {
         let width = window.viewport_size().width;
-        point(width - px(RAIL_WIDTH + DETAILS_WIDTH / 2.), px(FOLDER_ROW_Y))
+        point(
+            width - px(RAIL_WIDTH + DETAILS_WIDTH / 2.),
+            px(FOLDER_ROW_Y),
+        )
     });
     match at {
         Ok(at) => send(handle, click(MouseButton::Right, at), cx),
