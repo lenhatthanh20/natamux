@@ -8,11 +8,12 @@ use std::sync::Arc;
 
 use gpui::{ClipboardItem, EventEmitter, WeakEntity};
 use natamux_proto::workspaces::changes::{BlameAnswer, ImageSide};
-use ui::{ContextMenu, ContextMenuEntry, prelude::*};
+use ui::{ContextMenu, prelude::*};
 
 use super::blame_rules::{BlameItem, NOT_TRACKED, commit_at, line_labels, menu_items};
 use super::code_target::{BlameTarget, RowMenu};
 use crate::app::source::{Source, reason};
+use crate::components::menu::icon_entry;
 
 /// True while the file has unsaved edits: blame reads the file on disk.
 pub type Blocked = Box<dyn Fn(&App) -> bool>;
@@ -229,16 +230,25 @@ fn fill(
             marks.update(cx, |marks, cx| marks.turn(on, cx)).ok();
         };
         menu = match item {
-            BlameItem::Annotate { blocked: true } => menu
-                .item(ContextMenuEntry::new("Annotate with Git Blame (save first)").disabled(true)),
+            BlameItem::Annotate { blocked: true } => {
+                let off = icon_entry("Annotate with Git Blame (save first)", "history");
+                menu.item(off.disabled(true))
+            }
             BlameItem::Annotate { blocked: false } => {
-                menu.entry("Annotate with Git Blame", None, move |_, cx| turn(true, cx))
+                let on = icon_entry("Annotate with Git Blame", "history");
+                menu.item(on.handler(move |_, cx| turn(true, cx)))
             }
             BlameItem::Title(title) => menu.label(title),
-            BlameItem::CopyHash(sha) => menu.entry("Copy Commit Hash", None, move |_, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(sha.clone()))
-            }),
-            BlameItem::Close => menu.entry("Close Annotations", None, move |_, cx| turn(false, cx)),
+            BlameItem::CopyHash(sha) => {
+                let copy = icon_entry("Copy Commit Hash", "copy");
+                menu.item(copy.handler(move |_, cx| {
+                    cx.write_to_clipboard(ClipboardItem::new_string(sha.clone()))
+                }))
+            }
+            BlameItem::Close => {
+                let close = icon_entry("Close Annotations", "eye-off");
+                menu.item(close.handler(move |_, cx| turn(false, cx)))
+            }
         };
     }
     menu

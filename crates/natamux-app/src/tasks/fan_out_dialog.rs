@@ -11,7 +11,7 @@ use crate::app::dashboard::Dashboard;
 use crate::components::dialog::{
     DialogFrame, DialogLayer, DialogView, cancel_button, primary_button,
 };
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, pick_entry};
 
 /// `FanOutForm.tsx`: two more tries, each with its agent, unless the user picks otherwise.
 const DEFAULT_COUNT: u32 = 2;
@@ -52,19 +52,14 @@ impl FanOutDialog {
         let menu = ContextMenu::build(window, cx, move |menu, _, _| {
             (1..=MAX_TRIES).fold(menu, |menu, count| {
                 let this = this.clone();
-                menu.toggleable_entry(
-                    count.to_string(),
-                    count == picked,
-                    IconPosition::Start,
-                    None,
-                    move |_, cx| {
-                        this.update(cx, |this, cx| {
-                            this.count = count;
-                            cx.notify();
-                        })
-                        .ok();
-                    },
-                )
+                let entry = pick_entry(count.to_string(), "copy-plus", count == picked);
+                menu.item(entry.handler(move |_, cx| {
+                    this.update(cx, |this, cx| {
+                        this.count = count;
+                        cx.notify();
+                    })
+                    .ok();
+                }))
             })
         });
         MenuLayer::open(menu, event.position(), window, cx);

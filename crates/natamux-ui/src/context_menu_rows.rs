@@ -1,19 +1,19 @@
 //! How the rows of a `ContextMenu` look and what the pointer does on them, and the submenu
-//! beside its row. Element values from plan 6.7.2 and the menu shots.
+//! beside its row. Sizes and colours come from `context_menu_look.rs` (T-0430, mockup A).
 
 use gpui::{
-    Anchor, AnyElement, App, Context, DismissEvent, Div, Entity, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, div,
-    prelude::FluentBuilder, px,
+    AbsoluteLength, Anchor, AnyElement, App, Context, DefiniteLength, DismissEvent, Div, Entity,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled, Window,
+    anchored, canvas, div, prelude::FluentBuilder, px,
 };
 
+use super::look::{self, Tones};
 use super::{BoxCell, ContextMenu, ContextMenuEntry, Handler, Row, SAFETY_ZONE};
 use crate::color::Color;
 use crate::icon::{Icon, IconPosition, IconSize};
 use crate::icon_name::IconName;
 use crate::label::{Label, LabelCommon};
-use crate::list::{ListSeparator, ListSubHeader};
 use crate::list_item::ListItem;
 use crate::shortcut_hint::KeyBinding;
 use crate::spacing::h_flex;
@@ -39,16 +39,14 @@ pub(super) fn record_box(cell: BoxCell, on: bool) -> impl IntoElement {
 }
 
 impl ContextMenuEntry {
-    fn icon_tint(&self) -> Color {
-        if self.disabled {
-            return Color::Muted;
-        }
-        let usual = if self.toggle.is_some() {
-            Color::Accent
-        } else {
-            Color::Default
-        };
-        self.icon_color.unwrap_or(usual)
+    fn tones(&self, lit: bool, on_accent: Color) -> Tones {
+        look::entry_tones(
+            self.disabled,
+            self.toggle.is_some(),
+            self.icon_color,
+            lit,
+            on_accent,
+        )
     }
 
     /// The icon beside the label, if the entry has one.
@@ -57,13 +55,17 @@ impl ContextMenuEntry {
             Some(path) => Icon::from_path(path.clone()),
             None => Icon::new(self.icon?),
         };
-        Some(icon.size(IconSize::Small).color(tint))
+        Some(icon.size(IconSize::Medium).color(tint))
+    }
+
+    fn has_icon(&self) -> bool {
+        self.icon.is_some() || self.custom_icon_path.is_some()
     }
 
     /// The check mark; it keeps its room when the entry is not checked.
     fn check_mark(&self, tint: Color, checked: bool) -> Div {
-        let icon = Icon::new(self.icon.unwrap_or(IconName::Check))
-            .size(IconSize::Small)
+        let icon = Icon::new(IconName::Check)
+            .size(IconSize::Medium)
             .color(tint);
         div()
             .flex_none()
@@ -73,8 +75,36 @@ impl ContextMenuEntry {
 }
 
 impl ContextMenu {
-    fn list_item(&self, ix: usize) -> ListItem {
-        ListItem::new(ix).inset(true).spacing(self.spacing)
+    /// A full-width row 30 px high whose lit colour is the accent fill.
+    fn list_item(&self, ix: usize, cx: &App) -> ListItem {
+        let (fill, _) = look::lit_colors(cx);
+        ListItem::new(ix)
+            .spacing(self.spacing)
+            .height(DefiniteLength::from(AbsoluteLength::from(
+                look::row_height(),
+            )))
+            .selected_fill(fill)
+    }
+
+    /// Lit: picked by a key, or under the pointer.
+    fn lit(&self, ix: usize) -> bool {
+        self.selected == Some(ix) || self.hovered == Some(ix)
+    }
+
+    fn hover_row(&mut self, ix: usize, on: bool, cx: &mut Context<Self>) {
+        let now = look::next_hovered(self.hovered, ix, on);
+        if now != self.hovered {
+            self.hovered = now;
+            cx.notify();
+        }
+    }
+
+    /// Whether any entry shows an icon, so text rows line up with the labels.
+    fn has_icons(&self) -> bool {
+        self.rows.iter().any(|row| match row {
+            Row::Entry(entry) => entry.has_icon(),
+            _ => false,
+        })
     }
 
     /// Runs `run`, then closes the menu (and a parent with it).
@@ -103,15 +133,9 @@ impl ContextMenu {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match row {
-            Row::Line => ListSeparator.into_any_element(),
-            Row::Heading(title) => ListSubHeader::new(title.clone())
-                .inset(true)
-                .into_any_element(),
-            Row::Text(text) => self
-                .list_item(ix)
-                .disabled(true)
-                .child(Label::new(text.clone()))
-                .into_any_element(),
+            Row::Line => look::separator(cx),
+            Row::Heading(title) => look::heading(title.clone()),
+            Row::Text(text) => look::text_row(text.clone(), self.has_icons()),
             Row::Entry(entry) => self.render_entry(ix, entry, window, cx),
             Row::Custom {
                 draw,
@@ -119,20 +143,41 @@ impl ContextMenu {
                 pickable,
             } => {
                 let pickable = *pickable;
-                let lit = self.selected == Some(ix);
+                let lit = self.lit(ix);
                 let on_click = self.click_handler(run.clone(), cx);
-                let item = self
-                    .list_item(ix)
+                // A custom row draws its own colours, so it keeps the grey lit colour: its text
+                // would not read on the accent fill.
+                let item = ListItem::new(ix)
+                    .spacing(self.spacing)
                     .toggle_state(lit)
                     .selectable(pickable)
                     .when(pickable, |item| {
                         item.aria_role(Role::MenuItem).on_click(on_click)
                     })
-                    .when(pickable && lit, |item| item.aria_active_descendant())
-                    .child(draw(window, cx));
-                div().id(("menu-row", ix)).child(item).into_any_element()
+                    .when(pickable && self.selected == Some(ix), |item| {
+                        item.aria_active_descendant()
+                    })
+                    // At least as high as an entry; a row of more lines grows.
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .min_h(look::row_height())
+                            .px(look::extra_side())
+                            .child(draw(window, cx)),
+                    );
+                div()
+                    .id(("menu-row", ix))
+                    .when(pickable, |row| {
+                        row.on_hover(
+                            cx.listener(move |this, on: &bool, _, cx| this.hover_row(ix, *on, cx)),
+                        )
+                    })
+                    .child(item)
+                    .into_any_element()
             }
-            Row::Opener { label, .. } => self.render_opener(ix, label.clone(), cx),
+            Row::Opener { label, icon, .. } => {
+                self.render_opener(ix, label.clone(), icon.clone(), cx)
+            }
         }
     }
 
@@ -143,9 +188,11 @@ impl ContextMenu {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let lit = self.selected == Some(ix);
+        let lit = self.lit(ix);
+        let picked = self.selected == Some(ix);
         let off = entry.disabled;
-        let tint = entry.icon_tint();
+        let (_, on_accent) = look::lit_colors(cx);
+        let tones = entry.tones(lit, on_accent);
         let keys = entry
             .action
             .as_deref()
@@ -153,27 +200,39 @@ impl ContextMenu {
         let shortcut = keys.as_ref().map(KeyBinding::text);
 
         let text = Label::new(entry.label.clone())
-            .color(if off { Color::Disabled } else { Color::Default })
+            .color(tones.label)
             .truncate();
-        let shown = match entry.side_icon(tint) {
-            None => text.into_any_element(),
-            Some(icon) => {
-                let before = entry.icon_position == IconPosition::Start && entry.toggle.is_none();
-                let after = entry.icon_position == IconPosition::End;
-                h_flex()
-                    .gap_1p5()
-                    .when(before, |line| line.child(icon.clone()))
-                    .child(text)
-                    .when(after, |line| line.child(icon))
-                    .into_any_element()
+        let icon = entry.side_icon(tones.icon);
+        let has_icon = entry.has_icon();
+        let before =
+            entry.icon_position == IconPosition::Start && (entry.toggle.is_none() || has_icon);
+        let after = entry.icon_position == IconPosition::End;
+        let (check_start, check_end) = match entry.toggle {
+            Some((side, checked)) => {
+                let mark = entry.check_mark(tones.icon, checked);
+                match look::mark_side(side, has_icon) {
+                    IconPosition::Start => (Some(mark), None),
+                    IconPosition::End => (None, Some(mark)),
+                }
             }
+            None => (None, None),
         };
         let line = h_flex()
             .w_full()
-            .justify_between()
-            .child(shown)
+            .px(look::extra_side())
+            .gap(look::icon_gap())
+            .children(check_start)
+            .when_some(icon.clone().filter(|_| before), |line, icon| {
+                line.child(icon)
+            })
+            .child(h_flex().flex_1().min_w_0().child(text))
+            .when_some(icon.filter(|_| after), |line, icon| line.child(icon))
+            .children(check_end)
             .debug_selector(|| format!("MENU_ITEM-{}", entry.label))
-            .children(keys.map(|keys| div().ml_4().child(keys.disabled(off))));
+            .children(keys.map(|keys| {
+                let keys = keys.size(look::key_size()).disabled(off).color(tones.keys);
+                div().ml(look::key_gap()).child(keys)
+            }));
 
         let role = if entry.toggle.is_some() {
             Role::MenuItemCheckBox
@@ -182,27 +241,26 @@ impl ContextMenu {
         };
         let on_click = self.click_handler(entry.handler.clone(), cx);
         let item = self
-            .list_item(ix)
+            .list_item(ix, cx)
             .disabled(off)
             .toggle_state(lit)
             .aria_role(role)
             .aria_label(entry.label.clone())
-            .when(lit, |item| item.aria_active_descendant())
+            .when(picked, |item| item.aria_active_descendant())
             .when_some(entry.toggle, |item, (_, checked)| {
                 item.aria_checked(checked)
             })
             .when_some(shortcut, |item, shortcut| item.aria_keyshortcuts(shortcut))
-            .when_some(entry.toggle, |item, (side, checked)| {
-                let mark = entry.check_mark(tint, checked);
-                match side {
-                    IconPosition::Start => item.start_slot(mark),
-                    IconPosition::End => item.end_slot(mark),
-                }
-            })
             .map(|item| self.with_entry_hover(item, ix, off, cx))
             .child(line)
             .on_click(on_click);
-        div().id(("menu-row", ix)).child(item).into_any_element()
+        div()
+            .id(("menu-row", ix))
+            .when(!off, |row| {
+                row.on_hover(cx.listener(move |this, on: &bool, _, cx| this.hover_row(ix, *on, cx)))
+            })
+            .child(item)
+            .into_any_element()
     }
 
     /// The hover rule of an entry: in a submenu it tells the parent where the pointer is; in a
@@ -262,25 +320,45 @@ impl ContextMenu {
         });
     }
 
-    fn render_opener(&self, ix: usize, label: SharedString, cx: &mut Context<Self>) -> AnyElement {
+    fn render_opener(
+        &self,
+        ix: usize,
+        label: SharedString,
+        icon: Option<SharedString>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let picked = self.selected == Some(ix);
         let lit = picked || self.side.open_at(ix);
+        let (_, on_accent) = look::lit_colors(cx);
+        let (label_tone, chevron_tone) = if lit {
+            (on_accent, on_accent)
+        } else {
+            (Color::Default, Color::Muted)
+        };
+        let icon = icon.map(|path| {
+            Icon::from_path(path)
+                .size(IconSize::Medium)
+                .color(chevron_tone)
+        });
         let text = h_flex()
             .w_full()
-            .gap_2()
+            .px(look::extra_side())
+            .gap(look::icon_gap())
             .justify_between()
+            .children(icon)
             .child(
                 h_flex()
-                    .gap_1p5()
-                    .child(Label::new(label.clone()).color(Color::Default)),
+                    .flex_1()
+                    .min_w_0()
+                    .child(Label::new(label.clone()).color(label_tone).truncate()),
             )
             .child(
                 Icon::new(IconName::ChevronRight)
                     .size(IconSize::Small)
-                    .color(Color::Muted),
+                    .color(chevron_tone),
             );
         let item = self
-            .list_item(ix)
+            .list_item(ix, cx)
             .toggle_state(lit)
             .aria_role(Role::MenuItem)
             .aria_label(label)

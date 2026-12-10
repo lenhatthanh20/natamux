@@ -25,6 +25,7 @@ use super::scrollbar::{self, Show};
 use crate::app::appearance::Inputs;
 use crate::app::appearance_rules::shows_scrollbars;
 use crate::app::shortcuts::{TerminalCopy, TerminalPaste};
+use crate::components::menu::icon_entry;
 
 /// One phase of a blinking cursor.
 const BLINK: Duration = Duration::from_millis(500);
@@ -409,16 +410,15 @@ impl TermView {
                     view.update(cx, |view, cx| act(view, window, cx)).ok();
                 }
             };
+            let paste_text = run(|view, window, cx| view.paste_clipboard(false, window, cx));
+            let select_all = run(|view, _, cx| view.select_all(cx));
+            let clear = run(|view, _, cx| view.clear(cx));
             menu.context(focus)
-                .action("Copy", Box::new(TerminalCopy))
-                .action("Paste", Box::new(TerminalPaste))
-                .entry(
-                    "Paste Text",
-                    None,
-                    run(|view, window, cx| view.paste_clipboard(false, window, cx)),
-                )
-                .entry("Select All", None, run(|view, _, cx| view.select_all(cx)))
-                .entry("Clear", None, run(|view, _, cx| view.clear(cx)))
+                .item(icon_entry("Copy", "copy").sends(Box::new(TerminalCopy)))
+                .item(icon_entry("Paste", "clipboard").sends(Box::new(TerminalPaste)))
+                .item(icon_entry("Paste Text", "file-text").handler(paste_text))
+                .item(icon_entry("Select All", "list-checks").handler(select_all))
+                .item(icon_entry("Clear", "eraser").handler(clear))
         });
         let dismiss = cx.subscribe_in(&menu, window, |view, menu, _: &DismissEvent, window, cx| {
             let in_menu = menu.focus_handle(cx).contains_focused(window, cx);

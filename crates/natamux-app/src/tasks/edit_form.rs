@@ -10,7 +10,7 @@ use super::edit_rules::{parse_labels, parse_task_ids};
 use crate::app::dashboard::Dashboard;
 use crate::components::button_style::{action_button, busy, key_hint, quiet_button};
 use crate::components::form::{field, input_box, text_editor};
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, pick_entry};
 use crate::components::settings_card::error_line;
 use crate::text_view::text_box::TextBox;
 use crate::workspaces::new_workspace_rules::model_error;
@@ -146,19 +146,14 @@ impl EditForm {
         let menu = ContextMenu::build(window, cx, move |menu, _, _| {
             TASK_PRIORITIES.into_iter().fold(menu, |menu, priority| {
                 let this = this.clone();
-                menu.toggleable_entry(
-                    capitalized(priority),
-                    priority == picked,
-                    IconPosition::Start,
-                    None,
-                    move |_, cx| {
-                        this.update(cx, |this, cx| {
-                            this.priority = priority.to_owned();
-                            cx.notify();
-                        })
-                        .ok();
-                    },
-                )
+                let entry = pick_entry(capitalized(priority), "diamond", priority == picked);
+                menu.item(entry.handler(move |_, cx| {
+                    this.update(cx, |this, cx| {
+                        this.priority = priority.to_owned();
+                        cx.notify();
+                    })
+                    .ok();
+                }))
             })
         });
         MenuLayer::open(menu, event.position(), window, cx);

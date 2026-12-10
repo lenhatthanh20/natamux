@@ -15,7 +15,6 @@ mod icon_button;
 mod icon_name;
 mod indicator;
 mod label;
-mod list;
 mod list_item;
 pub mod menu;
 pub mod prelude;

@@ -15,7 +15,7 @@ use crate::app::dashboard_data::Part;
 use crate::app::layout_mode::effective_sidebar_width;
 use crate::components::colors::change_color;
 use crate::components::empty_state::EmptyState;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, icon_entry};
 use crate::components::resize_handle::ResizeHandle;
 use crate::components::resize_rules::{Edge, Resize};
 use crate::components::skeleton::{Loading, SkeletonList};
@@ -120,9 +120,10 @@ impl ChangesView {
                 let menu = ContextMenu::build(window, cx, move |mut menu, _, _| {
                     for (text, path) in entries {
                         let this = this.clone();
-                        menu = menu.entry(text, None, move |_, cx| {
+                        let entry = icon_entry(text, "file-diff");
+                        menu = menu.item(entry.handler(move |_, cx| {
                             this.update(cx, |view, cx| view.pick(&path, cx)).ok();
-                        });
+                        }));
                     }
                     menu
                 });

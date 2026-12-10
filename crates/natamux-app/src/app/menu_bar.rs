@@ -1,6 +1,6 @@
 //! The menu bar of Windows and Linux, in the title bar (T-0364). gpui keeps `set_menus` there
 //! but draws no menu, so the app draws one, as Zed's `ApplicationMenu` does: a button per menu,
-//! each opening the items of `shortcuts::menu_of` through the menu layer. While one is open, a
+//! each opening the items of `shortcuts::menu_rows` through the menu layer. While one is open, a
 //! hover on another button opens that one.
 
 use std::cell::{Cell, RefCell};
@@ -11,8 +11,9 @@ use gpui::{
 use ui::{ContextMenu, ContextMenuEntry, IconPosition, prelude::*};
 
 use super::command_types::MenuName;
-use super::shortcuts::menu_of;
+use super::shortcuts::menu_rows;
 use super::title_bar::title_bar_height;
+use crate::components::icons::icon_path;
 use crate::components::menu::MenuLayer;
 
 #[derive(Default)]
@@ -98,10 +99,10 @@ fn index_of(name: MenuName) -> usize {
 pub fn open_app_menu(name: MenuName, position: Point<Pixels>, window: &mut Window, cx: &mut App) {
     // A menu opened over another keeps the first one's opener, as the menu layer does.
     let context = MenuLayer::opener(cx).or_else(|| window.focused(cx));
-    let items = menu_of(name);
+    let items = menu_rows(name);
     let menu = ContextMenu::build(window, cx, move |menu, _, _| {
         let menu = menu.when_some(context.clone(), |menu, focus| menu.context(focus));
-        items.into_iter().fold(menu, |menu, item| match item {
+        items.into_iter().fold(menu, |menu, (item, id)| match item {
             MenuItem::Separator => menu.separator(),
             MenuItem::Action {
                 name,
@@ -109,7 +110,15 @@ pub fn open_app_menu(name: MenuName, position: Point<Pixels>, window: &mut Windo
                 checked,
                 disabled,
                 ..
-            } => menu.item(entry(name, action, checked, disabled, context.clone())),
+            } => {
+                let entry = entry(name, action, checked, disabled, context.clone());
+                let icon = id.and_then(command_icon);
+                menu.item(entry.when_some(icon, |entry, icon| {
+                    entry
+                        .custom_icon_path(icon_path(icon))
+                        .icon_color(Color::Muted)
+                }))
+            }
             _ => menu,
         })
     });
@@ -136,6 +145,44 @@ fn entry(
             }
             window.dispatch_action(run.boxed_clone(), cx);
         })
+}
+
+/// The icon of a menu bar command, by `icons::icon_path` name. Every row shows one (T-0430).
+fn command_icon(id: &str) -> Option<&'static str> {
+    let icon = match id {
+        "app.settings" => "settings",
+        "app.whats-new" => "sparkles",
+        "app.update-check" => "download",
+        "app.update-auto" => "clock",
+        "app.update-restart" => "rotate-ccw",
+        "app.quit" => "x",
+        "view.tasks" => "list-todo",
+        "view.agents" => "bot",
+        "view.table" => "rows-3",
+        "view.board" => "columns-3",
+        "view.progress" => "list-checks",
+        "sidebar.toggle" => "panel-left",
+        "details.toggle" => "panel-right",
+        "tab.editor" => "file-code",
+        "files.show" => "folder-tree",
+        "zoom.in" => "plus",
+        "zoom.out" => "minus",
+        "zoom.reset" => "search",
+        "progress.show" => "list-tree",
+        "task.commit" => "circle-dot",
+        "stage.approve" => "shield",
+        "stage.report" => "check",
+        "stage.skip" => "chevron-right",
+        "stage.send-back" => "undo-2",
+        "tools.perf-overlay" => "eye",
+        "tools.save-perf" => "save",
+        "tools.bench" => "play",
+        "tools.stop-bench" => "circle-pause",
+        "tools.ime-check" => "keyboard",
+        "tools.close" => "terminal",
+        _ => return None,
+    };
+    Some(icon)
 }
 
 /// Opens the menu `name` under its button.

@@ -14,7 +14,7 @@ use super::branches::branch_options;
 use crate::components::button_style::{action_button, button_icon};
 use crate::components::empty_state::EmptyState;
 use crate::components::icons::icon_path;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, pick_entry};
 use crate::components::spinner::Spinner;
 
 type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -114,13 +114,12 @@ impl NoWorkspace {
                                         group = Some(option.group);
                                     }
                                     let (value, pick) = (option.value.clone(), on_pick.clone());
-                                    menu = menu.toggleable_entry(
-                                        option.label.clone(),
-                                        Some(&option.value) == shown.as_ref(),
-                                        IconPosition::Start,
-                                        None,
-                                        move |window, cx| pick(value.clone(), window, cx),
-                                    );
+                                    let label = option.label.clone();
+                                    let picked = Some(&option.value) == shown.as_ref();
+                                    let entry = pick_entry(label, "git-branch", picked);
+                                    menu = menu.item(entry.handler(move |window, cx| {
+                                        pick(value.clone(), window, cx)
+                                    }));
                                 }
                                 menu
                             });

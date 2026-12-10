@@ -78,6 +78,7 @@ impl SettingsView {
             }
             SettingRow::UpdatesVersion => self.version_row(),
             SettingRow::UpdatesAuto => Self::plain_row(row).control(self.updates_switch(cx)),
+            SettingRow::ShowRootFolder => Self::plain_row(row).control(self.root_folder_switch(cx)),
             SettingRow::CleanOnSave => Self::plain_row(row).control(self.clean_switch(cx)),
             SettingRow::Language => Self::plain_row(row).control(self.file_types.pick_control(cx)),
             SettingRow::Extensions => SettingsRow::new("settings-row-Extensions", row.label())
@@ -229,6 +230,16 @@ impl SettingsView {
             &self.clean_focus,
             on,
             Dashboard::toggle_clean_on_save,
+        )
+    }
+
+    fn root_folder_switch(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.dashboard.read(cx).view().show_root_folder;
+        self.view_switch(
+            "settings-show-root-folder",
+            &self.root_folder_focus,
+            on,
+            Dashboard::toggle_show_root_folder,
         )
     }
 

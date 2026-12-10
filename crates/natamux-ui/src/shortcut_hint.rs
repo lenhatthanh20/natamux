@@ -20,6 +20,7 @@ pub struct KeyBinding {
     strokes: Rc<[KeybindingKeystroke]>,
     size: AbsoluteLength,
     disabled: bool,
+    tone: Option<Color>,
 }
 
 impl KeyBinding {
@@ -28,6 +29,7 @@ impl KeyBinding {
             strokes,
             size: rems_from_px(14_f32).into(),
             disabled: false,
+            tone: None,
         }
     }
 
@@ -39,6 +41,12 @@ impl KeyBinding {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// A colour in place of the muted one, as on a lit menu row. Disabled keys stay disabled.
+    pub fn color(mut self, tone: Color) -> Self {
+        self.tone = Some(tone);
         self
     }
 
@@ -172,7 +180,7 @@ impl RenderOnce for KeyBinding {
         let color = if self.disabled {
             Color::Disabled
         } else {
-            Color::Muted
+            self.tone.unwrap_or(Color::Muted)
         };
         h_flex().flex_none().gap(px(4.)).children(
             self.strokes

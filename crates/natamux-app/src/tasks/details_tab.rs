@@ -16,6 +16,7 @@ use crate::components::chips::{StateChip, label_chip, tip_with_keys};
 use crate::components::colors::signal;
 use crate::components::detail_section::{DetailSection, field, field_fit};
 use crate::components::icons::icon_path;
+use crate::components::menu::icon_entry;
 use crate::tasks::details_commands::{OnCommand, PanelCommand};
 use crate::tasks::details_rules::{
     NO_NOTES, NO_WORKSPACE, PORTS_HINT, agent_button, background_quiet_banner,
@@ -342,9 +343,10 @@ impl DetailsPanel {
                     let menu = ui::ContextMenu::build(window, cx, move |menu, _, _| {
                         options.iter().fold(menu, |menu, branch| {
                             let (on, branch) = (on.clone(), branch.clone());
-                            menu.entry(branch.clone(), None, move |window, cx| {
+                            let entry = icon_entry(branch.clone(), "git-branch");
+                            menu.item(entry.handler(move |window, cx| {
                                 on(PanelCommand::PickBase(branch.clone()), window, cx)
-                            })
+                            }))
                         })
                     });
                     crate::components::menu::MenuLayer::open(menu, event.position(), window, cx);
