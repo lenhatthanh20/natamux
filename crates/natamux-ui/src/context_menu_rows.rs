@@ -4,8 +4,8 @@
 use gpui::{
     AbsoluteLength, Anchor, AnyElement, App, Context, DefiniteLength, DismissEvent, Div, Entity,
     InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled, Window, anchored,
-    canvas, div, prelude::FluentBuilder, px,
+    ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled, Window,
+    anchored, canvas, div, prelude::FluentBuilder, px,
 };
 
 use super::look::{self, Tones};
@@ -76,7 +76,9 @@ impl ContextMenu {
         let (fill, _) = look::lit_colors(cx);
         ListItem::new(ix)
             .spacing(self.spacing)
-            .height(DefiniteLength::from(AbsoluteLength::from(look::row_height())))
+            .height(DefiniteLength::from(AbsoluteLength::from(
+                look::row_height(),
+            )))
             .selected_fill(fill)
     }
 
