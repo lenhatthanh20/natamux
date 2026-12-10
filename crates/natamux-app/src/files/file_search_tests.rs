@@ -154,7 +154,9 @@ fn replace_all_asks_first_with_the_counts(cx: &mut TestAppContext) {
     let top = cx
         .update(|_, cx| DialogLayer::top_view(cx))
         .expect("a dialog");
-    let confirm = top.downcast::<ConfirmDialog>().ok().expect("the confirm");
+    let confirm = top
+        .downcast::<ConfirmDialog>()
+        .unwrap_or_else(|_| panic!("the confirm"));
     confirm.read_with(cx, |confirm, _| {
         assert_eq!(
             confirm.confirm.title.as_ref(),

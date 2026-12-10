@@ -251,6 +251,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::single_range_in_vec_init)]
     fn the_matched_chars_are_ranges_of_the_name_and_of_the_folder() {
         let rows = file_rows(&files(), &[], "files/pick");
         assert_eq!(rows[0].path, "src/files/file_picker.rs");

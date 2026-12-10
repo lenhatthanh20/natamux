@@ -17,6 +17,9 @@ struct OpenFiles {
 /// How many closed files a task keeps for Reopen.
 const CLOSED_KEPT: usize = 10;
 
+/// The task, the path, the line, the column and the length of a go-to request.
+type LineRequest = (String, String, u32, Option<u32>, Option<u32>);
+
 #[derive(Default)]
 pub struct FileViews {
     editor: Vec<OpenFiles>,
@@ -25,7 +28,7 @@ pub struct FileViews {
     closed: Vec<(String, String)>,
     /// The line and column (1-based) the editor of a task's file should go to, once, and how
     /// many characters to select from there.
-    line_request: Option<(String, String, u32, Option<u32>, Option<u32>)>,
+    line_request: Option<LineRequest>,
     /// The files of each task's worktree for Open a file by name, kept until the workspace
     /// changes.
     file_lists: Vec<(String, Rc<Vec<String>>)>,
