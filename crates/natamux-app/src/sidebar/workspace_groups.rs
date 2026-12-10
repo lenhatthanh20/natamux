@@ -56,7 +56,8 @@ fn is_finished_task(task: &Task) -> bool {
     task.state.is_finished()
 }
 
-fn repo_of(task: &Task) -> &str {
+/// The project a task is grouped under.
+pub fn repo_of(task: &Task) -> &str {
     task.repo.as_deref().unwrap_or(DEFAULT_REPO_ID)
 }
 

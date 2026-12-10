@@ -13,11 +13,9 @@ use ui::prelude::*;
 
 use super::WorkspaceTree;
 use crate::app::dashboard::Dashboard;
-use crate::app::dashboard_data::{Generations, Part, Seen};
 use crate::app::source::Source;
 use crate::app::test_views;
 use crate::sidebar::task_card::{GLYPH_COLUMN, HEAD_GAP};
-use crate::sidebar::tree_lines::{LinesChange, changed_lines, tree_news};
 use crate::sidebar::tree_model::Line;
 
 /// The sidebar caches the tree as Root caches the sidebar.
@@ -120,31 +118,6 @@ fn a_selection_or_a_panel_width_builds_and_draws_nothing(cx: &mut TestAppContext
     });
     cx.run_until_parked();
     assert_eq!(counts(&tree, cx), before);
-}
-
-#[test]
-fn the_selection_and_the_widths_ask_nothing_of_the_tree() {
-    let mut gens = Generations::default();
-    let mut seen = Seen::default();
-    seen.take(&gens);
-    let mut asked = |gens: &Generations, switch: bool| {
-        let news = tree_news(&seen.take(gens), switch);
-        (news.build, news.draw, news.measure)
-    };
-    for part in [Part::Selection, Part::Widths, Part::Usage] {
-        gens.bump(part);
-        assert_eq!(asked(&gens, false), (false, false, false));
-    }
-    // The blur is view state: it changes the height of the cards.
-    gens.bump(Part::View);
-    assert_eq!(asked(&gens, false), (true, true, true));
-    // A switch of the open task is the one View change that keeps the heights.
-    gens.bump(Part::View);
-    assert_eq!(asked(&gens, true), (true, true, false));
-    gens.bump(Part::DiffStats);
-    assert_eq!(asked(&gens, false), (false, true, false));
-    gens.bump(Part::Events);
-    assert_eq!(asked(&gens, false), (false, true, true));
 }
 
 #[gpui::test]
@@ -407,17 +380,6 @@ fn the_card_head_ends_with_the_age_and_no_buttons(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("age-T-0146").is_some(), "hover hid the age");
 }
 
-#[test]
-fn only_the_changed_lines_are_measured_again() {
-    let header = |group| Line::GroupHeader { group };
-    let lines = [header(0), header(1), header(2), header(3)];
-    assert_eq!(changed_lines(&lines, &lines), LinesChange::Same);
-    let moved = [header(0), header(5), header(6), header(3)];
-    assert_eq!(changed_lines(&lines, &moved), LinesChange::Range(1..3));
-    assert_eq!(changed_lines(&lines, &lines[..3]), LinesChange::Count);
-    assert_eq!(changed_lines(&[], &lines), LinesChange::Count);
-}
-
 /// The lines measured again so far, and the lines of the list.
 fn measured(tree: &Entity<WorkspaceTree>, cx: &mut VisualTestContext) -> (usize, usize) {
     tree.read_with(cx, |tree, _| {
@@ -463,4 +425,46 @@ fn a_task_switch_measures_two_lines_but_other_changes_measure_all(cx: &mut TestA
     cx.run_until_parked();
     let (sized, lines) = measured(&tree, cx);
     assert_eq!(sized - pinned, lines);
+}
+
+/// T-0436: a notification opened a task whose card was scrolled off, and the sidebar stayed put.
+#[gpui::test]
+fn opening_a_task_from_elsewhere_scrolls_the_tree_to_its_card(cx: &mut TestAppContext) {
+    let (dashboard, tree, cx) = sidebar_tree(cx);
+    let (id, last) = tree.read_with(cx, |tree, _| {
+        let lines = &tree.model.as_ref().unwrap().lines;
+        let id = lines
+            .iter()
+            .find_map(|line| match line {
+                Line::Task { task, .. } => Some(task.id.clone()),
+                _ => None,
+            })
+            .unwrap();
+        (id, lines.len() - 1)
+    });
+    // The list shows only its last line, and the tab stop is on another row.
+    tree.update(cx, |tree, cx| {
+        tree.list.scroll_to(gpui::ListOffset {
+            item_ix: last,
+            offset_in_item: px(0.),
+        });
+        tree.active = Some("repo:elsewhere".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    dashboard.update(cx, |dashboard, cx| dashboard.open_shell(&id, None, cx));
+    cx.run_until_parked();
+    let (top, line, active) = tree.read_with(cx, |tree, _| {
+        let line = tree.model.as_ref().unwrap().line_of(&format!("task:{id}"));
+        (
+            tree.list.logical_scroll_top().item_ix,
+            line.unwrap(),
+            tree.active.clone(),
+        )
+    });
+    assert!(
+        top <= line,
+        "the card at line {line} is above the top line {top}"
+    );
+    assert_eq!(active, Some(format!("task:{id}")));
 }

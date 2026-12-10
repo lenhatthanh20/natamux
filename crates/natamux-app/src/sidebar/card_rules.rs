@@ -10,6 +10,7 @@ use crate::sidebar::sidebar_text::{card_line, pull_request_number, step_text};
 use crate::sidebar::sidebar_tree::{
     Folds, RowTier, StepRef, is_fold_open, row_tier, stage_label, stage_name, steps_of, with_fold,
 };
+use crate::sidebar::workspace_groups::repo_of;
 
 /// A card shows this many agent avatars; the rest are a "+N".
 pub const MAX_AVATARS: usize = 3;
@@ -24,16 +25,33 @@ pub fn is_card_open(folds: &[(String, bool)], task_id: &str, holds_current: bool
 }
 
 /// Opening a task unfolds its card, and the card of its parent when it is a subtask; the card of
-/// the task it replaces in main folds: one open card at a time.
+/// the task it replaces in main folds: one open card at a time. A folded project, or the folded
+/// "N finished" of a finished task, unfolds too, so the sidebar can show the card (T-0436).
 pub fn opened_folds(folds: &[(String, bool)], prev: Option<&str>, task: &Task) -> Folds {
     let folded = match prev.filter(|prev| *prev != task.id) {
         Some(prev) => with_fold(folds, &card_fold_key(prev), false),
         None => folds.to_vec(),
     };
     let next = with_fold(&folded, &card_fold_key(&task.id), true);
-    match task.parent_id.as_deref() {
+    let next = match task.parent_id.as_deref() {
         Some(parent) => with_fold(&next, &card_fold_key(parent), true),
         None => next,
+    };
+    let repo = repo_of(task);
+    let next = unfold(&next, &format!("repo:{repo}"), true);
+    if task.state.is_finished() {
+        unfold(&next, &format!("finished:{repo}"), false)
+    } else {
+        next
+    }
+}
+
+/// Saves an open fold only when the key is folded now, so the saved folds stay few.
+fn unfold(folds: &[(String, bool)], key: &str, fallback: bool) -> Folds {
+    if is_fold_open(folds, key, fallback) {
+        folds.to_vec()
+    } else {
+        with_fold(folds, key, true)
     }
 }
 
