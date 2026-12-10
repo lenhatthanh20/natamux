@@ -185,7 +185,7 @@ impl StageSheet {
                         .into_iter()
                         .map(|(value, label)| pick(value, label)),
                 );
-                open_choices(choices, event.position(), window, cx);
+                open_choices(choices, "bot", event.position(), window, cx);
             });
         sheet_field(
             "Agent",

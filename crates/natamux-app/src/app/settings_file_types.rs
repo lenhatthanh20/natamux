@@ -9,7 +9,7 @@ use ui::{ContextMenu, prelude::*};
 use super::dashboard::Dashboard;
 use super::settings_view::SettingsView;
 use crate::components::form::{SettingsInput, text_editor};
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, pick_entry};
 use crate::files::file_types::{
     extensions_of, format_extensions, parse_extensions, pickable_langs, with_extensions,
 };
@@ -161,15 +161,10 @@ fn open_menu(
             let view = view.clone();
             let name = lang.name;
             let checked = name == current;
-            menu.toggleable_entry(
-                name,
-                checked,
-                IconPosition::Start,
-                None,
-                move |window, cx| {
-                    view.update(cx, |view, cx| view.file_types.pick(name, window, cx))
-                },
-            )
+            let entry = pick_entry(name, "file-code", checked);
+            menu.item(entry.handler(move |window, cx| {
+                view.update(cx, |view, cx| view.file_types.pick(name, window, cx))
+            }))
         })
     });
     MenuLayer::open(menu, position, window, cx);

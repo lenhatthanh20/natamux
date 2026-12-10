@@ -92,3 +92,10 @@ fn the_pointer_lights_the_row_it_is_over() {
     assert_eq!(look::next_hovered(Some(5), 2, false), Some(5));
     assert_eq!(look::next_hovered(Some(5), 5, false), None);
 }
+
+#[test]
+fn a_toggle_with_its_own_icon_shows_the_icon_first_and_the_mark_last() {
+    assert_eq!(look::mark_side(IconPosition::Start, true), IconPosition::End);
+    assert_eq!(look::mark_side(IconPosition::Start, false), IconPosition::Start);
+    assert_eq!(look::mark_side(IconPosition::End, false), IconPosition::End);
+}

@@ -5,7 +5,7 @@ use gpui::{Pixels, Point};
 use ui::{Checkbox, ContextMenu, Tooltip, prelude::*};
 
 use crate::agents::agent_choices::{custom_agents, pick_list};
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, icon_entry};
 use crate::tasks::details_commands::{OnCommand, PanelCommand, StageToggle};
 
 const WORKFLOW_ONLY_CLAUDE: &str = "Only Claude Code can run a workflow.";
@@ -109,9 +109,9 @@ pub fn open_agent_menu(position: Point<Pixels>, on: OnCommand, window: &mut Wind
     let menu = ContextMenu::build(window, cx, move |menu, _, _| {
         agents.into_iter().fold(menu, |menu, (id, label)| {
             let on = on.clone();
-            menu.entry(label, None, move |window, cx| {
+            menu.item(icon_entry(label, "bot").handler(move |window, cx| {
                 on(PanelCommand::PickAgent(id.clone()), window, cx)
-            })
+            }))
         })
     });
     MenuLayer::open(menu, position, window, cx);

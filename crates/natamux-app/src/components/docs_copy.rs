@@ -5,10 +5,10 @@
 use std::any::TypeId;
 
 use gpui::{ClipboardItem, KeyBinding, KeyContext, Pixels, Point};
-use ui::{ContextMenu, ContextMenuEntry, prelude::*};
+use ui::{ContextMenu, prelude::*};
 
 use super::{DocArea, DocState, Hits, Pick, Unit};
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, icon_entry};
 
 gpui::actions!(markdown_doc, [CopySelection]);
 
@@ -47,7 +47,7 @@ impl DocState {
         let focus = self.focus.clone();
         let (state, all) = (cx.weak_entity(), hits.clone());
         let menu = ContextMenu::build(window, cx, move |menu, _, _| {
-            let copy = ContextMenuEntry::new("Copy")
+            let copy = icon_entry("Copy", "copy")
                 .action(Box::new(CopySelection))
                 .disabled(text.is_none())
                 .handler(move |_, cx| {
@@ -55,14 +55,12 @@ impl DocState {
                         cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
                     }
                 });
-            menu.context(focus)
-                .item(copy)
-                .separator()
-                .entry("Select All", None, move |_, cx| {
-                    state
-                        .update(cx, |state, cx| state.select_all(&all, cx))
-                        .ok();
-                })
+            let select_all = icon_entry("Select All", "list-checks").handler(move |_, cx| {
+                state
+                    .update(cx, |state, cx| state.select_all(&all, cx))
+                    .ok();
+            });
+            menu.context(focus).item(copy).separator().item(select_all)
         });
         MenuLayer::open(menu, position, window, cx);
     }

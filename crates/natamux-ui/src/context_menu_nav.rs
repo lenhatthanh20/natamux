@@ -1,11 +1,12 @@
 //! What a `ContextMenu` does: picking rows by key, running the picked row, opening and closing
 //! submenus, the pointer's way to a submenu, and the menu's own frame.
 
+use std::rc::Rc;
 use std::time::Instant;
 
 use gpui::{
     Action, AnyElement, App, AppContext, Context, DismissEvent, Entity, InteractiveElement,
-    IntoElement, Length, MouseDownEvent, ParentElement, Pixels, Render, Role,
+    IntoElement, Length, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString,
     StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative,
 };
 use theme::{ActiveTheme, BufferLineHeight};
@@ -25,6 +26,54 @@ use crate::traits::StyledExt;
 use crate::with_rem_size::WithRemSize;
 
 impl ContextMenu {
+    /// A submenu row with an icon (an asset path) before its label.
+    pub fn submenu_with_icon(
+        self,
+        label: impl Into<SharedString>,
+        icon: impl Into<SharedString>,
+        builder: impl Fn(ContextMenu, &mut Window, &mut Context<ContextMenu>) -> ContextMenu + 'static,
+    ) -> Self {
+        self.push(Row::Opener {
+            label: label.into(),
+            icon: Some(icon.into()),
+            build: Rc::new(builder),
+        })
+    }
+
+    pub fn selected_index(&self) -> Option<usize> {
+        self.selected
+    }
+
+    pub fn clear_selected(&mut self) {
+        self.selected = None;
+    }
+
+    /// The text of each row in order, for tests: `-` for a line, "" for a custom row.
+    pub fn row_texts(&self) -> Vec<SharedString> {
+        self.rows
+            .iter()
+            .map(|row| match row {
+                Row::Line => "-".into(),
+                Row::Heading(text) | Row::Text(text) => text.clone(),
+                Row::Entry(entry) => entry.label.clone(),
+                Row::Custom { .. } => SharedString::default(),
+                Row::Opener { label, .. } => label.clone(),
+            })
+            .collect()
+    }
+
+    /// Of each row in order, for tests: (disabled, ticked). Rows that are not entries are
+    /// (false, false).
+    pub fn row_states(&self) -> Vec<(bool, bool)> {
+        self.rows
+            .iter()
+            .map(|row| match row {
+                Row::Entry(entry) => (entry.disabled, row.checked()),
+                _ => (false, false),
+            })
+            .collect()
+    }
+
     /// Picks row `ix` if it can be picked.
     fn pick(&mut self, ix: usize) {
         if self.rows.get(ix).is_some_and(Row::pickable) {

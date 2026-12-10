@@ -12,7 +12,7 @@ use super::task_view_rules::{MENU_BELOW, MORE_WIDTH, state_button_text, state_co
 use crate::app::dashboard::Dashboard;
 use crate::components::colors::state_colors;
 use crate::components::icons::icon_path;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, pick_entry};
 
 /// Fills its parent (which must be `relative`) and writes the parent's width into `state` after
 /// each layout, so the next render can pick what fits. The width lands after the frame, and the
@@ -89,15 +89,11 @@ fn open_menu(
     let menu = ContextMenu::build(window, cx, move |menu, _, _| {
         states.into_iter().fold(menu, |menu, (state, count)| {
             let dashboard = dashboard.clone();
-            menu.toggleable_entry(
-                state_count_label(state, count),
-                active == Some(state),
-                IconPosition::Start,
-                None,
-                move |_, cx| {
-                    dashboard.update(cx, |dashboard, cx| dashboard.toggle_state_filter(state, cx))
-                },
-            )
+            let label = state_count_label(state, count);
+            let entry = pick_entry(label, "list-filter", active == Some(state));
+            menu.item(entry.handler(move |_, cx| {
+                dashboard.update(cx, |dashboard, cx| dashboard.toggle_state_filter(state, cx))
+            }))
         })
     });
     MenuLayer::open(menu, event.position(), window, cx);

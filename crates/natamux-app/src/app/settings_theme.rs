@@ -15,7 +15,7 @@ use super::theme_catalog::ThemeKind;
 use crate::components::colors::accent;
 use crate::components::icons::icon_path;
 use crate::components::input_rules::segment_step;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, pick_entry};
 use crate::stages::stage_fields_view::{SELECT_WIDTH, select};
 
 pub fn theme_select(
@@ -57,9 +57,10 @@ fn open_menu(
         kind.themes().iter().fold(menu, |menu, &name| {
             let dashboard = dashboard.clone();
             let checked = name == current;
-            menu.toggleable_entry(name, checked, IconPosition::Start, None, move |_, cx| {
+            let entry = pick_entry(name, "palette", checked);
+            menu.item(entry.handler(move |_, cx| {
                 dashboard.update(cx, |dashboard, cx| dashboard.set_theme_of(kind, name, cx))
-            })
+            }))
         })
     });
     MenuLayer::open(menu, position, window, cx);

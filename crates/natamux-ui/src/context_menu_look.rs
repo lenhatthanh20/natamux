@@ -7,6 +7,7 @@ use gpui::{
 use theme::ActiveTheme;
 
 use crate::color::Color;
+use crate::icon::IconPosition;
 use crate::label::{Label, LabelCommon, LabelSize};
 use crate::spacing::{h_flex, rems_from_px};
 
@@ -99,6 +100,12 @@ pub(super) fn entry_tones(
         icon,
         keys: Color::Muted,
     }
+}
+
+/// Where a toggle's check mark goes. An entry with its own icon keeps the icon first and moves
+/// the mark to the end, so every row of a menu starts with an icon.
+pub(super) fn mark_side(side: IconPosition, has_icon: bool) -> IconPosition {
+    if has_icon { IconPosition::End } else { side }
 }
 
 /// The row the pointer is over after it enters (`on`) or leaves row `ix`.

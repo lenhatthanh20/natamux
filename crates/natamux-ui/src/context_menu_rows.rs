@@ -58,9 +58,13 @@ impl ContextMenuEntry {
         Some(icon.size(IconSize::Medium).color(tint))
     }
 
+    fn has_icon(&self) -> bool {
+        self.icon.is_some() || self.custom_icon_path.is_some()
+    }
+
     /// The check mark; it keeps its room when the entry is not checked.
     fn check_mark(&self, tint: Color, checked: bool) -> Div {
-        let icon = Icon::new(self.icon.unwrap_or(IconName::Check))
+        let icon = Icon::new(IconName::Check)
             .size(IconSize::Medium)
             .color(tint);
         div()
@@ -98,7 +102,7 @@ impl ContextMenu {
     /// Whether any entry shows an icon, so text rows line up with the labels.
     fn has_icons(&self) -> bool {
         self.rows.iter().any(|row| match row {
-            Row::Entry(entry) => entry.icon.is_some() || entry.custom_icon_path.is_some(),
+            Row::Entry(entry) => entry.has_icon(),
             _ => false,
         })
     }
@@ -153,9 +157,11 @@ impl ContextMenu {
                     .when(pickable && self.selected == Some(ix), |item| {
                         item.aria_active_descendant()
                     })
+                    // At least as high as an entry; a row of more lines grows.
                     .child(
-                        div()
+                        h_flex()
                             .w_full()
+                            .min_h(look::row_height())
                             .px(look::extra_side())
                             .child(draw(window, cx)),
                     );
@@ -169,7 +175,9 @@ impl ContextMenu {
                     .child(item)
                     .into_any_element()
             }
-            Row::Opener { label, .. } => self.render_opener(ix, label.clone(), cx),
+            Row::Opener { label, icon, .. } => {
+                self.render_opener(ix, label.clone(), icon.clone(), cx)
+            }
         }
     }
 
@@ -195,12 +203,14 @@ impl ContextMenu {
             .color(tones.label)
             .truncate();
         let icon = entry.side_icon(tones.icon);
-        let before = entry.icon_position == IconPosition::Start && entry.toggle.is_none();
+        let has_icon = entry.has_icon();
+        let before =
+            entry.icon_position == IconPosition::Start && (entry.toggle.is_none() || has_icon);
         let after = entry.icon_position == IconPosition::End;
         let (check_start, check_end) = match entry.toggle {
             Some((side, checked)) => {
                 let mark = entry.check_mark(tones.icon, checked);
-                match side {
+                match look::mark_side(side, has_icon) {
                     IconPosition::Start => (Some(mark), None),
                     IconPosition::End => (None, Some(mark)),
                 }
@@ -310,7 +320,13 @@ impl ContextMenu {
         });
     }
 
-    fn render_opener(&self, ix: usize, label: SharedString, cx: &mut Context<Self>) -> AnyElement {
+    fn render_opener(
+        &self,
+        ix: usize,
+        label: SharedString,
+        icon: Option<SharedString>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let picked = self.selected == Some(ix);
         let lit = picked || self.side.open_at(ix);
         let (_, on_accent) = look::lit_colors(cx);
@@ -319,11 +335,17 @@ impl ContextMenu {
         } else {
             (Color::Default, Color::Muted)
         };
+        let icon = icon.map(|path| {
+            Icon::from_path(path)
+                .size(IconSize::Medium)
+                .color(chevron_tone)
+        });
         let text = h_flex()
             .w_full()
             .px(look::extra_side())
             .gap(look::icon_gap())
             .justify_between()
+            .children(icon)
             .child(
                 h_flex()
                     .flex_1()

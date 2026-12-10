@@ -53,7 +53,7 @@ fn choices(_: &Entity<Root>, _: &Entity<Dashboard>, cx: &mut VisualTestContext) 
             Choice::new("First", Some(true), |_, _| {}),
             Choice::new("Second", None, |_, _| {}),
         ];
-        open_choices(entries, point(px(300.), px(200.)), window, cx)
+        open_choices(entries, "check", point(px(300.), px(200.)), window, cx)
     });
 }
 

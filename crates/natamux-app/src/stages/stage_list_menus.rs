@@ -71,10 +71,10 @@ fn fill(mut menu: ContextMenu, parts: Vec<Part>) -> ContextMenu {
     menu
 }
 
-fn item(label: &'static str, run: Run) -> Part {
+fn item(label: &'static str, icon: &'static str, run: Run) -> Part {
     Part::Item {
         label,
-        icon: None,
+        icon: Some(icon),
         key: None,
         danger: false,
         disabled: false,
@@ -186,6 +186,7 @@ impl StageList {
         match stage_menu(&steps, stage).join {
             JoinItem::Alone => parts.push(item(
                 "Run on its own",
+                "rows-3",
                 Self::command(list.clone(), move |this, _, cx| {
                     this.apply(
                         |steps| run_alone(steps, &alone_id),
@@ -198,7 +199,7 @@ impl StageList {
                 let join_id = id.to_owned();
                 parts.push(Part::Item {
                     label: "Run alongside the stage above",
-                    icon: None,
+                    icon: Some("columns-3"),
                     key: None,
                     danger: false,
                     disabled: problem.is_some(),
@@ -229,6 +230,7 @@ impl StageList {
         let mut parts = vec![
             item(
                 "Edit branch\u{2026}",
+                "pencil",
                 Rc::new(move |window, cx| {
                     branch_dialog::open_edit(&pipeline, &edit_id, window, cx)
                 }),
@@ -253,6 +255,7 @@ impl StageList {
         let mut parts = vec![
             item(
                 "Edit group\u{2026}",
+                "pencil",
                 Rc::new(move |window, cx| group_dialog::open_edit(&pipeline, &edit_id, window, cx)),
             ),
             Part::Separator,

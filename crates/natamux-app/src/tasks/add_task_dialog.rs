@@ -15,7 +15,7 @@ use crate::app::dashboard::Dashboard;
 use crate::components::button_style::{action_button, busy, key_hint};
 use crate::components::dialog::{DialogFrame, DialogLayer, DialogSize, DialogView};
 use crate::components::form::text_editor;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, pick_entry};
 use crate::text_view::text_box::{TextBox, TextEvent};
 use crate::workspaces::new_workspace_dialog;
 
@@ -175,19 +175,14 @@ impl AddTaskDialog {
                     let this = this.clone();
                     let id = repo.id.clone();
                     let checked = picked.as_deref() == Some(id.as_str());
-                    menu = menu.toggleable_entry(
-                        repo.name,
-                        checked,
-                        IconPosition::Start,
-                        None,
-                        move |_, cx| {
-                            this.update(cx, |this, cx| {
-                                this.repo = Some(id.clone());
-                                cx.notify();
-                            })
-                            .ok();
-                        },
-                    );
+                    let entry = pick_entry(repo.name, "folder-git-2", checked);
+                    menu = menu.item(entry.handler(move |_, cx| {
+                        this.update(cx, |this, cx| {
+                            this.repo = Some(id.clone());
+                            cx.notify();
+                        })
+                        .ok();
+                    }));
                 }
                 menu
             })
@@ -196,35 +191,25 @@ impl AddTaskDialog {
             let templates = self.templates.clone();
             ContextMenu::build(window, cx, move |menu, _, _| {
                 let none = this.clone();
-                let menu = menu.toggleable_entry(
-                    "No template",
-                    picked.is_none(),
-                    IconPosition::Start,
-                    None,
-                    move |_, cx| {
-                        none.update(cx, |this, cx| {
-                            this.template = None;
-                            cx.notify();
-                        })
-                        .ok();
-                    },
-                );
+                let entry = pick_entry("No template", "file-text", picked.is_none());
+                let menu = menu.item(entry.handler(move |_, cx| {
+                    none.update(cx, |this, cx| {
+                        this.template = None;
+                        cx.notify();
+                    })
+                    .ok();
+                }));
                 templates.into_iter().fold(menu, |menu, template| {
                     let this = this.clone();
                     let checked = picked.as_deref() == Some(template.id.as_str());
-                    menu.toggleable_entry(
-                        template.name,
-                        checked,
-                        IconPosition::Start,
-                        None,
-                        move |_, cx| {
-                            this.update(cx, |this, cx| {
-                                this.template = Some(template.id.clone());
-                                cx.notify();
-                            })
-                            .ok();
-                        },
-                    )
+                    let entry = pick_entry(template.name, "file-text", checked);
+                    menu.item(entry.handler(move |_, cx| {
+                        this.update(cx, |this, cx| {
+                            this.template = Some(template.id.clone());
+                            cx.notify();
+                        })
+                        .ok();
+                    }))
                 })
             })
         };

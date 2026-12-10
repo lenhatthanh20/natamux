@@ -6,9 +6,34 @@ use gpui::{
     DismissEvent, Entity, FocusHandle, Focusable, Global, Keystroke, KeystrokeEvent, Pixels, Point,
     Subscription, anchored, deferred,
 };
-use ui::{ContextMenu, prelude::*};
+use ui::{ContextMenu, ContextMenuEntry, prelude::*};
 
+use super::icons::icon_path;
 use super::input_rules::{Press, menu_action};
+
+/// A menu entry with its icon (an `icons::icon_path` name) before the label. Every menu row
+/// starts with an icon (T-0430).
+pub fn icon_entry(label: impl Into<SharedString>, icon: &str) -> ContextMenuEntry {
+    ContextMenuEntry::new(label)
+        .custom_icon_path(icon_path(icon))
+        .icon_color(Color::Muted)
+}
+
+/// The icon and the gap after it of a row a menu user draws (`custom_entry`), as entries have.
+pub fn row_icon(icon: &str) -> Icon {
+    Icon::from_path(icon_path(icon))
+        .size(IconSize::Medium)
+        .color(Color::Muted)
+}
+
+pub fn row_icon_gap() -> Rems {
+    rems_from_px(10.)
+}
+
+/// A row of a pick list: its icon first, and a check mark at the end on the picked one.
+pub fn pick_entry(label: impl Into<SharedString>, icon: &str, picked: bool) -> ContextMenuEntry {
+    icon_entry(label, icon).toggleable(IconPosition::Start, picked)
+}
 
 /// The flags of a key press, with cmd on macOS and ctrl elsewhere as "secondary".
 pub fn press_of(keystroke: &Keystroke) -> Press<'_> {

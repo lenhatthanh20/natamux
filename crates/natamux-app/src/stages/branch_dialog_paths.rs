@@ -197,7 +197,7 @@ fn condition_selects(
                 set(cx, retype_condition(Some(&when), kind), not)
             })
         });
-        open_choices(choices.into(), event.position(), window, cx);
+        open_choices(choices.into(), "circle-dot", event.position(), window, cx);
     });
     let holds_when = when.clone();
     let holds_button = select(
@@ -211,7 +211,7 @@ fn condition_selects(
                 set(cx, when.clone(), value)
             })
         });
-        open_choices(choices.into(), event.position(), window, cx);
+        open_choices(choices.into(), "check", event.position(), window, cx);
     });
     SettingsRow::new(
         SharedString::from(format!("path-if-{}", card.path.id)),

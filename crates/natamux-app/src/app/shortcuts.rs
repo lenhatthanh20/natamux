@@ -323,6 +323,11 @@ pub fn set_menus_late(cx: &mut App) {
 }
 
 pub fn menu_of(name: MenuName) -> Vec<MenuItem> {
+    menu_rows(name).into_iter().map(|(item, _)| item).collect()
+}
+
+/// The items of the menu `name`, each with the id of its command (none for a line).
+pub fn menu_rows(name: MenuName) -> Vec<(MenuItem, Option<&'static str>)> {
     let mut items = Vec::new();
     let mut last_section = None;
     for (command, section) in menu_items(name) {
@@ -330,10 +335,10 @@ pub fn menu_of(name: MenuName) -> Vec<MenuItem> {
             continue;
         };
         if last_section.is_some_and(|last| last != section) {
-            items.push(MenuItem::separator());
+            items.push((MenuItem::separator(), None));
         }
         last_section = Some(section);
-        items.push(MenuItem::Action {
+        let item = MenuItem::Action {
             name: menu_title(command).into(),
             action,
             os_action: None,
@@ -343,7 +348,8 @@ pub fn menu_of(name: MenuName) -> Vec<MenuItem> {
                 "app.update-check" => super::update::busy(),
                 _ => false,
             },
-        });
+        };
+        items.push((item, Some(command.id)));
     }
     items
 }

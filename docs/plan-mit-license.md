@@ -821,7 +821,8 @@ If D1 says no new crates: the kit and theme become modules `components/kit/` and
   - Rows:
     - Full-width ListItem (not inset), height 30, side padding 16 (6 of ListItem + 10). The label is 14, truncated: Default, Error for a danger entry (icon in Error), Disabled when disabled.
     - The icon is Medium (16) with gap 10. `ContextMenuEntry::new` puts the icon at the start; `ContextMenu::entry` puts it at the end.
-    - A toggled row shows a Check (or the entry icon), Medium, in `icon_color` or Accent; it is invisible when off.
+    - A toggled row shows a Check, Medium, in `icon_color` or Accent; it is invisible when off. A toggle entry with its own icon shows the icon first and the Check at the end, so every row starts with an icon (the app's menus all give one: `components::menu::{icon_entry, pick_entry}`).
+    - A submenu row may have an icon (`submenu_with_icon`). A custom row is at least 30 high.
     - The key hint is 13 px muted, `ml 16`, at the right edge.
     - Lit (picked by a key, or under the pointer): fill `text_accent` from the lit state and on press (no CSS hover fill, so a key pick never leaves a second filled row); label, icon, keys and submenu chevron in `elevated_surface_background`. Disabled rows never light. A key pick clears the pointer's lit row. Custom rows keep the grey `ghost_element_selected`, as they draw their own colours.
     - Line: 1 px `border`, `my 6`, edge to edge. Heading: 24 high, `px 16`, Small Muted semibold. Text row: Small Muted, `py 2`, left 42 when the menu has icons (else 16), right 16.

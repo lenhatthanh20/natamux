@@ -13,7 +13,7 @@ use super::file_tree::copy_path_items;
 use super::open_files::tab_labels;
 use crate::app::dashboard::Dashboard;
 use crate::components::colors::signal;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, icon_entry};
 
 const MAX_ROWS: f32 = 4.;
 /// A longer name truncates.
@@ -159,22 +159,22 @@ pub fn open_tab_menu(
     let menu = ContextMenu::build(window, cx, move |menu, _, cx| {
         let (close, others, right) = (file.clone(), file.clone(), file.clone());
         let menu = menu
-            .entry("Close", None, move |window, cx| {
+            .item(icon_entry("Close", "x").handler(move |window, cx| {
                 let (dashboard, task, path) = close.clone();
                 close_file_asking(dashboard, task, path, window, cx)
-            })
-            .entry("Close Others", None, move |_, cx| {
+            }))
+            .item(icon_entry("Close Others", "minus").handler(move |_, cx| {
                 let (dashboard, task, path) = &others;
                 dashboard.update(cx, |dashboard, cx| {
                     dashboard.close_other_files(task, path, false, cx)
                 })
-            })
-            .entry("Close to the Right", None, move |_, cx| {
+            }))
+            .item(icon_entry("Close to the Right", "chevron-right").handler(move |_, cx| {
                 let (dashboard, task, path) = &right;
                 dashboard.update(cx, |dashboard, cx| {
                     dashboard.close_other_files(task, path, true, cx)
                 })
-            })
+            }))
             .separator();
         copy_path_items(menu, &file.0, &file.1, &file.2, cx)
     });
