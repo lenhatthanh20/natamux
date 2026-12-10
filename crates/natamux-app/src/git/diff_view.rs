@@ -21,6 +21,7 @@ use super::diff_rules::{DiffRefresh, HunkRows, diff_refresh, line_change};
 use super::review_blocks::ReviewInput;
 use crate::files::file_types::lang_of;
 use crate::text_view::diff_side::{DiffSide, Place};
+use crate::text_view::text_box::TextEvent;
 use natamux_proto::workspaces::review_comments::ReviewComment;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,7 +39,12 @@ pub struct DiffOptions {
 pub enum DiffEvent {
     Ready,
     CursorMoved,
-    RevertHunk { index: usize, version: u64 },
+    RevertHunk {
+        index: usize,
+        version: u64,
+    },
+    /// A Mod+click on a name of the working tree's side, at this byte of the shown text.
+    GoToDefinition(usize),
 }
 
 /// The left side is 0, the right side (or the only one, inline) is 1.
@@ -250,7 +256,13 @@ impl DiffView {
         if let Some(left) = &left {
             left.pair(&right, cx);
         }
-        let mut subscriptions = vec![Self::watch(&right, RIGHT, cx)];
+        right.set_jumps(cx);
+        let jumps = right.text_box().subscribe(cx, |_, _, event, cx| {
+            if let TextEvent::GoToDefinition(at) = event {
+                cx.emit(DiffEvent::GoToDefinition(at));
+            }
+        });
+        let mut subscriptions = vec![Self::watch(&right, RIGHT, cx), jumps];
         if let Some(left) = &left {
             subscriptions.push(Self::watch(left, LEFT, cx));
         }

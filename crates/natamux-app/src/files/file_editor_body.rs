@@ -18,6 +18,9 @@ pub struct Edited(pub String);
 /// A click on the position in the status bar: the owner opens Go to line.
 pub struct GoToLineAsked;
 
+/// A Mod+click on the name at this byte (T-0434): the owner goes to its definition.
+pub struct GoToDefinitionAsked(pub usize);
+
 pub struct FileEditorBody {
     view: CodeView,
     /// The file on disk has CRLF line ends: the status bar says so.
@@ -27,16 +30,20 @@ pub struct FileEditorBody {
 
 impl EventEmitter<Edited> for FileEditorBody {}
 impl EventEmitter<GoToLineAsked> for FileEditorBody {}
+impl EventEmitter<GoToDefinitionAsked> for FileEditorBody {}
 
 impl FileEditorBody {
     /// `text` is what the editor shows first: the draft, or the file as read.
     pub fn new(path: &str, text: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let view = CodeView::editor(path, text, window, cx);
-        let subscription = view.text_box().subscribe(cx, |_, text_box, event, cx| {
-            if event == TextEvent::Edited {
-                cx.emit(Edited(text_box.text(cx)));
-            }
-        });
+        view.set_jumps(true, cx);
+        let subscription = view
+            .text_box()
+            .subscribe(cx, |_, text_box, event, cx| match event {
+                TextEvent::Edited => cx.emit(Edited(text_box.text(cx))),
+                TextEvent::GoToDefinition(at) => cx.emit(GoToDefinitionAsked(at)),
+                TextEvent::Blurred => {}
+            });
         // The status bar follows the caret.
         let caret = view.text_box().observe(cx, |_, _, cx| cx.notify());
         FileEditorBody {

@@ -78,3 +78,28 @@ fn activity_usage_and_jobs_bodies_pass_their_data_on_without_a_read() {
         assert_eq!(reads, ["GET /repos"]);
     });
 }
+
+#[test]
+fn an_index_failure_is_passed_on_with_its_repo_and_reason() {
+    let rt = runtime();
+    let mut daemon = rt.block_on(FakeDaemon::start());
+    let client = daemon.client();
+    rt.block_on(async {
+        let mut feed = client.watch_dashboard();
+        let mut conn = daemon.next_events().await;
+        until(&mut feed, |event| {
+            matches!(event, DashboardEvent::DiffStats(_))
+        })
+        .await;
+        conn.text(r#"{"kind":"index.failed","repo":"shop","reason":"no git"}"#)
+            .await;
+        let seen = until(&mut feed, |event| {
+            matches!(event, DashboardEvent::IndexFailed { .. })
+        })
+        .await;
+        let Some(DashboardEvent::IndexFailed { repo, reason }) = seen.last() else {
+            panic!("no failure");
+        };
+        assert_eq!((repo.as_str(), reason.as_str()), ("shop", "no git"));
+    });
+}

@@ -5,6 +5,7 @@
 use std::time::Duration;
 
 use gpui::{App, AsyncApp, Entity, Focusable as _, Window, WindowHandle};
+use natamux_proto::workspaces::symbols::SymbolHit;
 
 use super::dashboard::Dashboard;
 use super::fake_daemon;
@@ -52,6 +53,9 @@ const TABS: [&str; 11] = [
 ];
 /// A line inside `checkout` of the source file.
 const CARET_LINE: u32 = 4;
+/// T-0434: the word of the Mod+hover shot, and the text of the symbol picker's shot.
+const LINKED: &str = "total";
+const SYMBOL_QUERY: &str = "mon";
 /// The edits of the draft shots.
 const SOURCE_EDIT: &str = "\n// Keep the total at zero or more, also with two coupons.\n";
 const SPEC_EDIT: &str = "\n- A coupon equal to the cart total makes the total zero.\n";
@@ -80,6 +84,9 @@ pub fn is_files_shot(shot: Shot) -> bool {
             | Shot::FilePicker
             | Shot::EditorGoToLine
             | Shot::EditorOutline
+            | Shot::EditorDefinitions
+            | Shot::EditorWorkspaceSymbols
+            | Shot::EditorLinkHover
             | Shot::EditorBlame
             | Shot::EditorWhitespace
     )
@@ -101,6 +108,9 @@ pub async fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) {
             | Shot::FilePicker
             | Shot::EditorGoToLine
             | Shot::EditorOutline
+            | Shot::EditorDefinitions
+            | Shot::EditorWorkspaceSymbols
+            | Shot::EditorLinkHover
             | Shot::EditorBlame
             | Shot::WorkspaceEditorMarkdown
             | Shot::WorkspaceEditorSource
@@ -171,6 +181,9 @@ fn enter(shot: Shot, dashboard: &Entity<Dashboard>, cx: &mut App) {
         | Shot::FilePicker
         | Shot::EditorGoToLine
         | Shot::EditorOutline
+        | Shot::EditorDefinitions
+        | Shot::EditorWorkspaceSymbols
+        | Shot::EditorLinkHover
         | Shot::EditorBlame
         | Shot::EditorWhitespace => {
             panel(dashboard, REVIEWED, DetailsView::Details, cx);
@@ -246,9 +259,34 @@ fn editor_tool(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::
         Shot::EditorReplace => editor.shot_replace(FOUND_IN_SOURCE, "voucher", window, cx),
         Shot::EditorGoToLine => editor.go_to_line(window, cx),
         Shot::EditorBlame => editor.annotate(cx),
+        Shot::EditorDefinitions => editor.shot_definitions(definition_hits(), window, cx),
+        Shot::EditorWorkspaceSymbols => editor.shot_symbols(SYMBOL_QUERY, window, cx),
+        Shot::EditorLinkHover => editor.shot_link(LINKED, cx),
         Shot::WorkspaceEditorSource => editor.go_to_when_ready(CARET_LINE, Some(3), cx),
         _ => editor.outline(window, cx),
     });
+}
+
+/// The rows of the definition picker shot: two files define `total`, the same-folder one first.
+fn definition_hits() -> Vec<SymbolHit> {
+    let hit = |path: &str, row: u32, text: &str, container: Option<&str>| SymbolHit {
+        path: path.to_owned(),
+        row,
+        column: 13,
+        text: text.to_owned(),
+        kind: "function".to_owned(),
+        container: container.map(str::to_owned),
+        exact: false,
+    };
+    vec![
+        hit("src/cart.ts", 2, "export const total", None),
+        hit(
+            "src/legacy/cart.ts",
+            11,
+            "function total",
+            Some("LegacyCart"),
+        ),
+    ]
 }
 
 /// The task's workspace with its panel open on `view`.

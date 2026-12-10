@@ -13,6 +13,7 @@ use natamux_proto::workspaces::files::{
     FileList, FileText, SavedFile, TreeEntry, TreeList, WorkspaceFile,
 };
 use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
+use natamux_proto::workspaces::symbols::{DefinitionQuery, IndexState, SymbolList};
 use natamux_proto::workspaces::workspace::{
     ChangeEntry, ChangeList, CreateWorkspaceInput, DiffStat, DiffStatList, FanOutAnswer,
     FanOutInput, GitGraph, NewWorkspaceInput, PreparingList, PreparingStep, RemoveWorkspaceAnswer,
@@ -250,6 +251,54 @@ pub async fn replace_in_files(
 ) -> Result<ReplaceAnswer, ClientError> {
     let path = format!("/tasks/{}/replace", encode(task_id));
     call_with(config, Method::POST, &path, request).await
+}
+
+/// `GET /tasks/:id/symbols/definitions`.
+pub async fn definitions(
+    config: &Config,
+    task_id: &str,
+    query: &DefinitionQuery,
+) -> Result<SymbolList, ClientError> {
+    let mut path = format!(
+        "/tasks/{}/symbols/definitions?name={}&want={}&from={}&types={}",
+        encode(task_id),
+        encode(&query.name),
+        encode(&query.want),
+        encode(&query.from),
+        encode(&query.types),
+    );
+    for (key, value) in [
+        ("class", &query.class),
+        ("selfClass", &query.self_class),
+        ("callClass", &query.call_class),
+        ("callName", &query.call_name),
+    ] {
+        if let Some(value) = value {
+            path.push_str(&format!("&{key}={}", encode(value)));
+        }
+    }
+    call(config, Method::GET, &path).await
+}
+
+/// `GET /tasks/:id/symbols`: up to 200 definitions by a fuzzy name.
+pub async fn symbols(
+    config: &Config,
+    task_id: &str,
+    query: &str,
+    types: &str,
+) -> Result<SymbolList, ClientError> {
+    let path = format!(
+        "/tasks/{}/symbols?query={}&types={}",
+        encode(task_id),
+        encode(query),
+        encode(types)
+    );
+    call(config, Method::GET, &path).await
+}
+
+pub async fn symbol_state(config: &Config, task_id: &str) -> Result<IndexState, ClientError> {
+    let path = format!("/tasks/{}/symbols/state", encode(task_id));
+    call(config, Method::GET, &path).await
 }
 
 /// A file of the worktree. 409: the path leaves the worktree (`OutsideWorkspaceError`), 404: no

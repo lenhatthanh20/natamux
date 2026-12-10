@@ -16,7 +16,11 @@ actions!(
         GoToLine,
         ShowOutline,
         ReplaceInEditor,
-        ReplaceAll
+        ReplaceAll,
+        GoToDefinition,
+        WorkspaceSymbols,
+        GoBack,
+        GoForward
     ]
 );
 
@@ -107,6 +111,55 @@ pub const EDITOR_COMMANDS: &[Command] = &[
         ),
         &["Mod+Shift+O"],
         &[DIFF_VIEW, FILE_VIEW],
+    )),
+    in_workspace(keys(
+        group(
+            command(
+                "editor.go-to-definition",
+                "Go to definition",
+                Category::View,
+            ),
+            SheetGroup::Editor,
+        ),
+        &["F12"],
+        &[DIFF_VIEW, FILE_VIEW],
+    )),
+    in_workspace(keys(
+        group(
+            command(
+                "editor.workspace-symbols",
+                "Go to symbol in workspace",
+                Category::View,
+            ),
+            SheetGroup::Editor,
+        ),
+        &["Mod+T"],
+        &[FILE_VIEW],
+    )),
+    // VS Code's keys: Ctrl+- on macOS, where Ctrl is free; Alt+Left elsewhere.
+    in_workspace(keys(
+        group(
+            command("editor.go-back", "Go back", Category::View),
+            SheetGroup::Editor,
+        ),
+        if cfg!(target_os = "macos") {
+            &["Ctrl+-"]
+        } else {
+            &["Alt+ArrowLeft"]
+        },
+        &[FILE_VIEW],
+    )),
+    in_workspace(keys(
+        group(
+            command("editor.go-forward", "Go forward", Category::View),
+            SheetGroup::Editor,
+        ),
+        if cfg!(target_os = "macos") {
+            &["Ctrl+Shift+-"]
+        } else {
+            &["Alt+ArrowRight"]
+        },
+        &[FILE_VIEW],
     )),
     editor_key(
         "editor.select-next",

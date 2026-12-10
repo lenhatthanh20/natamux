@@ -23,8 +23,8 @@ const GIT_SEED: &str = include_str!("fake_git.json");
 const BANNER: &[u8] = include_bytes!("../../assets/fake/banner.png");
 const PDF: &[u8] = b"%PDF-1.4\n% a fake notes file\n";
 
-struct FileState {
-    text: Option<String>,
+pub(super) struct FileState {
+    pub(super) text: Option<String>,
     too_large: bool,
     /// Moves on with each save, so the version does.
     generation: u32,
@@ -167,7 +167,7 @@ impl Data {
     }
 
     /// A task that has a worktree; the daemon's 404 and 409 otherwise.
-    fn worktree(&self, task_id: &str) -> Answer<&BTreeMap<String, FileState>> {
+    pub(super) fn worktree(&self, task_id: &str) -> Answer<&BTreeMap<String, FileState>> {
         let task = self.tasks.iter().find(|task| task.id == task_id);
         let task = task.ok_or_else(|| not_found("Task", task_id))?;
         if task.workspace.is_none() {

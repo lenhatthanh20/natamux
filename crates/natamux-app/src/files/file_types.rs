@@ -36,6 +36,20 @@ pub fn lang_of(path: &str, cx: &App) -> Option<&'static Lang> {
     mapped_lang(path, map(cx))
 }
 
+/// The extensions as the daemon's `types` param (T-0434), `phpx:PHP,inc:PHP`: its index reads
+/// `Error.phpx` as PHP too.
+pub fn types_param(cx: &App) -> String {
+    types_text(map(cx))
+}
+
+pub fn types_text(map: &[(String, String)]) -> String {
+    let pairs: Vec<String> = map
+        .iter()
+        .map(|(ext, lang)| format!("{ext}:{lang}"))
+        .collect();
+    pairs.join(",")
+}
+
 /// `path` as the icon lookup should see it, after the user's extensions.
 pub fn typed_path<'a>(path: &'a str, cx: &App) -> Cow<'a, str> {
     mapped_path(path, map(cx))

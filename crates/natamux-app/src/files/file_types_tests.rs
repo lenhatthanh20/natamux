@@ -119,3 +119,10 @@ fn the_footnote_lists_every_extra_extension() {
     );
     assert!(summary(&[]).starts_with("No extra extensions yet"));
 }
+
+#[test]
+fn the_types_param_joins_extension_and_language() {
+    let map = vec![("phpx".into(), "PHP".into()), ("inc".into(), "PHP".into())];
+    assert_eq!(types_text(&map), "phpx:PHP,inc:PHP");
+    assert_eq!(types_text(&[]), "");
+}

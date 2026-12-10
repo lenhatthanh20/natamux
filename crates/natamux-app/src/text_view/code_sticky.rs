@@ -56,6 +56,11 @@ impl Pointer {
         Some(Self { area, gutter })
     }
 
+    /// In paint: the hand pointer over the box, while a Go to Definition link shows.
+    pub(super) fn hand(&self, window: &mut Window) {
+        window.set_cursor_style(CursorStyle::PointingHand, &self.area);
+    }
+
     /// In paint: the pinned row (with its top in `tops`) under the pointer, from the box's left
     /// to `right`. Off the pinned rows the gutter shows an arrow; a frame is asked for when the
     /// pointer moves on or off a pinned row, so the tint and the arrow follow it.

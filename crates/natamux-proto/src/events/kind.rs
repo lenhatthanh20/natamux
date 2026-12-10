@@ -15,7 +15,7 @@ struct Envelope {
 }
 
 /// Every `kind` this module knows, to check against the daemon's `DaemonMessage`.
-pub const KNOWN_KINDS: [&str; 15] = [
+pub const KNOWN_KINDS: [&str; 16] = [
     "task.created",
     "task.updated",
     "task.changed",
@@ -30,6 +30,7 @@ pub const KNOWN_KINDS: [&str; 15] = [
     "workspace.preparing",
     "review-comments.changed",
     "security.changed",
+    "index.failed",
     "resync",
 ];
 
@@ -53,6 +54,8 @@ pub enum Resource {
     ReviewComments,
     /// The security mode and its keys (`GET /security`).
     Security,
+    /// A code index build failed: a toast (`IndexFailedMessage`).
+    IndexFailed,
     /// The socket was behind and skipped messages: read everything again.
     Resync,
 }
@@ -72,6 +75,7 @@ pub enum EventKind {
     WorkspacePreparing,
     ReviewCommentsChanged,
     SecurityChanged,
+    IndexFailed,
     /// The socket was behind and skipped messages: read everything again.
     Resync,
     /// Any other kind, also ones this build does not know.
@@ -101,6 +105,7 @@ impl EventKind {
             "workspace.preparing" => EventKind::WorkspacePreparing,
             "review-comments.changed" => EventKind::ReviewCommentsChanged,
             "security.changed" => EventKind::SecurityChanged,
+            "index.failed" => EventKind::IndexFailed,
             "resync" => EventKind::Resync,
             _ => EventKind::Other,
         }
@@ -120,6 +125,7 @@ impl EventKind {
             EventKind::WorkspacePreparing => Some(Resource::Preparing),
             EventKind::ReviewCommentsChanged => Some(Resource::ReviewComments),
             EventKind::SecurityChanged => Some(Resource::Security),
+            EventKind::IndexFailed => Some(Resource::IndexFailed),
             EventKind::Resync => Some(Resource::Resync),
             EventKind::Other => None,
         }
@@ -182,6 +188,24 @@ impl PreparingMessage {
 
     pub fn failed(&self) -> bool {
         self.step.is_none() && self.error.is_some()
+    }
+}
+
+/// `index.failed`: the code index of a project could not be built.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct IndexFailedMessage {
+    pub repo: String,
+    pub reason: String,
+}
+
+impl IndexFailedMessage {
+    /// None when the text is no `index.failed` message.
+    pub fn parse(text: &str) -> Option<IndexFailedMessage> {
+        let envelope: Envelope = serde_json::from_str(text).ok()?;
+        if envelope.kind != "index.failed" {
+            return None;
+        }
+        serde_json::from_str(text).ok()
     }
 }
 
@@ -308,6 +332,19 @@ mod tests {
         .unwrap();
         assert!(failed.failed());
         assert_eq!(failed.error.as_deref(), Some("no space"));
+    }
+
+    #[test]
+    fn reads_an_index_failure() {
+        let text = r#"{"kind":"index.failed","repo":"shop","reason":"not a git repo"}"#;
+        let failed = IndexFailedMessage::parse(text).unwrap();
+        assert_eq!(failed.repo, "shop");
+        assert_eq!(failed.reason, "not a git repo");
+        assert_eq!(
+            EventKind::parse(text).and_then(EventKind::resource),
+            Some(Resource::IndexFailed)
+        );
+        assert_eq!(IndexFailedMessage::parse(r#"{"kind":"resync"}"#), None);
     }
 
     #[test]

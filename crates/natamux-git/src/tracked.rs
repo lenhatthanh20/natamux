@@ -44,6 +44,39 @@ pub fn list_files(worktree: &Path, limit: usize) -> Result<(Vec<String>, bool), 
     Ok((files, truncated))
 }
 
+/// The tracked files of `worktree` with the id of the blob in the index (`git ls-files -s`: it
+/// reads the index, not the files), at most `cap`; and whether more were left out. A submodule
+/// is left out. An unmerged path gives its first stage.
+pub fn staged_blobs(
+    worktree: &Path,
+    cap: usize,
+) -> Result<(Vec<(String, String)>, bool), GitError> {
+    let out = git_bytes(worktree, &["ls-files", "-s", "-z"])?;
+    let mut files: Vec<(String, String)> = Vec::new();
+    let mut truncated = false;
+    for record in out.split(|byte| *byte == 0).filter(|r| !r.is_empty()) {
+        // `<mode> <oid> <stage>\t<path>`
+        let Some(tab) = record.iter().position(|byte| *byte == b'\t') else {
+            continue;
+        };
+        let head = String::from_utf8_lossy(&record[..tab]);
+        let mut fields = head.split(' ');
+        let (Some(mode), Some(oid)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        let path = String::from_utf8_lossy(&record[tab + 1..]).into_owned();
+        if mode == "160000" || files.last().is_some_and(|(last, _)| *last == path) {
+            continue;
+        }
+        if files.len() >= cap {
+            truncated = true;
+            break;
+        }
+        files.push((path, oid.to_string()));
+    }
+    Ok((files, truncated))
+}
+
 #[cfg(test)]
 #[path = "tracked_tests.rs"]
 mod tests;

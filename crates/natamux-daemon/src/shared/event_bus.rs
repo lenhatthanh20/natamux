@@ -81,6 +81,11 @@ pub enum DaemonMessage {
         strict: bool,
         warning: Option<String>,
     },
+    /// The code index of a project could not be built; `reason` is the error.
+    IndexFailed {
+        repo: String,
+        reason: String,
+    },
     /// Sent to one socket only, which missed messages: load everything.
     Resync,
 }
@@ -117,6 +122,7 @@ impl DaemonMessage {
             | DaemonMessage::JobsChanged { .. }
             | DaemonMessage::LimitsChanged { .. }
             | DaemonMessage::SecurityChanged { .. }
+            | DaemonMessage::IndexFailed { .. }
             | DaemonMessage::Resync => None,
         }
     }
@@ -139,6 +145,7 @@ impl DaemonMessage {
             DaemonMessage::UsageChanged { .. } => "usage.changed",
             DaemonMessage::LimitsChanged { .. } => "limits.changed",
             DaemonMessage::SecurityChanged { .. } => "security.changed",
+            DaemonMessage::IndexFailed { .. } => "index.failed",
             DaemonMessage::Resync => "resync",
         }
     }
@@ -194,6 +201,9 @@ impl DaemonMessage {
             DaemonMessage::LimitsChanged { limits } => json!({ "kind": kind, "limits": limits }),
             DaemonMessage::SecurityChanged { strict, warning } => {
                 json!({ "kind": kind, "strict": strict, "warning": warning })
+            }
+            DaemonMessage::IndexFailed { repo, reason } => {
+                json!({ "kind": kind, "repo": repo, "reason": reason })
             }
         };
         to_js_string(&value)

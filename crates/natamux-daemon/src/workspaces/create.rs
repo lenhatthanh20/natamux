@@ -117,6 +117,7 @@ impl WorkspaceService {
         if let Some(on_created) = &self.on_created {
             let _ = catch_unwind(AssertUnwindSafe(|| on_created(&created)));
         }
+        self.index_task(&created);
         Ok(created)
     }
 

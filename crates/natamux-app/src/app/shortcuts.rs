@@ -12,7 +12,8 @@ pub use super::commands_app::{
     UseDarkTheme, UseDefaultSize, UseLargeSize, UseLightTheme, UseSystemTheme, ZoomIn, ZoomOut,
 };
 pub use super::commands_editor::{
-    FindInEditor, GoToLine, ReplaceAll, ReplaceInEditor, ShowOutline,
+    FindInEditor, GoBack, GoForward, GoToDefinition, GoToLine, ReplaceAll, ReplaceInEditor,
+    ShowOutline, WorkspaceSymbols,
 };
 pub use super::commands_files::{
     CloseTab, FindInFiles, NextFileTab, OpenFileByName, PreviousFileTab, ReopenClosedFile,
@@ -201,6 +202,10 @@ command_actions! {
     "editor.replace-all" => ReplaceAll,
     "editor.go-to-line" => GoToLine,
     "editor.outline" => ShowOutline,
+    "editor.go-to-definition" => GoToDefinition,
+    "editor.workspace-symbols" => WorkspaceSymbols,
+    "editor.go-back" => GoBack,
+    "editor.go-forward" => GoForward,
     "palette.open" => OpenPalette,
     "jump.open" => OpenJump,
     "help.shortcuts" => ShowShortcuts,

@@ -40,6 +40,7 @@ fn route_of(event: &DashboardEvent) -> Option<String> {
             return Some(format!("GET /tasks/{task_id}/terminals"));
         }
         DashboardEvent::WorkspaceStep(_)
+        | DashboardEvent::IndexFailed { .. }
         | DashboardEvent::TaskChanged(_)
         | DashboardEvent::ActivityOf { .. }
         | DashboardEvent::UsageOf { .. }

@@ -75,6 +75,8 @@ pub struct ChangesView {
     pub(super) comment: Option<TextBox>,
     pub(super) quote: Option<Quote>,
     pub(super) find: Option<Entity<EditorFind>>,
+    /// A Mod+click asked for a definition (the byte of the click); the next draw runs it.
+    definition_asked: Option<Option<usize>>,
     pub(super) sending: bool,
     /// The running send is Send now, not Add comment: only its button spins.
     pub(super) sending_now: bool,
@@ -109,8 +111,12 @@ impl ChangesView {
         let mut subscriptions = Self::blame_subscriptions(&diff, &blame, cx);
         subscriptions.extend([
             cx.subscribe(&diff, |view, _, event: &DiffEvent, cx| {
-                if let DiffEvent::RevertHunk { index, version } = *event {
-                    view.revert_hunk(index, version, cx);
+                match *event {
+                    DiffEvent::RevertHunk { index, version } => {
+                        view.revert_hunk(index, version, cx)
+                    }
+                    DiffEvent::GoToDefinition(at) => view.definition_asked = Some(Some(at)),
+                    _ => {}
                 }
                 cx.notify()
             }),
@@ -139,6 +145,7 @@ impl ChangesView {
             comment: None,
             quote: None,
             find: None,
+            definition_asked: None,
             sending: false,
             sending_now: false,
             sent: None,
@@ -385,6 +392,7 @@ impl Render for ChangesView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.take_commit_request(window, cx);
         self.take_jump(window, cx);
+        self.take_definition(window, cx);
         let mut context = KeyContext::default();
         context.add("NatamuxChanges");
         if !self.editing(window, cx) {

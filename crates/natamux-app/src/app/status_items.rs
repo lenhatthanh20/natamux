@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use gpui::ClickEvent;
+use gpui::{ClickEvent, Div, px};
 use ui::{ButtonLike, Tooltip, prelude::*};
 
 use super::commands::shortcut_of;
@@ -31,6 +31,26 @@ pub(super) fn count_item(
                         .color(color),
                 )
                 .child(count),
+        )
+}
+
+/// The bar of the code index job (T-0434): a `width` x `height` px track in the line colour, filled
+/// to `percent` in the accent colour. The same look as the plan limits bar.
+pub(super) fn index_bar(percent: u32, width: f32, height: f32, cx: &App) -> Div {
+    let colors = cx.theme().colors();
+    let share = percent.min(100) as f32 / 100.0;
+    div()
+        .flex_none()
+        .w(px(width))
+        .h(px(height))
+        .rounded_full()
+        .bg(colors.border_variant)
+        .child(
+            div()
+                .h_full()
+                .w(px(width * share))
+                .rounded_full()
+                .bg(colors.text_accent),
         )
 }
 

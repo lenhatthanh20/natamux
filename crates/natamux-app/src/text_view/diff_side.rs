@@ -915,6 +915,9 @@ mod parse;
 pub(crate) use parse::counts as parse_counts;
 use parse::parse_sources;
 
+#[path = "diff_jump.rs"]
+mod jump;
+
 #[path = "diff_text.rs"]
 mod side_text;
 pub use side_text::Prepared;

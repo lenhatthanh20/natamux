@@ -39,6 +39,7 @@ impl Form {
             match event {
                 TextEvent::Edited => form.events.push(format!("edited {text:?}")),
                 TextEvent::Blurred => form.events.push("blurred".into()),
+                TextEvent::GoToDefinition(_) => {}
             }
         });
         Form {
