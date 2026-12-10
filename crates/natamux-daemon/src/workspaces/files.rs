@@ -30,7 +30,7 @@ fn is_in_git_folder(real_root: &Path, real: &Path) -> bool {
 }
 
 // Text that is not UTF-8 would come back changed after a save, so it is not opened as text.
-fn text_of(bytes: Vec<u8>) -> Option<String> {
+pub(super) fn text_of(bytes: Vec<u8>) -> Option<String> {
     if looks_binary(&bytes) {
         return None;
     }

@@ -420,6 +420,9 @@ impl FakeDaemon {
     }
 }
 
+#[path = "fake_search.rs"]
+mod search;
+
 #[cfg(test)]
 #[path = "fake_files_tests.rs"]
 mod tests;

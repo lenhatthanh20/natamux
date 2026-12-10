@@ -23,8 +23,9 @@ pub struct FileViews {
     doc_request: Option<(String, String)>,
     /// The task and path of each closed file, the one closed last at the end.
     closed: Vec<(String, String)>,
-    /// The line and column (1-based) the editor of a task's file should go to, once.
-    line_request: Option<(String, String, u32, Option<u32>)>,
+    /// The line and column (1-based) the editor of a task's file should go to, once, and how
+    /// many characters to select from there.
+    line_request: Option<(String, String, u32, Option<u32>, Option<u32>)>,
     /// The files of each task's worktree for Open a file by name, kept until the workspace
     /// changes.
     file_lists: Vec<(String, Rc<Vec<String>>)>,
@@ -180,14 +181,30 @@ impl FileViews {
     }
 
     pub fn request_line(&mut self, task_id: &str, path: &str, line: u32, column: Option<u32>) {
-        self.line_request = Some((task_id.to_owned(), path.to_owned(), line, column));
+        self.line_request = Some((task_id.to_owned(), path.to_owned(), line, column, None));
     }
 
-    /// The editor of the task's file takes its line once.
-    pub fn take_line_request(&mut self, task_id: &str, path: &str) -> Option<(u32, Option<u32>)> {
-        let (task, file, line, column) = self.line_request.as_ref()?;
+    /// Like `request_line`, and the editor selects `len` characters from there.
+    pub fn request_match(&mut self, task_id: &str, path: &str, at: (u32, u32), len: u32) {
+        let (line, column) = at;
+        self.line_request = Some((
+            task_id.to_owned(),
+            path.to_owned(),
+            line,
+            Some(column),
+            Some(len),
+        ));
+    }
+
+    /// The editor of the task's file takes its line, column and length once.
+    pub fn take_match_request(
+        &mut self,
+        task_id: &str,
+        path: &str,
+    ) -> Option<(u32, Option<u32>, Option<u32>)> {
+        let (task, file, line, column, len) = self.line_request.as_ref()?;
         let ours = task == task_id && file == path;
-        let found = ours.then_some((*line, *column));
+        let found = ours.then_some((*line, *column, *len));
         if ours {
             self.line_request = None;
         }

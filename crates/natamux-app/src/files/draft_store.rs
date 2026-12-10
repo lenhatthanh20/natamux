@@ -78,6 +78,16 @@ impl DraftStore {
         cx.notify();
     }
 
+    /// The paths of the task's files with an unsaved edit.
+    pub fn unsaved_paths(&self, task_id: &str) -> Vec<String> {
+        self.files
+            .unsaved()
+            .into_iter()
+            .filter(|(task, _)| task == task_id)
+            .map(|(_, path)| path)
+            .collect()
+    }
+
     /// What quitting would drop: files of the editor, and Docs edits that changed the text.
     pub fn quit_question(&self) -> Option<QuitQuestion> {
         let docs: Vec<(String, String)> = self

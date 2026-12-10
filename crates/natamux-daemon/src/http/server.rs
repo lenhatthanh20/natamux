@@ -22,7 +22,7 @@ use super::health::health_body;
 use super::routes::stages::Mark;
 use super::routes::{
     agent_views, agents, github, launch_check, projects, review_comments, security, stages,
-    support, tasks, terminals, workspace_files, workspace_rights, workspaces,
+    support, tasks, terminals, workspace_files, workspace_rights, workspace_search, workspaces,
 };
 use super::{event_socket, terminal_socket};
 use crate::agents::hook_service::HookService;
@@ -253,6 +253,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::PUT, ["custom-agents"])
         | (&Method::PUT, ["security"])
         | (&Method::POST, ["tasks", _, "workspace" | "commit" | "rollback" | "fan-out"])
+        | (&Method::POST, ["tasks", _, "search" | "replace"])
         | (&Method::POST, ["workspaces"])
         | (&Method::POST, ["repos"])
         | (&Method::PUT, ["repos", "order"])
@@ -460,6 +461,12 @@ async fn workspace_body_route(
             workspaces::fan_out_tries(state, id.to_string(), body).await
         }
         (&Method::POST, ["workspaces"]) => workspaces::start_workspace(state, body).await,
+        (&Method::POST, ["tasks", id, "search"]) => {
+            workspace_search::search(state, id.to_string(), body).await
+        }
+        (&Method::POST, ["tasks", id, "replace"]) => {
+            workspace_search::replace(state, id.to_string(), body).await
+        }
         (&Method::PUT, ["tasks", id, "file"]) => {
             workspace_files::write_file(state, id.to_string(), query, headers, body).await
         }

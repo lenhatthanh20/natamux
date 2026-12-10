@@ -1,79 +1,13 @@
-//! The match rules of the find bar of the diff and the editor tab (T-0316): byte ranges of a term
-//! in a text, plain or as a regular expression, with or without Match case and Whole word; and
-//! the edits of Replace and Replace all (T-0402).
+//! The find bar of the diff and the editor tab (T-0316): the match rule itself is in
+//! `natamux_core::workspaces::text_find` (T-0432, shared with the search in files); here are the
+//! edits of Replace and Replace all (T-0402), the count label and the steps.
 
 use std::ops::Range;
 
-use regex::{Regex, RegexBuilder};
+pub use natamux_core::workspaces::text_find::{BadRegex, FindOptions, MAX_MATCHES, find_ranges};
 
 use crate::terminals::find_rules::{FindResults, find_count_label};
 use crate::text::minimal::Edit;
-
-/// More matches than this are not drawn or counted.
-pub const MAX_MATCHES: usize = 10_000;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BadRegex;
-
-/// The switches of the find bar.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct FindOptions {
-    pub match_case: bool,
-    pub whole_word: bool,
-    pub regex: bool,
-}
-
-fn matcher(term: &str, options: FindOptions) -> Result<Regex, BadRegex> {
-    let pattern = if options.regex {
-        term.to_owned()
-    } else {
-        regex::escape(term)
-    };
-    RegexBuilder::new(&pattern)
-        .case_insensitive(!options.match_case)
-        .multi_line(true)
-        .build()
-        .map_err(|_| BadRegex)
-}
-
-fn is_word(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
-}
-
-/// Whether `range` of `text` starts and ends at a word edge: no word char touches a word char
-/// across its start or its end.
-fn at_word_edges(text: &str, range: &Range<usize>) -> bool {
-    let inside = &text[range.clone()];
-    let joined =
-        |a: Option<char>, b: Option<char>| a.is_some_and(is_word) && b.is_some_and(is_word);
-    !joined(
-        text[..range.start].chars().next_back(),
-        inside.chars().next(),
-    ) && !joined(inside.chars().next_back(), text[range.end..].chars().next())
-}
-
-/// Whether the bar counts the match at `range`: a match of no width (such as `^`) has nothing
-/// to draw, and Whole word wants word edges.
-fn counts(text: &str, range: &Range<usize>, options: FindOptions) -> bool {
-    !range.is_empty() && (!options.whole_word || at_word_edges(text, range))
-}
-
-/// The ranges of `term` in `text`, in order. An empty term finds nothing.
-pub fn find_ranges(
-    text: &str,
-    term: &str,
-    options: FindOptions,
-) -> Result<Vec<Range<usize>>, BadRegex> {
-    if term.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(matcher(term, options)?
-        .find_iter(text)
-        .map(|found| found.range())
-        .filter(|range| counts(text, range, options))
-        .take(MAX_MATCHES)
-        .collect())
-}
 
 /// The edits that put `with` in place of the matches of `term` in `text`, front to back: every
 /// match, or only the one at `only`. With Regex on, `with` may name groups (`$1`, `$0`); else it
@@ -85,30 +19,12 @@ pub fn replace_edits(
     with: &str,
     only: Option<&Range<usize>>,
 ) -> Result<Vec<Edit>, BadRegex> {
-    if term.is_empty() {
-        return Ok(Vec::new());
-    }
-    let found = matcher(term, options)?;
-    let mut edits = Vec::new();
-    for groups in found.captures_iter(text) {
-        let Some(range) = groups.get(0).map(|whole| whole.range()) else {
-            continue;
-        };
-        if only.is_some_and(|only| range.start > only.start) {
-            break;
-        }
-        if !counts(text, &range, options) || only.is_some_and(|only| *only != range) {
-            continue;
-        }
-        let mut new = String::new();
-        if options.regex {
-            groups.expand(with, &mut new);
-        } else {
-            new.push_str(with);
-        }
-        edits.push(Edit { range, text: new });
-    }
-    Ok(edits)
+    let all = natamux_core::workspaces::text_find::replacements(text, term, options, with, false)?;
+    Ok(all
+        .into_iter()
+        .filter(|(range, _)| only.is_none_or(|only| only == range))
+        .map(|(range, text)| Edit { range, text })
+        .collect())
 }
 
 /// "3 of 12", "No results", "Invalid regex", or "10000+" past the cap.

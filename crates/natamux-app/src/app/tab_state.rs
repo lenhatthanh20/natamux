@@ -194,9 +194,28 @@ impl Dashboard {
         self.open_file(id, path, cx);
     }
 
-    /// The editor of the task's file takes the line it should go to, once.
-    pub fn take_line_request(&mut self, id: &str, path: &str) -> Option<(u32, Option<u32>)> {
-        self.files.take_line_request(id, path)
+    /// A match of a search: the file's editor selects `len` characters (columns in characters,
+    /// from 1) from `line` and `column`, the line in the middle of the view.
+    pub fn open_file_match(
+        &mut self,
+        id: &str,
+        path: &str,
+        line: u32,
+        column: u32,
+        len: u32,
+        cx: &mut Context<Self>,
+    ) {
+        self.files.request_match(id, path, (line, column), len);
+        self.open_file(id, path, cx);
+    }
+
+    /// The editor of the task's file takes the line, column and length it should go to, once.
+    pub fn take_match_request(
+        &mut self,
+        id: &str,
+        path: &str,
+    ) -> Option<(u32, Option<u32>, Option<u32>)> {
+        self.files.take_match_request(id, path)
     }
 
     /// `closeFile`: the file's tab closes. After the last one, back to the tab the user picked

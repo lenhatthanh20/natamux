@@ -33,6 +33,8 @@ The dashboard shows shortcuts in tooltips and menus with the keys of your platfo
 | Open the settings | `Mod+,` |
 | Jump to a workspace | `Mod+J` |
 | Open a file of the workspace by name | `Mod+P` |
+| Find in Files | `Mod+Shift+F` |
+| Replace in Files | `Mod+Shift+H` |
 | Reopen the closed file | `Mod+Shift+T` |
 | Next or previous file tab (focus in the editor tab) | `Ctrl+Tab`, `Ctrl+Shift+Tab` |
 | Show or hide the sidebar | `Mod+B` |
@@ -122,9 +124,9 @@ The row menu has the same moves as **Move up** and **Move down**. See [Project s
 |---|---|
 | Maximize or restore the task's terminals | `Mod+Shift+Enter` |
 | New terminal | ``Ctrl+Shift+` `` |
-| Find in the terminal | `Mod+F` or `Mod+Shift+F` |
+| Find in the terminal | `Cmd+F` on macOS, `Ctrl+Shift+F` on Windows and Linux |
 
-`Mod+F` and `Mod+Shift+F` work when the focus is in a terminal. In the find bar, `Enter` goes to the next match, `Shift+Enter` to the previous one and `Esc` closes the bar. On Windows and Linux use `Ctrl+Shift+F` in a terminal.
+`Cmd+Shift+F` on macOS opens Find in Files, also in a terminal. On Windows and Linux `Ctrl+Shift+F` finds in a focused terminal and opens Find in Files everywhere else. In the find bar, `Enter` goes to the next match, `Shift+Enter` to the previous one and `Esc` closes the bar.
 
 See [Terminal](/docs/guides/terminal/).
 
@@ -148,6 +150,22 @@ These work when a workspace is open.
 
 `Mod+Shift+A` puts the cursor in the comment box. With lines selected in the diff, it also adds them to the comment. In that box, `Mod+Enter` adds the comment as a draft; **Send now** sends it at once. `Mod+Shift+G` works only with the cursor in the commit box. `F7` is handled by the diff editor, so it works while the focus is in the diff. See [Changes and history](/docs/guides/changes-and-history/).
 
+## Find in Files
+
+These keys work in the **Find in Files** and **Replace in Files** dialog. `Mod+Shift+F` and `Mod+Shift+H` open it; inside it they switch Replace on and off.
+
+| Action | Shortcut |
+|---|---|
+| Move the row | `↑` / `↓`, `Page Up` / `Page Down` |
+| Open the row | `Enter` or double click |
+| Fold or open a file group | `←` / `→` |
+| Search history | `Alt+↓` in the search field |
+| Match case, Words, Regex | `Alt+C`, `Alt+W`, `Alt+R` on Windows and Linux; `Cmd+Alt+C` and `Cmd+Alt+R` on macOS (Words has only its button there) |
+| Replace the selected row | `Mod+Shift+1` |
+| Replace All | `Mod+Alt+Enter` |
+| Dismiss the row, or bring it back | `Delete` (`Cmd+Backspace` on macOS) |
+| Close | `Esc` |
+
 ## Editor
 
 These work in the desktop app, in the diff and in the editor tab of an open file. Keys that edit text do nothing in the diff, which is read-only.
@@ -155,7 +173,7 @@ These work in the desktop app, in the diff and in the editor tab of an open file
 | Action | Shortcut |
 |---|---|
 | Find in the file | `Mod+F` |
-| Replace in the file (editor tab) | `Mod+Alt+F` |
+| Replace in the file (editor tab) | `Mod+Alt+F`, also `Ctrl+H` on Windows and Linux |
 | Go to line | `Ctrl+G` |
 | Go to symbol | `Mod+Shift+O` |
 | Select the word at the cursor | `Mod+D` |

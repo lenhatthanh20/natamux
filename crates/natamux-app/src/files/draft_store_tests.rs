@@ -76,3 +76,15 @@ fn the_quit_question_lists_a_file_typed_after_the_first_key(cx: &mut TestAppCont
         vec!["T-0001 \u{b7} a.ts"]
     );
 }
+
+#[gpui::test]
+fn unsaved_paths_are_the_files_of_the_task_with_a_draft(cx: &mut TestAppContext) {
+    let store = cx.new(|_| DraftStore::default());
+    store.update(cx, |store, cx| {
+        store.set_file(TASK, "b.ts", draft("x", "1"), cx);
+        store.set_file(TASK, "a.ts", draft("y", "1"), cx);
+        store.set_file("T-0002", "c.ts", draft("z", "1"), cx);
+    });
+    let paths = store.read_with(cx, |store, _| store.unsaved_paths(TASK));
+    assert_eq!(paths, ["a.ts", "b.ts"]);
+}

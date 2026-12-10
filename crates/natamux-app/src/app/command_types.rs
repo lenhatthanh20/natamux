@@ -115,6 +115,17 @@ pub struct Command {
     pub suggested: Option<u8>,
     /// Only names keys in the shortcut sheet: it has no action of its own.
     pub documents_only: bool,
+    /// Keys bound only off macOS, in the same contexts as `keys` (T-0432). Menus, tooltips and
+    /// the sheet show `keys` only.
+    pub off_mac_keys: &'static [&'static str],
+}
+
+impl Command {
+    /// The keys gpui binds on one platform: `keys`, then `off_mac_keys` off macOS.
+    pub fn keys_on(&self, mac: bool) -> impl Iterator<Item = &'static str> + use<> {
+        let extra: &'static [&'static str] = if mac { &[] } else { self.off_mac_keys };
+        self.keys.iter().chain(extra).copied()
+    }
 }
 
 pub(super) const fn command(id: &'static str, title: &'static str, category: Category) -> Command {
@@ -130,6 +141,7 @@ pub(super) const fn command(id: &'static str, title: &'static str, category: Cat
         hidden: false,
         suggested: None,
         documents_only: false,
+        off_mac_keys: &[],
     }
 }
 
@@ -141,6 +153,15 @@ pub(super) const fn keys(
     Command {
         keys,
         contexts,
+        ..command
+    }
+}
+
+/// Keys that only Windows and Linux bind: a key the shell owns there, or one macOS keeps for
+/// itself (Cmd+H hides the app).
+pub(super) const fn off_mac(command: Command, keys: &'static [&'static str]) -> Command {
+    Command {
+        off_mac_keys: keys,
         ..command
     }
 }

@@ -1,7 +1,8 @@
 //! The Files tab of the details panel (`FileTree.tsx`): the worktree as a tree, read one folder at
 //! a time. A click or Enter opens a file in the editor tab or folds a folder; a row can be
 //! dragged onto a terminal of the same task (see `terminals/pane_drop.rs`). A right press or
-//! Shift+F10 opens the row menu: Copy Path and Copy Relative Path.
+//! Shift+F10 opens the row menu: Copy Path and Copy Relative Path, and Find in Folder… on a
+//! folder.
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -16,6 +17,7 @@ use ui::{ContextMenu, ContextMenuEntry, Tooltip, prelude::*};
 use super::draft_store::DraftStore;
 use super::explorer_tree::{ExplorerRow, copy_paths, first_child_key, folders_above, parent_key};
 use super::file_reads::{FileReads, keep_open_folders, open_folders};
+use super::file_search::{SearchMode, open_file_search};
 use super::file_tree_rows::{RowLook, tree_row};
 use crate::app::clock::now_ms;
 use crate::app::dashboard::Dashboard;
@@ -200,10 +202,19 @@ impl FileTree {
     ) {
         window.focus(&self.focus, cx);
         self.cursor = Some(key.to_owned());
+        let folder = self
+            .rows()
+            .iter()
+            .any(|row| row.key == key && matches!(row.kind, EntryKind::Folder));
         let (dashboard, task_id) = (self.dashboard.clone(), self.task_id.clone());
         let (key, focus) = (key.to_owned(), self.focus.clone());
         let menu = ContextMenu::build(window, cx, move |menu, _, cx| {
-            copy_path_items(menu.context(focus), &dashboard, &task_id, &key, cx)
+            let menu = copy_path_items(menu.context(focus), &dashboard, &task_id, &key, cx);
+            if folder {
+                find_in_folder_item(menu, &dashboard, &task_id, &key)
+            } else {
+                menu
+            }
         });
         MenuLayer::open(menu, position, window, cx);
         cx.notify();
@@ -406,6 +417,33 @@ pub fn copy_path_items(
     menu.item(copy_full)
         .entry("Copy Relative Path", None, move |_, cx| {
             copy_with_toast(&to_relative, &relative, "relative path", cx)
+        })
+}
+
+/// T-0432: Find in Folder… opens Find in Files on the folder `key`.
+fn find_in_folder_item(
+    menu: ContextMenu,
+    dashboard: &Entity<Dashboard>,
+    task_id: &str,
+    key: &str,
+) -> ContextMenu {
+    let (dashboard, task_id, folder) = (dashboard.clone(), task_id.to_owned(), key.to_owned());
+    menu.separator()
+        .entry("Find in Folder\u{2026}", None, move |window, cx| {
+            let (dashboard, task_id) = (dashboard.clone(), task_id.clone());
+            let folder = Some(folder.clone());
+            // After the menu closes, so its focus restore does not take the search field's.
+            window.defer(cx, move |window, cx| {
+                open_file_search(
+                    &dashboard,
+                    &task_id,
+                    SearchMode::Find,
+                    folder,
+                    None,
+                    window,
+                    cx,
+                )
+            });
         })
 }
 

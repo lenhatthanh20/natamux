@@ -3,6 +3,7 @@
 use natamux_proto::stages::actions::StageFileText;
 use natamux_proto::tasks::attachments::Attachment;
 use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
+use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
 
 use crate::{Answer, Client, stages, tasks, workspaces};
 
@@ -20,6 +21,26 @@ impl Client {
         let task_id = task_id.to_string();
         self.with_config(move |config| async move {
             workspaces::api::list_files(&config, &task_id).await
+        })
+    }
+
+    /// The matching lines of the files of the worktree.
+    pub fn search_files(&self, task_id: &str, query: SearchQuery) -> Answer<SearchAnswer> {
+        let task_id = task_id.to_string();
+        self.with_config(move |config| async move {
+            workspaces::api::search_files(&config, &task_id, &query).await
+        })
+    }
+
+    /// Replaces matches in files; a file that changed since the search is skipped.
+    pub fn replace_in_files(
+        &self,
+        task_id: &str,
+        request: ReplaceRequest,
+    ) -> Answer<ReplaceAnswer> {
+        let task_id = task_id.to_string();
+        self.with_config(move |config| async move {
+            workspaces::api::replace_in_files(&config, &task_id, &request).await
         })
     }
 

@@ -152,3 +152,13 @@ fn names_the_actions_as_the_strict_grants_do() {
     assert_eq!(of(Method::PUT, "security"), None);
     assert!(is_denied(&Method::PUT, &["security"]));
 }
+
+/// T-0432: search and replace in files are for the app only.
+#[test]
+fn refuses_search_and_replace_in_files_to_an_agent() {
+    for path in ["tasks/T-1/search", "tasks/T-1/replace"] {
+        let parts: Vec<&str> = path.split('/').collect();
+        assert_eq!(classify(&Method::POST, &parts), None, "{path}");
+        assert!(is_denied(&Method::POST, &parts), "{path}");
+    }
+}

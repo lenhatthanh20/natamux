@@ -16,6 +16,7 @@ use super::menu_bar::{force_menu_row, open_under};
 use super::options::{CodeLang, Shot};
 use super::shortcuts::{FindInTerminal, OpenRowMenu};
 use super::shots_files;
+use super::shots_search;
 use super::shots_settings;
 use super::shots_stages;
 use super::shots_start_task;
@@ -177,6 +178,10 @@ async fn steps(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) -> boo
     }
     if shots_files::is_files_shot(shot) {
         shots_files::run(handle, shot, cx).await;
+        return true;
+    }
+    if shots_search::is_search_shot(shot) {
+        shots_search::run(handle, shot, cx).await;
         return true;
     }
     if shots_settings::is_screen7_shot(shot) {

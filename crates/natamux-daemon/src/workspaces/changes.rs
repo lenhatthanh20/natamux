@@ -23,6 +23,7 @@ use natamux_proto::workspaces::changes::{
     BlameAnswer, ChangeStatus, FileDiff, ImageSide, MAX_FILE_BYTES,
 };
 use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
+use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
 use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
 
 use crate::shared::jobs::Clock;
@@ -31,6 +32,8 @@ use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 use crate::workspaces::files::{
     list_folder, read_workspace_file, resolve_inside, write_workspace_file,
 };
+use crate::workspaces::replace;
+use crate::workspaces::search;
 use crate::workspaces::service::WorkspaceService;
 
 /// Dashboards ask for the changes, the graph and the diff stats on timers. Within this time they
@@ -73,6 +76,8 @@ pub struct WorkspaceChanges {
     kept_graphs: KeptGraphs,
     /// Only the last rollback of each task can be undone. A daemon restart forgets it.
     rollbacks: Mutex<HashMap<String, LastRollback>>,
+    /// The number of the last search of each task: an older search stops between two files.
+    searches: Mutex<HashMap<String, u64>>,
 }
 
 impl WorkspaceChanges {
@@ -83,7 +88,19 @@ impl WorkspaceChanges {
             graphs: TtlCache::new(GIT_READ_MS, now),
             kept_graphs: KeptGraphs::default(),
             rollbacks: Mutex::default(),
+            searches: Mutex::default(),
         }
+    }
+
+    fn next_search(&self, task_id: &str) -> u64 {
+        let mut searches = lock(&self.searches);
+        let number = searches.entry(task_id.to_string()).or_default();
+        *number = number.wrapping_add(1);
+        *number
+    }
+
+    fn is_last_search(&self, task_id: &str, number: u64) -> bool {
+        lock(&self.searches).get(task_id) == Some(&number)
     }
 
     /// The workspace of the task may have changed.
@@ -234,6 +251,27 @@ impl WorkspaceService {
         let saved = write_workspace_file(&self.workspace_of(task_id)?, path, text, version)?;
         self.touch(task_id);
         Ok(saved)
+    }
+
+    /// Search in files. A newer search of the same task stops this one between two files.
+    pub fn search(&self, task_id: &str, query: &SearchQuery) -> WorkspaceResult<SearchAnswer> {
+        let workspace = self.workspace_of(task_id)?;
+        let number = self.reads.next_search(task_id);
+        let stop = || !self.reads.is_last_search(task_id, number);
+        search::search(&workspace, query, MAX_FILE_NAMES, &stop)
+    }
+
+    /// Replace in files: one touch for the whole request, and only when a file was written.
+    pub fn replace(
+        &self,
+        task_id: &str,
+        request: &ReplaceRequest,
+    ) -> WorkspaceResult<ReplaceAnswer> {
+        let answer = replace::replace(&self.workspace_of(task_id)?, request);
+        if answer.files.iter().any(|file| file.replaced > 0) {
+            self.touch(task_id);
+        }
+        Ok(answer)
     }
 
     /// Puts changed files back as they are in the last commit; a new file is deleted. Only files

@@ -223,6 +223,17 @@ impl DiffView {
         Some(left.unwrap_or(&sides.right).clone())
     }
 
+    /// The side that has the focus, or None when neither has it: the search in files takes its
+    /// selection as the term.
+    pub fn side_with_focus(&self, window: &Window, cx: &App) -> Option<DiffSide> {
+        let sides = self.sides.as_ref()?;
+        [sides.left.as_ref(), Some(&sides.right)]
+            .into_iter()
+            .flatten()
+            .find(|side| side.focus_handle(cx).contains_focused(window, cx))
+            .cloned()
+    }
+
     /// `side` is one of the shown sides.
     pub fn shows_side(&self, side: EntityId) -> bool {
         self.sides.as_ref().is_some_and(|sides| {

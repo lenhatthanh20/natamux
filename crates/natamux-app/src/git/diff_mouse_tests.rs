@@ -17,6 +17,7 @@ use ui::prelude::*;
 
 use super::{DiffOptions, DiffView};
 use crate::app::{golden_files, test_views};
+use crate::git::code_target::FindTarget;
 use crate::text_view::diff_side::{DiffSide, Reveal};
 
 const SET: &str = "diff";
@@ -325,4 +326,33 @@ fn cases(
 #[gpui::test]
 fn the_diff_mouse_matches_the_golden_file(cx: &mut TestAppContext) {
     golden_files::check(SET, NAME, &run(cx));
+}
+
+/// The search in files takes the selection of the diff side that has the focus as its term
+/// (T-0432, review 1): only a side with the focus gives one.
+#[gpui::test]
+fn the_side_with_the_focus_gives_its_one_line_selection(cx: &mut TestAppContext) {
+    test_views::init(cx);
+    let (view, cx) = cx.add_window_view(|_, _| DiffView::new());
+    let targets = show(&view, true, cx);
+    let (left, right) = (targets[0].side.clone(), targets[1].side.clone());
+    select(&right, (1, 0), (1, 5), cx);
+    select(&left, (0, 0), (0, 3), cx);
+    let picked = |side: &DiffSide, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| window.focus(&side.focus_handle(cx), cx));
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            let focused = view.read(cx).side_with_focus(window, cx)?;
+            assert_eq!(focused.id(), side.id());
+            FindTarget::one_line_selection(&focused, cx)
+        })
+    };
+    assert_eq!(picked(&right, cx).as_deref(), Some("three"));
+    assert_eq!(picked(&left, cx).as_deref(), Some("one"));
+    // The focus goes somewhere else in the window.
+    let elsewhere = cx.update(|_, cx| cx.focus_handle());
+    cx.update(|window, cx| window.focus(&elsewhere, cx));
+    cx.run_until_parked();
+    let none = cx.update(|window, cx| view.read(cx).side_with_focus(window, cx).is_none());
+    assert!(none);
 }

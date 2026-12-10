@@ -189,6 +189,8 @@ impl Root {
             .on_action(cx.listener(Self::previous_file_tab))
             .on_action(cx.listener(Self::reopen_closed_file))
             .on_action(cx.listener(Self::open_file_by_name))
+            .on_action(cx.listener(Self::find_in_files))
+            .on_action(cx.listener(Self::replace_in_files))
             .on_action(cx.listener(Self::show_worktree_files))
     }
 

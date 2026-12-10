@@ -13,6 +13,7 @@ use crate::components::go_to_line::open_go_to_line;
 use crate::files::outline_picker::open_outline;
 use crate::git::change_rules::{BodyKind, opens_in_editor};
 use crate::git::editor_find::open_editor_find;
+use crate::text_view::diff_side::DiffSide;
 
 /// "Open in Editor" for the right-click menu of the diff: off for a file Open in editor cannot
 /// open (`opens_in_editor`), as the toolbar's button is.
@@ -40,6 +41,11 @@ impl ChangesView {
     pub(super) fn can_open_in_editor(&self, cx: &App) -> bool {
         self.shown_entry(cx)
             .is_some_and(|entry| opens_in_editor(self.body_kind(), entry.status))
+    }
+
+    /// The side of the shown diff that has the focus, if one has.
+    pub fn focused_diff_side(&self, window: &Window, cx: &App) -> Option<DiffSide> {
+        self.diff.read(cx).side_with_focus(window, cx)
     }
 
     pub(super) fn with_editor_tools(&self, root: Div, cx: &mut Context<Self>) -> Div {

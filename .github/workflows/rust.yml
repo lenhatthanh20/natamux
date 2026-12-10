@@ -607,6 +607,8 @@ jobs:
             update-downloading update-ready update-failed settings-update-ready
             repo-trust-dialog review-config-toast repo-trust-task ci-approval-commits
             whats-new diff-find editor-find editor-replace editor-tab-menu file-picker
+            file-picker-match find-in-files find-in-files-empty find-in-files-none
+            replace-in-files replace-in-files-confirm find-in-folder-menu
             editor-go-to-line editor-outline
             diff-blame editor-blame board-more board-scrolled
             terminal-look terminal-cursors terminal-cursors-underline terminal-cursors-bar
@@ -656,6 +658,8 @@ jobs:
             update-downloading update-ready update-failed settings-update-ready
             repo-trust-dialog review-config-toast repo-trust-task ci-approval-commits
             whats-new diff-find editor-find editor-replace editor-tab-menu file-picker
+            file-picker-match find-in-files find-in-files-empty find-in-files-none
+            replace-in-files replace-in-files-confirm find-in-folder-menu
             editor-go-to-line editor-outline
             diff-blame editor-blame board-more board-scrolled
             terminal-look terminal-cursors terminal-cursors-underline terminal-cursors-bar

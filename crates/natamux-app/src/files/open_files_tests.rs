@@ -188,13 +188,30 @@ fn a_task_keeps_its_last_ten_closed_files() {
 fn the_editor_of_the_file_takes_its_line_once() {
     let mut files = FileViews::default();
     files.request_line("T-0004", "a.ts", 12, Some(3));
-    assert_eq!(files.take_line_request("T-0004", "b.ts"), None);
-    assert_eq!(files.take_line_request("T-0005", "a.ts"), None);
+    assert_eq!(files.take_match_request("T-0004", "b.ts"), None);
+    assert_eq!(files.take_match_request("T-0005", "a.ts"), None);
     assert_eq!(
-        files.take_line_request("T-0004", "a.ts"),
-        Some((12, Some(3)))
+        files.take_match_request("T-0004", "a.ts"),
+        Some((12, Some(3), None))
     );
-    assert_eq!(files.take_line_request("T-0004", "a.ts"), None);
+    assert_eq!(files.take_match_request("T-0004", "a.ts"), None);
+}
+
+#[test]
+fn the_editor_of_the_file_takes_its_match_once() {
+    let mut files = FileViews::default();
+    files.request_match("T-0004", "a.ts", (12, 3), 5);
+    assert_eq!(files.take_match_request("T-0004", "b.ts"), None);
+    assert_eq!(
+        files.take_match_request("T-0004", "a.ts"),
+        Some((12, Some(3), Some(5)))
+    );
+    assert_eq!(files.take_match_request("T-0004", "a.ts"), None);
+    files.request_line("T-0004", "a.ts", 2, None);
+    assert_eq!(
+        files.take_match_request("T-0004", "a.ts"),
+        Some((2, None, None))
+    );
 }
 
 /// Review 1 of T-0402: the file list of Open a file by name is kept per task until the

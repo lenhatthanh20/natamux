@@ -15,8 +15,8 @@ pub use super::commands_editor::{
     FindInEditor, GoToLine, ReplaceAll, ReplaceInEditor, ShowOutline,
 };
 pub use super::commands_files::{
-    CloseTab, NextFileTab, OpenFileByName, PreviousFileTab, ReopenClosedFile, SaveFile,
-    ShowDocsTab, ShowOpenFile, ShowWorktreeFiles,
+    CloseTab, FindInFiles, NextFileTab, OpenFileByName, PreviousFileTab, ReopenClosedFile,
+    ReplaceInFiles, SaveFile, ShowDocsTab, ShowOpenFile, ShowWorktreeFiles,
 };
 pub use super::commands_stages::{MoveStageDown, MoveStageUp, ShowTasksProgress};
 use crate::ime::ime_check::SubmitWord;
@@ -192,6 +192,8 @@ command_actions! {
     "tab.previous-file" => PreviousFileTab,
     "file.reopen" => ReopenClosedFile,
     "files.open-by-name" => OpenFileByName,
+    "files.find-in-files" => FindInFiles,
+    "files.replace-in-files" => ReplaceInFiles,
     "editor.find" => FindInEditor,
     "editor.find-next" => FindNext,
     "editor.find-previous" => FindPrevious,
@@ -230,7 +232,7 @@ fn push_bindings<A: Action + Clone>(id: &str, action: A, mac: bool, out: &mut Ve
     let Some(command) = command_by_id(id) else {
         return;
     };
-    for key in command.keys {
+    for key in command.keys_on(mac) {
         let stroke = keystroke(key, mac);
         if command.contexts.is_empty() {
             out.push(KeyBinding::new(&stroke, action.clone(), None));
@@ -352,6 +354,7 @@ pub fn menu_of(name: MenuName) -> Vec<MenuItem> {
 fn menu_title(command: &Command) -> String {
     match command.id {
         "app.settings" => "Settings\u{2026}".into(),
+        "files.open-by-name" => "Open a File by Name\u{2026}".into(),
         "app.update-restart" => super::update::restart_title(),
         _ => command.title.into(),
     }
@@ -381,11 +384,13 @@ mod tests {
 
     #[test]
     fn makes_one_binding_per_key_and_context() {
-        let expected: usize = all_commands()
-            .filter(|command| is_bound(command))
-            .map(|command| command.keys.len() * command.contexts.len().max(1))
-            .sum();
-        assert_eq!(command_bindings(true).len(), expected);
+        for mac in [true, false] {
+            let expected: usize = all_commands()
+                .filter(|command| is_bound(command))
+                .map(|command| command.keys_on(mac).count() * command.contexts.len().max(1))
+                .sum();
+            assert_eq!(command_bindings(mac).len(), expected, "mac {mac}");
+        }
     }
 
     #[test]
