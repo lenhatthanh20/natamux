@@ -78,9 +78,7 @@ impl SettingsView {
             }
             SettingRow::UpdatesVersion => self.version_row(),
             SettingRow::UpdatesAuto => Self::plain_row(row).control(self.updates_switch(cx)),
-            SettingRow::ShowRootFolder => {
-                Self::plain_row(row).control(self.root_folder_switch(cx))
-            }
+            SettingRow::ShowRootFolder => Self::plain_row(row).control(self.root_folder_switch(cx)),
             SettingRow::CleanOnSave => Self::plain_row(row).control(self.clean_switch(cx)),
             SettingRow::Language => Self::plain_row(row).control(self.file_types.pick_control(cx)),
             SettingRow::Extensions => SettingsRow::new("settings-row-Extensions", row.label())

@@ -246,7 +246,14 @@ fn a_root_row_comes_first_and_puts_every_other_row_one_level_down() {
     let rows = rooted_rows(&folders(), &open(&["src"]), "T-0433", true);
     let got: Vec<(&str, &str, usize, Option<&str>)> = rows
         .iter()
-        .map(|r| (r.key.as_str(), r.name.as_str(), r.level, r.parent.as_deref()))
+        .map(|r| {
+            (
+                r.key.as_str(),
+                r.name.as_str(),
+                r.level,
+                r.parent.as_deref(),
+            )
+        })
         .collect();
     assert_eq!(
         got,

@@ -120,7 +120,10 @@ impl FileTree {
         let dashboard = self.dashboard.read(cx);
         let root = dashboard.view().show_root_folder.then(|| {
             let task = dashboard.data.task(&self.task_id);
-            root_label(task.and_then(|task| task.workspace.as_deref()), &self.task_id)
+            root_label(
+                task.and_then(|task| task.workspace.as_deref()),
+                &self.task_id,
+            )
         });
         if root != self.root {
             self.root = root;

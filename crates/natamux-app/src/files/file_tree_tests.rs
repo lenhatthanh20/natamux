@@ -83,7 +83,10 @@ fn the_root_row_folds_the_tree_and_follows_show_root_folder(cx: &mut TestAppCont
         cx.notify();
     });
     // The fake has no such task: the row is named after the task id.
-    assert_eq!(tree.update(cx, |tree, _| tree.rows()[0].name.clone()), "T-0001");
+    assert_eq!(
+        tree.update(cx, |tree, _| tree.rows()[0].name.clone()),
+        "T-0001"
+    );
     assert_eq!(
         keys(&tree, cx),
         vec![
