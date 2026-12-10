@@ -27,7 +27,7 @@ pub fn row_icon(icon: &str) -> Icon {
 }
 
 pub fn row_icon_gap() -> Rems {
-    rems_from_px(10.)
+    rems_from_px(10_f32)
 }
 
 /// A row of a pick list: its icon first, and a check mark at the end on the picked one.
