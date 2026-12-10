@@ -9,7 +9,7 @@ use ui::{ContextMenu, Tab, TabPosition, Tooltip, prelude::*};
 use super::draft_store::DraftStore;
 use super::file_editor::close_file_asking;
 use super::file_icon_view::file_icon;
-use super::file_tree::copy_path_items;
+use super::file_tree_menu::copy_path_items;
 use super::open_files::tab_labels;
 use crate::app::dashboard::Dashboard;
 use crate::components::colors::signal;

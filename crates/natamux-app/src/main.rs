@@ -178,6 +178,7 @@ mod files {
     pub mod file_status_bar;
     pub mod file_tab_strip;
     pub mod file_tree;
+    pub mod file_tree_menu;
     pub mod file_tree_rows;
     pub mod file_types;
     pub mod file_writes;

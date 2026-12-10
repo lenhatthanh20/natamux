@@ -19,7 +19,7 @@ use crate::components::icons::icon_path;
 use crate::components::menu::MenuLayer;
 use crate::components::resize_rules::Limits;
 use crate::components::text_size::row_text;
-use crate::files::file_tree::copy_path_items;
+use crate::files::file_tree_menu::copy_path_items;
 use crate::git::change_rules::{count_label, status_tone};
 use crate::git::change_tree::{FileViewMode, total_counts};
 use crate::git::diff_rules::COUNTS_FROM;

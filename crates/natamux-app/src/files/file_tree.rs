@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use gpui::{
-    ClickEvent, ClipboardItem, Entity, FocusHandle, KeyDownEvent, ListAlignment, ListOffset,
-    ListState, MouseButton, MouseDownEvent, Pixels, Point, Subscription, WeakEntity, list,
+    ClickEvent, Entity, FocusHandle, KeyDownEvent, ListAlignment, ListOffset, ListState,
+    MouseButton, MouseDownEvent, Pixels, Point, Subscription, list,
 };
 use natamux_proto::workspaces::files::EntryKind;
 use ui::{ContextMenu, Tooltip, prelude::*};
@@ -19,14 +19,13 @@ use super::explorer_tree::{
     ExplorerRow, copy_paths, first_child_key, folders_above, parent_key, root_label,
 };
 use super::file_reads::{FileReads, keep_open_folders, open_folders};
-use super::file_search::{SearchMode, open_file_search};
+use super::file_tree_menu::{copy_path_items, find_in_folder_item};
 use super::file_tree_rows::{RowLook, tree_row};
 use crate::app::clock::now_ms;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Part, Seen};
-use crate::components::menu::{MenuLayer, icon_entry};
+use crate::components::menu::MenuLayer;
 use crate::components::skeleton::SkeletonList;
-use crate::components::toast_rules::ToastTone;
 use crate::sidebar::sidebar_text::{type_ahead_target, typed_word};
 
 /// Items past the view that the list has measured too (its overdraw is about 7 rows).
@@ -447,73 +446,6 @@ impl FileTree {
             )
             .into_any_element()
     }
-}
-
-/// Copy Path (the full path; off while the task's folder is not known) and Copy Relative Path
-/// for the worktree path `key` of a task; the root ("") has no relative path. The Changes list
-/// adds them to its row menu too.
-pub fn copy_path_items(
-    menu: ContextMenu,
-    dashboard: &Entity<Dashboard>,
-    task_id: &str,
-    key: &str,
-    cx: &App,
-) -> ContextMenu {
-    let workspace = dashboard
-        .read(cx)
-        .data
-        .task(task_id)
-        .and_then(|task| task.workspace.clone());
-    let (full, relative) = copy_paths(workspace.as_deref(), key);
-    let (to_full, to_relative) = (dashboard.downgrade(), dashboard.downgrade());
-    let copy_full = icon_entry("Copy Path", "copy")
-        .disabled(full.is_none())
-        .handler(move |_, cx| {
-            if let Some(path) = &full {
-                copy_with_toast(&to_full, path, "path", cx);
-            }
-        });
-    let copy_relative = icon_entry("Copy Relative Path", "copy")
-        .disabled(relative.is_empty())
-        .handler(move |_, cx| copy_with_toast(&to_relative, &relative, "relative path", cx));
-    menu.item(copy_full).item(copy_relative)
-}
-
-/// T-0432: Find in Folder… opens Find in Files on the folder `key`.
-fn find_in_folder_item(
-    menu: ContextMenu,
-    dashboard: &Entity<Dashboard>,
-    task_id: &str,
-    key: &str,
-) -> ContextMenu {
-    let (dashboard, task_id, folder) = (dashboard.clone(), task_id.to_owned(), key.to_owned());
-    menu.separator()
-        .entry("Find in Folder\u{2026}", None, move |window, cx| {
-            let (dashboard, task_id) = (dashboard.clone(), task_id.clone());
-            let folder = Some(folder.clone());
-            // After the menu closes, so its focus restore does not take the search field's.
-            window.defer(cx, move |window, cx| {
-                open_file_search(
-                    &dashboard,
-                    &task_id,
-                    SearchMode::Find,
-                    folder,
-                    None,
-                    window,
-                    cx,
-                )
-            });
-        })
-}
-
-fn copy_with_toast(dashboard: &WeakEntity<Dashboard>, text: &str, what: &str, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
-    let said = format!("Copied the {what}.");
-    dashboard
-        .update(cx, |dashboard, cx| {
-            dashboard.toast(&said, ToastTone::Info, None, cx)
-        })
-        .ok();
 }
 
 impl Render for FileTree {
