@@ -44,3 +44,51 @@ fn only_a_checked_entry_that_is_on_counts_as_checked() {
     assert!(!off.checked());
     assert!(!Row::Line.checked());
 }
+
+const ON_ACCENT: Color = Color::Custom(gpui::Hsla {
+    h: 0.,
+    s: 0.,
+    l: 1.,
+    a: 1.,
+});
+
+#[test]
+fn a_lit_entry_draws_everything_on_the_accent() {
+    let lit = look::entry_tones(false, false, Some(Color::Error), true, ON_ACCENT);
+    assert_eq!(
+        lit,
+        look::Tones {
+            label: ON_ACCENT,
+            icon: ON_ACCENT,
+            keys: ON_ACCENT,
+        }
+    );
+}
+
+#[test]
+fn a_resting_entry_keeps_its_own_colours() {
+    let plain = look::entry_tones(false, false, Some(Color::Muted), false, ON_ACCENT);
+    assert_eq!(plain.label, Color::Default);
+    assert_eq!(plain.icon, Color::Muted);
+    assert_eq!(plain.keys, Color::Muted);
+    let danger = look::entry_tones(false, false, Some(Color::Error), false, ON_ACCENT);
+    assert_eq!((danger.label, danger.icon), (Color::Error, Color::Error));
+    let toggle = look::entry_tones(false, true, None, false, ON_ACCENT);
+    assert_eq!(toggle.icon, Color::Accent);
+}
+
+#[test]
+fn an_entry_that_is_off_never_lights() {
+    let off = look::entry_tones(true, false, Some(Color::Error), true, ON_ACCENT);
+    assert_eq!(off.label, Color::Disabled);
+    assert_eq!(off.keys, Color::Disabled);
+}
+
+#[test]
+fn the_pointer_lights_the_row_it_is_over() {
+    assert_eq!(look::next_hovered(None, 2, true), Some(2));
+    assert_eq!(look::next_hovered(Some(2), 5, true), Some(5));
+    // Leaving the old row after entering the new one keeps the new one.
+    assert_eq!(look::next_hovered(Some(5), 2, false), Some(5));
+    assert_eq!(look::next_hovered(Some(5), 5, false), None);
+}

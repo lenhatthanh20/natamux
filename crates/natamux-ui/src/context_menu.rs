@@ -6,7 +6,7 @@
 //! Natamux's own code, written from plan 6.7.2, the menu metrics golden, the shots and the menu
 //! tests (T23, `context_menu_tests.rs`). The builder names are the ones the app's call sites use.
 //! The rows are drawn in `context_menu_rows.rs`; keys, submenus and the frame are in
-//! `context_menu_nav.rs`.
+//! `context_menu_nav.rs`; sizes and colours (T-0430 "Slack" look) are in `context_menu_look.rs`.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -24,6 +24,8 @@ use crate::icon_name::IconName;
 use crate::list_item::ListItemSpacing;
 use crate::menu::Cancel;
 
+#[path = "context_menu_look.rs"]
+mod look;
 #[path = "context_menu_nav.rs"]
 mod nav;
 #[path = "context_menu_rows.rs"]
@@ -262,6 +264,8 @@ pub struct ContextMenu {
     /// before an action runs.
     action_context: Option<FocusHandle>,
     selected: Option<usize>,
+    /// The row under the pointer. It is lit like the picked row, but keys do not start from it.
+    hovered: Option<usize>,
     /// Set once a key-picked action is on its way, so a second key does not start another.
     awaiting_dispatch: bool,
     /// A row was picked or confirmed. A parent menu closes with its submenu then.
@@ -327,6 +331,7 @@ impl ContextMenu {
             focus_handle,
             action_context: None,
             selected: None,
+            hovered: None,
             awaiting_dispatch: false,
             picked: false,
             key_context: "menu".into(),

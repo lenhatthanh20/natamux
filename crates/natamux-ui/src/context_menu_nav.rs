@@ -6,16 +6,16 @@ use std::time::Instant;
 use gpui::{
     Action, AnyElement, App, AppContext, Context, DismissEvent, Entity, InteractiveElement,
     IntoElement, Length, MouseDownEvent, ParentElement, Pixels, Render, Role,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px, relative,
+    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative,
 };
-use theme::BufferLineHeight;
+use theme::{ActiveTheme, BufferLineHeight};
 
+use super::look;
 use super::rows::record_box;
 use super::{
     ContextMenu, KEY_PICK_DELAY, KEYBOARD_OPEN_GRACE, OpenSubmenu, PARENT_BLUR_GRACE, Row,
     SUBMENU_ROOM, row_above, row_below,
 };
-use crate::list::List;
 use crate::menu::{
     Cancel, Confirm, SelectChild, SelectFirst, SelectLast, SelectNext, SelectParent, SelectPrevious,
 };
@@ -29,6 +29,8 @@ impl ContextMenu {
     fn pick(&mut self, ix: usize) {
         if self.rows.get(ix).is_some_and(Row::pickable) {
             self.selected = Some(ix);
+            // Only the key's row stays lit, not the one the pointer rests on.
+            self.hovered = None;
         }
     }
 
@@ -343,7 +345,7 @@ impl ContextMenu {
             .flex_shrink_0()
             .map(|column| match self.fixed_width {
                 Some(width) => column.w(width).overflow_x_hidden(),
-                None => column.min_w(px(200.)).flex_1(),
+                None => column.min_w(look::min_width()).flex_1(),
             })
             .overflow_y_scroll()
             .track_focus(&self.focus_handle)
@@ -365,7 +367,12 @@ impl ContextMenu {
         }
         column
             .child(record_box(self.side.last_box.clone(), true))
-            .child(List::new().children(rows))
+            .child(
+                v_flex()
+                    .w_full()
+                    .py(look::frame_pad_y())
+                    .children(rows),
+            )
     }
 }
 
@@ -387,7 +394,9 @@ impl Render for ContextMenu {
             // A menu can be drawn inside an element with its own line height; it always has the
             // default one.
             .line_height(relative(BufferLineHeight::Comfortable.value()))
-            .elevation_2(cx)
+            .elevation_3(cx)
+            .rounded(look::frame_radius())
+            .border_color(cx.theme().colors().border)
             .flex()
             .flex_row()
             .flex_shrink_0()

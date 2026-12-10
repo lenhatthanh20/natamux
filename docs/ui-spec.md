@@ -499,6 +499,7 @@ Dots (`.state-dot`, 8px) stay for chips, filters and board headers. Draft dot = 
 - Position: below the trigger, right edges aligned, 4px gap; flips above if it would overflow; never covers its trigger.
 - Keys: opens with Enter/Space/Down (focus first item), Up opens focus last; Up/Down/Home/End; type-ahead; Enter/Space activates; Right opens submenu, Left closes it; Esc closes and returns focus; Tab closes and moves on.
 - Context menu: same component at the pointer, opened by right-click on rows and by Shift+F10 / ContextMenu key on the focused row.
+- Native app (T-0430, Slack-like): rows 30 high and full width, icon 16 + gap 10, keys at the right edge; the row under the pointer or picked by a key fills with `text_accent` and its text, icon and keys turn `elevated_surface_background`. Lines between groups run edge to edge. Values: plan-mit-license.md 6.7.2.
 
 ### 4.14 Dialog (`ui/Dialog.tsx`)
 - Sizes: `sm` 400, `md` 520, `lg` 640. Max height 80vh, body scrolls. Top 14vh.
