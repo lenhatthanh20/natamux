@@ -462,6 +462,9 @@ fn opening_a_task_from_elsewhere_scrolls_the_tree_to_its_card(cx: &mut TestAppCo
             tree.active.clone(),
         )
     });
-    assert!(top <= line, "the card at line {line} is above the top line {top}");
+    assert!(
+        top <= line,
+        "the card at line {line} is above the top line {top}"
+    );
     assert_eq!(active, Some(format!("task:{id}")));
 }
