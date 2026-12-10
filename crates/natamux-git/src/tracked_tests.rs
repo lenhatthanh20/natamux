@@ -62,3 +62,23 @@ fn lists_tracked_and_new_files_without_ignored_ones() {
     let (few, truncated) = list_files(&repo, 1).unwrap();
     assert_eq!((few.len(), truncated), (1, true));
 }
+
+/// T-0434: the index reads blob ids, with a cap.
+#[test]
+fn staged_blobs_give_a_blob_id_per_tracked_file_and_obey_the_cap() {
+    let (_root, repo) = test_repo();
+    std::fs::write(repo.join("a.rs"), "fn a() {}\n").unwrap();
+    std::fs::write(repo.join("b.rs"), "fn b() {}\n").unwrap();
+    run_git(&repo, &["add", "."]);
+    run_git(&repo, &["commit", "-m", "two"]);
+    let (files, truncated) = staged_blobs(&repo, 100).unwrap();
+    let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert!(names.contains(&"a.rs") && names.contains(&"b.rs"));
+    assert!(!truncated);
+    let want = run_git(&repo, &["rev-parse", "HEAD:a.rs"]);
+    let found = files.iter().find(|(name, _)| name == "a.rs").unwrap();
+    assert_eq!(found.1, want.trim());
+    let (few, truncated) = staged_blobs(&repo, 1).unwrap();
+    assert_eq!(few.len(), 1);
+    assert!(truncated);
+}

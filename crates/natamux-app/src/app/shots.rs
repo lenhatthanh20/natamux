@@ -119,6 +119,9 @@ pub fn prepare(shot: Shot) {
     if shot == Shot::WorkspacePreparing {
         fake_daemon::shared().set_preparing(NO_WORKSPACE, PreparingStep::Fetch);
     }
+    if shot == Shot::StatusIndexing {
+        fake_daemon::shared().set_index_job();
+    }
     if is_scrolled_board(shot) {
         // The seed has fewer tasks, so every copy is Done: far over the 50 a column draws.
         fake_daemon::shared().grow_tasks(GROWN, GROWN);

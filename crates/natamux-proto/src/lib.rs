@@ -56,5 +56,6 @@ pub mod workspaces {
     pub mod files;
     pub mod review_comments;
     pub mod search;
+    pub mod symbols;
     pub mod workspace;
 }

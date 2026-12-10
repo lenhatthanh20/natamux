@@ -34,6 +34,7 @@ natamux-pty = { path = "crates/natamux-pty" }
 natamux-screen = { path = "crates/natamux-screen" }
 natamux-stages = { path = "crates/natamux-stages" }
 natamux-store = { path = "crates/natamux-store" }
+natamux-syntax = { path = "crates/natamux-syntax" }
 nix = "0.30.1"
 # The newest release, taken inside the 7-day cooldown on the owner's word (2026-11-19).
 notify = "=9.0.0-rc.9"

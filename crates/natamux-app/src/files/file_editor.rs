@@ -15,7 +15,7 @@ use super::file_drafts::{
     FileDraft, close_question, edit_draft, editor_text, is_crlf, is_stale, keep_mine,
     revert_question,
 };
-use super::file_editor_body::{Edited, FileEditorBody, GoToLineAsked};
+use super::file_editor_body::{Edited, FileEditorBody, GoToDefinitionAsked, GoToLineAsked};
 use crate::app::dashboard::Dashboard;
 use crate::app::shortcuts::SaveFile;
 use crate::app::source::reason;
@@ -250,6 +250,13 @@ impl FileEditor {
             &body,
             window,
             |this, _, _: &GoToLineAsked, window, cx| this.go_to_line(window, cx),
+        ));
+        self._subscriptions.push(cx.subscribe_in(
+            &body,
+            window,
+            |this, _, asked: &GoToDefinitionAsked, window, cx| {
+                this.go_to_definition(Some(asked.0), window, cx)
+            },
         ));
         // The body redraws on each caret move; the header follows only when the symbol changes.
         self._subscriptions

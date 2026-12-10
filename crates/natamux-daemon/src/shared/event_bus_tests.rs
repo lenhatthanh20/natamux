@@ -186,6 +186,13 @@ fn writes_each_kind_as_the_node_daemon() {
             r#"{"kind":"jobs.changed","jobs":[]}"#,
         ),
         (
+            DaemonMessage::IndexFailed {
+                repo: "shop".into(),
+                reason: "no".into(),
+            },
+            r#"{"kind":"index.failed","repo":"shop","reason":"no"}"#,
+        ),
+        (
             DaemonMessage::WorkspacePreparing {
                 task_id: "T-1".into(),
                 step: None,

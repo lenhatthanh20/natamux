@@ -58,6 +58,7 @@ pub mod http {
         pub mod workspace_files;
         pub mod workspace_rights;
         pub mod workspace_search;
+        pub mod workspace_symbols;
         pub mod workspaces;
     }
     pub mod server;
@@ -167,4 +168,12 @@ pub mod workspaces {
     pub mod search;
     pub mod service;
     pub mod setup_script;
+    pub mod symbols {
+        pub mod api;
+        pub mod blobs;
+        pub mod parse;
+        pub mod queue;
+        pub mod resolve;
+        pub mod worktree;
+    }
 }

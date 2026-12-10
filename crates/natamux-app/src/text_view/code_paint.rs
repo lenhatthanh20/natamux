@@ -35,6 +35,8 @@ pub(super) struct CodePaint {
     pub sticky: Vec<StickyPaint>,
     /// The hunks, gaps and words of a diff side.
     pub diff: Option<DiffPaint>,
+    /// The word under the pointer with Mod held (T-0434).
+    pub link: Vec<Bounds<Pixels>>,
 }
 
 impl TextInput {
@@ -125,6 +127,7 @@ impl TextInput {
                 }
             }
         }
+        paint.link = self.link_rects(laid, origin, near);
         paint
     }
 }

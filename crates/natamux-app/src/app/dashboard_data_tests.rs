@@ -400,3 +400,21 @@ fn what_a_task_waits_for_follows_every_change_of_the_list() {
     data.apply(DashboardEvent::Tasks(vec![parent.clone()]));
     assert!(waits(&data).is_empty());
 }
+
+#[test]
+fn a_failed_index_build_toasts_the_repo_and_the_reason() {
+    let mut data = DashboardData::default();
+    let event = DashboardEvent::IndexFailed {
+        repo: "shop".into(),
+        reason: "not a git repo".into(),
+    };
+    assert!(data.changes(&event));
+    let notice = data.apply(event);
+    assert_eq!(
+        notice,
+        Some(Notice {
+            text: "Could not index shop: not a git repo".into(),
+            tone: ToastTone::Error,
+        })
+    );
+}

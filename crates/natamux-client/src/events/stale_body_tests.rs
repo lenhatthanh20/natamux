@@ -42,6 +42,7 @@ fn activity_usage_and_jobs_come_from_their_bodies_and_limits_are_still_read() {
         label: "Fetch".into(),
         task_id: None,
         started_at: "t".into(),
+        progress: None,
     };
     assert_eq!(
         stale.passed,

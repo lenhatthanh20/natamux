@@ -17,6 +17,7 @@ linkify.workspace = true
 natamux-client.workspace = true
 natamux-core.workspace = true
 natamux-proto.workspace = true
+natamux-syntax.workspace = true
 natamux-update = { path = "../natamux-update" }
 pulldown-cmark.workspace = true
 regex.workspace = true
@@ -25,36 +26,12 @@ sha2.workspace = true
 shlex.workspace = true
 theme = { package = "natamux-theme", path = "../natamux-theme" }
 tree-sitter.workspace = true
-tree-sitter-bash.workspace = true
-tree-sitter-c.workspace = true
-tree-sitter-c-sharp.workspace = true
-tree-sitter-cpp.workspace = true
-tree-sitter-css.workspace = true
-tree-sitter-diff.workspace = true
-tree-sitter-gitcommit.workspace = true
-tree-sitter-go.workspace = true
-tree-sitter-gomod.workspace = true
-tree-sitter-gowork.workspace = true
-tree-sitter-haskell.workspace = true
-tree-sitter-html.workspace = true
-tree-sitter-java.workspace = true
-tree-sitter-jsdoc.workspace = true
-tree-sitter-json.workspace = true
-tree-sitter-julia.workspace = true
-tree-sitter-md.workspace = true
-tree-sitter-ocaml.workspace = true
-tree-sitter-php.workspace = true
-tree-sitter-python.workspace = true
-tree-sitter-regex.workspace = true
-tree-sitter-ruby.workspace = true
-tree-sitter-rust.workspace = true
-tree-sitter-scala.workspace = true
-tree-sitter-typescript.workspace = true
-tree-sitter-yaml.workspace = true
 ui = { package = "natamux-ui", path = "../natamux-ui" }
 unicode-segmentation.workspace = true
 
 [dev-dependencies]
+# Builds a test language by hand (text_view/highlight_tests.rs).
+tree-sitter-json.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 # The type a test renderer returns (components/kit_metrics.rs); the version gpui uses.
 image = { version = "0.25", default-features = false }

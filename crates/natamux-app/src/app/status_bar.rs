@@ -11,9 +11,9 @@ use gpui::{ClickEvent, FontWeight};
 use natamux_proto::tasks::job::Job;
 use ui::{ButtonLike, ContextMenu, Tooltip, prelude::*};
 
-use super::jobs::{job_rows, jobs_label};
+use super::jobs::{index_job, index_tip, job_rows, jobs_label, percent};
 use super::shell_rules::{LiveItem, needs_you_text, running_text};
-use super::status_items::{OnClick, count_item, item_label, toggle_item};
+use super::status_items::{OnClick, count_item, index_bar, item_label, toggle_item};
 use super::status_layout::forced_by_width;
 use super::status_limits::{LimitsItem, limits_item};
 use super::title_bar::title_bar_height;
@@ -173,12 +173,14 @@ fn open_jobs_menu(
     let menu = ContextMenu::build(window, cx, move |mut menu, _, _| {
         for row in rows {
             let text = (row.label.clone(), row.hint.clone());
-            let render = move |_: &mut Window, _: &mut App| {
+            let bar = row.percent;
+            let render = move |_: &mut Window, cx: &mut App| {
                 h_flex()
                     .w_full()
                     .gap(row_icon_gap())
                     .child(row_icon("clock"))
                     .child(div().flex_1().min_w_0().child(Label::new(text.0.clone())))
+                    .children(bar.map(|percent| index_bar(percent, 64.0, 4.0, cx)))
                     .child(item_label(text.1.clone(), Color::Muted))
                     .into_any_element()
             };
@@ -309,20 +311,35 @@ fn update_item(words: StatusWords, on_click: OnClick, icon_only: bool) -> Button
         )
 }
 
-/// The background jobs with their menu; none while no job runs.
-fn jobs_item(jobs: Vec<Job>, open: OnOpenTask, icon_only: bool) -> Option<ButtonLike> {
+/// The background jobs with their menu; none while no job runs. An index job shows its bar in
+/// place of the spinner (T-0434): the label drops first on a narrow bar, the bar stays.
+fn jobs_item(jobs: Vec<Job>, open: OnOpenTask, icon_only: bool, cx: &App) -> Option<ButtonLike> {
     let label = short_jobs_label(&jobs)?;
+    let index = index_job(&jobs).map(|(job, progress)| {
+        (
+            percent(progress.done, progress.total),
+            index_tip(job, progress),
+        )
+    });
+    let tip = match &index {
+        Some((_, tip)) if jobs.len() == 1 => tip.clone(),
+        _ => "Show background jobs".to_owned(),
+    };
+    let glyph = match &index {
+        Some((percent, _)) => index_bar(*percent, 48.0, 4.0, cx).into_any_element(),
+        None => Spinner::new(IconSize::Small).into_any_element(),
+    };
     Some(
         ButtonLike::new("status-jobs")
             .height(rems_from_px(24.0_f32).into())
-            .tooltip(Tooltip::text("Show background jobs"))
+            .tooltip(Tooltip::text(tip))
             .on_click(move |event, window, cx| {
                 open_jobs_menu(&jobs, open.clone(), event, window, cx)
             })
             .child(
                 h_flex()
                     .gap(rems_from_px(6.0_f32))
-                    .child(Spinner::new(IconSize::Small))
+                    .child(glyph)
                     .when(!icon_only, |this| {
                         this.child(item_label(label, Color::Muted))
                     }),
@@ -390,6 +407,7 @@ impl RenderOnce for StatusBar {
                 self.jobs,
                 self.on_open_task,
                 condensed.icon_only.contains(&"jobs"),
+                cx,
             ))
             .children(
                 self.limits

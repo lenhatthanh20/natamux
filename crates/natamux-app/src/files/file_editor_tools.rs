@@ -5,12 +5,17 @@
 use std::rc::Rc;
 
 use gpui::{ClickEvent, Focusable as _, Stateful};
+use natamux_proto::workspaces::symbols::SymbolHit;
 use ui::{Tooltip, prelude::*};
 
 use super::file_editor::FileEditor;
 use super::file_editor_header::tool_button;
 use super::outline_picker::open_outline;
-use crate::app::shortcuts::{FindInEditor, GoToLine, ReplaceInEditor, ShowOutline};
+use super::symbol_picker::{open_definitions, open_workspace_symbols};
+use crate::app::shortcuts::{
+    FindInEditor, GoBack, GoForward, GoToDefinition, GoToLine, ReplaceInEditor, ShowOutline,
+    WorkspaceSymbols,
+};
 use crate::components::button_style::action_button;
 use crate::components::colors::signal;
 use crate::components::go_to_line::open_go_to_line;
@@ -30,6 +35,37 @@ impl FileEditor {
         .on_action(cx.listener(|this, _: &ReplaceInEditor, window, cx| this.find(true, window, cx)))
         .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.go_to_line(window, cx)))
         .on_action(cx.listener(|this, _: &ShowOutline, window, cx| this.outline(window, cx)))
+        .on_action(cx.listener(|this, _: &GoToDefinition, window, cx| {
+            this.go_to_definition(None, window, cx)
+        }))
+        .on_action(
+            cx.listener(|this, _: &WorkspaceSymbols, window, cx| {
+                this.workspace_symbols(window, cx)
+            }),
+        )
+        .on_action(cx.listener(|this, _: &GoBack, window, cx| this.go_back(window, cx)))
+        .on_action(cx.listener(|this, _: &GoForward, window, cx| this.go_forward(window, cx)))
+    }
+
+    /// The definition picker with `hits` given: the `editor-definitions` shot. The fake index
+    /// has one definition of each name, so the shot brings its own rows.
+    pub fn shot_definitions(&self, hits: Vec<SymbolHit>, window: &mut Window, cx: &mut App) {
+        open_definitions(hits, |_, _, _| {}, window, cx);
+    }
+
+    /// Go to symbol in workspace with `query` typed: the `editor-workspace-symbols` shot.
+    pub fn shot_symbols(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let picker =
+            open_workspace_symbols(&self.dashboard, &self.task_id, |_, _, _| {}, window, cx);
+        picker.update(cx, |picker, cx| picker.shot_query(query, window, cx));
+    }
+
+    /// The Mod+hover underline on `word`: the `editor-link-hover` shot.
+    pub fn shot_link(&self, word: &str, cx: &mut Context<Self>) {
+        let Some(view) = self.body.as_ref().map(|body| body.read(cx).view().clone()) else {
+            return;
+        };
+        view.shot_link(word, cx);
     }
 
     /// Find with `term` typed: the `editor-find` shot.

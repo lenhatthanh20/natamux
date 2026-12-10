@@ -1219,6 +1219,11 @@ impl TextInput {
             Some(super::diff_side::GutterPress::Strip) => return,
             None => {}
         }
+        // Mod+click on a name is Go to Definition (`code_jump.rs`).
+        if self.jump_click(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         // A press on a pinned row puts a caret on its line, whatever the clicks and keys.
         let pinned = self.sticky_press(event.position, window, cx);
         let Some((at, end_bias)) = pinned
@@ -1282,6 +1287,7 @@ impl TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.hover_link(event.position, event.modifiers, window, cx);
         if self.bar_drag(event.position, window, cx) {
             return;
         }

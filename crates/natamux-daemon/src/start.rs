@@ -377,6 +377,7 @@ pub async fn start(
         &issue_linker,
     );
     let _ = cells.workspaces.set(Arc::clone(&workspaces));
+    workspaces.index_all();
     let (hooks, usage) = hook_services(config, env, &store, &stages, &open_shells, &cells);
     let _ = cells.hooks.set(Arc::clone(&hooks));
     let idle_pause = services::idle_pause(

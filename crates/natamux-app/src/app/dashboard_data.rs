@@ -245,6 +245,9 @@ impl DashboardData {
             }
             DashboardEvent::Preparing(preparing) => self.preparing = preparing,
             DashboardEvent::WorkspaceStep(message) => return self.step(message),
+            DashboardEvent::IndexFailed { repo, reason } => {
+                return Some(Notice::index_failed(&repo, &reason));
+            }
             DashboardEvent::Status(status) => self.link_status(status),
             // The open workspace reads what it shows (`app/dashboard.rs`).
             DashboardEvent::WorkspaceChanged { .. }

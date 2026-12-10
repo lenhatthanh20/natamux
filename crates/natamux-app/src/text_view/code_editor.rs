@@ -303,7 +303,8 @@ impl TextInput {
         };
         cx.stop_propagation();
         let selected = !self.model.selection().is_empty();
-        let edits = EditState::new(self.focus.clone(), selected, self.read_only);
+        let go_to = self.names_a_word(at);
+        let edits = EditState::new(self.focus.clone(), selected, self.read_only, go_to);
         let menu = row_menu(edits, blame, row, window, cx);
         let dismiss = cx.subscribe_in(
             &menu,

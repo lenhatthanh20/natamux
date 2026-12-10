@@ -13,6 +13,15 @@ pub struct Job {
     #[serde(default)]
     pub task_id: Option<String>,
     pub started_at: String,
+    /// Files done and files to do, for a job that counts (the code index).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<JobProgress>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+pub struct JobProgress {
+    pub done: u64,
+    pub total: u64,
 }
 
 /// The body of `GET /jobs`, and the payload of `jobs.changed`.
@@ -39,6 +48,19 @@ mod tests {
         assert_eq!(list.jobs.len(), 2);
         assert_eq!(list.jobs[0].task_id.as_deref(), Some("T-0001"));
         assert_eq!(list.jobs[1].task_id, None);
+    }
+
+    #[test]
+    fn reads_the_progress_of_a_job() {
+        let list: JobList = serde_json::from_str(
+            r#"{"jobs":[{"id":"j1","kind":"index","label":"Indexing x","taskId":null,
+                "startedAt":"2026-12-10T01:00:00.000Z","progress":{"done":3,"total":9}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            list.jobs[0].progress,
+            Some(JobProgress { done: 3, total: 9 })
+        );
     }
 
     #[test]

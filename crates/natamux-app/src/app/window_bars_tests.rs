@@ -45,6 +45,7 @@ fn job() -> Job {
         label: "Fetching natamux".into(),
         task_id: None,
         started_at: "2026-10-08T09:00:00.000Z".into(),
+        progress: None,
     }
 }
 

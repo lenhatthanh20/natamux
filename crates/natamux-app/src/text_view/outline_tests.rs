@@ -1,12 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::ops::Range;
+
+use natamux_syntax::outline::query_problem;
 use serde_json::{Value, json};
 
 use super::*;
 use crate::app::golden_files;
 use crate::app::shots_text::{LONG_FILE, STICKY_FILE, long_file, sticky_file};
 use crate::git::languages::golden_tests::fixtures;
-use crate::git::languages::lang_for;
+use crate::git::languages::{Lang, lang_for};
 
 fn at(text: &str, offset: usize) -> Value {
     let before = &text.as_bytes()[..offset];

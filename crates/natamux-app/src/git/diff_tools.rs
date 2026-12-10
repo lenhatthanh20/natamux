@@ -8,9 +8,11 @@ use gpui::WeakEntity;
 use ui::{ContextMenu, prelude::*};
 
 use super::ChangesView;
-use crate::app::shortcuts::{FindInEditor, GoToLine, OpenInEditor, ShowOutline};
+use crate::app::shortcuts::{FindInEditor, GoToDefinition, GoToLine, OpenInEditor, ShowOutline};
 use crate::components::go_to_line::open_go_to_line;
 use crate::components::menu::icon_entry;
+use crate::files::definitions::ask_definition;
+use crate::files::nav_history::Place;
 use crate::files::outline_picker::open_outline;
 use crate::git::change_rules::{BodyKind, opens_in_editor};
 use crate::git::editor_find::open_editor_find;
@@ -53,6 +55,9 @@ impl ChangesView {
         root.on_action(cx.listener(|view, _: &FindInEditor, window, cx| view.find(window, cx)))
             .on_action(cx.listener(|view, _: &GoToLine, window, cx| view.go_to_line(window, cx)))
             .on_action(cx.listener(|view, _: &ShowOutline, window, cx| view.outline(window, cx)))
+            .on_action(cx.listener(|view, _: &GoToDefinition, window, cx| {
+                view.go_to_definition(None, window, cx)
+            }))
             .on_action(
                 cx.listener(|view, _: &OpenInEditor, window, cx| view.open_in_editor(window, cx)),
             )
@@ -98,6 +103,33 @@ impl ChangesView {
             window,
             cx,
         );
+    }
+
+    /// A Mod+click asked for a definition: run it now that a window is at hand.
+    pub(super) fn take_definition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(at) = self.definition_asked.take() {
+            cx.defer_in(window, move |view, window, cx| {
+                view.go_to_definition(at, window, cx)
+            });
+        }
+    }
+
+    /// F12, Mod+click and the right-click item on the working tree's side. A local answer opens
+    /// the file in the editor tab at the definition, as an answer in another file does.
+    fn go_to_definition(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(task), Some(path)) = (self.task_id.clone(), self.shown_path(cx)) else {
+            return;
+        };
+        let Some((jump, (row, column))) = self.diff.read(cx).definition_at(at, window, cx) else {
+            return;
+        };
+        let from = Place {
+            path: path.clone(),
+            row,
+            column,
+        };
+        let dashboard = self.dashboard.clone();
+        ask_definition(&dashboard, &task, &path, from, jump, window, cx);
     }
 
     /// Open in editor (F4, the toolbar's button, the diff's menu): the shown file in the editor

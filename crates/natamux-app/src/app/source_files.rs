@@ -5,6 +5,7 @@ use natamux_proto::stages::actions::StageFileText;
 use natamux_proto::tasks::attachments::Attachment;
 use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
 use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
+use natamux_proto::workspaces::symbols::{DefinitionQuery, IndexState, SymbolList};
 
 use super::Source;
 
@@ -42,6 +43,27 @@ impl Source {
             |c| c.replace_in_files(task_id, request),
             |f| f.replace_in_files(task_id, fake),
         )
+    }
+
+    /// Where a name is defined (T-0434). The daemon waits while the worktree is indexed.
+    pub fn definitions(&self, task_id: &str, query: DefinitionQuery) -> Answer<SymbolList> {
+        let fake = query.clone();
+        self.ask(
+            |c| c.definitions(task_id, query),
+            |f| f.definitions(task_id, &fake),
+        )
+    }
+
+    /// The symbols of the worktree whose name fuzzy-matches `query`.
+    pub fn symbols(&self, task_id: &str, query: &str, types: &str) -> Answer<SymbolList> {
+        self.ask(
+            |c| c.symbols(task_id, query, types),
+            |f| f.symbols(task_id, query),
+        )
+    }
+
+    pub fn symbol_state(&self, task_id: &str) -> Answer<IndexState> {
+        self.ask(|c| c.symbol_state(task_id), |f| f.symbol_state(task_id))
     }
 
     pub fn read_workspace_file(&self, task_id: &str, path: &str) -> Answer<WorkspaceFile> {

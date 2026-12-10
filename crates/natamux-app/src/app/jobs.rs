@@ -1,15 +1,67 @@
 //! The footer's words about the jobs
 //! that run now. The clock is a parameter (`now_ms`, Unix milliseconds).
 
-use natamux_proto::tasks::job::Job;
+use natamux_proto::tasks::job::{Job, JobProgress};
+
+/// The share done, 0 to 100.
+pub fn percent(done: u64, total: u64) -> u32 {
+    if total == 0 {
+        return 0;
+    }
+    (u128::from(done.min(total)) * 100 / u128::from(total)) as u32
+}
+
+/// The index job with the most files left, with its progress (T-0434). The footer shows its bar.
+pub fn index_job(jobs: &[Job]) -> Option<(&Job, JobProgress)> {
+    jobs.iter()
+        .filter(|job| job.kind == "index")
+        .filter_map(|job| Some((job, job.progress?)))
+        .max_by_key(|(_, progress)| progress.total.saturating_sub(progress.done))
+}
+
+/// The project of an index job: its label is "Indexing <repo>".
+fn repo_of(job: &Job) -> &str {
+    job.label.strip_prefix("Indexing ").unwrap_or(&job.label)
+}
+
+/// 12000 as "12 000".
+fn spaced(number: u64) -> String {
+    let digits = number.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(' ');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// The tooltip of the footer's index bar.
+pub fn index_tip(job: &Job, progress: JobProgress) -> String {
+    format!(
+        "Building the code index of {}: {} of {} files. Go to definition works when it is done.",
+        repo_of(job),
+        spaced(progress.done),
+        spaced(progress.total)
+    )
+}
+
+/// The label of a job, with the percent of an index job: "Indexing natamux 42%".
+fn label_of(job: &Job) -> String {
+    match job.progress.filter(|_| job.kind == "index") {
+        Some(progress) => format!("{} {}%", job.label, percent(progress.done, progress.total)),
+        None => job.label.clone(),
+    }
+}
 
 /// What the footer says about the jobs. None: no job, so it shows nothing.
 pub fn jobs_label(jobs: &[Job]) -> Option<String> {
     match jobs {
         [] => None,
         [only] => Some(match &only.task_id {
-            None => only.label.clone(),
-            Some(task_id) => format!("{} · {task_id}", only.label),
+            None => label_of(only),
+            Some(task_id) => format!("{} · {task_id}", label_of(only)),
         }),
         many => Some(format!("{} background jobs", many.len())),
     }
@@ -64,21 +116,31 @@ pub struct JobRow {
     pub disabled: bool,
     /// What a click opens.
     pub open_task: Option<String>,
+    /// The percent of an index job, for the row's bar.
+    pub percent: Option<u32>,
 }
 
 pub fn job_rows(jobs: &[Job], now_ms: i64) -> Vec<JobRow> {
     jobs.iter()
         .map(|job| {
             let elapsed = format_elapsed(&job.started_at, now_ms);
+            let progress = job.progress.filter(|_| job.kind == "index");
+            let hint = match (&job.task_id, progress) {
+                (_, Some(progress)) => format!(
+                    "{} / {} · {elapsed}",
+                    spaced(progress.done),
+                    spaced(progress.total)
+                ),
+                (None, None) => elapsed,
+                (Some(task_id), None) => format!("{task_id} · {elapsed}"),
+            };
             JobRow {
                 id: job.id.clone(),
                 label: job.label.clone(),
-                hint: match &job.task_id {
-                    None => elapsed,
-                    Some(task_id) => format!("{task_id} · {elapsed}"),
-                },
+                hint,
                 disabled: job.task_id.is_none(),
                 open_task: job.task_id.clone(),
+                percent: progress.map(|progress| percent(progress.done, progress.total)),
             }
         })
         .collect()
@@ -95,6 +157,7 @@ mod tests {
             label: label.into(),
             task_id: task_id.map(String::from),
             started_at: started_at.into(),
+            progress: None,
         }
     }
 
@@ -114,6 +177,19 @@ mod tests {
             None,
             "2026-10-21T09:02:00.000Z",
         )
+    }
+
+    fn indexing(done: u64, total: u64) -> Job {
+        Job {
+            kind: "index".into(),
+            progress: Some(JobProgress { done, total }),
+            ..job(
+                "job-3",
+                "Indexing natamux",
+                None,
+                "2026-10-21T09:00:00.000Z",
+            )
+        }
     }
 
     fn at(text: &str) -> i64 {
@@ -180,5 +256,52 @@ mod tests {
         assert_eq!(rows[1].hint, "1m");
         assert!(rows[1].disabled);
         assert_eq!(rows[1].open_task, None);
+    }
+
+    #[test]
+    fn an_index_job_says_its_percent_in_the_label_and_the_row() {
+        let job = indexing(12_000, 28_500);
+        assert_eq!(
+            jobs_label(std::slice::from_ref(&job)).as_deref(),
+            Some("Indexing natamux 42%")
+        );
+        let rows = job_rows(&[job], at("2026-10-21T09:00:18.000Z"));
+        assert_eq!(rows[0].hint, "12 000 / 28 500 · 18s");
+        assert_eq!(rows[0].percent, Some(42));
+        assert_eq!(job_rows(&[push()], 0)[0].percent, None);
+    }
+
+    #[test]
+    fn several_jobs_keep_the_count_and_the_bar_is_of_the_index_job_with_most_files_left() {
+        let (small, big) = (indexing(90, 100), indexing(100, 40_000));
+        assert_eq!(
+            jobs_label(&[push(), small.clone()]).as_deref(),
+            Some("2 background jobs")
+        );
+        let jobs = [push(), small, big.clone()];
+        assert_eq!(index_job(&jobs).map(|(job, _)| job), jobs.get(2));
+        assert_eq!(index_job(&[push()]), None);
+        let tip = index_tip(
+            &big,
+            JobProgress {
+                done: 12_000,
+                total: 31_000,
+            },
+        );
+        assert_eq!(
+            tip,
+            "Building the code index of natamux: 12 000 of 31 000 files. Go to definition works when it is done."
+        );
+    }
+
+    #[test]
+    fn counts_the_percent_without_overflow() {
+        assert_eq!(percent(0, 0), 0);
+        assert_eq!(percent(5, 4), 100);
+        // The share rounds down.
+        assert_eq!(percent(u64::MAX / 2, u64::MAX), 49);
+        assert_eq!(spaced(999), "999");
+        assert_eq!(spaced(1_000), "1 000");
+        assert_eq!(spaced(1_234_567), "1 234 567");
     }
 }
