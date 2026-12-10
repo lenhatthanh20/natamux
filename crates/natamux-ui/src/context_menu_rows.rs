@@ -2,10 +2,10 @@
 //! beside its row. Sizes and colours come from `context_menu_look.rs` (T-0430, mockup A).
 
 use gpui::{
-    Anchor, AnyElement, App, Context, DismissEvent, Div, Entity, InteractiveElement, IntoElement,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, anchored, canvas, div,
-    prelude::FluentBuilder, px,
+    AbsoluteLength, Anchor, AnyElement, App, Context, DefiniteLength, DismissEvent, Div, Entity,
+    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    ParentElement, Pixels, Role, SharedString, StatefulInteractiveElement, Styled, Window, anchored,
+    canvas, div, prelude::FluentBuilder, px,
 };
 
 use super::look::{self, Tones};
@@ -76,7 +76,7 @@ impl ContextMenu {
         let (fill, _) = look::lit_colors(cx);
         ListItem::new(ix)
             .spacing(self.spacing)
-            .height(look::row_height().into())
+            .height(DefiniteLength::from(AbsoluteLength::from(look::row_height())))
             .selected_fill(fill)
     }
 
@@ -160,9 +160,9 @@ impl ContextMenu {
                 div()
                     .id(("menu-row", ix))
                     .when(pickable, |row| {
-                        row.on_hover(cx.listener(move |this, on: &bool, _, cx| {
-                            this.hover_row(ix, *on, cx)
-                        }))
+                        row.on_hover(
+                            cx.listener(move |this, on: &bool, _, cx| this.hover_row(ix, *on, cx)),
+                        )
                     })
                     .child(item)
                     .into_any_element()
@@ -210,16 +210,15 @@ impl ContextMenu {
             .px(look::extra_side())
             .gap(look::icon_gap())
             .children(check_start)
-            .when_some(icon.clone().filter(|_| before), |line, icon| line.child(icon))
+            .when_some(icon.clone().filter(|_| before), |line, icon| {
+                line.child(icon)
+            })
             .child(h_flex().flex_1().min_w_0().child(text))
             .when_some(icon.filter(|_| after), |line, icon| line.child(icon))
             .children(check_end)
             .debug_selector(|| format!("MENU_ITEM-{}", entry.label))
             .children(keys.map(|keys| {
-                let keys = keys
-                    .size(look::key_size())
-                    .disabled(off)
-                    .color(tones.keys);
+                let keys = keys.size(look::key_size()).disabled(off).color(tones.keys);
                 div().ml(look::key_gap()).child(keys)
             }));
 
@@ -246,9 +245,7 @@ impl ContextMenu {
         div()
             .id(("menu-row", ix))
             .when(!off, |row| {
-                row.on_hover(cx.listener(move |this, on: &bool, _, cx| {
-                    this.hover_row(ix, *on, cx)
-                }))
+                row.on_hover(cx.listener(move |this, on: &bool, _, cx| this.hover_row(ix, *on, cx)))
             })
             .child(item)
             .into_any_element()

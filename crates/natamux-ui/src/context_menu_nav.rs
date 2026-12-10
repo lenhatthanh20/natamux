@@ -367,12 +367,7 @@ impl ContextMenu {
         }
         column
             .child(record_box(self.side.last_box.clone(), true))
-            .child(
-                v_flex()
-                    .w_full()
-                    .py(look::frame_pad_y())
-                    .children(rows),
-            )
+            .child(v_flex().w_full().py(look::frame_pad_y()).children(rows))
     }
 }
 

@@ -83,7 +83,11 @@ pub(super) fn entry_tones(
             keys: on_accent,
         };
     }
-    let usual = if toggle { Color::Accent } else { Color::Default };
+    let usual = if toggle {
+        Color::Accent
+    } else {
+        Color::Default
+    };
     let icon = icon_color.unwrap_or(usual);
     let label = if icon == Color::Error {
         Color::Error
