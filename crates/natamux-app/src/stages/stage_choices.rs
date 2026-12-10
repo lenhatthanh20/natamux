@@ -109,9 +109,10 @@ pub fn open_agent_menu(position: Point<Pixels>, on: OnCommand, window: &mut Wind
     let menu = ContextMenu::build(window, cx, move |menu, _, _| {
         agents.into_iter().fold(menu, |menu, (id, label)| {
             let on = on.clone();
-            menu.item(icon_entry(label, "bot").handler(move |window, cx| {
-                on(PanelCommand::PickAgent(id.clone()), window, cx)
-            }))
+            menu.item(
+                icon_entry(label, "bot")
+                    .handler(move |window, cx| on(PanelCommand::PickAgent(id.clone()), window, cx)),
+            )
         })
     });
     MenuLayer::open(menu, position, window, cx);

@@ -169,12 +169,14 @@ pub fn open_tab_menu(
                     dashboard.close_other_files(task, path, false, cx)
                 })
             }))
-            .item(icon_entry("Close to the Right", "chevron-right").handler(move |_, cx| {
-                let (dashboard, task, path) = &right;
-                dashboard.update(cx, |dashboard, cx| {
-                    dashboard.close_other_files(task, path, true, cx)
-                })
-            }))
+            .item(
+                icon_entry("Close to the Right", "chevron-right").handler(move |_, cx| {
+                    let (dashboard, task, path) = &right;
+                    dashboard.update(cx, |dashboard, cx| {
+                        dashboard.close_other_files(task, path, true, cx)
+                    })
+                }),
+            )
             .separator();
         copy_path_items(menu, &file.0, &file.1, &file.2, cx)
     });

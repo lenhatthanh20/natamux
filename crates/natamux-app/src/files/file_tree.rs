@@ -403,9 +403,8 @@ pub fn copy_path_items(
                 copy_with_toast(&to_full, path, "path", cx);
             }
         });
-    let copy_relative = icon_entry("Copy Relative Path", "copy").handler(move |_, cx| {
-        copy_with_toast(&to_relative, &relative, "relative path", cx)
-    });
+    let copy_relative = icon_entry("Copy Relative Path", "copy")
+        .handler(move |_, cx| copy_with_toast(&to_relative, &relative, "relative path", cx));
     menu.item(copy_full).item(copy_relative)
 }
 
