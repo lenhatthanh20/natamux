@@ -31,7 +31,7 @@ The tab shows each terminal in its own pane. Terminal 1 is always there. The age
 | Maximize the task's terminals | Click **Maximize Terminal N**, or press `Mod+Shift+Enter` in the pane |
 | Restore the split | Click **Restore Terminal N**, or press `Mod+Shift+Enter` again |
 | Close a terminal | Click **Close terminal (ends the process)** in the pane header |
-| Find text | Press `Mod+F`. On Windows and Linux, press `Ctrl+Shift+F` in a terminal |
+| Find text | Press `Cmd+F` on macOS, or `Ctrl+Shift+F` on Windows and Linux |
 
 Maximize is a mode of the task. While it is on, the task shows one terminal at a time, full size: the terminal you pick in the sidebar, a new terminal, or the next one when you close the shown terminal. The task keeps the mode when you open another task, and after a restart, until you restore it. When you come back, it shows the terminal you looked at last.
 
@@ -58,7 +58,7 @@ To jump to an extra terminal of any workspace, press `Mod+J` outside a terminal,
 
 ### Find in the terminal
 
-`Mod+F` (`Ctrl+Shift+F` on Windows and Linux) opens **Find**. Press `Enter` for the next match and `Shift+Enter` for the previous one. **Match case** and **Use regular expression** are toggles. `Esc` closes the bar.
+`Cmd+F` on macOS, or `Ctrl+Shift+F` on Windows and Linux, opens **Find**. (`Cmd+Shift+F` on macOS opens **Find in Files**, and so does `Ctrl+Shift+F` on Windows and Linux outside a terminal.) Press `Enter` for the next match and `Shift+Enter` for the previous one. **Match case** and **Use regular expression** are toggles. `Esc` closes the bar.
 
 When you scroll up, **Jump to latest** brings you back to the end. Links to web addresses open in a new tab. A terminal keeps its screen and the history above it while no one looks at it, so when you switch tasks or reload the dashboard, you can scroll back as far as the pane could. In the desktop app, a terminal that fell far behind its output (an agent that prints a lot while the pane is hidden, or a lost connection) comes back with only its last 1,000 lines of history, so it shows again sooner. When the pane is narrower or wider than before, long lines wrap again to fit it, as in any terminal.
 

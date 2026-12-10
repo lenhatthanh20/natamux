@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 natamux-proto.workspace = true
+regex.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 url.workspace = true

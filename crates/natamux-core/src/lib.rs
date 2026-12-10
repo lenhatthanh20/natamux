@@ -41,9 +41,11 @@ pub mod stages {
 }
 pub mod workspaces {
     pub mod branch_name;
+    pub mod file_mask;
     pub mod private_dir;
     pub mod safe_write;
     pub mod slug;
+    pub mod text_find;
 }
 pub mod tasks {
     pub mod attachments;

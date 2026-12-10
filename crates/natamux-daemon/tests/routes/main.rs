@@ -28,6 +28,7 @@ mod repo_trust;
 mod repos;
 mod repos_order;
 mod review_comments;
+mod search;
 mod security;
 mod server;
 mod socket;

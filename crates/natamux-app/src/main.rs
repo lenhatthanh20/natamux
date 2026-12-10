@@ -58,6 +58,7 @@ mod app {
     pub mod shots;
     pub mod shots_files;
     pub mod shots_input;
+    pub mod shots_search;
     pub mod shots_settings;
     pub mod shots_stages;
     pub mod shots_start_task;
@@ -164,11 +165,20 @@ mod files {
     pub mod file_icon_view;
     pub mod file_icons;
     pub mod file_picker;
+    pub mod file_picker_match;
     pub mod file_picker_rules;
     pub mod file_reads;
+    pub mod file_search;
+    pub mod file_search_fields;
+    pub mod file_search_moves;
+    pub mod file_search_preview;
+    pub mod file_search_replace;
+    pub mod file_search_rows;
+    pub mod file_search_rules;
     pub mod file_status_bar;
     pub mod file_tab_strip;
     pub mod file_tree;
+    pub mod file_tree_menu;
     pub mod file_tree_rows;
     pub mod file_types;
     pub mod file_writes;

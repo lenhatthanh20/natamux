@@ -179,7 +179,20 @@ impl FileEditor {
     /// `line` and `column` (1-based) once the text is there.
     pub fn go_to_when_ready(&mut self, line: u32, column: Option<u32>, cx: &mut Context<Self>) {
         self.go_to = Some((line, column));
+        self.go_to_len = None;
         cx.notify();
+    }
+
+    /// Like `go_to_when_ready`, and `len` characters are selected from there when it is given.
+    pub fn go_to_match_when_ready(
+        &mut self,
+        line: u32,
+        column: Option<u32>,
+        len: Option<u32>,
+        cx: &mut Context<Self>,
+    ) {
+        self.go_to_when_ready(line, column, cx);
+        self.go_to_len = len;
     }
 
     /// Goes to the line asked for, in the Source view, once the editor is there.
@@ -190,8 +203,12 @@ impl FileEditor {
         let Some((line, column)) = self.go_to.take() else {
             return;
         };
+        let len = self.go_to_len.take();
         self.set_rendered(false, window, cx);
-        body.update(cx, |body, cx| body.go_to(line, column, window, cx));
+        body.update(cx, |body, cx| match len {
+            Some(len) => body.select_match(line, column, len, window, cx),
+            None => body.go_to(line, column, window, cx),
+        });
         window.focus(&body.read(cx).focus_handle(cx), cx);
     }
 

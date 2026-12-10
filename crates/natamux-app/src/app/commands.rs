@@ -31,7 +31,9 @@ pub const COMMENT_BOX: &str = "NatamuxCommentBox";
 pub(super) const SINGLE: &[&str] = &[BODY, LIST, DETAILS];
 
 pub use super::command_types::{Category, Command, MenuName, SheetGroup};
-pub(super) use super::command_types::{command, group, hidden, keys, menu, suggested, when};
+pub(super) use super::command_types::{
+    command, group, hidden, keys, menu, off_mac, suggested, when,
+};
 pub use super::command_when::{CommandState, When};
 pub use super::commands_app::{APP_COMMANDS, ZOOM_COMMANDS};
 pub use super::commands_editor::EDITOR_COMMANDS;
@@ -368,13 +370,17 @@ pub const COMMANDS: &[Command] = &[
         &["Ctrl+Shift+`"],
         &[],
     ),
-    // Inside a terminal only, so the shell keeps Ctrl+F elsewhere.
+    // Inside a terminal only, so the shell keeps Ctrl+F elsewhere. Mod+Shift+F is Find in Files,
+    // but off macOS a terminal keeps Ctrl+Shift+F (T-0432).
     keys(
         hidden(group(
-            command("terminal.find", "Find in the terminal", Workspace),
+            off_mac(
+                command("terminal.find", "Find in the terminal", Workspace),
+                &["Ctrl+Shift+F"],
+            ),
             SheetGroup::Panes,
         )),
-        &["Mod+F", "Mod+Shift+F"],
+        &["Mod+F"],
         &[TERMINAL],
     ),
     // Esc in the find bar is the global `escape`: the bar takes it before the shell.

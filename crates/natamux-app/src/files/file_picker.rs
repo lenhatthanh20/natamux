@@ -4,29 +4,101 @@
 //! comes from the daemon once per task and is kept until the workspace changes
 //! (`workspace.dirty`); the open and the closed files show at once.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{
-    DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, ScrollStrategy,
-    Subscription, UniformListScrollHandle, uniform_list,
+    DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle,
+    KeyDownEvent, ScrollHandle, StyledText, Subscription,
 };
-use ui::{ListItem, ListItemSpacing, prelude::*};
+use ui::prelude::*;
 
 use super::file_icon_view::file_icon;
-use super::file_picker_rules::{FileRow, file_rows};
+use super::file_picker_rules::{FileGroup, FileRow, file_rows};
 use crate::app::dashboard::Dashboard;
-use crate::components::dialog::{DialogFrame, DialogLayer, DialogSize, DialogView};
-use crate::components::form::{input_box, text_editor};
+use crate::components::dialog::{DialogLayer, DialogSize, DialogView};
+use crate::components::form::text_editor;
+use crate::components::icons::icon_path;
+use crate::components::scrollbars::scroll_area;
 use crate::git::change_rules::split_path;
 use crate::text_view::text_box::{TextBox, TextEvent};
 
 /// Rows shown at once before the list scrolls.
-const MAX_SHOWN: f32 = 12.;
+const MAX_SHOWN: usize = 12;
+const ROW_H: f32 = 26.;
+const LABEL_H: f32 = 20.;
+/// The daemon lists this many files at most.
+const LISTED_MAX: usize = 20_000;
 
 pub const LOADING: &str = "Loading files\u{2026}";
 pub const FAILED: &str = "Could not list the files.";
 pub const NO_MATCH: &str = "No file matches.";
 pub const NO_RECENT: &str = "Type a file name.";
+pub const TRUNCATED: &str = "Only the first 20000 files are listed.";
+pub const PLACEHOLDER: &str = "Search files by name (name:line, dir/name, *.rs)";
+
+/// A line of the list: a group label, the row at that index of `rows`, or the last note.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Item {
+    Label(FileGroup),
+    Row(usize),
+    Truncated,
+}
+
+/// The lines of the list: a label where the group changes, then the rows.
+fn list_items(rows: &[FileRow], truncated: bool) -> Vec<Item> {
+    let mut items = Vec::new();
+    let mut group = None;
+    for (index, row) in rows.iter().enumerate() {
+        if group != Some(row.group) {
+            group = Some(row.group);
+            items.push(Item::Label(row.group));
+        }
+        items.push(Item::Row(index));
+    }
+    if truncated {
+        items.push(Item::Truncated);
+    }
+    items
+}
+
+/// The height of the list: the lines up to the last of the first `MAX_SHOWN` rows.
+fn shown_height(items: &[Item]) -> f32 {
+    let (mut rows, mut height) = (0, 0.);
+    for item in items {
+        match item {
+            Item::Label(_) => height += LABEL_H,
+            Item::Row(_) if rows == MAX_SHOWN => break,
+            Item::Row(_) => {
+                rows += 1;
+                height += ROW_H;
+            }
+            Item::Truncated => height += ROW_H,
+        }
+    }
+    height
+}
+
+/// `text` with the char `ranges` in the accent colour and semibold.
+fn marked(text: &str, ranges: &[Range<usize>], cx: &App) -> StyledText {
+    let style = HighlightStyle {
+        color: Some(cx.theme().colors().text_accent),
+        font_weight: Some(FontWeight::SEMIBOLD),
+        ..Default::default()
+    };
+    let starts: Vec<usize> = text
+        .char_indices()
+        .map(|(byte, _)| byte)
+        .chain([text.len()])
+        .collect();
+    let marks = ranges
+        .iter()
+        .filter_map(|range| Some(*starts.get(range.start)?..*starts.get(range.end)?))
+        .filter(|bytes| bytes.start < bytes.end)
+        .map(|bytes| (bytes, style))
+        .collect::<Vec<_>>();
+    StyledText::new(text.to_owned()).with_highlights(marks)
+}
 
 /// The files of the worktree, as the daemon lists them.
 enum Listed {
@@ -44,7 +116,7 @@ pub fn open_file_picker(
 ) {
     let (dashboard, task_id) = (dashboard.clone(), task_id.to_owned());
     let picker = cx.new(|cx| {
-        let input = text_editor("Open a file by name", None, window, cx);
+        let input = text_editor(PLACEHOLDER, None, window, cx);
         let edits = input.subscribe(cx, |this: &mut FilePicker, _, event, cx| {
             if event == TextEvent::Edited {
                 this.refresh(cx);
@@ -58,15 +130,19 @@ pub fn open_file_picker(
         };
         let kept = dashboard.read(cx).files.file_list(&task_id);
         let read = kept.is_none();
+        // The kept list has no flag: a full list is taken as cut.
+        let truncated = kept.as_ref().is_some_and(|files| files.len() >= LISTED_MAX);
         let mut picker = FilePicker {
             dashboard,
             task_id,
             input,
             files: kept.map_or(Listed::Loading, Listed::Ready),
             recent,
+            truncated,
             rows: Vec::new(),
+            items: Vec::new(),
             active: 0,
-            scroll: UniformListScrollHandle::new(),
+            scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
             _edits: edits,
         };
@@ -90,8 +166,13 @@ pub struct FilePicker {
     recent: Vec<String>,
     /// The rows for the text typed, worked out when it or the list changes.
     rows: Vec<FileRow>,
+    /// The lines of the list: the rows with their group labels.
+    items: Vec<Item>,
+    /// The list answer was cut by the daemon.
+    truncated: bool,
+    /// The selected row (an index of `rows`, never a label).
     active: usize,
-    scroll: UniformListScrollHandle,
+    scroll: ScrollHandle,
     focus: FocusHandle,
     _edits: Subscription,
 }
@@ -108,7 +189,10 @@ impl FilePicker {
             let answer = answer.await;
             this.update(cx, |this, cx| {
                 this.files = match answer {
-                    Ok(list) => this.keep(Rc::new(list.files), mark, cx),
+                    Ok(list) => {
+                        this.truncated = list.truncated || list.files.len() >= LISTED_MAX;
+                        this.keep(Rc::new(list.files), mark, cx)
+                    }
                     Err(_) => Listed::Failed,
                 };
                 this.refresh(cx);
@@ -134,7 +218,9 @@ impl FilePicker {
             _ => &[],
         };
         self.rows = file_rows(files, &self.recent, &query);
+        self.items = list_items(&self.rows, self.truncated);
         self.active = 0;
+        self.scroll.scroll_to_item(0);
         cx.notify();
     }
 
@@ -173,8 +259,17 @@ impl FilePicker {
         } else {
             (self.active + count - 1) % count
         };
-        self.scroll
-            .scroll_to_item(self.active, ScrollStrategy::Nearest);
+        let line = self
+            .items
+            .iter()
+            .position(|item| *item == Item::Row(self.active));
+        // A first row shows its label too.
+        let line = if self.active == 0 {
+            0
+        } else {
+            line.unwrap_or(0)
+        };
+        self.scroll.scroll_to_item(line);
         cx.notify();
     }
 
@@ -192,56 +287,88 @@ impl FilePicker {
         cx.stop_propagation();
     }
 
-    fn render_list(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.rows.is_empty() {
-            return None;
-        }
-        let (rows, active) = (self.rows.clone(), self.active);
-        let shown = (rows.len() as f32).min(MAX_SHOWN);
-        Some(
-            uniform_list(
-                "file-picker-rows",
-                rows.len(),
-                cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                    range
-                        .filter_map(|index| Some((index, rows.get(index)?)))
-                        .map(|(index, row)| this.render_row(index, row, index == active, cx))
-                        .collect()
-                }),
-            )
-            .track_scroll(&self.scroll)
-            .h(rems_from_px(28. * shown))
-            .into_any_element(),
-        )
-    }
-
-    fn render_row(
-        &self,
-        index: usize,
-        row: &FileRow,
-        active: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let (folder, name) = split_path(&row.path);
-        ListItem::new(("file-picker-row", index))
-            .inset(true)
-            .spacing(ListItemSpacing::Sparse)
-            .toggle_state(active)
-            .on_click(cx.listener(move |this, _, window, cx| this.pick(index, window, cx)))
+    fn render_label(group: FileGroup, cx: &App) -> AnyElement {
+        let colors = cx.theme().colors();
+        h_flex()
+            .flex_none()
+            .h(rems_from_px(LABEL_H))
+            .items_center()
+            .child(div().flex_1().h(px(1.)).bg(colors.border_variant))
             .child(
-                h_flex()
-                    .min_w_0()
-                    .gap_2()
-                    .child(file_icon(&row.path, cx))
-                    .child(Label::new(name.to_owned()).size(LabelSize::Small))
-                    .child(
-                        Label::new(folder.trim_end_matches('/').to_owned())
-                            .size(LabelSize::XSmall)
-                            .color(Color::Muted)
-                            .truncate(),
-                    ),
+                div()
+                    .px(rems_from_px(12.0_f32))
+                    .text_size(rems_from_px(11.0_f32))
+                    .text_color(colors.text_muted)
+                    .child(group.label()),
             )
             .into_any_element()
+    }
+
+    fn render_note(cx: &App) -> AnyElement {
+        h_flex()
+            .flex_none()
+            .h(rems_from_px(ROW_H))
+            .px(rems_from_px(12.0_f32))
+            .items_center()
+            .text_xs()
+            .text_color(cx.theme().colors().text_muted)
+            .child(TRUNCATED)
+            .into_any_element()
+    }
+
+    fn render_row(&self, index: usize, row: &FileRow, cx: &mut Context<Self>) -> AnyElement {
+        let colors = cx.theme().colors();
+        let (folder, name) = split_path(&row.path);
+        let folder = folder.trim_end_matches('/');
+        let (selected, hover, ink, muted) = (
+            colors.element_selected,
+            colors.element_hover,
+            colors.text,
+            colors.text_muted,
+        );
+        let clipped = |text: StyledText| {
+            div()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .child(text)
+        };
+        h_flex()
+            .id(("file-picker-row", index))
+            .flex_none()
+            .w_full()
+            .h(rems_from_px(ROW_H))
+            .px(rems_from_px(12.0_f32))
+            .gap_2()
+            .items_center()
+            .when(index == self.active, |this| this.bg(selected))
+            .hover(move |style| style.bg(hover))
+            .on_click(cx.listener(move |this, _, window, cx| this.pick(index, window, cx)))
+            .child(file_icon(&row.path, cx).size(rems_from_px(14.0_f32)))
+            .child(
+                clipped(marked(name, &row.name_ranges, cx))
+                    .flex_none()
+                    .text_color(ink),
+            )
+            .child(
+                clipped(marked(folder, &row.folder_ranges, cx))
+                    .flex_1()
+                    .text_xs()
+                    .text_color(muted),
+            )
+            .into_any_element()
+    }
+
+    fn render_items(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        self.items
+            .iter()
+            .filter_map(|item| match item {
+                Item::Label(group) => Some(Self::render_label(*group, cx)),
+                Item::Row(index) => Some(self.render_row(*index, self.rows.get(*index)?, cx)),
+                Item::Truncated => Some(Self::render_note(cx)),
+            })
+            .collect()
     }
 }
 
@@ -255,7 +382,7 @@ impl Focusable for FilePicker {
 
 impl DialogView for FilePicker {
     fn size(&self) -> DialogSize {
-        DialogSize::Medium
+        DialogSize::Wide
     }
 
     fn tab_ring(&self, cx: &App) -> Vec<FocusHandle> {
@@ -268,24 +395,102 @@ impl DialogView for FilePicker {
 }
 
 impl Render for FilePicker {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let note = self.note(cx).map(|text| {
             div()
+                .px(rems_from_px(12.0_f32))
                 .py_2()
                 .child(Label::new(text).size(LabelSize::Small).color(Color::Muted))
         });
-        let frame = DialogFrame::new(
-            "Open a file",
-            cx.listener(|_, _, _, cx| cx.emit(DismissEvent)),
-        )
-        .body_padded()
-        .child(input_box(&self.input, cx))
-        .children(self.render_list(cx))
-        .children(note);
+        let colors = cx.theme().colors();
+        let field = h_flex()
+            .h(rems_from_px(32.0_f32))
+            .px_2p5()
+            .gap_2()
+            .items_center()
+            .rounded_md()
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.editor_background)
+            .child(
+                Icon::from_path(icon_path("search"))
+                    .size(IconSize::Small)
+                    .color(Color::Muted),
+            )
+            .child(div().flex_1().min_w_0().child(self.input.clone()));
+        let lines = self.render_items(cx);
+        let list = (!lines.is_empty()).then(|| {
+            let list = v_flex()
+                .id("file-picker-rows")
+                .max_h(rems_from_px(shown_height(&self.items)))
+                .overflow_y_scroll()
+                .track_scroll(&self.scroll)
+                .children(lines);
+            scroll_area(list, &self.scroll, window, cx)
+        });
+        // No title bar and no footer: the placeholder carries the hints.
+        let frame = v_flex()
+            .w_full()
+            .overflow_hidden()
+            .elevation_3(cx)
+            .rounded(px(10.))
+            .child(
+                div()
+                    .px(rems_from_px(10.0_f32))
+                    .pt(rems_from_px(10.0_f32))
+                    .pb(rems_from_px(4.0_f32))
+                    .child(field),
+            )
+            .children(list)
+            .children(note)
+            .child(div().h(rems_from_px(6.0_f32)));
         div()
             .key_context("Dialog")
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(Self::on_key))
             .child(frame)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(group: FileGroup) -> FileRow {
+        FileRow {
+            path: "a.rs".to_owned(),
+            line: None,
+            name_ranges: Vec::new(),
+            folder_ranges: Vec::new(),
+            group,
+        }
+    }
+
+    #[test]
+    fn a_label_stands_where_the_group_changes() {
+        let rows = [
+            row(FileGroup::Recent),
+            row(FileGroup::Recent),
+            row(FileGroup::Results),
+        ];
+        assert_eq!(
+            list_items(&rows, true),
+            [
+                Item::Label(FileGroup::Recent),
+                Item::Row(0),
+                Item::Row(1),
+                Item::Label(FileGroup::Results),
+                Item::Row(2),
+                Item::Truncated,
+            ]
+        );
+        assert!(list_items(&[], false).is_empty());
+    }
+
+    #[test]
+    fn twelve_rows_show_before_the_list_scrolls() {
+        let rows: Vec<FileRow> = (0..20).map(|_| row(FileGroup::Results)).collect();
+        let height = shown_height(&list_items(&rows, true));
+        assert_eq!(height, LABEL_H + 12. * ROW_H);
     }
 }

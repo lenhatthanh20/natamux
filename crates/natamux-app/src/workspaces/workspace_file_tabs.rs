@@ -81,10 +81,12 @@ impl WorkspaceView {
         };
         let shown = editor.read(cx).path().to_owned();
         let line = self.dashboard.update(cx, |dashboard, _| {
-            dashboard.take_line_request(task_id, &shown)
+            dashboard.take_match_request(task_id, &shown)
         });
-        if let Some((line, column)) = line {
-            editor.update(cx, |editor, cx| editor.go_to_when_ready(line, column, cx));
+        if let Some((line, column, len)) = line {
+            editor.update(cx, |editor, cx| {
+                editor.go_to_match_when_ready(line, column, len, cx)
+            });
         }
         v_flex()
             .size_full()

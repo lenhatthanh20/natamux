@@ -1,10 +1,13 @@
 //! The writable code view of the editor tab (`MonacoFile.tsx`, kind `edit`). It tells its owner
 //! the text after each edit; the owner turns that into a draft.
 
+use std::ops::Range;
+
 use gpui::{EventEmitter, FocusHandle, Focusable, Subscription};
 use ui::prelude::*;
 
 use super::file_status_bar::{Status, caret_info, status_bar};
+use crate::git::code_target::FindTarget;
 use crate::text_view::code_view::CodeView;
 use crate::text_view::text_box::TextEvent;
 
@@ -108,6 +111,19 @@ impl FileEditorBody {
         let at = line_offset(&self.text(cx), line, column);
         self.view.go_to_offset(at, window, cx);
     }
+
+    /// Select `len` characters from `line` and `column` (1-based), the row in the middle.
+    pub fn select_match(
+        &self,
+        line: u32,
+        column: Option<u32>,
+        len: u32,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let range = match_range(&self.text(cx), line, column, len);
+        self.view.select(range, window, cx);
+    }
 }
 
 /// `text` as Zed's clean on save left it: spaces and tabs off each line end; then, unless the
@@ -143,6 +159,21 @@ pub(crate) fn line_offset(text: &str, line: u32, column: Option<u32>) -> usize {
             .char_indices()
             .nth(chars)
             .map_or(line_text.len(), |(at, _)| at)
+}
+
+/// The byte range of `len` characters from `line` and `column` (see `line_offset`), cut at the
+/// end of the line.
+pub(crate) fn match_range(text: &str, line: u32, column: Option<u32>, len: u32) -> Range<usize> {
+    let start = line_offset(text, line, column);
+    let rest = text.get(start..).unwrap_or_default();
+    let line_end = rest.find('\n').unwrap_or(rest.len());
+    let end = rest
+        .get(..line_end)
+        .unwrap_or_default()
+        .char_indices()
+        .nth(len as usize)
+        .map_or(line_end, |(at, _)| at);
+    start..start + end
 }
 
 impl Focusable for FileEditorBody {

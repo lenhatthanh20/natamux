@@ -6,7 +6,7 @@
 use gpui::actions;
 
 use super::commands::{
-    Category, Command, DIFF_EDITOR, SheetGroup, When, command, group, hidden, keys, when,
+    Category, Command, DIFF_EDITOR, SheetGroup, When, command, group, hidden, keys, off_mac, when,
 };
 
 actions!(
@@ -70,9 +70,13 @@ pub const EDITOR_COMMANDS: &[Command] = &[
         &["Shift+Enter"],
         &[EDITOR_FIND],
     ),
+    // VS Code's Ctrl+H too, off macOS only: Cmd+H hides the app there (T-0432).
     in_workspace(keys(
         group(
-            command("editor.replace", "Replace in the file", Category::View),
+            off_mac(
+                command("editor.replace", "Replace in the file", Category::View),
+                &["Ctrl+H"],
+            ),
             SheetGroup::Editor,
         ),
         &["Mod+Alt+F"],

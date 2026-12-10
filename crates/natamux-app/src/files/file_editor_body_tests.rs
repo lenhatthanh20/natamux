@@ -4,7 +4,7 @@
 
 use gpui::{Entity, Focusable as _, TestAppContext, VisualTestContext};
 
-use super::{FileEditorBody, cleaned, line_offset};
+use super::{FileEditorBody, cleaned, line_offset, match_range};
 use crate::app::test_views;
 use crate::git::code_target::FindTarget as _;
 use crate::text_view::text_input::actions::Undo;
@@ -139,4 +139,13 @@ fn cleaned_turns_trailing_whitespace_at_the_end_into_one_line_break() {
 fn line_offset_clamps_past_the_last_line() {
     assert_eq!(line_offset("ab\ncd", 9, Some(9)), 5);
     assert_eq!(line_offset("ab\ncd", 0, None), 0);
+}
+
+#[test]
+fn match_range_counts_characters_and_stops_at_the_line_end() {
+    assert_eq!(match_range("ab\ncd", 2, Some(1), 2), 3..5);
+    assert_eq!(match_range("ab\ncd", 1, Some(2), 9), 1..2);
+    // "é" is two bytes: the match "éb" is three.
+    assert_eq!(match_range("aéb\nx", 1, Some(2), 2), 1..4);
+    assert_eq!(match_range("ab", 9, Some(9), 3), 2..2);
 }

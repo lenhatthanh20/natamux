@@ -1,14 +1,15 @@
 //! The Files tab of the details panel (`FileTree.tsx`): the worktree as a tree, read one folder at
 //! a time. A click or Enter opens a file in the editor tab or folds a folder; a row can be
 //! dragged onto a terminal of the same task (see `terminals/pane_drop.rs`). A right press or
-//! Shift+F10 opens the row menu: Copy Path and Copy Relative Path.
+//! Shift+F10 opens the row menu: Copy Path and Copy Relative Path, and Find in Folder… on a
+//! folder.
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use gpui::{
-    ClickEvent, ClipboardItem, Entity, FocusHandle, KeyDownEvent, ListAlignment, ListOffset,
-    ListState, MouseButton, MouseDownEvent, Pixels, Point, Subscription, WeakEntity, list,
+    ClickEvent, Entity, FocusHandle, KeyDownEvent, ListAlignment, ListOffset, ListState,
+    MouseButton, MouseDownEvent, Pixels, Point, Subscription, list,
 };
 use natamux_proto::workspaces::files::EntryKind;
 use ui::{ContextMenu, Tooltip, prelude::*};
@@ -18,13 +19,13 @@ use super::explorer_tree::{
     ExplorerRow, copy_paths, first_child_key, folders_above, parent_key, root_label,
 };
 use super::file_reads::{FileReads, keep_open_folders, open_folders};
+use super::file_tree_menu::{copy_path_items, find_in_folder_item};
 use super::file_tree_rows::{RowLook, tree_row};
 use crate::app::clock::now_ms;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Part, Seen};
-use crate::components::menu::{MenuLayer, icon_entry};
+use crate::components::menu::MenuLayer;
 use crate::components::skeleton::SkeletonList;
-use crate::components::toast_rules::ToastTone;
 use crate::sidebar::sidebar_text::{type_ahead_target, typed_word};
 
 /// Items past the view that the list has measured too (its overdraw is about 7 rows).
@@ -249,10 +250,19 @@ impl FileTree {
     ) {
         window.focus(&self.focus, cx);
         self.cursor = Some(key.to_owned());
+        let folder = self
+            .rows()
+            .iter()
+            .any(|row| row.key == key && matches!(row.kind, EntryKind::Folder));
         let (dashboard, task_id) = (self.dashboard.clone(), self.task_id.clone());
         let (key, focus) = (key.to_owned(), self.focus.clone());
         let menu = ContextMenu::build(window, cx, move |menu, _, cx| {
-            copy_path_items(menu.context(focus), &dashboard, &task_id, &key, cx)
+            let menu = copy_path_items(menu.context(focus), &dashboard, &task_id, &key, cx);
+            if folder {
+                find_in_folder_item(menu, &dashboard, &task_id, &key)
+            } else {
+                menu
+            }
         });
         MenuLayer::open(menu, position, window, cx);
         cx.notify();
@@ -436,46 +446,6 @@ impl FileTree {
             )
             .into_any_element()
     }
-}
-
-/// Copy Path (the full path; off while the task's folder is not known) and Copy Relative Path
-/// for the worktree path `key` of a task; the root ("") has no relative path. The Changes list
-/// adds them to its row menu too.
-pub fn copy_path_items(
-    menu: ContextMenu,
-    dashboard: &Entity<Dashboard>,
-    task_id: &str,
-    key: &str,
-    cx: &App,
-) -> ContextMenu {
-    let workspace = dashboard
-        .read(cx)
-        .data
-        .task(task_id)
-        .and_then(|task| task.workspace.clone());
-    let (full, relative) = copy_paths(workspace.as_deref(), key);
-    let (to_full, to_relative) = (dashboard.downgrade(), dashboard.downgrade());
-    let copy_full = icon_entry("Copy Path", "copy")
-        .disabled(full.is_none())
-        .handler(move |_, cx| {
-            if let Some(path) = &full {
-                copy_with_toast(&to_full, path, "path", cx);
-            }
-        });
-    let copy_relative = icon_entry("Copy Relative Path", "copy")
-        .disabled(relative.is_empty())
-        .handler(move |_, cx| copy_with_toast(&to_relative, &relative, "relative path", cx));
-    menu.item(copy_full).item(copy_relative)
-}
-
-fn copy_with_toast(dashboard: &WeakEntity<Dashboard>, text: &str, what: &str, cx: &mut App) {
-    cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
-    let said = format!("Copied the {what}.");
-    dashboard
-        .update(cx, |dashboard, cx| {
-            dashboard.toast(&said, ToastTone::Info, None, cx)
-        })
-        .ok();
 }
 
 impl Render for FileTree {

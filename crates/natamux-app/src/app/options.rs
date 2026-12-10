@@ -166,6 +166,14 @@ pub enum Shot {
     /// T-0402: the menu of a file tab, and Open a file by name.
     EditorTabMenu,
     FilePicker,
+    /// T-0432: Go to File with the match highlight, Find and Replace in Files, Find in Folder.
+    FilePickerMatch,
+    FindInFiles,
+    FindInFilesEmpty,
+    FindInFilesNone,
+    ReplaceInFiles,
+    ReplaceInFilesConfirm,
+    FindInFolderMenu,
     EditorGoToLine,
     EditorOutline,
     /// T-0318: Annotate with Git Blame on in the diff and in the editor tab.
@@ -224,7 +232,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 186] = [
+    pub const ALL: [Shot; 193] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -338,6 +346,13 @@ impl Shot {
         Shot::EditorReplace,
         Shot::EditorTabMenu,
         Shot::FilePicker,
+        Shot::FilePickerMatch,
+        Shot::FindInFiles,
+        Shot::FindInFilesEmpty,
+        Shot::FindInFilesNone,
+        Shot::ReplaceInFiles,
+        Shot::ReplaceInFilesConfirm,
+        Shot::FindInFolderMenu,
         Shot::EditorGoToLine,
         Shot::EditorOutline,
         Shot::DiffBlame,
@@ -528,6 +543,13 @@ impl Shot {
             Shot::EditorReplace => "editor-replace",
             Shot::EditorTabMenu => "editor-tab-menu",
             Shot::FilePicker => "file-picker",
+            Shot::FilePickerMatch => "file-picker-match",
+            Shot::FindInFiles => "find-in-files",
+            Shot::FindInFilesEmpty => "find-in-files-empty",
+            Shot::FindInFilesNone => "find-in-files-none",
+            Shot::ReplaceInFiles => "replace-in-files",
+            Shot::ReplaceInFilesConfirm => "replace-in-files-confirm",
+            Shot::FindInFolderMenu => "find-in-folder-menu",
             Shot::EditorGoToLine => "editor-go-to-line",
             Shot::EditorOutline => "editor-outline",
             Shot::DiffBlame => "diff-blame",

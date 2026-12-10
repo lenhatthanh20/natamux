@@ -1,6 +1,7 @@
 //! Screen 6's commands: Docs, the open file and the files of the worktree (`view.ts` of the web),
-//! Save in the editor, and closing the open file. Same registry as `commands.rs`; `all_commands`
-//! joins the lists. The actions are declared here; `shortcuts.rs` maps the ids to them.
+//! Save in the editor, closing the open file, and Find and Replace in Files. Same registry as
+//! `commands.rs`; `all_commands` joins the lists. The actions are declared here; `shortcuts.rs`
+//! maps the ids to them.
 
 use gpui::actions;
 
@@ -8,6 +9,7 @@ use super::commands::{
     BODY, CHANGES, Category, Command, MenuName, SheetGroup, When, command, group, hidden, keys,
     menu, when,
 };
+use crate::files::file_search::FILE_SEARCH;
 
 actions!(
     natamux,
@@ -20,7 +22,9 @@ actions!(
         NextFileTab,
         PreviousFileTab,
         ReopenClosedFile,
-        OpenFileByName
+        OpenFileByName,
+        FindInFiles,
+        ReplaceInFiles
     ]
 );
 
@@ -99,16 +103,100 @@ pub const FILE_COMMANDS: &[Command] = &[
         &["Mod+Shift+T"],
         &[],
     )),
-    in_workspace(keys(
-        group(
-            command(
-                "files.open-by-name",
-                "Open a file by name",
-                Category::Workspace,
+    menu(
+        in_workspace(keys(
+            group(
+                command(
+                    "files.open-by-name",
+                    "Open a file by name",
+                    Category::Workspace,
+                ),
+                SheetGroup::Global,
             ),
-            SheetGroup::Global,
-        ),
-        &["Mod+P"],
-        &[],
-    )),
+            &["Mod+P"],
+            &[],
+        )),
+        MenuName::View,
+        3,
+    ),
+    // T-0432. A focused terminal off macOS keeps Ctrl+Shift+F for its own find (`commands.rs`).
+    menu(
+        in_workspace(keys(
+            group(
+                command(
+                    "files.find-in-files",
+                    "Find in Files\u{2026}",
+                    Category::Workspace,
+                ),
+                SheetGroup::Global,
+            ),
+            &["Mod+Shift+F"],
+            &[],
+        )),
+        MenuName::View,
+        3,
+    ),
+    menu(
+        in_workspace(keys(
+            group(
+                command(
+                    "files.replace-in-files",
+                    "Replace in Files\u{2026}",
+                    Category::Workspace,
+                ),
+                SheetGroup::Global,
+            ),
+            &["Mod+Shift+H"],
+            &[],
+        )),
+        MenuName::View,
+        3,
+    ),
+    // The keys of the Find in Files dialog: it handles them itself.
+    search_key(
+        "search.replace-row",
+        "Replace the selected row (Find in Files)",
+        &["Mod+Shift+1"],
+    ),
+    search_key(
+        "search.replace-all",
+        "Replace all (Find in Files)",
+        &["Mod+Alt+Enter"],
+    ),
+    search_key(
+        "search.dismiss",
+        "Exclude or bring back a row (Find in Files)",
+        &["Delete"],
+    ),
+    search_key(
+        "search.history",
+        "Show the earlier search terms (Find in Files)",
+        &["Alt+ArrowDown"],
+    ),
+    search_key(
+        "search.fold",
+        "Fold or open a file of the results (Find in Files)",
+        &["ArrowLeft", "ArrowRight"],
+    ),
 ];
+
+const IN_SEARCH: &[&str] = &[FILE_SEARCH];
+
+/// A line of the shortcut sheet for a key of the Find in Files dialog, with no action.
+const fn search_key(
+    id: &'static str,
+    title: &'static str,
+    keys_of: &'static [&'static str],
+) -> Command {
+    Command {
+        documents_only: true,
+        ..hidden(group(
+            keys(command(id, title, Category::Workspace), keys_of, IN_SEARCH),
+            SheetGroup::Global,
+        ))
+    }
+}
+
+#[cfg(test)]
+#[path = "commands_search_tests.rs"]
+mod search_tests;

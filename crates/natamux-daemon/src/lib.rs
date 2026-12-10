@@ -57,6 +57,7 @@ pub mod http {
         pub mod terminals;
         pub mod workspace_files;
         pub mod workspace_rights;
+        pub mod workspace_search;
         pub mod workspaces;
     }
     pub mod server;
@@ -161,7 +162,9 @@ pub mod workspaces {
     pub mod new_workspace;
     pub mod publish;
     pub mod remove;
+    pub mod replace;
     pub mod review_comments;
+    pub mod search;
     pub mod service;
     pub mod setup_script;
 }

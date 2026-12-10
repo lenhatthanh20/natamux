@@ -7,14 +7,16 @@ use ui::prelude::*;
 
 use super::{Root, Tool};
 use crate::app::shortcuts::{
-    CloseTab, NextFileTab, OpenFileByName, PreviousFileTab, Quit, ReopenClosedFile, ShowDocsTab,
-    ShowOpenFile, ShowWorktreeFiles,
+    CloseTab, FindInFiles, NextFileTab, OpenFileByName, PreviousFileTab, Quit, ReopenClosedFile,
+    ReplaceInFiles, ShowDocsTab, ShowOpenFile, ShowWorktreeFiles,
 };
 use crate::app::view_rules::{DetailsView, WorkspaceTab};
 use crate::components::confirm::Confirm;
 use crate::files::draft_store::DraftStore;
 use crate::files::file_drafts::QuitQuestion;
 use crate::files::file_picker::open_file_picker;
+use crate::files::file_search::{SearchMode, open_file_search};
+use crate::git::code_target::FindTarget;
 
 impl Root {
     pub(super) fn show_docs_tab(
@@ -93,6 +95,56 @@ impl Root {
         if let Some(id) = self.open_workspace_task(cx) {
             open_file_picker(&self.dashboard, &id, window, cx);
         }
+    }
+
+    /// Mod+Shift+F: Find in Files in the open workspace (T-0432).
+    pub(super) fn find_in_files(
+        &mut self,
+        _: &FindInFiles,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_search(SearchMode::Find, window, cx);
+    }
+
+    /// Mod+Shift+H: the same dialog with the replace field.
+    pub(super) fn replace_in_files(
+        &mut self,
+        _: &ReplaceInFiles,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_search(SearchMode::Replace, window, cx);
+    }
+
+    fn open_search(&mut self, mode: SearchMode, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(id) = self.open_workspace_task(cx) {
+            let term = self.editor_selection(window, cx);
+            open_file_search(&self.dashboard, &id, mode, None, term, window, cx);
+        }
+    }
+
+    /// The one-line selection of the focused editor tab or diff side, as the editor find bar
+    /// takes it.
+    fn editor_selection(&self, window: &Window, cx: &mut Context<Self>) -> Option<String> {
+        let views: Vec<_> = self
+            .workspace_view()
+            .read(cx)
+            .file_editors()
+            .iter()
+            .filter_map(|editor| editor.read(cx).body().cloned())
+            .map(|body| body.read(cx).view().clone())
+            .collect();
+        let focused = views.into_iter().find(|view| {
+            let handle = FindTarget::focus_handle(view, cx);
+            handle.contains_focused(window, cx)
+        });
+        if let Some(focused) = focused {
+            return FindTarget::one_line_selection(&focused, cx);
+        }
+        let changes = self.workspace_view().read(cx).changes_view().clone();
+        let side = changes.read(cx).focused_diff_side(window, cx)?;
+        FindTarget::one_line_selection(&side, cx)
     }
 
     pub(super) fn show_worktree_files(

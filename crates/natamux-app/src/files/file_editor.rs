@@ -51,6 +51,8 @@ pub struct FileEditor {
     markdown: Option<RenderedMarkdown>,
     /// The line and column the cursor goes to once the text is there (Open in editor).
     pub(super) go_to: Option<(u32, Option<u32>)>,
+    /// How many characters to select from there (a search match).
+    pub(super) go_to_len: Option<u32>,
     /// The outline items around the caret, shown in the header; kept so a caret move redraws
     /// the header only when it changes.
     pub(super) symbol: Option<String>,
@@ -103,6 +105,7 @@ impl FileEditor {
             rendered: false,
             markdown: None,
             go_to: None,
+            go_to_len: None,
             symbol: None,
             header_width,
             focus: cx.focus_handle(),

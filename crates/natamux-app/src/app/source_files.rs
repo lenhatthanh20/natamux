@@ -4,6 +4,7 @@ use natamux_client::Answer;
 use natamux_proto::stages::actions::StageFileText;
 use natamux_proto::tasks::attachments::Attachment;
 use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
+use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
 
 use super::Source;
 
@@ -19,6 +20,28 @@ impl Source {
     /// Every file of the worktree that git tracks or would add.
     pub fn list_files(&self, task_id: &str) -> Answer<FileList> {
         self.ask(|c| c.list_files(task_id), |f| f.list_files(task_id))
+    }
+
+    /// The matching lines of the files of the worktree.
+    pub fn search_files(&self, task_id: &str, query: SearchQuery) -> Answer<SearchAnswer> {
+        let fake = query.clone();
+        self.ask(
+            |c| c.search_files(task_id, query),
+            |f| f.search_files(task_id, fake),
+        )
+    }
+
+    /// Replaces matches in files; a file that changed since the search is skipped.
+    pub fn replace_in_files(
+        &self,
+        task_id: &str,
+        request: ReplaceRequest,
+    ) -> Answer<ReplaceAnswer> {
+        let fake = request.clone();
+        self.ask(
+            |c| c.replace_in_files(task_id, request),
+            |f| f.replace_in_files(task_id, fake),
+        )
     }
 
     pub fn read_workspace_file(&self, task_id: &str, path: &str) -> Answer<WorkspaceFile> {

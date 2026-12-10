@@ -12,6 +12,7 @@ use natamux_proto::workspaces::changes::{
 use natamux_proto::workspaces::files::{
     FileList, FileText, SavedFile, TreeEntry, TreeList, WorkspaceFile,
 };
+use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
 use natamux_proto::workspaces::workspace::{
     ChangeEntry, ChangeList, CreateWorkspaceInput, DiffStat, DiffStatList, FanOutAnswer,
     FanOutInput, GitGraph, NewWorkspaceInput, PreparingList, PreparingStep, RemoveWorkspaceAnswer,
@@ -229,6 +230,26 @@ pub async fn list_folder(
 pub async fn list_files(config: &Config, task_id: &str) -> Result<FileList, ClientError> {
     let path = format!("/tasks/{}/tree/files", encode(task_id));
     call(config, Method::GET, &path).await
+}
+
+/// The matches of a term in the files of the worktree.
+pub async fn search_files(
+    config: &Config,
+    task_id: &str,
+    query: &SearchQuery,
+) -> Result<SearchAnswer, ClientError> {
+    let path = format!("/tasks/{}/search", encode(task_id));
+    call_with(config, Method::POST, &path, query).await
+}
+
+/// Replaces matches in files. Each file has the version that was searched.
+pub async fn replace_in_files(
+    config: &Config,
+    task_id: &str,
+    request: &ReplaceRequest,
+) -> Result<ReplaceAnswer, ClientError> {
+    let path = format!("/tasks/{}/replace", encode(task_id));
+    call_with(config, Method::POST, &path, request).await
 }
 
 /// A file of the worktree. 409: the path leaves the worktree (`OutsideWorkspaceError`), 404: no
