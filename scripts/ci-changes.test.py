@@ -47,6 +47,13 @@ class Flags(unittest.TestCase):
             ["daemon", "e2e", "terminal"],
         )
 
+    def test_symbol_index_runs_the_daemon_bench(self):
+        for path in [
+            "crates/natamux-daemon/src/workspaces/symbols/queue.rs",
+            "crates/natamux-syntax/src/lib.rs",
+        ]:
+            self.assertIn("terminal", true_flags([path]))
+
     def test_daemon_source_is_not_terminal(self):
         self.assertEqual(true_flags(["crates/natamux-daemon/src/agents/errors.rs"]), ["daemon", "e2e"])
 

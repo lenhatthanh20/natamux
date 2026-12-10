@@ -122,6 +122,8 @@ pub async fn add_repo(state: Arc<AppState>, body: Option<Value>) -> Answer {
         let state = Arc::clone(&state);
         move || {
             let repo = state.repos.add(&body.unwrap_or(Value::Null))?;
+            // The answer does not wait for the build.
+            state.workspaces.index_repo_main(&repo);
             Ok(Some(json!({ "repo": repo })))
         }
     })
@@ -136,7 +138,9 @@ pub async fn remove_repo(state: Arc<AppState>, id: String) -> Answer {
     let answer = run(StatusCode::NO_CONTENT, {
         let state = Arc::clone(&state);
         move || {
-            state.repos.remove(&repo_param(&id)?)?;
+            let id = repo_param(&id)?;
+            state.repos.remove(&id)?;
+            state.workspaces.forget_repo_index(&id);
             Ok(None)
         }
     })

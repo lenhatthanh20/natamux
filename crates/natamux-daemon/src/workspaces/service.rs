@@ -31,6 +31,7 @@ use crate::workspaces::diff_stats::DiffStats;
 use crate::workspaces::dirty::DirtyTracker;
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 use crate::workspaces::publish::DraftCell;
+use crate::workspaces::symbols::api::Symbols;
 
 /// Ends the shells of a task and waits until they have ended.
 pub type CloseTerminals = Arc<dyn Fn(&str) + Send + Sync>;
@@ -75,6 +76,9 @@ pub struct WorkspaceOptions {
     /// Where the agents keep their trusted folders; a removed worktree leaves them. None: no
     /// agent config is touched (tests).
     pub trust_paths: Option<TrustPaths>,
+    /// Whether the code index builds in the background (a project added, a workspace made, the
+    /// start). Requests build it either way.
+    pub index_in_background: bool,
 }
 
 impl WorkspaceOptions {
@@ -115,6 +119,7 @@ impl WorkspaceOptions {
             run_agent_once: Arc::new(|_| Err("No agent runner is set".to_string())),
             log: Arc::new(|message| eprintln!("{message}")),
             trust_paths: None,
+            index_in_background: false,
         }
     }
 }
@@ -195,6 +200,7 @@ pub struct WorkspaceService {
     pub(crate) stats: DiffStats,
     pub(crate) reads: WorkspaceChanges,
     pub(crate) dirty: DirtyTracker,
+    pub(crate) symbols: Symbols,
     background: Arc<Background>,
 }
 
@@ -234,6 +240,7 @@ impl WorkspaceService {
             run_agent_once: options.run_agent_once,
             log: redacted(options.log),
             trust_paths: options.trust_paths,
+            symbols: Symbols::new(options.index_in_background),
             busy: Mutex::default(),
             steps: Mutex::default(),
             drafts: Mutex::default(),
@@ -287,6 +294,7 @@ impl WorkspaceService {
     pub fn touch(&self, task_id: &str) {
         self.stats.touch(task_id);
         self.reads.forget(task_id);
+        self.symbols.mark_stale(task_id);
         self.dirty.touch(task_id);
     }
 

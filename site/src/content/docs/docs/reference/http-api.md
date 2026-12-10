@@ -173,6 +173,7 @@ A browser cannot set headers on a WebSocket, so:
   - `review-comments.changed` with `{ taskId }` after a review comment is added, changed or deleted, a send, or when a file edit moved a comment. Read `GET /tasks/<id>/review-comments` again.
   - `workspace.preparing` with `{ taskId, step }` while a new workspace is made: `step` is `fetch` or `checkout`, then `null` when it ended. A failure also has `error`.
   - `jobs.changed` with `{ jobs }` when a background job starts or ends. `jobs` is the whole list, as `GET /jobs` gives it.
+  - `index.failed` with `{ repo, reason }` when the code index of a project could not be built. The app shows a toast.
   - `security.changed` with `{ strict, warning }` when Strict mode changes, or `security.json` changed outside Natamux, so a dashboard can read `GET /security` again.
   - `resync` to one socket that missed messages because it read too slowly. The dashboard loads everything again.
 - Terminals open with a one-time ticket. Call `POST /tasks/:id/terminal/ticket` to get `{ ticket }`, then open `GET /tasks/:id/terminal?ticket=...` (WebSocket) within 30 seconds.

@@ -8,7 +8,7 @@ use futures::channel::mpsc::UnboundedSender;
 use natamux_proto::agents::activity::{TaskActivity, TaskUsage};
 use natamux_proto::agents::limits::AgentLimits;
 use natamux_proto::events::kind::{
-    EventKind, PreparingMessage, Resource, is_task_updated, task_id_of,
+    EventKind, IndexFailedMessage, PreparingMessage, Resource, is_task_updated, task_id_of,
 };
 use natamux_proto::projects::repo::Repo;
 use natamux_proto::tasks::job::Job;
@@ -86,6 +86,11 @@ pub enum DashboardEvent {
     },
     /// The security settings changed. No read of its own: the app reads `GET /security`.
     SecurityChanged,
+    /// The code index of a project could not be built: a toast.
+    IndexFailed {
+        repo: String,
+        reason: String,
+    },
     /// One read of the feed took `SLOW_READ` or more: its part, or `terminals:<task id>`.
     SlowRead {
         part: String,
@@ -296,6 +301,12 @@ impl Stale {
             }
             Resource::Preparing => return PreparingMessage::parse(text),
             Resource::Security => self.passed.push(DashboardEvent::SecurityChanged),
+            Resource::IndexFailed => {
+                if let Some(IndexFailedMessage { repo, reason }) = IndexFailedMessage::parse(text) {
+                    self.passed
+                        .push(DashboardEvent::IndexFailed { repo, reason });
+                }
+            }
             Resource::ReviewComments => {
                 if let Some(task_id) = task_id_of(text) {
                     self.passed

@@ -176,6 +176,10 @@ These work in the desktop app, in the diff and in the editor tab of an open file
 | Replace in the file (editor tab) | `Mod+Alt+F`, also `Ctrl+H` on Windows and Linux |
 | Go to line | `Ctrl+G` |
 | Go to symbol | `Mod+Shift+O` |
+| Go to definition (editor tab; also `Mod+click` on a name) | `F12` |
+| Go to symbol in the project (editor tab) | `Mod+T` |
+| Go back, after a jump (editor tab) | macOS `Ctrl+-`, other systems `Alt+←` |
+| Go forward (editor tab) | macOS `Ctrl+Shift+-`, other systems `Alt+→` |
 | Select the word at the cursor | `Mod+D` |
 | Expand or shrink the selection to the syntax node | `Ctrl+Shift+↑`, `Ctrl+Shift+↓` |
 | Move the line up or down | `Alt+↑`, `Alt+↓` |

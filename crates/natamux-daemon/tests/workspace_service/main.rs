@@ -28,6 +28,7 @@ mod remove_stage_files;
 mod remove_trust;
 mod rollback;
 mod support;
+mod symbols;
 mod touch;
 
 use std::fs;

@@ -29,6 +29,7 @@ BASE = "origin/main"
 DAEMON_CRATES = [
     "natamux-core",
     "natamux-store",
+    "natamux-syntax",
     "natamux-pty",
     "natamux-screen",
     "natamux-agents",
@@ -44,7 +45,7 @@ STAMP = pathlib.Path("target/.ci-commit")
 OLD_TIME = 946684800  # 2000-01-01
 
 DAEMON_PATHS = [
-    *(f"crates/natamux-{name}/" for name in ("proto", "core", "store", "pty", "screen", "agents", "stages", "daemon")),
+    *(f"crates/natamux-{name}/" for name in ("proto", "core", "store", "syntax", "pty", "screen", "agents", "stages", "daemon")),
     "crates/natamux-git/",
     "scripts/fake-agent.sh",
     "scripts/fake-gh.sh",
@@ -54,9 +55,14 @@ TERMINAL_PATHS = [
     "crates/natamux-screen/",
     "crates/natamux-daemon/src/terminals/",
     "crates/natamux-daemon/tests/terminal_bench.rs",
+    # daemon-bench builds the code index at the spec size and times the echo meanwhile.
+    "crates/natamux-daemon/tests/daemon_bench*",
+    "crates/natamux-daemon/src/workspaces/symbols/",
+    "crates/natamux-syntax/",
 ]
 APP_PATHS = [
     "crates/natamux-app/",
+    "crates/natamux-syntax/",
     "crates/natamux-theme/",
     "crates/natamux-ui/",
     "crates/natamux-update/",

@@ -120,6 +120,17 @@ fn names_the_actions_as_the_strict_grants_do() {
         of(Method::GET, "tasks/T-1/tree"),
         Some((FilesRwOwn, Scope::Child))
     );
+    for path in [
+        "tasks/T-1/symbols",
+        "tasks/T-1/symbols/definitions",
+        "tasks/T-1/symbols/state",
+    ] {
+        assert_eq!(
+            of(Method::GET, path),
+            Some((FilesRwOwn, Scope::Child)),
+            "{path}"
+        );
+    }
     assert_eq!(
         of(Method::PUT, "tasks/T-1/file"),
         Some((FilesRwOwn, Scope::Own))

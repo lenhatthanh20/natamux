@@ -22,7 +22,8 @@ use super::health::health_body;
 use super::routes::stages::Mark;
 use super::routes::{
     agent_views, agents, github, launch_check, projects, review_comments, security, stages,
-    support, tasks, terminals, workspace_files, workspace_rights, workspace_search, workspaces,
+    support, tasks, terminals, workspace_files, workspace_rights, workspace_search,
+    workspace_symbols, workspaces,
 };
 use super::{event_socket, terminal_socket};
 use crate::agents::hook_service::HookService;
@@ -319,6 +320,15 @@ async fn workspace_route(
         }
         (&Method::GET, ["tasks", id, "file"]) => {
             workspace_files::read_file(state, id.to_string(), query).await
+        }
+        (&Method::GET, ["tasks", id, "symbols"]) => {
+            workspace_symbols::search(state, id.to_string(), query).await
+        }
+        (&Method::GET, ["tasks", id, "symbols", "definitions"]) => {
+            workspace_symbols::definitions(state, id.to_string(), query).await
+        }
+        (&Method::GET, ["tasks", id, "symbols", "state"]) => {
+            workspace_symbols::state(state, id.to_string()).await
         }
         (&Method::GET, ["tasks", id, "graph"]) => {
             workspace_files::graph(state, id.to_string(), query).await

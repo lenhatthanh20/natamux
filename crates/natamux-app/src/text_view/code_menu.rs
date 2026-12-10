@@ -5,6 +5,7 @@ use gpui::{Action, Entity, FocusHandle};
 use ui::{ContextMenu, prelude::*};
 
 use super::text_input::actions as own;
+use crate::app::shortcuts::GoToDefinition;
 use crate::components::menu::icon_entry;
 use crate::git::code_target::RowMenu;
 
@@ -13,14 +14,17 @@ pub(super) struct EditState {
     focus: FocusHandle,
     selected: bool,
     read_only: bool,
+    /// The click is on a name of a view that can go to definitions (T-0434).
+    go_to: bool,
 }
 
 impl EditState {
-    pub(super) fn new(focus: FocusHandle, selected: bool, read_only: bool) -> Self {
+    pub(super) fn new(focus: FocusHandle, selected: bool, read_only: bool, go_to: bool) -> Self {
         Self {
             focus,
             selected,
             read_only,
+            go_to,
         }
     }
 }
@@ -35,6 +39,11 @@ pub(super) fn row_menu(
     cx: &mut App,
 ) -> Entity<ContextMenu> {
     ContextMenu::build(window, cx, move |menu, window, cx| {
+        let menu = if edits.go_to {
+            go_to_definition_item(menu, &edits.focus)
+        } else {
+            menu
+        };
         let menu = fill_edit_items(menu, &edits.focus, edits.selected, edits.read_only);
         match blame {
             Some(blame) => blame(row, menu, window, cx),
@@ -79,6 +88,13 @@ fn edit_icon(label: &str) -> &'static str {
         "Paste" => "clipboard",
         _ => "list-checks",
     }
+}
+
+/// "Go to Definition" first, then a separator. It sends its action to the input at `focus`, as
+/// the edit items do: the editor around the input handles it.
+fn go_to_definition_item(menu: ContextMenu, focus: &FocusHandle) -> ContextMenu {
+    let entry = icon_entry("Go to Definition", "search").sends(Box::new(GoToDefinition));
+    menu.context(focus.clone()).item(entry).separator()
 }
 
 fn action_of(label: &str) -> Box<dyn Action> {

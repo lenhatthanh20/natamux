@@ -22,7 +22,7 @@ fn to_value<T: serde::Serialize>(value: &T) -> Value {
 }
 
 /// Runs one query schema: its value, or the 400 answer.
-fn parsed<T>(read: impl FnOnce(&mut Issues) -> Option<T>) -> Result<T, Box<Answer>> {
+pub(crate) fn parsed<T>(read: impl FnOnce(&mut Issues) -> Option<T>) -> Result<T, Box<Answer>> {
     let mut issues = Issues::default();
     let value = read(&mut issues);
     issues
@@ -30,7 +30,7 @@ fn parsed<T>(read: impl FnOnce(&mut Issues) -> Option<T>) -> Result<T, Box<Answe
         .map_err(|error| Box::new(zod_answer(&error)))
 }
 
-fn param(id: &str) -> Result<String, Box<Answer>> {
+pub(crate) fn param(id: &str) -> Result<String, Box<Answer>> {
     task_id_param(id).map_err(|error| Box::new(zod_answer(&error)))
 }
 

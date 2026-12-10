@@ -39,6 +39,8 @@ export type DaemonMessage =
   | { kind: 'workspace.dirty'; taskId: string }
   // The background jobs that run now, after a job started or ended (see Jobs).
   | { kind: 'jobs.changed'; jobs: Job[] }
+  // The code index of a project could not be built (Rust daemon only).
+  | { kind: 'index.failed'; repo: string; reason: string }
   // The step a new workspace is at. Null: it ended, with `error` when it failed.
   | { kind: 'workspace.preparing'; taskId: string; step: PreparingStep | null; error?: string }
   // The task's whole usage after a read of a session file added to it, as in GET /usage.

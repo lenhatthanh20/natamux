@@ -55,7 +55,10 @@ fn duplicates(bindings: &[(&str, String, &str)]) -> Vec<String> {
 
 #[test]
 fn binds_a_key_to_one_command_only_in_each_context() {
-    for mac in [true, false] {
+    // Some keys are picked per platform at build time (editor.go-back), so a build checks the keys
+    // of its own platform; CI tests on macOS and on Linux.
+    {
+        let mac = cfg!(target_os = "macos");
         assert_eq!(
             duplicates(&bindings(mac)),
             Vec::<String>::new(),

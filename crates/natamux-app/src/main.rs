@@ -155,6 +155,7 @@ mod daemon {
     mod start_async_tests;
 }
 mod files {
+    pub mod definitions;
     pub mod draft_store;
     pub mod explorer_tree;
     pub mod file_drafts;
@@ -182,9 +183,11 @@ mod files {
     pub mod file_tree_rows;
     pub mod file_types;
     pub mod file_writes;
+    pub mod nav_history;
     pub mod open_files;
     pub mod outline_picker;
     pub mod outline_rules;
+    pub mod symbol_picker;
 }
 mod git {
     pub mod blame_marks;
@@ -445,6 +448,7 @@ mod text_view {
     mod code_enter;
     mod code_find;
     mod code_gutter;
+    pub mod code_jump;
     mod code_langs;
     mod code_langs_extra;
     mod code_lines_edit;
