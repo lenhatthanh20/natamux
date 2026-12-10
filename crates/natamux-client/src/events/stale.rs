@@ -127,6 +127,30 @@ pub(crate) fn changed_shells(text: &str, shown: &BTreeSet<String>) -> Option<Str
     shown.contains(&id).then_some(id)
 }
 
+/// The events of one task message, and whether the task list must be read too. None for a message
+/// of another part. Pure, so `live::follow` sends them at once while a round holds the `Stale`.
+/// A move to another stage is rare: its task goes out, and the whole list is read too, a check
+/// that the merged list still matches. `task.deleted` has no task.
+pub(crate) fn task_events(text: &str) -> Option<(Vec<DashboardEvent>, bool)> {
+    let resource = EventKind::parse(text).and_then(EventKind::resource)?;
+    if resource != Resource::Tasks {
+        return None;
+    }
+    let task = task_of(text);
+    let read = task.is_none() || has_moved(text);
+    let mut events: Vec<DashboardEvent> = task
+        .into_iter()
+        .map(|task| DashboardEvent::TaskChanged(Box::new(task)))
+        .collect();
+    // After the task: the app reads the log of the task it holds now.
+    if is_task_updated(text)
+        && let Some(task_id) = task_id_of(text)
+    {
+        events.push(DashboardEvent::TaskLogged { task_id });
+    }
+    Some((events, read))
+}
+
 /// Why the feed stops following one socket.
 pub(crate) enum Halt {
     AppGone,
@@ -226,17 +250,9 @@ impl Stale {
     pub fn note(&mut self, text: &str, shown: &BTreeSet<String>) -> Option<PreparingMessage> {
         match EventKind::parse(text).and_then(EventKind::resource)? {
             Resource::Tasks => {
-                // A move to another step is rare, so the whole list is read then too: a check
-                // that the merged list still matches. `task.deleted` has no task.
-                match task_of(text).filter(|_| !has_moved(text)).map(Box::new) {
-                    Some(task) => self.passed.push(DashboardEvent::TaskChanged(task)),
-                    None => self.tasks = true,
-                }
-                // After the task: the app reads the log of the task it holds now.
-                if is_task_updated(text)
-                    && let Some(task_id) = task_id_of(text)
-                {
-                    self.passed.push(DashboardEvent::TaskLogged { task_id });
+                if let Some((passed, read)) = task_events(text) {
+                    self.passed.extend(passed);
+                    self.tasks |= read;
                 }
             }
             Resource::Repos => self.repos = true,

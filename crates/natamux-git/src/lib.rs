@@ -9,6 +9,7 @@ pub mod changes;
 pub mod ci_snapshot;
 pub mod commit_drafter;
 pub mod commit_push;
+pub mod diff_stat;
 pub mod egress;
 pub mod exec;
 pub mod file_diff;
