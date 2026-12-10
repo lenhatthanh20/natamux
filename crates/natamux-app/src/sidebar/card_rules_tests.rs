@@ -91,6 +91,28 @@ fn opening_another_task_folds_the_card_left_behind() {
 }
 
 #[test]
+fn opening_a_task_unfolds_its_folded_project_and_finished_group() {
+    // T-0436: a notification opened a task in a folded project, and its card had no line.
+    let mut running = task(TaskState::Running);
+    running.repo = Some("natamux".into());
+    let saved = [("repo:natamux".to_owned(), false)];
+    let folds = opened_folds(&saved, None, &running);
+    assert!(is_fold_open(&folds, "repo:natamux", false));
+    // An open project saves no extra fold.
+    let folds = opened_folds(&[], None, &running);
+    assert_eq!(folds, [("task:T-0001".to_owned(), true)]);
+    // A task with no project uses the default group's key.
+    let folds = opened_folds(&[("repo:default".to_owned(), false)], None, &task(TaskState::Done));
+    assert!(is_fold_open(&folds, "repo:default", false));
+    // "N finished" is folded by default: a finished task unfolds it, a running one does not.
+    assert!(is_fold_open(&folds, "finished:default", false));
+    let folds = opened_folds(&[], None, &task(TaskState::Cancelled));
+    assert!(is_fold_open(&folds, "finished:default", false));
+    let folds = opened_folds(&[], None, &task(TaskState::Running));
+    assert!(!is_fold_open(&folds, "finished:default", false));
+}
+
+#[test]
 fn a_waiting_box_has_the_question_and_the_button_of_its_state() {
     let events = [asked("Which branch?")];
     let waiting = waiting_of(&task(TaskState::NeedsInput), Some(&events)).unwrap();

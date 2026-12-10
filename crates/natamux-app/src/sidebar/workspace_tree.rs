@@ -21,11 +21,10 @@ use crate::app::shortcuts::{
 };
 use crate::sidebar::snapshot_memo::{SnapshotKey, SnapshotMemo};
 use crate::sidebar::tree_entries::{EntryAction, TreeKey, move_target, tree_key};
-use crate::sidebar::tree_lines::{Heights, LinesChange, changed_lines, follow};
+use crate::sidebar::tree_lines::{Heights, LinesChange, changed_lines, follow, reveal_open};
 use crate::sidebar::tree_model::{Line, TaskLook, TreeInput, TreeModel};
 use crate::sidebar::tree_rename::Rename;
 use crate::sidebar::workspace_groups::{Hold, held_id, next_hold};
-use crate::tasks::task_attention::Attention;
 
 /// Rows laid out above and below the visible ones, so a scroll does not show them late.
 const OVERDRAW: f32 = 200.;
@@ -35,33 +34,7 @@ const OVERDRAW: f32 = 200.;
 pub(super) const OFFSET_MINUTES: i32 = 0;
 
 pub(super) use crate::app::clock::now_ms;
-
-/// What the rows read from the dashboard besides the lines, taken once per frame.
-pub(super) struct Snapshot {
-    pub(super) current: Option<String>,
-    pub(super) blurred: Vec<String>,
-    /// Rows show the task id before the title (`sidebarIds`).
-    pub(super) show_ids: bool,
-    pub(super) seen: Vec<(String, TaskState)>,
-    /// The background result of each task the user has seen (T-0390).
-    pub(super) seen_results: Vec<(String, String)>,
-    /// The clock and the limit for background work of the quiet checks (T-0390).
-    pub(super) attention: Attention,
-    /// The tooltip of each task's title, already masked for a blurred project.
-    pub(super) tips: BTreeMap<String, String>,
-    /// The short word on the right of each attention row.
-    pub(super) labels: BTreeMap<String, String>,
-    /// What each terminal's agent does: task id, then terminal name.
-    pub(super) terminal_activity: BTreeMap<String, BTreeMap<String, String>>,
-    pub(super) diff_stats: BTreeMap<String, natamux_proto::workspaces::workspace::DiffStat>,
-    pub(super) waiting: BTreeMap<String, crate::sidebar::card_rules::Waiting>,
-    /// "1/2": subtasks done, of all, by parent id.
-    pub(super) subtasks: BTreeMap<String, String>,
-    pub(super) now_ms: i64,
-    /// The tree has focus, so the row with the tab stop shows the focus ring.
-    pub(super) focused: bool,
-    pub(super) stop: Option<String>,
-}
+pub(super) use crate::sidebar::snapshot_memo::Snapshot;
 
 pub struct WorkspaceTree {
     pub(super) dashboard: Entity<Dashboard>,
@@ -74,6 +47,8 @@ pub struct WorkspaceTree {
     memo: SnapshotMemo,
     /// The row with the tree's tab stop, by entry key.
     pub(super) active: Option<String>,
+    /// The task that just opened: the next build scrolls to its card.
+    reveal: Option<String>,
     hold: Hold,
     pub(super) rename: Option<Rename>,
     /// The project header a dragged project is over, and which half.
@@ -104,10 +79,13 @@ impl WorkspaceTree {
             let model = tree.model.as_ref();
             let data = dashboard.read(cx);
             let news = follow(&mut tree.heights, &mut tree.seen, data, &tree.list, model);
-            if news.build {
+            if news.build || news.opened.is_some() {
                 tree.model_fresh = false;
             }
-            if news.draw {
+            if news.opened.is_some() {
+                tree.reveal = news.opened;
+            }
+            if news.draw || tree.reveal.is_some() {
                 tree.memo.invalidate();
                 cx.notify();
             }
@@ -119,6 +97,7 @@ impl WorkspaceTree {
             shown: None,
             memo: SnapshotMemo::default(),
             active: None,
+            reveal: None,
             hold: Hold::default(),
             rename: None,
             project_target: None,
@@ -356,6 +335,7 @@ impl WorkspaceTree {
             LinesChange::Count => self.list.reset(model.lines.len()),
         }
         self.list.scroll_to(top);
+        self.active = reveal_open(&self.list, &model, self.reveal.take(), self.active.take());
         self.model = Some(model);
         self.model_fresh = true;
         self.clock = None;

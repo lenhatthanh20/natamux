@@ -1,7 +1,7 @@
 //! Which lines of the sidebar list changed, so the list measures only those again, and what a
 //! change of the dashboard asks of the tree.
 
-use gpui::ListState;
+use gpui::{ListOffset, ListState, px};
 use serde_json::Value;
 
 use crate::app::dashboard::Dashboard;
@@ -20,6 +20,8 @@ pub(super) struct TreeNews {
     pub(super) draw: bool,
     /// Every row is measured again.
     pub(super) measure: bool,
+    /// The task that just became the open one: the tree shows its card (T-0436).
+    pub(super) opened: Option<String>,
 }
 
 /// The tree shows neither the selection nor a panel width, so a key move in the table and a
@@ -37,6 +39,7 @@ pub(super) fn tree_news(changed: &Changed, switch: bool) -> TreeNews {
         // The waiting box and the blur change a card's height, not the lines.
         measure: changed.any_exact(&[Part::Events])
             || (changed.any_exact(&[Part::View]) && !switch),
+        opened: None,
     }
 }
 
@@ -84,10 +87,12 @@ pub(super) fn follow(
         zoom: view.zoom_level,
         font: view.terminal_font.clone(),
     };
+    let opened = open.clone().filter(|_| heights.open != open);
     let switch = heights.open != open && heights.look == look;
     let was = std::mem::replace(&mut heights.open, open);
     heights.look = look;
-    let news = tree_news(&seen.take(&dashboard.data.gens), switch);
+    let mut news = tree_news(&seen.take(&dashboard.data.gens), switch);
+    news.opened = opened;
     let measured = if news.measure {
         let all = list.item_count();
         list.remeasure_items(0..all);
@@ -150,3 +155,48 @@ pub(super) fn changed_lines(old: &[Line], new: &[Line]) -> LinesChange {
     let last = old.iter().zip(new).rposition(differs).unwrap_or(first);
     LinesChange::Range(first..last + 1)
 }
+
+/// After task `reveal` opened: scrolls the list to its card and returns the new tab stop. A task
+/// with no line (the filter hides it) changes nothing.
+pub(super) fn reveal_open(
+    list: &ListState,
+    model: &TreeModel,
+    reveal: Option<String>,
+    active: Option<String>,
+) -> Option<String> {
+    let Some(id) = reveal else {
+        return active;
+    };
+    let Some(line) = model.line_of(&format!("task:{id}")) else {
+        return active;
+    };
+    reveal_line(list, line);
+    Some(stop_after_open(active, &id))
+}
+
+/// Scrolls the list so line `line` shows. `scroll_to_reveal_item` moves only to a line the list
+/// has laid out, so any other line goes to the top of the view.
+fn reveal_line(list: &ListState, line: usize) {
+    if list.bounds_for_item(line).is_some() {
+        list.scroll_to_reveal_item(line);
+    } else {
+        list.scroll_to(ListOffset {
+            item_ix: line,
+            offset_in_item: px(0.),
+        });
+    }
+}
+
+/// The tree's tab stop after task `id` opened: a row of that task keeps it, else its card takes
+/// it, so the focus ring does not stay on a card opened before.
+pub(super) fn stop_after_open(active: Option<String>, id: &str) -> String {
+    let card = format!("task:{id}");
+    let row_prefix = format!("agent:{id}:");
+    active
+        .filter(|key| *key == card || key.starts_with(&row_prefix))
+        .unwrap_or(card)
+}
+
+#[cfg(test)]
+#[path = "tree_lines_tests.rs"]
+mod tests;
