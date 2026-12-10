@@ -268,7 +268,7 @@ impl AgentSheet {
                         .ok();
                     })
                 });
-                open_choices(choices.collect(), event.position(), window, cx);
+                open_choices(choices.collect(), "bot", event.position(), window, cx);
             })
     }
 

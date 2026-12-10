@@ -10,11 +10,11 @@ use gpui::{
 };
 use ui::ContextMenu;
 
-use super::{entry, force_menu_row, menu_row_shown, open_app_menu, open_menu_name};
+use super::{command_icon, entry, force_menu_row, menu_row_shown, open_app_menu, open_menu_name};
 use crate::app::command_types::MenuName;
 use crate::app::dashboard::Dashboard;
 use crate::app::settings_rules::SettingsFocus;
-use crate::app::shortcuts::{ShowAgents, ShowWhatsNew, menu_of};
+use crate::app::shortcuts::{ShowAgents, ShowWhatsNew, menu_of, menu_rows};
 use crate::app::test_driver::{click_on, press};
 use crate::app::window::flow_tests::{REVIEWED, parts, root};
 use crate::components::dialog::DialogLayer;
@@ -349,4 +349,17 @@ fn every_menu_item_is_available_from_the_root_focus(cx: &mut TestAppContext) {
         }
     }
     assert!(missing.is_empty(), "{missing:#?}");
+}
+
+#[test]
+fn every_menu_bar_row_has_an_icon() {
+    let mut bare = Vec::new();
+    for name in MenuName::ALL {
+        for (_, id) in menu_rows(name) {
+            if let Some(id) = id.filter(|id| command_icon(id).is_none()) {
+                bare.push(id);
+            }
+        }
+    }
+    assert_eq!(bare, Vec::<&str>::new());
 }

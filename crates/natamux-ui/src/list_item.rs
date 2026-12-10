@@ -2,7 +2,7 @@
 //! and the accessibility facts of a menu row.
 
 use gpui::{
-    AnyElement, App, ClickEvent, DefiniteLength, ElementId, InteractiveElement, IntoElement,
+    AnyElement, App, ClickEvent, DefiniteLength, ElementId, Hsla, InteractiveElement, IntoElement,
     ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
     Toggled, Window, prelude::FluentBuilder, px, relative,
 };
@@ -48,6 +48,16 @@ pub struct ListItem {
     shortcut: Option<SharedString>,
     checked: Option<bool>,
     active_descendant: bool,
+    fill: Option<Hsla>,
+}
+
+/// The hover, press and selected colours of a row: the theme's greys, or `fill` for press and
+/// selected with no hover colour.
+fn state_fills(fill: Option<Hsla>, grey: (Hsla, Hsla, Hsla)) -> (Option<Hsla>, Hsla, Hsla) {
+    match fill {
+        Some(fill) => (None, fill, fill),
+        None => (Some(grey.0), grey.1, grey.2),
+    }
 }
 
 /// How far one indent level moves a row.
@@ -75,6 +85,7 @@ impl ListItem {
             shortcut: None,
             checked: None,
             active_descendant: false,
+            fill: None,
         }
     }
 
@@ -155,6 +166,14 @@ impl ListItem {
         self
     }
 
+    /// One colour for press and selected in place of the theme's grey ones. Hover paints nothing
+    /// then: the owner lights the row under the pointer through `toggle_state`, so a key that
+    /// moves the pick away also takes the fill away (T-0430 review 1).
+    pub fn selected_fill(mut self, fill: Hsla) -> Self {
+        self.fill = Some(fill);
+        self
+    }
+
     /// The row is the active one of its menu (only with a role).
     pub fn aria_active_descendant(mut self) -> Self {
         self.active_descendant = true;
@@ -185,11 +204,12 @@ impl ParentElement for ListItem {
 impl RenderOnce for ListItem {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = cx.theme().colors();
-        let (hover, press, chosen) = (
+        let grey = (
             colors.ghost_element_hover,
             colors.ghost_element_active,
             colors.ghost_element_selected,
         );
+        let (hover, press, chosen) = state_fills(self.fill, grey);
         let focus_border = colors.border_focused;
         let reacts = self.selectable && !self.disabled;
         let indent = INDENT_STEP * (self.indent_level as f32);
@@ -203,7 +223,7 @@ impl RenderOnce for ListItem {
                     .when(focused && !disabled, |row| row.border_color(focus_border))
             })
             .when(reacts, |row| {
-                row.hover(move |look| look.bg(hover))
+                row.when_some(hover, |row, hover| row.hover(move |look| look.bg(hover)))
                     .active(move |look| look.bg(press))
                     .when(selected, |row| row.bg(chosen))
             })
@@ -281,5 +301,35 @@ impl RenderOnce for ListItem {
             })
             .when_some(self.on_hover, |row, on_hover| row.on_hover(on_hover))
             .child(inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grey(l: f32) -> Hsla {
+        Hsla {
+            h: 0.,
+            s: 0.,
+            l,
+            a: 1.,
+        }
+    }
+
+    #[test]
+    fn a_row_with_a_fill_takes_it_only_from_press_and_pick_not_from_hover() {
+        let accent = Hsla {
+            h: 0.6,
+            s: 0.7,
+            l: 0.7,
+            a: 1.,
+        };
+        let theme = (grey(0.2), grey(0.3), grey(0.4));
+        assert_eq!(state_fills(Some(accent), theme), (None, accent, accent));
+        assert_eq!(
+            state_fills(None, theme),
+            (Some(grey(0.2)), grey(0.3), grey(0.4))
+        );
     }
 }

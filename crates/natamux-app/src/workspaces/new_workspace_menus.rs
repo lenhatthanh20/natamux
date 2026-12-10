@@ -16,7 +16,8 @@ use super::NewWorkspaceDialog;
 use crate::agents::agent_choices::{custom_agents, pick_list};
 use crate::agents::limits_rules::{current, picker_note};
 use crate::app::clock::now_ms;
-use crate::components::menu::MenuLayer;
+use crate::components::icons::icon_path;
+use crate::components::menu::{MenuLayer, pick_entry};
 
 /// The selects of the dialog; each opens a menu of its options.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +27,19 @@ pub(super) enum Pick {
     Project,
     Branch,
     Agent,
+}
+
+impl Pick {
+    /// The icon of every row of the pick's menu.
+    fn icon(self) -> &'static str {
+        match self {
+            Pick::Source => "file-text",
+            Pick::Skill => "sparkles",
+            Pick::Project => "folder-git-2",
+            Pick::Branch => "git-branch",
+            Pick::Agent => "bot",
+        }
+    }
 }
 
 /// The groups of the branch menu that sit in a submenu each.
@@ -187,7 +201,8 @@ impl NewWorkspaceDialog {
                 }
                 let this = this.clone();
                 let shown = Rc::new(shown);
-                menu = menu.submenu(group, move |menu, _, _| {
+                let icon = icon_path(pick.icon());
+                menu = menu.submenu_with_icon(group, icon, move |menu, _, _| {
                     add_options(menu, (*shown).clone(), &this, pick)
                 });
             }
@@ -249,17 +264,12 @@ fn add_options(
         }
         let this = this.clone();
         let value = option.value;
-        menu = menu.toggleable_entry(
-            option.label,
-            option.checked,
-            IconPosition::Start,
-            None,
-            move |window, cx| {
-                let value = value.clone();
-                this.update(cx, |this, cx| this.pick(pick, value, window, cx))
-                    .ok();
-            },
-        );
+        let entry = pick_entry(option.label, pick.icon(), option.checked);
+        menu = menu.item(entry.handler(move |window, cx| {
+            let value = value.clone();
+            this.update(cx, |this, cx| this.pick(pick, value, window, cx))
+                .ok();
+        }));
     }
     menu
 }

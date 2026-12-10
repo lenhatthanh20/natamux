@@ -15,7 +15,7 @@ use crate::components::dialog::{
     DialogFrame, DialogLayer, DialogView, cancel_button, primary_button,
 };
 use crate::components::form::{field, input_box, text_editor};
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, pick_entry};
 use crate::text_view::text_box::TextBox;
 
 /// Opens the dialog for `stage` of `task`, with the stages it can go back to.
@@ -97,14 +97,15 @@ impl SendBackDialog {
             options.into_iter().fold(menu, |menu, (id, name)| {
                 let this = this.clone();
                 let checked = id == picked;
-                menu.toggleable_entry(name, checked, IconPosition::Start, None, move |_, cx| {
+                let entry = pick_entry(name, "undo-2", checked);
+                menu.item(entry.handler(move |_, cx| {
                     let id = id.clone();
                     this.update(cx, |this, cx| {
                         this.to = id;
                         cx.notify();
                     })
                     .ok();
-                })
+                }))
             })
         });
         MenuLayer::open(menu, event.position(), window, cx);

@@ -28,7 +28,7 @@ use crate::components::agent_badge::narrow_pane;
 use crate::components::button_style::{action_button, button_icon};
 use crate::components::chips::CountBadge;
 use crate::components::empty_state::EmptyState;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, icon_entry};
 use crate::sidebar::shell_rows::terminal_state;
 use crate::tasks::state_filter::width_probe;
 use crate::tasks::task_changes::task_of;
@@ -131,10 +131,11 @@ impl AgentPanes {
         let menu = ContextMenu::build(window, cx, move |mut menu, _, _| {
             for (id, title) in &candidates {
                 let (this, id) = (this.clone(), id.clone());
-                menu = menu.entry(format!("{title}  {}", id), None, move |_, cx| {
+                let entry = icon_entry(format!("{title}  {}", id), "terminal");
+                menu = menu.item(entry.handler(move |_, cx| {
                     this.update(cx, |panes, cx| panes.change(&id, true, cx))
                         .ok();
-                });
+                }));
             }
             menu
         });

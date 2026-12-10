@@ -16,7 +16,7 @@ use crate::agents::agent_choices::{AGENT_CHOICES, agent_label};
 use crate::components::button_style::{action_button, button_icon, quiet_button};
 use crate::components::colors::signal;
 use crate::components::form::SettingsInput;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, row_icon, row_icon_gap};
 use crate::components::settings_controls::changed_mark;
 use crate::text_view::text_box::TextBox;
 
@@ -204,7 +204,14 @@ impl StageSheet {
                     let (editor, name) = (prompt.clone(), skill.name.clone());
                     let row = skill.clone();
                     menu = menu.custom_entry(
-                        move |_, _| skill_row(&row, warning).into_any_element(),
+                        move |_, _| {
+                            h_flex()
+                                .items_start()
+                                .gap(row_icon_gap())
+                                .child(row_icon("sparkles"))
+                                .child(skill_row(&row, warning))
+                                .into_any_element()
+                        },
                         move |window, cx| {
                             insert_at_cursor(&editor, &skill_placeholder(&name), window, cx)
                         },

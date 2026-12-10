@@ -9,7 +9,7 @@ use ui::{ButtonLike, ContextMenu, prelude::*};
 
 use super::pipeline_editor::PipelineEditor;
 use crate::components::form::text_editor;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, icon_entry, pick_entry};
 use crate::text_view::text_box::{TextBox, TextEvent};
 
 /// Writes new steps into the draft, unless nothing changed.
@@ -128,8 +128,10 @@ impl Choice {
     }
 }
 
+/// Opens a pick menu; every row shows `icon` (an `icons::icon_path` name).
 pub fn open_choices(
     choices: Vec<Choice>,
+    icon: &'static str,
     position: Point<Pixels>,
     window: &mut Window,
     cx: &mut App,
@@ -137,16 +139,11 @@ pub fn open_choices(
     let menu = ContextMenu::build(window, cx, move |menu, _, _| {
         choices.into_iter().fold(menu, |menu, choice| {
             let run = choice.run;
-            match choice.checked {
-                Some(checked) => menu.toggleable_entry(
-                    choice.label,
-                    checked,
-                    IconPosition::Start,
-                    None,
-                    move |window, cx| run(window, cx),
-                ),
-                None => menu.entry(choice.label, None, move |window, cx| run(window, cx)),
-            }
+            let entry = match choice.checked {
+                Some(checked) => pick_entry(choice.label, icon, checked),
+                None => icon_entry(choice.label, icon),
+            };
+            menu.item(entry.handler(move |window, cx| run(window, cx)))
         })
     });
     MenuLayer::open(menu, position, window, cx);

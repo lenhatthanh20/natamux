@@ -6,7 +6,7 @@
 //! Natamux's own code, written from plan 6.7.2, the menu metrics golden, the shots and the menu
 //! tests (T23, `context_menu_tests.rs`). The builder names are the ones the app's call sites use.
 //! The rows are drawn in `context_menu_rows.rs`; keys, submenus and the frame are in
-//! `context_menu_nav.rs`.
+//! `context_menu_nav.rs`; sizes and colours (T-0430 "Slack" look) are in `context_menu_look.rs`.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -24,6 +24,8 @@ use crate::icon_name::IconName;
 use crate::list_item::ListItemSpacing;
 use crate::menu::Cancel;
 
+#[path = "context_menu_look.rs"]
+mod look;
 #[path = "context_menu_nav.rs"]
 mod nav;
 #[path = "context_menu_rows.rs"]
@@ -62,6 +64,8 @@ enum Row {
     /// A row that opens a submenu.
     Opener {
         label: SharedString,
+        /// An icon asset path, drawn before the label.
+        icon: Option<SharedString>,
         build: SubmenuBuilder,
     },
 }
@@ -185,6 +189,19 @@ impl ContextMenuEntry {
         self
     }
 
+    /// Shows the keys of `action` and, when picked, sends it to the menu's context focus.
+    pub fn sends(mut self, action: Box<dyn Action>) -> Self {
+        let sent = action.boxed_clone();
+        self.handler = Rc::new(move |context, window, cx| {
+            if let Some(context) = context {
+                window.focus(context, cx);
+            }
+            window.dispatch_action(sent.boxed_clone(), cx);
+        });
+        self.action = Some(action);
+        self
+    }
+
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -262,6 +279,8 @@ pub struct ContextMenu {
     /// before an action runs.
     action_context: Option<FocusHandle>,
     selected: Option<usize>,
+    /// The row under the pointer. It is lit like the picked row, but keys do not start from it.
+    hovered: Option<usize>,
     /// Set once a key-picked action is on its way, so a second key does not start another.
     awaiting_dispatch: bool,
     /// A row was picked or confirmed. A parent menu closes with its submenu then.
@@ -327,6 +346,7 @@ impl ContextMenu {
             focus_handle,
             action_context: None,
             selected: None,
+            hovered: None,
             awaiting_dispatch: false,
             picked: false,
             key_context: "menu".into(),
@@ -405,15 +425,7 @@ impl ContextMenu {
 
     /// An entry that sends `action` to the context's focus.
     pub fn action(self, label: impl Into<SharedString>, action: Box<dyn Action>) -> Self {
-        let mut entry = ContextMenuEntry::placed(label.into(), IconPosition::End);
-        let sent = action.boxed_clone();
-        entry.handler = Rc::new(move |context, window, cx| {
-            if let Some(context) = context {
-                window.focus(context, cx);
-            }
-            window.dispatch_action(sent.boxed_clone(), cx);
-        });
-        entry.action = Some(action);
+        let entry = ContextMenuEntry::placed(label.into(), IconPosition::End).sends(action);
         self.push(Row::Entry(entry))
     }
 
@@ -449,6 +461,7 @@ impl ContextMenu {
     ) -> Self {
         self.push(Row::Opener {
             label: label.into(),
+            icon: None,
             build: Rc::new(builder),
         })
     }
@@ -467,40 +480,6 @@ impl ContextMenu {
     pub fn key_context(mut self, context: impl Into<SharedString>) -> Self {
         self.key_context = context.into();
         self
-    }
-
-    pub fn selected_index(&self) -> Option<usize> {
-        self.selected
-    }
-
-    pub fn clear_selected(&mut self) {
-        self.selected = None;
-    }
-
-    /// The text of each row in order, for tests: `-` for a line, "" for a custom row.
-    pub fn row_texts(&self) -> Vec<SharedString> {
-        self.rows
-            .iter()
-            .map(|row| match row {
-                Row::Line => "-".into(),
-                Row::Heading(text) | Row::Text(text) => text.clone(),
-                Row::Entry(entry) => entry.label.clone(),
-                Row::Custom { .. } => SharedString::default(),
-                Row::Opener { label, .. } => label.clone(),
-            })
-            .collect()
-    }
-
-    /// Of each row in order, for tests: (disabled, ticked). Rows that are not entries are
-    /// (false, false).
-    pub fn row_states(&self) -> Vec<(bool, bool)> {
-        self.rows
-            .iter()
-            .map(|row| match row {
-                Row::Entry(entry) => (entry.disabled, row.checked()),
-                _ => (false, false),
-            })
-            .collect()
     }
 }
 

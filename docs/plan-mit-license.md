@@ -814,18 +814,18 @@ If D1 says no new crates: the kit and theme become modules `components/kit/` and
   - ListItem:
     - Inset `ml(indent × 12)` + `px 4`; inner `rounded_sm px 6 gap_1`.
     - Spacing: Dense none, ExtraDense `py_neg_px`, Sparse `py_1`.
-    - Selectable: hover `ghost_element_hover`, active `ghost_element_active`, selected `ghost_element_selected`. Focused adds `border_1` (`border_focused` when focused and enabled).
-  - ListSubHeader: `pb 4 px 2`, inner `h_5`, `px_2` when inset, label Small Muted.
-  - ListSeparator: 1 px, `my 6`, `border_variant`.
-  - List: `py 4`.
-- ContextMenu:
-  - Wrapper with a rem override = UI font size; `occlude`; UI font; line height 1.618; `elevation_2`.
-  - Inner: `max_h` 75% of the viewport; `min_w` 200 (or a fixed width + `overflow_x_hidden`); `overflow_y_scroll`; key context `menu`.
+    - Selectable: hover `ghost_element_hover`, active `ghost_element_active`, selected `ghost_element_selected`, or one `selected_fill` colour for press and selected with no hover colour (the owner lights the row under the pointer through `toggle_state`). Focused adds `border_1` (`border_focused` when focused and enabled).
+- ContextMenu (T-0430 "Slack" look, `context_menu_look.rs`):
+  - Wrapper with a rem override = UI font size; `occlude`; UI font; line height 1.618; `elevation_3`, radius 10, border `border`.
+  - Inner: `max_h` 75% of the viewport; `min_w` 240 (or a fixed width + `overflow_x_hidden`); `overflow_y_scroll`; key context `menu`; rows `py 10`.
   - Rows:
-    - Inset ListItem, Dense by default. The label is 14 Default (Disabled when disabled), truncated.
-    - The icon is Small with gap 6. `ContextMenuEntry::new` puts the icon at the start; `ContextMenu::entry` puts it at the end.
-    - A toggled row shows a Check (or the entry icon), Small, in `icon_color` or Accent; it is invisible when off.
-    - The key hint sits `ml_4` after the label.
+    - Full-width ListItem (not inset), height 30, side padding 16 (6 of ListItem + 10). The label is 14, truncated: Default, Error for a danger entry (icon in Error), Disabled when disabled.
+    - The icon is Medium (16) with gap 10. `ContextMenuEntry::new` puts the icon at the start; `ContextMenu::entry` puts it at the end.
+    - A toggled row shows a Check, Medium, in `icon_color` or Accent; it is invisible when off. A toggle entry with its own icon shows the icon first and the Check at the end, so every row starts with an icon (the app's menus all give one: `components::menu::{icon_entry, pick_entry}`).
+    - A submenu row may have an icon (`submenu_with_icon`). A custom row is at least 30 high.
+    - The key hint is 13 px muted, `ml 16`, at the right edge.
+    - Lit (picked by a key, or under the pointer): fill `text_accent` from the lit state and on press (no CSS hover fill, so a key pick never leaves a second filled row); label, icon, keys and submenu chevron in `elevated_surface_background`. Disabled rows never light. A key pick clears the pointer's lit row. Custom rows keep the grey `ghost_element_selected`, as they draw their own colours.
+    - Line: 1 px `border`, `my 6`, edge to edge. Heading: 24 high, `px 16`, Small Muted semibold. Text row: Small Muted, `py 2`, left 42 when the menu has icons (else 16), right 16.
   - Submenu:
     - Opens on hover or Right/Enter. It flips left when the right edge + 200 px passes the window.
     - `anchored` with `snap_to_window_with_margin(8)`, offset −2.

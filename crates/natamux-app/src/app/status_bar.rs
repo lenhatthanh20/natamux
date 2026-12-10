@@ -20,7 +20,7 @@ use super::title_bar::title_bar_height;
 use super::update_state::{ItemKind, StatusWords};
 use crate::components::colors::signal;
 use crate::components::icons::icon_path;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, row_icon, row_icon_gap};
 use crate::components::spinner::Spinner;
 
 type OnOpenTask = Rc<dyn Fn(&str, &mut Window, &mut App)>;
@@ -176,9 +176,9 @@ fn open_jobs_menu(
             let render = move |_: &mut Window, _: &mut App| {
                 h_flex()
                     .w_full()
-                    .gap_3()
-                    .justify_between()
-                    .child(Label::new(text.0.clone()))
+                    .gap(row_icon_gap())
+                    .child(row_icon("clock"))
+                    .child(div().flex_1().min_w_0().child(Label::new(text.0.clone())))
                     .child(item_label(text.1.clone(), Color::Muted))
                     .into_any_element()
             };

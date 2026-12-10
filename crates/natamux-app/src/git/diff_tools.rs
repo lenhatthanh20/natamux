@@ -5,11 +5,12 @@
 use std::rc::Rc;
 
 use gpui::WeakEntity;
-use ui::{ContextMenu, ContextMenuEntry, prelude::*};
+use ui::{ContextMenu, prelude::*};
 
 use super::ChangesView;
 use crate::app::shortcuts::{FindInEditor, GoToLine, OpenInEditor, ShowOutline};
 use crate::components::go_to_line::open_go_to_line;
+use crate::components::menu::icon_entry;
 use crate::files::outline_picker::open_outline;
 use crate::git::change_rules::{BodyKind, opens_in_editor};
 use crate::git::editor_find::open_editor_find;
@@ -26,7 +27,7 @@ pub(super) fn open_in_editor_item(
         .is_some_and(|view| view.read(cx).can_open_in_editor(cx));
     let view = view.clone();
     menu.item(
-        ContextMenuEntry::new("Open in Editor")
+        icon_entry("Open in Editor", "file-code")
             .disabled(!can_open)
             .handler(move |window, cx| {
                 view.update(cx, |view, cx| view.open_in_editor(window, cx))

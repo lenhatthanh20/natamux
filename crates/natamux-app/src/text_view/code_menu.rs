@@ -2,9 +2,10 @@
 //! and Select All on the text. The blame items of the row follow them (`git/blame_marks.rs`).
 
 use gpui::{Action, Entity, FocusHandle};
-use ui::{ContextMenu, ContextMenuEntry, prelude::*};
+use ui::{ContextMenu, prelude::*};
 
 use super::text_input::actions as own;
+use crate::components::menu::icon_entry;
 use crate::git::code_target::RowMenu;
 
 /// What the edit items need of the text input.
@@ -71,6 +72,15 @@ pub(super) fn edit_items(selected: bool, read_only: bool) -> [EditItem; 4] {
     ]
 }
 
+fn edit_icon(label: &str) -> &'static str {
+    match label {
+        "Cut" => "scissors",
+        "Copy" => "copy",
+        "Paste" => "clipboard",
+        _ => "list-checks",
+    }
+}
+
 fn action_of(label: &str) -> Box<dyn Action> {
     match label {
         "Cut" => Box::new(own::Cut),
@@ -93,16 +103,10 @@ fn fill_edit_items(
         if item.label == "Select All" {
             menu = menu.separator();
         }
-        let shown = action_of(item.label);
-        let sent = shown.boxed_clone();
-        let focus = focus.clone();
-        let entry = ContextMenuEntry::new(item.label)
-            .action(shown)
-            .disabled(!item.enabled)
-            .handler(move |window, cx| {
-                window.focus(&focus, cx);
-                window.dispatch_action(sent.boxed_clone(), cx);
-            });
+        // `sends` focuses the menu's context, the editor, before the action.
+        let entry = icon_entry(item.label, edit_icon(item.label))
+            .sends(action_of(item.label))
+            .disabled(!item.enabled);
         menu = menu.item(entry);
     }
     menu

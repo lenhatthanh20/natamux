@@ -11,7 +11,7 @@ use gpui::{
     ListState, MouseButton, MouseDownEvent, Pixels, Point, Subscription, WeakEntity, list,
 };
 use natamux_proto::workspaces::files::EntryKind;
-use ui::{ContextMenu, ContextMenuEntry, Tooltip, prelude::*};
+use ui::{ContextMenu, Tooltip, prelude::*};
 
 use super::draft_store::DraftStore;
 use super::explorer_tree::{
@@ -22,7 +22,7 @@ use super::file_tree_rows::{RowLook, tree_row};
 use crate::app::clock::now_ms;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Part, Seen};
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, icon_entry};
 use crate::components::skeleton::SkeletonList;
 use crate::components::toast_rules::ToastTone;
 use crate::sidebar::sidebar_text::{type_ahead_target, typed_word};
@@ -455,14 +455,14 @@ pub fn copy_path_items(
         .and_then(|task| task.workspace.clone());
     let (full, relative) = copy_paths(workspace.as_deref(), key);
     let (to_full, to_relative) = (dashboard.downgrade(), dashboard.downgrade());
-    let copy_full = ContextMenuEntry::new("Copy Path")
+    let copy_full = icon_entry("Copy Path", "copy")
         .disabled(full.is_none())
         .handler(move |_, cx| {
             if let Some(path) = &full {
                 copy_with_toast(&to_full, path, "path", cx);
             }
         });
-    let copy_relative = ContextMenuEntry::new("Copy Relative Path")
+    let copy_relative = icon_entry("Copy Relative Path", "copy")
         .disabled(relative.is_empty())
         .handler(move |_, cx| copy_with_toast(&to_relative, &relative, "relative path", cx));
     menu.item(copy_full).item(copy_relative)

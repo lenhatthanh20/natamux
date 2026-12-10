@@ -37,5 +37,5 @@ pub fn open_path_add(
             })
         })
         .collect();
-    open_choices(choices, position, window, cx);
+    open_choices(choices, "list-plus", position, window, cx);
 }
