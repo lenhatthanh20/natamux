@@ -103,6 +103,8 @@ pub struct ViewState {
     pub whats_new_seen: Option<String>,
     /// The editor tab trims trailing whitespace and ends the file with one newline on save.
     pub clean_on_save: bool,
+    /// `showRootFolder`: the Files tab shows the task's folder as its first row (T-0433).
+    pub show_root_folder: bool,
     /// `fileAssociations`: the user's extra extensions, extension to language name
     /// (`files/file_types.rs`).
     pub file_associations: Associations,
@@ -147,6 +149,7 @@ impl Default for ViewState {
             recent: Vec::new(),
             whats_new_seen: None,
             clean_on_save: false,
+            show_root_folder: true,
             file_associations: Vec::new(),
         }
     }
@@ -304,6 +307,7 @@ impl ViewState {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             clean_on_save: flag(map.get("cleanOnSave"), default.clean_on_save),
+            show_root_folder: flag(map.get("showRootFolder"), default.show_root_folder),
             file_associations: associations_of(map.get("fileAssociations")),
         }
     }
@@ -378,6 +382,7 @@ impl ViewState {
             "recent": self.recent,
             "whatsNewSeen": self.whats_new_seen,
             "cleanOnSave": self.clean_on_save,
+            "showRootFolder": self.show_root_folder,
             "fileAssociations": self
                 .file_associations
                 .iter()

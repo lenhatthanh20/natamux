@@ -51,22 +51,61 @@ pub fn copy_paths(workspace: Option<&str>, key: &str) -> (Option<String>, String
     (full, relative)
 }
 
-/// The rows on screen: the root, then the children of each open folder that was read. "" is the
-/// root.
+/// The rows on screen: the children of each open folder that was read. "" is the root.
 pub fn explorer_rows(
     folders: &HashMap<String, Vec<TreeEntry>>,
     expanded: &BTreeSet<String>,
 ) -> Vec<ExplorerRow> {
     let mut rows = Vec::new();
-    walk(folders, expanded, "", 1, &mut rows);
+    walk(folders, expanded, "", 1, false, &mut rows);
     rows
 }
 
+/// `explorer_rows` under one row for the root folder (key "", named `label`), folded or open.
+/// Nothing shows until the root is read.
+pub fn rooted_rows(
+    folders: &HashMap<String, Vec<TreeEntry>>,
+    expanded: &BTreeSet<String>,
+    label: &str,
+    open: bool,
+) -> Vec<ExplorerRow> {
+    if !folders.contains_key("") {
+        return Vec::new();
+    }
+    let mut rows = vec![ExplorerRow {
+        key: String::new(),
+        name: label.to_owned(),
+        kind: EntryKind::Folder,
+        parent: None,
+        level: 1,
+        pos_in_set: 1,
+        set_size: 1,
+        expandable: true,
+        expanded: open,
+    }];
+    if open {
+        walk(folders, expanded, "", 2, true, &mut rows);
+    }
+    rows
+}
+
+/// The root row's name: the last part of the task's folder, else the task id.
+pub fn root_label(workspace: Option<&str>, task_id: &str) -> String {
+    workspace
+        .map(|folder| folder.trim_end_matches(['/', '\\']))
+        .and_then(|folder| folder.rsplit(['/', '\\']).next())
+        .filter(|name| !name.is_empty())
+        .unwrap_or(task_id)
+        .to_owned()
+}
+
+/// `rooted`: the top rows have the root row ("") as their parent.
 fn walk(
     folders: &HashMap<String, Vec<TreeEntry>>,
     expanded: &BTreeSet<String>,
     folder: &str,
     level: usize,
+    rooted: bool,
     rows: &mut Vec<ExplorerRow>,
 ) {
     let Some(entries) = folders.get(folder) else {
@@ -80,7 +119,7 @@ fn walk(
             key: key.clone(),
             name: entry.name.clone(),
             kind: entry.kind,
-            parent: (!folder.is_empty()).then(|| folder.to_string()),
+            parent: (rooted || !folder.is_empty()).then(|| folder.to_string()),
             level,
             pos_in_set: index + 1,
             set_size: entries.len(),
@@ -88,7 +127,7 @@ fn walk(
             expanded: open,
         });
         if open {
-            walk(folders, expanded, &key, level + 1, rows);
+            walk(folders, expanded, &key, level + 1, rooted, rows);
         }
     }
 }

@@ -62,6 +62,7 @@ fn rows_sit_on_their_pages() {
         assert_eq!(row.page(), SettingsPage::General);
     }
     for row in [
+        SettingRow::ShowRootFolder,
         SettingRow::CleanOnSave,
         SettingRow::Language,
         SettingRow::Extensions,
@@ -242,6 +243,7 @@ fn app_pages_draw_their_rows_in_groups() {
     assert_eq!(
         page_groups(&SettingsPage::Editor),
         vec![
+            ("Explorer", vec![SettingRow::ShowRootFolder]),
             ("Saving", vec![SettingRow::CleanOnSave]),
             (
                 "Languages",
@@ -323,7 +325,7 @@ fn app_pages_have_a_tile_and_a_summary() {
     assert_eq!(page_title(&SettingsPage::Editor, &[]), "Editor");
     assert_eq!(
         page_summary(&SettingsPage::Editor),
-        "Saving and languages \u{b7} changes apply at once"
+        "Explorer, saving and languages \u{b7} changes apply at once"
     );
     assert_eq!(
         page_summary(&SettingsPage::Appearance),
@@ -407,4 +409,11 @@ fn a_fill_sheet_keeps_24_px_inside_the_popup_up_to_960_by_640() {
     assert_eq!(sheet_fill_size(1024., 768.), (912., 624.));
     assert_eq!(sheet_fill_size(1440., 900.), (960., 640.));
     assert_eq!(sheet_fill_size(40., 50.), (0., 0.));
+}
+
+#[test]
+fn root_finds_show_root_folder_on_the_editor_page() {
+    let found = search("root folder", &[]).expect("a query");
+    assert!(found.rows.contains(&SettingRow::ShowRootFolder));
+    assert_eq!(SettingRow::ShowRootFolder.page(), SettingsPage::Editor);
 }

@@ -30,25 +30,25 @@ fn root_read() -> FileReads {
 fn the_rows_are_built_once_until_something_changes() {
     let mut reads = root_read();
     let open = BTreeSet::new();
-    let first = reads.rows(&open);
-    assert!(Rc::ptr_eq(&first, &reads.rows(&open)));
+    let first = reads.rows(&open, None);
+    assert!(Rc::ptr_eq(&first, &reads.rows(&open, None)));
 
     reads.forget_rows();
-    let second = reads.rows(&open);
+    let second = reads.rows(&open, None);
     assert!(!Rc::ptr_eq(&first, &second));
     assert_eq!(*first, *second);
 
     reads.apply_folder("src", Ok(vec![entry("a.ts", EntryKind::File)]));
-    assert!(!Rc::ptr_eq(&second, &reads.rows(&open)));
+    assert!(!Rc::ptr_eq(&second, &reads.rows(&open, None)));
 }
 
 #[test]
 fn a_failed_read_keeps_the_rows() {
     let mut reads = root_read();
     let open = BTreeSet::new();
-    let first = reads.rows(&open);
+    let first = reads.rows(&open, None);
     reads.apply_folder("src", Err("gone".to_string()));
-    assert!(Rc::ptr_eq(&first, &reads.rows(&open)));
+    assert!(Rc::ptr_eq(&first, &reads.rows(&open, None)));
 }
 
 #[test]
