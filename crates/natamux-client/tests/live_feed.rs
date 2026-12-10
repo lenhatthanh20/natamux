@@ -447,7 +447,10 @@ fn task_bodies_pass_on_with_no_list_read() {
                 match next_any(&mut feed).await {
                     DashboardEvent::TaskChanged(task) if task.title == format!("Step {n}") => break,
                     DashboardEvent::TaskChanged(task) => {
-                        assert!((0..n).any(|m| task.title == format!("Step {m}")), "{task:?}");
+                        assert!(
+                            (0..n).any(|m| task.title == format!("Step {m}")),
+                            "{task:?}"
+                        );
                     }
                     DashboardEvent::TaskLogged { .. } => {}
                     other => panic!("no task for {message}: {other:?}"),

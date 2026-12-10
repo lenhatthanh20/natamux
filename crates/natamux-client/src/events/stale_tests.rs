@@ -228,7 +228,7 @@ fn an_answer_that_is_not_2xx_leaves_the_part_out_without_a_retry() {
     assert!(stale.retries.is_empty());
 }
 
-fn task_at(id: &str, title: &str, updated_at: &str) -> Task {
+pub(super) fn task_at(id: &str, title: &str, updated_at: &str) -> Task {
     Task {
         id: id.into(),
         title: title.into(),
@@ -238,7 +238,7 @@ fn task_at(id: &str, title: &str, updated_at: &str) -> Task {
 }
 
 /// A task message as the daemon writes it (`DaemonMessage::to_json`).
-fn task_message(kind: &str, task: &Task, moved: Option<bool>) -> String {
+pub(super) fn task_message(kind: &str, task: &Task, moved: Option<bool>) -> String {
     let mut message = serde_json::json!({ "kind": kind, "task": task });
     if kind == "task.updated" {
         message["event"] = serde_json::json!({ "kind": "stage.started" });
@@ -272,10 +272,16 @@ fn a_task_body_is_passed_on_and_reads_no_list() {
 fn a_deleted_moved_or_unreadable_task_reads_the_list() {
     let task = task_at("T-1", "One", "a");
     let messages = [
-        (r#"{"kind":"task.deleted","taskId":"T-1"}"#.to_string(), false),
+        (
+            r#"{"kind":"task.deleted","taskId":"T-1"}"#.to_string(),
+            false,
+        ),
         // T-0437: a move passes its task too, so the next stage shows before the list read.
         (task_message("task.updated", &task, Some(true)), true),
-        (r#"{"kind":"task.changed","task":{"id":"T-1"}}"#.to_string(), false),
+        (
+            r#"{"kind":"task.changed","task":{"id":"T-1"}}"#.to_string(),
+            false,
+        ),
     ];
     for (message, passes) in messages {
         let mut stale = Stale::default();
@@ -290,33 +296,6 @@ fn a_deleted_moved_or_unreadable_task_reads_the_list() {
             .count();
         assert_eq!(bodies, usize::from(passes), "{message}");
     }
-}
-
-/// `live::follow` sends these at once during a round, and `Stale::note` passes the same.
-#[test]
-fn task_events_give_the_task_then_its_log_line_and_whether_to_read_the_list() {
-    let task = task_at("T-1", "One", "a");
-    let changed = DashboardEvent::TaskChanged(Box::new(task.clone()));
-    let logged = DashboardEvent::TaskLogged {
-        task_id: "T-1".into(),
-    };
-    let (none, logged_only) = (Vec::new(), vec![logged.clone()]);
-    let (body_only, with_log) = (vec![changed.clone()], vec![changed, logged]);
-    let cases = [
-        (task_message("task.created", &task, None), &body_only, false),
-        (task_message("task.changed", &task, None), &body_only, false),
-        (task_message("task.updated", &task, Some(false)), &with_log, false),
-        (task_message("task.updated", &task, Some(true)), &with_log, true),
-        (r#"{"kind":"task.deleted","taskId":"T-1"}"#.into(), &none, true),
-        (r#"{"kind":"task.updated","task":{"id":"T-1"}}"#.into(), &logged_only, true),
-    ];
-    for (message, passed, read) in cases {
-        assert_eq!(task_events(&message), Some((passed.clone(), read)), "{message}");
-        let mut stale = Stale::default();
-        stale.note(&message, &shown(&[]));
-        assert_eq!((&stale.passed, stale.tasks), (passed, read), "{message}");
-    }
-    assert_eq!(task_events(r#"{"kind":"repos.changed"}"#), None);
 }
 
 #[test]

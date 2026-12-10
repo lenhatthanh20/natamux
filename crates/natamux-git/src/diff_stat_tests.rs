@@ -244,7 +244,10 @@ fn splits_the_paths_in_both_into_chunks_and_keeps_a_rename_with_its_old_path() {
     let changed = parse_numstat_z(&z(&["1\t0\ta.ts", "1\t0\tnew.ts", "1\t0\tb.ts", ""]));
     // 4 + 6 + 6 + 4 bytes: the rename pair does not fit after `a.ts` in 12 bytes.
     let chunks = paths_in_both(&staged, &changed, 12);
-    assert_eq!(chunks, vec![vec!["a.ts"], vec!["new.ts", "old.ts"], vec!["b.ts"]]);
+    assert_eq!(
+        chunks,
+        vec![vec!["a.ts"], vec!["new.ts", "old.ts"], vec!["b.ts"]]
+    );
 }
 
 #[test]
