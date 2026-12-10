@@ -456,7 +456,11 @@ fn opening_a_task_from_elsewhere_scrolls_the_tree_to_its_card(cx: &mut TestAppCo
     cx.run_until_parked();
     let (top, line, active) = tree.read_with(cx, |tree, _| {
         let line = tree.model.as_ref().unwrap().line_of(&format!("task:{id}"));
-        (tree.list.logical_scroll_top().item_ix, line.unwrap(), tree.active.clone())
+        (
+            tree.list.logical_scroll_top().item_ix,
+            line.unwrap(),
+            tree.active.clone(),
+        )
     });
     assert!(top <= line, "the card at line {line} is above the top line {top}");
     assert_eq!(active, Some(format!("task:{id}")));

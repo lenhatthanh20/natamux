@@ -102,7 +102,11 @@ fn opening_a_task_unfolds_its_folded_project_and_finished_group() {
     let folds = opened_folds(&[], None, &running);
     assert_eq!(folds, [("task:T-0001".to_owned(), true)]);
     // A task with no project uses the default group's key.
-    let folds = opened_folds(&[("repo:default".to_owned(), false)], None, &task(TaskState::Done));
+    let folds = opened_folds(
+        &[("repo:default".to_owned(), false)],
+        None,
+        &task(TaskState::Done),
+    );
     assert!(is_fold_open(&folds, "repo:default", false));
     // "N finished" is folded by default: a finished task unfolds it, a running one does not.
     assert!(is_fold_open(&folds, "finished:default", false));
