@@ -817,7 +817,7 @@ If D1 says no new crates: the kit and theme become modules `components/kit/` and
     - Selectable: hover `ghost_element_hover`, active `ghost_element_active`, selected `ghost_element_selected`, or one `selected_fill` colour for press and selected with no hover colour (the owner lights the row under the pointer through `toggle_state`). Focused adds `border_1` (`border_focused` when focused and enabled).
 - ContextMenu (T-0430 "Slack" look, `context_menu_look.rs`):
   - Wrapper with a rem override = UI font size; `occlude`; UI font; line height 1.618; `elevation_3`, radius 10, border `border`.
-  - Inner: `max_h` 75% of the viewport; `min_w` 240 (or a fixed width + `overflow_x_hidden`); `overflow_y_scroll`; key context `menu`; rows `py 6`.
+  - Inner: `max_h` 75% of the viewport; `min_w` 240 (or a fixed width + `overflow_x_hidden`); `overflow_y_scroll`; key context `menu`; rows `py 10`.
   - Rows:
     - Full-width ListItem (not inset), height 30, side padding 16 (6 of ListItem + 10). The label is 14, truncated: Default, Error for a danger entry (icon in Error), Disabled when disabled.
     - The icon is Medium (16) with gap 10. `ContextMenuEntry::new` puts the icon at the start; `ContextMenu::entry` puts it at the end.

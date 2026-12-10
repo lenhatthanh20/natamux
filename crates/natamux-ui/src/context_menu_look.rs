@@ -36,8 +36,9 @@ pub(super) fn key_gap() -> Rems {
     rems_from_px(16_f32)
 }
 
+/// Room above the first row and below the last; the owner asked for more than 6 (T-0430).
 pub(super) fn frame_pad_y() -> Rems {
-    rems_from_px(6_f32)
+    rems_from_px(10_f32)
 }
 
 pub(super) fn frame_radius() -> Rems {
