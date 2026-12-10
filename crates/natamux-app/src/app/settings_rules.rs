@@ -128,7 +128,7 @@ pub fn page_summary(page: &SettingsPage) -> &'static str {
         SettingsPage::Appearance => {
             "Theme, UI size, sidebar and terminal font \u{b7} changes apply at once"
         }
-        SettingsPage::Editor => "Saving and languages \u{b7} changes apply at once",
+        SettingsPage::Editor => "Explorer, saving and languages \u{b7} changes apply at once",
         SettingsPage::Agents => AGENTS_SUMMARY,
         SettingsPage::Security => SECURITY_SUMMARY,
         SettingsPage::Project(_) => "",
@@ -147,6 +147,8 @@ pub enum SettingRow {
     /// The version, the updater's state and Check now (or Restart to Update).
     UpdatesVersion,
     UpdatesAuto,
+    /// The Files tab's root folder row (T-0433).
+    ShowRootFolder,
     CleanOnSave,
     /// The language whose extra extensions the next row edits (T-0428).
     Language,
@@ -163,13 +165,14 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 17] = [
+    pub const ALL: [SettingRow; 18] = [
         SettingRow::Notify,
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
         SettingRow::FlagBackground,
         SettingRow::UpdatesVersion,
         SettingRow::UpdatesAuto,
+        SettingRow::ShowRootFolder,
         SettingRow::CleanOnSave,
         SettingRow::Language,
         SettingRow::Extensions,
@@ -191,9 +194,10 @@ impl SettingRow {
             | SettingRow::FlagBackground
             | SettingRow::UpdatesVersion
             | SettingRow::UpdatesAuto => SettingsPage::General,
-            SettingRow::CleanOnSave | SettingRow::Language | SettingRow::Extensions => {
-                SettingsPage::Editor
-            }
+            SettingRow::ShowRootFolder
+            | SettingRow::CleanOnSave
+            | SettingRow::Language
+            | SettingRow::Extensions => SettingsPage::Editor,
             SettingRow::CustomAgents => SettingsPage::Agents,
             _ => SettingsPage::Appearance,
         }
@@ -207,6 +211,7 @@ impl SettingRow {
             | SettingRow::NotifyBackground
             | SettingRow::FlagBackground => "Notifications",
             SettingRow::UpdatesVersion | SettingRow::UpdatesAuto => "Updates",
+            SettingRow::ShowRootFolder => "Explorer",
             SettingRow::CleanOnSave => "Saving",
             SettingRow::Language | SettingRow::Extensions => "Languages",
             SettingRow::Theme
@@ -227,6 +232,7 @@ impl SettingRow {
             SettingRow::FlagBackground => "Flag background work older than",
             SettingRow::UpdatesVersion => "Version",
             SettingRow::UpdatesAuto => "Check for updates automatically",
+            SettingRow::ShowRootFolder => "Show root folder",
             SettingRow::CleanOnSave => "Clean on save",
             SettingRow::Language => "Language",
             SettingRow::Extensions => "Extensions",
@@ -255,6 +261,9 @@ impl SettingRow {
             SettingRow::UpdatesAuto => {
                 "Look up new versions 30 seconds after start, then every 6 hours."
             }
+            SettingRow::ShowRootFolder => {
+                "Show the task's folder as the first row of the Files tab."
+            }
             SettingRow::CleanOnSave => {
                 "Trim trailing whitespace and end the file with one line break when you save."
             }
@@ -280,6 +289,9 @@ impl SettingRow {
             SettingRow::FlagBackground => "hung stuck subagent loop cron needs you quiet",
             SettingRow::UpdatesVersion => "update version release check now",
             SettingRow::UpdatesAuto => "update version release automatically",
+            SettingRow::ShowRootFolder => {
+                "editor explorer files tree root folder workspace worktree project"
+            }
             SettingRow::CleanOnSave => "editor file trailing whitespace newline line break format",
             SettingRow::Language => "editor type association syntax highlight icon custom php",
             SettingRow::Extensions => "editor extension association custom phpx php",

@@ -240,3 +240,51 @@ fn no_task_folder_gives_no_full_path() {
     assert_eq!(copy_paths(None, "a.ts"), (None, "a.ts".to_string()));
     assert_eq!(copy_paths(Some(""), "a.ts"), (None, "a.ts".to_string()));
 }
+
+#[test]
+fn a_root_row_comes_first_and_puts_every_other_row_one_level_down() {
+    let rows = rooted_rows(&folders(), &open(&["src"]), "T-0433", true);
+    let got: Vec<(&str, &str, usize, Option<&str>)> = rows
+        .iter()
+        .map(|r| (r.key.as_str(), r.name.as_str(), r.level, r.parent.as_deref()))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("", "T-0433", 1, None),
+            ("src", "src", 2, Some("")),
+            ("src/lib", "lib", 3, Some("src")),
+            ("src/a.ts", "a.ts", 3, Some("src")),
+            ("docs", "docs", 2, Some("")),
+            ("README.md", "README.md", 2, Some("")),
+        ]
+    );
+    let root = &rows[0];
+    assert!(root.expandable && root.expanded && root.kind == EntryKind::Folder);
+}
+
+#[test]
+fn a_folded_root_shows_only_its_row_and_an_unread_root_shows_nothing() {
+    let rows = rooted_rows(&folders(), &open(&["src"]), "T-0433", false);
+    assert_eq!(rows.len(), 1);
+    assert!(!rows[0].expanded);
+    assert!(rooted_rows(&HashMap::new(), &BTreeSet::new(), "T-0433", true).is_empty());
+}
+
+#[test]
+fn left_from_a_top_row_goes_to_the_root_and_right_from_the_root_to_its_first_child() {
+    let rows = rooted_rows(&folders(), &BTreeSet::new(), "T-0433", true);
+    assert_eq!(parent_key(&rows, "README.md").as_deref(), Some(""));
+    assert_eq!(first_child_key(&rows, "").as_deref(), Some("src"));
+    assert_eq!(parent_key(&rows, ""), None);
+}
+
+#[test]
+fn names_the_root_after_the_task_folder_else_the_task_id() {
+    assert_eq!(root_label(Some("/w/natamux/T-0433"), "T-1"), "T-0433");
+    assert_eq!(root_label(Some("/w/natamux/T-0433/"), "T-1"), "T-0433");
+    assert_eq!(root_label(Some(r"C:\w\T-0433"), "T-1"), "T-0433");
+    assert_eq!(root_label(Some(""), "T-1"), "T-1");
+    assert_eq!(root_label(Some("/"), "T-1"), "T-1");
+    assert_eq!(root_label(None, "T-1"), "T-1");
+}

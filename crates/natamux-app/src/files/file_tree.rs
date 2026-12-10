@@ -14,7 +14,9 @@ use natamux_proto::workspaces::files::EntryKind;
 use ui::{ContextMenu, ContextMenuEntry, Tooltip, prelude::*};
 
 use super::draft_store::DraftStore;
-use super::explorer_tree::{ExplorerRow, copy_paths, first_child_key, folders_above, parent_key};
+use super::explorer_tree::{
+    ExplorerRow, copy_paths, first_child_key, folders_above, parent_key, root_label,
+};
 use super::file_reads::{FileReads, keep_open_folders, open_folders};
 use super::file_tree_rows::{RowLook, tree_row};
 use crate::app::clock::now_ms;
@@ -33,6 +35,11 @@ pub struct FileTree {
     pub(super) task_id: String,
     pub(super) expanded: BTreeSet<String>,
     pub(super) reads: FileReads,
+    /// The root row's name while Show root folder is on (T-0433).
+    root: Option<String>,
+    /// The root row's fold lives only here: `expanded` never holds "", the root that is always
+    /// read.
+    root_open: bool,
     /// The row the arrow keys are on.
     cursor: Option<String>,
     /// The file of the editor tab as last seen, so a new one opens its folders once.
@@ -64,8 +71,13 @@ impl FileTree {
             cx.observe(&drafts, |_, _, cx| cx.notify()),
             Dashboard::observe(&dashboard, cx, move |tree, dashboard, cx| {
                 let gens = dashboard.read(cx).data.gens;
-                if seen.changed(&gens, &[Part::View]) {
+                let changed = seen.take(&gens);
+                if changed.any(&[Part::View]) {
                     tree.sync_editor_file(cx);
+                }
+                // The switch is in View, the task's folder in Tasks.
+                if changed.any_exact(&[Part::View, Part::Tasks]) {
+                    tree.sync_root(cx);
                 }
             }),
         ];
@@ -74,6 +86,8 @@ impl FileTree {
             dashboard,
             task_id,
             reads: FileReads::default(),
+            root: None,
+            root_open: true,
             cursor: None,
             editor_file: None,
             focus: cx.focus_handle().tab_stop(true),
@@ -85,6 +99,7 @@ impl FileTree {
             drafts,
             _subscriptions: subscriptions,
         };
+        tree.sync_root(cx);
         tree.sync_editor_file(cx);
         tree.read_new_folders(cx);
         tree.read_changes(false, cx);
@@ -100,6 +115,26 @@ impl FileTree {
         self.read_all(false, cx);
     }
 
+    /// The root row follows Show root folder and the task's folder name.
+    fn sync_root(&mut self, cx: &mut Context<Self>) {
+        let dashboard = self.dashboard.read(cx);
+        let root = dashboard.view().show_root_folder.then(|| {
+            let task = dashboard.data.task(&self.task_id);
+            root_label(task.and_then(|task| task.workspace.as_deref()), &self.task_id)
+        });
+        if root != self.root {
+            self.root = root;
+            self.reads.forget_rows();
+            cx.notify();
+        }
+    }
+
+    /// The task's full folder, as Copy Path gives it for the root row.
+    fn root_path(&self, cx: &App) -> Option<String> {
+        let task = self.dashboard.read(cx).data.task(&self.task_id);
+        copy_paths(task.and_then(|task| task.workspace.as_deref()), "").0
+    }
+
     /// A file opened from elsewhere shows with its folders open.
     fn sync_editor_file(&mut self, cx: &mut Context<Self>) {
         let now: Option<String> = self
@@ -113,6 +148,10 @@ impl FileTree {
         }
         self.editor_file = now.clone();
         if let Some(path) = now {
+            if !self.root_open {
+                self.root_open = true;
+                self.reads.forget_rows();
+            }
             let above = folders_above(&path);
             if above.iter().any(|folder| !self.expanded.contains(folder)) {
                 self.expanded.extend(above);
@@ -126,10 +165,17 @@ impl FileTree {
     }
 
     fn rows(&mut self) -> Rc<Vec<ExplorerRow>> {
-        self.reads.rows(&self.expanded)
+        let root = self.root.as_deref().map(|label| (label, self.root_open));
+        self.reads.rows(&self.expanded, root)
     }
 
     fn toggle(&mut self, key: &str, cx: &mut Context<Self>) {
+        if key.is_empty() {
+            self.root_open = !self.root_open;
+            self.reads.forget_rows();
+            cx.notify();
+            return;
+        }
         if !self.expanded.remove(key) {
             self.expanded.insert(key.to_owned());
         }
@@ -359,11 +405,20 @@ impl FileTree {
         let is_file = row.kind == EntryKind::File;
         let look = RowLook {
             status: self.reads.marks.files.get(&row.key).copied(),
-            changed_below: self.reads.marks.folders.contains(&row.key),
+            changed_below: if row.key.is_empty() {
+                !self.reads.marks.files.is_empty()
+            } else {
+                self.reads.marks.folders.contains(&row.key)
+            },
             unsaved: self.drafts.read(cx).file(&self.task_id, &row.key).is_some(),
             selected: is_file && self.editor_file.as_deref() == Some(row.key.as_str()),
             tree_focused: focused,
             at_cursor: focused && self.cursor.as_deref() == Some(row.key.as_str()),
+            root_path: if row.key.is_empty() {
+                self.root_path(cx)
+            } else {
+                None
+            },
         };
         let (key, pressed) = (row.key.clone(), row.key.clone());
         tree_row(at, row, &self.task_id, &look, cx)
@@ -381,7 +436,8 @@ impl FileTree {
 }
 
 /// Copy Path (the full path; off while the task's folder is not known) and Copy Relative Path
-/// for the worktree path `key` of a task. The Changes list adds them to its row menu too.
+/// for the worktree path `key` of a task; the root ("") has no relative path. The Changes list
+/// adds them to its row menu too.
 pub fn copy_path_items(
     menu: ContextMenu,
     dashboard: &Entity<Dashboard>,
@@ -403,10 +459,10 @@ pub fn copy_path_items(
                 copy_with_toast(&to_full, path, "path", cx);
             }
         });
-    menu.item(copy_full)
-        .entry("Copy Relative Path", None, move |_, cx| {
-            copy_with_toast(&to_relative, &relative, "relative path", cx)
-        })
+    let copy_relative = ContextMenuEntry::new("Copy Relative Path")
+        .disabled(relative.is_empty())
+        .handler(move |_, cx| copy_with_toast(&to_relative, &relative, "relative path", cx));
+    menu.item(copy_full).item(copy_relative)
 }
 
 fn copy_with_toast(dashboard: &WeakEntity<Dashboard>, text: &str, what: &str, cx: &mut App) {

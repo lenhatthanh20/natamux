@@ -1,6 +1,7 @@
 //! One row of the Files tab (`FileRow` of `FileTree.tsx`): chevron or file icon, the name in the
 //! tone of its change, `edited`, the status letter, the dot of a folder with a change below it.
-//! The row starts a drag of its path; a terminal of the same task takes it.
+//! The row starts a drag of its path; a terminal of the same task takes it. The root row ("")
+//! does not: its drop would type `/`, the root of the disk.
 
 use gpui::{FontWeight, Stateful};
 use natamux_proto::workspaces::changes::ChangeStatus;
@@ -23,6 +24,8 @@ pub struct RowLook {
     pub tree_focused: bool,
     /// The row the arrow keys are on.
     pub at_cursor: bool,
+    /// The root row's tooltip: the task's full folder, while it is known.
+    pub root_path: Option<String>,
 }
 
 /// The chip that follows the pointer while a path is dragged.
@@ -95,9 +98,11 @@ pub fn tree_row(
             this.border_1().border_color(colors.border_focused)
         })
         .hover(|this| this.bg(colors.ghost_element_hover))
-        .on_drag(dragged, move |_, _, _, cx| {
-            let (path, name, kind) = chip.clone();
-            cx.new(|_| DragChip { path, name, kind })
+        .when(!row.key.is_empty(), move |this| {
+            this.on_drag(dragged, move |_, _, _, cx| {
+                let (path, name, kind) = chip.clone();
+                cx.new(|_| DragChip { path, name, kind })
+            })
         })
         .child(
             div()
@@ -107,7 +112,7 @@ pub fn tree_row(
                 .justify_center()
                 .child(lead),
         )
-        .child(name_label(row, tone))
+        .child(name_label(row, look.root_path.as_deref(), tone))
         .child(div().flex_1())
         .when(look.unsaved, |this| {
             this.child(
@@ -163,12 +168,17 @@ fn lead_icon(index: usize, row: &ExplorerRow, cx: &App) -> AnyElement {
     }
 }
 
-fn name_label(row: &ExplorerRow, tone: Color) -> Stateful<Div> {
+fn name_label(row: &ExplorerRow, root_path: Option<&str>, tone: Color) -> Stateful<Div> {
+    let tip = match (row.key.is_empty(), root_path) {
+        (true, Some(path)) => path.to_owned(),
+        (true, None) => row.name.clone(),
+        (false, _) => row.key.clone(),
+    };
     div()
         .id(SharedString::from(format!("file-name-{}", row.key)))
         .min_w_0()
         .flex_shrink(1.)
-        .tooltip(Tooltip::text(row.key.clone()))
+        .tooltip(Tooltip::text(tip))
         .child(
             Label::new(row.name.clone())
                 .size(row_text())
