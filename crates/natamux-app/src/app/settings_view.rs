@@ -50,6 +50,7 @@ pub struct SettingsView {
     flag_background_focus: FocusHandle,
     sidebar_ids_focus: FocusHandle,
     clean_focus: FocusHandle,
+    root_folder_focus: FocusHandle,
     update_focus: FocusHandle,
     check_focus: FocusHandle,
     strict_focus: FocusHandle,
@@ -110,6 +111,7 @@ impl SettingsView {
             flag_background_focus: cx.focus_handle().tab_stop(true),
             sidebar_ids_focus: cx.focus_handle(),
             clean_focus: cx.focus_handle(),
+            root_folder_focus: cx.focus_handle(),
             update_focus: cx.focus_handle(),
             check_focus: cx.focus_handle(),
             strict_focus: cx.focus_handle(),
@@ -282,7 +284,7 @@ impl SettingsView {
                 self.update_focus.clone(),
             ]),
             SettingsPage::Editor => {
-                ring.push(self.clean_focus.clone());
+                ring.extend([self.root_folder_focus.clone(), self.clean_focus.clone()]);
                 ring.extend(self.file_types.stops(cx));
             }
             SettingsPage::Appearance => {
@@ -319,6 +321,7 @@ impl SettingsView {
             SettingRow::FlagBackground => vec![self.flag_background_focus.clone()],
             SettingRow::UpdatesVersion => vec![self.check_focus.clone()],
             SettingRow::UpdatesAuto => vec![self.update_focus.clone()],
+            SettingRow::ShowRootFolder => vec![self.root_folder_focus.clone()],
             SettingRow::CleanOnSave => vec![self.clean_focus.clone()],
             SettingRow::Language => vec![self.file_types.pick_stop()],
             SettingRow::Extensions => vec![self.file_types.field_stop(cx)],

@@ -64,6 +64,7 @@ fn a_saved_view_reads_back_the_same() {
         recent: vec!["T-2".into(), "T-1".into()],
         whats_new_seen: Some("1.0.19".into()),
         clean_on_save: true,
+        show_root_folder: false,
         file_associations: vec![("inc".into(), "PHP".into()), ("phpx".into(), "PHP".into())],
     };
     state.remember_base("r1", "main");
@@ -622,4 +623,14 @@ fn whitespace_and_clean_on_save_start_off_and_read_back() {
     let new = ViewState::parse(r#"{"diff": {"showWhitespace": true}, "cleanOnSave": true}"#);
     assert!(new.diff.show_whitespace && new.clean_on_save);
     assert_eq!(ViewState::parse(&new.to_json()), new);
+}
+
+#[test]
+fn show_root_folder_starts_on_and_reads_back() {
+    assert!(ViewState::parse("{}").show_root_folder);
+    assert!(ViewState::parse(r#"{"showRootFolder": "no"}"#).show_root_folder);
+    let off = ViewState::parse(r#"{"showRootFolder": false}"#);
+    assert!(!off.show_root_folder);
+    let saved: Value = serde_json::from_str(&off.to_json()).unwrap();
+    assert_eq!(saved["showRootFolder"], json!(false));
 }

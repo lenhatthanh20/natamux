@@ -255,8 +255,13 @@ impl Dashboard {
         }
     }
 
-    /// Clean on save of the editor tab (Settings, General).
+    /// Clean on save of the editor tab (Settings, Editor).
     pub fn toggle_clean_on_save(&mut self, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.clean_on_save = !view.clean_on_save);
+    }
+
+    /// Show root folder of the Files tab (Settings, Editor).
+    pub fn toggle_show_root_folder(&mut self, cx: &mut Context<Self>) {
+        self.update_view(cx, |view| view.show_root_folder = !view.show_root_folder);
     }
 }

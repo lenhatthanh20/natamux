@@ -9,7 +9,9 @@ use gpui::{App, Context, Global};
 use natamux_proto::workspaces::files::TreeEntry;
 use natamux_proto::workspaces::workspace::ChangeEntry;
 
-use super::explorer_tree::{ChangeMarks, ExplorerRow, change_marks, explorer_rows, shown_folders};
+use super::explorer_tree::{
+    ChangeMarks, ExplorerRow, change_marks, explorer_rows, rooted_rows, shown_folders,
+};
 use super::file_tree::FileTree;
 use crate::app::source::reason;
 
@@ -47,15 +49,22 @@ pub struct FileReads {
 }
 
 impl FileReads {
-    pub fn rows(&mut self, expanded: &BTreeSet<String>) -> Rc<Vec<ExplorerRow>> {
+    /// `root`: the root row's (name, open), or None for no root row.
+    pub fn rows(
+        &mut self,
+        expanded: &BTreeSet<String>,
+        root: Option<(&str, bool)>,
+    ) -> Rc<Vec<ExplorerRow>> {
         let folders = &self.folders;
-        Rc::clone(
-            self.rows
-                .get_or_insert_with(|| Rc::new(explorer_rows(folders, expanded))),
-        )
+        Rc::clone(self.rows.get_or_insert_with(|| {
+            Rc::new(match root {
+                Some((label, open)) => rooted_rows(folders, expanded, label, open),
+                None => explorer_rows(folders, expanded),
+            })
+        }))
     }
 
-    /// Call when `expanded` changes.
+    /// Call when `expanded` or the root row changes.
     pub fn forget_rows(&mut self) {
         self.rows = None;
     }
