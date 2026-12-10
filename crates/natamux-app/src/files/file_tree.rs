@@ -487,23 +487,23 @@ fn find_in_folder_item(
     key: &str,
 ) -> ContextMenu {
     let (dashboard, task_id, folder) = (dashboard.clone(), task_id.to_owned(), key.to_owned());
-    menu.separator()
-        .entry("Find in Folder\u{2026}", None, move |window, cx| {
-            let (dashboard, task_id) = (dashboard.clone(), task_id.clone());
-            let folder = Some(folder.clone());
-            // After the menu closes, so its focus restore does not take the search field's.
-            window.defer(cx, move |window, cx| {
-                open_file_search(
-                    &dashboard,
-                    &task_id,
-                    SearchMode::Find,
-                    folder,
-                    None,
-                    window,
-                    cx,
-                )
-            });
-        })
+    let find = icon_entry("Find in Folder\u{2026}", "search").handler(move |window, cx| {
+        let (dashboard, task_id) = (dashboard.clone(), task_id.clone());
+        let folder = Some(folder.clone());
+        // After the menu closes, so its focus restore does not take the search field's.
+        window.defer(cx, move |window, cx| {
+            open_file_search(
+                &dashboard,
+                &task_id,
+                SearchMode::Find,
+                folder,
+                None,
+                window,
+                cx,
+            )
+        });
+    });
+    menu.separator().item(find)
 }
 
 fn copy_with_toast(dashboard: &WeakEntity<Dashboard>, text: &str, what: &str, cx: &mut App) {
