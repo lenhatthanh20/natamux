@@ -1,5 +1,6 @@
 use natamux_proto::agents::activity::AgentActivity;
 
+use super::tests::{task_at, task_message};
 use super::*;
 
 #[test]
@@ -71,4 +72,51 @@ fn a_body_the_feed_cannot_read_marks_its_part_for_a_read() {
     stale.note(r#"{"kind":"jobs.changed","jobs":[{"id":1}]}"#, &none);
     assert!(stale.activity && stale.usage && stale.jobs);
     assert!(stale.passed.is_empty());
+}
+
+/// `live::follow` sends these at once during a round, and `Stale::note` passes the same.
+#[test]
+fn task_events_give_the_task_then_its_log_line_and_whether_to_read_the_list() {
+    let task = task_at("T-1", "One", "a");
+    let changed = DashboardEvent::TaskChanged(Box::new(task.clone()));
+    let logged = DashboardEvent::TaskLogged {
+        task_id: "T-1".into(),
+    };
+    let (none, logged_only) = (Vec::new(), vec![logged.clone()]);
+    let (body_only, with_log) = (vec![changed.clone()], vec![changed, logged]);
+    let cases = [
+        (task_message("task.created", &task, None), &body_only, false),
+        (task_message("task.changed", &task, None), &body_only, false),
+        (
+            task_message("task.updated", &task, Some(false)),
+            &with_log,
+            false,
+        ),
+        (
+            task_message("task.updated", &task, Some(true)),
+            &with_log,
+            true,
+        ),
+        (
+            r#"{"kind":"task.deleted","taskId":"T-1"}"#.into(),
+            &none,
+            true,
+        ),
+        (
+            r#"{"kind":"task.updated","task":{"id":"T-1"}}"#.into(),
+            &logged_only,
+            true,
+        ),
+    ];
+    for (message, passed, read) in cases {
+        assert_eq!(
+            task_events(&message),
+            Some((passed.clone(), read)),
+            "{message}"
+        );
+        let mut stale = Stale::default();
+        stale.note(&message, &BTreeSet::new());
+        assert_eq!((&stale.passed, stale.tasks), (passed, read), "{message}");
+    }
+    assert_eq!(task_events(r#"{"kind":"repos.changed"}"#), None);
 }

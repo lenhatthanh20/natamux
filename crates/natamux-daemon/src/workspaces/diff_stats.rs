@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-use natamux_git::changes::read_diff_stat;
+use natamux_git::diff_stat::read_diff_stat;
 use natamux_git::exec::current_branch;
 use natamux_git::graph::start_ref;
 use natamux_proto::workspaces::workspace::DiffStat;

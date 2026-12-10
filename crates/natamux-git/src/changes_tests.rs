@@ -1,6 +1,8 @@
 use super::*;
+use crate::diff_stat::read_diff_stat;
 use crate::test_support::{TempDir, run_git, test_repo};
 use crate::worktrees::{WorktreeBranch, add_worktree};
+use natamux_proto::workspaces::workspace::DiffStat;
 use std::time::Duration;
 
 const BRANCH: &str = "natamux/t-0001-example";
@@ -272,26 +274,6 @@ fn leaves_the_counts_out_by_default() {
     assert_eq!(
         change_json(first, true).to_string(),
         r#"{"path":"new.txt","status":"U","originalPath":null,"added":null,"removed":null}"#
-    );
-}
-
-#[test]
-fn sums_numstat_lines_binary_files_without_lines() {
-    assert_eq!(
-        parse_numstat("3\t1\ta.ts\n-\t-\timage.png\n10\t0\tb.ts\n"),
-        DiffStat {
-            files: 3,
-            added: 13,
-            removed: 1
-        }
-    );
-    assert_eq!(
-        parse_numstat(""),
-        DiffStat {
-            files: 0,
-            added: 0,
-            removed: 0
-        }
     );
 }
 

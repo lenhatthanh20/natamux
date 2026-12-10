@@ -10,10 +10,10 @@ use std::time::SystemTime;
 
 use natamux_core::js::utf16_len;
 use natamux_proto::workspaces::changes::ChangeStatus;
-use natamux_proto::workspaces::workspace::{ChangeEntry, DiffStat};
+use natamux_proto::workspaces::workspace::ChangeEntry;
 use serde_json::{Value, json};
 
-use crate::exec::{GitError, checked_ref, git, with_git_config};
+use crate::exec::{GitError, git, with_git_config};
 use crate::file_diff::{MAX_FILE_BYTES, looks_binary, read_inside_real};
 
 /// Added and removed lines of one file. None for a file that is binary or not known.
@@ -88,12 +88,20 @@ pub fn parse_status(output: &str) -> Vec<ChangeEntry> {
     entries
 }
 
+/// One record of `git diff --numstat -z`. `old_path` is set for a rename.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NumstatRecord {
+    pub path: String,
+    pub old_path: Option<String>,
+    pub counts: LineCounts,
+}
+
 /// Reads `git diff --numstat -z`. A record is "added<TAB>removed<TAB>path" and a NUL. For a
 /// rename the path is empty and two NUL-ended items follow, the old path and the new one. Binary
-/// files have "-" for both counts. Keyed by the path the file has now.
-pub fn parse_numstat_z(output: &str) -> HashMap<String, LineCounts> {
+/// files have "-" for both counts.
+pub fn numstat_records(output: &str) -> Vec<NumstatRecord> {
     let parts: Vec<&str> = output.split('\0').collect();
-    let mut counts = HashMap::new();
+    let mut records = Vec::new();
     let mut position = 0;
     while position < parts.len() {
         let item = parts[position];
@@ -105,8 +113,10 @@ pub fn parse_numstat_z(output: &str) -> HashMap<String, LineCounts> {
             continue;
         };
         let mut path = path;
+        let mut old_path = None;
         if path.is_empty() {
             // The old path is at `position`, the new one after it.
+            old_path = parts.get(position).copied();
             path = parts.get(position + 1).copied().unwrap_or("");
             position += 2;
         }
@@ -114,15 +124,24 @@ pub fn parse_numstat_z(output: &str) -> HashMap<String, LineCounts> {
             continue;
         }
         let number = |text: &str| if text == "-" { None } else { text.parse().ok() };
-        counts.insert(
-            path.to_string(),
-            LineCounts {
+        records.push(NumstatRecord {
+            path: path.to_string(),
+            old_path: old_path.map(str::to_string),
+            counts: LineCounts {
                 added: number(added),
                 removed: number(removed),
             },
-        );
+        });
     }
-    counts
+    records
+}
+
+/// `numstat_records` keyed by the path the file has now.
+pub fn parse_numstat_z(output: &str) -> HashMap<String, LineCounts> {
+    numstat_records(output)
+        .into_iter()
+        .map(|record| (record.path, record.counts))
+        .collect()
 }
 
 /// The lines of a text file: one for each line break, and one more for a last line without one.
@@ -367,34 +386,6 @@ pub fn change_json(entry: &ChangeEntry, with_counts: bool) -> Value {
         map.insert("removed".to_string(), json!(entry.removed));
     }
     value
-}
-
-/// Sums `git diff --numstat`. Binary files count as files, without lines.
-pub fn parse_numstat(output: &str) -> DiffStat {
-    let mut stat = DiffStat::default();
-    for line in output.split('\n') {
-        let mut fields = line.split('\t');
-        let (Some(added), Some(removed)) = (fields.next(), fields.next()) else {
-            continue;
-        };
-        stat.files += 1;
-        stat.added += added.parse().unwrap_or(0);
-        stat.removed += removed.parse().unwrap_or(0);
-    }
-    stat
-}
-
-/// The worktree against the commit where its branch left `base`, or against HEAD without a base.
-pub fn read_diff_stat(worktree: &Path, base: Option<&str>) -> Result<DiffStat, GitError> {
-    // Node runs `merge-base HEAD <base>`, then `diff --numstat <that> --`; `--merge-base` is the
-    // same diff in one git process (diff stats are read often).
-    let base = base.map(checked_ref).transpose()?;
-    let args: Vec<&str> = match base {
-        None => vec!["diff", "--numstat", "HEAD", "--"],
-        Some(base) => vec!["diff", "--numstat", "--merge-base", base, "--"],
-    };
-    let output = git(worktree, &args, None, &read_env())?;
-    Ok(parse_numstat(&output))
 }
 
 #[cfg(test)]

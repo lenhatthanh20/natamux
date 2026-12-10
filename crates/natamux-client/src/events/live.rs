@@ -20,7 +20,7 @@ use tokio::time::Instant;
 
 use crate::config::Config;
 use crate::error::ClientError;
-use crate::events::stale::{DashboardEvent, Halt, Stale, changed_shells, send};
+use crate::events::stale::{DashboardEvent, Halt, Stale, changed_shells, send, task_events};
 use crate::events::task_body::merge_task;
 use crate::events::terminal_lists::{TerminalLists, halted};
 use crate::terminals::backoff::reconnect_delay;
@@ -189,7 +189,9 @@ async fn run(
 /// One `/events` socket, until it is lost. Each burst of changes is one read per part: while
 /// reads run, new messages are taken from the socket and held, and they join the next reads. The
 /// terminal lists have a lane of their own (`terminal_lists.rs`): a `shells.changed` of a shown
-/// task goes to it at once, also while a round of reads runs.
+/// task goes to it at once, also while a round of reads runs. Task messages do not wait for a
+/// round either: their events go out at once (T-0437), and again when the held message is noted
+/// after the round, so a task list read that ran meanwhile cannot leave the older task.
 async fn follow(
     config: &Arc<Config>,
     times: FeedTimes,
@@ -231,10 +233,7 @@ async fn follow(
                     }
                     frame = socket.next() => {
                         if let Some(text) = text_of(frame).map_err(|()| gone())? {
-                            // The list may come before the task id of its message here: the
-                            // id goes out with the next round.
-                            lists.read_all(changed_shells(&text, &rows));
-                            held.push(text);
+                            hold(text, &rows, &lists, events, &mut held)?;
                         }
                     }
                     changed = shown.changed(), if rows_open => match changed {
@@ -318,6 +317,27 @@ async fn follow(
             return Err(Halt::AppGone);
         }
     }
+}
+
+/// A message that came while a round runs: its terminal lists and task events go out now, and
+/// it is noted after the round.
+fn hold(
+    text: String,
+    rows: &BTreeSet<String>,
+    lists: &TerminalLists,
+    events: &UnboundedSender<DashboardEvent>,
+    held: &mut Vec<String>,
+) -> Result<(), Halt> {
+    // The list may come before the task id of its message here: the id goes out with the next
+    // round.
+    lists.read_all(changed_shells(&text, rows));
+    if let Some((now, _)) = task_events(&text) {
+        for event in now {
+            send(events, event)?;
+        }
+    }
+    held.push(text);
+    Ok(())
 }
 
 /// The app shows other tasks: the lists of the new ones are read at once.

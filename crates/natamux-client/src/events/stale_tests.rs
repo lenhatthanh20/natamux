@@ -228,7 +228,7 @@ fn an_answer_that_is_not_2xx_leaves_the_part_out_without_a_retry() {
     assert!(stale.retries.is_empty());
 }
 
-fn task_at(id: &str, title: &str, updated_at: &str) -> Task {
+pub(super) fn task_at(id: &str, title: &str, updated_at: &str) -> Task {
     Task {
         id: id.into(),
         title: title.into(),
@@ -238,7 +238,7 @@ fn task_at(id: &str, title: &str, updated_at: &str) -> Task {
 }
 
 /// A task message as the daemon writes it (`DaemonMessage::to_json`).
-fn task_message(kind: &str, task: &Task, moved: Option<bool>) -> String {
+pub(super) fn task_message(kind: &str, task: &Task, moved: Option<bool>) -> String {
     let mut message = serde_json::json!({ "kind": kind, "task": task });
     if kind == "task.updated" {
         message["event"] = serde_json::json!({ "kind": "stage.started" });
@@ -272,16 +272,29 @@ fn a_task_body_is_passed_on_and_reads_no_list() {
 fn a_deleted_moved_or_unreadable_task_reads_the_list() {
     let task = task_at("T-1", "One", "a");
     let messages = [
-        r#"{"kind":"task.deleted","taskId":"T-1"}"#.to_string(),
-        task_message("task.updated", &task, Some(true)),
-        r#"{"kind":"task.changed","task":{"id":"T-1"}}"#.to_string(),
+        (
+            r#"{"kind":"task.deleted","taskId":"T-1"}"#.to_string(),
+            false,
+        ),
+        // T-0437: a move passes its task too, so the next stage shows before the list read.
+        (task_message("task.updated", &task, Some(true)), true),
+        (
+            r#"{"kind":"task.changed","task":{"id":"T-1"}}"#.to_string(),
+            false,
+        ),
     ];
-    for message in messages {
+    for (message, passes) in messages {
         let mut stale = Stale::default();
         stale.note(&message, &shown(&[]));
         assert!(stale.tasks, "{message}");
         let changed = DashboardEvent::TaskChanged(Box::new(task.clone()));
-        assert!(!stale.passed.contains(&changed), "{message}");
+        assert_eq!(stale.passed.contains(&changed), passes, "{message}");
+        let bodies = stale
+            .passed
+            .iter()
+            .filter(|event| matches!(event, DashboardEvent::TaskChanged(_)))
+            .count();
+        assert_eq!(bodies, usize::from(passes), "{message}");
     }
 }
 
