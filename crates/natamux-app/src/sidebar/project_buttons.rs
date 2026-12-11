@@ -8,6 +8,7 @@ use super::sidebar::lucide;
 use super::workspace_tree::{Snapshot, WorkspaceTree};
 use crate::components::button_style::busy_icon;
 use crate::components::confirm::Confirm;
+use crate::projects::rename_project_dialog;
 use crate::sidebar::sidebar_text::{
     ProjectCommand, remove_project_description, remove_project_title, shown_name,
 };
@@ -136,6 +137,14 @@ impl WorkspaceTree {
             ProjectCommand::Settings => self.dashboard.update(cx, |dashboard, cx| {
                 dashboard.open_project_settings(&repo_id, cx)
             }),
+            ProjectCommand::Rename => {
+                let dashboard = self.dashboard.read(cx);
+                let Some(repo) = dashboard.data.repos.iter().find(|repo| repo.id == repo_id) else {
+                    return;
+                };
+                let repo = repo.clone();
+                rename_project_dialog::open(&self.dashboard, repo, window, cx);
+            }
             ProjectCommand::ToggleBlur => self
                 .dashboard
                 .update(cx, |dashboard, cx| dashboard.toggle_blurred(&repo_id, cx)),

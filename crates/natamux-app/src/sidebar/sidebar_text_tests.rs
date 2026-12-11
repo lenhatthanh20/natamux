@@ -221,6 +221,7 @@ fn project_menu_offers_remove_finished_only_while_the_group_has_some() {
         [
             "Start a task",
             "Settings",
+            "Rename…",
             "Blur names",
             "-",
             "Remove project"
@@ -236,6 +237,7 @@ fn project_menu_offers_remove_finished_only_while_the_group_has_some() {
         [
             "Start a task",
             "Settings",
+            "Rename…",
             "Show names",
             "-",
             "Remove finished workspaces",
@@ -254,10 +256,11 @@ fn project_menu_moves_a_project_only_where_it_can_go() {
     };
     let labels = labels_of(&project_menu(middle));
     assert_eq!(
-        &labels[..5],
+        &labels[..6],
         &[
             "Start a task",
             "Settings",
+            "Rename…",
             "Blur names",
             "Move up",
             "Move down"

@@ -259,6 +259,16 @@ fn removes_a_project_that_answers_with_no_body() {
 }
 
 #[test]
+fn renames_a_project() {
+    let answer = r#"{"repo":{"id":"web","name":"Shop","path":"/r/web"}}"#;
+    let (repo, sent) = ok("PATCH /repos/web", answer, |client| {
+        client.rename_repo("web", "Shop")
+    });
+    assert_eq!((repo.id.as_str(), repo.name.as_str()), ("web", "Shop"));
+    assert_eq!(sent, json!({ "name": "Shop" }));
+}
+
+#[test]
 fn saves_the_order_of_the_projects() {
     let ids = vec!["web".to_string(), "natamux".to_string()];
     let (answer, sent) = exchange("PUT /repos/order", "204 No Content", "", |client| {

@@ -1,4 +1,4 @@
-//! The `Client` calls of the Projects dialog and Import issues.
+//! The `Client` calls of the Projects dialog, Rename project and Import issues.
 
 use natamux_proto::projects::issues::GitHubIssue;
 use natamux_proto::projects::repo::{AddRepo, Repo};
@@ -14,6 +14,14 @@ impl Client {
         self.with_config(
             move |config| async move { projects::api::add_repo(&config, &input).await },
         )
+    }
+
+    /// A new name for the project; its id and folder stay. A 400 carries the daemon's reason.
+    pub fn rename_repo(&self, repo_id: &str, name: &str) -> Answer<Repo> {
+        let (repo_id, name) = (repo_id.to_string(), name.to_string());
+        self.with_config(move |config| async move {
+            projects::api::rename_repo(&config, &repo_id, &name).await
+        })
     }
 
     /// None: the default project.

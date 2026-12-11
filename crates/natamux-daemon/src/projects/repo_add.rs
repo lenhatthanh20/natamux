@@ -1,4 +1,5 @@
-//! Adding, removing and ordering projects (`RepoService.add` and `remove` in `repo-service.ts`).
+//! Adding, removing, renaming and ordering projects (`RepoService.add` and `remove` in
+//! `repo-service.ts`).
 
 use std::path::{Component, Path, PathBuf};
 
@@ -223,6 +224,29 @@ impl Repos {
         self.forget_trust(id)
     }
 
+    /// Changes the name of a project (`PATCH /repos/:id`). Its id, folder and place in the list
+    /// stay: tasks, trust and the index are keyed by the id.
+    pub fn rename(&self, id: &str, raw: &Value) -> Result<Repo, RepoError> {
+        let name = parse_rename(raw)?;
+        let _edit = self
+            .edit
+            .lock()
+            .map_err(|_| RepoError::Failed("The project list failed earlier".into()))?;
+        let mut all = self.list()?;
+        let Some(repo) = all.iter_mut().find(|repo| repo.id == id) else {
+            return Err(RepoError::NotFound(format!(
+                "Repository {id} is not known. Add it first"
+            )));
+        };
+        if repo.name == name {
+            return Ok(repo.clone());
+        }
+        repo.name = name;
+        let renamed = repo.clone();
+        self.save_repos(&all)?;
+        Ok(renamed)
+    }
+
     /// Saves the projects in the order of `ids` (`PUT /repos/order`). `ids` must name every
     /// stored project once: a list that changed since the app read it is a conflict.
     pub fn reorder(&self, raw: &Value) -> Result<(), RepoError> {
@@ -236,6 +260,17 @@ impl Repos {
             .ok_or_else(|| RepoError::ListChanged("The project list changed. Try again".into()))?;
         self.save_repos(&ordered)
     }
+}
+
+/// `{ name }` with the name rules of `addRepoInputSchema`.
+fn parse_rename(raw: &Value) -> Result<String, RepoError> {
+    let mut issues = Issues::default();
+    let Some(map) = object(Some(raw), &[], &mut issues) else {
+        return Err(RepoError::Invalid(ZodError(issues.0)));
+    };
+    let rules = [Rule::Trim, Rule::Min(1), Rule::Max(100)];
+    let name = string(map.get("name"), &[json!("name")], &rules, &mut issues);
+    Ok(issues.into_result(name)?)
 }
 
 /// `{ ids: z.array(repoId) }`.

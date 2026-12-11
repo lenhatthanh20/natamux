@@ -165,7 +165,7 @@ fn the_ci_workflow_shoots_every_state() {
     // The docked size: the table, and every state of screens 2 to 5.
     let docked = part("DOCKED: >-", "run:");
     assert_eq!(docked.first(), Some(&"tasks-table"));
-    assert_eq!(docked[1..], names[16..]);
+    assert_eq!(docked[1..], names[18..]);
 }
 
 #[test]

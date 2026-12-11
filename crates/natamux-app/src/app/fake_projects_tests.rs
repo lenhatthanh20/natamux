@@ -125,6 +125,38 @@ fn reordering_with_a_list_that_changed_answers_409_and_keeps_the_order() {
 }
 
 #[test]
+fn renaming_keeps_the_id_and_place_and_sends_repos_changed() {
+    let fake = FakeDaemon::default();
+    let before = repo_ids(&fake);
+    let mut feed = watch(&fake);
+    let renamed = fake.rename_repo(&before[1], "  Shop  ").unwrap();
+    assert_eq!(
+        (renamed.id.as_str(), renamed.name.as_str()),
+        (before[1].as_str(), "Shop")
+    );
+    assert_eq!(repo_ids(&fake), before);
+    assert_eq!(fake.data().repos[1].name, "Shop");
+    assert!(matches!(
+        feed.try_recv().unwrap(),
+        natamux_client::DashboardEvent::Repos { .. }
+    ));
+}
+
+#[test]
+fn renaming_refuses_a_bad_name_and_an_unknown_project() {
+    let fake = FakeDaemon::default();
+    let id = repo_ids(&fake)[0].clone();
+    for bad in ["", "   ", "x".repeat(101).as_str()] {
+        assert_eq!(
+            code(fake.rename_repo(&id, bad).unwrap_err()).0,
+            400,
+            "{bad}"
+        );
+    }
+    assert_eq!(code(fake.rename_repo("gone", "x").unwrap_err()).0, 404);
+}
+
+#[test]
 fn the_daemon_has_a_worktree_folder() {
     assert!(FakeDaemon::default().data().worktrees_dir.is_some());
 }

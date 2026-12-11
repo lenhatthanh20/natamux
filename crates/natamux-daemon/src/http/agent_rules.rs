@@ -257,6 +257,7 @@ mod tests {
             (Method::POST, "/workspaces"),
             (Method::POST, "/repos"),
             (Method::PUT, "/repos/order"),
+            (Method::PATCH, "/repos/app"),
             (Method::PUT, "/repos/app/settings"),
             (Method::POST, "/repos/app/trust"),
             (Method::GET, "/repos/app/trust"),

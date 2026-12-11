@@ -5,6 +5,7 @@
 use natamux_client::{Answer, ClientError, SendEventAnswer};
 use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::events::task_event::TaskEventInput;
+use natamux_proto::projects::repo::Repo;
 use natamux_proto::tasks::task::{NewTaskInput, Task, TemplateTaskInput};
 use natamux_proto::workspaces::workspace::{NewWorkspaceInput, RemoveWorkspaceAnswer};
 use ui::prelude::*;
@@ -321,6 +322,28 @@ impl Dashboard {
                 this.toast(&format!("Removed {name}."), ToastTone::Info, None, cx);
             },
         )
+    }
+
+    /// A new name for a project. The error toasts; the dialog that asked stays open.
+    pub fn rename_repo(
+        &mut self,
+        repo_id: &str,
+        name: &str,
+        cx: &mut Context<Self>,
+    ) -> Written<Repo> {
+        let Some(source) = self.source.clone() else {
+            return Self::no_daemon();
+        };
+        let answer = source.rename_repo(repo_id, name);
+        self.write(answer, false, cx, |this, renamed, cx| {
+            let repos = this.data.repos.iter_mut();
+            for repo in repos.filter(|repo| repo.id == renamed.id) {
+                repo.name = renamed.name.clone();
+            }
+            this.data.gens.bump(Part::Repos);
+            let said = format!("Renamed to {}.", renamed.name);
+            this.toast(&said, ToastTone::Info, None, cx);
+        })
     }
 
     /// Shows the projects in the order of `ids` at once, then saves it. A failed save puts the

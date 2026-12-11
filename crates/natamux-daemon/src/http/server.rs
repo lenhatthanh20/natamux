@@ -258,6 +258,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::POST, ["workspaces"])
         | (&Method::POST, ["repos"])
         | (&Method::PUT, ["repos", "order"])
+        | (&Method::PATCH, ["repos", _])
         | (&Method::PUT, ["repos", _, "settings"])
         | (&Method::POST, ["repos", _, "trust"])
         | (&Method::POST, ["tasks", _, "launch-check"])
@@ -436,13 +437,9 @@ async fn with_body(
             let (id, cid) = (id.to_string(), cid.to_string());
             review_comments::update(state, id, cid, body, by_agent).await
         }
-        (&Method::POST, ["repos"]) => projects::add_repo(state, body).await,
-        (&Method::PUT, ["repos", "order"]) => projects::reorder_repos(state, body, by_agent).await,
-        (&Method::PUT, ["repos", id, "settings"]) => {
-            projects::put_settings(state, id.to_string(), head.headers, body, by_agent).await
-        }
-        (&Method::POST, ["repos", id, "trust"]) => {
-            projects::post_trust(state, id.to_string(), (body, query), by_agent).await
+        (_, ["repos", ..]) => {
+            let request = (query, head.headers, body);
+            projects::repo_body_route(&method, &parts, state, request, by_agent).await
         }
         _ => workspace_body_route(&method, &parts, state, query, head.headers, body).await,
     }

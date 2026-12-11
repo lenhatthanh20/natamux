@@ -288,6 +288,25 @@ impl FakeDaemon {
         self.data().add_repo(input)
     }
 
+    /// `PATCH /repos/:id`: the daemon's name rules (trimmed, 1 to 100), same id, place and folder.
+    pub fn rename_repo(&self, repo_id: &str, name: &str) -> Answer<Repo> {
+        let name = name.trim();
+        if name.is_empty() || name.encode_utf16().count() > 100 {
+            return Err(bad_request("The name must have 1 to 100 characters".into()));
+        }
+        let mut data = self.data();
+        #[cfg(test)]
+        data.hooks.failure("rename_repo")?;
+        let Some(repo) = data.repos.iter_mut().find(|repo| repo.id == repo_id) else {
+            return Err(not_found("Repository", repo_id));
+        };
+        repo.name = name.into();
+        let renamed = repo.clone();
+        let event = data.repos_event();
+        data.send(event);
+        Ok(renamed)
+    }
+
     /// `PUT /repos/order`: 409 unless `ids` names each project once, as the daemon.
     pub fn reorder_repos(&self, ids: &[String]) -> Answer<()> {
         let mut data = self.data();

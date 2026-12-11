@@ -1,12 +1,13 @@
-//! The project routes (`routes/projects.ts`): the list, add, remove and order of projects, their
-//! settings and skills, and the branches of a repository, which a new workspace can start from.
+//! The project routes (`routes/projects.ts`): the list, add, remove, name and order of projects,
+//! their settings and skills, and the branches of a repository, which a new workspace can start
+//! from.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use http_body_util::Full;
 use hyper::body::Bytes;
-use hyper::{HeaderMap, StatusCode};
+use hyper::{HeaderMap, Method, StatusCode};
 use natamux_core::formats::REPO_ID;
 use natamux_core::zod::Issues;
 use natamux_core::zod::string;
@@ -14,7 +15,7 @@ use natamux_git::branches::branch_list_json;
 use serde_json::{Value, json};
 
 use crate::http::errors::{
-    Answer, forbidden, internal_error, json_answer, repo_error_answer, zod_answer,
+    Answer, forbidden, internal_error, json_answer, not_found, repo_error_answer, zod_answer,
 };
 use crate::http::routes::workspace_files::if_match;
 use crate::http::routes::workspaces::answer;
@@ -168,6 +169,54 @@ pub async fn reorder_repos(state: Arc<AppState>, body: Option<Value>, by_agent: 
         state.bus.publish(DaemonMessage::ReposChanged);
     }
     answer
+}
+
+/// `PATCH /repos/:id` with `{ name }`: a new name, same id and folder. Agents may not call it.
+pub async fn rename_repo(
+    state: Arc<AppState>,
+    id: String,
+    body: Option<Value>,
+    by_agent: bool,
+) -> Answer {
+    if by_agent {
+        return forbidden("rename projects");
+    }
+    let answer = run(StatusCode::OK, {
+        let state = Arc::clone(&state);
+        move || {
+            let id = repo_param(&id)?;
+            let repo = state.repos.rename(&id, &body.unwrap_or(Value::Null))?;
+            Ok(Some(json!({ "repo": repo })))
+        }
+    })
+    .await;
+    if answer.status() == StatusCode::OK {
+        state.bus.publish(DaemonMessage::ReposChanged);
+    }
+    answer
+}
+
+/// The `/repos` routes that read a JSON body. `request` is the query, the headers and the body.
+pub async fn repo_body_route(
+    method: &Method,
+    parts: &[&str],
+    state: Arc<AppState>,
+    request: (String, HeaderMap, Option<Value>),
+    by_agent: bool,
+) -> Answer {
+    let (query, headers, body) = request;
+    match (method, parts) {
+        (&Method::POST, ["repos"]) => add_repo(state, body).await,
+        (&Method::PUT, ["repos", "order"]) => reorder_repos(state, body, by_agent).await,
+        (&Method::PATCH, ["repos", id]) => rename_repo(state, id.to_string(), body, by_agent).await,
+        (&Method::PUT, ["repos", id, "settings"]) => {
+            put_settings(state, id.to_string(), headers, body, by_agent).await
+        }
+        (&Method::POST, ["repos", id, "trust"]) => {
+            post_trust(state, id.to_string(), (body, query), by_agent).await
+        }
+        _ => not_found(method.as_str(), &format!("/{}", parts.join("/"))),
+    }
 }
 
 pub async fn get_settings(state: Arc<AppState>, id: String) -> Answer {

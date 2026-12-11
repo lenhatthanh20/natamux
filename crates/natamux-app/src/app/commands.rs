@@ -235,6 +235,7 @@ pub const COMMANDS: &[Command] = &[
     command("task.cancel", "Cancel task", Task),
     command("task.delete", "Delete task", Task),
     command("project.settings", "Settings", App),
+    command("project.rename", "Rename\u{2026}", App),
     command("project.blur", "Blur names", App),
     command("project.show-names", "Show names", App),
     command("project.move-up", "Move up", App),

@@ -578,7 +578,8 @@ jobs:
           THEMES: ayu-light catppuccin-latte github-light gruvbox-light rose-pine-dawn solarized-light ayu-dark catppuccin-mocha dracula github-dark gruvbox-dark nord rose-pine solarized-dark tokyo-night
           STATES: >-
             tasks-table tasks-board board-hover-card add-task-dialog start-task remove-workspace
-            clear-finished add-subtask task-context-menu skeleton toast empty filter-miss
+            clear-finished add-subtask task-context-menu project-menu rename-project skeleton toast
+            empty filter-miss
             no-projects load-error drawer workspace-terminal-running terminal-find
             workspace-terminal-needs-input workspace-terminal-review no-workspace
             workspace-preparing finished-wrap-up agents-grid task-details-review

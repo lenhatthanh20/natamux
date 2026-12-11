@@ -96,7 +96,7 @@ impl WorkspaceTree {
     }
 
     /// Opens the project menu at `position`: the pointer, or under the header for Shift+F10.
-    pub(super) fn open_project_menu(
+    pub(crate) fn open_project_menu(
         &mut self,
         repo_id: &str,
         position: Point<Pixels>,

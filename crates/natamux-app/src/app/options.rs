@@ -77,6 +77,9 @@ pub enum Shot {
     ClearFinished,
     AddSubtask,
     TaskContextMenu,
+    /// T-0440: the project menu with Rename…, and the Rename project dialog.
+    ProjectMenu,
+    RenameProject,
     Skeleton,
     Toast,
     Empty,
@@ -259,7 +262,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 197] = [
+    pub const ALL: [Shot; 199] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -269,6 +272,8 @@ impl Shot {
         Shot::ClearFinished,
         Shot::AddSubtask,
         Shot::TaskContextMenu,
+        Shot::ProjectMenu,
+        Shot::RenameProject,
         Shot::Skeleton,
         Shot::Toast,
         Shot::Empty,
@@ -470,6 +475,8 @@ impl Shot {
             Shot::ClearFinished => "clear-finished",
             Shot::AddSubtask => "add-subtask",
             Shot::TaskContextMenu => "task-context-menu",
+            Shot::ProjectMenu => "project-menu",
+            Shot::RenameProject => "rename-project",
             Shot::Skeleton => "skeleton",
             Shot::Toast => "toast",
             Shot::Empty => "empty",
