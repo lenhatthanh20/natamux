@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::borrow::Cow;
 use std::rc::Rc;
 
 use gpui::TestAppContext;
@@ -114,12 +115,12 @@ fn a_bare_node_has_no_border_and_no_background() {
     assert!(source.contains("when(input.selected"));
 }
 
-pub(super) fn input(status: StageStatus, buttons: Vec<CardButton>) -> CardInput {
+pub(super) fn input(status: StageStatus, buttons: Vec<CardButton>) -> CardInput<'static> {
     let mut stage = Stage::new("plan", StageKind::Agent, Gate::Auto);
     stage.output = Some("plan.md".into());
     CardInput {
         links: NodeLinks::default(),
-        entry: StageProgress {
+        entry: Cow::Owned(StageProgress {
             stage: "plan".into(),
             name: "Plan".into(),
             kind: StageKind::Agent,
@@ -138,8 +139,8 @@ pub(super) fn input(status: StageStatus, buttons: Vec<CardButton>) -> CardInput 
             reasons: Vec::new(),
             sent_back_for: None,
             sent_back_by_ci: false,
-        },
-        stage,
+        }),
+        stage: Cow::Owned(stage),
         now_ms: 0,
         selected: false,
         node_agent: Some(("claude-code".into(), true)),

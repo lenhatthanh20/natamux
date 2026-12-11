@@ -5,8 +5,8 @@ use std::path::Path;
 
 use natamux_proto::workspaces::workspace::DiffStat;
 
-use crate::changes::{LineCounts, NumstatRecord, numstat_records, parse_numstat_z, read_env};
 use crate::exec::{GitError, checked_ref, git};
+use crate::numstat::{LineCounts, NumstatRecord, numstat_records, parse_numstat_z, read_env};
 
 // Windows caps a command line at 32k characters, so the paths in both go in chunks.
 const MAX_PATHSPEC_BYTES: usize = 16 * 1024;
@@ -34,16 +34,34 @@ fn read_diff_stat_in_chunks(
         None => vec!["HEAD"],
         Some(base) => vec!["--merge-base", base],
     };
+    let counts = read_counts_in_chunks(worktree, &from, max_bytes)?;
+    Ok(sum_counts(counts.values()))
+}
+
+/// The counts per file of the worktree against `from` (diff arguments such as `["HEAD"]`), keyed
+/// by the path the file has now, with the three diffs of `read_diff_stat`: no tree walk.
+pub(crate) fn read_counts(
+    worktree: &Path,
+    from: &[&str],
+) -> Result<HashMap<String, LineCounts>, GitError> {
+    read_counts_in_chunks(worktree, from, MAX_PATHSPEC_BYTES)
+}
+
+fn read_counts_in_chunks(
+    worktree: &Path,
+    from: &[&str],
+    max_bytes: usize,
+) -> Result<HashMap<String, LineCounts>, GitError> {
     let mut cached = vec!["--cached"];
-    cached.extend_from_slice(&from);
+    cached.extend_from_slice(from);
     let staged = numstat_records(&numstat(worktree, &cached, &[])?);
     let changed = parse_numstat_z(&numstat(worktree, &[], &[])?);
     let chunks = paths_in_both(&staged, &changed, max_bytes);
     let mut exact = HashMap::new();
     for chunk in &chunks {
-        exact.extend(parse_numstat_z(&numstat(worktree, &from, chunk)?));
+        exact.extend(parse_numstat_z(&numstat(worktree, from, chunk)?));
     }
-    Ok(merge_stat(&staged, &changed, &chunks.concat(), &exact))
+    Ok(merge_counts(&staged, &changed, &chunks.concat(), &exact))
 }
 
 // `git diff --numstat -z <args> -- <paths>`, without writing the index.
@@ -92,25 +110,35 @@ pub(crate) fn paths_in_both(
 
 /// Each path counted once: from `exact` for the paths in `both`, else from the staged or the
 /// worktree list. A path in `both` that `exact` leaves out has no change in the end.
+pub(crate) fn merge_counts(
+    staged: &[NumstatRecord],
+    changed: &HashMap<String, LineCounts>,
+    both: &[String],
+    exact: &HashMap<String, LineCounts>,
+) -> HashMap<String, LineCounts> {
+    let both: HashSet<&str> = both.iter().map(String::as_str).collect();
+    let mut all: HashMap<String, LineCounts> = HashMap::new();
+    for record in staged {
+        all.insert(record.path.clone(), record.counts);
+    }
+    for (path, counts) in changed {
+        all.insert(path.clone(), *counts);
+    }
+    all.retain(|path, _| !both.contains(path.as_str()));
+    for (path, counts) in exact {
+        all.insert(path.clone(), *counts);
+    }
+    all
+}
+
+#[cfg(test)]
 pub(crate) fn merge_stat(
     staged: &[NumstatRecord],
     changed: &HashMap<String, LineCounts>,
     both: &[String],
     exact: &HashMap<String, LineCounts>,
 ) -> DiffStat {
-    let both: HashSet<&str> = both.iter().map(String::as_str).collect();
-    let mut all: HashMap<&str, LineCounts> = HashMap::new();
-    for record in staged {
-        all.insert(&record.path, record.counts);
-    }
-    for (path, counts) in changed {
-        all.insert(path, *counts);
-    }
-    all.retain(|path, _| !both.contains(path));
-    for (path, counts) in exact {
-        all.insert(path, *counts);
-    }
-    sum_counts(all.values())
+    sum_counts(merge_counts(staged, changed, both, exact).values())
 }
 
 // Binary files count as files, without lines.

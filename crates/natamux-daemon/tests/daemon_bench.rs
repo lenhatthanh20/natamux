@@ -26,7 +26,7 @@ const COLS: u16 = 120;
 const ROWS: u16 = 40;
 const IDLE_SHELLS: usize = 30;
 const FLOODING: usize = 5;
-const ECHOES: usize = 200;
+const ECHOES: usize = 1_000;
 /// Spec 7.3: a quiet shell echoes within this while others flood.
 const ECHO_P95_MS: f64 = 10.0;
 /// T-0210: 30 agents at work, one of them typed in.
@@ -64,14 +64,26 @@ unsafe impl GlobalAlloc for Counting {
 
 #[path = "daemon_bench_parts/agent_echoes.rs"]
 mod agent_echoes;
+#[path = "daemon_bench_parts/big_repo.rs"]
+mod big_repo;
+#[path = "daemon_bench_parts/create_workers.rs"]
+mod create_workers;
 #[path = "daemon_bench_parts/folder_scan.rs"]
 mod folder_scan;
+#[path = "daemon_bench_parts/history_usage.rs"]
+mod history_usage;
 #[path = "daemon_bench_parts/index_build.rs"]
 mod index_build;
 #[path = "daemon_bench_parts/loads.rs"]
 mod loads;
+#[path = "daemon_bench_parts/new_rows.rs"]
+mod new_rows;
 #[path = "daemon_bench_parts/opens.rs"]
 mod opens;
+#[path = "daemon_bench_parts/shells_echo.rs"]
+mod shells_echo;
+#[path = "daemon_bench_parts/shells_scale.rs"]
+mod shells_scale;
 #[path = "daemon_bench_parts/snapshots.rs"]
 mod snapshots;
 #[path = "daemon_bench_parts/staged_hooks.rs"]
@@ -79,6 +91,9 @@ mod staged_hooks;
 
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
+
+/// The numbers of a group of rows, by name.
+type Rows = serde_json::Map<String, serde_json::Value>;
 
 /// The output side of each fake pty, in the order the shells opened.
 type Sinks = Arc<Mutex<Vec<Sink>>>;
@@ -173,6 +188,15 @@ fn open(service: &TerminalService, terminal: &str) {
         .detach();
 }
 
+/// A group of rows that panics gives no rows, and the others still run. A missing row fails
+/// `scripts/perf-check.py`, so nothing is hidden.
+fn guarded(name: &str, rows: impl FnOnce() -> Rows) -> Rows {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(rows)).unwrap_or_else(|_| {
+        eprintln!("daemon bench: the rows of {name} failed");
+        Rows::new()
+    })
+}
+
 fn rss_kib() -> Option<u64> {
     let pid = std::process::id().to_string();
     let out = std::process::Command::new("ps")
@@ -182,8 +206,9 @@ fn rss_kib() -> Option<u64> {
     String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
 
+/// In ms with 3 decimals, from the ns of the clock.
 fn ms(duration: Duration) -> f64 {
-    (duration.as_secs_f64() * 10_000.0).round() / 10.0
+    (duration.as_nanos() as f64 / 1_000.0).round() / 1_000.0
 }
 
 fn history() -> Vec<u8> {
@@ -251,7 +276,7 @@ fn echo_while_flooding() -> (f64, f64) {
             })
         })
         .collect();
-    let measured = echoes(&all[FLOODING], &arrivals);
+    let measured = echoes(&service, "quiet", &all[FLOODING], &arrivals);
     stop.store(true, Ordering::SeqCst);
     for flood in floods {
         flood.join().unwrap();
@@ -260,13 +285,20 @@ fn echo_while_flooding() -> (f64, f64) {
     measured
 }
 
-/// Types into the shell of `sink` while the others print: p50 and p95 of the echo in ms.
-fn echoes(sink: &Sink, arrivals: &Receiver<Instant>) -> (f64, f64) {
+/// Types into the shell of `sink` while the others print: p50 and p95 of the echo in ms. The key
+/// goes in through `service.input`, as a real one, then the shell answers.
+fn echoes(
+    service: &TerminalService,
+    terminal: &str,
+    sink: &Sink,
+    arrivals: &Receiver<Instant>,
+) -> (f64, f64) {
     std::thread::sleep(Duration::from_millis(300));
     while arrivals.try_recv().is_ok() {}
     let mut delays = Vec::with_capacity(ECHOES);
     for _ in 0..ECHOES {
         let start = Instant::now();
+        service.input(TASK, terminal, None, "k");
         emit(sink, b"k");
         if let Ok(at) = arrivals.recv_timeout(Duration::from_secs(1)) {
             delays.push(ms(at.duration_since(start)));
@@ -314,7 +346,8 @@ fn daemon_benchmark() {
     let (echo_p50, echo_p95) = echo_while_flooding();
     let (agent_p50, agent_p95) = agent_echoes::echo_while_agents_print();
     let echo_split_p95 = agent_echoes::echo_split_while_flooding();
-    index_build::echo_during_index_build();
+    let mut extra = Rows::new();
+    extra.extend(guarded("index_echo", index_build::echo_during_index_build));
     let snapshot_ms = snapshots::full_history_snapshot();
     let opens = opens::measure();
     let ((full_kib, full_ms), (tail_kib, tail_ms)) = snapshots::catch_up();
@@ -326,6 +359,13 @@ fn daemon_benchmark() {
     let (staged_single, staged_paced) = staged_hooks::staged_hooks(loads::AGENTS_AT_ONCE);
     let folder_stall = folder_scan::hook_folder_scan_stall_max();
     let changes_list = folder_scan::changes_list_p50();
+    // The rows of the owner's scale (T-0438). They come last: they leave memory and files behind.
+    extra.extend(guarded("shells_scale", shells_scale::rows));
+    extra.extend(guarded("task_store", loads::scale_rows));
+    extra.extend(guarded("staged_50", staged_hooks::scale_rows));
+    extra.extend(guarded("new_rows", new_rows::rows));
+    extra.extend(big_repo::rows());
+    extra.extend(guarded("index_rows", index_build::rows));
     let (busy, agents) = (loads::BUSY_SHELLS, loads::AGENTS_AT_ONCE);
     let table = format!(
         "| measure | value |\n|---|---|\n\
@@ -369,7 +409,11 @@ fn daemon_benchmark() {
         staged_paced.p95,
         staged_paced.max,
     );
-    let numbers = serde_json::json!({
+    let mut table = table;
+    for (name, value) in &extra {
+        table += &format!("| `{name}` | {value} |\n");
+    }
+    let mut numbers = serde_json::json!({
         "daemon_idle_rss_mb": rss_mib,
         "daemon_idle_30_shells_rss_mb": rss_mib,
         "daemon_idle_shell_kib": per_shell_kib,
@@ -408,6 +452,9 @@ fn daemon_benchmark() {
         "screen_save_30_ms": opens.save_ms,
         "shell_first_output_ms": opens.first_output_ms,
     });
+    if let Some(object) = numbers.as_object_mut() {
+        object.extend(extra);
+    }
     println!("daemon_bench: {numbers}");
     if let Ok(path) = std::env::var("NATAMUX_BENCH_JSON") {
         std::fs::write(&path, numbers.to_string()).unwrap();
@@ -425,4 +472,11 @@ fn daemon_benchmark() {
         agent_p95 <= AGENT_ECHO_P95_MS,
         "echo p95 with {AGENTS} agents {agent_p95} ms is over {AGENT_ECHO_P95_MS} ms"
     );
+}
+
+#[test]
+fn a_group_that_panics_gives_no_rows_and_times_have_3_decimals() {
+    let rows = guarded("test", || panic!("a group failed"));
+    assert!(rows.is_empty());
+    assert_eq!(ms(Duration::from_nanos(1_234_567)), 1.235);
 }

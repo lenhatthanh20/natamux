@@ -200,6 +200,12 @@ async fn keeps_the_files_after_the_workspace_is_removed() {
     assert_eq!(attachment(&d, "a.txt").await.2, b"a");
 }
 
+fn is_index_message(control: &Value) -> bool {
+    control["kind"]
+        .as_str()
+        .is_some_and(|kind| kind.starts_with("index."))
+}
+
 fn shells_changed() -> (DaemonMessage, Value) {
     (
         DaemonMessage::ShellsChanged {
@@ -225,9 +231,16 @@ async fn sends_each_message_to_every_dashboard() {
 
     for dashboard in &mut dashboards {
         dashboard
-            .until(|socket| !socket.controls().is_empty())
+            .until(|socket| socket.controls().contains(&text))
             .await;
-        assert_eq!(dashboard.controls(), std::slice::from_ref(&text));
+        // The index build runs on its own thread, so its messages may come at any time.
+        let seen: Vec<Value> = dashboard
+            .controls()
+            .iter()
+            .filter(|control| !is_index_message(control))
+            .cloned()
+            .collect();
+        assert_eq!(seen, std::slice::from_ref(&text));
     }
     for dashboard in dashboards {
         dashboard.drop_connection().await;

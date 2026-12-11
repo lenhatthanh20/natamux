@@ -1,5 +1,5 @@
 //! `--bench-flows`: times the user flows of T-0221's "Targets" on the fake daemon, 5 runs each
-//! (20 for diff_click), saves one perf report (its `flows` part) and prints one
+//! (30 for the cheap ones, after a dropped warm-up), saves one perf report (its `flows` part) and prints one
 //! `flow_bench: {...}` line of numbers for `scripts/perf-check.py`. Then it quits. A flow that cannot run says why and the next one
 //! runs. How each number is measured: docs/perf.md.
 //!
@@ -20,13 +20,14 @@ use serde_json::{Value, json};
 
 use super::window::Root;
 use crate::perf::overlay::Perf;
-use crate::perf::report::process_usage;
+use crate::perf::report::{peak_rss_bytes, process_usage};
 use crate::perf::stats::{PerfStats, percentile};
 
 /// Runs of each flow. With 5 runs the p95 is just the slowest run.
 const RUNS: usize = 5;
-/// Runs of a cheap flow, so its p95 is not the maximum of the runs.
-const MANY_RUNS: usize = 20;
+/// Runs of a cheap flow, so its p95 is not the maximum of the runs. One more run goes first and
+/// is dropped: it pays the cold caches.
+const MANY_RUNS: usize = 30;
 /// The fake's feed sends the seed at once; this is only a guard.
 const WAIT_FOR_TASKS: Duration = Duration::from_secs(15);
 const POLL: Duration = Duration::from_millis(50);
@@ -56,7 +57,7 @@ pub fn run(
             eprintln!("flow_bench: {error:#}");
         }
         // A flow run of its own has no memory number: its task count would mix into the median.
-        finish(handle, &mut extra, only.is_none(), cx);
+        finish(handle, &mut extra, only.is_none(), cx).await;
         cx.update(|cx| cx.quit());
     })
     .detach();
@@ -70,24 +71,46 @@ pub fn event_applied(took: Duration, cx: &mut App) {
 }
 
 const APP_RSS: &str = "app_rss_mb";
+const APP_RSS_PEAK: &str = "app_rss_peak_mb";
 
 /// The app's memory now. Read before the terminal flood, so the number stays the one of the
-/// rounds before that flow was added.
-fn note_rss(extra: &mut BTreeMap<String, f64>) {
-    if let Some(usage) = process_usage() {
-        extra.insert(APP_RSS.into(), usage.rss_bytes as f64 / 1024.0 / 1024.0);
+/// rounds before that flow was added. `ps` runs on a background thread, not on the UI thread.
+async fn note_rss(extra: &mut BTreeMap<String, f64>, cx: &mut AsyncApp) {
+    if let Some(mb) = rss_mb(cx).await {
+        extra.insert(APP_RSS.into(), mb);
     }
+    keep_peak(extra, cx).await;
+}
+
+/// Reads the memory now and keeps the highest value seen (`app_rss_peak_mb`). Where the kernel
+/// keeps its own peak (Linux `VmHWM`), that value counts too.
+async fn keep_peak(extra: &mut BTreeMap<String, f64>, cx: &mut AsyncApp) {
+    let now = rss_mb(cx).await.unwrap_or(0.0);
+    let kernel = peak_rss_bytes().map_or(0.0, |bytes| bytes as f64 / 1024.0 / 1024.0);
+    let peak = extra.get(APP_RSS_PEAK).copied().unwrap_or(0.0);
+    extra.insert(APP_RSS_PEAK.into(), peak.max(now).max(kernel));
+}
+
+async fn rss_mb(cx: &mut AsyncApp) -> Option<f64> {
+    let usage = cx
+        .background_executor()
+        .spawn(async { process_usage() })
+        .await?;
+    Some(usage.rss_bytes as f64 / 1024.0 / 1024.0)
 }
 
 /// Saves the report and prints the numbers.
-fn finish(
+async fn finish(
     handle: WindowHandle<Root>,
     extra: &mut BTreeMap<String, f64>,
     rss: bool,
     cx: &mut AsyncApp,
 ) {
     if rss && !extra.contains_key(APP_RSS) {
-        note_rss(extra);
+        note_rss(extra, cx).await;
+    }
+    if rss {
+        keep_peak(extra, cx).await;
     }
     match handle.update(cx, |root, _, cx| root.save_report(cx)) {
         Ok(Ok(path)) => println!("flow_bench: report {}", path.display()),
@@ -98,8 +121,8 @@ fn finish(
     println!("flow_bench: {numbers}");
 }
 
-/// One flat object: `<flow>_p50_ms`, `<flow>_p95_ms` and `<flow>_runs` of each flow, then the
-/// numbers that are no flow times.
+/// One flat object: `<flow>_p50_ms`, `<flow>_p95_ms`, `<flow>_max_ms` and `<flow>_runs` of each
+/// flow, then the numbers that are no flow times.
 fn summary(stats: &PerfStats, extra: &BTreeMap<String, f64>) -> Value {
     // µs steps: an event takes well under a ms.
     let to_ms = |duration: Duration| (duration.as_secs_f64() * 1e6).round() / 1000.0;
@@ -110,6 +133,8 @@ fn summary(stats: &PerfStats, extra: &BTreeMap<String, f64>) -> Value {
         let (p50, p95) = (percentile(&sorted, 0.5), percentile(&sorted, 0.95));
         numbers.insert(format!("{name}_p50_ms"), json!(to_ms(p50)));
         numbers.insert(format!("{name}_p95_ms"), json!(to_ms(p95)));
+        let max = sorted.last().copied().unwrap_or_default();
+        numbers.insert(format!("{name}_max_ms"), json!(to_ms(max)));
         numbers.insert(format!("{name}_runs"), json!(runs.len()));
     }
     for (name, value) in extra {
@@ -203,7 +228,8 @@ async fn time_runs(
     time_runs_n(RUNS, flow, handle, cx, action, ready).await
 }
 
-/// As `time_runs`, `runs` times.
+/// As `time_runs`, `runs` times, after one warm-up run that is not kept. The warm-up repeats
+/// run 0, so an index never goes past `runs`.
 async fn time_runs_n(
     runs: usize,
     flow: &str,
@@ -212,14 +238,16 @@ async fn time_runs_n(
     mut action: impl FnMut(usize, &mut Root, &mut Window, &mut gpui::Context<Root>),
     ready: impl Fn(usize) -> Ready,
 ) -> Result<()> {
-    for index in 0..runs {
+    for (turn, index) in std::iter::once(0).chain(0..runs).enumerate() {
         let started = Instant::now();
         handle.update(cx, |root, window, cx| action(index, root, window, cx))?;
         let (start, drawn) = drawn_when(handle, cx, ready(index)).await?;
-        record(flow, drawn.saturating_duration_since(started), cx);
-        // The frame alone, without the wait for the display: that wait is up to one refresh.
-        let draw = drawn.saturating_duration_since(start);
-        record(&format!("{flow}_draw"), draw, cx);
+        if turn > 0 {
+            record(flow, drawn.saturating_duration_since(started), cx);
+            // The frame alone, without the wait for the display: that wait is up to one refresh.
+            let draw = drawn.saturating_duration_since(start);
+            record(&format!("{flow}_draw"), draw, cx);
+        }
         sleep(SETTLE, cx).await;
     }
     Ok(())
@@ -244,8 +272,9 @@ mod tests {
         let numbers = summary(&stats, &extra);
         assert_eq!(numbers["diff_click_p50_ms"], 30.0);
         assert_eq!(numbers["diff_click_p95_ms"], 50.0);
+        assert_eq!(numbers["diff_click_max_ms"], 50.0);
         assert_eq!(numbers["diff_click_runs"], 5);
         assert_eq!(numbers["app_rss_mb"], 151.46);
-        assert_eq!(numbers.as_object().map(serde_json::Map::len), Some(4));
+        assert_eq!(numbers.as_object().map(serde_json::Map::len), Some(5));
     }
 }

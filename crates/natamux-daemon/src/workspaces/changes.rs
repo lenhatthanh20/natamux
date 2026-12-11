@@ -32,6 +32,7 @@ use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 use crate::workspaces::files::{
     list_folder, read_workspace_file, resolve_inside, write_workspace_file,
 };
+use crate::workspaces::kept_files::{KeptFiles, list_key};
 use crate::workspaces::replace;
 use crate::workspaces::search;
 use crate::workspaces::service::WorkspaceService;
@@ -39,8 +40,8 @@ use crate::workspaces::service::WorkspaceService;
 /// Dashboards ask for the changes, the graph and the diff stats on timers. Within this time they
 /// share one read, so git runs less often. A change made through this service is seen at once.
 pub const GIT_READ_MS: i64 = 5000;
-/// Open a file by name lists at most this many files of a worktree.
-const MAX_FILE_NAMES: usize = 20_000;
+/// Go to File and Find in Files see at most this many files of a worktree.
+pub const MAX_FILE_NAMES: usize = 200_000;
 
 /// What the undo of a rollback needs: the snapshot made just before it, and the paths it touched.
 struct LastRollback {
@@ -57,6 +58,27 @@ struct KeptDiff {
     diff: FileDiff,
 }
 
+/// A change list with its paths indexed. Readers share it: a lookup copies no list.
+pub struct KeptChanges {
+    pub entries: Vec<ChangeEntry>,
+    by_path: HashMap<String, usize>,
+}
+
+impl KeptChanges {
+    pub fn new(entries: Vec<ChangeEntry>) -> KeptChanges {
+        let mut by_path = HashMap::with_capacity(entries.len());
+        for (at, entry) in entries.iter().enumerate() {
+            // The first entry of a path, as a search from the start finds it.
+            by_path.entry(entry.path.clone()).or_insert(at);
+        }
+        KeptChanges { entries, by_path }
+    }
+
+    pub fn get(&self, path: &str) -> Option<&ChangeEntry> {
+        self.by_path.get(path).and_then(|at| self.entries.get(*at))
+    }
+}
+
 /// Per task, by path. Cleared when the task reads its change list again, so a diff is never
 /// older than the list.
 type DiffCache = Arc<Mutex<HashMap<String, HashMap<String, KeptDiff>>>>;
@@ -70,8 +92,9 @@ struct KeptGraph {
 type KeptGraphs = Arc<Mutex<HashMap<String, KeptGraph>>>;
 
 pub struct WorkspaceChanges {
-    changes: TtlCache<Vec<ChangeEntry>, GitError>,
+    changes: TtlCache<Arc<KeptChanges>, GitError>,
     diffs: DiffCache,
+    files: KeptFiles,
     graphs: TtlCache<GitGraph, GitError>,
     kept_graphs: KeptGraphs,
     /// Only the last rollback of each task can be undone. A daemon restart forgets it.
@@ -85,6 +108,7 @@ impl WorkspaceChanges {
         WorkspaceChanges {
             changes: TtlCache::new(GIT_READ_MS, Arc::clone(&now)),
             diffs: DiffCache::default(),
+            files: KeptFiles::new(Arc::clone(&now)),
             graphs: TtlCache::new(GIT_READ_MS, now),
             kept_graphs: KeptGraphs::default(),
             rollbacks: Mutex::default(),
@@ -108,6 +132,7 @@ impl WorkspaceChanges {
         self.changes.forget(Some(task_id));
         self.graphs.forget(Some(task_id));
         lock(&self.diffs).remove(task_id);
+        self.files.forget(task_id);
     }
 
     pub fn drop_rollback(&self, task_id: &str) {
@@ -125,6 +150,11 @@ impl WorkspaceService {
     /// The files of the workspace that differ from its last commit, with the lines of each.
     /// `fresh` reads git now, and the answer replaces the kept one.
     pub fn changes(&self, task_id: &str, fresh: bool) -> WorkspaceResult<Vec<ChangeEntry>> {
+        Ok(self.change_list(task_id, fresh)?.entries.clone())
+    }
+
+    /// `changes`, shared: no copy of the list.
+    pub fn change_list(&self, task_id: &str, fresh: bool) -> WorkspaceResult<Arc<KeptChanges>> {
         let workspace = self.workspace_of(task_id)?;
         if fresh {
             self.reads.changes.forget(Some(task_id));
@@ -135,7 +165,7 @@ impl WorkspaceService {
             let list = list_changes(&workspace, true);
             // After the read, so a diff kept from before it is never shown beside this list.
             lock(&diffs).remove(&key);
-            list
+            list.map(|list| Arc::new(KeptChanges::new(list)))
         });
         Ok(block_on(read)?)
     }
@@ -231,10 +261,28 @@ impl WorkspaceService {
         list_folder(&self.workspace_of(task_id)?, path)
     }
 
-    /// Open a file by name: every file of the worktree git tracks or would add.
-    pub fn file_names(&self, task_id: &str) -> WorkspaceResult<FileList> {
-        let (files, truncated) = list_files(&self.workspace_of(task_id)?, MAX_FILE_NAMES)?;
-        Ok(FileList { files, truncated })
+    /// Open a file by name: every file of the worktree git tracks or would add. Kept while the
+    /// index file and HEAD stay and no touch came (`kept_files`).
+    pub fn file_names(&self, task_id: &str) -> WorkspaceResult<Arc<FileList>> {
+        let workspace = self.workspace_of(task_id)?;
+        let epoch = self.reads.files.epoch();
+        let key = list_key(&workspace);
+        if let Some(key) = &key
+            && let Some(kept) = self.reads.files.get(task_id, key)
+        {
+            return Ok(kept);
+        }
+        let (files, truncated) = list_files(&workspace, MAX_FILE_NAMES)?;
+        let list = Arc::new(FileList { files, truncated });
+        // A list read while git wrote the index may be from before or after it: not kept.
+        if let Some(key) = key
+            && list_key(&workspace).as_ref() == Some(&key)
+        {
+            self.reads
+                .files
+                .keep(task_id, key, Arc::clone(&list), epoch);
+        }
+        Ok(list)
     }
 
     pub fn read_file(&self, task_id: &str, path: &str) -> WorkspaceResult<WorkspaceFile> {
@@ -287,7 +335,7 @@ impl WorkspaceService {
             }
             // Without line counts (one git call), and only the picked files in the snapshot: a
             // rollback must not take longer in a large worktree.
-            let changes = list_changes(&workspace, false)?;
+            let changes = KeptChanges::new(list_changes(&workspace, false)?);
             let entries = rollback_entries(&changes, paths)?;
             let touched = rollback_paths(&entries);
             let snapshot = snapshot_paths(&workspace, "Natamux rollback", &touched)?;
@@ -345,12 +393,13 @@ impl WorkspaceService {
     // The kept list first: the dashboard asks for the changes and a diff at the same moment. A file
     // that changed after that list was read gets one fresh read.
     fn changed_file(&self, task_id: &str, path: &str) -> WorkspaceResult<ChangeEntry> {
-        let find = |entries: Vec<ChangeEntry>| entries.into_iter().find(|entry| entry.path == path);
-        if let Some(change) = find(self.changes(task_id, false)?) {
-            return Ok(change);
+        let kept = self.change_list(task_id, false)?;
+        if let Some(change) = kept.get(path) {
+            return Ok(change.clone());
         }
-        find(self.changes(task_id, true)?)
-            .ok_or_else(|| WorkspaceError::NotChanged(path.to_string()))
+        let fresh = self.change_list(task_id, true)?;
+        let change = fresh.get(path).cloned();
+        change.ok_or_else(|| WorkspaceError::NotChanged(path.to_string()))
     }
 }
 
@@ -403,10 +452,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 // The entries to roll back, each path once, in the order given.
-fn rollback_entries(
-    changes: &[ChangeEntry],
-    paths: &[String],
-) -> WorkspaceResult<Vec<ChangeEntry>> {
+fn rollback_entries(changes: &KeptChanges, paths: &[String]) -> WorkspaceResult<Vec<ChangeEntry>> {
     let mut seen = HashSet::new();
     let mut entries = Vec::new();
     for path in paths {
@@ -414,8 +460,7 @@ fn rollback_entries(
             continue;
         }
         let entry = changes
-            .iter()
-            .find(|entry| &entry.path == path)
+            .get(path)
             .ok_or_else(|| WorkspaceError::NotChanged(path.clone()))?;
         if entry.status == ChangeStatus::Conflict {
             return Err(WorkspaceError::Conflict(format!(

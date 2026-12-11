@@ -363,3 +363,94 @@ fn sorts_paths_like_locale_compare() {
         ]
     );
 }
+
+#[test]
+fn the_sort_key_orders_as_locale_compare() {
+    let paths = [
+        "b.txt", "B.txt", "a/b.txt", "a-b.txt", "a1.txt", "a_b.txt", "A.txt", "a", "A", "ab", "aB",
+        "Ab", "a b", "é", "É.txt", "",
+    ];
+    for a in paths {
+        for b in paths {
+            let by_key = locale_sort_key(a).cmp(&locale_sort_key(b));
+            assert_eq!(by_key, locale_compare(a, b), "{a} and {b}");
+        }
+    }
+}
+
+// The counts of the one `git diff --numstat HEAD` that `list_changes` read before B-D1.
+fn numstat_of_head(path: &Path) -> HashMap<String, LineCounts> {
+    let args = ["diff", "--numstat", "-z", "-M", "HEAD", "--"];
+    git(path, &args, None, &read_env())
+        .map(|output| parse_numstat_z(&output))
+        .unwrap_or_default()
+}
+
+fn assert_counts_like_one_diff(path: &Path) {
+    let expected = numstat_of_head(path);
+    let listed = list_changes(path, true).unwrap();
+    assert!(!listed.is_empty());
+    for change in &listed {
+        if change.status == ChangeStatus::Untracked {
+            continue;
+        }
+        let counts = expected.get(&change.path).copied().unwrap_or_default();
+        assert_eq!(
+            (change.added, change.removed),
+            (counts.added, counts.removed),
+            "the counts of {}",
+            change.path
+        );
+    }
+}
+
+#[test]
+fn counts_tracked_files_like_one_diff_against_head() {
+    let (_root, _repo, path) = repo_and_worktree();
+    let names = [
+        "edit.txt",
+        "staged.txt",
+        "both.txt",
+        "move.txt",
+        "gone.txt",
+        "drop.txt",
+    ];
+    for name in names {
+        std::fs::write(path.join(name), format!("{name}\none\ntwo\nthree\n")).unwrap();
+    }
+    run_git(&path, &["add", "."]);
+    run_git(&path, &["commit", "-m", "files"]);
+
+    std::fs::write(path.join("edit.txt"), "edit.txt\none\nnew\n").unwrap();
+    std::fs::write(path.join("staged.txt"), "staged.txt\nfour\n").unwrap();
+    run_git(&path, &["add", "staged.txt"]);
+    std::fs::write(path.join("both.txt"), "both.txt\none\n").unwrap();
+    run_git(&path, &["add", "both.txt"]);
+    std::fs::write(path.join("both.txt"), "both.txt\none\nagain\n").unwrap();
+    run_git(&path, &["mv", "move.txt", "moved.txt"]);
+    std::fs::write(path.join("moved.txt"), "move.txt\none\ntwo\nthree\nfour\n").unwrap();
+    std::fs::remove_file(path.join("gone.txt")).unwrap();
+    run_git(&path, &["rm", "-q", "drop.txt"]);
+    std::fs::write(path.join("new.txt"), "a\n").unwrap();
+    run_git(&path, &["add", "new.txt"]);
+
+    assert_counts_like_one_diff(&path);
+    let listed = list_changes(&path, true).unwrap();
+    let moved = listed.iter().find(|c| c.path == "moved.txt").unwrap();
+    let renamed = (ChangeStatus::Renamed, Some(1), Some(0));
+    assert_eq!((moved.status, moved.added, moved.removed), renamed);
+}
+
+#[test]
+fn counts_no_tracked_file_without_a_head_like_one_diff() {
+    let root = TempDir::new("no-head-staged");
+    let dir = root.path().join("repo");
+    std::fs::create_dir(&dir).unwrap();
+    run_git(&dir, &["init", "-b", "main"]);
+    std::fs::write(dir.join("staged.txt"), "a\nb\n").unwrap();
+    run_git(&dir, &["add", "staged.txt"]);
+
+    assert_counts_like_one_diff(&dir);
+    let listed = list_changes(&dir, true).unwrap();
+    assert_eq!((listed[0].added, listed[0].removed), (None, None));
+}

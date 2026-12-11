@@ -339,17 +339,22 @@ pub fn side_work(diff: &FileDiff, rows: &[Row], new_side: bool) -> RowsWork {
     // The working tree's side marks where a hunk's deleted lines were when none of them shows:
     // always side by side, and inline when the hunk is closed.
     if new_side {
+        // The hunks and the side's own lines both go down the rows, so one running index finds
+        // each marker's line: O(lines + hunks), not a search from the top for each hunk.
+        let mut line = 0;
         for (index, hunk) in hunks.iter().enumerate() {
             let old_shows = hunk
                 .old
                 .clone()
                 .any(|row| shown[0].get(row as usize).is_some_and(Option::is_some));
             if hunk.new.is_empty() && !hunk.old.is_empty() && !old_shows {
-                let line = side
+                while side
                     .lines
-                    .iter()
-                    .position(|line| !line.old && line.row >= hunk.new.start)
-                    .unwrap_or(side.lines.len());
+                    .get(line)
+                    .is_some_and(|at| at.old || at.row < hunk.new.start)
+                {
+                    line += 1;
+                }
                 side.markers.push((line, index));
             }
         }

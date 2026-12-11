@@ -11,10 +11,17 @@ pub const WINDOW: Duration = Duration::from_secs(10);
 const IDLE_GAP: Duration = Duration::from_millis(250);
 /// Key to glyph is over the last this many keys.
 const KEY_SAMPLES: usize = 100;
-/// One refresh of the 120 Hz display.
+/// One refresh of a 120 Hz display: used until the frames have shown the real rate.
 pub const REFRESH: Duration = Duration::from_nanos(8_333_333);
 /// Two refreshes: one frame dropped.
 pub const ONE_DROPPED: Duration = Duration::from_micros(16_700);
+/// Gaps shorter than this are frames that came one after the other: they show the refresh rate.
+const FAST_GAP: Duration = Duration::from_millis(40);
+/// So many fast gaps fix the refresh rate (their lower quartile).
+const CALIBRATION_GAPS: usize = 60;
+/// The refresh rate is held between 240 Hz and about 30 Hz.
+const MIN_REFRESH: Duration = Duration::from_micros(4_000);
+const MAX_REFRESH: Duration = Duration::from_millis(34);
 /// The report keeps at most this many frame samples (about 2 hours at 120 fps).
 const MAX_SAMPLES: usize = 1_000_000;
 
@@ -72,6 +79,10 @@ pub struct PerfStats {
     /// Start time not yet given to a refresh, so a late start and the short frame after it count
     /// as one refresh each, not as a slow frame (gate 2 review, 2026-10-22).
     carry: f64,
+    /// The display's refresh, once enough frames have shown it; `REFRESH` before.
+    refresh: Option<Duration>,
+    /// Fast frame gaps seen before `refresh` is known.
+    gaps: Vec<Duration>,
     /// When the first frame came, for the report's length.
     first_frame: Option<Instant>,
     /// Bytes each terminal wrote since the overlay came on.
@@ -114,9 +125,14 @@ impl PerfStats {
             let took = now.saturating_duration_since(last);
             if took >= IDLE_GAP {
                 self.carry = 0.0;
-            } else if self.frames.len() < MAX_SAMPLES {
-                let refreshes = self.refreshes(took);
-                self.frames.push((now, took, refreshes));
+            } else {
+                if took < FAST_GAP {
+                    self.learn_refresh(took);
+                }
+                if self.frames.len() < MAX_SAMPLES {
+                    let refreshes = self.refreshes(took);
+                    self.frames.push((now, took, refreshes));
+                }
             }
         }
         self.last_frame = Some(now);
@@ -137,14 +153,38 @@ impl PerfStats {
         }
     }
 
+    /// The refresh of the display: from the frame gaps, `REFRESH` until there are enough.
+    pub fn refresh(&self) -> Duration {
+        self.refresh.unwrap_or(REFRESH)
+    }
+
+    /// Fixes the refresh from the lower quartile of the first fast gaps, then counts the frames
+    /// seen so far again with it. A frame is never shorter than a refresh, so the quick gaps tell
+    /// it; one slow frame in the gaps does not move the quartile.
+    fn learn_refresh(&mut self, gap: Duration) {
+        if self.refresh.is_some() {
+            return;
+        }
+        self.gaps.push(gap);
+        if self.gaps.len() < CALIBRATION_GAPS {
+            return;
+        }
+        self.gaps.sort();
+        let quartile = self.gaps[self.gaps.len() / 4];
+        self.refresh = Some(quartile.clamp(MIN_REFRESH, MAX_REFRESH));
+        self.gaps = Vec::new();
+        let refresh = self.refresh().as_secs_f64();
+        let mut carry = 0.0;
+        for frame in &mut self.frames {
+            frame.2 = refresh_count(refresh, frame.1, &mut carry);
+        }
+        self.carry = carry;
+    }
+
     /// How many refreshes a frame took. Its start may be late or early by up to half a refresh:
     /// the display link and the main thread add jitter, which the next frame makes up for.
     fn refreshes(&mut self, took: Duration) -> u32 {
-        let refresh = REFRESH.as_secs_f64();
-        let total = took.as_secs_f64() + self.carry;
-        let count = (total / refresh).round().max(1.0);
-        self.carry = (total - count * refresh).clamp(-refresh / 2.0, refresh / 2.0);
-        count as u32
+        refresh_count(self.refresh().as_secs_f64(), took, &mut self.carry)
     }
 
     /// A new part of a run (`--gate2` phases): the samples start again, the run's counts stay.
@@ -156,6 +196,7 @@ impl PerfStats {
             reconnects: std::mem::take(&mut self.reconnects),
             skeletons: std::mem::take(&mut self.skeletons),
             drew: std::mem::take(&mut self.drew),
+            refresh: self.refresh,
             ..Self::default()
         };
         *self = kept;
@@ -312,6 +353,13 @@ impl PerfStats {
     pub fn echo_samples(&self) -> impl Iterator<Item = &Duration> {
         self.key_to_echo.iter()
     }
+}
+
+fn refresh_count(refresh: f64, took: Duration, carry: &mut f64) -> u32 {
+    let total = took.as_secs_f64() + *carry;
+    let count = (total / refresh).round().max(1.0);
+    *carry = (total - count * refresh).clamp(-refresh / 2.0, refresh / 2.0);
+    count as u32
 }
 
 /// Nearest-rank percentile of sorted values; zero when there are none.

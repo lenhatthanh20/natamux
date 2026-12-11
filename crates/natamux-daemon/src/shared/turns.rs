@@ -2,13 +2,17 @@
 //! let go take it again at once, so a shell that floods kept the turn from a quiet one for
 //! hundreds of ms. With several lanes, up to that many turns are held at once, still started in
 //! ticket order: a later ticket never starts before an earlier one.
+//!
+//! Each waiter parks on a condvar of its own, and a move wakes only the waiter of the next
+//! ticket: one shared condvar woke every waiting reader thread (300 with 300 busy shells) to find
+//! that one of them may go.
 
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::collections::VecDeque;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 #[derive(Debug)]
 pub struct Turns {
     queue: Mutex<Queue>,
-    moved: Condvar,
     lanes: u64,
 }
 
@@ -18,6 +22,21 @@ struct Queue {
     next: u64,
     started: u64,
     held: u64,
+    /// The tickets that wait, in ticket order, each with the condvar its thread parks on.
+    waiting: VecDeque<(u64, Arc<Condvar>)>,
+}
+
+impl Queue {
+    fn may_start(&self, ticket: u64, lanes: u64) -> bool {
+        self.started == ticket && self.held < lanes
+    }
+
+    /// Wakes the waiter of the next ticket, the only one that may start.
+    fn wake_next(&self) {
+        if let Some((_, parker)) = self.waiting.front() {
+            parker.notify_one();
+        }
+    }
 }
 
 /// The turn is held until this drops, also when a panic unwinds.
@@ -35,7 +54,6 @@ impl Turns {
     pub fn with_lanes(lanes: usize) -> Turns {
         Turns {
             queue: Mutex::default(),
-            moved: Condvar::new(),
             lanes: lanes.max(1) as u64,
         }
     }
@@ -44,19 +62,20 @@ impl Turns {
         let mut queue = self.lock();
         let ticket = queue.next;
         queue.next += 1;
-        while queue.started != ticket || queue.held >= self.lanes {
-            queue = self
-                .moved
-                .wait(queue)
-                .unwrap_or_else(PoisonError::into_inner);
+        if !queue.may_start(ticket, self.lanes) {
+            let parker = Arc::new(Condvar::new());
+            queue.waiting.push_back((ticket, Arc::clone(&parker)));
+            while !queue.may_start(ticket, self.lanes) {
+                queue = parker.wait(queue).unwrap_or_else(PoisonError::into_inner);
+            }
+            // Tickets start in order, so this one is the first that waits.
+            queue.waiting.pop_front();
         }
         queue.started += 1;
         queue.held += 1;
-        let free = queue.held < self.lanes;
-        drop(queue);
-        if free {
+        if queue.held < self.lanes {
             // The next ticket may start in a free lane now.
-            self.moved.notify_all();
+            queue.wake_next();
         }
         Turn(self)
     }
@@ -74,8 +93,9 @@ impl Turns {
 
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
-        self.0.lock().held -= 1;
-        self.0.moved.notify_all();
+        let mut queue = self.0.lock();
+        queue.held -= 1;
+        queue.wake_next();
     }
 }
 
@@ -184,6 +204,44 @@ mod tests {
             drop(first);
         });
         assert_eq!(*started.lock().unwrap(), ["a", "b"]);
+    }
+
+    // Regression (T-0438 B-T6): a move woke every waiter. With one parker a waiter, no waiter
+    // may be left asleep: many threads that ask again and again all finish, never more than
+    // `lanes` at once, and each thread's turns start in the order it asked.
+    #[test]
+    fn many_waiters_all_get_their_turns_in_order_and_never_more_than_the_lanes() {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        let turns = Turns::with_lanes(3);
+        let (held, most) = (AtomicU64::new(0), AtomicU64::new(0));
+        let started = Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for thread in 0..32u64 {
+                let (turns, held, most, started) = (&turns, &held, &most, &started);
+                scope.spawn(move || {
+                    for round in 0..200u64 {
+                        let _turn = turns.take();
+                        let now = held.fetch_add(1, Ordering::SeqCst) + 1;
+                        most.fetch_max(now, Ordering::SeqCst);
+                        started.lock().unwrap().push((thread, round));
+                        held.fetch_sub(1, Ordering::SeqCst);
+                    }
+                });
+            }
+        });
+        assert!(most.load(Ordering::SeqCst) <= 3);
+        assert_eq!(turns.asked(), 0);
+        let started = started.into_inner().unwrap();
+        assert_eq!(started.len(), 32 * 200);
+        for thread in 0..32u64 {
+            let rounds: Vec<u64> = started
+                .iter()
+                .filter(|(who, _)| *who == thread)
+                .map(|(_, round)| *round)
+                .collect();
+            assert_eq!(rounds, (0..200).collect::<Vec<u64>>());
+        }
     }
 
     #[test]

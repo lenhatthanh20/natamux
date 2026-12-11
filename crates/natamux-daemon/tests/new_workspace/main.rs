@@ -13,6 +13,7 @@
 mod support;
 
 mod fan_out;
+mod fetch_share;
 mod new_workspace;
 
 use std::path::{Path, PathBuf};

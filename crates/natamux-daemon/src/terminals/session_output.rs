@@ -11,6 +11,7 @@ use super::limits::{
     OUTPUT_RING_BYTES, RESYNC_QUIET_WINDOW_MS,
 };
 use super::session_snapshot::catch_up_behind;
+use super::session_trim::{trim_ring, unwatched_too_long};
 use super::types::{ClientState, Frame, Phase, Session};
 
 /// The frames sent since `offset`, while the ring still has them. None when it does not (too
@@ -56,6 +57,12 @@ pub fn queue_output(session: &mut Session, bytes: &[u8]) {
     if session.batch.is_empty() || session.flush_timer.is_some() {
         return;
     }
+    // Nobody waits for the frames: they go to the ring now, in the reader's thread, with no
+    // timer on the one scheduler thread (300 unwatched shells set one every few ms).
+    if session.clients.is_empty() {
+        flush_output(session);
+        return;
+    }
     let idle = session
         .last_flush_at
         .is_none_or(|last| now >= last + OUTPUT_COALESCE_MS);
@@ -86,7 +93,7 @@ fn send_full_frames<'a>(session: &mut Session, bytes: &'a [u8]) -> &'a [u8] {
         let take = fits(rest, OUTPUT_FRAME_BYTES - session.batch.len());
         session.batch.extend_from_slice(&rest[..take]);
         rest = &rest[take..];
-        let batch = Bytes::from(std::mem::take(&mut session.batch));
+        let batch = sized(std::mem::take(&mut session.batch));
         send_frame(session, batch);
     }
     while rest.len() >= OUTPUT_FRAME_BYTES {
@@ -113,11 +120,18 @@ pub fn flush_output(session: &mut Session) {
     if session.batch.is_empty() {
         return;
     }
-    let bytes = Bytes::from(std::mem::take(&mut session.batch));
+    let bytes = sized(std::mem::take(&mut session.batch));
     session.last_flush_at = Some(session.now());
     for frame in split_frames(&bytes, OUTPUT_FRAME_BYTES) {
         send_frame(session, bytes.slice_ref(frame));
     }
+}
+
+/// The batch as frame bytes, its spare room given back first: the ring keeps up to 2 MiB of
+/// frames a shell, and a batch that grew by doubling held up to twice its bytes.
+fn sized(mut batch: Vec<u8>) -> Bytes {
+    batch.shrink_to_fit();
+    Bytes::from(batch)
 }
 
 fn send_frame(session: &mut Session, frame: Bytes) {
@@ -130,6 +144,9 @@ fn send_frame(session: &mut Session, frame: Bytes) {
             session.ring_bytes -= dropped.len();
             session.ring_start += dropped.len() as u64;
         }
+    }
+    if unwatched_too_long(session) {
+        trim_ring(session);
     }
     let now = session.now();
     let offset = session.offset;
@@ -181,7 +198,18 @@ fn admits(state: &mut ClientState, bytes: u64, now: u64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::fits;
+    use super::{fits, sized};
+
+    // Regression (T-0438 B-T9): a frame kept the spare room of the batch it was cut from.
+    #[test]
+    fn a_frame_holds_no_spare_room_of_its_batch() {
+        let mut batch = Vec::with_capacity(128 * 1024);
+        batch.extend_from_slice(&[b'x'; 1000]);
+        let frame = sized(batch);
+        assert_eq!(frame.len(), 1000);
+        // A unique `Bytes` of a Vec gives the buffer back with its capacity.
+        assert_eq!(frame.try_into_mut().unwrap().capacity(), 1000);
+    }
 
     #[test]
     fn a_top_up_never_ends_inside_a_character() {

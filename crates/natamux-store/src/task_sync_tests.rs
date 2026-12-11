@@ -140,7 +140,7 @@ fn writes_left_for_later_end_as_the_last_change_with_every_event_in_order() {
     sync.defer_writes();
     sync.store(first, &events_one, true).unwrap();
     sync.store(second.clone(), &events_two, true).unwrap();
-    assert_eq!(sync.tasks["T-0001"], second);
+    assert_eq!(*sync.tasks["T-0001"], second);
     assert!(read_task_file(&dir, "T-0001").unwrap().is_none());
     let writes = sync.take_writes().unwrap();
     assert!(sync.take_writes().is_none());
@@ -179,7 +179,7 @@ fn a_write_left_for_later_that_fails_takes_the_change_back_from_memory() {
         sync.restore(task_id);
     }
 
-    assert_eq!(sync.tasks["T-0001"], first);
+    assert_eq!(*sync.tasks["T-0001"], first);
     assert_eq!(read_task_file(&dir, "T-0001").unwrap(), Some(first.clone()));
     assert_eq!(sync.index().list_tasks(None).unwrap(), [first]);
 }
@@ -205,7 +205,7 @@ fn a_write_whose_index_fails_keeps_the_change_its_file_holds() {
 
     // As a write under the lock: the file has the change, so memory keeps it, and the next
     // start reads the file again, as its stat is not the one the index holds.
-    assert_eq!(sync.tasks["T-0001"], task);
+    assert_eq!(*sync.tasks["T-0001"], task);
     assert_eq!(read_task_file(&dir, "T-0001").unwrap(), Some(task));
     assert_eq!(sync.list_events("T-0001").unwrap(), []);
     assert_eq!(sync.index().list_tasks(None).unwrap(), []);
@@ -239,7 +239,7 @@ fn two_failed_writes_in_a_row_leave_the_task_as_last_stored() {
     }
 
     assert!(ran.iter().all(|ran| ran.result.is_err()));
-    assert_eq!(sync.tasks["T-0001"], stored);
+    assert_eq!(*sync.tasks["T-0001"], stored);
     assert!(!sync.written_at.contains_key("T-0001"));
     assert_eq!(
         read_task_file(&dir, "T-0001").unwrap(),
@@ -439,7 +439,7 @@ fn a_restore_keeps_a_newer_row_over_a_file_whose_row_failed() {
         sync.restore(task_id);
     }
 
-    assert_eq!(sync.tasks["T-0001"], later);
+    assert_eq!(*sync.tasks["T-0001"], later);
     assert_eq!(sync.index().list_tasks(None).unwrap(), [later]);
 }
 
@@ -462,7 +462,7 @@ fn a_failed_event_line_keeps_the_change_its_file_holds_and_loses_the_event() {
 
     // On purpose: memory follows the file, which has the change; the caller still hears of
     // the failure, and the event is in no log and no row, as under the lock.
-    assert_eq!(sync.tasks["T-0001"], renamed);
+    assert_eq!(*sync.tasks["T-0001"], renamed);
     assert_eq!(read_task_file(&dir, "T-0001").unwrap(), Some(renamed));
     assert_eq!(sync.list_events("T-0001").unwrap(), []);
 }

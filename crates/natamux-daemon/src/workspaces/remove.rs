@@ -1,6 +1,7 @@
 //! `remove` of `workspace-service.ts`.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use natamux_agents::trust::untrust_workspace;
 use natamux_core::security::{CiMode, ci_mode, unpin_git_dirs};
@@ -8,7 +9,7 @@ use natamux_git::branches::delete_branch_force;
 use natamux_git::changes::list_changes;
 use natamux_git::ci_snapshot::unpin_task;
 use natamux_git::commit_push::delete_remote_ref;
-use natamux_git::worktrees::{WorktreeState, has_submodules, remove_worktree, worktree_state};
+use natamux_git::worktrees::{WorktreeState, has_submodules, worktree_state};
 use natamux_proto::tasks::task::Task;
 use natamux_stages::files::archive_stage_files;
 
@@ -115,13 +116,25 @@ impl WorkspaceService {
             return;
         }
         let events = self.tasks.list_events(task_id).unwrap_or_default();
-        for ref_name in ci_branches_of(&events, task.branch.as_deref()) {
-            if let Err(error) = delete_remote_ref(repo_dir, &ref_name) {
-                (self.log)(&format!(
-                    "Could not delete the CI branch {ref_name} of {task_id}: {error}"
-                ));
-            }
+        let refs = ci_branches_of(&events, task.branch.as_deref());
+        if refs.is_empty() {
+            return;
         }
+        // The network does not hold up the delete; a failure is logged.
+        let (log, repo_dir, task_id) = (
+            Arc::clone(&self.log),
+            repo_dir.to_path_buf(),
+            task_id.to_string(),
+        );
+        self.background(move || {
+            for ref_name in refs {
+                if let Err(error) = delete_remote_ref(&repo_dir, &ref_name) {
+                    log(&format!(
+                        "Could not delete the CI branch {ref_name} of {task_id}: {error}"
+                    ));
+                }
+            }
+        });
     }
 
     fn remove_with(
@@ -163,7 +176,10 @@ impl WorkspaceService {
                 // After the terminals ended, so the agent writes no stage file after the copy.
                 let removed = archive_stage_files(&self.data_dir, task_id, Some(&workspace))
                     .map_err(|error| WorkspaceError::Io(error.to_string()))
-                    .and_then(|()| remove_worktree(&repo_dir, folder, force).map_err(Into::into));
+                    .and_then(|()| {
+                        self.drop_worktree(&task, &repo_dir, folder, force)
+                            .map_err(Into::into)
+                    });
                 if let Err(error) = removed {
                     // The agent ended with its terminal. Left running, the task would wait for it
                     // forever.

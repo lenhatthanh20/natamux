@@ -107,6 +107,8 @@ impl TaskSync {
     /// since the snapshot is not read back over its newer text.
     pub fn apply_folder(&mut self, found: FolderFound) {
         for (id, changed) in found.listed {
+            // A file added by hand that cannot be read still holds its id.
+            self.lookups.note_id(&id);
             if self.writing(&id) {
                 continue;
             }

@@ -36,7 +36,7 @@ pub(super) fn running_note(label: &'static str, text: &str, cx: &App) -> impl In
 }
 
 pub(super) fn chips(input: &CardInput, on: &OnCommand, cx: &App) -> Vec<AnyElement> {
-    let entry = &input.entry;
+    let entry = &*input.entry;
     let mut chips: Vec<AnyElement> = file_chip(input, on, cx).into_iter().collect();
     let passes = entry.passes.len();
     if passes > 0 {
@@ -85,7 +85,7 @@ pub(super) fn chips(input: &CardInput, on: &OnCommand, cx: &App) -> Vec<AnyEleme
 
 /// The output file: its name and size, or why there is none yet.
 fn file_chip(input: &CardInput, on: &OnCommand, cx: &App) -> Option<AnyElement> {
-    let entry = &input.entry;
+    let entry = &*input.entry;
     let (Some(output), Some(file)) = (&input.stage.output, &input.file) else {
         return None;
     };
@@ -124,7 +124,7 @@ fn file_chip(input: &CardInput, on: &OnCommand, cx: &App) -> Option<AnyElement> 
 
 /// The pull request of a release stage, with "merged" once it is.
 fn pr_chip(input: &CardInput) -> Option<AnyElement> {
-    let entry = &input.entry;
+    let entry = &*input.entry;
     let (url, merged) = input.pr.as_ref()?;
     let shown = url.trim_start_matches("https://github.com/").to_owned();
     let link = url.clone();
@@ -153,7 +153,7 @@ fn pr_chip(input: &CardInput) -> Option<AnyElement> {
 
 /// The reasons box (red when the stage failed, else amber), the wait box and missing skills.
 pub(super) fn notices(input: &CardInput, cx: &App) -> Vec<AnyElement> {
-    let entry = &input.entry;
+    let entry = &*input.entry;
     let mut parts: Vec<AnyElement> = input
         .facts
         .notices
@@ -245,7 +245,7 @@ fn reason_text(text: &str, _: &App) -> AnyElement {
 
 /// "Show evidence": the passes of the last checks, folded until opened (`<details>`).
 pub(super) fn evidence(input: &CardInput, on: &OnCommand, _: &App) -> impl IntoElement {
-    let entry = &input.entry;
+    let entry = &*input.entry;
     let open = input.evidence_open;
     let on = on.clone();
     let fold = PanelCommand::FoldEvidence(entry.stage.clone());

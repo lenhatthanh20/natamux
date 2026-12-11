@@ -481,10 +481,14 @@ fn counts_each_task_with_news_once() {
         ("T-0001".to_owned(), TaskState::Running),
         ("T-0002".to_owned(), TaskState::Running),
         ("T-0003".to_owned(), TaskState::Running),
+        // Only the first entry of an id counts. T-0001 counts through its result anyway.
+        ("T-0001".to_owned(), TaskState::Idle),
     ];
     let results: Vec<(String, String)> = ["T-0001", "T-0002", "T-0003"]
         .iter()
         .map(|id| (id.to_string(), String::new()))
+        // The first T-0002 entry decides: an unseen result, though the later one matches.
+        .chain([("T-0002".to_string(), at.to_string())])
         .collect();
 
     assert_eq!(unread_count(&tasks, &seen, &results), 2);

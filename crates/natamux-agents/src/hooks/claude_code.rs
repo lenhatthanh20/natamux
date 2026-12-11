@@ -287,6 +287,7 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
         details: details(&input, &work),
         cwd: input.cwd,
         summary,
+        tool: input.tool_name,
         transcript: input.transcript_path,
     }))
 }

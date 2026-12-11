@@ -1,18 +1,23 @@
 //! The Progress layout of All tasks (`ProgressBoard.tsx`, ui-spec 4.31): every open task against
 //! the stages of its pipeline, one box per project. The Task and Next columns stay in place while
 //! the stage columns scroll sideways, so the box is three parts that share one row height. The
-//! rules are `progress_board_rules.rs`; the settings are read by `app/settings_reads.rs`.
+//! board is a `list` (`progress_board_list.rs`). The rules are `progress_board_rules.rs`; the
+//! settings are read by `app/settings_reads.rs`.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{Entity, FocusHandle, Focusable, FontWeight, Hsla, Subscription};
+use gpui::{
+    Entity, FocusHandle, Focusable, FontWeight, Hsla, ListAlignment, ListState, ScrollHandle,
+    Subscription, list,
+};
 use natamux_proto::stages::schema::Step;
 use natamux_proto::tasks::task::Task;
 use ui::prelude::*;
 
 use self::cells::head_label;
-use super::progress_board_rules::{Section, board_sections, stage_columns};
+use super::progress_board_rules::{BoardItem, BoardMemo, BoardSection, Section, board_items};
 use crate::app::clock::now_ms;
 use crate::app::dashboard::Dashboard;
 use crate::app::settings_reads::SettingsReads;
@@ -26,21 +31,39 @@ const NEXT_WIDTH: f32 = 120.;
 const STAGE_WIDTH: f32 = 72.;
 const ROW_HEIGHT: f32 = 52.;
 const HEAD_HEIGHT: f32 = 56.;
+/// Pixels the list builds past the window: two rows, as every row has the same height.
+const OVERDRAW: f32 = ROW_HEIGHT * 2.;
 
 pub struct ProgressBoard {
     dashboard: Entity<Dashboard>,
     reads: Option<Entity<SettingsReads>>,
     /// In the order to show, filtered; the task view holds the order still.
     rows: Vec<Arc<Task>>,
+    memo: BoardMemo,
     /// Sections whose done tasks are shown (not kept).
     expanded: BTreeSet<String>,
     hovered: Option<String>,
+    /// What the list draws, set on each draw of the board.
+    list: ListState,
+    items: Vec<BoardItem>,
+    /// Items the list built, to see that the ones out of view are not.
+    pub built: std::cell::Cell<usize>,
+    shown: Rc<Vec<BoardSection>>,
+    failed: Option<String>,
+    now: i64,
+    /// The sideways scroll of each section, by key: its head and rows scroll together.
+    scrolls: HashMap<String, ScrollHandle>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
 
 #[path = "progress_board_cells.rs"]
 mod cells;
+#[path = "progress_board_list.rs"]
+mod list_items;
+#[cfg(test)]
+#[path = "progress_board_tests.rs"]
+mod tests;
 
 impl Focusable for ProgressBoard {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -69,8 +92,16 @@ impl ProgressBoard {
             dashboard,
             reads,
             rows: Vec::new(),
+            memo: BoardMemo::default(),
             expanded: BTreeSet::new(),
             hovered: None,
+            list: ListState::new(0, ListAlignment::Top, px(OVERDRAW)),
+            items: Vec::new(),
+            built: std::cell::Cell::new(0),
+            shown: Rc::default(),
+            failed: None,
+            now: 0,
+            scrolls: HashMap::new(),
             focus: cx.focus_handle(),
             _subscriptions: subscriptions,
         }
@@ -182,68 +213,26 @@ impl ProgressBoard {
 }
 
 impl ProgressBoard {
-    fn section(&self, section: &Section, now: i64, cx: &Context<Self>) -> AnyElement {
-        let colors = cx.theme().colors();
-        let columns = stage_columns(&section.steps, &section.open);
-        let mut rows: Vec<&Task> = section.open.iter().map(|task| &**task).collect();
-        if self.expanded.contains(&section.key) {
-            rows.extend(section.done.iter().map(|task| &**task));
+    /// Takes the sections of this draw. The list measures its items again only when they
+    /// change, and keeps its scroll top.
+    fn show(&mut self, sections: Rc<Vec<BoardSection>>, failed: Option<String>, now: i64) {
+        let alert = failed.is_some();
+        let items = board_items(
+            sections.iter().map(|(section, _)| section),
+            &self.expanded,
+            alert,
+        );
+        if items != self.items {
+            let top = self.list.logical_scroll_top();
+            self.list.reset(items.len());
+            self.list.scroll_to(top);
+            self.items = items;
+            self.scrolls
+                .retain(|key, _| sections.iter().any(|(section, _)| section.key == *key));
         }
-        let head_border = colors.border_variant;
-        let (surface, border) = (colors.surface_background, colors.border);
-        let left = v_flex()
-            .flex_none()
-            .w(px(TASK_WIDTH))
-            .child(fixed_head("Task", false, head_border))
-            .children(rows.iter().map(|task| self.task_cell(task, now, cx)));
-        let middle = v_flex()
-            .w_full()
-            .min_w(px(columns.len() as f32 * STAGE_WIDTH))
-            .child(
-                h_flex()
-                    .h(px(HEAD_HEIGHT))
-                    .border_b_1()
-                    .border_color(head_border)
-                    .children(columns.iter().map(|column| self.column_head(column, cx))),
-            )
-            .children(
-                rows.iter()
-                    .map(|task| self.stage_cells(task, &section.steps, cx)),
-            );
-        let right = v_flex()
-            .flex_none()
-            .w(px(NEXT_WIDTH))
-            .child(fixed_head("Next", true, head_border))
-            .children(rows.iter().map(|task| self.next_cell(task, now, cx)));
-        v_flex()
-            .flex_none()
-            .overflow_hidden()
-            .rounded_md()
-            .border_1()
-            .border_color(border)
-            .bg(surface)
-            .child(section_title(section))
-            .child(
-                h_flex()
-                    .items_start()
-                    .child(left)
-                    .child(
-                        div()
-                            .id(SharedString::from(format!(
-                                "progress-scroll-{}",
-                                section.key
-                            )))
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_x_scroll()
-                            .child(middle),
-                    )
-                    .child(right),
-            )
-            .when(!section.done.is_empty(), |body| {
-                body.child(self.disclosure(section, cx))
-            })
-            .into_any_element()
+        self.shown = sections;
+        self.failed = failed;
+        self.now = now;
     }
 }
 
@@ -294,30 +283,32 @@ impl Render for ProgressBoard {
             .collect();
         let settings = self.settings_state(&repos, cx);
         let attention = self.dashboard.read(cx).attention(now);
-        let sections = board_sections(&self.rows, &repos, &settings.pipelines, attention);
+        let sections = self
+            .memo
+            .sections(&self.rows, &repos, settings.pipelines, attention);
         let body = v_flex()
             .id("progress-board")
             .track_focus(&self.focus)
             .size_full()
-            .min_h_0()
-            .overflow_y_scroll()
-            .gap_4()
-            .p_4();
-        if settings.loading && !sections.is_empty() {
-            return body.child(SkeletonList::new(4, 48.)).into_any_element();
-        }
-        if sections.is_empty() {
+            .min_h_0();
+        if sections.is_empty() || settings.loading {
+            let note = if sections.is_empty() {
+                Label::new("No tasks to show.")
+                    .color(Color::Muted)
+                    .into_any_element()
+            } else {
+                SkeletonList::new(4, 48.).into_any_element()
+            };
             return body
-                .child(Label::new("No tasks to show.").color(Color::Muted))
+                .overflow_y_scroll()
+                .gap_4()
+                .p_4()
+                .child(note)
                 .into_any_element();
         }
-        body.children(settings.failed.map(|message| self.alert(&message, cx)))
-            .children(
-                sections
-                    .iter()
-                    .map(|section| self.section(section, now, cx))
-                    .collect::<Vec<_>>(),
-            )
+        self.show(sections, settings.failed, now);
+        let items = cx.processor(|this, at: usize, window, cx| this.item(at, window, cx));
+        body.child(list(self.list.clone(), items).size_full())
             .into_any_element()
     }
 }

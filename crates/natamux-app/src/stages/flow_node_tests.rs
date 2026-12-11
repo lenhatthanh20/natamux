@@ -40,11 +40,11 @@ struct Flow {
 impl Render for Flow {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut card = input(self.status, Vec::new());
-        card.entry.name = self.name.into();
+        card.entry.to_mut().name = self.name.into();
         card.links = self.links;
         card.facts.chip = match self.status {
             StageStatus::Current => {
-                card.entry.state = Some(TaskState::Running);
+                card.entry.to_mut().state = Some(TaskState::Running);
                 CardChip::State(TaskState::Running)
             }
             StageStatus::Skipped => CardChip::Skipped,

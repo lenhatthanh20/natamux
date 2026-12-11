@@ -1,10 +1,14 @@
 //! Deleting a task and everything stored with it (`deleteTask` of `task-service.ts`).
 
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
 use natamux_proto::tasks::task::Task;
 use serde_json::{Value, json};
 
 use crate::shared::event_bus::DaemonMessage;
 use crate::tasks::errors::{TaskError, TaskResult};
+use crate::tasks::helpers::compare_text;
 use crate::tasks::purge::{mark_deleting, purge_task_files, unmark_deleting};
 use crate::tasks::store::{Store, logged, parse_task, task_value};
 
@@ -24,13 +28,27 @@ impl Store {
         Ok(related)
     }
 
-    /// A deleted task must not stay as a parent or a dependency of the tasks that remain.
+    /// A deleted task must not stay as a parent or a dependency of the tasks that remain. Only
+    /// its subtasks and dependents are read, from the lookups of the store, in the order of
+    /// `list_tasks`.
     fn detach(&mut self, task_id: &str) -> TaskResult<Vec<Task>> {
+        // As `list_tasks` did: a task edited by hand is seen once the folder pass is due.
+        self.sync.check_folder();
+        let lookups = self.sync.lookups();
+        let ids: BTreeSet<&String> = lookups
+            .children_of(task_id)
+            .chain(lookups.dependents_of(task_id))
+            .collect();
+        let mut others: Vec<Arc<Task>> = ids
+            .into_iter()
+            .filter_map(|id| self.sync.tasks.get(id).cloned())
+            .filter(|other| other.id != task_id)
+            .collect();
+        others.sort_by(|a, b| {
+            compare_text(&b.updated_at, &a.updated_at).then_with(|| compare_text(&a.id, &b.id))
+        });
         let mut changed = Vec::new();
-        for other in self.list_tasks(None) {
-            if other.id == task_id {
-                continue;
-            }
+        for other in others {
             let mut fields = Vec::new();
             let mut next = task_value(&other);
             if other.parent_id.as_deref() == Some(task_id) {
@@ -56,16 +74,16 @@ impl Store {
                 json!({ "fields": fields }),
             );
             next.insert("updatedAt".into(), json!(event.at));
-            let updated = parse_task(next)?;
+            let updated = Arc::new(parse_task(next)?);
             self.sync
-                .store(updated.clone(), &[logged(event.clone(), true)], true)?;
+                .store(Arc::clone(&updated), &[logged(event.clone(), true)], true)?;
             self.publish(DaemonMessage::TaskUpdated {
-                task: updated.clone(),
+                task: Arc::clone(&updated),
                 event,
                 accepted: true,
                 moved: None,
             });
-            changed.push(updated);
+            changed.push(Arc::unwrap_or_clone(updated));
         }
         Ok(changed)
     }

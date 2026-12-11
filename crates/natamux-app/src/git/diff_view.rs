@@ -16,7 +16,6 @@ use ui::prelude::*;
 
 use super::change_rules::{LineChange, Side};
 use super::diff_model::{FileDiff, Status};
-use super::diff_rows;
 use super::diff_rules::{DiffRefresh, HunkRows, diff_refresh, line_change};
 use super::review_blocks::ReviewInput;
 use crate::files::file_types::lang_of;
@@ -438,20 +437,11 @@ impl DiffView {
         let line_height = place.line_height();
         let view = cx.weak_entity();
         let mut out = Vec::new();
+        let near = place.lines_near_view();
         for hunk in active {
+            let near = near.clone();
             let span = side
-                .rows(cx, |rows| {
-                    let changed = |line: &&diff_rows::SideLine| {
-                        line.hunk == Some(hunk) && line.status != Status::Unchanged
-                    };
-                    let first = rows.lines.iter().position(|line| changed(&line))?;
-                    let count = rows.lines[first..]
-                        .iter()
-                        .take_while(|line| changed(line))
-                        .count();
-                    let line = rows.lines[first];
-                    Some((first, first + count - 1, line.old, line.row))
-                })
+                .rows(cx, |rows| spans::hunk_span(&rows.lines, hunk, near))
                 .flatten();
             let Some((first, last, old, row)) = span else {
                 continue;
@@ -536,6 +526,9 @@ mod closed;
 
 #[path = "diff_gaps.rs"]
 mod gaps;
+
+#[path = "diff_spans.rs"]
+mod spans;
 
 #[path = "diff_update.rs"]
 mod update;

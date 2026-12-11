@@ -18,7 +18,7 @@ case "$platform" in
     scripts/bundle-rust-app.sh "$out"
     scripts/sign-mac-app.sh "$out/Natamux.app" "${NATAMUX_MAC_SIGN_IDENTITY:-}" "$mac_sign_sha1"
     hdiutil create -volname Natamux -srcfolder "$out/Natamux.app" \
-      -ov -format UDZO "$out/Natamux-$platform.dmg"
+      -ov -format ULMO "$out/Natamux-$platform.dmg"
     ;;
   linux-x64)
     appdir="$out/AppDir"

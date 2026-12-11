@@ -222,6 +222,16 @@ fn finds_the_task_of_the_innermost_workspace_then_the_one_list_tasks_lists_first
     // A worktree inside a main checkout: the newer outer task does not take its hooks.
     let nested = service.find_task(Some("/w/a/b/src"), None).unwrap();
     assert_eq!(nested.map(|task| task.id), Some(inner.id));
+    // Two tasks in one folder: the newer one, as the old scan picked; the handle finds the same.
+    place(&tasks, &time, &other, "/w/a");
+    let shared = service.find_task(Some("/w/a/x"), None).unwrap();
+    assert_eq!(shared.map(|task| task.id), Some(other.id.clone()));
+    assert_eq!(
+        old_way("/w/a/x").map(|task| task.id),
+        Some(other.id.clone())
+    );
+    let found = tasks.task_for_folder(None, Some("/w/a/x")).unwrap();
+    assert_eq!(found.map(|task| task.id.clone()), Some(other.id));
 }
 
 #[test]

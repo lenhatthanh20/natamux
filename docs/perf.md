@@ -10,7 +10,7 @@ The speed targets of the native app and the daemon, how CI measures them, and th
 
 The existing targets are in [plan-rust-migration.md, "Target numbers"](plan-rust-migration.md#target-numbers). The rows below add the targets of the T-0221 report and the CI name of each number.
 
-"Gated": `perf-check.py` fails the run when the median is over the target (`TARGETS` in `scripts/perf-check.py`). A target that no CI run meets yet only shows in the table. Any number with a baseline fails when it is more than 20% worse than the baseline (`scripts/perf-baseline.json`; `null` means no baseline yet).
+"Gated": `perf-check.py` fails the run when the median is over the target (`TARGETS` in `scripts/perf-check.py`). A target that no CI run meets yet only shows in the table. Any number with a baseline fails when it is worse than the baseline by more than max(20%, 0.5 ms) (`scripts/perf-baseline.json`; `null` means no baseline yet). The 0.5 ms floor is only for `_ms` rows: a row of 1 ms may move 0.5 ms before it counts. A row that is gated or in `REQUIRED` and has no value fails the run as "missing"; `REQUIRED` is the rows of `TARGETS`, the rows that existed before T-0438 and every row of "Rows of the owner's scale" below. A flag `_ok` is 1 for true and 0 for false.
 
 | Flow | Measure | CI name | Target | Gated |
 |---|---|---|---|---|
@@ -42,7 +42,9 @@ The existing targets are in [plan-rust-migration.md, "Target numbers"](plan-rust
 
 ### App flows: `natamux-app --bench-flows`
 
-`crates/natamux-app/src/app/flow_bench.rs` and `flow_bench_steps.rs`. The flag implies `--fake-daemon`. The fake grows its task list to `--bench-tasks N` (default 200) copies of the seed tasks; the shots never do this, so they keep the seed data. Each flow runs 5 times. At the end the app saves a perf report (its `flows` part has every run), prints one `flow_bench: {...}` line with `<flow>_p50_ms`, `<flow>_p95_ms` and `<flow>_runs` of each flow and the other numbers, and quits. A flow that cannot run prints `flow_bench: <flow> skipped: <why>` and the next one runs.
+`crates/natamux-app/src/app/flow_bench.rs` and `flow_bench_steps.rs`. The flag implies `--fake-daemon`. The fake grows its task list to `--bench-tasks N` (default 200) copies of the seed tasks; the shots never do this, so they keep the seed data. Each flow runs 5 times; the cheap flows (the ones with many tiny runs, such as a key or a hover) run 30 times (`MANY_RUNS`). Every flow first runs one warm-up that is not kept; the warm-up repeats run 0, so a flow that must open another item on run 0 counts its calls itself (`diff_click`, `task_switch`). At the end the app saves a perf report (its `flows` part has every run), prints one `flow_bench: {...}` line with `<flow>_p50_ms`, `<flow>_p95_ms`, `<flow>_max_ms` and `<flow>_runs` of each flow and the other numbers, and quits. A flow that cannot run prints `flow_bench: <flow> skipped: <why>` and the next one runs.
+
+The frame budget (`REFRESH_MS` in the bench) is the display's measured refresh, not a fixed 16.7 ms; the report has a `refresh_ms` field for it. `app_rss_peak_mb` is the highest app memory seen during the run (on Linux also the kernel's `VmHWM`); `app_rss_mb` stays the value before the terminal flood. `--bench-projects P` and `--bench-stages S` size the fake for the owner's-scale flows (P projects, S stages per task with parallel groups); the flows still use fixed sizes (1,500 tasks in 50 projects, 3,000 tasks with 50 or 100 stages), so these two flags have no effect yet. `--bench-tasks N` with `--fake-daemon --count-draws` and no `--bench-flows` grows the fake to N tasks for `scripts/motion-cost.sh` (`TASKS=300` gives the rows `tasks300_*`).
 
 `--bench-only resize` runs that flow alone (it implies `--bench-flows`); `--bench-repeat N` (1 to 100, default 1) repeats the 40 window steps N times. `--bench-only task_switch` runs the task switch alone. The CI step "Task switch with 1,000 tasks" runs it 5 times with `--bench-tasks 1000` into `perf/flows-1000.txt`, which `scripts/perf-check.py` reads. With 1,000 tasks the rows are named `task_switch_seen_1000_*` and `task_switch_unseen_1000_*`, so the rows of the 200-task runs keep their meaning. A run of one flow prints no `tasks` and no `app_rss_mb`. The `resize` flow also prints `resize_frames`, `resize_frame_p95_ms` and `resize_frame_max_ms`. The CI step "Profile of one flows run" runs `--bench-only resize --bench-repeat 15` (about 30 s) under `sample` into `perf/resize-sample.txt`, and its output line goes to `perf/resize-flows.txt`, which `scripts/perf-check.py` does not read.
 
@@ -71,11 +73,14 @@ The existing targets are in [plan-rust-migration.md, "Target numbers"](plan-rust
 | `<flow>_draw_p50_ms`, `<flow>_draw_p95_ms` (`task_switch_seen`, `task_switch_unseen`, `diff_click`, `palette_key`) | start of the frame that shows the change | end of its draw: the frame alone, without the wait for the display's next refresh |
 | `board_frame_*` | the board with Show finished, 300 Done tasks and the 200 open tasks of the event flows, told to draw again | frame start to the end of its draw (main-thread time) |
 | `app_rss_mb` | `ps` RSS of the app after the flows, before the terminal flood | |
+| `app_rss_peak_mb` | the highest RSS read during the flows and at the end | |
 
 Terminal flows and gate 2 (`terminal_*`, `term_*`, `gate2_*`):
 
 - Key to glyph (`terminal_key_to_glyph_p95_ms`, `terminal_key_flood_to_glyph_p95_ms`, `gate2_key_to_glyph_p95_ms`): the key is sent, and the time ends at the end of the draw of the first frame whose draw holds the echo. A frame that starts before the echo was parsed does not count; the next one does. It is the end of the app's draw, not the GPU present or the display's refresh, which the app cannot see. So it no longer holds one more refresh, and the numbers before T-0396 (about 34 ms) are not the same measure. These rows have no baseline in `scripts/perf-baseline.json`, so nothing needs a reset.
 - `term_flood_draw_*`: every frame drawn while one pane prints 100 lines a second for 4 s, frame start to the end of its draw. `term_grid_draw_*`: the same with all 6 panes of the grid printing 10 lines a second each for 4 s.
+- `term_find_stall_max_ms`: the longest gap between two frame ends while the find scans and in the 500 ms after. A pane holds at most `TERMINAL_HISTORY_BYTES / 24` cells (about 3,500 rows of 120 columns), so the flow scans the largest history a pane can hold; the matches go to `term_find_matches`. `term_parse_app_mb_s` counts MiB a second. `term_wide_cols` and `term_wide_rows` are the size of the wide pane.
+- The cell frame (B-T1) finds the rows to draw again by a per-row compare of the cells (a row cache keyed by the row's cells and the flag of the cell before), not by alacritty's `term.damage()`.
 - The draw causes: `--count-draws` also prints a `draw-causes` line on stderr each second: wakes of the motion timer (`beat`, `spin`, `pulse`), the views they notified, and `other`, the draws that no wake explains. Stdout is as before.
 
 Known limits of the flow timers:
@@ -117,6 +122,126 @@ CPU and draws a second of the fake's task table with focus and behind Finder; it
 | `changes_list_ms` | p50 of 6 runs of `list_changes` with counts, in a repo of 20,000 tracked files with 300 edited and 300 untracked ones; the first run is dropped as a warm-up. Reported only. |
 | `echo_split_p95_ms` | as the echo bench with 5 flooding shells, but the typed shell writes `k`, waits 1 ms and writes `j`; the time is from the input to the chunk that brings the echo to 2 bytes. Reported only. |
 | `shell_first_output_ms` | p50 of 5 runs: from the real `spawn_shell` of the login shell in a temp folder to its first output byte. It depends on the shell and its startup files, so it is only reported. `null` when the spawn fails or on Windows. |
+
+### Rows of the owner's scale (T-0438)
+
+Every row below is in `REPORTED` of `scripts/perf-check.py`, and in `REQUIRED` too unless the list says it is not built yet (`NOT_BUILT` in the script: a row that no bench emits must not fail the run). Times are in ms; a row ending `_us` is in microseconds, `_kib` in KiB, `_mb` in MiB. The sizes are those of the spec's "owner's scale": 300 terminals, 100,000 tracked files with 13 worktrees, 50 projects x 30 tasks (1,500) or a 3,000-task list, 100 stages with 30 in parallel, 20,000 changed files, a 100,000-line diff (1 MB a side). A row whose size cannot run in a run reports the largest size that runs, and the doc of the run says so.
+
+How a run is repeated (`perf.yml`): the daemon bench (one `daemon-<n>.json` a run), the terminal bench, gate 2 (30 terminals, then 300) and `scripts/motion-cost.sh` (table, 300 tasks, one task open) run 5 times, so a median is a median. Only the first motion run is profiled. A `flow_bench: <flow> skipped:` line on stderr fails the flows steps; the stderr of every bench step is kept in the artifact. Each job writes `perf/runner-info.txt`: `runner_info: cores=… display_hz=… os_build=…` (`display_hz` is 0 when macOS reports none), so two runs on different runners are not compared.
+
+Bench sizes can be changed with environment variables (the CI defaults are in brackets): `NATAMUX_BENCH_SHELLS` (300), `NATAMUX_BENCH_TRACKED` (100000), `NATAMUX_BENCH_CHANGED` (20000), `NATAMUX_BENCH_COMMITS` (200000), `NATAMUX_BENCH_REFS` (5000), `NATAMUX_BIG_FILES` (100000), `NATAMUX_BIG_WORKTREES` (13), `NATAMUX_BENCH_BUSY_MB` (4) and `NATAMUX_BENCH_PARSE_MB` (96). The `shells_used_*` rows give the size a run really used (cut to `MAX_SESSIONS`), and the `*_matches` rows are informational. `terminal_bench` times 5 parses for each parse row. The unit test `workspaces/symbols/big_tests.rs` writes its `index_*` rows to `NATAMUX_INDEX_JSON` when `NATAMUX_BENCH=1` is set (100,000 files, 13 worktrees); the "Index bench" step of `perf.yml` keeps them in `perf/daemon-index.json`. The daemon-bench job needs about 1 GB of disk for the 100,000-file repository and 12 more index worktrees; lower `NATAMUX_BIG_WORKTREES` when it is too slow.
+
+Terminals, daemon (`daemon_bench` and `terminal_bench`; real PTY shells where the name says open, spawn or close, fake PTYs for the rest):
+
+| CI name | What it times |
+|---|---|
+| `shells_open_100_ms`, `shells_open_300_ms` | 100 and 300 real shells started one after the other, until the last one has printed its first byte |
+| `shell_spawn_p95_ms` | p95 of one `spawn_shell` to its first byte, while the daemon already holds busy shells |
+| `daemon_idle_300_rss_mb`, `daemon_busy_300_rss_mb` | RSS of the daemon with 300 open shells, idle, and after each printed 20 MB |
+| `daemon_fds_300` | open file descriptors of the daemon with 300 shells |
+| `close_all_64_ms`, `close_all_300_ms` | 64 and 300 shells closed at once, to the last one gone from the list |
+| `parse_scaling_8_mb_s`, `parse_scaling_64_mb_s`, `parse_scaling_300_mb_s` | output parsed a second, summed over 8, 64 and 300 shells that all print at once; higher is better |
+| `timer_latency_300_p99_ms` | p99 of how late the daemon's scheduler thread runs a timed job with 300 shells open |
+| `echo_flood_300_p95_us` | p95 of one typed key to its echo, in a shell among 300 where the others flood; the key goes through `service.input` |
+| `echo_while_attach_burst_p95_us` | the same echo while many clients attach to other shells at once |
+| `reattach_idle_100_ms` | 100 idle shells attached again, to the last snapshot byte |
+| `daemon_cpu_300_unwatched_pct` | CPU of the daemon over 10 s with 300 shells that print and have no client |
+| `screen_resize_full_history_ms` | a width change of a shell with a full history (`terminal_bench`) |
+| `parse_small_writes_mb_s` | parse speed with many small writes, as a shell prints; compare `parse_plain_mb_s`; higher is better |
+| `daemon_ring_shell_mb` | RSS a shell holds for its output ring and screen (history included), after it printed and nobody watched |
+| `echo_flood_p95_ms`, `echo_agents_p95_ms`, `echo_split_p95_ms` | the existing echo rows, now with 1,000 echoes and 3 decimals |
+
+Terminals, app:
+
+| CI name | What it times |
+|---|---|
+| `term_tui_spinner_draw_p95_ms` | 6 full-screen TUI panes, one status row changes 20 times a second: frame start to the end of its draw |
+| `term_wide_draw_p95_ms` | the same in a 240x70 pane |
+| `term_scroll_draw_p95_ms` | frames while a pane scrolls through its history |
+| `term_find_stall_max_ms` | the longest gap between two frame ends while a find runs over the largest history a pane holds, and 500 ms after |
+| `term_select_draw_p95_ms` | frames while a drag selection grows over the pane |
+| `agents_grid_event_draw_ms`, `agents_grid_draws_per_event` | the cost of a task event, in a grid, for a task the grid does not show (1,000 tasks): the draw time and the draws divided by the events |
+| `term_parse_app_mb_s` | output the app's terminal parses a second; higher is better |
+| `gate2_300_*` | the rows of gate 2 (`key_to_glyph_p95_ms`, `key_to_echo_p95_ms`, `hidden_draws_per_s`, `hidden_cpu_pct`, `show_latency_p95_ms`, `panes_frame_p99_ms`), with 300 terminals; `scripts/gate2-ci.sh bin 300` calls `gate2-numbers.py --prefix gate2_300_` |
+
+Diff and Changes (`changes_*`, `file_diff_*`, `graph_read_ms` in the daemon bench; the draw rows in the app flows):
+
+| CI name | What it times |
+|---|---|
+| `changes_list_100k_ms`, `changes_list_20000_ms` | `list_changes` with counts: 100,000 tracked files (5,000 edited, 2,000 untracked), and 20,000 changed files. `changes_fresh_20000_ms` is an extra row |
+| `changes_get_20000_ms` | `GET` of the change list with 20,000 files, through the service |
+| `file_diff_20000_ms`, `file_diff_repeat_ms` | `file_diff` of one file with 20,000 changes, and the same file read again at once |
+| `changes_pick_20000_draw_p50_ms`, `_p95_ms` | a file picked in a Changes tab with 20,000 files (list and tree): frame start to the end of its draw |
+| `changes_caret_20000_draw_ms` | the draw after a caret move in the diff with 20,000 files in the list |
+| `changes_update_20000_main_ms` | the heaviest main-thread frame within 1 s after a `WorkspaceChanged` with 20,000 files |
+| `diff_open_100000_ms`, `diff_open_100000_draw_p50_ms`, `_p95_ms` | a 100,000-line diff (20,000 hunks of unequal size; a deletion-heavy case too) picked, to the first frame, and that frame's draw |
+| `diff_scroll_100000_frame_p95_ms`, `diff_hover_100000_frame_p95_ms` | frames while the 100,000-line diff scrolls, and while the pointer moves over its hunks |
+| `diff_update_100000_main_ms` | as `diff_update_10000_main_ms` for the 100,000-line diff |
+| `graph_read_ms` | the History graph read with 5,000 refs and 200,000 commits |
+
+Editor, search and index:
+
+| CI name | What it times |
+|---|---|
+| `index_build_100k_ms`, `index_build_100k_ok`, `index_build_peak_rss_mb` | the first index build of a 100,000-file worktree; `_ok` is 1 when it ended, and the growth of the daemon's RSS after the build |
+| `index_open_from_disk_ms` | the index file of that worktree opened at a daemon start |
+| `index_refresh_13x100k_ms` | a refresh of 13 worktrees of 100,000 files with one file touched |
+| `index_definitions_p95_us`, `index_search_p95_us` | p95 of Go to Definition and of Go to Symbol in Workspace answers, over many queries |
+| `index_all_start_ms` | the call time of `index_all` with 40 projects and 400 tasks: how long the daemon waits before it listens |
+| `index_build_echo_p95_us` | the echo of a typed key while an index build runs |
+| `find_in_files_100k_ms` | Find in Files over 100,000 files: a literal with 10 matches and a regex with 10,000 (the worse of the two); `find_in_files_regex_100k_ms` is the regex alone |
+| `file_names_100k_ms` | the file name list of a 100,000-file worktree |
+| `go_to_file_key_100k_p95_ms` | one key typed in Go to File over 100,000 names, to the end of the draw of its rows |
+| `file_tree_refresh_50x5000_ms` | the Files tab with 50 open folders of 5,000 files, after a workspace change |
+| `editor_jump_1mb_ms`, `editor_hover_50000_ms`, `editor_find_type_1mb_ms`, `editor_hold_key_50000_frame_p95_ms` | Go to Definition in a 1 MB file; a mouse move in a 50,000-line file; a key typed in editor find over 1 MB; frames while a key is held in a 50,000-line file (a key slower than its 33 ms gap counts from the key to the end of its frame) |
+
+Worktrees and tasks (the daemon bench; one generated repository with a local bare origin):
+
+| CI name | What it times |
+|---|---|
+| `create_100k_ms`, `create_100k_fetch_ms`, `create_100k_checkout_ms` | a task worktree created in a 100,000-file repository, in total and the fetch and checkout steps as the service logs them (whole ms; it has no setup step) |
+| `create_burst_20_ms`, `create_spawns` | 20 creates at once on one repository; git processes started by one create |
+| `task_delete_100k_ms`, `delete_spawns` | a task with a 100,000-file worktree deleted, to the answer; git processes started by one delete |
+| `task_create_5000_ms`, `task_delete_5000_ms` | a task created and deleted while the store holds 5,000 tasks |
+| `diff_stats_300_cold_ms`, `diff_stats_300_expiry_spawns` | diff stats of 300 tasks read cold; git processes started in the 10 s after their 5-minute age ends (the clock of the service is moved, one read a second) |
+| `repos_list_40_ms` | `GET /repos` with 40 projects |
+| `git_call_overhead_us` | one git call of the daemon, less a bare `git` spawn |
+
+Data and app shell:
+
+| CI name | What it times |
+|---|---|
+| `task_switch_seen_3000x50_draw_p50_ms` | as `task_switch_seen_*_draw_*` with 3,000 tasks in 50 projects |
+| `tree_build_3000x50_ms` | `TreeModel::build` with 3,000 tasks in 50 projects |
+| `event_ui_3000_p95_us` | each `Dashboard::apply` of a task event with 3,000 tasks, as `event_ui_*` |
+| `list_event_3000_ms` | one task list event with 3,000 tasks, to the end of its update |
+| `sidebar_key_move_3000_ms` | one Down key in the sidebar with 3,000 tasks, frame start to the end of its draw |
+| `progress_frame_3000x50_ms` | one frame of the Progress layout with 3,000 tasks in 50 projects |
+| `details_progress_100stages_frame_ms`, `progress_pulse_100_draw_p95_ms` | a frame of the details Progress tab with 100 stages (30 running); the draw of one pulse tick |
+| `first_data_3000_ms`, `start_300_agents_ms` | start to the dashboard with a 3,000-task list; the start of 300 agents, to the last one shown running |
+| `hook_staged_50stages_p95_us`, `hook_cwd_lookup_5000_p95_us` | a staged hook with a 50-stage pipeline; the task found from a working directory among 5,000 tasks |
+| `apply_event_alloc_kib`, `event_fanout_kib_per_s` | KiB allocated by one task event in the daemon; KiB a second sent to clients with 300 agents |
+| `task_list_get_5000_ms`, `start_agent_5000_ms` | `GET` of 5,000 tasks; the dependency check of a stage start (`TaskService::blockers`, p50) with 5,000 tasks, not the whole runner |
+| `pr_watch_burst_processes` | processes (fake gh calls plus git spawns) the PR watcher starts when 300 agents finish at once |
+| `usage_read_100mb_ms` | the usage reader over 100 MB of transcripts |
+
+Feel and size:
+
+| CI name | What it times |
+|---|---|
+| `click_task_row_1500_draw_p95_ms`, `hover_diff_hunk_draw_p95_ms` | a click on a sidebar row with 1,500 tasks, and a pointer move over a diff hunk; both as real platform input events, to the end of the draw |
+| `anim_running_30_draw_p95_ms`, `scroll_sidebar_1500_frame_p95_ms` | frames with at least 30 running tasks animating (300 after `start_300_agents`); `hover_diff_hunk` needs the diff that `diff_open` shows; frames while the sidebar with 1,500 tasks scrolls |
+| `blur_sidebar_600_frame_p95_ms` | frames of a blurred sidebar with 600 rows |
+| `focus_gain_draw_ms`, `menu_open_200_draw_ms`, `reconnect_grid_6_draws` | the frame after the window becomes active again with 6 panes shown (`motion::set_active` false then true, no real focus move); the frame that first draws a context menu of 200 rows; the window's draws in 1 s while the 6 panes of the Agents grid show the strip after a link drop (the fake sends `Reconnecting`, so the strip reads "Reconnecting") |
+| `bundle_mb`, `dmg_mb` | `Natamux.app` and `Natamux-mac-arm64.dmg`, made by `scripts/package-rust-desktop.sh` from the stripped binaries (the "Package sizes" step of `perf.yml`) |
+| `linux_targz_mb`, `appimage_mb` | the Linux `tar.gz` and AppImage, made by the same script (job `packages-linux`) |
+| `windows_installer_mb` | `Natamux-win-x64.exe` from `scripts/natamux-windows.nsi` (job `packages-windows`, release debug and strip settings) |
+| `syntax_grammars_mb` | the size of the tree-sitter grammar symbols in the daemon binary, an estimate from `nm`: Rust symbols of the `tree_sitter_*` crates plus the C parse tables and lexers found by their `ts_` names |
+| `app_crate_<crate>_mb`, `daemon_crate_<crate>_mb` | the 15 largest crates of the app and the daemon: `nm -S -C` of the unstripped Linux build, summed by the first path word of each symbol (`scripts/crate-sizes.py`). A generic built in the app counts for the crate it is named from, so it is an estimate. Not required: the names change with the code |
+
+Extra rows of the flows, shown and never gated: `diff_open_100000_del_ms` and `diff_open_100000_del_draw_p50/p95_ms` (the deletion-heavy diff), `changes_pick_20000_tree_draw_p50/p95_ms` (the folder tree), `go_to_file_key_100k_draw_p50/p95_ms`, `sidebar_key_move_3000_draw_p50/p95_ms`, `editor_jump_1mb_draw_*`, `editor_find_type_1mb_draw_*`, `task_switch_unseen_3000x50_draw_*`, `term_wide_cols`, `term_wide_rows`, `term_find_matches`. `editor_hover_50000_ms` is the pointer move plus the frame it draws, or the move alone when no frame follows within 100 ms. Every flow also has `<flow>_max_ms`. The daemon rows `shells_used_*`, `find_in_files_regex_100k_ms`, `changes_fresh_20000_ms`, `index_files`, `index_worktrees`, `index_refresh_ok` and `index_store_mb` are extras too.
+
+Package formats: the macOS dmg is `ULMO` (lzma) and the Windows installer `SetCompressor /SOLID lzma`; the Linux `tar.gz` stays, as `natamux-update` reads it (see `release-process.md`).
 
 ## Before and after (CI)
 
@@ -368,6 +493,339 @@ What did not move, and why:
 - `task_switch_seen_1000_draw_p50_ms`: the tree now measures only the two lines a switch changed, but the row is inside the noise (21.3 to 20.5 ms). The cost of a switch with 1,000 tasks is elsewhere in the frame; not found yet.
 - `term_grid_draw_p50_ms` and `term_flood_draw_p50_ms` are about 0.07 ms, as most frames in those flows draw nothing. Read the p95.
 
+## Fifth round: the owner's scale (T-0438, 2026-12-11)
+
+The rows of "Rows of the owner's scale" came first (300 shells, 100,000 files, 1,500 and 3,000 tasks, 20,000 changed files, a 100,000-line diff). Then the fixes of Part B and the Part C steps below.
+
+All numbers come from GitHub macOS CI runners (the daemon bench from the `perf.yml` daemon job, runner `cores=4`). Median (lowest–highest), times in ms. Not every job has the 10 runs a side the spec asks for. The true counts per side (CI runs of `perf.yml`; "before" is `main` plus the new bench rows):
+
+- Daemon bench: 15 before (three jobs of 5; run 48773582700 is the third) and 20 after: snapshot 16 and snapshot 18 (5 each; run 48732980033 and run 48751752296), and 10 of the final tree (snapshots 19 and 20, 5 each; run 48775118423 and run 48795593398). The first two tables of this round use snapshot 16 and snapshot 18 against the first 10 before runs. Snapshot 18 differs from 16 by a few small code changes (the scheduler wake, the Changes tree, editor find, the Progress list, the terminal element). Snapshots 19 and 20 hold the fixes of the first review and are the same code but for two tests and formatting; the table "Final tree" below gives them against all before runs.
+- App flows: 8 runs before (one flows run in each of three before jobs, and 5 in run 48773582700, whose step ran out of its 200 minutes in the sixth run: the old tree takes about 40 minutes a run) and 15 after (5 of snapshot 16, 5 of snapshot 18, 5 of the final tree, snapshot 20). The first table uses the first two before runs, the table "Rows of the acceptance list" the first three, the table "Final tree" all 8. So the final tree has 5 flows runs, not 10: the flows job of snapshot 19 ran, but its artifact upload timed out (`ETIMEDOUT`), and its rerun found no macOS runner in time.
+- The 1,000-task switch flow: 15 after (5 of the final tree), none before (the flow is new in this round; the main run of 2026-12-08 holds one median).
+- Gate 2: 5 runs before (30 terminals only; 300 terminals has no before) and 15 after (5 of snapshot 16, before the scheduler fix; 5 of snapshot 18; 5 of the final tree).
+- Packages: 1 before, 3 after.
+- The runs of the tables up to "Final tree" did not go by turns as the spec asks: the two daemon jobs of the final tree both ran on slow runners. The table "Paired runs" does: 5 before and 5 after runs started together, 25 daemon runs, 10 flows runs and 10 gate 2 runs a side. Where the two disagree, "Paired runs" counts.
+- Runner speed differs by up to 2x between runs. `task_init_2000_ms` (not changed in this round) is 133 to 309 ms across the runs. A row that moves inside that spread is not a regression and not a gain.
+- `main` stops at 64 shells (`MAX_SESSIONS`; `shells_used_open_300` is 64 before and 300 after). A row of 300 shells has no honest "before" from `main`: the 300-shell "before" below is the one run of the tree after B-T4 and before C-T1 (4,456 MB).
+- `start_agent_5000_ms` has no before number (0.0, the stage start did not run there).
+
+Before and after, same size on both sides (snapshot 16):
+
+| Number | Before | After |
+|---|---|---|
+| `progress_frame_3000x50_ms` | 6,278 (6,093–6,462) | 29.2 (28.5–31.8) |
+| `progress_pulse_100_draw_p95_ms` | 28,814 (28,139–29,488) | 19.5 (18.3–21.3) |
+| `changes_pick_20000_draw_p95_ms` | 6,553 (6,066–7,040) | 13.7 (13.2–16.5) |
+| `changes_pick_20000_draw_p50_ms` | 5,354 (5,323–5,385) | 10.0 (9.3–10.6) |
+| `details_progress_100stages_frame_ms` | 65.7 (62.2–69.2) | 23.4 (14.5–24.6) |
+| `task_switch_seen_3000x50_draw_p50_ms` | 52.9 (39.4–66.4) | 20.5 (18.7–24.7) |
+| `click_task_row_1500_draw_p95_ms` | 32.4 (31.1–33.8) | 16.9 (13.0–19.4) |
+| `scroll_sidebar_1500_frame_p95_ms` | 10.5 (9.5–11.5) | 9.6 (8.9–13.7) |
+| `diff_scroll_100000_frame_p95_ms` | 54.7 (50.9–58.5) | 14.4 (13.7–19.4) |
+| `go_to_file_key_100k_p95_ms` | 113.1 (104.6–121.5) | 25.7 (23.9–27.4) |
+| `tree_build_3000x50_ms` | 10.8 (7.8–13.8) | 5.1 (3.9–8.2) |
+| `list_event_3000_ms` | 134.2 (128.6–139.8) | 36.7 (31.2–39.8) |
+| `event_ui_3000_p95_us` | 87,869 (74,589–101,149) | 7,295 (6,108–10,357) |
+| `start_300_agents_ms` | 2,551 (1,977–3,125) | 1,106 (894.9–1,351) |
+| `editor_jump_1mb_ms` | 131.7 (123.8–139.7) | 48.4 (44.4–51.0) |
+| `menu_open_200_draw_ms` | 41.3 (38.0–44.7) | 21.5 (21.2–24.6) |
+| `term_tui_spinner_draw_p95_ms` | 9.6 (7.6–11.5) | 8.8 (7.6–10.1) |
+| `editor_type_50000_p50_ms` | 246.9 (233.3–260.4) | 23.1 (22.3–24.8) |
+| `editor_type_5000_p50_ms` | 37.7 (34.6–40.9) | 18.5 (16.1–21.4) |
+| `editor_hold_key_50000_frame_p95_ms` | new row, no before | 11.5 (8.1–12.7) |
+| `term_select_draw_p95_ms` | 12.1 (6.5–17.7) | 6.7 (6.1–10.8) |
+| `changes_update_20000_main_ms` | 5,423 (4,057–6,789) | 15.6 (12.8–18.8) |
+| `find_in_files_100k_ms` | 4,937 (3,907–6,159) | 1,286 (1,227–1,347) |
+| `find_in_files_regex_100k_ms` | 971.9 (793.9–1,148) | 114.7 (109.5–122.6) |
+| `index_definitions_p95_us` | 35,512 (29,187–62,807) | 8,444 (8,016–12,512) |
+| `index_open_from_disk_ms` | 516.1 (421.0–615.5) | 0.048 (0.041–0.069) |
+| `task_delete_100k_ms` | 4,413 (920.6–8,380) | 18.7 (16.0–21.4) |
+| `apply_event_alloc_kib` | 88.1 (88.0–88.1) | 50.1 (50.0–50.1) |
+| `diff_stats_300_expiry_spawns` | 601 | 0 |
+| `daemon_busy_300_rss_mb` | 1,350 (1,303–1,373; 64 shells on `main`; 4,456 on the tree after B-T4, 1 run) | 2,787 (2,784–2,793) |
+| `daemon_ring_shell_mb` | 9.1 (8.2–10.4; 64 shells) | 0 (0–5.3) |
+| `daemon_binary_mb` | 56.23 | 29.19 |
+| `syntax_grammars_mb` | 42.7 (first branch tree, no `main` number) | 16.5 |
+| `app_binary_mb`, `cli_binary_mb` | 74.89, 1.97 | 75.02, 1.95 |
+| `dmg_mb`, `bundle_mb` | 32.61, 135.73 (1 run) | 19.85, 108.79 (1 run) |
+| `windows_installer_mb` | 18.46 (first branch tree) | 16.98 |
+| `appimage_mb`, `linux_targz_mb` | 31.73, 34.78 (first branch tree) | 29.49, 32.11 |
+
+Cause of the editor typing rows: the editor header's symbol lookup (the breadcrumbs of T-0425) built the whole outline on every key. It now builds only the items under the caret. `editor_type_50000_p50_ms` fell from 233–260 (main) and 275 (first branch tree) to 23.1 ms.
+
+What was done:
+
+- B-T (terminals): the 300-shell daemon keeps 2,787 MB instead of 4,456 MB; `daemon_ring_shell_mb` 9.1 to 0; `term_select_draw_p95_ms` 12.1 to 6.7 ms.
+- B-D (diff, Changes): `changes_pick_20000_draw_p95_ms` 6,553 to 13.7 ms, `changes_update_20000_main_ms` 5,423 to 15.6 ms, `diff_scroll_100000_frame_p95_ms` 54.7 to 14.4 ms, `diff_stats_300_expiry_spawns` 601 to 0.
+- B-E (editor, index, search): `editor_type_50000_p50_ms` 247 to 23.1 ms, `editor_jump_1mb_ms` 131.7 to 48.4 ms, `index_open_from_disk_ms` 516 to 0.05 ms, `find_in_files_100k_ms` 4,937 to 1,286 ms, `index_definitions_p95_us` 35,512 to 8,444 us, `go_to_file_key_100k_p95_ms` 113 to 25.7 ms.
+- B-W (worktrees, tasks): `task_delete_100k_ms` 4,413 to 18.7 ms (before: 921 to 8,380 ms between runs).
+- B-K (events, hooks): `apply_event_alloc_kib` 88.1 to 50.1; `event_ui_3000_p95_us` 87,869 to 7,295 us; `list_event_3000_ms` 134 to 36.7 ms.
+- B-S (sidebar, Progress, menus): `progress_frame_3000x50_ms` 6,278 to 29.2 ms (B-S7), `progress_pulse_100_draw_p95_ms` 28,814 to 19.5 ms, `menu_open_200_draw_ms` 41.3 to 21.5 ms, `start_300_agents_ms` 2,551 to 1,106 ms.
+- B-Z (size): `daemon_binary_mb` 56.2 to 29.2 and `syntax_grammars_mb` 42.7 to 16.5 (C-Z1); the packages are `dmg_mb` 19.85, `windows_installer_mb` 16.98, `appimage_mb` 29.49, `linux_targz_mb` 32.11.
+
+### Rows of the acceptance list
+
+Each row with its before and its after. Median (lowest-highest) and the run count; "S16" is snapshot 16 and "S18" snapshot 18 (5 runs each). Before: 10 daemon runs (two jobs of 5) or 3 app runs. Two before jobs ran on a slower runner than the others (`index_build_100k_ms` 10.2-10.7 s against 6.0-6.2 s), so a before median that mixes the two reads high for most daemon rows; the single jobs are given where that matters.
+
+| Row | Before | After S16 | After S18 | Reading |
+|---|---|---|---|---|
+| `term_find_stall_max_ms` | 28.6 (25.1-28.6), 3 | 23.4 (23.1-28.1) | 26.6 (22.9-33.4) | Lower in S16 (-18%), S18 overlaps the before range: a small gain at best (B-T2 cuts the lock into slices of rows) |
+| `close_all_64_ms` (same size) | 2.85 (1.56-4.28), 10 | 1.98 (1.90-2.11) | 1.51 (1.48-1.75) | Lower at the same size (B-T5: closes that wait share one `ps -A`) |
+| `close_all_300_ms` | 2.81 (1.57-3.88), 10, 64 shells | 9.55 (9.37-9.86), 300 shells | 7.79 (6.59-12.1), 300 shells | Not the same size: `main` stops at 64 shells, so its "300" closes 64. Per shell 0.044 ms before, 0.032 and 0.026 ms after. Paired runs: 1.90 ms for 64 shells (0.030 ms a shell) and 9.42 ms for 300 (0.031 ms a shell): the same cost a shell. The same-size row is `close_all_64_ms` |
+| `diff_open_100000_ms` | 1,559 (1,338-1,584), 3 | 1,558 (1,470-1,631) | 1,503 (1,443-1,843) | Not lower: no change inside the spread. B-D3 made `side_rows` linear, so that part is not where the 1.5 s go; the bench does not split the open (git read, parse, rows), so what is left is not known |
+| `hook_cwd_lookup_5000_p95_us` | 51.7 (31.2-74.0), 10: two jobs, 31.4 (31.2-32.0) and 73.3 (71.4-74.0) | 29.5 (26.8-31.9) | 32.7 (32.5-42.2) | Not lower in these snapshots, because the bench still called the old scan (`TaskService::task_for_hook` with a folder closure) while the hook service used `task_for_folder` (the folder map, B-K3). The bench calls `task_for_folder` now and the old function is gone. Paired runs: 31.3 (25.8–77.0) to 1.7 (1.3–4.4) us, 25 runs a side (see "Paired runs") |
+| `term_tui_spinner_draw_p95_ms` | 8.29 (7.65-11.5), 3 | 8.75 (7.56-10.1) | 8.03 (7.80-9.43) | Inside the before range, no change (before runs: 11.5 and 7.65 and 8.3) |
+| `changes_list_100k_ms` | 200 (126-275), 10: two jobs, 131 (126-135) and 271 (264-275) | 244 (207-266) | 134 (131-145) | No change on the same runner speed: 131 against 134 (fast), 271 against 244 (slow). The S16 daemon job read slow on several rows (`shells_open_300_ms` 9.8 s against 4.2 s in S18), so its median looks worse than the mixed before median. B-D1 counts the lines next to `git status` (`list_changes` runs both at once), so a faster count shows only when it is the longer of the two; the bench does not time them apart. Paired runs on equal runners: 135.4 (122.8–203.9) before, 136.5 (129.3–251.1) after, 15 runs a side: no change |
+| `hook_staged_50stages_p95_us` | 1,184 (717-2,904), 10: 735 (717-852) and 2,205 (1,515-2,904) | 2,977 (2,573-5,527) | 502 (449-804) | Same runner speed: fast 735 to 502, slow 2,205 to 2,977 (ranges overlap only from 2,573 to 2,904). Not a regression: in the paired runs the before tree makes the same jump on a slower runner (see "Paired runs"). The old note (300 shells after, 64 before) was wrong: every shell is closed before this row runs in both trees |
+| `task_switch_seen_1000_draw_p50_ms` | not measured before (the 1,000-task flow is new; `main` 2026-12-08: 17.4 ms, run count not kept) | 13.0 (9.13-16.7) | 10.4 (8.62-12.0) | 17.4 to 13.0 and 10.4 ms |
+| `task_switch_seen_draw_p50_ms` (200 tasks) | 9.58 (7.00-9.66), 3; `main` 14.5 | 7.87 (4.04-9.37) | 7.75 (5.70-8.43) | 1.3 times it is 10.2 ms (S16) and 10.1 ms (S18). The ratio to the 1,000-task row is given in "Paired runs" |
+| `shells_open_300_ms`, `shells_used_open_300`, `shells_refused_300` | 2,819 (1,516-3,894), 10; 64 shells used, 0 refused | 9,810 (9,176-11,423); 300 used, 0 refused | 4,187 (4,010-4,441); 300 used, 0 refused | 300 real shells open and print with no refused shell, and 64 close (`shells_used_close_64`). Before: 64 shells in 2.8 s; after: 300 shells in 4.2-9.8 s. Not the same size, so the times are not compared; `shells_open_100_ms` 2,739 (1,426-3,733) before at 64 shells, 2,842 and 1,185 after at 100 |
+| `index_build_100k_ok`, `index_build_100k_ms` | true in 10 of 10; 8,205 (6,000-10,732) | true in 5 of 5; 6,335 (6,234-6,592) | true in 5 of 5; 6,083 (6,021-6,157) | The build of a 100,000-file worktree ends in every run on both sides. Fast job 6,066 before, 6,083 after: no change in time |
+| `dmg_mb` | 32.61, 1 run (`bundle_mb` 135.73) | 19.85, 1 run | 18.89, 1 run | Lower by about 13 MB: the daemon binary is 29.19 MB, not 56.23 MB (C-Z1, fewer grammars). Replaces "not measured on `main`" above |
+| `daemon_idle_rss_mb` | 14.7 (14.5-15.0), 10 | 19.2 (19.0-19.3) | 18.9 (18.8-19.0) | Worse, see below |
+| `daemon_idle_shell_kib` | 268 (264-279), 10 | 215 (215-217) | 207 (204-212) | Lower per shell |
+| `app_binary_mb` | 74.89, 3 builds | 75.02 | 75.02 | Worse by 0.13 MB (0.2%), see below |
+
+`daemon_idle_rss_mb` 14.7 to 19.2 MB. The row is the RSS of the whole bench process with 30 idle shells, not of the daemon alone. Per shell the cost fell (268 to 215 KiB). So the base before the shells rose: RSS less 30 times the per-shell cost is about 6.8 MB in the first before run and about 13.0 MB in the first S16 run. The base is what the first bench step (`serialize()`, a screen filled with the largest history) and `setup()` leave in the process. Cause, by reading and not by a profile: the old screen held its history in a few large grid blocks, which a free returns to the system; the new one keeps the rows older than the 1,000 hot ones as one small string each (`ColdRows` in `natamux-screen/src/cold.rs`, `Box<str>` and an optional `Box<Style>` a row), thousands of small allocations that stay in the heap after the screen is dropped. No new limit, map or thread is created at start (`MAX_SESSIONS` 512 only bounds a check; the open file limit is raised, which costs no memory). The same history change lowers the busy row of 30 shells (`daemon_busy_rss_mb`) from 426 (424-429) to 279 (279-280) MB, 10 runs each side, so the cost moved from the busy shells to the base. The acceptance "not higher" is not met for this row. Left: to see it, run the bench with a heap profile (a Linux job); a `malloc_trim` after the first step would show if the memory is only heap that stays.
+
+`app_binary_mb` 74.89 to 75.02. The before tree already holds the Part A bench flows, so they are not the cause. The rest is the app code of Part B: new files (the Progress virtual list, the tree patch and snapshot, the terminal find scan, cell blocks and rows, the highlight memo, diff spans, `seen_order`, the virtual context menu) net of the code they replaced. The app keeps all grammars (`all-grammars`), so the grammar change that cut the daemon does not apply to it. The size is one build per job: 74.97, 75.05, 75.05, 75.02, 75.02 across the five trees. A growth of 0.2% for the new code is taken as it is.
+
+Frame rows over one frame (16.7 ms), what is left in each. By reading the code path, no profile of these frames was taken:
+
+- `progress_frame_3000x50_ms` 29.2 ms (S18: 30.3 (28.9-34.5)). The measured frames are warm: the sections are kept (`BoardMemo`, keyed on the task pointers), so the grouping of 3,000 tasks is not in them. Per frame the board still deep-copies the stage list of each of the 50 projects (`settings_state` clones `data.settings.stages` for every repo), compares it with the kept one, makes a `quiet` flag and a pointer compare for each of the 3,000 tasks, and builds all items of all sections again (`board_items`) to compare them with the old ones; then it builds and lays out the rows in view with their stage cells. `progress_pulse_100_draw_p95_ms` (19.5 ms) pays the same per-frame work. Left: keep the copied stage lists and the quiet flags between frames (compare a version, not the lists), and skip `board_items` when the tasks, folds and settings did not change.
+- `details_progress_100stages_frame_ms` 23.4 ms (S18: 23.5 (18.0-23.7)). The Progress tab builds the elements of all 100 stage cards, each with its connector, chips and file chip, in every frame (`timeline` and `Ctx::column`; the card lookup is a map since this round, which removed the scan, not the build). The list is not virtual. Left: only the cards in view, or cache the card elements of the stages that did not change.
+- `task_switch_seen_3000x50_draw_p50_ms` 20.5 ms (S18: 20.1 (17.3-25.3)). A switch no longer groups the tasks (`TreeModel::patch`). It still clones the groups (3,000 task pointers, `groups.clone()`), compares the old and the new task list, and runs `TreeModel::from_groups`, which builds the cards, the rows under each task and the numbers of every group again. The same frame draws the main area of the new task. Left: patch the parts after the grouping too; how the frame splits between the sidebar and the main area is not measured.
+- `click_task_row_1500_draw_p95_ms` 16.9 ms (S18: 14.9 (14.3-16.7)), so just over in S16 and inside one frame in S18. It is the same path as the switch with 1,500 tasks. Left: the same as the switch row.
+
+`agents_grid_draws_per_event` stays near 0.93 (the 6-pane grid draws for almost every event of a task it does not show). Cause, by reading: the grid's own follow now skips events of hidden tasks (C-T6, `AgentPanes::follow`), but the sidebar notifies on every `Part::Tasks` change (`Sidebar::new`), and a notify of a view makes a window frame. `AgentPanes` is drawn inside Root and is not cached (`render_main` in `window_render.rs`: the workspace and the Agents grid draw with Root), so every window frame draws the grid again. The fix is a cached view for the grid, or no notify of the sidebar for a task that is not in view. B-S8 (the running ring as its own view) was dropped for the same reason: a notify of a child marks its parents dirty.
+
+### Final tree
+
+Snapshots 19 and 20 (after the fixes of the first review) against every before run. Median (lowest–highest), then the run count. The app rows of the final tree are 5 runs (snapshot 20), the daemon rows 10.
+
+| Number | Before | After (final tree) |
+|---|---|---|
+| `progress_frame_3000x50_ms` | 8,487 (6,093–11,090), 8 | 33.1 (25.1–38.4), 5 |
+| `progress_pulse_100_draw_p95_ms` | 37,253 (28,139–42,849), 8 | 22.2 (21.7–27.9), 5 |
+| `changes_pick_20000_draw_p95_ms` | 7,852 (6,066–12,892), 8 | 18.4 (16.6–26.7), 5 |
+| `changes_pick_20000_draw_p50_ms` | 6,193 (4,599–11,322), 8 | 13.3 (10.5–18.6), 5 |
+| `details_progress_100stages_frame_ms` | 74.7 (62.2–87.1), 8 | 25.7 (19.5–28.6), 5 |
+| `task_switch_seen_3000x50_draw_p50_ms` | 57.6 (39.4–78.6), 8 | 25.7 (21.1–28.6), 5 |
+| `click_task_row_1500_draw_p95_ms` | 34.0 (31.1–47.5), 8 | 20.3 (17.2–24.2), 5 |
+| `scroll_sidebar_1500_frame_p95_ms` | 13.8 (7.36–19.3), 8 | 8.94 (5.46–10.6), 5 |
+| `diff_scroll_100000_frame_p95_ms` | 59.6 (50.9–77.4), 8 | 13.3 (12.6–18.2), 5 |
+| `diff_open_100000_ms` | 1,582 (1,338–1,839), 8 | 1,433 (1,271–1,468), 5 |
+| `go_to_file_key_100k_p95_ms` | 124 (105–139), 8 | 25.6 (24.2–28.3), 5 |
+| `tree_build_3000x50_ms` | 9.58 (7.76–13.8), 8 | 5.86 (3.03–6.76), 5 |
+| `list_event_3000_ms` | 150 (129–169), 8 | 36.4 (31.8–44.0), 5 |
+| `event_ui_3000_p95_us` | 92,339 (74,589–108,763), 8 | 6,783 (5,821–12,126), 5 |
+| `start_300_agents_ms` | 3,164 (1,977–3,873), 8 | 818 (585–1,099), 5 |
+| `editor_jump_1mb_ms` | 143 (124–156), 8 | 49.1 (44.8–72.5), 5 |
+| `editor_find_type_1mb_ms` | 70.0 (51.8–78.2), 8 | 66.8 (48.0–71.0), 5 |
+| `menu_open_200_draw_ms` | 46.9 (38.0–59.1), 8 | 24.6 (22.1–32.5), 5 |
+| `term_tui_spinner_draw_p95_ms` | 8.99 (7.65–11.5), 8 | 11.1 (7.76–14.5), 5 |
+| `term_find_stall_max_ms` | 28.6 (25.1–34.3), 8 | 24.9 (20.4–27.3), 5 |
+| `editor_type_50000_p50_ms` | 288 (233–360), 8 | 22.3 (22.2–25.0), 5 |
+| `editor_type_5000_p50_ms` | 41.2 (34.6–43.7), 8 | 19.5 (13.7–22.0), 5 |
+| `editor_hold_key_50000_frame_p95_ms` | no run | 6.36 (5.64–11.7), 5 |
+| `term_select_draw_p95_ms` | 9.73 (6.46–18.0), 8 | 13.8 (6.87–16.0), 5 |
+| `changes_update_20000_main_ms` | 7,020 (4,057–9,934), 8 | 18.5 (12.6–24.0), 5 |
+| `task_switch_seen_draw_p50_ms` | 9.13 (6.85–11.1), 8 | 12.5 (5.58–15.6), 5 |
+| `task_switch_seen_1000_draw_p50_ms` | no run | 13.2 (11.1–17.1), 5 |
+| `agents_grid_draws_per_event` | 0.94 (0.91–0.97), 8 | 0.95 (0.92–0.97), 5 |
+| `agents_grid_event_draw_ms` | 17.1 (14.7–19.2), 8 | 15.3 (13.8–18.4), 5 |
+| `gate2_key_to_echo_p95_ms` | 1.48 (1.06–3.16), 5 | 1.47 (1.09–2.15), 5 |
+| `gate2_key_to_glyph_p95_ms` | 22.2 (18.8–22.6), 5 | 22.8 (22.3–23.9), 5 |
+| `gate2_300_key_to_echo_p95_ms` | no run | 2.24 (1.47–3.18), 5 |
+| `gate2_300_key_to_glyph_p95_ms` | no run | 22.7 (21.3–25.0), 5 |
+| `echo_agents_p95_ms` | 0.194 (0.024–0.206), 15 | 0.032 (0.029–0.034), 10 |
+| `find_in_files_100k_ms` | 3,919 (3,862–6,159), 15 | 1,499 (1,313–1,710), 10 |
+| `find_in_files_regex_100k_ms` | 825 (756–1,148), 15 | 125 (104–152), 10 |
+| `index_definitions_p95_us` | 33,892 (17,227–62,807), 18 | 8,579 (8,142–11,143), 12 |
+| `index_open_from_disk_ms` | 471 (407–616), 15 | 0.05 (0.046–0.054), 10 |
+| `index_build_100k_ms` | 6,143 (5,796–25,499), 18 | 10,896 (8,188–25,331), 12 |
+| `index_build_100k_ok` | 1.00, 18 | 1.00, 12 |
+| `task_delete_100k_ms` | 942 (879–8,380), 15 | 16.6 (12.9–17.8), 10 |
+| `apply_event_alloc_kib` | 88.1 (88.0–88.1), 15 | 50.1 (50.0–50.3), 10 |
+| `diff_stats_300_expiry_spawns` | 601, 15 | 0, 10 |
+| `close_all_64_ms` | 1.62 (1.34–4.28), 15 | 2.61 (2.40–4.08), 10 |
+| `close_all_300_ms` | 1.83 (1.53–3.88), 15 | 14.6 (10.2–20.0), 10 |
+| `hook_cwd_lookup_5000_p95_us` | 31.6 (29.3–74.0), 15 | 63.0 (38.0–123), 10 |
+| `hook_staged_50stages_p95_us` | 842 (705–2,904), 15 | 2,768 (2,089–4,069), 10 |
+| `changes_list_100k_ms` | 131 (112–275), 15 | 246 (178–300), 10 |
+| `create_100k_ms` | 1,181 (1,141–3,610), 15 | 3,446 (2,045–5,407), 10 |
+| `graph_read_ms` | 840 (718–969), 15 | 914 (854–959), 10 |
+| `shells_open_300_ms` | 1,845 (997–3,894), 15 | 8,682 (5,066–15,137), 10 |
+| `shells_used_open_300` | 64.0, 15 | 300, 10 |
+| `shells_refused_300` | 0, 15 | 0, 10 |
+| `parse_scaling_8_mb_s` | 149 (108–183), 15 | 68.5 (64.0–78.4), 10 |
+| `parse_scaling_300_mb_s` | 91.9 (65.4–94.1), 15 | 72.6 (69.6–78.8), 10 |
+| `task_init_2000_ms` | 133 (129–298), 15 | 238 (159–311), 10 |
+| `daemon_busy_300_rss_mb` | 1,356 (1,303–1,373), 15 | 2,775 (2,760–2,797), 10 |
+| `daemon_busy_rss_mb` | 429 (424–430), 15 | 279 (279–279), 10 |
+| `daemon_ring_shell_mb` | 10.1 (8.19–10.4), 15 | 0 (0–4.16), 10 |
+| `daemon_idle_rss_mb` | 14.7 (14.5–15.0), 15 | 18.8 (18.4–19.0), 10 |
+| `daemon_idle_shell_kib` | 268 (264–279), 15 | 200 (197–206), 10 |
+| `daemon_binary_mb` | 56.2, 4 | 29.2, 1 |
+| `app_binary_mb` | 74.9, 4 | 73.2, 1 |
+| `cli_binary_mb` | 1.97, 4 | 1.95, 1 |
+| `dmg_mb` | 32.6, 1 | 18.5, 1 |
+| `bundle_mb` | 136, 1 | 107, 1 |
+
+How to read it:
+
+- Control row: `task_init_2000_ms` has no code change in this round and reads 133 before and 238 after. Both daemon jobs of the final tree ran on slow runners (`parse_plain_mb_s` 46.6 and 58.3 MB/s; the same code gave 86.5 in snapshot 16). So a daemon row that is up to about 1.8 times worse here is the runner, not the code: `index_build_100k_ms`, `create_100k_ms`, `changes_list_100k_ms`, `graph_read_ms`, `close_all_64_ms`, `hook_cwd_lookup_5000_p95_us`, `hook_staged_50stages_p95_us`, `parse_scaling_8_mb_s`. The comparison at the same runner speed for these rows is in "Rows of the acceptance list". A real gain or loss in them cannot be told from these 10 runs; "Paired runs" below settles them.
+- Daemon rows that are lower even on the slow runners: `find_in_files_100k_ms`, `find_in_files_regex_100k_ms`, `index_definitions_p95_us`, `index_open_from_disk_ms`, `task_delete_100k_ms`, `apply_event_alloc_kib`, `diff_stats_300_expiry_spawns`, `daemon_busy_rss_mb`, `daemon_ring_shell_mb`, `daemon_idle_shell_kib`, `echo_agents_p95_ms`.
+- App rows that are lower with ranges that do not touch: the Progress, Changes, diff scroll, Go to File, event list, start of 300 agents, editor typing and jump, menu and click rows.
+- App rows with no gain: `editor_find_type_1mb_ms`, `term_tui_spinner_draw_p95_ms`, `term_select_draw_p95_ms` (9.7 before, 13.8 after, ranges 6.5–18.0 and 6.9–16.0: the gain of snapshot 16 does not show in these 5 runs), `task_switch_seen_draw_p50_ms` (9.1 before, 12.5 after, ranges overlap), `agents_grid_draws_per_event`, `diff_open_100000_ms` (1,582 to 1,433, ranges overlap).
+- The 1,000-task switch against the 200-task switch: see "Paired runs", the one place that gives the ratio that counts.
+- Gate 2 key echo is the same as `main` (1.48 before, 1.47 after), also with 300 terminals (2.24 ms).
+- `daemon_idle_rss_mb` stays worse (14.7 to 18.8 MB), cause above. `app_binary_mb` is 73.16 in the final tree (74.89 before, 75.02 in snapshots 16 and 18): lower, one build; which fix of the review removed the 1.9 MB was not looked at.
+- `scripts/perf-baseline.json`: see "Paired runs".
+
+### Paired runs (second review)
+
+Five pairs of `perf.yml` runs, by turns: for each pair one run of the before tree and one of the final tree were pushed together and ran at the same time. Before is `main` plus the bench rows (commit 10573e43); after is the final tree with `task_for_folder` in the cwd bench. Each daemon job makes 5 bench runs, each app job 2 flows runs and 2 gate 2 runs. So a side has 25 daemon runs, 10 flows runs, 10 gate 2 runs and 5 package builds. Runs: before 48828596344, 48829284598, 48829294565, 48829303408, 48829311553; after 48828596049, 48829285833, 48829294826, 48829303562, 48829311482.
+
+Median (lowest–highest), then the run count:
+
+| Number | Before | After |
+|---|---|---|
+| `progress_frame_3000x50_ms` | 6,997 (2,879–9,229), 10 | 29.4 (22.1–39.0), 10 |
+| `progress_pulse_100_draw_p95_ms` | 30,776 (22,473–36,398), 10 | 21.6 (17.4–31.4), 10 |
+| `changes_pick_20000_draw_p95_ms` | 5,582 (4,422–8,993), 10 | 18.8 (15.1–25.4), 10 |
+| `changes_pick_20000_draw_p50_ms` | 4,055 (3,382–7,665), 10 | 11.4 (9.44–18.1), 10 |
+| `details_progress_100stages_frame_ms` | 72.2 (59.8–92.8), 10 | 23.4 (17.3–29.2), 10 |
+| `task_switch_seen_3000x50_draw_p50_ms` | 47.8 (40.7–63.9), 10 | 23.4 (17.3–30.0), 10 |
+| `click_task_row_1500_draw_p95_ms` | 32.5 (27.6–41.0), 10 | 18.2 (16.5–24.4), 10 |
+| `scroll_sidebar_1500_frame_p95_ms` | 11.8 (7.71–15.3), 10 | 9.17 (7.23–11.1), 10 |
+| `diff_scroll_100000_frame_p95_ms` | 55.0 (48.1–64.5), 10 | 14.4 (13.1–19.6), 10 |
+| `diff_open_100000_ms` | 1,458 (1,345–2,069), 10 | 1,404 (1,265–1,735), 10 |
+| `go_to_file_key_100k_p95_ms` | 113 (104–140), 10 | 26.4 (22.7–29.9), 10 |
+| `tree_build_3000x50_ms` | 9.39 (8.67–14.4), 10 | 4.98 (2.43–9.34), 10 |
+| `list_event_3000_ms` | 141 (135–168), 10 | 34.4 (28.9–48.0), 10 |
+| `event_ui_3000_p95_us` | 80,100 (74,816–111,219), 10 | 8,544 (6,092–12,487), 10 |
+| `start_300_agents_ms` | 2,443 (1,902–4,028), 10 | 1,089 (610–1,851), 10 |
+| `editor_jump_1mb_ms` | 138 (127–155), 10 | 47.5 (43.9–69.4), 10 |
+| `editor_find_type_1mb_ms` | 62.8 (52.4–81.2), 10 | 58.9 (51.6–81.7), 10 |
+| `menu_open_200_draw_ms` | 42.4 (39.3–58.8), 10 | 22.3 (20.2–33.1), 10 |
+| `term_tui_spinner_draw_p95_ms` | 10.5 (7.29–12.4), 10 | 10.4 (8.23–15.0), 10 |
+| `term_find_stall_max_ms` | 25.9 (23.8–39.5), 10 | 26.4 (21.2–30.5), 10 |
+| `editor_type_50000_p50_ms` | 249 (224–296), 10 | 23.2 (21.3–25.6), 10 |
+| `editor_type_5000_p50_ms` | 37.3 (25.5–41.9), 10 | 17.5 (7.74–20.8), 10 |
+| `editor_hold_key_50000_frame_p95_ms` | no run | 7.85 (5.27–12.1), 10 |
+| `term_select_draw_p95_ms` | 8.91 (6.88–17.3), 10 | 12.9 (6.76–17.5), 10 |
+| `changes_update_20000_main_ms` | 5,090 (2,850–9,038), 10 | 19.1 (11.0–23.9), 10 |
+| `task_switch_seen_draw_p50_ms` | 7.21 (3.52–11.0), 10 | 6.38 (3.00–14.9), 10 |
+| `task_switch_seen_1000_draw_p50_ms` | no run | 11.1 (5.04–21.2), 25 |
+| `agents_grid_draws_per_event` | 0.945 (0.92–0.99), 10 | 0.925 (0.9–0.99), 10 |
+| `agents_grid_event_draw_ms` | 16.1 (15.0–17.1), 10 | 13.3 (11.1–20.6), 10 |
+| `gate2_key_to_echo_p95_ms` | 2.15 (1.16–2.63), 10 | 1.46 (1.10–3.35), 10 |
+| `gate2_key_to_glyph_p95_ms` | 22.3 (20.5–23.6), 10 | 22.7 (21.5–26.0), 10 |
+| `gate2_300_key_to_echo_p95_ms` | no run | 1.95 (1.19–4.67), 10 |
+| `gate2_300_key_to_glyph_p95_ms` | no run | 22.2 (19.0–24.5), 10 |
+| `echo_agents_p95_ms` | 0.03 (0.013–0.226), 25 | 0.024 (0.016–0.214), 25 |
+| `find_in_files_100k_ms` | 3,952 (3,277–6,295), 25 | 1,267 (604–1,856), 25 |
+| `find_in_files_regex_100k_ms` | 854 (649–1,149), 25 | 107 (70.3–133), 25 |
+| `index_definitions_p95_us` | 33,908 (24,054–60,647), 30 | 8,190 (4,730–11,116), 30 |
+| `index_open_from_disk_ms` | 451 (369–604), 25 | 0.055 (0.044–58.2), 25 |
+| `index_build_100k_ms` | 7,436 (5,420–24,954), 30 | 7,242 (6,049–19,328), 30 |
+| `index_build_100k_ok` | 1.00, 30 | 1.00, 30 |
+| `task_delete_100k_ms` | 7,907 (905–18,906), 25 | 14.0 (10.3–16.7), 25 |
+| `apply_event_alloc_kib` | 88.1 (88.0–88.1), 25 | 50.1 (50.0–50.3), 25 |
+| `diff_stats_300_expiry_spawns` | 601, 25 | 0, 25 |
+| `close_all_64_ms` | 2.10 (1.52–4.36), 25 | 1.97 (1.43–5.38), 25 |
+| `close_all_300_ms` | 1.90 (1.53–3.76), 25 | 9.42 (7.03–12.8), 25 |
+| `hook_cwd_lookup_5000_p95_us` | 31.3 (25.8–77.0), 25 | 1.70 (1.30–4.40), 25 |
+| `hook_staged_50stages_p95_us` | 2,283 (628–16,108), 25 | 2,232 (439–24,596), 25 |
+| `changes_list_100k_ms` | 188 (123–333), 25 | 228 (129–278), 25 |
+| `create_100k_ms` | 2,313 (1,113–4,771), 25 | 2,738 (1,140–6,153), 25 |
+| `graph_read_ms` | 812 (664–1,018), 25 | 773 (702–829), 25 |
+| `shells_open_300_ms` | 2,635 (1,021–3,805), 25 | 8,865 (3,993–13,111), 25 |
+| `shells_used_open_300` | 64.0, 25 | 300, 25 |
+| `shells_refused_300` | 0, 25 | 0, 25 |
+| `parse_scaling_8_mb_s` | 144 (96.5–174), 25 | 84.5 (72.9–99.2), 25 |
+| `parse_scaling_300_mb_s` | 88.1 (63.2–97.7), 25 | 87.4 (80.5–107), 25 |
+| `task_init_2000_ms` | 156 (130–298), 25 | 164 (132–222), 25 |
+| `daemon_busy_300_rss_mb` | 1,355 (1,287–1,388), 25 | 2,777 (2,757–2,805), 25 |
+| `daemon_busy_rss_mb` | 429 (423–430), 25 | 279 (279–280), 25 |
+| `daemon_ring_shell_mb` | 10.1 (8.12–10.6), 25 | 0 (0–5.15), 25 |
+| `daemon_idle_rss_mb` | 14.6 (14.3–15.1), 25 | 18.9 (18.5–19.4), 25 |
+| `daemon_idle_shell_kib` | 269 (264–281), 25 | 208 (203–217), 25 |
+| `daemon_binary_mb` | 56.2, 5 | 29.2, 5 |
+| `app_binary_mb` | 74.9, 5 | 73.2, 5 |
+| `cli_binary_mb` | 1.97, 5 | 1.95, 5 |
+| `dmg_mb` | 32.6 (32.6–32.6), 5 | 18.5 (18.4–19.4), 5 |
+| `bundle_mb` | 136, 5 | 107, 5 |
+
+The runner still differs inside a pair. `task_init_2000_ms` (no code change) by pair, before and after: 296 and 219, 182 and 215, 134 and 134, 156 and 164, 132 and 134 ms. Pairs 3, 4 and 5 ran on equal runners; "equal runners" below means these three pairs, 15 daemon runs a side.
+
+The three rows the first tables could not judge:
+
+- `hook_cwd_lookup_5000_p95_us`: 31.3 (25.8–77.0) to 1.7 (1.3–4.4) us over all pairs, 30.0 to 1.7 us on equal runners. The ranges do not touch. The bench now calls `task_for_folder`, the folder map of B-K3 that the hook service uses.
+- `changes_list_100k_ms`: no change. 135.4 (122.8–203.9) before and 136.5 (129.3–251.1) after on equal runners; 188 and 228 over all pairs, where the after side had the slower runner in pair 2.
+- `hook_staged_50stages_p95_us`: not a regression. Job medians by pair, before and after: 2,731 and 3,475, 6,251 and 4,439, 799 and 517, 3,004 and 2,562, 715 and 555 us. The before tree makes the same jump from about 0.7 ms to 3 ms and more on a slower runner, so the 842 to 2,768 of "Final tree" was the runner class. On equal runners the row is 810 (628–7,637) before and 560 (439–2,950) after. One bench fault was found on the way and fixed: `staged_setup` never called `set_version_of`, so the kept steps (`StepMemo`) never hit and each hook copied the 50 stages under the store lock; the bench is wired as the daemon's start now. Still over the 1,000 us of C-K4 on the slower runners, in both trees.
+- `close_all_300_ms` is not the same size on both sides (64 shells before, 300 after): 1.90 and 9.42 ms, 0.030 and 0.031 ms a shell. At the same size `close_all_64_ms` is 2.11 before and 1.97 after (1.90 and 1.55 on equal runners).
+
+Real losses, on equal runners:
+
+- Terminal parse speed: `parse_plain_mb_s` 135.7 (116.6–167.0) to 71.0 (69.6–92.8) MB/s, `parse_sgr_mb_s` 138.7 to 84.7, `parse_scaling_8_mb_s` 160 to 87.7. Cause, by reading and not by a profile: since C-T1 every write goes through `Screen::advance`, where `ScrollBound::piece` reads the bytes one by one before the parser reads them again, and each row that leaves the 1,000 hot rows is packed into a cold row. With 300 shells the row did not move (`parse_scaling_300_mb_s` 92.7 and 91.4): there the runner's 4 cores are the limit. `parse_small_writes_mb_s` 54.4 to 45.4. This is the price of the memory gain (`daemon_busy_rss_mb` 429 to 279 MB). Not fixed in this round; see "Follow-ups".
+- `screen_resize_full_history_ms` 0.78 (0.56–0.97) to 7.4 (5.4–8.2) ms, 25 runs a side: the resize of a screen with full history now rebuilds the cold rows. The median is under the 8 ms of C-T3, some runs are over.
+- `daemon_idle_rss_mb` 14.6 (14.3–15.1) to 18.9 (18.5–19.4) MB, cause in "Rows of the acceptance list".
+- `echo_flood_300_p95_us` 663 to 809 us is not the same size (64 and 300 shells).
+
+Other readings:
+
+- Unchanged daemon rows on equal runners: `index_build_100k_ms` 6,053 and 6,203, `create_100k_ms` 1,307 and 1,243, `graph_read_ms` 774 and 742, `task_init_2000_ms` 133.5 and 134.4. Lower: `shell_spawn_p95_ms` 32.2 to 14.7 ms.
+- App rows lower with ranges that do not touch: Progress, Changes, details, the 3,000-task switch, the click row, diff scroll, Go to File, the event rows, editor typing and jump, `changes_update_20000_main_ms`. `start_300_agents_ms` and `menu_open_200_draw_ms` are lower by half with ranges that just touch or stay apart.
+- App rows with no change: `diff_open_100000_ms`, `editor_find_type_1mb_ms`, `term_tui_spinner_draw_p95_ms`, `term_find_stall_max_ms`, `scroll_sidebar_1500_frame_p95_ms`, `task_switch_seen_draw_p50_ms`, `agents_grid_draws_per_event`, gate 2. `term_select_draw_p95_ms` is 8.9 (6.9–17.3) before and 12.9 (6.8–17.5) after: the same range, so the gain of snapshot 16 (6.7 ms) is not confirmed. `terminal_key_to_glyph_p95_ms` 24.6 (20.4–29.7) and 27.2 (19.6–35.1), `terminal_key_to_echo_p95_ms` 4.2 (2.0–7.7) and 5.7 (0.3–9.7): ranges overlap.
+- The 1,000-task switch against the 200-task switch. These paired runs are the ones that count: 11.1 ms (5.0–21.2, 25 runs of the 1,000-task step) over 6.4 ms (3.0–14.9, 10 flows runs) is 1.74 times. The 1.3 times asked for is not shown as met. The ratio is not steady: the 200-task row is 3.0 to 6.2 ms in the first flows run of each job and 6.6 to 14.9 ms in the second, and the two rows come from different steps of the job. The ratios of the earlier snapshots (1.65, 1.35, 1.06) came from 5 runs each and are replaced by this one.
+- Sizes, 5 builds a side: `daemon_binary_mb` 56.2 to 29.2, `app_binary_mb` 74.9 to 73.2, `dmg_mb` 32.6 to 18.5, `bundle_mb` 136 to 107.
+- `scripts/perf-baseline.json` holds the medians of these after runs (25 daemon runs, 10 flows runs). The 20% rule still fails a run on a runner much slower than the baseline's: "Check the numbers" is not a steady gate while the runners differ by 2 times.
+
+### Decisions from the numbers
+
+Number is the median of the runs above. "Built" and "Not built" follow the spec thresholds.
+
+- C-T1 cold terminal history: `daemon_busy_300_rss_mb` over 2,048 MB, 4,456 MB. Built: 2,787 MB after (still over; the 300 shells keep their last 1,000 rows as cells, the rest of the memory is not found yet).
+- C-T2 ring trim after 60 s with no client: `daemon_ring_shell_mb` over 1 MB, 9.1 MB at 64 shells. Built: 0 (0–5.3) after; the value moves between runs.
+- C-D5 commit-graph and ref hash: `graph_read_ms` over 300 ms, 893 ms. Built: 661 ms after, not reached. The graph file is written in the background after a fetch, so the first read that the bench measures does not gain.
+- C-D6 dirty mark only for writing tools: `diff_stats_300_expiry_spawns` over 100, 601. Built: 0 after.
+- C-W2 shared ref file helpers: `create_spawns` over 8 or `delete_spawns` over 6, 8 and 10. Built: 7 and 6 after.
+- C-W1 `checkout.workers`: checkout of `create_100k_ms` over 2,000 ms and a spike with 20% less. Not built: the gain of `create_100k_workers_ms` differs by run (8% to 22%), not reliably 20%.
+- C-T3 shell spawn and resize with full history: `screen_resize_full_history_ms` 5.6 ms, under 8. Not built. The 5.6 ms is the tree after C-T1; the tree before reads 0.78 ms, and the paired runs give 7.4 ms (5.4–8.2) after, so the cold history made this row about 9 times slower and some runs pass 8 ms (see "Paired runs"); `shell_spawn_p95_ms` is 33.4 ms (14.8 ms in an earlier run of the same code), main 46.8 ms (26.2–69.7).
+- C-T4 reader flag: `parse_scaling_300_mb_s` under 70% of `parse_scaling_8_mb_s`, 65.6 against 64.6 MB/s (101%) in the first runs. Not built.
+- C-T6 Agents grid draws only for events of shown tasks: built, but `agents_grid_draws_per_event` did not move (0.945 to 0.93, over 0.05; `agents_grid_event_draw_ms` 15.7 to 11.8, over 1). Left: the cause is the sidebar's notify and the grid drawn uncached inside Root (see "Rows of the acceptance list"). The workspace panes part is not built.
+- C-T7 selection paths: built the paths part. `term_select_draw_p95_ms` 11.5 to 6.7 ms (threshold 4 not reached). The lock and wake parts are not built.
+- C-D2 diff scroll: built. `diff_scroll_100000_frame_p95_ms` 23.1 to 14.4 ms in this round (54.7 on `main`); the threshold 8.3 is not reached.
+- C-D4 Changes list: built in part (one sort key a name, no tree build in list mode). `changes_update_20000_main_ms` 17.6 to 15.6 ms (5,423 on `main`). The bench does not change the list, so the gain is not seen. Left: the off-thread build.
+- C-Z1 grammars: built. The daemon links the 11 indexed languages; `release.yml` and `perf.yml` build the daemon alone after the joint build. `daemon_binary_mb` 56.5 to 29.2, `syntax_grammars_mb` 42.7 to 16.5. The threshold of 2 MB cannot be reached while the index reads C#, C++, TypeScript and PHP. NOT tried yet in a release dry run: do it before the next release.
+- C-Z2 not tried (needs a release-build time spike). C-Z3 not built (it changes all package scripts and needs a release dry run).
+- C-E1 index answer from the last snapshot: `index_refresh_13x100k_ms` over 300 ms, 376 ms before and 213 ms after. Not built.
+- C-K4 pinned terminals in memory: `hook_staged_50stages_p95_us` over 1,000, 1,184 us before. Not built. After the fixes the row reads 2,977 us (2,573–5,527) in snapshot 16 and 502 us (449–804) in snapshot 18; against the before jobs 2,205 and 735 us it is worse in the slow job and better in the fast one. The paired runs show it is the runner class and not the code: on equal runners 810 us before and 560 us after, and the before tree reads 2,731 to 6,251 us on the slower runners too (see "Paired runs").
+- B-S7 Progress virtual list: built. `progress_frame_3000x50_ms` 6,278 to 29.2 ms, `progress_pulse_100_draw_p95_ms` 28,814 to 19.5 ms. Left: both are over one frame (16.7 ms).
+- B-S8 running ring as its own view: not built. In gpui a notify of a child view marks its parents dirty too, so it would not help; the virtual list is the fix.
+- C-S1 task list delta: `list_event_3000_ms` over 4 ms or `event_ui_3000_p95_us` over 1,000, 134 ms and 87,869 us. Built in part (unread count by a map, sort with a cached key): 36.7 ms and 7,295 us after, not reached. Left: the list delta.
+- C-S2 terminal lists for open cards only: `start_300_agents_ms` over 500, 2,551 ms. Built in part (only the last task list of an event batch is applied): 1,106 ms after. Not built: fewer terminal list reads (it would change the card glyphs).
+- C-S3 focus change draws motion views only: `focus_gain_draw_ms` over 16.7 ms, 20.9 ms before. Not built; the row reads 10.4 ms after.
+- C-S4 virtual menu over 40 rows: `menu_open_200_draw_ms` over 8.3 ms, 41.3 ms. Built: 21.5 ms after, not reached.
+- C-S5 fonts after the first frame: not built, `fonts_ms` 0.6 ms (threshold 10).
+- C-E4 outline of the scope, background find: `editor_jump_1mb_ms` over 8.3 ms and `editor_find_type_1mb_ms` over 16.7 ms, 131.7 and 58.5 ms. Built: 48.4 ms after for the jump; the find row is 63.3 ms (57.1–69.1), not moved (the first answer of a 1 MB text is still a scan).
+- C-E3 Files tab reads only the folders in view: `file_tree_refresh_50x5000_ms` over 8.3 ms, 15.7 ms before and 10.7 ms after in the first runs. Not built: marginal.
+- Gate 2 with 300 terminals (`gate2_300_*`): `gate2_300_hidden_cpu_pct` 1.19, `gate2_300_hidden_draws_per_s` 0.09, `gate2_300_panes_frame_p99_ms` 24.2, `gate2_300_key_to_echo_p95_ms` 87.8, `gate2_300_key_to_glyph_p95_ms` 103.2 (the last two: see "Left").
+- Package sizes (B-Z1): `dmg_mb` 19.85, `bundle_mb` 108.79, `windows_installer_mb` 16.98, `appimage_mb` 29.49, `linux_targz_mb` 32.11.
+- Not built, under the threshold: C-T5 `parse_small_writes_mb_s` 32.1 against `parse_plain_mb_s` 47.0 (68%, threshold under 50%); C-D1 `diff_open_100000_draw_p95_ms` 9.4 ms (16.7); C-D3 `file_diff_repeat_ms` 0.014 (20); C-E2 `index_build_echo_p95_us` 39 (5,000); C-W3 `repos_list_40_ms` 0.006 (50); C-W4 `git_call_overhead_us` 169 (2,000); C-K1 `event_fanout_kib_per_s` 474 (1,024); C-K2 `task_list_get_5000_ms` 14.4 (20); C-K3 `usage_read_100mb_ms` 134 (200).
+
+Left:
+
+- Gate 2 key echo, found and fixed in this round: the first after runs gave `gate2_key_to_echo_p95_ms` about 90 ms (`main` in a control run: 1.1–3.2 ms). About 15 keys in 100 waited 40–150 ms. Cause: the scheduler change that skips the wake of a later timer (B-T7) also skipped it for a job due in the same ms as the first job, or when the first was already due, so an echo flush waited for the runner's own timeout. `Scheduler::insert` wakes in both cases now, with a regression test. After the fix (5 runs): `gate2_key_to_echo_p95_ms` 1.2–2.5 ms, `gate2_key_to_glyph_p95_ms` 20.7–22.3 ms, `gate2_300_key_to_echo_p95_ms` 1.2–2.7 ms, `gate2_300_key_to_glyph_p95_ms` 20.8–23.7 ms, `echo_agents_p95_ms` 0.18–0.22 ms.
+- `gate2_show_latency_p95_ms` and `gate2_300_show_latency_p95_ms` give no sample (count 0). `main` on 2026-12-08 has none either.
+- Rows still over their thresholds after the fixes (final medians): `progress_frame_3000x50_ms` 29.2 ms, `progress_pulse_100_draw_p95_ms` 19.5 ms, `list_event_3000_ms` 36.7 ms, `event_ui_3000_p95_us` 7,295 us, `start_300_agents_ms` 1,106 ms, `menu_open_200_draw_ms` 21.5 ms, `editor_jump_1mb_ms` 48.4 ms, `editor_find_type_1mb_ms` 63.3 ms, `daemon_busy_300_rss_mb` 2,787 MB, `graph_read_ms` 661 ms.
+- Leftovers of B-S (Progress, sidebar) and B-D (diff, Changes): over one frame (16.7 ms) are `details_progress_100stages_frame_ms` 23.4 ms, `task_switch_seen_3000x50_draw_p50_ms` 20.5 ms and `click_task_row_1500_draw_p95_ms` 16.9 ms (just over); what is left in each is in "Rows of the acceptance list". `changes_pick_20000_draw_p95_ms` 13.7 ms and `diff_scroll_100000_frame_p95_ms` 14.4 ms are now inside one frame but over the 8.3 ms asked for.
+- Daemon rows that read worse after: `changes_list_100k_ms` 200 to 244 ms is the runner (131 against 134 ms in the fast jobs, 271 against 244 ms in the slow ones); `daemon_idle_rss_mb` 14.7 to 19.2 MB has a cause by reading (see "Rows of the acceptance list"). `parse_scaling_8_mb_s` 128 to 97 MB/s (snapshot 18: 95) is worse than both before jobs (150 and 108 MB/s). Cause, by reading: since C-T1 each write goes through `Screen::advance`, which scans the bytes in pieces (`ScrollBound::piece`) before the parser reads them, one more pass over the output; not measured apart. `create_100k_ms` is 2,927 (1,143–3,610) before and 2,433 (2,389–5,052) after: no change.
+- Run counts: the paired runs give 10 a side for the flows and gate 2 and 25 a side for the daemon, by turns. Packages have 5 builds a side on macOS; the Windows and Linux package sizes have no build of `main` (the before tree has no size script for them).
+- Shots of the final tree (snapshot 20) against `main`: 752 the same, 64 with one-level pixel noise, 8 with a real difference. All 8 are the sidebar at 1024x720, with the current card at the top of the list or scrolled just into view: `code-yaml-light`, `editor-blame-light`, `editor-workspace-symbols-dark`, `send-back-long-light`, `terminal-selection-light`, `workspace-changes-comments-light`, `workspace-docs-rich-scrollbar-dark`, `workspace-terminal-review-light`. `main` differs from itself in the same way in 4 shots between two runs: `editor-blame-light`, `terminal-selection-light`, `workspace-changes-comments-light` (three of the 8) and `find-in-folder-menu-dark`. The 3 of the 8 are equal to the second `main` run pixel for pixel. So which shot shows which of the two states changes from run to run with the same code. The sidebar reveal code is the one of `main` again (`tree_lines.rs` has no change).
+
 ## Rollback speed (T-0353, 2026-11-20)
 
 A rollback in the Changes tab took seconds, also for one file. Before the files go back, the daemon makes a snapshot commit for Undo. It was a commit of the whole worktree: `git add --all` on a new index, which reads and hashes every file. The snapshot now holds HEAD plus the picked files (`snapshot_paths`, `git update-index --add --remove -- <paths>`). The rollback also reads its change list without line counts.
@@ -471,7 +929,8 @@ The fourth round (T-0396) did the same. "Number" is the median of 10 runs before
 
 ## Follow-ups
 
-- From the fourth round: where a task switch with 1,000 tasks spends its frame (`task_switch_seen_1000_draw_p50_ms`, 20 ms against 13 ms with 200 tasks); `terminal_key_to_glyph_p95_ms` in the flows (27 ms against the 25 ms target); the code view still counts the lines of the whole text for the gutter width and copies the text for a layout on each key (`text_view/text_input.rs`), about 0.5 ms each at 50,000 lines; the draft path copies the text about three times per key.
+- The 1,000-task switch cost (fourth round: `task_switch_seen_1000_draw_p50_ms` 20 ms against 13 ms with 200 tasks) is found (T-0438): a switch built the whole sidebar tree model (the grouping of every task) and the snapshot of every task's row, for two lines that change. A switch now patches the tree (`TreeModel::patch`, `tree_patch.rs`) and the snapshot (`tree_snapshot.rs`). The row is 13.0 ms (9.1-16.7) in snapshot 16 and 10.4 ms (8.6-12.0) in snapshot 18, against 17.4 ms on `main`; with 200 tasks it is 7.9 and 7.7 ms. The ratio that counts is in "Paired runs" of the fifth round (1.74 times, over the 1.3 asked for). Left in a switch: `groups.clone()` and `TreeModel::from_groups` (see "Rows of the acceptance list").
+- From the fourth round, still open: `terminal_key_to_glyph_p95_ms` in the flows (27 ms against the 25 ms target); the code view still counts the lines of the whole text for the gutter width and copies the text for a layout on each key (`text_view/text_input.rs`), about 0.5 ms each at 50,000 lines; the draft path copies the text about three times per key.
 
 - Reuse of a running daemon (T-0221 finding 1.2): not done. It is a start-error point, not speed. A running daemon may come from another app version, and a reused one would not stop with the app.
 - After P3, a task file edited by hand outside the daemon shows in the app within the 60 s fallback read, not at the next task event.
@@ -487,10 +946,11 @@ The fourth round (T-0396) did the same. "Number" is the median of 10 runs before
 - The task switch path is synchronous. Its number (`task_switch_seen_p95_ms`, 26–33 ms) is one vsync wait plus one draw.
 - In the bench with no stages, a hook takes the global store lock once to read (was 3 takes) and once more only when it writes; in the daemon the lane lookup and the session take it more (`hook_staged_*`). A throttled activity bump takes no write lock. The lookup by working directory no longer allocates per task. A hook clones the task 1 to 4 times (was 3 to 5).
 - `hook_p50_ms` / `hook_p95_ms` did not move: 4.2 / 21.8 ms in run 42972562275, the same run as the resize profile. So the store lock was not the cause. The bench runs 30 threads on a 4-core runner, so its p95 is the scheduler. Where the 4 ms of a hook go is not known; it needs a profile of the daemon bench on Linux.
-- Per hook, under the one store lock, a hook that logs an event (2 of the bench's 4) writes the task file (YAML, tmp file, rename, stat), appends a log line and commits one SQLite transaction; no fsync. `steps_of` (in `natamux-proto` `resolve_steps`) copies the whole stage catalog on each event; not changed, outside this task's files. Read `hook_single_*` for the work and `hook_paced_*` for the wait.
+- Per hook, under the one store lock, a hook that logs an event (2 of the bench's 4) writes the task file (YAML, tmp file, rename, stat), appends a log line and commits one SQLite transaction; no fsync. `resolve_steps` (`natamux-proto`) copied the whole stage catalog on each event. Since T-0438 it borrows the catalog and copies only the stages a task names, and the daemon keeps the resolved steps per (settings version of the project, the task's stage list) in `StepMemo` (`tasks/step_memo.rs`), so a hook resolves nothing when both are the same. No row isolates it; `hook_staged_50stages_p95_us` (see above) is the nearest. Read `hook_single_*` for the work and `hook_paced_*` for the wait.
 - `hook_paced_p95_ms` was 5.4 ms in one CI run and 157 ms in the next, with p50 at 0.32 ms both times: about 60 of 1,200 hooks waited, so one or two stalls of about 150 ms under the store lock. By reading, the likely cause is the SQLite WAL auto-checkpoint (default 1,000 pages, `task_index.rs` `open`): it runs inside the commit that passes the limit and fsyncs the WAL and the database file. The tmp-file rename over an existing task file (`write_atomic`, ext4 forces the new data out) is a second candidate. Tried and dropped: with `wal_autocheckpoint=0`, a passive checkpoint from a worker thread after every 64 commits, and no index commit for an activity-only change, the next run was not better (paced p95 57.7 ms with 65 hooks over 50 ms, and one hook from ONE thread took 34 ms). So the stall is disk I/O of the runner on the task file write, not the checkpoint and not queueing; the two changes were not kept.
 - New bench numbers `hook_paced_max_ms`, `hook_paced_over_50`, `hook_single_max_ms`, `hook_single_over_50`. A stall with one thread too means disk I/O; only with 30 threads, queueing behind one slow commit. A max near 100-150 ms with 1 to 3 hooks over 50 ms confirms a checkpoint-sized stall.
 - `check_folder` listed the task folder under the global lock every 2 s. Since T-0396 the folder and the file times are read outside the lock (`natamux-store/src/task_sync_scan.rs`), and `hook_folder_scan_stall_max_ms` runs hooks next to it.
 - `BYTES_PER_CELL` was 16 (the xterm.js cell) and is now 24, the size of the alacritty cell; a test in `natamux-screen` keeps it true. Not measured in the bench.
 - The palette flow has 5 runs, so its p95 is the slowest run. More runs would make it steadier.
-- A real-socket echo bench is needed to show `TCP_NODELAY`.
+- A real-socket echo bench is still needed to show `TCP_NODELAY`: the echo rows of this round (`echo_flood_300_p95_us`, `echo_split_p95_ms`, `echo_flood_p95_ms`) send the key with `service.input` in the same process, so no socket, no Nagle wait and no wire time is in them. The app's `terminal_key_to_echo_p95_ms` and `gate2_key_to_echo_p95_ms` use the real socket, but with the app in the loop.
+- Terminal parse speed fell with the cold history (C-T1): `parse_plain_mb_s` 135.7 to 71.0 MB/s on equal runners (see "Paired runs" of the fifth round). Next step: a fast path in `ScrollBound::piece` for runs of plain bytes, and a profile of the cold row push on Linux.

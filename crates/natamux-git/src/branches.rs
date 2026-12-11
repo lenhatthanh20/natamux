@@ -11,6 +11,7 @@ use crate::changes::locale_compare;
 use crate::egress::{RemoteOp, git_remote};
 use crate::exec::{GitError, checked_ref, current_branch, git};
 use crate::graph::FETCH_TIMEOUT;
+use crate::ref_files::{origin_head_branch, ref_is_absent};
 
 /// `GET /git/branches` as Node sends it: `branches`, `current`, `defaultBranch`, in this order.
 pub fn branch_list_json(list: &BranchList) -> Value {
@@ -73,15 +74,17 @@ pub fn list_remote_branches(repo: &Path) -> Result<Vec<String>, GitError> {
 // The default branch of origin, then main, then master, then the checkout's branch. Reads
 // origin/HEAD as the clone left it: no network.
 fn default_branch(repo: &Path, branches: &[String], current: Option<&str>) -> Option<String> {
-    let args = [
-        "symbolic-ref",
-        "--quiet",
-        "--short",
-        "refs/remotes/origin/HEAD",
-    ];
-    let from_origin = git(repo, &args, None, &[]).ok().map(|name| {
-        let name = js_trim(&name);
-        name.strip_prefix("origin/").unwrap_or(name).to_string()
+    let from_origin = origin_head_branch(repo).unwrap_or_else(|| {
+        let args = [
+            "symbolic-ref",
+            "--quiet",
+            "--short",
+            "refs/remotes/origin/HEAD",
+        ];
+        git(repo, &args, None, &[]).ok().map(|name| {
+            let name = js_trim(&name);
+            name.strip_prefix("origin/").unwrap_or(name).to_string()
+        })
     });
     [from_origin.as_deref(), Some("main"), Some("master")]
         .into_iter()
@@ -114,10 +117,14 @@ pub fn delete_branch_force(repo: &Path, branch: &str) -> bool {
     if checked_ref(branch).is_err() {
         return false;
     }
+    let name = format!("refs/heads/{branch}");
+    // Gone already: no process for a delete that has nothing to do.
+    if ref_is_absent(repo, &name) {
+        return true;
+    }
     if git(repo, &["branch", "-D", branch], None, &[]).is_ok() {
         return true;
     }
-    let name = format!("refs/heads/{branch}");
     git(
         repo,
         &["rev-parse", "--verify", "--quiet", &name],

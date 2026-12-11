@@ -2,11 +2,12 @@
 //! start, and the hook time while many agents work at once. Reports only; no targets here.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Barrier};
 use std::time::{Duration, Instant};
 
 use natamux_daemon::agents::hook_service::{HookOptions, HookService, NoStages};
-use natamux_daemon::shared::event_bus::EventBus;
+use natamux_daemon::shared::event_bus::{ClientScope, EventBus};
 use natamux_daemon::tasks::records::WorkspaceChange;
 use natamux_daemon::tasks::service::{TaskService, TaskServiceOptions};
 use natamux_daemon::terminals::limits::MAX_SESSIONS;
@@ -16,7 +17,7 @@ use natamux_store::task_index::TaskIndex;
 use natamux_store::task_sync::{Clock, TaskSync};
 use serde_json::{Value, json};
 
-use super::{COLS, Sink, TASK, emit, open, rss_kib, setup};
+use super::{ALLOCATED, COLS, Sink, TASK, emit, open, rss_kib, setup};
 
 /// The report's "30 agents with long output".
 pub const BUSY_SHELLS: usize = 30;
@@ -297,4 +298,148 @@ pub fn temp_dir(name: &str) -> PathBuf {
     std::fs::remove_dir_all(&path).ok();
     std::fs::create_dir_all(&path).unwrap();
     path
+}
+
+/// The store of the data rows: the owner's 5,000 tasks, each with a workspace.
+const BIG_TASKS: usize = 5_000;
+/// A hook of an agent in a folder under a task's workspace.
+const LOOKUPS: usize = 2_000;
+const FANOUT_AGENTS: usize = 300;
+const FANOUT_ROUNDS: usize = 6;
+
+pub fn big_store() -> (TaskService, PathBuf, Arc<EventBus>) {
+    let dir = temp_dir("tasks-5000");
+    for number in 1..=BIG_TASKS {
+        write_task_file(&dir, &bench_task(number)).unwrap();
+    }
+    let bus = EventBus::new();
+    let tasks = TaskService::new(TaskServiceOptions {
+        data_dir: dir.clone(),
+        index: TaskIndex::open(&dir.join("index.sqlite")).unwrap(),
+        bus: Arc::clone(&bus),
+        now: None,
+        settings_of: None,
+        clock: None,
+    });
+    tasks.init().unwrap();
+    (tasks, dir, bus)
+}
+
+fn median(mut times: Vec<Duration>) -> f64 {
+    times.sort();
+    fine_ms(times[times.len() / 2])
+}
+
+fn waiting_event() -> Value {
+    json!({ "source": "agent", "type": "agent.waiting", "payload": { "stage": "implement" } })
+}
+
+/// Create and delete of a task with 5,000 in the store: p50 in ms each.
+fn create_and_delete(tasks: &TaskService) -> (f64, f64) {
+    let (mut created, mut ids) = (Vec::new(), Vec::new());
+    for number in 0..20 {
+        let input = json!({ "title": format!("New task {number}") });
+        let start = Instant::now();
+        let task = tasks.create_task(Some(&input), &[], true).unwrap();
+        created.push(start.elapsed());
+        ids.push(task.id);
+    }
+    let deleted = ids
+        .iter()
+        .map(|id| {
+            let start = Instant::now();
+            tasks.delete_task(id).unwrap();
+            start.elapsed()
+        })
+        .collect();
+    (median(created), median(deleted))
+}
+
+/// `GET /tasks` with 5,000 tasks: the list and its JSON, p50 in ms.
+fn list_get(tasks: &TaskService) -> f64 {
+    let times = (0..5)
+        .map(|_| {
+            let start = Instant::now();
+            let list = tasks.list_tasks(None).unwrap();
+            let body = serde_json::to_vec(&list).unwrap();
+            std::hint::black_box(body.len());
+            start.elapsed()
+        })
+        .collect();
+    median(times)
+}
+
+/// A hook finds its task by working directory among 5,000: p95 in us.
+fn cwd_lookup(tasks: &TaskService) -> f64 {
+    let mut times: Vec<f64> = (0..LOOKUPS)
+        .map(|step| {
+            let number = step * 2 % BIG_TASKS + 1;
+            let cwd = format!("/work/T-{number:04}/src/deep");
+            let start = Instant::now();
+            let found = tasks.task_for_folder(None, Some(&cwd)).unwrap();
+            let took = start.elapsed();
+            assert!(found.is_some(), "the lookup of {cwd} found no task");
+            (took.as_nanos() as f64 / 1_000.0 * 10.0).round() / 10.0
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    times[((times.len() - 1) as f64 * 0.95).round() as usize]
+}
+
+/// KiB allocated by one task event, from the counter of the whole test binary.
+fn event_alloc_kib(tasks: &TaskService) -> f64 {
+    const EVENTS: usize = 100;
+    let (mut done, start) = (0, ALLOCATED.load(Ordering::SeqCst));
+    for number in 1..=EVENTS {
+        let id = format!("T-{:04}", number * 10);
+        done += usize::from(tasks.apply_event(&id, Some(&waiting_event())).is_ok());
+    }
+    let bytes = ALLOCATED.load(Ordering::SeqCst) - start;
+    if done == 0 {
+        eprintln!("daemon bench: no task event was taken, apply_event_alloc_kib is not valid");
+    }
+    (bytes as f64 / 1024.0 / EVENTS as f64 * 10.0).round() / 10.0
+}
+
+/// KiB a second that the bus hands to a dashboard: 300 agents, 2 events a second each.
+fn event_fanout_kib_per_s(tasks: &TaskService, bus: &EventBus) -> f64 {
+    let bytes = Arc::new(AtomicU64::new(0));
+    let counted = Arc::clone(&bytes);
+    bus.subscribe_client(ClientScope::All, move |text| {
+        counted.fetch_add(text.len() as u64, Ordering::SeqCst);
+    });
+    let (start, tick) = (Instant::now(), Duration::from_millis(500));
+    for round in 0..FANOUT_ROUNDS {
+        for number in 1..=FANOUT_AGENTS {
+            let id = format!("T-{number:04}");
+            tasks.apply_event(&id, Some(&waiting_event())).ok();
+        }
+        let due = start + tick * (round as u32 + 1);
+        std::thread::sleep(due.saturating_duration_since(Instant::now()));
+    }
+    let seconds = start.elapsed().as_secs_f64();
+    (bytes.load(Ordering::SeqCst) as f64 / 1024.0 / seconds * 10.0).round() / 10.0
+}
+
+/// The data rows of the owner's scale that need only the task service (T-0438 A5, A6).
+pub fn scale_rows() -> serde_json::Map<String, Value> {
+    let (tasks, dir, bus) = big_store();
+    let mut rows = serde_json::Map::new();
+    let (create, delete) = create_and_delete(&tasks);
+    rows.insert("task_create_5000_ms".into(), json!(create));
+    rows.insert("task_delete_5000_ms".into(), json!(delete));
+    rows.insert("task_list_get_5000_ms".into(), json!(list_get(&tasks)));
+    rows.insert(
+        "hook_cwd_lookup_5000_p95_us".into(),
+        json!(cwd_lookup(&tasks)),
+    );
+    rows.insert(
+        "apply_event_alloc_kib".into(),
+        json!(event_alloc_kib(&tasks)),
+    );
+    let fanout = event_fanout_kib_per_s(&tasks, &bus);
+    rows.insert("event_fanout_kib_per_s".into(), json!(fanout));
+    tasks.close();
+    std::fs::remove_dir_all(&dir).ok();
+    rows
 }

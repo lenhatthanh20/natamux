@@ -9,11 +9,13 @@ use std::time::Instant;
 use futures::StreamExt;
 use gpui::{Entity, Subscription};
 use natamux_proto::agents::custom::CustomAgent;
+use natamux_proto::tasks::task::Task;
 use serde_json::Value;
 use ui::prelude::*;
 
 use super::super::appearance;
 use super::super::appearance_rules::clamp_zoom_level;
+use super::super::dashboard_changes::latest_list_only;
 use super::super::dashboard_data::{DashboardData, Link, Part, Seen};
 use super::super::flow_bench;
 use super::super::settings_rules::{SettingsFocus, SettingsPage, page_to_open};
@@ -133,7 +135,7 @@ impl Dashboard {
                 // wakes.
                 let timed = crate::perf::stats::timing_events().then(Instant::now);
                 let applied = this.update(cx, |this, cx| {
-                    for event in batch {
+                    for event in latest_list_only(batch) {
                         if let natamux_client::DashboardEvent::Terminals { task_id, .. } = &event {
                             let now = cx.background_executor().now();
                             this.data.list_came(task_id, now);
@@ -316,11 +318,30 @@ impl Dashboard {
     }
 
     /// The seen states and background results after a new task list. The open task is looked
-    /// at only while the window is in front.
-    pub(super) fn mark_seen_after_list(&mut self, cx: &mut Context<Self>) {
+    /// at only while the window is in front. With `one` None, every task of the list is marked;
+    /// else only task `one`, which changed since the last list (`DashboardData::tasks_news`): the
+    /// other tasks were looked at then.
+    pub(super) fn mark_seen_after(&mut self, one: Option<&str>, cx: &mut Context<Self>) {
         let open = self.open_task.as_deref().filter(|_| self.window_active);
-        let seen = seen_after_list(&self.view.seen, &self.data.tasks, open);
-        let results = seen_results_after_list(&self.view.seen_results, &self.data.tasks, open);
+        let (seen, results) = match one {
+            Some(id) => {
+                // The open task too: the full list marks it at every event.
+                let named: Vec<&Task> = [Some(id), open.filter(|open| *open != id)]
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|id| self.data.task(id))
+                    .collect();
+                let seen = seen_after_list(&self.view.seen, &named, open);
+                let results = seen_results_after_list(&self.view.seen_results, &named, open);
+                (seen, results)
+            }
+            None => {
+                let tasks = &self.data.tasks;
+                let seen = seen_after_list(&self.view.seen, tasks, open);
+                let results = seen_results_after_list(&self.view.seen_results, tasks, open);
+                (seen, results)
+            }
+        };
         if seen != self.view.seen || results != self.view.seen_results {
             self.view.seen = seen;
             self.view.seen_results = results;

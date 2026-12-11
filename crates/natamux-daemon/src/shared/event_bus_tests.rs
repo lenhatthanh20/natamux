@@ -20,7 +20,9 @@ pub fn task() -> Task {
 }
 
 fn message() -> DaemonMessage {
-    DaemonMessage::TaskCreated { task: task() }
+    DaemonMessage::TaskCreated {
+        task: task().into(),
+    }
 }
 
 fn heard(bus: &EventBus) -> Arc<Mutex<Vec<DaemonMessage>>> {
@@ -137,7 +139,7 @@ fn writes_each_kind_as_the_node_daemon() {
     }))
     .unwrap();
     let updated = DaemonMessage::TaskUpdated {
-        task: task(),
+        task: task().into(),
         event: event.clone(),
         accepted: true,
         moved: Some(false),
@@ -146,7 +148,7 @@ fn writes_each_kind_as_the_node_daemon() {
     assert!(text.starts_with(r#"{"kind":"task.updated","task":{"id":"T-0001","title":"Example","description":"","state":"draft","priority":"normal","labels":[],"agent":null"#));
     assert!(text.ends_with(r#""event":{"taskId":"T-0001","source":"human","type":"task.readied","at":"2026-10-08T09:00:00.000Z","payload":{}},"accepted":true,"moved":false}"#));
     let recorded = DaemonMessage::TaskUpdated {
-        task: task(),
+        task: task().into(),
         event,
         accepted: true,
         moved: None,
@@ -278,7 +280,9 @@ fn a_task_scoped_client_gets_its_own_and_its_subtasks_messages_only() {
     let all = texts(&bus);
     let b = task_of("T-0002", None);
     let messages = [
-        DaemonMessage::TaskChanged { task: b.clone() },
+        DaemonMessage::TaskChanged {
+            task: b.clone().into(),
+        },
         DaemonMessage::ShellsChanged {
             task_id: "T-0002".into(),
         },
@@ -286,20 +290,20 @@ fn a_task_scoped_client_gets_its_own_and_its_subtasks_messages_only() {
         DaemonMessage::ReposChanged,
         DaemonMessage::LimitsChanged { limits: json!({}) },
         DaemonMessage::TaskChanged {
-            task: task_of("T-0001", None),
+            task: task_of("T-0001", None).into(),
         },
         DaemonMessage::ShellsChanged {
             task_id: "T-0001".into(),
         },
         DaemonMessage::TaskCreated {
-            task: task_of("T-0003", Some("T-0001")),
+            task: task_of("T-0003", Some("T-0001")).into(),
         },
         // Only task messages say who the parent is.
         DaemonMessage::ShellsChanged {
             task_id: "T-0003".into(),
         },
         DaemonMessage::TaskCreated {
-            task: task_of("T-0004", Some("T-0002")),
+            task: task_of("T-0004", Some("T-0002")).into(),
         },
     ];
     for message in messages {
@@ -343,13 +347,13 @@ fn a_parent_scoped_client_gets_only_the_view_of_a_subtask() {
     }))
     .unwrap();
     bus.publish(DaemonMessage::TaskUpdated {
-        task: child,
+        task: child.into(),
         event,
         accepted: true,
         moved: None,
     });
     let own = DaemonMessage::TaskChanged {
-        task: task_of("T-0001", None),
+        task: task_of("T-0001", None).into(),
     };
     bus.publish(own.clone());
 
@@ -406,4 +410,18 @@ fn a_message_is_delivered_under_the_mode_forced_where_it_was_queued() {
     std::thread::spawn(move || sender.flush()).join().unwrap();
 
     assert_eq!(*seen.lock().unwrap(), [true]);
+}
+
+#[test]
+fn a_task_message_shares_the_task_and_writes_it_whole() {
+    let shared = Arc::new(task());
+    let message = DaemonMessage::TaskChanged {
+        task: Arc::clone(&shared),
+    };
+    let DaemonMessage::TaskChanged { task: sent } = message.clone() else {
+        panic!("not a task message");
+    };
+    assert!(Arc::ptr_eq(&sent, &shared));
+    let text: Value = serde_json::from_str(&message.to_json()).unwrap();
+    assert_eq!(text["task"], serde_json::to_value(task()).unwrap());
 }

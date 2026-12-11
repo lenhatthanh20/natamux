@@ -9,7 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{Entity, FocusHandle, Focusable, Image, KeyContext, Subscription, WeakEntity};
+use gpui::{
+    Entity, FocusHandle, Focusable, Image, KeyContext, ListAlignment, ListState, Subscription,
+    WeakEntity,
+};
 use natamux_proto::workspaces::changes::{FileDiff, ImageSide};
 use natamux_proto::workspaces::workspace::ChangeEntry;
 use ui::prelude::*;
@@ -64,6 +67,16 @@ pub struct ChangesView {
     pub(super) folded: BTreeMap<String, BTreeSet<String>>,
     /// The row the arrow keys are on: a file path, or a folder key.
     pub(super) cursor: Option<String>,
+    /// The file rows, of which only those in view are built. Item 0 and the last item are 4 px
+    /// spacers, so the padding scrolls with the rows (as in the Files tab's tree).
+    pub(super) file_list: ListState,
+    /// The rem size the list measured its rows at.
+    pub(super) list_rem: Pixels,
+    /// What the rows of this frame show.
+    pub(super) row_look: files::RowLook,
+    /// Row elements built, for the tests.
+    #[cfg(test)]
+    pub(super) built: std::cell::Cell<usize>,
     pub(super) file: Option<FileRead>,
     pub(super) reads: u64,
     prefetch: Option<prefetch::Prefetched>,
@@ -116,7 +129,8 @@ impl ChangesView {
                         view.revert_hunk(index, version, cx)
                     }
                     DiffEvent::GoToDefinition(at) => view.definition_asked = Some(Some(at)),
-                    _ => {}
+                    DiffEvent::CursorMoved => return, // the list shows no caret
+                    DiffEvent::Ready => {}
                 }
                 cx.notify()
             }),
@@ -134,6 +148,11 @@ impl ChangesView {
             picked: None,
             folded: BTreeMap::new(),
             cursor: None,
+            file_list: ListState::new(0, ListAlignment::Top, px(200.)),
+            list_rem: px(0.),
+            row_look: files::RowLook::default(),
+            #[cfg(test)]
+            built: std::cell::Cell::new(0),
             file: None,
             reads: 0,
             prefetch: None,

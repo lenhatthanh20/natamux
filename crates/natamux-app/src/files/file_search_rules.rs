@@ -267,7 +267,7 @@ pub fn count_label(
 pub fn truncated_note(answer: &SearchAnswer) -> Option<&'static str> {
     Some(match answer.truncated? {
         Truncated::Matches => "1000+ matches. Narrow the search.",
-        Truncated::Files => "Only the first 20000 files were searched.",
+        Truncated::Files => "Only the first 200000 files were searched.",
         Truncated::Time => "The search took too long. Narrow the search.",
     })
 }

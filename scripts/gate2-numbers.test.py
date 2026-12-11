@@ -44,6 +44,13 @@ class Numbers(unittest.TestCase):
             },
         )
 
+    def test_a_prefix_gives_the_rows_of_the_run_with_300_terminals(self):
+        found = gate2.renamed({"gate2_key_to_glyph_p95_ms": 1.5}, "gate2_300_")
+        self.assertEqual(found, {"gate2_300_key_to_glyph_p95_ms": 1.5})
+
+    def test_a_prefix_not_starting_with_gate2_is_refused(self):
+        self.assertEqual(gate2.main(["--prefix", "x_", "out.txt"]), 2)
+
     def test_the_line_is_one_perf_check_line(self):
         line = gate2.line({"gate2_b": 2.25, "gate2_a": 18.5})
         self.assertEqual(line, "gate2: gate2_a=18.50 gate2_b=2.25")

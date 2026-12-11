@@ -61,9 +61,10 @@ impl RenderOnce for StateGlyph {
             (Some(state), _) => state_colors(state, cx).fg,
             (None, _) => cx.theme().colors().text_muted,
         };
-        let label = match &self.tip {
-            Some(tip) => format!("{} · {tip}", kind.label()),
-            None => kind.label().to_string(),
+        let tip = self.tip;
+        // The text is made when the tooltip opens: hundreds of glyphs draw on every frame.
+        let tooltip = move |window: &mut Window, cx: &mut App| {
+            Tooltip::text(tip_text(kind, tip.as_ref()))(window, cx)
         };
         let edge = self.size.box_px();
         div()
@@ -78,6 +79,29 @@ impl RenderOnce for StateGlyph {
                     .with_transformation(Transformation::scale(size(scale, scale)))
                     .text_color(color.opacity(opacity)),
             )
-            .tooltip(Tooltip::text(label))
+            .tooltip(tooltip)
+    }
+}
+
+/// The label, and the tip after it when there is one.
+fn tip_text(kind: ShapeKind, tip: Option<&SharedString>) -> String {
+    match tip {
+        Some(tip) => format!("{} · {tip}", kind.label()),
+        None => kind.label().to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tooltip_is_the_label_and_the_tip() {
+        let tip = SharedString::from("2 agents");
+        assert_eq!(
+            tip_text(ShapeKind::Running, Some(&tip)),
+            "Running · 2 agents"
+        );
+        assert_eq!(tip_text(ShapeKind::Done, None), "Done");
     }
 }

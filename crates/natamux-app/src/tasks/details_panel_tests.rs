@@ -283,3 +283,59 @@ fn add_subtask_spins_and_a_second_click_makes_no_second_subtask(cx: &mut TestApp
         assert!(!panel.runs(&PanelCommand::AddSubtask));
     });
 }
+
+/// T-0438 B-S9: the panel reads the task as a pointer to the dashboard's, not a copy, and a
+/// one-task event keeps what it holds of other tasks.
+#[gpui::test]
+fn the_panel_shares_the_task_and_one_task_of_the_feed_keeps_the_kept_details(
+    cx: &mut TestAppContext,
+) {
+    test_views::init(cx);
+    let source = Arc::new(Source::FakeDaemon);
+    let dashboard = cx.new(|cx| Dashboard::new(Ok(source), Default::default(), cx));
+    cx.run_until_parked();
+    let (panel_dashboard, workspace_dashboard) = (dashboard.clone(), dashboard.clone());
+    let (panel, cx) = cx.add_window_view(move |window, cx| {
+        let workspace = cx.new(|cx| WorkspaceView::new(workspace_dashboard, cx));
+        DetailsPanel::new(panel_dashboard, workspace, window, cx)
+    });
+    for id in ["T-0137", "T-0146"] {
+        dashboard.update(cx, |dashboard, cx| dashboard.select(Some(id.into()), cx));
+        panel.update(cx, |panel, cx| panel.sync(cx));
+    }
+    panel.update(cx, |panel, cx| {
+        let task = panel.task(cx).expect("the panel shows a task");
+        let held = panel.dashboard.read(cx).data.shared_task("T-0146").cloned();
+        assert!(held.is_some_and(|held| Arc::ptr_eq(&held, &task)));
+    });
+
+    // An entry of a task the dashboard does not have: only a whole list drops it.
+    panel.update(cx, |panel, _| {
+        let ghost = super::Shown {
+            task_id: "T-ghost".into(),
+            ..super::Shown::default()
+        };
+        panel.cache.put("T-ghost".into(), ghost);
+    });
+    let kept = |cx: &mut gpui::VisualTestContext| {
+        panel.read_with(cx, |panel, _| panel.cache.ids().contains(&"T-ghost"))
+    };
+    let mut task = dashboard.read_with(cx, |dashboard, _| {
+        dashboard.data.task("T-0146").cloned().expect("T-0146")
+    });
+    task.title = "A new title".into();
+    let event = natamux_client::DashboardEvent::TaskChanged(Box::new(task));
+    dashboard.update(cx, |dashboard, cx| dashboard.take_event(event, cx));
+    cx.run_until_parked();
+    assert!(kept(cx));
+
+    let all: Vec<_> = dashboard.read_with(cx, |dashboard, _| {
+        let tasks = dashboard.data.tasks.iter();
+        let rest = tasks.filter(|task| task.id != "T-0137");
+        rest.map(|task| (**task).clone()).collect()
+    });
+    let event = natamux_client::DashboardEvent::Tasks(all);
+    dashboard.update(cx, |dashboard, cx| dashboard.take_event(event, cx));
+    cx.run_until_parked();
+    assert!(!kept(cx));
+}

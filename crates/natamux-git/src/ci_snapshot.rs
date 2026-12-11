@@ -8,6 +8,7 @@ use natamux_core::security::{CiMode, ci_mode};
 
 use crate::commit_push::{CI_REF_PREFIX, push_ref, snapshot_paths};
 use crate::exec::{GitError, checked_ref, git, git_bytes};
+use crate::ref_files::no_refs_under;
 
 /// The files of a worktree that differ from HEAD. `untracked` files are never sent to CI; ignored
 /// files are in neither list.
@@ -167,6 +168,9 @@ pub fn pin(worktree: &Path, task: &str, stage: &str, commit: &str) -> Result<(),
 /// Removes the pins of a task's CI checks.
 pub fn unpin_task(worktree: &Path, task: &str) -> Result<(), GitError> {
     let prefix = format!("refs/natamux/ci/{task}/");
+    if no_refs_under(worktree, &prefix) {
+        return Ok(());
+    }
     let listed = run(worktree, &["for-each-ref", "--format=%(refname)", &prefix])?;
     for name in listed.lines().filter(|name| name.starts_with(&prefix)) {
         run(worktree, &["update-ref", "-d", name])?;

@@ -93,6 +93,7 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
         cwd,
         details,
         summary,
+        tool: tool_name,
         transcript,
     }))
 }

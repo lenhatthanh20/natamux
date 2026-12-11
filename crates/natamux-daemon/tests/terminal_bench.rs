@@ -15,6 +15,7 @@ use natamux_daemon::terminals::types::{ClientRef, Frame, Size, TerminalClient};
 use natamux_proto::terminals::history::scrollback_lines;
 use natamux_proto::terminals::messages::{ACK_EVERY_BYTES, ServerMessage};
 use natamux_pty::{Pty, PtyEvents, Signal, SpawnOptions};
+use natamux_screen::Screen;
 use serde_json::{Value, json};
 
 const HISTORY_LINES: usize = 10_000;
@@ -26,6 +27,10 @@ const FLOOD_LINES: usize = 300_000;
 const TUI_REDRAWS: usize = 300;
 const FLOOD_PIECES_PER_TURN: usize = 8;
 const TASK: &str = "T-0001";
+const PARSE_RUNS: usize = 5;
+/// The small-write row: pieces of a few bytes, as a program that prints with many `write` calls.
+const SMALL_PIECE_CHARS: usize = 64;
+const SMALL_PARSE_BYTES: usize = 4 * 1024 * 1024;
 
 /// A pty whose output the bench gives.
 type Sink = Arc<Mutex<Option<Box<dyn FnMut(Vec<u8>) + Send>>>>;
@@ -225,14 +230,16 @@ fn snapshot_case(cols: u16, style: &str) -> Value {
     })
 }
 
-fn parse_case(style: &str) -> Value {
+/// One timed parse: the bytes sent, in pieces of `piece` chars, and the seconds until the shell
+/// has parsed them all.
+fn parse_once(style: &str, piece: usize, target: usize) -> (usize, f64) {
     let (service, sink) = setup();
     attach(&service, &Arc::default(), 120).detach();
     let block: String = (0..200).map(|index| line(style, index, 120)).collect();
-    let parts = pieces(&block, PIECE_CHARS);
+    let parts = pieces(&block, piece);
     let mut bytes = 0;
     let t0 = Instant::now();
-    while bytes < PARSE_BYTES {
+    while bytes < target {
         for part in &parts {
             emit(&sink, part);
             bytes += part.len();
@@ -241,11 +248,39 @@ fn parse_case(style: &str) -> Value {
     service.settled(TASK, "1");
     let seconds = t0.elapsed().as_secs_f64();
     service.close_all();
+    (bytes, seconds)
+}
+
+/// The median of `PARSE_RUNS` parses: one run is too noisy to read.
+fn parse_case(measure: &str, style: &str, piece: usize, target: usize) -> Value {
+    let mut runs: Vec<(usize, f64)> = (0..PARSE_RUNS)
+        .map(|_| parse_once(style, piece, target))
+        .collect();
+    runs.sort_by(|a, b| (a.0 as f64 / a.1).total_cmp(&(b.0 as f64 / b.1)));
+    let (bytes, seconds) = runs[runs.len() / 2];
     json!({
-        "measure": "parse", "style": style, "megabytes": (bytes as f64 / 1e5).round() / 10.0,
+        "measure": measure, "style": style, "megabytes": (bytes as f64 / 1e5).round() / 10.0,
         "seconds": (seconds * 100.0).round() / 100.0,
         "mbPerSecond": (bytes as f64 / 1e6 / seconds * 10.0).round() / 10.0,
     })
+}
+
+/// A width change of a screen with a full history, in ms with 3 decimals: the median of 5.
+fn resize_case() -> Value {
+    let mut screen = Screen::new(120, SCREEN_ROWS);
+    let lines = scrollback_lines(120) + usize::from(SCREEN_ROWS);
+    let text: String = (0..lines).map(|index| sgr_line(index, 120)).collect();
+    screen.write(text.as_bytes());
+    let mut times: Vec<f64> = [100, 140, 100, 140, 120]
+        .into_iter()
+        .map(|cols| {
+            let start = Instant::now();
+            screen.resize(cols, SCREEN_ROWS);
+            (start.elapsed().as_nanos() as f64 / 1_000.0).round() / 1_000.0
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    json!({ "measure": "resize", "resizeMs": times[times.len() / 2] })
 }
 
 fn live_case(measure: &str, chunks: &[String]) -> Value {
@@ -307,6 +342,8 @@ fn flat(results: &[Value]) -> Value {
                 ]
             }
             "parse" => vec![(format!("parse_{}_mb_s", text("style")), "mbPerSecond")],
+            "parse-small" => vec![("parse_small_writes_mb_s".to_string(), "mbPerSecond")],
+            "resize" => vec![("screen_resize_full_history_ms".to_string(), "resizeMs")],
             live => {
                 // "tui-redraw" is `tui`.
                 let case = live.split('-').next().unwrap_or(live);
@@ -332,6 +369,8 @@ fn the_flat_numbers_name_each_case() {
             "serializeMs": 1.5,
         }),
         json!({ "measure": "parse", "style": "plain", "megabytes": 16.8, "mbPerSecond": 80.5 }),
+        json!({ "measure": "parse-small", "style": "plain", "mbPerSecond": 12.5 }),
+        json!({ "measure": "resize", "resizeMs": 3.25 }),
         json!({
             "measure": "flood", "frames": 3, "bytesPerFrame": 4096, "wireOverRaw": 1.001,
             "framesPerSecond": 60.0,
@@ -345,6 +384,7 @@ fn the_flat_numbers_name_each_case() {
     let expected = json!({
         "snapshot_120_sgr_bytes": 9, "snapshot_120_sgr_serialize_ms": 1.5,
         "parse_plain_mb_s": 80.5,
+        "parse_small_writes_mb_s": 12.5, "screen_resize_full_history_ms": 3.25,
         "flood_frames_per_s": 60.0, "flood_bytes_per_frame": 4096, "flood_wire_over_raw": 1.001,
         "tui_frames_per_s": 30.0, "tui_bytes_per_frame": 100, "tui_wire_over_raw": 1.02,
     });
@@ -361,8 +401,15 @@ fn terminal_benchmark() {
         }
     }
     for style in ["plain", "sgr"] {
-        results.push(parse_case(style));
+        results.push(parse_case("parse", style, PIECE_CHARS, PARSE_BYTES));
     }
+    results.push(parse_case(
+        "parse-small",
+        "plain",
+        SMALL_PIECE_CHARS,
+        SMALL_PARSE_BYTES,
+    ));
+    results.push(resize_case());
     let flood: String = (1..=FLOOD_LINES)
         .map(|index| format!("{index}\r\n"))
         .collect();

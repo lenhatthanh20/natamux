@@ -4,7 +4,9 @@
 //! passed in, so no rule reads the clock.
 
 use std::borrow::Borrow;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use natamux_proto::stages::capabilities::stage_name;
@@ -206,6 +208,135 @@ pub fn stage_columns<T: Borrow<Task>>(steps: &[Step], open: &[T]) -> Vec<StageCo
             }
         })
         .collect()
+}
+
+/// A section of the board and its stage columns.
+pub type BoardSection = (Section, Vec<StageColumn>);
+
+/// What the sections are made from. `quiet` is the one part that moves with the clock.
+struct BoardKey {
+    tasks: Vec<Arc<Task>>,
+    repos: Vec<RepoRef>,
+    pipelines: BTreeMap<String, Vec<Step>>,
+    quiet: Vec<bool>,
+}
+
+/// The sections and their columns, made again only when the tasks, the projects, the pipelines
+/// or a task's quiet flag change: a draw for a hover or a click does not sort 3,000 rows again.
+#[derive(Default)]
+pub struct BoardMemo {
+    key: Option<BoardKey>,
+    sections: Rc<Vec<BoardSection>>,
+}
+
+impl BoardMemo {
+    pub fn sections(
+        &mut self,
+        tasks: &[Arc<Task>],
+        repos: &[RepoRef],
+        pipelines: BTreeMap<String, Vec<Step>>,
+        at: Attention,
+    ) -> Rc<Vec<BoardSection>> {
+        let quiet: Vec<bool> = tasks.iter().map(|task| is_quiet(task, at)).collect();
+        let fresh = self.key.as_ref().is_some_and(|key| {
+            key.tasks.len() == tasks.len()
+                && key
+                    .tasks
+                    .iter()
+                    .zip(tasks)
+                    .all(|(was, now)| Arc::ptr_eq(was, now))
+                && key.repos == repos
+                && key.pipelines == pipelines
+                && key.quiet == quiet
+        });
+        if !fresh {
+            let sections = board_sections(tasks, repos, &pipelines, at)
+                .into_iter()
+                .map(|section| {
+                    let columns = stage_columns(&section.steps, &section.open);
+                    (section, columns)
+                })
+                .collect();
+            self.sections = Rc::new(sections);
+            self.key = Some(BoardKey {
+                tasks: tasks.to_vec(),
+                repos: repos.to_vec(),
+                pipelines,
+                quiet,
+            });
+        }
+        Rc::clone(&self.sections)
+    }
+}
+
+/// One item of the board's list. A section's box is drawn in parts, one per item, so only the
+/// rows in view are built. `Row(section, row)` counts the open tasks, then the done ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoardItem {
+    Alert,
+    Title(usize),
+    Head(usize),
+    Row(usize, usize),
+    Disclosure(usize),
+}
+
+impl BoardItem {
+    /// A part inside a box under its title: the box goes on after the title.
+    pub fn in_box(self) -> bool {
+        matches!(self, Self::Head(_) | Self::Row(..) | Self::Disclosure(_))
+    }
+}
+
+/// The items of the list, top to bottom. Done tasks are rows only in an `expanded` section.
+pub fn board_items<'a, T: 'a>(
+    sections: impl IntoIterator<Item = &'a Section<T>>,
+    expanded: &BTreeSet<String>,
+    alert: bool,
+) -> Vec<BoardItem> {
+    let mut items = Vec::new();
+    if alert {
+        items.push(BoardItem::Alert);
+    }
+    for (at, section) in sections.into_iter().enumerate() {
+        items.push(BoardItem::Title(at));
+        items.push(BoardItem::Head(at));
+        let done = if expanded.contains(&section.key) {
+            section.done.len()
+        } else {
+            0
+        };
+        let rows = section.open.len() + done;
+        items.extend((0..rows).map(|row| BoardItem::Row(at, row)));
+        if !section.done.is_empty() {
+            items.push(BoardItem::Disclosure(at));
+        }
+    }
+    items
+}
+
+impl<T> Section<T> {
+    /// Row `row` of the section: the open tasks, then the done ones.
+    pub fn row(&self, row: usize) -> Option<&T> {
+        match row.checked_sub(self.open.len()) {
+            Some(at) => self.done.get(at),
+            None => self.open.get(row),
+        }
+    }
+}
+
+/// The stage cells a row builds: the ones a view `view` px wide, scrolled `scrolled` px, can
+/// show. All of them when they fit, as the cells then grow wider than `cell`. The start reaches
+/// back to where the scroll is clamped to when the view grows, so that frame shows no gap.
+pub fn cell_range(count: usize, cell: f32, scrolled: f32, view: f32) -> Range<usize> {
+    let total = count as f32 * cell;
+    if total <= view || cell <= 0. {
+        return 0..count;
+    }
+    let from = scrolled.min(total - view).max(0.);
+    let to = scrolled.max(0.) + view;
+    let last = ((to / cell).ceil() as usize).min(count);
+    let first = ((from / cell).floor() as usize).min(last);
+    first..last
 }
 
 /// The label of the Next button of a task in this state.

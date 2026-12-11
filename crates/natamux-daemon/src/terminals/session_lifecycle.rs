@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -98,7 +98,10 @@ pub fn spawn_session(new: NewSession<'_>) -> Result<SessionRef, TerminalError> {
             ring: VecDeque::new(),
             ring_bytes: 0,
             ring_start: 0,
+            unwatched_since: 0,
+            trim_timer: None,
             snapshot: None,
+            kept_snapshot: None,
             paused: false,
             recent: VecDeque::new(),
             recent_bytes: 0,
@@ -122,19 +125,37 @@ pub fn spawn_session(new: NewSession<'_>) -> Result<SessionRef, TerminalError> {
 
 /// Shells parse in lanes, a few at a time: a read is parsed in turns of PARSE_TURN_BYTES, ranges
 /// of the read with no copy, and the turn is given back between them, so another shell's read
-/// goes in between. `parse` runs in the turn, `after` (the output listeners) outside it. The order
-/// inside one shell holds: its reads come from one reader thread, one after the other, and
-/// `parse` takes the output under the session's lock.
-pub fn parse_in_turns<'a, T>(
+/// goes in between. `parse` runs in the turn under the session's lock, `after` (the output
+/// listeners) outside both. The order inside one shell holds: its reads come from one reader
+/// thread, one after the other.
+///
+/// Lock order: the lane, then the session. A session that is busy (a snapshot, a reflow, a save)
+/// is never waited for with a lane held: the lane goes to another shell, and this read asks for
+/// a new turn once the session is free (T-0438).
+pub fn parse_in_turns<'a, S, T>(
     parsing: &Turns,
     read: &'a [u8],
-    mut parse: impl FnMut(&'a [u8]) -> T,
+    session: &Mutex<S>,
+    mut parse: impl FnMut(&mut S, &'a [u8]) -> T,
     mut after: impl FnMut(T),
 ) {
     for piece in read.chunks(PARSE_TURN_BYTES) {
-        let taken = {
-            let _turn = parsing.take();
-            parse(piece)
+        let taken = loop {
+            let turn = parsing.take();
+            let guard = match session.try_lock() {
+                Ok(guard) => Some(guard),
+                // A panic in one shell (a bug) must not stop its output.
+                Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+                Err(TryLockError::WouldBlock) => None,
+            };
+            if let Some(mut guard) = guard {
+                let taken = parse(&mut guard, piece);
+                drop(guard);
+                drop(turn);
+                break taken;
+            }
+            drop(turn);
+            drop(session.lock().unwrap_or_else(PoisonError::into_inner));
         };
         after(taken);
     }
@@ -163,6 +184,7 @@ pub fn take_output<'a>(session: &mut Session, read: &'a [u8]) -> Cow<'a, [u8]> {
         return all;
     }
     session.screen.write(&all);
+    session.kept_snapshot = None;
     queue_output(session, &all);
     frame_parsed(session);
     all
@@ -305,6 +327,7 @@ impl EndWait {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
     use std::sync::mpsc::channel;
     use std::time::Duration;
 
@@ -316,7 +339,8 @@ mod tests {
         let read: Vec<u8> = (0..40 * 1024).map(|at| (at % 251) as u8).collect();
         let parsing = Turns::default();
         let mut turns: Vec<&[u8]> = Vec::new();
-        parse_in_turns(&parsing, &read, |piece| piece, |piece| turns.push(piece));
+        let session = Mutex::new(());
+        parse_in_turns(&parsing, &read, &session, |_, p| p, |p| turns.push(p));
         let sizes: Vec<usize> = turns.iter().map(|turn| turn.len()).collect();
         assert_eq!(sizes, [PARSE_TURN_BYTES, PARSE_TURN_BYTES, 8 * 1024]);
         assert_eq!(turns.concat(), read);
@@ -326,12 +350,12 @@ mod tests {
 
     #[test]
     fn a_small_read_is_one_turn() {
-        let parsing = Turns::default();
+        let (parsing, session) = (Turns::default(), Mutex::new(()));
         let mut turns = 0;
-        parse_in_turns(&parsing, b"ls\r\n", |_| (), |()| turns += 1);
+        parse_in_turns(&parsing, b"ls\r\n", &session, |_, _| (), |()| turns += 1);
         assert_eq!(turns, 1);
         let full = vec![7; PARSE_TURN_BYTES];
-        parse_in_turns(&parsing, &full, |_| (), |()| turns += 1);
+        parse_in_turns(&parsing, &full, &session, |_, _| (), |()| turns += 1);
         assert_eq!(turns, 2);
     }
 
@@ -339,14 +363,15 @@ mod tests {
     /// shell takes the lock and parses.
     #[test]
     fn another_shell_parses_between_the_turns_of_a_flood() {
-        let parsing = Turns::default();
+        let (parsing, session) = (Turns::default(), Mutex::new(()));
         let flood = vec![b'x'; 64 * 1024];
         let mut order = Vec::new();
         std::thread::scope(|scope| {
             parse_in_turns(
                 &parsing,
                 &flood,
-                |piece| {
+                &session,
+                |_, piece| {
                     assert_eq!(parsing.asked(), 1, "a turn holds the lock");
                     piece.len()
                 },
@@ -368,5 +393,42 @@ mod tests {
         let turn = format!("flood {PARSE_TURN_BYTES}");
         let turn = turn.as_str();
         assert_eq!(order, [turn, "other shell", turn, turn, turn]);
+    }
+
+    // Regression (T-0438 B-T8): a reader held its lane while it waited for a session that a
+    // snapshot held, so the other shells waited for that snapshot too.
+    #[test]
+    fn no_lane_is_held_while_a_busy_session_is_waited_for() {
+        let (parsing, session) = (Turns::default(), Mutex::new(Vec::new()));
+        let (asked, heard) = channel();
+        std::thread::scope(|scope| {
+            let busy = session.lock().unwrap();
+            let (parsing, session) = (&parsing, &session);
+            let reader = scope.spawn(move || {
+                asked.send(()).unwrap();
+                parse_in_turns(
+                    parsing,
+                    b"out",
+                    session,
+                    |seen: &mut Vec<String>, piece| {
+                        seen.push(String::from_utf8_lossy(piece).into_owned());
+                    },
+                    |()| {},
+                );
+            });
+            heard.recv_timeout(Duration::from_secs(5)).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+            // The one lane is free while the reader waits: another shell takes it now.
+            let (done, other) = channel();
+            scope.spawn(move || {
+                let _turn = parsing.take();
+                done.send(()).unwrap();
+            });
+            other.recv_timeout(Duration::from_secs(5)).unwrap();
+            drop(busy);
+            reader.join().unwrap();
+        });
+        assert_eq!(*session.lock().unwrap(), ["out"]);
+        assert_eq!(parsing.asked(), 0);
     }
 }

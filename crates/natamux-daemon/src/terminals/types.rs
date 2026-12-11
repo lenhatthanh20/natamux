@@ -153,7 +153,13 @@ pub struct Session {
     pub ring: VecDeque<Bytes>,
     pub ring_bytes: usize,
     pub ring_start: u64,
+    /// When the shell last had no client, or started; and the timer that trims its ring.
+    pub unwatched_since: u64,
+    pub trim_timer: Option<TimerId>,
     pub snapshot: Option<SnapshotJob>,
+    /// The last snapshot of the screen, until the next output or resize changes the screen: an
+    /// attach to an idle shell shares it, with no new serialize of the whole history.
+    pub kept_snapshot: Option<Bytes>,
     pub paused: bool,
     /// Output of the last RESYNC_QUIET_WINDOW_MS, to tell when the shell is quiet.
     pub recent: VecDeque<(u64, u64)>,

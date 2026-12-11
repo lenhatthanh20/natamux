@@ -3,6 +3,7 @@
 //! joined by connectors; T-0246), with the details card of the selected node right under its
 //! row (T-0257).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -11,7 +12,7 @@ use natamux_proto::agents::activity::TaskUsage;
 use natamux_proto::events::task_event::{TaskEvent, WaitReason};
 use natamux_proto::stages::actions::StageFile;
 use natamux_proto::stages::progress::{StageProgress, StageStatus};
-use natamux_proto::stages::schema::Step;
+use natamux_proto::stages::schema::{Stage, Step};
 use natamux_proto::tasks::task::Task;
 use ui::prelude::*;
 
@@ -20,7 +21,7 @@ use super::ci_approval_rules::pending_ci_asks;
 use super::flow_rules::{CaretAt, NodeLinks};
 use super::stage_card::{ActionsInput, CardInput, FileChip, details_card, stage_card};
 use super::stage_choices::ChoiceBox;
-use super::stage_view_rules::{find_stage, missing_skills, ran_with_workflow, waiting_for_ci};
+use super::stage_view_rules::{missing_skills, ran_with_workflow, waiting_for_ci};
 use crate::agents::agent_choices::{custom_agents, workflow_agent};
 use crate::tasks::details_commands::{OnCommand, PanelCommand, StageToggle};
 use crate::tasks::usage_rules::{stage_usage, usage_line};
@@ -66,6 +67,8 @@ pub struct ProgressInput {
 pub(super) struct Ctx<'a> {
     input: &'a ProgressInput,
     by_id: BTreeMap<&'a str, &'a StageProgress>,
+    /// Each stage of the steps by id, made once per draw: a card looks up, not scans.
+    stages: BTreeMap<&'a str, &'a Stage>,
     workflow_ran: Vec<String>,
     ci: Vec<(String, String)>,
     ci_asks: Vec<String>,
@@ -159,15 +162,15 @@ impl Ctx<'_> {
         Some(details_card(input, at, self.on, cx))
     }
 
-    fn card_input(&self, id: &str, links: NodeLinks) -> Option<CardInput> {
-        let entry = (*self.by_id.get(id)?).clone();
-        let stage = find_stage(&self.input.steps, id)?.clone();
+    fn card_input(&self, id: &str, links: NodeLinks) -> Option<CardInput<'_>> {
+        let entry: &StageProgress = self.by_id.get(id)?;
+        let stage: &Stage = self.stages.get(id)?;
         let input = self.input;
         let task = &input.task;
         let current = entry.status == StageStatus::Current;
         let upcoming = entry.status == StageStatus::Upcoming;
-        let file = self.file_chip(&stage);
-        let boxes = self.boxes(&entry, &stage);
+        let file = self.file_chip(stage);
+        let boxes = self.boxes(entry, stage);
         let marked = task
             .skip_stages
             .as_ref()
@@ -182,7 +185,7 @@ impl Ctx<'_> {
             .map(|(_, missing)| missing.clone());
         let release = stage.kind == natamux_proto::stages::schema::StageKind::Release;
         let facts = card_facts(
-            &entry,
+            entry,
             stage.kind,
             upcoming && marked,
             &input.wait,
@@ -232,11 +235,11 @@ impl Ctx<'_> {
             // A done task's pull request was merged: Release finishes when it is.
             pr: (release && task.pr.is_some()).then(|| (task.pr.clone().unwrap_or_default(), done)),
             selected: input.selected.as_deref() == Some(id),
-            node_agent: node_agent(&stage, &input.task_agent),
+            node_agent: node_agent(stage, &input.task_agent),
             now_ms: input.now_ms,
             file,
-            entry,
-            stage,
+            entry: Cow::Borrowed(entry),
+            stage: Cow::Borrowed(stage),
         };
         Some(card)
     }
@@ -261,10 +264,20 @@ mod branches;
 #[path = "progress_steps.rs"]
 mod steps;
 
+/// Each stage of the steps by id; the first one wins, as a scan from the start finds it.
+fn stage_map(steps: &[Step]) -> BTreeMap<&str, &Stage> {
+    let mut stages = BTreeMap::new();
+    for stage in steps.iter().flat_map(Step::stages) {
+        stages.entry(stage.id.as_str()).or_insert(stage);
+    }
+    stages
+}
+
 /// The steps of the timeline, top to bottom, one element each so the panel can scroll to one.
 pub fn timeline(input: &ProgressInput, on: &OnCommand, cx: &App) -> Vec<AnyElement> {
     let ctx = Ctx {
         input,
+        stages: stage_map(&input.steps),
         by_id: input
             .progress
             .iter()

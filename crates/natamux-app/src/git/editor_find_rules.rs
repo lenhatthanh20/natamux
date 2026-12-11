@@ -4,10 +4,14 @@
 
 use std::ops::Range;
 
-pub use natamux_core::workspaces::text_find::{BadRegex, FindOptions, MAX_MATCHES, find_ranges};
+pub use natamux_core::workspaces::text_find::{BadRegex, FindOptions, MAX_MATCHES, Matcher};
 
 use crate::terminals::find_rules::{FindResults, find_count_label};
 use crate::text::minimal::Edit;
+
+/// A text longer than this is searched on a background thread: a key typed in the find bar of a
+/// big file must not wait for the scan.
+pub const BACKGROUND_FROM: usize = 128 * 1024;
 
 /// The edits that put `with` in place of the matches of `term` in `text`, front to back: every
 /// match, or only the one at `only`. With Regex on, `with` may name groups (`$1`, `$0`); else it
@@ -72,6 +76,8 @@ pub fn step_match(
 #[cfg(test)]
 #[allow(clippy::single_range_in_vec_init)]
 mod tests {
+    use natamux_core::workspaces::text_find::find_ranges;
+
     use super::*;
 
     fn options(match_case: bool, regex: bool) -> FindOptions {

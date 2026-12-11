@@ -33,12 +33,27 @@ The daemon sections below were written for the Node daemon, so they use its name
 - **Order.** `resize` and `snapshot` run in xterm write callbacks, after the output already received. After `dispose()` the callbacks do nothing. Output is flushed before every control message and pty resize.
 - **Size.** See Size claims.
 - **Input goes through `write()`, never `pty.write` directly.** It splits DEL (`\x7f`) runs from other text and keeps `INPUT_GAP_MS` (25 ms) between them. Plain typing, pastes and a held Backspace are not delayed. `paste` sends its Enter as a separate piece, `ENTER_AFTER_PASTE_MS` (100 ms) after the paste, because the Cursor CLI ignores an Enter read together with the paste end.
-- **Limits.** At most `MAX_SESSIONS` = 64 shells: 30 agents of the default pipeline plus plain terminals. History is limited by memory, not by a fixed row count.
+- **Limits.** At most `MAX_SESSIONS` = 512 shells in all and 64 per task (`MAX_SESSIONS_PER_TASK`; T-0438, was 64 and 32). Reason: a shell holds one pty fd, and the daemon raises its open file limit at start, so hundreds of shells fit; 64 a task leaves slots for other tasks (30 agents of the default pipeline plus plain terminals). History is limited by memory, not by a fixed row count.
+  - Cold history (C-T1): the daemon screen keeps the newest `DAEMON_HOT_HISTORY_ROWS` = 1,000 history rows as cells; older rows are kept as snapshot bytes and come back in a snapshot or a width change.
+  - Ring trim (C-T2): a shell with no client for 60 s (`UNWATCHED_TRIM_MS`) trims its output ring to the last frame and drops its kept snapshot; the next attach takes a snapshot, no resume.
+- **Threads and locks (T-0438).**
+  - `ps`: `natamux-pty` `table_flight.rs` is a single flight with generations. Every fresh table read that waits shares the next `ps`; a fresh caller never takes a read that started before it asked. 100 closes at once run at most 3 `ps`.
+  - Parse lanes: `Turns` gives each waiter its own condvar and wakes only the next ticket. A reader takes its lane, then `try_lock`s the session. When the session is busy (snapshot, reflow, save), it gives the lane back, waits for the session with no lane, and asks for a new turn. Lock order: lane, then session.
+  - Scheduler: a new timer wakes the runner only when it is the new first job. The quiet check (`check_quiet`) does its screen saves, foreground reads and the idle listener with `Scheduler::off_thread`. A shell with no client flushes its output in the reader thread at once (no flush timer); frames are shrunk to their size.
+  - Snapshot: `Session.kept_snapshot` keeps the last snapshot bytes until the next output (`take_output`) or resize (`set_size`); another attach shares them.
+  - Open shells file: a change marks the task (`open_shells_write.rs`, `WRITE_DELAY_MS` = 100 ms). One timer writes all marked tasks off the timer thread. `stop()` writes the pending state at shutdown. Lock order: `writing`, `state`, `pending`.
+  - File descriptors: the daemon raises the soft `RLIMIT_NOFILE` to min(hard, 10,240) at start (`natamux_pty::raise_fd_limit`). A shell holds one pty fd (reader, writer and resize share it).
 - **Ending.**
   - A done or cancelled task ends all its shells (`stage-shells.ts` `finish`). Removing a workspace ends them and waits (`closeAndWait`).
   - The shell of an ended task with no client ends after `ENDED_IDLE_MS` (60 s), unless a non-shell program runs in it. It is checked again later.
   - `closeOne` sends SIGHUP, then SIGKILL after `KILL_GRACE_MS`. The SIGKILL still goes out when the shell ended but a program that ignored SIGHUP (`leftover`) runs on; `closeAndWait` and `closeAllAndWait` wait for it.
   - Daemon shutdown awaits `closeAllAndWait`, so no shell outlives a quit. The desktop app waits for the daemon to exit (at most `DAEMON_STOP_WAIT_MS`, 5 s) before it quits.
+## App pane notes (T-0438)
+
+- **Find scan.** Terminal find scans in slices of 1,000 rows (`term/find_scan.rs`), with one lock per slice. It stops on a newer term (cancel flag) and at 10,000 matches. The scan starts 120 ms after the last edit of the term.
+- **Cell frame.** The cell frame keeps laid-out and shaped rows (`term/cell_rows.rs`). It reuses a row with the same cells, also when the row moved. Changed rows are found by a per-row cell compare, not by `term.damage()`.
+- **Primary selection.** On Linux the primary selection is written at mouse up.
+
 ## Protocol
 
 Output is binary. Everything else is one JSON text frame. Socket: `server.ts` (ticket, then `?cols&rows&terminal&visible=0|1`, and for a resume `&shellId[&offset]`). The daemon ignores binary frames from the client.

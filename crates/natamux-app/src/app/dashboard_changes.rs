@@ -6,6 +6,20 @@ use natamux_proto::tasks::task::Task;
 use super::dashboard_data::{DashboardData, Link, Notice, Part};
 use crate::components::toast_rules::ToastTone;
 
+/// A batch without the task lists a later list of the same batch replaces. No frame draws
+/// between two events of a batch, and a list holds every task, so the views lose nothing.
+pub fn latest_list_only(batch: Vec<DashboardEvent>) -> Vec<DashboardEvent> {
+    let last = batch
+        .iter()
+        .rposition(|event| matches!(event, DashboardEvent::Tasks(_)));
+    batch
+        .into_iter()
+        .enumerate()
+        .filter(|(at, event)| !matches!(event, DashboardEvent::Tasks(_)) || Some(*at) == last)
+        .map(|(_, event)| event)
+        .collect()
+}
+
 impl Notice {
     /// The toast of a code index build that failed (T-0434).
     pub fn index_failed(repo: &str, reason: &str) -> Notice {
@@ -335,5 +349,24 @@ mod tests {
         assert!(data.changes(&step("T-1")));
         let live = DashboardEvent::Status(LinkStatus::Live);
         assert!(data.changes(&live));
+    }
+
+    #[test]
+    fn a_batch_keeps_only_its_last_task_list() {
+        let list = |state| DashboardEvent::Tasks(vec![task("T-1", state, "a")]);
+        let batch = vec![
+            list(TaskState::Idle),
+            DashboardEvent::Jobs(Vec::new()),
+            list(TaskState::Running),
+            DashboardEvent::TaskChanged(Box::new(task("T-1", TaskState::Review, "b"))),
+        ];
+        let kept = latest_list_only(batch);
+        assert_eq!(kept.len(), 3);
+        assert!(matches!(kept[0], DashboardEvent::Jobs(_)));
+        assert!(matches!(
+            &kept[1],
+            DashboardEvent::Tasks(tasks) if tasks[0].state == TaskState::Running
+        ));
+        assert!(matches!(kept[2], DashboardEvent::TaskChanged(_)));
     }
 }

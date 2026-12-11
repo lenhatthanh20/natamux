@@ -7,7 +7,7 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
-use super::file_picker_match::match_word;
+use super::file_picker_match::{match_word, may_match};
 use crate::components::go_to_line::parse_line_target;
 use crate::git::change_rules::split_path;
 
@@ -52,6 +52,22 @@ pub fn parse_query(query: &str) -> (&str, Option<(u32, Option<u32>)>) {
             None => (query, None),
         },
         None => (query, None),
+    }
+}
+
+/// Numbers the rankings of Go to File: only the newest one may show its rows, so a late result
+/// never replaces a newer query's rows (T-0438 B-E8).
+#[derive(Default)]
+pub struct Newest(u64);
+
+impl Newest {
+    pub fn start(&mut self) -> u64 {
+        self.0 += 1;
+        self.0
+    }
+
+    pub fn is_newest(&self, ranking: u64) -> bool {
+        ranking == self.0
     }
 }
 
@@ -109,6 +125,9 @@ fn rank(
     recent: &[String],
     line: Option<(u32, Option<u32>)>,
 ) -> Option<Ranked> {
+    if !words.iter().all(|word| may_match(word, path)) {
+        return None;
+    }
     let (folder, name) = split_path(path);
     let folder_len = folder.chars().count();
     let (mut score, mut in_name, mut at) = (0, true, Vec::new());

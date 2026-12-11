@@ -67,12 +67,26 @@ impl Scheduler {
     pub fn after(&self, delay: u64, job: impl FnOnce() + Send + 'static) -> TimerId {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let at = self.now().saturating_add(delay);
-        let mut jobs = self.lock();
-        jobs.by_time.insert((at, id), Box::new(job));
-        jobs.times.insert(id, at);
-        drop(jobs);
-        self.wake.notify_all();
+        if self.insert(at, id, Box::new(job)) {
+            self.wake.notify_all();
+        }
         TimerId(id)
+    }
+
+    /// Adds a job. True when the runner must wake: the job is due no later than the first job,
+    /// or the first is due already. A later job needs no wake, as the runner already waits until
+    /// the first job's time (300 shells set a flush timer every few ms). A tie wakes too: the
+    /// runner's wait ends up to 1 ms (plus the OS's timer slack) after the first's ms starts, and
+    /// an echo flush behind it waited that long (T-0438).
+    fn insert(&self, at: u64, id: u64, job: Job) -> bool {
+        let now = self.now();
+        let mut jobs = self.lock();
+        jobs.by_time.insert((at, id), job);
+        jobs.times.insert(id, at);
+        jobs.by_time
+            .keys()
+            .next()
+            .is_some_and(|&(first, _)| first == at || first <= now)
     }
 
     /// Runs a slow job, such as a `ps`, on a thread of its own, so no timer waits for it. A manual
@@ -246,6 +260,45 @@ mod tests {
         assert_eq!(ran.load(Ordering::SeqCst), 0);
         scheduler.advance(0);
         assert_eq!(ran.load(Ordering::SeqCst), 1);
+    }
+
+    // Regression (T-0438 B-T7): every new timer woke the runner thread, also one due after the
+    // job it already waited for.
+    #[test]
+    fn only_a_job_that_becomes_the_first_wakes_the_runner() {
+        let scheduler = Scheduler::manual();
+        assert!(scheduler.insert(10, 1, Box::new(|| {})));
+        assert!(!scheduler.insert(20, 2, Box::new(|| {})));
+        assert!(scheduler.insert(5, 4, Box::new(|| {})));
+    }
+
+    // Regression (T-0438): a job due in the same ms as the first did not wake the runner, so it
+    // waited for the rest of the runner's wait, up to 1 ms (echo p95 0.1 -> 0.75 ms).
+    #[test]
+    fn a_job_due_with_the_first_wakes_the_runner() {
+        let scheduler = Scheduler::manual();
+        assert!(scheduler.insert(10, 1, Box::new(|| {})));
+        assert!(scheduler.insert(10, 2, Box::new(|| {})));
+        assert!(!scheduler.insert(11, 3, Box::new(|| {})));
+        // Once the first is due, any new job wakes the runner.
+        if let Clock::Manual(now) = &scheduler.clock {
+            // Not `advance`: that would run the jobs.
+            now.store(10, Ordering::SeqCst);
+        }
+        assert!(scheduler.insert(12, 4, Box::new(|| {})));
+    }
+
+    #[test]
+    fn a_later_job_does_not_hold_back_an_earlier_one_on_the_real_clock() {
+        let scheduler = Scheduler::real();
+        let (done, wait) = std::sync::mpsc::channel();
+        let late = done.clone();
+        scheduler.after(60_000, move || late.send("late").unwrap());
+        let start = Instant::now();
+        scheduler.after(5, move || done.send("early").unwrap());
+        assert_eq!(wait.recv_timeout(Duration::from_secs(5)).unwrap(), "early");
+        assert!(start.elapsed() < Duration::from_secs(2));
+        scheduler.stop();
     }
 
     #[test]

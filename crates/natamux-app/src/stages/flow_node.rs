@@ -361,7 +361,7 @@ fn header(
     cx: &App,
 ) -> Stateful<Div> {
     let colors = cx.theme().colors();
-    let entry = &input.entry;
+    let entry = &*input.entry;
     let hover_bg = colors.ghost_element_hover;
     let tile = tile(input, tone, accent, cx);
     let running = matches!(
@@ -442,7 +442,7 @@ fn selection_ring(color: Hsla) -> Div {
 
 /// The tone and the accent colour of a node.
 fn tone_of(input: &CardInput, cx: &App) -> (NodeTone, Hsla) {
-    let entry = &input.entry;
+    let entry = &*input.entry;
     let marked = input.facts.chip == CardChip::WillBeSkipped;
     let tone = node_tone(entry.status, entry.state, marked, input.ci_branch.is_some());
     let accent = tone

@@ -9,13 +9,16 @@
 
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 
-use gpui::{ClickEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyContext, Subscription};
+use gpui::{
+    ClickEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyContext, Subscription, Task,
+};
 use ui::{Tooltip, prelude::*};
 
 use super::code_target::FindTarget;
 use super::editor_find_rules::{
-    FindOptions, count_label, find_ranges, first_after, replace_edits, step_match,
+    BadRegex, FindOptions, Matcher, count_label, replace_edits, step_match,
 };
 use crate::app::commands_editor::EDITOR_FIND;
 use crate::app::shortcuts::{Back, FindNext, FindPrevious, ReplaceAll};
@@ -25,6 +28,12 @@ use crate::components::form::text_editor;
 use crate::terminals::pane_header::icon_button;
 use crate::text::minimal::Edit;
 use crate::text_view::text_box::{TextBox, TextEvent};
+
+#[path = "editor_find_search.rs"]
+mod search;
+
+/// A term, its options and what it compiled to.
+type Compiled = (String, FindOptions, Result<Option<Arc<Matcher>>, BadRegex>);
 
 /// The bar closed: its owner drops it.
 pub struct FindClosed;
@@ -43,6 +52,13 @@ pub struct EditorFind {
     active: Option<usize>,
     /// The first match after the cursor, where Enter goes first.
     first: usize,
+    /// The term compiled for the options it was compiled with: typing a key changes it, but
+    /// Enter, a replace or an edit of the text do not.
+    compiled: Option<Compiled>,
+    /// Counts the searches: a scan that comes back late for an older one is dropped.
+    search_id: u64,
+    /// The scan of a big text.
+    scan: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -83,6 +99,9 @@ impl EditorFind {
             matches: Vec::new(),
             active: None,
             first: 0,
+            compiled: None,
+            search_id: 0,
+            scan: None,
             _subscriptions: subscriptions,
         };
         find.run(cx);
@@ -124,25 +143,6 @@ impl EditorFind {
         }
     }
 
-    fn run(&mut self, cx: &mut Context<Self>) {
-        let term = self.term(cx);
-        let options = self.options;
-        let mut found = Ok(Vec::new());
-        self.target.read_text(cx, &mut |text: &str| {
-            found = find_ranges(text, &term, options);
-        });
-        self.invalid = found.is_err();
-        let matches = found.unwrap_or_default();
-        self.first = first_after(&matches, self.target.caret(cx));
-        // The same matches keep the active one: the editor tells of an edit one effect late, so
-        // this also runs after Replace has gone to the next match.
-        if matches != self.matches {
-            self.active = None;
-        }
-        self.matches = matches;
-        self.draw(cx);
-    }
-
     /// The edits of Replace (`only` one match) or Replace all, with the text of the Replace
     /// field. None while the row is hidden.
     fn edits(&self, only: Option<&Range<usize>>, cx: &App) -> Option<Vec<Edit>> {
@@ -170,7 +170,7 @@ impl EditorFind {
         };
         let caret = edit.range.start + edit.text.len();
         self.target.replace(&[edit], Some(caret), cx);
-        self.run(cx);
+        self.search(true, cx);
         self.active = None;
         self.step(true, window, cx);
     }
@@ -181,7 +181,7 @@ impl EditorFind {
             return;
         };
         self.target.replace(&edits, None, cx);
-        self.run(cx);
+        self.search(true, cx);
     }
 
     fn on_replace_all(&mut self, _: &ReplaceAll, _: &mut Window, cx: &mut Context<Self>) {

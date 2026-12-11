@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use gpui::{App, Bounds, Context, Modifiers, MouseDownEvent, Pixels, Point, Window, point, px};
-use natamux_syntax::definitions::{Definition, Kind, definitions};
+use natamux_syntax::definitions::{Definition, Kind, definitions_named};
 use natamux_syntax::lookup::{Lookup, Want, lookup_at};
 
 use super::code_view::CodeView;
@@ -121,8 +121,8 @@ impl CodeView {
             });
         };
         let lookup = lookup_at(lang, tree, text, at, word);
-        let (local, on_definition) =
-            local_hits(definitions(lang, tree, text), &lookup, row_column(text, at));
+        let defs = definitions_named(lang, tree, text, &lookup.name);
+        let (local, on_definition) = local_hits(defs, &lookup, row_column(text, at));
         Some(Jump {
             lookup,
             local,

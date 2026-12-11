@@ -79,6 +79,19 @@ It sets this repository to sign tags with the key (`gpg.format ssh`, `user.signi
 
 `scripts/sign-release.sh` checks the tag against `~/.ssh/allowed_signers` (or the file in `NATAMUX_TAG_SIGNERS`). Keep that file outside the repository: anyone who can push could add a key to a file in it.
 
+## Package formats
+
+`scripts/package-rust-desktop.sh` and `scripts/natamux-windows.nsi` make the downloads (T-0438: smaller packages; `dmg_mb` and `windows_installer_mb` in `docs/perf.md`).
+
+| File | Format | Why |
+|---|---|---|
+| `Natamux-mac-*.dmg` | `hdiutil create -format ULMO` (lzma). It was `UDZO` (zlib). The app needs macOS 11 and `ULMO` needs 10.15, so every supported Mac mounts it. | Smaller download. If `ULMO` adds more than 1 s to the mount step of the update, use `ULFO` (lzfse) |
+| `Natamux-win-x64.exe` | NSIS with `SetCompressor /SOLID lzma` as the first command after the includes. The unpack checks of the release job (`7z l`, `7z x`) read it as before. | Smaller download |
+| `Natamux-linux-x64.tar.gz` | gzip, unchanged. `natamux-update` reads this format. | Installed apps update from it |
+| `Natamux-linux-x86_64.AppImage`, `Natamux-linux-amd64.deb` | unchanged | |
+
+An installed older app updates itself from the new dmg or exe: the dry run (`tag=main`) must show this on macOS and Windows before a release.
+
 ## What the app checks
 
 Before it trusts any hash in `SHA256SUMS.txt`, the Rust app downloads `SHA256SUMS.txt.minisig` from the same release and checks it with `natamux-update`:

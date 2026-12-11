@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Action, AnyElement, App, AppContext, Bounds, Context, DefiniteLength, DismissEvent, Entity,
-    EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription, Window,
-    prelude::FluentBuilder, px,
+    EventEmitter, FocusHandle, Focusable, Pixels, SharedString, Subscription,
+    UniformListScrollHandle, Window, prelude::FluentBuilder, px,
 };
 
 use crate::color::Color;
@@ -30,6 +30,8 @@ mod look;
 mod nav;
 #[path = "context_menu_rows.rs"]
 mod rows;
+#[path = "context_menu_virtual.rs"]
+mod virtual_rows;
 
 type RowRender = Box<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 type Handler = Rc<dyn Fn(Option<&FocusHandle>, &mut Window, &mut App)>;
@@ -293,6 +295,8 @@ pub struct ContextMenu {
     blur_grace_until: Option<Instant>,
     /// The next focus-in does not pick a row. Always on without accessibility support.
     skip_focus_select: bool,
+    /// Scrolls the virtual list of a long menu to the picked row.
+    scroll: UniformListScrollHandle,
     _on_blur: Subscription,
 }
 
@@ -356,6 +360,7 @@ impl ContextMenu {
             side: Side::new(),
             blur_grace_until: None,
             skip_focus_select: !a11y,
+            scroll: UniformListScrollHandle::new(),
             _on_blur: on_blur,
         }
     }

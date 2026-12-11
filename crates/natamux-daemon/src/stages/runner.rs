@@ -12,7 +12,6 @@ use natamux_core::js::iso_from_millis;
 use natamux_core::security::{CiMode, ci_mode};
 use natamux_core::stages::lanes::terminal_lane;
 use natamux_core::stages::terminal_lane::stage_of_terminal;
-use natamux_core::tasks::dependencies::{open_subtasks, waiting_on};
 use natamux_git::worktrees::tracks_path;
 use natamux_proto::events::task_event::{RECORD_ONLY_EVENT_TYPES, TaskEvent};
 use natamux_proto::stages::schema::{Stage, StageKind, Step};
@@ -244,16 +243,17 @@ impl StageRun {
         if self.state().waiting_for_tasks.is_empty() {
             return;
         }
-        let all = self.all_tasks();
         let waiting: Vec<String> = self.state().waiting_for_tasks.iter().cloned().collect();
         for id in waiting {
-            let task = all.iter().find(|candidate| candidate.id == id);
-            let free = task.is_none_or(|task| {
-                waiting_on(task, &all).is_empty() && open_subtasks(task, &all).is_empty()
-            });
+            // A map lookup of the task and its subtasks: no copy of every task. A failed read
+            // counts as no task, as the old list read did.
+            let blockers = self.options.tasks.blockers_of(&id).unwrap_or_default();
+            let free = blockers
+                .as_ref()
+                .is_none_or(|held| held.waiting_on.is_empty() && held.open_subtasks.is_empty());
             if free {
                 self.state().waiting_for_tasks.remove(&id);
-                if task.is_some() {
+                if blockers.is_some() {
                     self.start_in_background(&id, &[TaskState::Ready, TaskState::Draft], None);
                 }
             }

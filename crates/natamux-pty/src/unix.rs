@@ -9,7 +9,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use nix::fcntl::{FcntlArg, FdFlag, fcntl};
 use nix::pty::{Winsize, openpty};
@@ -23,6 +23,7 @@ use crate::pty::{Pty, PtyEvents, Signal, SpawnOptions};
 use crate::sandbox_plan::{IsolationPlan, prepare};
 use crate::sandbox_sweep::{holders, sweep};
 use crate::shell_command::shell_command;
+use crate::table_flight::Flight;
 
 /// After the shell ended, how long the reader may take to hand over the last output before the
 /// exit is told. A job that keeps the pty open must not hold the exit back.
@@ -80,6 +81,8 @@ pub fn spawn(options: SpawnOptions) -> io::Result<Box<dyn Pty>> {
             if nix::libc::ioctl(0, nix::libc::TIOCSCTTY as _, 0) == -1 {
                 return Err(io::Error::last_os_error());
             }
+            // The daemon raised its own limit; a shell keeps the default one.
+            crate::fd_limit::restore_soft_limit()?;
             if let Some(prepared) = &prepared {
                 prepared.restrict()?;
             }
@@ -88,9 +91,11 @@ pub fn spawn(options: SpawnOptions) -> io::Result<Box<dyn Pty>> {
     }
     let child = command.spawn()?;
     let pid = child.id() as i32;
-    let writer = start_writer(File::from(master.try_clone()?));
+    // The reader, the writer and resize share one fd: a shell costs one descriptor, not three.
+    let master = Arc::new(File::from(master));
+    let writer = start_writer(Arc::clone(&master));
     Ok(Box::new(UnixPty {
-        reader: Some(File::from(master.try_clone()?)),
+        reader: Some(Arc::clone(&master)),
         master,
         child: Some(child),
         pid,
@@ -124,8 +129,8 @@ fn winsize(cols: u16, rows: u16) -> Winsize {
 }
 
 struct UnixPty {
-    master: OwnedFd,
-    reader: Option<File>,
+    master: Arc<File>,
+    reader: Option<Arc<File>>,
     child: Option<Child>,
     pid: i32,
     writer: Sender<Vec<u8>>,
@@ -135,9 +140,10 @@ struct UnixPty {
     sweep_mark: Option<String>,
 }
 
-fn start_writer(mut file: File) -> Sender<Vec<u8>> {
+fn start_writer(file: Arc<File>) -> Sender<Vec<u8>> {
     let (sender, receiver) = mpsc::channel::<Vec<u8>>();
     thread::spawn(move || {
+        let mut file: &File = &file;
         for data in receiver {
             if file.write_all(&data).is_err() {
                 return;
@@ -206,7 +212,7 @@ impl Pty for UnixPty {
     }
 
     fn foreground(&self) -> Option<String> {
-        let group = tcgetpgrp(&self.master).ok()?;
+        let group = tcgetpgrp(&*self.master).ok()?;
         process_name(group.as_raw())
     }
 
@@ -247,12 +253,13 @@ fn take_read(buffer: &mut Vec<u8>, read: usize) -> Vec<u8> {
 }
 
 fn read_loop(
-    mut reader: File,
+    reader: Arc<File>,
     mut on_data: Box<dyn FnMut(Vec<u8>) + Send>,
     paused: &(Mutex<bool>, Condvar),
     eof: Sender<()>,
 ) {
     let mut buffer = vec![0u8; READ_BYTES];
+    let mut reader: &File = &reader;
     loop {
         if let Ok(flag) = paused.0.lock() {
             // Not held while reading, so a pause never waits for output.
@@ -300,23 +307,12 @@ fn ps(args: &[&str]) -> Option<String> {
 }
 
 /// The table every shell shares, and when it was read.
-static PROCESS_TABLE: Mutex<Option<(Instant, Arc<ProcessTable>)>> = Mutex::new(None);
+static PROCESS_TABLE: Flight<ProcessTable> = Flight::new();
 
-/// One `ps` at a time: the callers that come meanwhile take its table. `fresh`: a kill or a
-/// leftover check needs the processes of now.
+/// One `ps` at a time: the callers that come meanwhile share the next one. `fresh`: a kill or a
+/// leftover check needs the processes of now, from a `ps` that started after it asked.
 fn read_processes(fresh: bool) -> Arc<ProcessTable> {
-    let Ok(mut cached) = PROCESS_TABLE.lock() else {
-        return Arc::new(read_table());
-    };
-    if let Some((at, table)) = cached.as_ref()
-        && !fresh
-        && at.elapsed() < PROCESS_TABLE_TTL
-    {
-        return Arc::clone(table);
-    }
-    let table = Arc::new(read_table());
-    *cached = Some((Instant::now(), Arc::clone(&table)));
-    table
+    PROCESS_TABLE.get(fresh, PROCESS_TABLE_TTL, read_table)
 }
 
 fn read_table() -> ProcessTable {

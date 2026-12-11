@@ -5,13 +5,50 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use natamux_git::gh::{
-    PullRequestRef, find_pull_request, find_pull_requests, parse_pull_request_ref,
+    GitHubError, PullRequestRef, find_pull_request, find_pull_requests, parse_pull_request_ref,
     read_pull_request_statuses,
 };
+use natamux_proto::tasks::task::Task;
 use serde_json::json;
 
-use super::{Inner, WatchError, candidate, is_watched, locked};
+use super::{Inner, candidate, is_watched, locked};
+use crate::tasks::errors::TaskError;
 use crate::tasks::helpers::compare_text;
+
+/// How long the branch list of a project is kept for the checks of single tasks.
+const BRANCHES_KEPT_MS: u64 = 10_000;
+
+#[derive(Debug)]
+pub enum WatchError {
+    GitHub(GitHubError),
+    Task(TaskError),
+    /// git could not tell whether origin has the branch.
+    Git(String),
+}
+
+impl std::fmt::Display for WatchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            WatchError::GitHub(error) => write!(f, "{error}"),
+            WatchError::Task(error) => write!(f, "{error}"),
+            WatchError::Git(text) => f.write_str(text),
+        }
+    }
+}
+
+impl std::error::Error for WatchError {}
+
+impl From<GitHubError> for WatchError {
+    fn from(error: GitHubError) -> WatchError {
+        WatchError::GitHub(error)
+    }
+}
+
+impl From<TaskError> for WatchError {
+    fn from(error: TaskError) -> WatchError {
+        WatchError::Task(error)
+    }
+}
 
 /// The watched tasks of one GitHub repository. `folder`: the Natamux repository of the first one.
 struct RepoBatch {
@@ -66,15 +103,15 @@ impl Inner {
         if !locked(&self.state).finding.insert(task_id.to_string()) {
             return Ok(());
         }
-        let result = self.look(task_id, workspace, branch);
+        let result = self.look(&task, workspace, branch);
         locked(&self.state).finding.remove(task_id);
         result
     }
 
-    fn look(&self, task_id: &str, workspace: &str, branch: &str) -> Result<(), WatchError> {
+    fn look(&self, task: &Task, workspace: &str, branch: &str) -> Result<(), WatchError> {
+        let task_id = task.id.as_str();
         let worktree = Path::new(workspace);
-        let on_origin = (self.remote_branches)(worktree).map_err(WatchError::Git)?;
-        if !on_origin.contains(branch) {
+        if !self.on_origin(task.repo.as_deref().unwrap_or(workspace), worktree, branch)? {
             locked(&self.state).on_origin.remove(task_id);
             return Ok(());
         }
@@ -83,6 +120,28 @@ impl Inner {
             Some(url) => self.record_found(task_id, &url),
             None => Ok(()),
         }
+    }
+
+    /// Whether origin has `branch`, from the list of `project` read in the last 10 s. Only a hit
+    /// is taken from the kept list: a branch pushed since then makes a fresh read.
+    fn on_origin(&self, project: &str, worktree: &Path, branch: &str) -> Result<bool, WatchError> {
+        let now = self.now();
+        let kept = {
+            let state = locked(&self.state);
+            let known = state.branches.get(project);
+            known.is_some_and(|(at, branches)| {
+                now.saturating_sub(*at) < BRANCHES_KEPT_MS && branches.contains(branch)
+            })
+        };
+        if kept {
+            return Ok(true);
+        }
+        let branches = (self.remote_branches)(worktree).map_err(WatchError::Git)?;
+        let found = branches.contains(branch);
+        locked(&self.state)
+            .branches
+            .insert(project.to_string(), (now, branches));
+        Ok(found)
     }
 
     /// Links the pull requests of all candidates, with one gh call per project: a call per task

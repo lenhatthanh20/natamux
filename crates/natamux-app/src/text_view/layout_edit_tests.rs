@@ -208,9 +208,9 @@ fn edit(step: usize, lines: &mut Vec<String>) {
     }
 }
 
-/// A layout with spacers (a diff side) is laid out line by line as before.
+/// A layout that gains or loses spacers (a diff side) is laid out line by line as before.
 #[gpui::test]
-fn a_layout_with_spacers_is_not_edited(cx: &mut TestAppContext) {
+fn a_layout_with_new_spacers_is_not_edited(cx: &mut TestAppContext) {
     let cx = cx.add_empty_window();
     cx.update(|window, _| {
         let spaced = LayoutKey {
@@ -225,5 +225,46 @@ fn a_layout_with_spacers_is_not_edited(cx: &mut TestAppContext) {
             ..key(2)
         };
         assert!(!old.takes_edit(&wider));
+    });
+}
+
+/// C-D2: a diff side whose coloured window moved keeps its lines below the window, and every
+/// line keeps its spacers; a change of its line count is laid out whole.
+#[gpui::test]
+fn a_moved_window_keeps_the_spacers(cx: &mut TestAppContext) {
+    let cx = cx.add_empty_window();
+    cx.update(|window, _| {
+        let window: &Window = window;
+        let mut lines: Vec<String> = (0..40).map(|n| format!("line {n}")).collect();
+        let text = SharedString::from(lines.join("\n"));
+        let mut above = vec![0_usize; 41];
+        above[3] = 2;
+        above[12] = 1;
+        above[30] = 3;
+        above[40] = 4;
+        let blocks: Rc<[usize]> = Rc::from(above);
+        let spaced = || LayoutKey {
+            blocks: Some(blocks.clone()),
+            ..key(1)
+        };
+        let old = Layout::build_all(spaced(), &text, &runs_of(&text, &(0..10)), None, window);
+        let runs = runs_of(&text, &(5..15));
+        assert!(old.takes_edit(&spaced()));
+        assert!(old.edit_of(&spaced(), &text, &runs, window).is_some());
+        let new = Layout::build(spaced(), &text, &runs, Some(&old), window);
+        let whole = Layout::build_all(spaced(), &text, &runs, None, window);
+        assert_eq!((new.rows, new.width), (whole.rows, whole.width));
+        assert_eq!(new.lines.len(), whole.lines.len());
+        for (index, (a, b)) in new.lines.iter().zip(&whole.lines).enumerate() {
+            let place = |line: &Line| (line.start, line.len, line.first_row, line.most);
+            assert_eq!(place(a), place(b), "line {index}");
+            assert!(a.rows.runs == b.rows.runs, "line {index}");
+        }
+        assert!((20..40).all(|at| Rc::ptr_eq(&old.lines[at].rows, &new.lines[at].rows)));
+
+        lines.remove(20);
+        let fewer = SharedString::from(lines.join("\n"));
+        let runs = runs_of(&fewer, &(0..10));
+        assert!(old.edit_of(&spaced(), &fewer, &runs, window).is_none());
     });
 }

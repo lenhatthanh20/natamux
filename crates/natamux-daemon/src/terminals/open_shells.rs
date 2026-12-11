@@ -3,6 +3,7 @@
 //! restarts wait until a dashboard opens the task.
 //!
 //! Locks: the state lock is never held while publishing on the bus, as this listens to it too.
+//! Order: `writing`, then `state`, then `pending` (`open_shells_write`).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -11,8 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use natamux_agents::custom::has_adapter;
 
 use super::limits::SHELL_PROGRAMS;
+use super::open_shells_write::{Pending, lock_of};
 use super::screen_files::keep_screens;
-use super::shell_files::{OpenShell, delete_open_shells, save_open_shells};
+use super::shell_files::{OpenShell, delete_open_shells};
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::shared::scheduler::{Scheduler, TimerId};
 
@@ -110,6 +112,11 @@ pub(super) struct State {
 pub struct OpenShells {
     pub(super) options: OpenShellsOptions,
     pub(super) state: Mutex<State>,
+    /// The tasks whose file waits for its write.
+    pub(super) pending: Mutex<Pending>,
+    /// Held while files are written or deleted, so an older list never lands after a newer
+    /// one, and a forgotten task's file never comes back.
+    pub(super) writing: Mutex<()>,
     pub(super) this: Weak<OpenShells>,
 }
 
@@ -132,6 +139,8 @@ impl OpenShells {
         Arc::new_cyclic(|this| OpenShells {
             options,
             state: Mutex::new(State::default()),
+            pending: Mutex::default(),
+            writing: Mutex::new(()),
             this: this.clone(),
         })
     }
@@ -382,6 +391,8 @@ impl OpenShells {
     }
 
     pub fn forget(&self, task_id: &str) {
+        let _writing = lock_of(&self.writing);
+        self.drop_pending(task_id);
         let mut guard = self.lock();
         let state = &mut *guard;
         state.entries.remove(task_id);
@@ -410,8 +421,8 @@ impl OpenShells {
         let _ = keep_screens(&self.options.data_dir, task_id, &[]);
     }
 
-    /// Before the shutdown closes every shell. After this the list is not written again, so the
-    /// shells that the shutdown ends stay in it, as after a kill.
+    /// Before the shutdown closes every shell. Writes the changes that wait, then the list is not
+    /// written again, so the shells that the shutdown ends stay in it, as after a kill.
     pub fn stop(&self) {
         let mut guard = self.lock();
         let state = &mut *guard;
@@ -424,6 +435,8 @@ impl OpenShells {
         if let Some(id) = state.subscription.take() {
             self.options.bus.unsubscribe(id);
         }
+        drop(guard);
+        self.write_pending();
     }
 
     pub(super) fn set(&self, task_id: &str, terminal: &str, entry: Entry) {
@@ -437,33 +450,6 @@ impl OpenShells {
         }
         shells.insert(terminal.into(), entry);
         self.write(&state, task_id);
-    }
-
-    pub(super) fn write(&self, state: &State, task_id: &str) {
-        let mut shells: Vec<OpenShell> = state
-            .entries
-            .get(task_id)
-            .into_iter()
-            .flatten()
-            .map(|(name, entry)| OpenShell {
-                name: name.clone(),
-                agent: entry.agent.clone(),
-                session: entry.session.clone(),
-                paused: state.paused.contains(&key_of(task_id, name)),
-            })
-            .collect();
-        shells.sort_by_key(|shell| shell.name.parse::<u32>().unwrap_or(u32::MAX));
-        let data_dir = &self.options.data_dir;
-        let names: Vec<&str> = shells.iter().map(|shell| shell.name.as_str()).collect();
-        let _ = keep_screens(data_dir, task_id, &names);
-        // The list is a convenience: a full disk must not break a shell.
-        let _ = if shells.is_empty() {
-            delete_open_shells(data_dir, task_id)
-        } else if let Some(save) = &self.options.save {
-            save(data_dir, task_id, &shells)
-        } else {
-            save_open_shells(data_dir, task_id, &shells)
-        };
     }
 
     pub(super) fn in_foreground(&self, task_id: &str, terminal: &str) -> bool {

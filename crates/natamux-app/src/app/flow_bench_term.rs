@@ -9,18 +9,23 @@
 //!
 //! Memory: the app's RSS before 6 panes with a full history open, once they show it, and once
 //! they are hidden, per terminal.
+//!
+//! The flows of the owner's scale (full-screen panes, wide pane, wheel, drag, find, grid events,
+//! parse speed) are in `flow_bench_tui.rs`.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
 use gpui::{App, AsyncApp, Entity, Focusable as _, Keystroke, WindowHandle};
+use natamux_client::TerminalStatus;
 use natamux_proto::terminals::history::scrollback_lines;
 
 use super::super::{SETTLE, any_frame, drawn_when, in_window, record, sleep};
 use super::{PANES, PANES_OPEN, QUIET_FOR, back, overlay_on};
 use crate::app::fake_daemon;
 use crate::app::window::Root;
+use crate::components::motion;
 use crate::perf::report::process_usage;
 use crate::perf::{draws, overlay, stats};
 use crate::terminals::agent_panes::pane_candidates;
@@ -44,6 +49,15 @@ const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyz";
 const HISTORY_COLS: u16 = 120;
 /// The panes parse a full history within this.
 const HISTORY_PARSED: Duration = Duration::from_secs(4);
+/// Focus changes timed, after one warm-up.
+const FOCUS_RUNS: usize = 10;
+/// The strip waits 200 ms before it shows; draws are counted from after that, for a second.
+const STRIP_SHOWN: Duration = Duration::from_millis(500);
+const LINK_DOWN_FOR: Duration = Duration::from_secs(1);
+
+#[path = "flow_bench_tui.rs"]
+mod tui;
+pub(super) use tui::{drag, find_stall, grid_events, parse_app, scroll, tui_spinner, wide};
 
 pub(super) async fn flood(
     handle: WindowHandle<Root>,
@@ -312,4 +326,86 @@ fn rss_mb() -> Result<f64> {
 
 fn ms(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1000.0
+}
+
+/// `focus_gain_draw_ms`: the frame after the window becomes active again, on the Agents grid with
+/// 6 panes. It drives what the app does on a focus change (`motion::set_active`, which
+/// `window_watch.rs` calls), so the real OS focus never moves.
+pub(super) async fn focus_gain(
+    handle: WindowHandle<Root>,
+    extra: &mut BTreeMap<String, f64>,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    back(handle, cx)?;
+    let (ids, fresh) = candidates(handle, PANES, cx)?;
+    open_grid(handle, &ids, &fresh, cx)?;
+    sleep(PANES_OPEN, cx).await;
+    let was_active = cx.update(|cx| motion::window_active(cx));
+    let runs = focus_runs(handle, cx).await;
+    cx.update(|cx| motion::set_active(was_active, cx));
+    let mut runs = runs?;
+    extra.insert("focus_gain_draw_ms".into(), ms(median(&mut runs)));
+    back(handle, cx)
+}
+
+async fn focus_runs(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<Vec<Duration>> {
+    let mut runs = Vec::new();
+    for run in 0..=FOCUS_RUNS {
+        cx.update(|cx| motion::set_active(false, cx));
+        sleep(SETTLE, cx).await;
+        cx.update(|cx| motion::set_active(true, cx));
+        let (start, drawn) = drawn_when(handle, cx, any_frame(0)).await?;
+        if run > 0 {
+            runs.push(drawn.saturating_duration_since(start));
+        }
+        sleep(SETTLE, cx).await;
+    }
+    Ok(runs)
+}
+
+fn median(runs: &mut [Duration]) -> Duration {
+    runs.sort();
+    runs.get(runs.len() / 2).copied().unwrap_or_default()
+}
+
+/// `reconnect_grid_6_draws`: the window's draws in one second while the 6 panes of the Agents
+/// grid show the strip after a link drop. The fake sends `Reconnecting`, then `Open` again.
+pub(super) async fn reconnect_grid(
+    handle: WindowHandle<Root>,
+    extra: &mut BTreeMap<String, f64>,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    back(handle, cx)?;
+    let (ids, fresh) = candidates(handle, PANES, cx)?;
+    let fake = fake_daemon::shared();
+    let echoes: Vec<_> = fresh.iter().map(|id| fake.echo(id, "1")).collect();
+    open_grid(handle, &ids, &fresh, cx)?;
+    sleep(PANES_OPEN, cx).await;
+    let terminals = fresh
+        .iter()
+        .map(|id| opened(id, cx))
+        .collect::<Result<Vec<_>>>()?;
+    for echo in &echoes {
+        echo.send_status(&TerminalStatus::Reconnecting);
+    }
+    sleep(STRIP_SHOWN, cx).await;
+    let down = cx.update(|cx| {
+        let app: &App = cx;
+        let strip = TerminalStatus::Reconnecting;
+        terminals
+            .iter()
+            .all(|terminal| *terminal.read(app).status() == strip)
+    });
+    draws::take();
+    sleep(LINK_DOWN_FOR, cx).await;
+    let drawn = draws::take();
+    for echo in &echoes {
+        echo.send_status(&TerminalStatus::Open);
+    }
+    sleep(SETTLE, cx).await;
+    if !down {
+        return Err(anyhow!("a pane did not show Reconnecting after the drop"));
+    }
+    extra.insert("reconnect_grid_6_draws".into(), drawn as f64);
+    back(handle, cx)
 }

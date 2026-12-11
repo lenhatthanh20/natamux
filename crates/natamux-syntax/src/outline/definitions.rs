@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use tree_sitter::{Node, Parser, Tree};
 
 use crate::languages::Lang;
-use crate::outline::{OutlineItem, outline};
+use crate::outline::{OutlineItem, outline, outline_in};
 use crate::php_facts::{PhpFacts, php_facts};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -164,10 +164,45 @@ pub fn definitions(lang: &'static Lang, tree: &Tree, text: &str) -> Vec<Definiti
     if !is_indexed(lang) {
         return Vec::new();
     }
+    definitions_of(tree, text, outline(lang, tree, text))
+}
+
+/// More places than this and the whole outline is cheaper than one query per place.
+const MOST_PLACES: usize = 32;
+
+/// The definitions of `name` (and the items around them): the outline is read only where the
+/// name is written, not over the whole file. Other names may come along; callers filter.
+pub fn definitions_named(
+    lang: &'static Lang,
+    tree: &Tree,
+    text: &str,
+    name: &str,
+) -> Vec<Definition> {
+    if !is_indexed(lang) {
+        return Vec::new();
+    }
+    let places: Vec<_> = text
+        .match_indices(name)
+        .take(MOST_PLACES + 1)
+        .map(|(at, found)| at..at + found.len())
+        .collect();
+    if name.is_empty() || places.len() > MOST_PLACES {
+        return definitions(lang, tree, text);
+    }
+    let mut items: Vec<OutlineItem> = places
+        .into_iter()
+        .flat_map(|range| outline_in(lang, tree, text, Some(range)))
+        .collect();
+    items.sort_by_key(|item| (item.range.start, std::cmp::Reverse(item.range.end)));
+    items.dedup_by(|later, earlier| later.range == earlier.range);
+    definitions_of(tree, text, items)
+}
+
+fn definitions_of(tree: &Tree, text: &str, items: Vec<OutlineItem>) -> Vec<Definition> {
     let lines = line_starts(text);
     let mut stack: Vec<Enclosing> = Vec::new();
     let mut found = Vec::new();
-    for item in outline(lang, tree, text) {
+    for item in items {
         while stack.last().is_some_and(|top| top.end <= item.range.start) {
             stack.pop();
         }

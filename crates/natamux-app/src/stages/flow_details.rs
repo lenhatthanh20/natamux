@@ -39,7 +39,7 @@ fn agent_chip(input: &CardInput) -> Option<AnyElement> {
 /// The name with its marks, on the details card: agent with its name, the person mark of a
 /// manual gate, rounds and the workflow.
 fn details_name_row(input: &CardInput, tone: NodeTone, cx: &App) -> Div {
-    let entry = &input.entry;
+    let entry = &*input.entry;
     let manual = input.stage.gate == Gate::Manual && input.stage.kind != StageKind::Release;
     h_flex()
         .min_w_0()

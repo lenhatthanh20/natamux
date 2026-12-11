@@ -12,6 +12,7 @@ fn hook(signal: Signal, details: Value) -> NormalizedHook {
         cwd: None,
         details,
         summary: None,
+        tool: None,
         transcript: None,
     }
 }

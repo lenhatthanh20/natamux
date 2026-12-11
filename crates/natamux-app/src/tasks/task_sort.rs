@@ -1,7 +1,7 @@
 //! The order of the task table (`sortTasks`, `nextSort`, `STATE_ORDER`).
 
 use std::borrow::Borrow;
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
 use natamux_proto::agents::activity::TaskUsage;
@@ -172,7 +172,12 @@ pub fn sort_task_refs<'a, T: Borrow<Task>>(
     usage: &BTreeMap<String, TaskUsage>,
 ) -> Vec<&'a T> {
     let Some(column) = sort else {
-        sorted.sort_by(|a, b| by_default(task_of(*a), task_of(*b)));
+        // `by_default` as a key read once per task: the table sorts on each task event.
+        sorted.sort_by_cached_key(|held| {
+            let task = task_of(*held);
+            let number = Reverse(task_number(&task.id));
+            (state_rank(task.state), number, Reverse(task.id.as_str()))
+        });
         return sorted;
     };
     // The value is made once per task, not twice per compare.
@@ -278,6 +283,21 @@ mod tests {
             strs(&ids(None)),
             ["T-0003", "T-0005", "T-0004", "T-0010", "T-0002", "T-0001"]
         );
+    }
+
+    #[test]
+    fn the_default_key_gives_the_order_of_the_default_compare() {
+        // Each task comes 6 times: equal tasks must keep their order too.
+        let ids = ["T-10", "T-010", "T-9", "X", "T-0", "T-3"];
+        let states = [TaskState::Done, TaskState::Running, TaskState::Review];
+        let list: Vec<Task> = (0..36)
+            .map(|at| task(ids[at % ids.len()], "", states[at % states.len()]))
+            .collect();
+        let mut want: Vec<&Task> = list.iter().collect();
+        want.sort_by(|a, b| by_default(a, b));
+        let (stats, usage) = (BTreeMap::new(), BTreeMap::new());
+        let got = sort_task_refs(list.iter().collect(), None, &stats, &usage);
+        assert!(got.iter().zip(&want).all(|(a, b)| std::ptr::eq(*a, *b)));
     }
 
     #[test]

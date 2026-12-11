@@ -335,14 +335,34 @@ pub fn unread_count<T: Borrow<Task>>(
     seen: &[(String, TaskState)],
     results: &[(String, String)],
 ) -> usize {
+    // It runs on each task event: a scan of up to 1,000 entries per task cost O(tasks x 1,000).
+    let (seen, results) = (first_by_id(seen), first_by_id(results));
     tasks
         .iter()
         .map(task_of)
         .filter(|task| {
-            (task.state == TaskState::Idle && is_unseen(seen, &task.id, task.state))
-                || is_result_unseen(results, task)
+            let id = task.id.as_str();
+            (task.state == TaskState::Idle && is_unseen(entry_of(&seen, id), id, task.state))
+                || is_result_unseen(entry_of(&results, id), task)
         })
         .count()
+}
+
+/// The entries by id. Built from the end, so the first entry of an id wins, as a scan finds it.
+fn first_by_id<V>(entries: &[(String, V)]) -> HashMap<&str, &(String, V)> {
+    entries
+        .iter()
+        .rev()
+        .map(|entry| (entry.0.as_str(), entry))
+        .collect()
+}
+
+/// The entry of `id` as a list of one, or none.
+fn entry_of<'a, V>(by_id: &HashMap<&str, &'a (String, V)>, id: &str) -> &'a [(String, V)] {
+    match by_id.get(id) {
+        Some(entry) => std::slice::from_ref(*entry),
+        None => &[],
+    }
 }
 
 /// The label of the Dock icon: the needs-you count, none when nothing waits.

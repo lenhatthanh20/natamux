@@ -404,6 +404,32 @@ impl FakeDaemon {
         tree.insert(path.into(), file);
     }
 
+    /// `count` empty files of the bench's Go to File flow, 100,000 names in 500 crates, in the
+    /// worktree of `task_id`. No other flow calls it.
+    pub fn put_workspace_names(&self, task_id: &str, count: usize) {
+        let mut data = self.data();
+        let tree = data.files.trees.entry(task_id.into()).or_default();
+        for n in 0..count {
+            let path = format!(
+                "crates/c{:03}/src/m{:02}/file{n:06}.rs",
+                n % 500,
+                n / 500 % 40
+            );
+            let empty = FileState {
+                text: Some(String::new()),
+                too_large: false,
+                generation: 1,
+            };
+            tree.insert(path, empty);
+        }
+    }
+
+    /// The daemon tells the workspace changed, as it does after an agent's write: the open Files
+    /// tab and the Changes tab read again. For the bench's refresh flow.
+    pub fn touch_workspace(&self, task_id: &str) {
+        self.data().changed_workspace(task_id);
+    }
+
     /// Moves a file on as if the agent wrote it: a new version, so a save with the old one gets
     /// 409. For the conflict shot.
     pub fn set_changed_on_disk(&self, task_id: &str, path: &str) {

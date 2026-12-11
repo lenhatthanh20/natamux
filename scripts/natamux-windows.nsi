@@ -13,6 +13,8 @@
 
 !include FileFunc.nsh
 
+SetCompressor /SOLID lzma
+
 Name "Natamux"
 ; Code signing checks the product name and version of every signed file.
 VIProductVersion "${VERSION}.0"

@@ -69,10 +69,7 @@ fn snapshot(files: Vec<File>) -> Snapshot {
             store.make(&format!("o{n}"), file.lang, file.defs, file.facts),
         ));
     }
-    Snapshot {
-        files: out,
-        truncated: false,
-    }
+    Snapshot::new(out, false)
 }
 
 fn query(name: &str, want: &str, from: &str) -> DefinitionQuery {
@@ -314,4 +311,78 @@ fn search_stops_at_two_hundred() {
     let found = search(&snapshot(vec![file("a.rs", "Rust", defs)]), "load");
     assert_eq!(found.hits.len(), 200);
     assert!(found.truncated);
+}
+
+/// A snapshot with many shapes of names: PHP classes with chains, traits, interfaces and return
+/// types; names in two letter cases; equal names in many files and folders.
+fn mixed() -> Snapshot {
+    let fun = |name: &str| vec![def(name, Kind::Function, None, 2)];
+    let mut factory = php_class("a/F.php", class("N\\F", None, &[], &[]), Some("make"));
+    factory.facts.as_mut().unwrap().returns = vec![
+        ("N\\F::make".into(), "N\\M".into()),
+        ("helper".into(), "N\\M".into()),
+    ];
+    let mut from = file("web/main.php", "PHP", fun("load"));
+    from.facts = Some(PhpFacts {
+        includes: vec!["../l/inc.php".into()],
+        ..PhpFacts::default()
+    });
+    let mut files = vec![
+        factory,
+        from,
+        php_class(
+            "a/M.php",
+            class("N\\M", Some("N\\B"), &["T"], &["I"]),
+            Some("save"),
+        ),
+        php_class("a/B.php", class("N\\B", None, &[], &[]), Some("load")),
+        php_class("a/T.php", class("T", None, &[], &[]), Some("touch")),
+        php_class("a/I.php", class("I", None, &[], &[]), Some("only_i")),
+        file("l/inc.php", "PHP", fun("Load")),
+        file("l/x.py", "Python", fun("load")),
+        file("l/x.ts", "TypeScript", fun("Load")),
+    ];
+    for n in 0..40 {
+        let path: &'static str = Box::leak(format!("d{}/f{n:02}.js", n % 4).into_boxed_str());
+        let defs = vec![
+            def("load", Kind::Function, None, n),
+            def(&format!("loader{}", n % 5), Kind::Method, None, n),
+            def("save", Kind::Method, Some("K"), n),
+        ];
+        files.push(file(path, "JavaScript", defs));
+    }
+    snapshot(files)
+}
+
+/// T-0438 B-E4: the kept maps give the answers of the walk over every definition.
+#[test]
+fn definitions_and_search_equal_the_old_walk() {
+    let snap = mixed();
+    let types = Types::default();
+    let mut asked = Vec::new();
+    for name in "load LOAD Load save make touch only_i nope".split(' ') {
+        for want in ["any", "function", "method", "class", "callable"] {
+            for from in ["web/main.php", "d1/f01.js", "l/x.py", "x.rs"] {
+                asked.push(query(name, want, from));
+            }
+        }
+    }
+    let mut chained = query("save", "method", "x.php");
+    chained.call_class = Some("N\\F".into());
+    chained.call_name = Some("make".into());
+    let mut helper = query("touch", "method", "x.php");
+    helper.call_name = Some("HELPER".into());
+    let mut own = query("only_i", "any", "a/M.php");
+    own.self_class = Some("\\N\\M".into());
+    asked.extend([chained, helper, own]);
+    for q in &asked {
+        assert_eq!(
+            definitions(&snap, q, &types),
+            old::definitions(&snap, q, &types),
+            "{q:?}"
+        );
+    }
+    for term in ["lod", "LOAD", "loader3", "s", "ae", "zz", "", "only"] {
+        assert_eq!(search(&snap, term), old::search(&snap, term), "{term}");
+    }
 }

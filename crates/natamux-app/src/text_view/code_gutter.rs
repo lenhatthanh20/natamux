@@ -111,7 +111,8 @@ fn ch_sizes(font: &Font, font_size: Pixels, window: &Window) -> (Pixels, Pixels)
     (ch_width, ch_advance)
 }
 
-/// `gutter_widths` in `font`.
+/// `gutter_widths` in `font`. `lines` comes from the kept line index: a count over a 50,000-line
+/// text on each mouse move costs a frame.
 pub(super) fn gutter_size(
     lines: usize,
     font: &Font,

@@ -155,3 +155,45 @@ fn a_side_gives_its_text_away_and_keeps_its_length() {
     assert!(side.text.is_empty());
     assert_eq!(side.text_len(), len);
 }
+
+/// The markers as `side_work` found them before B-D3: a search from the top for each hunk.
+fn old_markers(diff: &FileDiff, side: &SideRows) -> Vec<(usize, usize)> {
+    let mut markers = Vec::new();
+    let shown = &side.shown[0];
+    for (index, hunk) in diff.hunk_rows().iter().enumerate() {
+        let old_shows = hunk
+            .old
+            .clone()
+            .any(|row| shown.get(row as usize).is_some_and(Option::is_some));
+        if hunk.new.is_empty() && !hunk.old.is_empty() && !old_shows {
+            let line = side
+                .lines
+                .iter()
+                .position(|line| !line.old && line.row >= hunk.new.start)
+                .unwrap_or(side.lines.len());
+            markers.push((line, index));
+        }
+    }
+    markers
+}
+
+#[test]
+fn the_markers_equal_the_old_search_on_generated_diffs() {
+    let mut found = 0;
+    for (n, diff) in model::old_tests::generated_diffs().iter().enumerate() {
+        let hunks = diff.hunk_rows();
+        for collapse in [false, true] {
+            let (old_rows, new_rows) = (diff.old_rows(), diff.new_rows());
+            let rows = model::side_rows(&hunks, Side::New, old_rows, new_rows, collapse);
+            let side = side_rows(diff, &rows, true);
+            let want = old_markers(diff, &side);
+            assert_eq!(side.markers, want, "diff {n}, {collapse}");
+            found += side.markers.len();
+            let rows = inline_rows(&hunks, new_rows, collapse);
+            let side = side_rows(diff, &rows, true);
+            let want = old_markers(diff, &side);
+            assert_eq!(side.markers, want, "inline {n}, {collapse}");
+        }
+    }
+    assert!(found > 100, "{found}");
+}

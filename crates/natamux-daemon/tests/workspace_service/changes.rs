@@ -3,7 +3,7 @@
 use std::fs;
 
 use natamux_daemon::tasks::errors::TaskError;
-use natamux_daemon::workspaces::changes::GIT_READ_MS;
+use natamux_daemon::workspaces::changes::{GIT_READ_MS, KeptChanges};
 use natamux_git::exec::spawn_count;
 use natamux_proto::workspaces::changes::{ChangeStatus, FileDiff, ImageSide};
 use natamux_proto::workspaces::workspace::ChangeEntry;
@@ -264,4 +264,39 @@ fn throws_task_not_found_error_for_an_unknown_task() {
         result,
         Err(WorkspaceError::Task(TaskError::NotFound(_)))
     ));
+}
+
+// B-D5: every reader shares one list; a file is found by its path, not by a walk of a copy.
+#[test]
+fn shares_the_kept_list_and_finds_a_file_by_its_path() {
+    let fx = Fx::new();
+    let (task, workspace) = task_with_workspace(&fx);
+    for name in ["a.txt", "b.txt", "c.txt"] {
+        fs::write(workspace.join(name), "hello\n").unwrap();
+    }
+    let first = fx.ws.change_list(&task.id, false).unwrap();
+    let again = fx.ws.change_list(&task.id, false).unwrap();
+    assert!(Arc::ptr_eq(&first, &again));
+    assert_eq!(first.entries, fx.ws.changes(&task.id, false).unwrap());
+
+    let found = first.get("b.txt").map(|entry| entry.path.as_str());
+    assert_eq!(found, Some("b.txt"));
+    assert!(first.get("d.txt").is_none());
+    assert_eq!(fx.ws.file_diff(&task.id, "c.txt").unwrap().path, "c.txt");
+}
+
+#[test]
+fn finds_the_first_entry_of_a_path_like_a_search_from_the_start() {
+    let entry = |status| ChangeEntry {
+        path: "a.txt".into(),
+        status,
+        original_path: None,
+        added: None,
+        removed: None,
+    };
+    let both = vec![entry(ChangeStatus::Modified), entry(ChangeStatus::Added)];
+    let found = KeptChanges::new(both)
+        .get("a.txt")
+        .map(|entry| entry.status);
+    assert_eq!(found, Some(ChangeStatus::Modified));
 }

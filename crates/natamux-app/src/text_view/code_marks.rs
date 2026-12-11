@@ -157,12 +157,8 @@ impl TextInput {
         let Some(code) = self.code.as_ref() else {
             return Vec::new();
         };
-        let from_diff;
         let marks: &[LineMark] = match code.diff.as_ref() {
-            Some(diff) => {
-                from_diff = diff_marks(&diff.rows);
-                &from_diff
-            }
+            Some(diff) => &diff.marks,
             None => &code.marks,
         };
         if marks.is_empty() {
@@ -177,19 +173,38 @@ impl TextInput {
         let border = px(1.);
         let column = ((BAR_WIDTH - border) / 3.).floor();
         let (left, top) = (bar.track.left() + border, bar.track.top());
-        marks
-            .iter()
-            .map(|mark| {
-                let start = top + unit * row_of(laid, mark.lines.start) as f32;
-                let end = top + unit * row_of(laid, mark.lines.end) as f32;
-                let height = (end - start).max(MIN_MARKER);
-                (
-                    Bounds::new(point(left, start), size(column, height)),
-                    color_of(mark.kind, cx),
-                )
-            })
-            .collect()
+        let mut markers = Vec::new();
+        for mark in marks {
+            let start = top + unit * row_of(laid, mark.lines.start) as f32;
+            let end = top + unit * row_of(laid, mark.lines.end) as f32;
+            let height = (end - start).max(MIN_MARKER);
+            let bounds = Bounds::new(point(left, start), size(column, height));
+            merge_marker(&mut markers, bounds, color_of(mark.kind, cx));
+        }
+        markers
     }
+}
+
+/// Adds a scrollbar marker to `markers`. On a long diff many markers share a track pixel: one
+/// that starts inside the last one, in the same opaque colour, grows that one instead, which
+/// paints the same pixels with one quad.
+pub(super) fn merge_marker(
+    markers: &mut Vec<(Bounds<Pixels>, Hsla)>,
+    bounds: Bounds<Pixels>,
+    color: Hsla,
+) {
+    if let Some((last, last_color)) = markers.last_mut()
+        && *last_color == color
+        && color.a >= 1.
+        && last.left() == bounds.left()
+        && last.size.width == bounds.size.width
+        && bounds.top() >= last.top()
+        && bounds.top() <= last.bottom()
+    {
+        last.size.height = bounds.bottom().max(last.bottom()) - last.top();
+        return;
+    }
+    markers.push((bounds, color));
 }
 
 /// Paints the strip's marks at `left`: a bar as wide as a diff side's strip, or a triangle that

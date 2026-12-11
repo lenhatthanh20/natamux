@@ -1,6 +1,8 @@
 //! A generated big repository: the times and the memory of the index are logged, not asserted
 //! (T-0434, acceptance 10 and 11). Small by default; the daemon-bench CI job runs the spec size with
 //! `NATAMUX_BIG_FILES=40000 NATAMUX_BIG_WORKTREES=13` and `--nocapture`. Lines start with `index_`.
+//! With `NATAMUX_BENCH=1` the sizes are 100,000 files and 13 worktrees (T-0438), and with
+//! `NATAMUX_INDEX_JSON=<file>` the numbers are also written there as one JSON object.
 #![allow(clippy::unwrap_used)]
 
 use std::path::Path;
@@ -57,11 +59,35 @@ fn generate(dir: &Path, files: usize) {
     commit_all(dir);
 }
 
-fn env_number(name: &str, default: usize) -> usize {
+/// `small` for a plain test run, `bench` when `NATAMUX_BENCH=1`; the variable `name` wins.
+fn env_number(name: &str, small: usize, bench: usize) -> usize {
+    let default = if std::env::var("NATAMUX_BENCH").as_deref() == Ok("1") {
+        bench
+    } else {
+        small
+    };
     std::env::var(name)
         .ok()
         .and_then(|text| text.parse().ok())
         .unwrap_or(default)
+}
+
+/// Prints a number as `index_*=value` and keeps it for the JSON file.
+#[derive(Default)]
+struct Numbers(serde_json::Map<String, serde_json::Value>);
+
+impl Numbers {
+    fn put(&mut self, name: &str, value: serde_json::Value) {
+        println!("{name}={value}");
+        self.0.insert(name.to_string(), value);
+    }
+
+    fn save(&self) {
+        if let Ok(path) = std::env::var("NATAMUX_INDEX_JSON") {
+            let text = serde_json::Value::Object(self.0.clone()).to_string();
+            std::fs::write(path, text).unwrap();
+        }
+    }
 }
 
 /// A new worktree of `dir` with one changed file, built; returns the time and the parsed count.
@@ -91,7 +117,12 @@ fn add_worktree(
     )
 }
 
-fn log_definitions(main: &WorktreeIndex) -> usize {
+fn p95_us(mut times: Vec<f64>) -> f64 {
+    times.sort_by(f64::total_cmp);
+    times[((times.len() - 1) as f64 * 0.95).round() as usize].round()
+}
+
+fn log_definitions(main: &WorktreeIndex, numbers: &mut Numbers) -> usize {
     let query = DefinitionQuery {
         name: "save".into(),
         want: "method".into(),
@@ -101,14 +132,38 @@ fn log_definitions(main: &WorktreeIndex) -> usize {
         ..DefinitionQuery::default()
     };
     let snapshot = main.snapshot();
+    let types = Types::parse("phpx:PHP");
     let started = Instant::now();
-    let answer = definitions(&snapshot, &query, &Types::parse("phpx:PHP"));
+    let answer = definitions(&snapshot, &query, &types);
     println!("index_definitions_us={}", started.elapsed().as_micros());
     println!("index_definitions_target_ms=50");
     let started = Instant::now();
     let found = search(&snapshot, "mthd1");
     println!("index_search_us={}", started.elapsed().as_micros());
     println!("index_search_hits={}", found.hits.len());
+    // Many queries, as a user clicking: the p95 is the row.
+    let asked: Vec<f64> = (0..200)
+        .map(|step| {
+            let query = DefinitionQuery {
+                name: format!("method{}", step % 10),
+                class: Some(format!("C{}", step % 50)),
+                ..query.clone()
+            };
+            let started = Instant::now();
+            std::hint::black_box(definitions(&snapshot, &query, &types));
+            started.elapsed().as_secs_f64() * 1e6
+        })
+        .collect();
+    numbers.put("index_definitions_p95_us", p95_us(asked).into());
+    let words = ["method1", "mthd2", "C9", "Base", "go"];
+    let searched: Vec<f64> = (0..200)
+        .map(|step| {
+            let started = Instant::now();
+            std::hint::black_box(search(&snapshot, words[step % words.len()]));
+            started.elapsed().as_secs_f64() * 1e6
+        })
+        .collect();
+    numbers.put("index_search_p95_us", p95_us(searched).into());
     answer.hits.len()
 }
 
@@ -135,19 +190,26 @@ fn log_heap(repo: &RepoIndex, main: &WorktreeIndex, extra: &[Arc<WorktreeIndex>]
 
 #[test]
 fn a_big_generated_worktree_builds_and_a_second_one_is_quick() {
-    let files = env_number("NATAMUX_BIG_FILES", 2_000);
+    let files = env_number("NATAMUX_BIG_FILES", 2_000, 100_000);
     // The main checkout counts as one worktree.
-    let worktrees = env_number("NATAMUX_BIG_WORKTREES", 5).max(2);
+    let worktrees = env_number("NATAMUX_BIG_WORKTREES", 5, 13).max(2);
+    let mut numbers = Numbers::default();
     let (root, dir) = test_repo();
     generate(&dir, files);
     let repo = RepoIndex::new("big", None);
 
     let started = Instant::now();
     let main = WorktreeIndex::new(dir.clone(), &repo);
-    main.ensure_fresh(&jobs(), Some("phpx:PHP")).unwrap();
+    let built = main.ensure_fresh(&jobs(), Some("phpx:PHP"));
     let first = repo.parsed.load(Ordering::SeqCst);
-    println!("index_files={files}");
+    numbers.put("index_build_100k_ok", built.is_ok().into());
+    numbers.put("index_files", files.into());
+    numbers.put(
+        "index_build_100k_ms",
+        (started.elapsed().as_millis() as u64).into(),
+    );
     println!("index_first_build_ms={}", started.elapsed().as_millis());
+    built.unwrap();
     println!("index_first_build_target_ms=20000");
     println!("index_first_build_parsed={first}");
     println!("index_pool_size={}", pool_size());
@@ -164,8 +226,9 @@ fn a_big_generated_worktree_builds_and_a_second_one_is_quick() {
     println!("index_worktrees={worktrees}");
     println!("index_second_worktree_target_ms=2000");
 
-    let hits = log_definitions(&main);
+    let hits = log_definitions(&main, &mut numbers);
     log_heap(&repo, &main, &extra);
+    numbers.save();
     // Every file was parsed once for the whole project, whatever the worktree count.
     assert!(repo.parsed.load(Ordering::SeqCst) <= files as u64 + 8 + worktrees as u64);
     assert!(hits > 0);

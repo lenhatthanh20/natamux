@@ -574,7 +574,7 @@ impl TextInput {
                     window,
                 ),
                 None => {
-                    let lines = self.model.text().split('\n').count();
+                    let lines = self.with_lines(|lines, _| lines.rows());
                     super::code_gutter::gutter_size(lines, &font, font_size, window)
                 }
             }

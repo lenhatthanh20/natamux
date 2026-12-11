@@ -7,18 +7,18 @@
 use std::collections::VecDeque;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use alacritty_terminal::Term;
 use alacritty_terminal::event::{Event, WindowSize};
 use alacritty_terminal::grid::{Dimensions, Scroll};
-use alacritty_terminal::index::{Boundary, Column, Direction, Line, Point, Side};
+use alacritty_terminal::index::{Column, Line, Point, Side};
 use alacritty_terminal::selection::{Selection, SelectionRange, SelectionType};
 use alacritty_terminal::sync::FairMutex;
-use alacritty_terminal::term::cell::{Cell, Flags};
+use alacritty_terminal::term::cell::Cell;
 use alacritty_terminal::term::color::COUNT;
-use alacritty_terminal::term::search::{Match, RegexIter, RegexSearch};
+use alacritty_terminal::term::search::{Match, RegexSearch};
 use alacritty_terminal::term::{Config, Osc52, RenderableCursor, SEMANTIC_ESCAPE_CHARS, TermMode};
 use alacritty_terminal::vte::ansi::{
     ClearMode, Color, CursorShape, CursorStyle, Handler, NamedColor, Processor, Rgb,
@@ -33,6 +33,9 @@ use super::event_loop::{self, Listener};
 use super::grid_layout::whole;
 use super::writer::TermWriter;
 use super::{colors, links};
+
+use self::find_scan::Found;
+use self::link_lookup::link_at;
 
 /// How often the screen wakes its view while output streams, until the lane sets its own.
 pub const DEFAULT_PACE: Duration = Duration::from_millis(4);
@@ -225,6 +228,8 @@ enum Change {
     /// The pixel positions are turned into cells when the change runs, with the display
     /// offset of that moment, so a scroll queued before them counts.
     UpdateSelection(gpui::Point<Pixels>),
+    /// The selection as it is now becomes the primary selection (Linux and FreeBSD).
+    WritePrimary,
     Copy,
     FindLink(gpui::Point<Pixels>),
     OpenLink(gpui::Point<Pixels>),
@@ -253,6 +258,9 @@ pub struct TermModel {
     pub matches: Vec<Match>,
     bell: bool,
     title: Option<String>,
+    /// How many times the primary selection was written.
+    #[cfg(test)]
+    pub primary_writes: usize,
     _event_loop: Task<()>,
 }
 
@@ -308,6 +316,8 @@ impl TermModel {
             matches: Vec::new(),
             bell: false,
             title: None,
+            #[cfg(test)]
+            primary_writes: 0,
             _event_loop: event_loop,
         }
     }
@@ -522,6 +532,12 @@ impl TermModel {
         self.queue.push_back(Change::UpdateSelection(position));
     }
 
+    /// The view writes the primary selection once a press ends, not on every move of a drag:
+    /// each write copies all the selected text.
+    pub fn write_primary_selection(&mut self) {
+        self.queue.push_back(Change::WritePrimary);
+    }
+
     /// The whole history and screen, as they are now: a resize queued before it moves the
     /// lines, not the selection.
     pub fn select_all(&mut self) {
@@ -570,16 +586,18 @@ impl TermModel {
         Some(link.uri().to_owned())
     }
 
-    /// Every match of `search` in the history and the screen, found on the background pool.
-    pub fn find_matches(&self, search: Search, cx: &App) -> Task<Vec<Match>> {
+    /// The matches of `search` in the history and the screen, found on the background pool.
+    /// None when `cancel` was set first: a newer search started.
+    pub fn find_matches(
+        &self,
+        search: Search,
+        cancel: Arc<AtomicBool>,
+        cx: &App,
+    ) -> Task<Option<Found>> {
         let term = self.term.clone();
         let mut regex = search.0;
-        cx.background_executor().spawn(async move {
-            let term = term.lock();
-            let start = Point::new(term.topmost_line(), Column(0));
-            let end = Point::new(term.bottommost_line(), term.last_column());
-            RegexIter::new(start, end, Direction::Right, &term, &mut regex).collect()
-        })
+        let scan = async move { find_scan::scan(&term, &mut regex, &cancel, || {}) };
+        cx.background_executor().spawn(scan)
     }
 
     /// Selects match `index` and scrolls it into view.
@@ -642,20 +660,19 @@ impl TermModel {
             Change::ScrollToPoint(point) => term.scroll_to_point(point),
             Change::SetSelection(selection) => {
                 term.selection = selection;
-                write_primary(term, cx);
+                self.write_primary(term, cx);
             }
             Change::StartSelection(kind, position) => {
                 let (point, side) = self.cell_at(term, position);
                 term.selection = Some(Selection::new(kind, point, side));
-                write_primary(term, cx);
             }
             Change::UpdateSelection(position) => {
                 let (point, side) = self.cell_at(term, position);
                 if let Some(selection) = term.selection.as_mut() {
                     selection.update(point, side);
                 }
-                write_primary(term, cx);
             }
+            Change::WritePrimary => self.write_primary(term, cx),
             Change::Copy => {
                 if let Some(text) = term.selection_to_string() {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
@@ -678,6 +695,14 @@ impl TermModel {
                 }
             }
         }
+    }
+
+    fn write_primary(&mut self, term: &Term<Listener>, cx: &App) {
+        #[cfg(test)]
+        {
+            self.primary_writes += usize::from(term.selection.is_some());
+        }
+        write_primary(term, cx);
     }
 
     /// The grid cell under `position` (window pixels) and its side, with the display offset the
@@ -871,82 +896,10 @@ fn copy_content(
     }
 }
 
-/// The link at `point`: an OSC 8 link of its cells (its whole run of cells on the line), else a
-/// URL of its logical line (wrapped rows joined).
-fn link_at(term: &Term<Listener>, point: Point) -> Option<HoveredWord> {
-    let columns = term.columns();
-    if point.line < term.topmost_line()
-        || point.line > term.bottommost_line()
-        || point.column.0 >= columns
-    {
-        return None;
-    }
-    let grid = term.grid();
-    if let Some(link) = grid[point].hyperlink() {
-        let same = |at: Point| grid[at].hyperlink().as_ref() == Some(&link);
-        // Grid, not None: None wraps around, so a screen full of one link would loop forever.
-        let mut start = point;
-        loop {
-            let before = start.sub(term, Boundary::Grid, 1);
-            if before == start || !same(before) {
-                break;
-            }
-            start = before;
-        }
-        let mut end = point;
-        loop {
-            let after = end.add(term, Boundary::Grid, 1);
-            if after == end || !same(after) {
-                break;
-            }
-            end = after;
-        }
-        return Some(HoveredWord {
-            word: link.uri().to_owned(),
-            range: start..=end,
-        });
-    }
-    let last = Column(columns - 1);
-    let wraps = |line: Line| grid[line][last].flags.contains(Flags::WRAPLINE);
-    let mut top = point.line;
-    while top > term.topmost_line() && wraps(Line(top.0 - 1)) {
-        top = Line(top.0 - 1);
-    }
-    let mut bottom = point.line;
-    while bottom < term.bottommost_line() && wraps(bottom) {
-        bottom = Line(bottom.0 + 1);
-    }
-    let mut text = String::new();
-    let mut cells = Vec::new();
-    let mut at = None;
-    for line in top.0..=bottom.0 {
-        for column in 0..columns {
-            let here = Point::new(Line(line), Column(column));
-            let cell = &grid[here];
-            if cell
-                .flags
-                .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
-            {
-                if here == point {
-                    at = cells.len().checked_sub(1);
-                }
-                continue;
-            }
-            if here == point {
-                at = Some(cells.len());
-            }
-            text.push(cell.c);
-            cells.push(here);
-        }
-    }
-    let (range, url) = links::url_at(&text, at?)?;
-    let start = *cells.get(range.start)?;
-    let end = *cells.get(range.end.checked_sub(1)?)?;
-    Some(HoveredWord {
-        word: url,
-        range: start..=end,
-    })
-}
+#[path = "find_scan.rs"]
+pub mod find_scan;
+#[path = "link_lookup.rs"]
+mod link_lookup;
 
 #[cfg(test)]
 #[path = "model_tests.rs"]

@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use crate::exec::{GitError, git_bytes};
+use crate::exec::{GitError, git_bytes, git_stream_records};
 
 /// The ones of `paths` (relative, with `/`) that git tracks in `worktree`. A folder in `paths`
 /// gives the tracked files under it.
@@ -31,12 +31,11 @@ pub fn list_files(worktree: &Path, limit: usize) -> Result<(Vec<String>, bool), 
         "--others",
         "--exclude-standard",
     ];
-    let out = git_bytes(worktree, &args)?;
-    let mut files: Vec<String> = out
-        .split(|byte| *byte == 0)
-        .filter(|name| !name.is_empty())
-        .map(|name| String::from_utf8_lossy(name).into_owned())
-        .collect();
+    // A stream: the list of a large repository is over the 10 MB cap of one git output.
+    let mut files: Vec<String> = Vec::new();
+    git_stream_records(worktree, &args, &mut |name: &[u8]| {
+        files.push(String::from_utf8_lossy(name).into_owned());
+    })?;
     files.sort();
     files.dedup();
     let truncated = files.len() > limit;
@@ -51,29 +50,36 @@ pub fn staged_blobs(
     worktree: &Path,
     cap: usize,
 ) -> Result<(Vec<(String, String)>, bool), GitError> {
-    let out = git_bytes(worktree, &["ls-files", "-s", "-z"])?;
     let mut files: Vec<(String, String)> = Vec::new();
     let mut truncated = false;
-    for record in out.split(|byte| *byte == 0).filter(|r| !r.is_empty()) {
-        // `<mode> <oid> <stage>\t<path>`
-        let Some(tab) = record.iter().position(|byte| *byte == b'\t') else {
-            continue;
-        };
-        let head = String::from_utf8_lossy(&record[..tab]);
-        let mut fields = head.split(' ');
-        let (Some(mode), Some(oid)) = (fields.next(), fields.next()) else {
-            continue;
-        };
-        let path = String::from_utf8_lossy(&record[tab + 1..]).into_owned();
-        if mode == "160000" || files.last().is_some_and(|(last, _)| *last == path) {
-            continue;
-        }
-        if files.len() >= cap {
-            truncated = true;
-            break;
-        }
-        files.push((path, oid.to_string()));
-    }
+    // A stream: 90,000 files are over the 10 MB cap of one git output (T-0438 B-E1).
+    git_stream_records(
+        worktree,
+        &["ls-files", "-s", "-z"],
+        &mut |record: &[u8]| {
+            if truncated {
+                return;
+            }
+            // `<mode> <oid> <stage>\t<path>`
+            let Some(tab) = record.iter().position(|byte| *byte == b'\t') else {
+                return;
+            };
+            let head = String::from_utf8_lossy(&record[..tab]);
+            let mut fields = head.split(' ');
+            let (Some(mode), Some(oid)) = (fields.next(), fields.next()) else {
+                return;
+            };
+            let path = String::from_utf8_lossy(&record[tab + 1..]).into_owned();
+            if mode == "160000" || files.last().is_some_and(|(last, _)| *last == path) {
+                return;
+            }
+            if files.len() >= cap {
+                truncated = true;
+                return;
+            }
+            files.push((path, oid.to_string()));
+        },
+    )?;
     Ok((files, truncated))
 }
 

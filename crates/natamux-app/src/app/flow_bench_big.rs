@@ -1,6 +1,8 @@
 //! The flows of the big views: typing in a 5,000 and a 50,000-line file in the editor tab,
 //! opening a 10,000-line diff and a live update of it. They run last, as they add files and
-//! changes to the fake's reviewed task. The list flows are in `flow_bench_lists.rs`.
+//! changes to the fake's reviewed task. The list flows are in `flow_bench_lists.rs`. The flows of
+//! the owner's scale (T-0438) are in `flow_bench_huge.rs` (a 100,000-line diff),
+//! `flow_bench_editor.rs` (a 1 MB and a 50,000-line file) and `flow_bench_paced.rs` (helpers).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -35,7 +37,20 @@ const UPDATE_WINDOW: Duration = Duration::from_secs(1);
 
 #[path = "flow_bench_lists.rs"]
 mod lists;
-pub(super) use lists::{changes_pick, file_tree};
+pub(super) use lists::{
+    changes_caret, changes_pick, changes_pick_20000, changes_update, file_tree, file_tree_refresh,
+    go_to_file_key, sidebar_key_move,
+};
+#[path = "flow_bench_huge.rs"]
+mod huge;
+#[path = "flow_bench_paced.rs"]
+pub(crate) mod paced;
+pub(super) use huge::{
+    diff_hover_100000, diff_open_100000, diff_scroll_100000, diff_update_100000,
+};
+#[path = "flow_bench_editor.rs"]
+mod editor;
+pub(super) use editor::{editor_find_type, editor_hold_key, editor_hover, editor_jump};
 
 /// Per key: the key to the end of the first frame drawn after it (`editor_type_5000`), and that
 /// frame's own time from its start (`editor_type_5000_draw`), in the editor tab with a 5,000-line

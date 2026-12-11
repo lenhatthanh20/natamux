@@ -2,15 +2,14 @@
 //! (`WorkspaceList.tsx`): the groups, which task is open, the rows under it, which tasks have their
 //! terminals read, and the keyboard entries. The tree view draws the lines in order.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use natamux_proto::projects::repo::Repo;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::list::TerminalList;
 
-use crate::sidebar::card_rules::is_card_open;
-use crate::sidebar::shell_rows::{ShellRow, shell_rows};
+use crate::sidebar::shell_rows::ShellRow;
 use crate::sidebar::sidebar_tree::{RowTier, is_fold_open, row_tier, with_parents};
 use crate::sidebar::tree_entries::{Entry, TreeSource, tree_entries};
 use crate::sidebar::workspace_groups::{
@@ -137,6 +136,34 @@ pub struct TreeModel {
     pub lines: Vec<Line>,
     /// The tasks whose terminals are read: their agents work or wait, or their card is open.
     pub reads_terminals: Vec<String>,
+    /// The workspaces of each project, also the ones the filter hides.
+    workspaces: HashMap<String, usize>,
+    /// What the groups were made from, for `patch` (`tree_patch.rs`).
+    kept: Kept,
+    /// The first line and the first entry of each key: a key move looks up, not scans.
+    line_index: HashMap<String, usize>,
+    entry_index: HashMap<String, usize>,
+}
+
+/// The inputs of the grouping, kept so the next change can tell whether it may skip it.
+struct Kept {
+    repos: Vec<Repo>,
+    tasks: Vec<Arc<Task>>,
+    filter: String,
+    held: Option<String>,
+    pinned: Vec<String>,
+}
+
+impl Kept {
+    fn of(input: &TreeInput) -> Kept {
+        Kept {
+            repos: input.repos.to_vec(),
+            tasks: input.tasks.to_vec(),
+            filter: input.filter.to_owned(),
+            held: input.held_id.map(str::to_owned),
+            pinned: input.pinned.to_vec(),
+        }
+    }
 }
 
 fn is_finished(task: &Task) -> bool {
@@ -170,41 +197,29 @@ impl TreeModel {
             input.pinned,
             input.held_id,
         );
+        TreeModel::from_groups(input, groups, workspaces_by_repo(input.tasks))
+    }
+
+    /// Everything after the grouping: the open cards, the rows, the group numbers, the entries
+    /// and the lines. A patch keeps the groups and runs only this.
+    fn from_groups(
+        input: &TreeInput,
+        groups: WorkspaceGroups,
+        workspaces: HashMap<String, usize>,
+    ) -> TreeModel {
+        let filtered = !input.filter.trim().is_empty();
         let repo_open = |id: &str| is_fold_open(input.folds, &format!("repo:{id}"), true);
         let finished_shown = |id: &str| is_fold_open(input.folds, &format!("finished:{id}"), false);
-        // Only the open workspace shows what works under it, or its parent when it is a subtask.
-        // A filter shows the subtasks it matched.
-        let holds_current = |task: &Task| {
-            Some(task.id.as_str()) == input.current_id
-                || groups.children.get(&task.id).is_some_and(|children| {
-                    children
-                        .iter()
-                        .any(|child| filtered || Some(child.id.as_str()) == input.current_id)
-                })
-        };
-        let cards = card_tasks(&groups, &repo_open);
-        let open: BTreeSet<String> = cards
-            .iter()
-            .filter(|task| is_card_open(input.folds, &task.id, holds_current(task)))
-            .map(|task| task.id.clone())
-            .collect();
-        // A finished task, or one without a workspace, has no terminals left.
-        let reads = |task: &Task| {
-            !is_finished(task)
-                && task.workspace.is_some()
-                && (open.contains(&task.id) || task.state.has_live_agent())
-        };
-        let mut reads_terminals: Vec<String> = Vec::new();
-        for task in cards.iter().filter(|task| reads(task)) {
-            if !reads_terminals.contains(&task.id) {
-                reads_terminals.push(task.id.clone());
-            }
-        }
+        let open = open_cards(&groups, input, filtered, &repo_open);
+        let reads_terminals = terminal_readers(&groups, &open, &repo_open);
         let rows = rows_under(&groups, &reads_terminals, input.terminals);
         let infos = groups
             .groups
             .iter()
-            .map(|group| group_info(group, input, filtered, &repo_open, &finished_shown))
+            .map(|group| {
+                let count = workspaces.get(&group.repo.id).copied().unwrap_or(0);
+                group_info(group, input, count, filtered, &repo_open, &finished_shown)
+            })
             .collect();
         let mut model = TreeModel {
             groups,
@@ -215,10 +230,36 @@ impl TreeModel {
             entries: Vec::new(),
             lines: Vec::new(),
             reads_terminals,
+            workspaces,
+            kept: Kept::of(input),
+            line_index: HashMap::new(),
+            entry_index: HashMap::new(),
         };
         model.entries = model.make_entries(&repo_open, &finished_shown);
         model.lines = model.make_lines();
+        (model.line_index, model.entry_index) = model.make_index();
         model
+    }
+
+    /// The first line and the first entry of each key.
+    fn make_index(&self) -> (HashMap<String, usize>, HashMap<String, usize>) {
+        let groups = &self.groups.groups;
+        let mut lines = HashMap::with_capacity(self.lines.len());
+        for (at, line) in self.lines.iter().enumerate() {
+            if let Some(key) = line.key(groups) {
+                lines.entry(key).or_insert(at);
+            }
+        }
+        let mut entries = HashMap::with_capacity(self.entries.len());
+        for (at, entry) in self.entries.iter().enumerate() {
+            entries.entry(entry.key.clone()).or_insert(at);
+        }
+        (lines, entries)
+    }
+
+    /// Where the entry of `key` is among the entries.
+    pub fn entry_position(&self, key: &str) -> Option<usize> {
+        self.entry_index.get(key).copied()
     }
 
     pub fn rows_of(&self, task_id: &str) -> &[ShellRow] {
@@ -233,15 +274,9 @@ impl TreeModel {
     /// The line that shows `key`: its own line, or the card line of its parent entry (a terminal
     /// row or a subtask inside an open card).
     pub fn line_of(&self, key: &str) -> Option<usize> {
-        let groups = &self.groups.groups;
-        let find = |wanted: &str| {
-            self.lines
-                .iter()
-                .position(|line| line.key(groups).as_deref() == Some(wanted))
-        };
-        find(key).or_else(|| {
-            let entry = self.entries.iter().find(|entry| entry.key == key)?;
-            find(entry.parent.as_deref()?)
+        self.line_index.get(key).copied().or_else(|| {
+            let entry = self.entries.get(self.entry_position(key)?)?;
+            self.line_index.get(entry.parent.as_deref()?).copied()
         })
     }
 
@@ -385,71 +420,12 @@ impl TreeModel {
     }
 }
 
-/// The cards in sight: the pinned ones, then the open rows of each open group.
-fn card_tasks<'a>(groups: &'a WorkspaceGroups, repo_open: &dyn Fn(&str) -> bool) -> Vec<&'a Task> {
-    let mut shown: Vec<&Task> = groups.pinned.iter().map(task_of).collect();
-    for group in groups
-        .groups
-        .iter()
-        .filter(|group| repo_open(&group.repo.id))
-    {
-        shown.extend(group.open.iter().map(task_of));
-    }
-    shown
-}
+#[path = "tree_parts.rs"]
+mod parts;
+use parts::{group_info, open_cards, rows_under, terminal_readers, workspaces_by_repo};
 
-/// The rows under every task. Terminal rows come only for the tasks whose terminals are read.
-fn rows_under(
-    groups: &WorkspaceGroups,
-    reads_terminals: &[String],
-    terminals: &BTreeMap<String, TerminalList>,
-) -> BTreeMap<String, Vec<ShellRow>> {
-    let every = groups
-        .pinned
-        .iter()
-        .chain(groups.groups.iter().flat_map(|group| {
-            group
-                .open
-                .iter()
-                .chain(&group.finished)
-                .chain(&group.nested)
-        }));
-    every
-        .map(|task| {
-            let list = reads_terminals
-                .contains(&task.id)
-                .then(|| terminals.get(&task.id))
-                .flatten();
-            (task.id.clone(), shell_rows(task, list))
-        })
-        .collect()
-}
-
-fn group_info(
-    group: &RepoGroup,
-    input: &TreeInput,
-    filtered: bool,
-    repo_open: &dyn Fn(&str) -> bool,
-    finished_shown: &dyn Fn(&str) -> bool,
-) -> GroupInfo {
-    let id = group.repo.id.as_str();
-    let workspaces = input
-        .tasks
-        .iter()
-        .filter(|task| task.workspace.is_some() && repo_of(task) == id)
-        .count();
-    let listed = group.open.len() + group.finished.len();
-    let hidden = workspaces.saturating_sub(listed + group.nested.len());
-    GroupInfo {
-        count: group.open.len() + group.nested.len(),
-        workspaces,
-        hidden,
-        all_hidden: filtered && listed == 0 && hidden > 0,
-        gone: !input.repos.iter().any(|repo| repo.id == id),
-        open: repo_open(id),
-        finished_shown: finished_shown(id),
-    }
-}
+#[path = "tree_patch.rs"]
+mod patch;
 
 #[cfg(test)]
 #[path = "tree_model_tests.rs"]

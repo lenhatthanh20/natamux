@@ -19,6 +19,7 @@ use crate::tasks::records::WorkspaceChange;
 use crate::workspaces::branch_name::{branch_name_for, branch_name_from, is_branch_name};
 use crate::workspaces::create_repair::{Add, Source};
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
+use crate::workspaces::fetch_share::shared_fetch;
 use crate::workspaces::service::WorkspaceService;
 
 /// How long each step of a new workspace took, in ms, in the order the steps ended.
@@ -251,7 +252,10 @@ impl WorkspaceService {
             return Ok((None, None));
         };
         let fetched = self.timed(add.task_id, "fetch", times, || {
-            Ok::<_, WorkspaceError>(fetch_upstream(add.repo_dir, &from))
+            // Creates at the same time share the one fetch that runs.
+            Ok::<_, WorkspaceError>(shared_fetch(add.repo_dir, &from, || {
+                fetch_upstream(add.repo_dir, &from)
+            }))
         })?;
         if let Err(error) = fetched {
             (self.log)(&format!(

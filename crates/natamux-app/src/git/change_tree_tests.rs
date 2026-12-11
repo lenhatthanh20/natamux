@@ -351,3 +351,59 @@ fn gives_the_files_a_row_stands_for() {
     assert_eq!(src.file_count, 2);
     assert_eq!(entries_under(&src.children[1]).len(), 1);
 }
+
+/// The comparison before the sort key, kept to check that the key orders the same.
+fn old_compare_names(a: &str, b: &str) -> Ordering {
+    let lower = |text: &str| -> Vec<char> { text.chars().flat_map(char::to_lowercase).collect() };
+    let (left, right) = (lower(a), lower(b));
+    let (mut i, mut j) = (0, 0);
+    while i < left.len() && j < right.len() {
+        let order = if left[i].is_ascii_digit() && right[j].is_ascii_digit() {
+            let (end_i, end_j) = (digit_run(&left, i), digit_run(&right, j));
+            let trim = |run: &[char]| -> usize { run.iter().take_while(|c| **c == '0').count() };
+            let x = &left[i + trim(&left[i..end_i])..end_i];
+            let y = &right[j + trim(&right[j..end_j])..end_j];
+            i = end_i;
+            j = end_j;
+            x.len().cmp(&y.len()).then_with(|| x.cmp(y))
+        } else {
+            let order = left[i].cmp(&right[j]);
+            i += 1;
+            j += 1;
+            order
+        };
+        if order != Ordering::Equal {
+            return order;
+        }
+    }
+    (left.len() - i)
+        .cmp(&(right.len() - j))
+        .then_with(|| a.cmp(b))
+}
+
+#[test]
+fn sorts_by_one_key_a_name_as_the_old_comparison_did() {
+    let sorted = [
+        "_x",
+        "a01",
+        "a1",
+        "b",
+        "File2.ts",
+        "file2.ts",
+        "file10.ts",
+        "z9",
+        "z09b",
+    ];
+    let mut names = sorted.to_vec();
+    names.reverse();
+    names.sort_by_cached_key(|name| name_key(name));
+    assert_eq!(names, sorted);
+    let more = [
+        "a", "A", "a0", "a0b", "a-1", "a:1", "x10y2", "x010y02", "é1", "Ä", "",
+    ];
+    for a in sorted.iter().chain(&more) {
+        for b in sorted.iter().chain(&more) {
+            assert_eq!(compare_names(a, b), old_compare_names(a, b), "{a} and {b}");
+        }
+    }
+}

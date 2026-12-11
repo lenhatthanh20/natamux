@@ -14,7 +14,6 @@ use natamux_agents::launch::{
 use natamux_agents::launch_ask::{ask_flags, with_ask_env};
 use natamux_agents::trust::{TrustPaths, trust_workspace};
 use natamux_core::js::is_js_space;
-use natamux_core::tasks::dependencies::waiting_on;
 use natamux_proto::agents::model::{is_model_name, model_of};
 use natamux_proto::agents::start::LAUNCHABLE_AGENTS;
 use natamux_proto::tasks::task::Task;
@@ -257,7 +256,7 @@ impl AgentRunner {
         self.check_isolation(agent)?;
         let tasks = &self.options.tasks;
         let task = tasks.get_task(task_id)?;
-        let waiting = waiting_on(&task, &tasks.list_tasks(None)?);
+        let waiting = tasks.blockers(&task)?.waiting_on;
         if !waiting.is_empty() {
             return Err(AgentError::Waiting {
                 task_id: task_id.into(),

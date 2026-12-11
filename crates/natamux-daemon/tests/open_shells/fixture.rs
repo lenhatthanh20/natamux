@@ -158,11 +158,14 @@ impl Setup {
         self.scheduler.advance(ms);
     }
 
+    /// The file, once the changes that wait for its timer are written.
     pub fn read(&self, task: &str) -> Vec<OpenShell> {
+        self.shells.write_pending();
         read_open_shells(&self.dir, task)
     }
 
     pub fn file_exists(&self, task: &str) -> bool {
+        self.shells.write_pending();
         open_shells_path(&self.dir, task).exists()
     }
 

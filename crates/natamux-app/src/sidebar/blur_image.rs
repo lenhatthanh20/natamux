@@ -11,8 +11,11 @@ use gpui::{Font, Global, Hsla, RenderImage, Rgba, SharedString};
 const BLUR: f32 = 5.0;
 /// Room around the text for the blur, in px at the base rem, so the picture's edge does not cut it.
 pub(super) const ROOM: f32 = 10.0;
-/// A full cache is cleared. A picture of a title is near 100 KB, so this keeps the cache small.
+/// A picture of a title is near 100 KB, so this keeps the cache small.
 const CACHE_LIMIT: usize = 512;
+/// A full cache drops this many of the pictures used longest ago (T-0438 B-S10). Dropping all
+/// of them made every blurred row render again at once.
+const EVICT: usize = 64;
 /// shortcut: a longer text is cut before it is measured and drawn, since no sidebar row shows
 /// more; raise it when a blurred text ends before its row does.
 pub(super) const MAX_CHARS: usize = 160;
@@ -86,37 +89,75 @@ pub(super) struct Entry {
     pub picture: Picture,
 }
 
+/// An entry and when it was last asked for.
+struct Slot {
+    entry: Entry,
+    used: u64,
+}
+
 #[derive(Default)]
 pub(super) struct BlurCache {
-    entries: HashMap<BlurKey, Entry>,
+    entries: HashMap<BlurKey, Slot>,
+    /// Counts the asks, to order the entries by their last use.
+    clock: u64,
+    /// The entries still rendering, kept so a draw does not scan them all.
+    pending: usize,
     failure_logged: bool,
 }
 
 impl Global for BlurCache {}
 
 impl BlurCache {
-    pub(super) fn get(&self, key: &BlurKey) -> Option<Entry> {
-        self.entries.get(key).cloned()
+    pub(super) fn get(&mut self, key: &BlurKey) -> Option<Entry> {
+        self.clock += 1;
+        let slot = self.entries.get_mut(key)?;
+        slot.used = self.clock;
+        Some(slot.entry.clone())
     }
 
-    /// Keeps a new text as pending. A full cache is cleared first: the pictures it held are
-    /// returned, so the caller can free their textures.
+    /// Keeps a new text as pending. A full cache first drops the entries used longest ago: the
+    /// pictures they held are returned, so the caller can free their textures.
     pub(super) fn start(&mut self, key: BlurKey, width: f32) -> Vec<Arc<RenderImage>> {
+        let dropped = if self.entries.len() >= CACHE_LIMIT {
+            self.evict(EVICT)
+        } else {
+            Vec::new()
+        };
+        self.clock += 1;
+        let entry = Entry {
+            width,
+            picture: Picture::Pending,
+        };
+        let slot = Slot {
+            entry,
+            used: self.clock,
+        };
+        let was_pending = self
+            .entries
+            .insert(key, slot)
+            .is_some_and(|old| matches!(old.entry.picture, Picture::Pending));
+        if !was_pending {
+            self.pending += 1;
+        }
+        dropped
+    }
+
+    /// Drops the `count` entries used longest ago and returns their pictures.
+    fn evict(&mut self, count: usize) -> Vec<Arc<RenderImage>> {
+        let mut by_use: Vec<(u64, BlurKey)> = self
+            .entries
+            .iter()
+            .map(|(key, slot)| (slot.used, key.clone()))
+            .collect();
+        by_use.sort_unstable_by_key(|(used, _)| *used);
         let mut dropped = Vec::new();
-        if self.entries.len() >= CACHE_LIMIT {
-            for (_, entry) in self.entries.drain() {
-                if let Picture::Ready(image) = entry.picture {
-                    dropped.push(image);
-                }
+        for (_, key) in by_use.into_iter().take(count) {
+            match self.entries.remove(&key).map(|slot| slot.entry.picture) {
+                Some(Picture::Ready(image)) => dropped.push(image),
+                Some(Picture::Pending) => self.pending = self.pending.saturating_sub(1),
+                Some(Picture::Failed) | None => {}
             }
         }
-        self.entries.insert(
-            key,
-            Entry {
-                width,
-                picture: Picture::Pending,
-            },
-        );
         dropped
     }
 
@@ -124,8 +165,11 @@ impl BlurCache {
     /// the first failure, which the caller logs.
     pub(super) fn finish(&mut self, key: &BlurKey, image: Option<Arc<RenderImage>>) -> bool {
         let failed = image.is_none();
-        if let Some(entry) = self.entries.get_mut(key) {
-            entry.picture = image.map_or(Picture::Failed, Picture::Ready);
+        if let Some(slot) = self.entries.get_mut(key) {
+            if matches!(slot.entry.picture, Picture::Pending) {
+                self.pending = self.pending.saturating_sub(1);
+            }
+            slot.entry.picture = image.map_or(Picture::Failed, Picture::Ready);
         }
         let first = failed && !self.failure_logged;
         self.failure_logged |= failed;
@@ -134,9 +178,7 @@ impl BlurCache {
 
     /// True while a picture is still rendering.
     pub(super) fn pending(&self) -> bool {
-        self.entries
-            .values()
-            .any(|entry| matches!(entry.picture, Picture::Pending))
+        self.pending > 0
     }
 }
 
@@ -368,15 +410,49 @@ mod tests {
     }
 
     #[test]
-    fn a_full_cache_is_cleared() {
+    fn at_the_limit_the_64_entries_used_longest_ago_leave_and_the_newest_stay() {
         let ink = black();
         let mut cache = BlurCache::default();
         for size in 0..CACHE_LIMIT {
             cache.start(key("title", size as f32, ink), 20.0);
         }
         assert_eq!(cache.entries.len(), CACHE_LIMIT);
+        // Asked for again, the oldest entry counts as new.
+        assert!(cache.get(&key("title", 0.0, ink)).is_some());
         cache.start(key("next", 13.0, ink), 20.0);
-        assert_eq!(cache.entries.len(), 1);
+        assert_eq!(cache.entries.len(), CACHE_LIMIT - EVICT + 1);
+        assert!(cache.get(&key("title", 0.0, ink)).is_some());
+        for size in 1..=EVICT {
+            assert!(
+                cache.get(&key("title", size as f32, ink)).is_none(),
+                "{size} stayed"
+            );
+        }
+        for size in EVICT + 1..CACHE_LIMIT {
+            assert!(
+                cache.get(&key("title", size as f32, ink)).is_some(),
+                "{size} left"
+            );
+        }
+        assert!(cache.get(&key("next", 13.0, ink)).is_some());
+        // The pending count follows the entries that left and the ones that finished.
+        assert!(cache.pending());
+        assert_eq!(cache.pending, CACHE_LIMIT - EVICT + 1);
+    }
+
+    #[test]
+    fn the_pending_count_ends_at_zero_when_every_render_finished() {
+        let ink = black();
+        let mut cache = BlurCache::default();
+        cache.start(key("one", 13.0, ink), 20.0);
+        cache.start(key("one", 13.0, ink), 20.0);
+        cache.start(key("two", 13.0, ink), 20.0);
+        assert_eq!(cache.pending, 2);
+        cache.finish(&key("one", 13.0, ink), None);
+        assert!(cache.pending());
+        cache.finish(&key("two", 13.0, ink), None);
+        cache.finish(&key("two", 13.0, ink), None);
+        assert!(!cache.pending());
     }
 
     #[test]

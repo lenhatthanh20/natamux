@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use gpui::{ClickEvent, KeyDownEvent, MouseButton, MouseDownEvent, Point};
+use gpui::{ClickEvent, KeyDownEvent, ListOffset, MouseButton, MouseDownEvent, Point, list};
 use natamux_proto::workspaces::workspace::ChangeEntry;
 use ui::{ContextMenu, ContextMenuEntry, Disclosure, Tooltip, prelude::*};
 
@@ -26,6 +26,17 @@ use crate::git::diff_rules::COUNTS_FROM;
 use crate::git::rollback_dialog;
 use crate::git::rollback_rules::rollback_offer;
 use crate::terminals::pane_header::icon_button;
+
+/// Items past the view that the list has measured too (its overdraw is about 7 rows).
+const NEAR_ITEMS: usize = 4;
+
+/// What the rows of a frame show, set by `render_files` for the rows the list builds.
+#[derive(Default)]
+pub(in crate::git) struct RowLook {
+    shown: Option<String>,
+    focused: bool,
+    counts_shown: bool,
+}
 
 /// The file panel's width (`useStoredWidth('natamux.files-width', 260, 200, 420)`).
 pub const FILES_LIMITS: Limits = Limits {
@@ -180,7 +191,40 @@ impl ChangesView {
             }
             _ => return self.type_ahead(key, &rows, at, cx),
         }
+        self.reveal_cursor(cx);
         cx.stop_propagation();
+    }
+
+    /// Scrolls the list so the cursor row shows; the first and the last row bring their spacer.
+    fn reveal_cursor(&mut self, cx: &mut Context<Self>) {
+        let rows = self.rows(cx);
+        let Some(at) = self
+            .cursor
+            .as_ref()
+            .and_then(|key| rows.iter().position(|row| &row.key == key))
+        else {
+            return;
+        };
+        let item = match at {
+            0 => 0,
+            _ if at + 1 == rows.len() => at + 2,
+            _ => at + 1,
+        };
+        // `scroll_to_reveal_item` knows only the items the list has measured, so an item far
+        // below the view is put at the bottom with `scroll_to`.
+        let top = self.file_list.logical_scroll_top().item_ix;
+        let row = f32::from(self.list_rem) * 28. / 16.;
+        let view = f32::from(self.file_list.viewport_bounds().size.height);
+        let fit = if row > 0. { (view / row) as usize } else { 0 };
+        if item <= top + fit + NEAR_ITEMS {
+            self.file_list.scroll_to_reveal_item(item);
+        } else {
+            self.file_list.scroll_to(ListOffset {
+                item_ix: item.saturating_sub(fit.saturating_sub(1)),
+                offset_in_item: px(0.),
+            });
+        }
+        cx.notify();
     }
 
     /// Moving onto a file shows it, as a picker does; a folder only takes the cursor.
@@ -216,6 +260,7 @@ impl ChangesView {
             });
         if let Some(row) = found {
             self.activate_or_move(row, cx);
+            self.reveal_cursor(cx);
             cx.stop_propagation();
         }
     }
@@ -226,20 +271,24 @@ impl ChangesView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let rows = self.rows(cx);
-        let shown = self.shown_path(cx);
-        let focused = self.files_focus.contains_focused(window, cx);
-        let counts_shown = panel >= COUNTS_FROM;
+        let count = self.rows(cx).len() + 2;
+        self.row_look = RowLook {
+            shown: self.shown_path(cx),
+            focused: self.files_focus.contains_focused(window, cx),
+            counts_shown: panel >= COUNTS_FROM,
+        };
         let comments = self.render_comments(cx);
-        // shortcut: every row is an element each frame; a list of the rows in view moves the
-        // 4 px padding out of the scrolled content, which changes pixels.
-        let row_elements: Vec<AnyElement> = rows
-            .iter()
-            .enumerate()
-            .map(|(index, row)| {
-                self.render_row(index, row.clone(), &shown, focused, counts_shown, cx)
-            })
-            .collect();
+        if self.file_list.item_count() != count {
+            let top = self.file_list.logical_scroll_top();
+            self.file_list.reset(count);
+            self.file_list.scroll_to(top);
+        }
+        // The rows are measured once: a new text size measures them again.
+        if self.list_rem != window.rem_size() {
+            self.list_rem = window.rem_size();
+            self.file_list.remeasure_items(0..count);
+        }
+        let items = cx.processor(|view, index: usize, _, cx| view.file_item(index, cx));
         v_flex()
             .flex_1()
             .min_h_0()
@@ -250,24 +299,33 @@ impl ChangesView {
                     .track_focus(&self.files_focus)
                     .on_key_down(cx.listener(Self::on_files_key))
                     .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p_1()
-                    .children(row_elements),
+                    // The old p_1 kept a squeezed box 8 px high; the spacers moved it into the list.
+                    .min_h(rems_from_px(8.0_f32))
+                    .px_1()
+                    .child(list(self.file_list.clone(), items).size_full()),
             )
             .child(comments)
+    }
+
+    /// Item `index` of the list: a spacer at each end, else the row `index - 1`.
+    fn file_item(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let rows = self.rows(cx);
+        let Some(row) = index.checked_sub(1).and_then(|at| rows.get(at)) else {
+            return div().w_full().h(rems_from_px(4.0_f32)).into_any_element();
+        };
+        #[cfg(test)]
+        self.built.set(self.built.get() + 1);
+        let look = &self.row_look;
+        let (shown, focused, counts_shown) = (&look.shown, look.focused, look.counts_shown);
+        self.render_row(index - 1, row.clone(), shown, focused, counts_shown, cx)
     }
 
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let list = self.list.as_deref().unwrap_or_default();
         let tree = self.mode(cx) == FileViewMode::Tree;
         let has_folders = list.iter().any(|entry| entry.path.contains('/'));
-        let folded = self.folded_now();
-        let any_open = !self
-            .kept
-            .folder_keys(list)
-            .iter()
-            .all(|key| folded.contains(key));
+        // Only the tree's button reads it: the list must not build the tree after each update.
+        let any_open = tree && self.any_folder_open(list);
         let totals = total_counts(list).map(|counts| {
             h_flex()
                 .id("changes-totals")
@@ -385,6 +443,8 @@ impl ChangesView {
         let node = row.node.clone();
         h_flex()
             .id(SharedString::from(format!("changed-row-{}", row.key)))
+            // A list item is laid out on its own: without the width it takes its content's.
+            .w_full()
             .h(rems_from_px(28.0_f32))
             .pl(px(6. + indent))
             .pr_1p5()

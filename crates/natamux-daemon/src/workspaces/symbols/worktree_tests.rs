@@ -12,6 +12,15 @@ use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::shared::jobs::{Clock, system_clock};
 use crate::workspaces::symbols::resolve::definitions;
 
+thread_local! {
+    static STOP_AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether the build on this thread stops after `chunk`, as a quit would.
+pub fn stops_after(chunk: usize) -> bool {
+    STOP_AFTER.with(|stop| stop.get() == Some(chunk))
+}
+
 pub fn jobs() -> Arc<Jobs> {
     Arc::new(Jobs::new(None, system_clock()))
 }
@@ -275,4 +284,45 @@ fn a_git_error_is_given_back_and_the_next_request_tries_again() {
     assert!(worktree.ensure_fresh(&jobs(), None).is_err());
     assert_eq!(worktree.status_calls.load(Ordering::SeqCst), 2);
     assert_eq!(worktree.state().state, "none");
+}
+
+/// T-0438 B-E3: a build stopped after a chunk kept that chunk on disk; the next start goes on
+/// and parses no stored blob again.
+#[test]
+fn a_build_stopped_after_a_chunk_goes_on_at_the_next_start() {
+    let (root, dir) = test_repo();
+    many_files(&dir, CHUNK + 20);
+    let file = root.path().join("symbols").join("demo.jsonl");
+    let first = RepoIndex::new("demo", Some(file.clone()));
+    let worktree = WorktreeIndex::new(dir.clone(), &first);
+    STOP_AFTER.with(|stop| stop.set(Some(0)));
+    let stopped = worktree.ensure_fresh(&jobs(), None);
+    STOP_AFTER.with(|stop| stop.set(None));
+    assert!(stopped.is_err());
+    assert_eq!(first.parsed.load(Ordering::SeqCst), CHUNK as u64);
+
+    let again = RepoIndex::new("demo", Some(file));
+    let worktree = WorktreeIndex::new(dir, &again);
+    worktree.ensure_fresh(&jobs(), None).unwrap();
+    assert_eq!(again.parsed.load(Ordering::SeqCst), 20);
+    assert_eq!(worktree.snapshot().files.len(), CHUNK + 20);
+    assert_eq!(found(&worktree, "load0", "any").len(), 1);
+    let last = format!("load{}", CHUNK + 19);
+    assert_eq!(found(&worktree, &last, "any").len(), 1);
+}
+
+/// T-0438 B-E5: a refresh works out no live set of all worktrees while the store did not grow.
+#[test]
+fn a_refresh_builds_no_live_set_while_the_store_did_not_grow() {
+    let (_root, dir) = test_repo();
+    write(&dir, "a.rs", "fn one() {}\n");
+    commit_all(&dir);
+    let (repo, worktree) = built(&dir);
+    for n in 0..5 {
+        write(&dir, "a.rs", &format!("fn one() {{}} // {n}\n"));
+        worktree.mark_stale();
+        worktree.ensure_fresh(&jobs(), None).unwrap();
+    }
+    assert_eq!(repo.live_builds.load(Ordering::SeqCst), 0);
+    assert_eq!(found(&worktree, "one", "any").len(), 1);
 }

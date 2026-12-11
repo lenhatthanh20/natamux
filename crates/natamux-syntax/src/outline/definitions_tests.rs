@@ -96,8 +96,34 @@ fn columns_count_chars() {
     assert_eq!(find(&all, "load").column, 21);
 }
 
+// The test needs the CSS and JSON grammars, which only the all-grammars build links.
+#[cfg(feature = "all-grammars")]
 #[test]
 fn languages_without_an_index_give_nothing() {
     assert!(defs("a.css", "a { color: red }\n").is_empty());
     assert!(defs("a.json", "{\"a\": 1}\n").is_empty());
+}
+
+#[test]
+fn named_definitions_match_the_whole_outline_for_that_name() {
+    let text = "class A {\n  run() {}\n}\nfunction load() {}\nconst go = () => load();\n";
+    let lang = lang_for("a.ts").unwrap();
+    let mut parser = tree_sitter::Parser::new();
+    parser.set_language(&(lang.grammar)()).unwrap();
+    let tree = parser.parse(text, None).unwrap();
+    for name in ["run", "load", "go", "A", "missing"] {
+        let all = definitions(lang, &tree, text);
+        let want: Vec<_> = all.iter().filter(|def| def.name == name).collect();
+        let near = definitions_named(lang, &tree, text, name);
+        let got: Vec<_> = near.iter().filter(|def| def.name == name).collect();
+        assert_eq!(got, want, "{name}");
+    }
+}
+
+#[cfg(not(feature = "all-grammars"))]
+#[test]
+fn a_language_that_is_not_linked_gives_no_grammar() {
+    assert!(lang_for("a.css").is_none());
+    assert!(lang_for("a.json").is_none());
+    assert!(lang_for("a.rs").is_some());
 }

@@ -424,3 +424,23 @@ fn the_shot_state_has_3_comments_on_2_files_and_one_is_outdated() {
     assert_eq!(files.len(), 2);
     assert_eq!(add(&fake, "src/checkout.ts", (1, 1), "x").id, "c4");
 }
+
+#[test]
+fn the_vast_changes_are_listed_with_their_texts_in_200_folders() {
+    let fake = FakeDaemon::default();
+    let before = paths(&fake, REVIEWED).len();
+    fake.put_vast_changes(REVIEWED, 1_000);
+    let list = paths(&fake, REVIEWED);
+    assert_eq!(list.len(), before + 1_000);
+    let folders: std::collections::BTreeSet<&str> = list
+        .iter()
+        .filter(|path| path.starts_with("bench/vast/"))
+        .filter_map(|path| path.rsplit_once('/').map(|(folder, _)| folder))
+        .collect();
+    assert_eq!(folders.len(), 200);
+    let diff = fake
+        .file_diff(REVIEWED, "bench/vast/d007/file7.ts")
+        .unwrap();
+    assert_eq!(diff.original.as_deref(), Some("export const a7 = 1;\n"));
+    assert_eq!(diff.modified.as_deref(), Some("export const a7 = 2;\n"));
+}

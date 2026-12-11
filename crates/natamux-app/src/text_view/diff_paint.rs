@@ -123,7 +123,11 @@ impl Frame<'_> {
         // Unchanged lines have no hunk, but those of a closed hunk.
         let changed =
             |at: usize, hunk: usize| lines.get(at).is_some_and(|line| line.hunk == Some(hunk));
-        let mut index = 0;
+        // The lines in view only: the first line that ends below the top row, then on until a
+        // line starts below the view. A run that began above starts its box on the top row.
+        let mut index = laid
+            .lines
+            .partition_point(|line| line.first_row + line.row_starts.len() <= in_view.start);
         while index < lines.len() {
             let Some(hunk) = lines[index].hunk.filter(|&hunk| changed(index, hunk)) else {
                 index += 1;
@@ -138,65 +142,109 @@ impl Frame<'_> {
             else {
                 continue;
             };
-            let top_row = top_line.first_row.max(in_view.start);
-            let end_row = (bottom_line.first_row + bottom_line.row_starts.len()).min(in_view.end);
-            if top_row >= end_row {
-                continue;
+            // The first run can begin above the lines walked: its first row is above the view.
+            let above = first > 0 && changed(first - 1, hunk);
+            if !above && top_line.first_row >= in_view.end {
+                break;
             }
-            let (top, bottom) = (self.row_top(top_row), self.row_top(end_row));
-            // The kinds of the box's first and last lines in view give its top and bottom lines.
-            let in_rows = |line: &&super::element::Line| {
-                line.first_row < end_row && line.first_row + line.row_starts.len() > top_row
-            };
-            // Only the hunk's lines near the rows in view (one row of slack each side): the
-            // others lie outside the box.
-            let lo = laid
-                .line_index_of_row(top_row.saturating_sub(1))
-                .clamp(first, last);
-            let hi = laid.line_index_of_row(end_row).clamp(first, last);
-            let laid_lines = laid.lines.get(lo..=hi).unwrap_or_default();
-            let top_index = laid_lines
-                .iter()
-                .position(|l| in_rows(&l))
-                .map_or(first, |at| lo + at);
-            let bottom_index = laid_lines
-                .iter()
-                .rposition(|l| in_rows(&l))
-                .map_or(first, |at| lo + at);
-            let left = self.bounds.left();
-            let strip = (
-                Bounds::from_corners(point(left, top), point(left + self.strip, bottom)),
-                self.strip_colour(rows.kinds.get(hunk)),
+            self.hunk_box(
+                rows,
+                paint,
+                (first, last, hunk),
+                above,
+                (top_line, bottom_line),
+                &in_view,
             );
-            // A closed hunk's lines show as unchanged: only its strip.
-            if rows.closed.contains(&hunk) {
-                paint.strips.push(strip);
-                continue;
+        }
+    }
+
+    /// The box of one run of changed lines (`hunks`): its lines' backgrounds, its top and bottom
+    /// lines and its strip.
+    fn hunk_box(
+        &self,
+        rows: &SideRows,
+        paint: &mut DiffPaint,
+        run: (usize, usize, usize),
+        above: bool,
+        ends: (&super::element::Line, &super::element::Line),
+        in_view: &Range<usize>,
+    ) {
+        let (first, last, hunk) = run;
+        let (top_line, bottom_line) = ends;
+        let (laid, lines) = (self.laid, &rows.lines);
+        let changed =
+            |at: usize, hunk: usize| lines.get(at).is_some_and(|line| line.hunk == Some(hunk));
+        // The run's real first line: only needed when no line of it is in view.
+        let run_start = || {
+            let mut start = first;
+            while start > 0 && changed(start - 1, hunk) {
+                start -= 1;
             }
-            let side_lines = lines.get(lo..=hi).unwrap_or_default();
-            for (line, side_line) in laid_lines.iter().zip(side_lines) {
-                let height = laid.line_height * line.row_starts.len() as f32;
-                let rect = self.across(self.row_top(line.first_row), height);
-                paint
-                    .backs
-                    .push((rect, self.box_colours(side_line.status).0));
-            }
-            let one = px(1.);
-            let (top_colour, bottom_colour) = (
-                self.box_colours(lines[top_index].status).1,
-                self.box_colours(lines[bottom_index].status).1,
-            );
-            paint.backs.push((self.across(top, one), top_colour));
+            start
+        };
+        let (top_row, floor) = if above {
+            (in_view.start, 0)
+        } else {
+            (top_line.first_row.max(in_view.start), first)
+        };
+        let end_row = (bottom_line.first_row + bottom_line.row_starts.len()).min(in_view.end);
+        if top_row >= end_row {
+            return;
+        }
+        let (top, bottom) = (self.row_top(top_row), self.row_top(end_row));
+        // The kinds of the box's first and last lines in view give its top and bottom lines.
+        let in_rows = |line: &&super::element::Line| {
+            line.first_row < end_row && line.first_row + line.row_starts.len() > top_row
+        };
+        // Only the hunk's lines near the rows in view (one row of slack each side): the
+        // others lie outside the box.
+        let lo = laid
+            .line_index_of_row(top_row.saturating_sub(1))
+            .clamp(floor, last);
+        let hi = laid.line_index_of_row(end_row).clamp(floor, last);
+        let laid_lines = laid.lines.get(lo..=hi).unwrap_or_default();
+        let top_index = laid_lines
+            .iter()
+            .position(|l| in_rows(&l))
+            .map_or_else(run_start, |at| lo + at);
+        let bottom_index = laid_lines
+            .iter()
+            .rposition(|l| in_rows(&l))
+            .map_or_else(run_start, |at| lo + at);
+        let left = self.bounds.left();
+        let strip = (
+            Bounds::from_corners(point(left, top), point(left + self.strip, bottom)),
+            self.strip_colour(rows.kinds.get(hunk)),
+        );
+        // A closed hunk's lines show as unchanged: only its strip.
+        if rows.closed.contains(&hunk) {
+            paint.strips.push(strip);
+            return;
+        }
+        let side_lines = lines.get(lo..=hi).unwrap_or_default();
+        for (line, side_line) in laid_lines.iter().zip(side_lines) {
+            let height = laid.line_height * line.row_starts.len() as f32;
+            let rect = self.across(self.row_top(line.first_row), height);
             paint
                 .backs
-                .push((self.across(bottom - one, one), bottom_colour));
-            paint.strips.push(strip);
+                .push((rect, self.box_colours(side_line.status).0));
         }
+        let one = px(1.);
+        let (top_colour, bottom_colour) = (
+            self.box_colours(lines[top_index].status).1,
+            self.box_colours(lines[bottom_index].status).1,
+        );
+        paint.backs.push((self.across(top, one), top_colour));
+        paint
+            .backs
+            .push((self.across(bottom - one, one), bottom_colour));
+        paint.strips.push(strip);
     }
 
     /// A gap row has a line across it, half a row down.
     fn gaps(&self, rows: &SideRows, paint: &mut DiffPaint) {
-        for row in gap_rows(self.laid, rows) {
+        let near = blocks_near(self.laid, rows, self.rows_in_view());
+        for row in gap_rows_of(self.laid, rows, near) {
             let top = self.row_top(row);
             let y = top + (self.laid.line_height / 2.).floor();
             if self.shown(y, y + px(1.)) {
@@ -213,9 +261,22 @@ impl Frame<'_> {
 
     // shortcut: the changed words as plain rects and the marker as a square centred on the row
     // boundary; no B2 shot shows either, so check them on the first shot that does.
-    fn words(&self, rows: &SideRows, paint: &mut DiffPaint) {
+    fn words(&self, rows: &SideRows, sorted: bool, paint: &mut DiffPaint) {
         let in_view = self.rows_in_view();
-        for (range, status) in &rows.words {
+        let laid = self.laid;
+        // Words that go down the text: only those from the first that ends in view.
+        let words = if sorted {
+            let skip = rows
+                .words
+                .partition_point(|(range, _)| laid.row_of(range.end, true) < in_view.start);
+            rows.words.get(skip..).unwrap_or_default()
+        } else {
+            rows.words.as_slice()
+        };
+        for (range, status) in words {
+            if sorted && laid.row_of(range.start, false) >= in_view.end {
+                break;
+            }
             // Only words in view: measuring one shapes its row.
             let (first, last) = (
                 self.laid.row_of(range.start, false),
@@ -261,9 +322,37 @@ pub(super) fn gap_rows<'a>(
     laid: &'a Layout,
     rows: &'a SideRows,
 ) -> impl Iterator<Item = usize> + 'a {
+    gap_rows_of(laid, rows, 0..rows.blocks.len())
+}
+
+/// The blocks of `rows` that can hold one of the shown rows `in_view`, with slack: the blocks go
+/// down the lines, so the ends are found by a binary search. A group of blocks above one line
+/// is kept whole, as `gap_rows_of` must start at its first block.
+pub(super) fn blocks_near(laid: &Layout, rows: &SideRows, in_view: Range<usize>) -> Range<usize> {
+    let below = |line: usize| {
+        laid.lines
+            .get(line)
+            .map_or(laid.rows, |line| line.first_row)
+    };
+    let start = rows
+        .blocks
+        .partition_point(|block| below(block.line) + 1 < in_view.start);
+    let end = rows
+        .blocks
+        .partition_point(|block| laid.blocks_top(block.line) <= in_view.end + 1);
+    start..end.max(start)
+}
+
+/// The shown row of each gap among `blocks` of `rows`, in order.
+fn gap_rows_of<'a>(
+    laid: &'a Layout,
+    rows: &'a SideRows,
+    blocks: Range<usize>,
+) -> impl Iterator<Item = usize> + 'a {
     // Blocks above the same line lie one under the other.
     let mut before: Option<(usize, usize)> = None;
-    rows.blocks.iter().filter_map(move |block| {
+    let blocks = rows.blocks.get(blocks).unwrap_or_default();
+    blocks.iter().filter_map(move |block| {
         let offset = match before {
             Some((line, rows)) if line == block.line => rows,
             _ => 0,
@@ -344,8 +433,12 @@ impl TextInput {
         };
         frame.hunks(&diff.rows, &mut paint);
         frame.gaps(&diff.rows, &mut paint);
-        frame.words(&diff.rows, &mut paint);
+        frame.words(&diff.rows, diff.words_sorted, &mut paint);
         frame.markers(&diff.rows, &mut paint);
         Some(paint)
     }
 }
+
+#[cfg(test)]
+#[path = "diff_paint_tests.rs"]
+mod tests;

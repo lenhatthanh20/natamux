@@ -241,3 +241,16 @@ fn the_attachments_list_and_read() {
     );
     assert!(fake.list_attachments("T-0141").unwrap().is_empty());
 }
+
+#[test]
+fn the_bench_names_fill_a_worktree_and_a_touch_tells_the_workspace_changed() {
+    let fake = FakeDaemon::default();
+    let before = fake.list_files(TASK).unwrap().files.len();
+    fake.put_workspace_names(TASK, 3_000);
+    let files = fake.list_files(TASK).unwrap().files;
+    assert_eq!(files.len(), before + 3_000);
+    assert!(files.contains(&"crates/c001/src/m00/file000001.rs".to_string()));
+    let mut receiver = watch(&fake);
+    fake.touch_workspace(TASK);
+    assert!(changed(&mut receiver));
+}

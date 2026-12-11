@@ -1,7 +1,7 @@
 //! The `workspaces` group of `server.test.ts`, and the new-workspace cases of `task events`. A
 //! real git repository is the default project, as `createTestRepo` is in Node.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use hyper::Method;
 use natamux_git::test_support::run_git;
@@ -9,7 +9,7 @@ use natamux_git::worktrees::{WorktreeState, worktree_state};
 use natamux_store::task_files::archive_dir;
 use serde_json::{Value, json};
 
-use crate::git_repo::git_daemon;
+use crate::git_repo::{delete_folder, git_daemon};
 use crate::server::{TOKEN, TestDaemon, bare};
 
 const BRANCH: &str = "default/t-0001-fix-the-bug";
@@ -18,11 +18,6 @@ async fn with_workspace(name: &str) -> (TestDaemon, PathBuf) {
     let d = git_daemon(name).await;
     let workspace = d.task_with_workspace().await;
     (d, workspace)
-}
-
-/// The folder is gone, and git has not heard of it yet.
-fn delete_folder(workspace: &Path) {
-    std::fs::remove_dir_all(workspace).unwrap();
 }
 
 fn prune(d: &TestDaemon) {

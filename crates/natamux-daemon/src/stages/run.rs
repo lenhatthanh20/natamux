@@ -325,7 +325,8 @@ impl StageRun {
         self.options.tasks.list_tasks(None).unwrap_or_default()
     }
 
-    pub fn steps(&self, task: &Task) -> StageResult<Vec<Step>> {
+    /// The steps are kept per project settings version, so this is a lookup, not a resolve.
+    pub fn steps(&self, task: &Task) -> StageResult<Arc<Vec<Step>>> {
         Ok(self.options.tasks.steps_of(task)?)
     }
 

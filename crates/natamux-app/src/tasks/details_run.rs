@@ -367,6 +367,7 @@ impl DetailsPanel {
         let Some(task) = self.task(cx) else {
             return;
         };
+        let task = Task::clone(&task);
         let form = cx.new(|cx| EditForm::new(task, self.dashboard.clone(), window, cx));
         cx.subscribe(&form, |panel, _, _: &Saved, cx| {
             panel.edit = None;

@@ -3,6 +3,10 @@
 //! types or flips Match case or Use regular expression; Enter and Shift+Enter step through the
 //! matches, Esc closes it and gives the keyboard back to the terminal.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use gpui::{ClickEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyContext, Subscription};
 use ui::{Tooltip, prelude::*};
 
@@ -15,6 +19,11 @@ use crate::app::shortcuts::{Back, FindNext, FindPrevious};
 use crate::components::chips::tip_with_keys;
 use crate::components::form::text_editor;
 use crate::text_view::text_box::{TextBox, TextEvent};
+
+/// What the count says for `MAX_MATCHES`, which a test keeps in step.
+const MOST: &str = "10,000+";
+/// A search starts once the term has been the same this long, so typing a word scans once.
+const FIND_WAIT: Duration = Duration::from_millis(120);
 
 /// The bar closed: the pane gives the keyboard back to its terminal.
 pub struct FindClosed;
@@ -57,6 +66,10 @@ pub struct TerminalFind {
     results: Option<FindResults>,
     /// Bumped on each new search, so a slow answer of an old one is dropped.
     search: u64,
+    /// Set to stop the scan of the search before.
+    cancel: Arc<AtomicBool>,
+    /// More than `MAX_MATCHES` were found; only those are shown.
+    capped: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -81,6 +94,8 @@ impl TerminalFind {
             regex: false,
             results: None,
             search: 0,
+            cancel: Arc::new(AtomicBool::new(false)),
+            capped: false,
             _subscriptions: vec![edits],
         }
     }
@@ -101,39 +116,69 @@ impl TerminalFind {
         self.field.text(cx)
     }
 
+    /// A new search: the scan before stops at once, and this one starts after `FIND_WAIT`
+    /// unless the term changes again.
     fn run(&mut self, cx: &mut Context<Self>) {
-        self.search += 1;
-        let search = self.search;
+        let search = self.new_search();
+        let cancel = self.cancel.clone();
         let pattern = find_pattern(&self.term(cx), self.match_case, self.regex);
-        let found = (!pattern.is_empty())
-            .then(|| {
-                self.terminal
-                    .update(cx, |terminal, cx| terminal.find(&pattern, cx))
-            })
-            .flatten();
-        let Some(found) = found else {
-            // No term, or a regex that does not parse: nothing matches.
-            self.terminal
-                .update(cx, |terminal, cx| terminal.clear_matches(cx));
-            self.results = (!pattern.is_empty()).then_some((None, 0));
-            cx.notify();
+        if pattern.is_empty() {
+            self.show_none(false, cx);
             return;
-        };
+        }
         cx.spawn(async move |find, cx| {
-            let matches = found.await;
+            cx.background_executor().timer(FIND_WAIT).await;
+            let scan = find.update(cx, |find, cx| {
+                if find.search != search {
+                    return None;
+                }
+                let scan = find
+                    .terminal
+                    .update(cx, |terminal, cx| terminal.find_until(&pattern, cancel, cx));
+                if scan.is_none() {
+                    // A regex that does not parse: nothing matches.
+                    find.show_none(true, cx);
+                }
+                scan
+            });
+            let Some(found) = scan.ok().flatten() else {
+                return;
+            };
+            // None: a newer search stopped this one.
+            let Some(found) = found.await else {
+                return;
+            };
             find.update(cx, |find, cx| {
                 if find.search != search {
                     return;
                 }
-                let count = matches.len();
+                let count = found.matches.len();
                 find.terminal
-                    .update(cx, |terminal, cx| terminal.set_matches(matches, cx));
+                    .update(cx, |terminal, cx| terminal.set_matches(found.matches, cx));
                 find.results = Some(((count > 0).then_some(0), count));
+                find.capped = found.capped;
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    /// Stops the scan before and gives the number of the new search.
+    fn new_search(&mut self) -> u64 {
+        self.search += 1;
+        self.cancel.store(true, Ordering::Relaxed);
+        self.cancel = Arc::new(AtomicBool::new(false));
+        self.search
+    }
+
+    /// No matches: "No results" when `typed`, else nothing.
+    fn show_none(&mut self, typed: bool, cx: &mut Context<Self>) {
+        self.terminal
+            .update(cx, |terminal, cx| terminal.clear_matches(cx));
+        self.results = typed.then_some((None, 0));
+        self.capped = false;
+        cx.notify();
     }
 
     fn step(&mut self, forward: bool, cx: &mut Context<Self>) {
@@ -168,7 +213,7 @@ impl TerminalFind {
     }
 
     fn shut(&mut self, cx: &mut Context<Self>) {
-        self.search += 1;
+        self.new_search();
         self.terminal
             .update(cx, |terminal, cx| terminal.clear_matches(cx));
         cx.emit(FindClosed);
@@ -184,6 +229,17 @@ impl TerminalFind {
     }
 }
 
+/// "3 of 12", or "3 of 10,000+" when the scan stopped at `MAX_MATCHES` (V3).
+fn count_label(term: &str, results: Option<FindResults>, capped: bool) -> String {
+    match results {
+        Some((index, count)) if capped && count > 0 && !term.is_empty() => match index {
+            Some(index) => format!("{} of {MOST}", index + 1),
+            None => format!("{MOST} found"),
+        },
+        _ => find_count_label(term, results),
+    }
+}
+
 impl Focusable for TerminalFind {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.field.focus_handle(cx)
@@ -193,7 +249,7 @@ impl Focusable for TerminalFind {
 impl Render for TerminalFind {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors();
-        let count = find_count_label(&self.term(cx), self.results);
+        let count = count_label(&self.term(cx), self.results, self.capped);
         let toggle = |id: &'static str, icon: &str, tip: &'static str, on: bool, regex: bool| {
             icon_button(id, icon)
                 .toggle_state(on)

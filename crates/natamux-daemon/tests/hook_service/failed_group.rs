@@ -229,7 +229,7 @@ fn a_bell_resume_updates_only_its_stage_and_publishes_the_combined_task() {
         assert_eq!(g.fx.last_payload(&id)["stage"], "implement");
         assert!(g.fx.messages().iter().any(|message| matches!(message,
             DaemonMessage::TaskUpdated { task: published, accepted: true, event, .. }
-                if published == &task && event.kind == "agent.resumed")));
+                if **published == task && event.kind == "agent.resumed")));
     }
 }
 

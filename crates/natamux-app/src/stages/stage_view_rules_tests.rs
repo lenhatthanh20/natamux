@@ -1,5 +1,7 @@
 use serde_json::{Map, Value, json};
 
+use natamux_proto::stages::schema::Step;
+
 use super::*;
 
 fn entry(status: StageStatus) -> StageProgress {
@@ -436,16 +438,6 @@ fn names_the_stages_whose_last_start_asked_for_a_workflow() {
         event("stage.started", "test-spec", json!({})),
     ];
     assert_eq!(ran_with_workflow(&events), ["plan"]);
-}
-
-#[test]
-fn finds_a_stage_of_a_group_or_a_path() {
-    let steps = [Step::Stage(stage("spec")), Step::Branch(branch())];
-    assert_eq!(
-        find_stage(&steps, "testing").map(|s| s.id.as_str()),
-        Some("testing")
-    );
-    assert!(find_stage(&steps, "nope").is_none());
 }
 
 #[test]

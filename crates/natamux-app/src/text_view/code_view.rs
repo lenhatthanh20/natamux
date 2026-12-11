@@ -34,7 +34,7 @@ use super::code_typing::Region;
 use super::diff_side::DiffDecor;
 use super::element::Layout;
 use super::highlight::{PARSE_BUDGET, Syntax};
-use super::outline::symbol_path;
+use super::outline::symbol_at;
 use super::text_box::TextBox;
 use super::text_input::{Mode, TextInput};
 use crate::app::appearance::Appearance;
@@ -116,11 +116,12 @@ impl CodeView {
         read(input.model.text(), selection.anchor, selection.head)
     }
 
-    /// The outline items around the caret, for the editor header (T-0425). The outline is
-    /// cached, so this is cheap on each caret move.
+    /// The outline items around the caret, for the editor header (T-0425).
     pub fn symbol_at_caret(&self, cx: &App) -> Option<String> {
         let input = self.input.read(cx);
-        symbol_path(&input.cached_outline(), input.model.selection().head)
+        let code = input.code.as_ref()?;
+        let (lang, tree) = (code.lang?, code.tree()?);
+        symbol_at(lang, tree, input.model.text(), input.model.selection().head)
     }
 
     /// The width in spaces of one indent level, or None when the language indents with tabs.

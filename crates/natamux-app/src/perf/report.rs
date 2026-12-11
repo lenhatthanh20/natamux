@@ -112,6 +112,19 @@ fn parse_ps(text: &str) -> Option<Usage> {
     })
 }
 
+/// The highest resident memory the kernel kept for this process, where it keeps one (Linux
+/// `VmHWM`). None on other systems.
+pub fn peak_rss_bytes() -> Option<u64> {
+    parse_vm_hwm(&std::fs::read_to_string("/proc/self/status").ok()?)
+}
+
+/// The `VmHWM:   123456 kB` line of `/proc/<pid>/status`, in bytes.
+fn parse_vm_hwm(text: &str) -> Option<u64> {
+    let line = text.lines().find(|line| line.starts_with("VmHWM:"))?;
+    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kib * 1024)
+}
+
 /// CPU time used between two readings, as a percent of one core over `wall`.
 pub fn cpu_percent(from: &Usage, to: &Usage, wall: Duration) -> Option<f64> {
     (!wall.is_zero())
@@ -174,6 +187,7 @@ fn report(stats: &PerfStats, now: Instant) -> Value {
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "cpus": std::thread::available_parallelism().map(usize::from).unwrap_or(0),
+        "refresh_ms": to_ms(&stats.refresh()),
         "start": start_json(first_frame, first_data),
         "summary": {
             "frames": summary.frames,
@@ -279,6 +293,13 @@ mod tests {
 
     use super::*;
     use crate::perf::stats::{BenchInfo, HiddenPhase};
+
+    #[test]
+    fn reads_the_kernels_peak_memory_line() {
+        let text = "Name:\tnatamux\nVmHWM:\t  2048 kB\nVmRSS:\t 1024 kB\n";
+        assert_eq!(parse_vm_hwm(text), Some(2048 * 1024));
+        assert_eq!(parse_vm_hwm("VmRSS: 1 kB"), None);
+    }
 
     #[test]
     fn the_report_has_the_summary_and_every_sample() {

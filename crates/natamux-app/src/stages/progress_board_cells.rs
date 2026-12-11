@@ -14,7 +14,7 @@ use crate::components::button_style::{action_button, quiet_button};
 use crate::components::chips::{CountBadge, StateChip};
 use crate::components::colors::{signal, state_colors};
 use crate::stages::progress_board_rules::{
-    Section, StageColumn, cell_links, next_button, next_text,
+    Section, StageColumn, cell_links, cell_range, next_button, next_text,
 };
 use crate::stages::stage_marker::marker;
 use crate::stages::stage_view_rules::{LinkKind, format_duration};
@@ -153,16 +153,22 @@ impl ProgressBoard {
             .child(body)
     }
 
+    /// The cells a view `view` px wide, scrolled `scrolled` px, can show; a gap of the same
+    /// width stands for the others.
     pub(super) fn stage_cells(
         &self,
         task: &Task,
         steps: &[Step],
+        (scrolled, view): (f32, f32),
         cx: &Context<Self>,
     ) -> impl IntoElement {
         let progress = stage_progress(task, &[], steps);
         let links = cell_links(&progress);
+        let shown = cell_range(progress.len(), STAGE_WIDTH, scrolled, view);
+        let after = progress.len().saturating_sub(shown.end);
         let raised = cx.theme().colors().element_background;
-        let cells = progress.iter().zip(links).map(|(entry, (left, right))| {
+        let in_view = progress.iter().zip(links).skip(shown.start);
+        let cells = in_view.take(shown.len()).map(|(entry, (left, right))| {
             let key = format!("{}-{}", task.id, entry.stage);
             h_flex()
                 .flex_1()
@@ -178,8 +184,16 @@ impl ProgressBoard {
         self.row_part("stages", &task.id, cx)
             .w_full()
             .min_w(px(progress.len() as f32 * STAGE_WIDTH))
+            .when(shown.start > 0, |row| row.child(hidden_cells(shown.start)))
             .children(cells)
+            .when(after > 0, |row| row.child(hidden_cells(after)))
     }
+}
+
+/// Stands for `cells` stage cells out of view. They are as wide as this only when the cells do
+/// not fit, which is the one case they are left out (`cell_range`).
+pub(super) fn hidden_cells(cells: usize) -> Div {
+    div().flex_none().w(px(cells as f32 * STAGE_WIDTH))
 }
 
 fn marker_of(key: &str, entry: &StageProgress, cx: &App) -> AnyElement {

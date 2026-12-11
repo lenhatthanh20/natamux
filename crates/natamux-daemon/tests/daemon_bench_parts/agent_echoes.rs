@@ -127,7 +127,7 @@ pub fn echo_while_agents_print() -> (f64, f64) {
             })
         })
         .collect();
-    let measured = echoes(&all[AGENTS], &arrivals);
+    let measured = echoes(&service, "typed", &all[AGENTS], &arrivals);
     stop.store(true, Ordering::SeqCst);
     for agent in agents {
         agent.join().unwrap();

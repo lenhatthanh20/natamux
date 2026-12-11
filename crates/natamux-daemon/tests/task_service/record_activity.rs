@@ -74,7 +74,9 @@ fn moves_the_time_of_the_last_update_of_a_running_task_with_no_line_in_the_log()
     );
     assert_eq!(
         last_message(&s.fx),
-        DaemonMessage::TaskChanged { task: updated }
+        DaemonMessage::TaskChanged {
+            task: updated.into(),
+        }
     );
 }
 

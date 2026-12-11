@@ -16,8 +16,10 @@ pub mod file_diff;
 pub mod gh;
 pub mod gh_egress;
 pub mod graph;
+mod numstat;
 pub mod offline;
 pub mod process;
+pub mod ref_files;
 pub mod repair;
 pub mod rollback;
 #[cfg(any(test, feature = "test-support"))]

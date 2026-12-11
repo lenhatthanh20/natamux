@@ -57,10 +57,13 @@ class Lines(unittest.TestCase):
 class Check(unittest.TestCase):
     def setUp(self):
         self.targets = perf.TARGETS
+        self.required = perf.REQUIRED
         perf.TARGETS = {"gated_ms": (100, True), "shown_ms": (10, False)}
+        perf.REQUIRED = set()
 
     def tearDown(self):
         perf.TARGETS = self.targets
+        perf.REQUIRED = self.required
 
     def test_within_target_and_baseline_passes(self):
         rows = perf.check({"gated_ms": [50, 90, 200], "shown_ms": [5]}, {"gated_ms": 80})
@@ -91,7 +94,7 @@ class Check(unittest.TestCase):
         perf.HIGHER_IS_BETTER.add("gated_ms")
         try:
             rows = perf.check({"gated_ms": [79], "shown_ms": [1]}, {"gated_ms": 120})
-            self.assertEqual(result(rows, "gated_ms"), "over target, 20% worse than baseline")
+            self.assertEqual(result(rows, "gated_ms"), "over target, worse than baseline")
             rows = perf.check({"gated_ms": [150], "shown_ms": [1]}, {"gated_ms": 120})
             self.assertEqual(failed(rows), [])
         finally:
@@ -154,6 +157,60 @@ class Check(unittest.TestCase):
         self.assertEqual(result(rows, "gated_ms"), "missing")
 
 
+class Rules(unittest.TestCase):
+    def setUp(self):
+        self.targets = perf.TARGETS
+        self.required = perf.REQUIRED
+        perf.TARGETS = {}
+
+    def tearDown(self):
+        perf.TARGETS = self.targets
+        perf.REQUIRED = self.required
+
+    def test_a_missing_required_number_fails_and_a_reported_one_does_not(self):
+        perf.REQUIRED = {"need_ms"}
+        rows = perf.check({}, {})
+        self.assertIn("need_ms", failed(rows))
+        self.assertEqual(result(rows, "need_ms"), "missing")
+        self.assertEqual(result(rows, "term_draws_per_wake"), "no data")
+        rows = perf.check({"need_ms": [1]}, {})
+        self.assertNotIn("need_ms", failed(rows))
+
+    def test_required_is_the_targets_the_old_rows_and_the_new_rows(self):
+        self.assertTrue(set(self.targets) <= self.required)
+        self.assertTrue(perf.EXISTING <= self.required)
+        self.assertTrue(perf.NEW <= self.required)
+        self.assertFalse(perf.NOT_BUILT & self.required)
+        self.assertTrue(perf.NOT_BUILT <= perf.REPORTED)
+        self.assertFalse(perf.NOT_BUILT & perf.NEW)
+        for name in ["close_all_300_ms", "gate2_300_panes_frame_p99_ms", "dmg_mb", "index_build_100k_ok",
+                     "focus_gain_draw_ms", "menu_open_200_draw_ms", "reconnect_grid_6_draws",
+                     "index_all_start_ms", "start_agent_5000_ms", "pr_watch_burst_processes",
+                     "diff_stats_300_expiry_spawns", "create_100k_fetch_ms", "create_100k_checkout_ms"]:
+            self.assertIn(name, self.required)
+
+    def test_the_tolerance_is_the_larger_of_20_percent_and_half_a_millisecond(self):
+        # 20% of 1 ms is 0.2 ms: a `_ms` row may move 0.5 ms.
+        self.assertFalse(perf.worse_than(1.4, 1.0, False, "x_ms"))
+        self.assertTrue(perf.worse_than(1.6, 1.0, False, "x_ms"))
+        # Other units keep the 20%.
+        self.assertTrue(perf.worse_than(1.3, 1.0, False, "x_us"))
+        self.assertFalse(perf.worse_than(1.1, 1.0, False, "x_us"))
+        # 20% of 100 ms is more than 0.5 ms.
+        self.assertFalse(perf.worse_than(119, 100, False, "x_ms"))
+        self.assertTrue(perf.worse_than(121, 100, False, "x_ms"))
+        # Higher is better: the same room below the baseline.
+        self.assertFalse(perf.worse_than(0.85, 1.0, True, "x_mb_s"))
+        self.assertTrue(perf.worse_than(0.75, 1.0, True, "x_mb_s"))
+        self.assertFalse(perf.worse_than(0.6, 1.0, True, "x_ms"))
+
+    def test_an_ok_flag_is_a_number_and_other_flags_are_not(self):
+        self.assertEqual(perf.parse_line('{"index_build_100k_ok": true, "flag": true}'), {"index_build_100k_ok": 1.0})
+        self.assertIn("index_build_100k_ok", perf.HIGHER_IS_BETTER)
+        rows = perf.check({"index_build_100k_ok": [0]}, {"index_build_100k_ok": 1})
+        self.assertIn("index_build_100k_ok", failed(rows))
+
+
 class Main(unittest.TestCase):
     def test_prints_a_table_writes_medians_and_returns_the_result(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -175,6 +232,31 @@ class Main(unittest.TestCase):
     def test_the_baseline_file_names_only_known_numbers(self):
         baseline = json.loads(pathlib.Path(perf.ROOT / "scripts" / "perf-baseline.json").read_text())
         self.assertTrue(set(perf.TARGETS) <= set(baseline))
+        self.assertNotIn(None, baseline.values())
+        # refresh_ms is the runner's display rate: shown, not compared.
+        rows = (set(perf.TARGETS) | perf.REPORTED | perf.REQUIRED) - perf.NOT_BUILT - {"refresh_ms"}
+        self.assertEqual(rows - set(baseline), set())
+
+    def test_gate_2_show_latency_is_not_built_and_never_required(self):
+        names = {"gate2_show_latency_p95_ms", "gate2_300_show_latency_p95_ms"}
+        self.assertTrue(names <= perf.NOT_BUILT)
+        self.assertFalse(names & perf.REQUIRED)
+        rows = perf.check({}, {})
+        for name in names:
+            self.assertEqual(result(rows, name), "no data")
+            self.assertNotIn(name, failed(rows))
+
+    def test_the_gate_is_on_the_draw_rows_not_the_whole_action_rows(self):
+        for name in ["task_switch_unseen_draw_p95_ms", "diff_click_draw_p95_ms"]:
+            self.assertTrue(perf.TARGETS[name][1], name)
+        for name in perf.WHOLE_ACTION:
+            self.assertNotIn(name, perf.TARGETS)
+            self.assertIn(name, perf.REQUIRED)
+        # A whole-action row far over its old baseline only shows.
+        rows = perf.check({"diff_click_p95_ms": [900]}, {"diff_click_p95_ms": 48})
+        self.assertNotIn("diff_click_p95_ms", failed(rows))
+        rows = perf.check({"diff_click_draw_p95_ms": [150]}, {})
+        self.assertIn("diff_click_draw_p95_ms", failed(rows))
 
 
 if __name__ == "__main__":

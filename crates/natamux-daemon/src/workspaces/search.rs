@@ -2,12 +2,15 @@
 //! folder and the file mask asked for, read with the guards of the files explorer and matched
 //! with the rule of the editor find bar (`text_find`).
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Component, Path};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use natamux_core::workspaces::file_mask::FileMask;
-use natamux_core::workspaces::text_find::{FindOptions, MAX_MATCHES, find_ranges};
+use natamux_core::workspaces::text_find::{FindOptions, MAX_MATCHES, Matcher};
 use natamux_git::file_diff::MAX_FILE_BYTES;
 use natamux_git::tracked::list_files;
 use natamux_proto::workspaces::search::{
@@ -15,7 +18,8 @@ use natamux_proto::workspaces::search::{
 };
 
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
-use crate::workspaces::files::{resolve_inside, text_of, version_of};
+use crate::workspaces::files::{resolve_inside, resolve_inside_real, text_of, version_of};
+use crate::workspaces::symbols::queue::pool_size;
 
 /// Matching lines in one answer, over all files.
 pub const MAX_LINES: usize = 1000;
@@ -82,46 +86,174 @@ pub fn search(
         truncated: cut.then_some(Truncated::Files),
         ..SearchAnswer::default()
     };
-    let mut rows = 0;
+    let wanted: Vec<String> = paths
+        .into_iter()
+        .filter(|path| {
+            let name = path.rsplit('/').next().unwrap_or(path.as_str());
+            (folder.is_empty() || path.starts_with(&prefix)) && mask.passes(name)
+        })
+        .collect();
+    let ended = || stop() || Instant::now() >= deadline;
+    let matcher = match Matcher::new(&query.term, options) {
+        Ok(matcher) => matcher,
+        Err(_) => return bad_term(root, &wanted, &ended, answer),
+    };
+    // A root that cannot be resolved has no file to read, as before.
+    let Ok(real_root) = root.canonicalize() else {
+        if !wanted.is_empty() && ended() {
+            answer.truncated = Some(Truncated::Time);
+        }
+        return Ok(answer);
+    };
+    let scan = Scan {
+        root,
+        real_root: &real_root,
+        paths: &wanted,
+        matcher: matcher.as_ref(),
+    };
+    scan.run(&ended, &mut answer);
+    Ok(answer)
+}
+
+/// A regex that does not parse fails at the first file the search could read, as it did when
+/// each file compiled the term.
+fn bad_term(
+    root: &Path,
+    paths: &[String],
+    ended: &dyn Fn() -> bool,
+    mut answer: SearchAnswer,
+) -> WorkspaceResult<SearchAnswer> {
     for path in paths {
-        let name = path.rsplit('/').next().unwrap_or(path.as_str());
-        let in_folder = folder.is_empty() || path.starts_with(&prefix);
-        if !in_folder || !mask.passes(name) {
-            continue;
-        }
-        if rows >= MAX_LINES {
-            answer.truncated = Some(Truncated::Matches);
-            break;
-        }
-        // A stopped search answers too, but the app drops it: a newer request is out.
-        if stop() || Instant::now() >= deadline {
+        if ended() {
             answer.truncated = Some(Truncated::Time);
             break;
         }
-        let Some((text, version)) = read_text(root, &path) else {
-            continue;
-        };
-        let ranges = find_ranges(&text, &query.term, options)
-            .map_err(|_| WorkspaceError::BadRequest("term: The regex is not valid".into()))?;
-        if ranges.is_empty() {
-            continue;
+        if read_text(root, path).is_some() {
+            return Err(WorkspaceError::BadRequest(
+                "term: The regex is not valid".into(),
+            ));
         }
-        let (matches, left_out) = line_matches(&text, &ranges, MAX_LINES - rows);
-        if left_out || ranges.len() >= MAX_MATCHES {
-            answer.truncated = Some(Truncated::Matches);
-        }
-        rows += matches.len();
-        let match_count = ranges.len() as u32;
-        answer.match_count += match_count;
-        answer.file_count += 1;
-        answer.files.push(FileMatches {
-            path,
-            version,
-            matches,
-            match_count,
-        });
     }
     Ok(answer)
+}
+
+/// What one file gave: its rows up to `MAX_LINES`, cut later by the rows of the files before it.
+struct FileHit {
+    version: String,
+    matches: Vec<LineMatch>,
+    /// More rows than `MAX_LINES`.
+    left_out: bool,
+    match_count: usize,
+}
+
+/// The files of one search, read on the parse threads and merged in path order, so the answer
+/// equals that of one thread (ripgrep's shape, T-0438 B-E7).
+struct Scan<'a> {
+    root: &'a Path,
+    real_root: &'a Path,
+    paths: &'a [String],
+    matcher: Option<&'a Matcher>,
+}
+
+impl Scan<'_> {
+    fn run(&self, ended: &dyn Fn() -> bool, answer: &mut SearchAnswer) {
+        let threads = pool_size().min(self.paths.len()).max(1);
+        let next = AtomicUsize::new(0);
+        let quit = AtomicBool::new(false);
+        let (send, results) = mpsc::channel::<(usize, Option<FileHit>)>();
+        std::thread::scope(|scope| {
+            for _ in 0..threads {
+                let send = send.clone();
+                let (next, quit) = (&next, &quit);
+                scope.spawn(move || {
+                    while !quit.load(Ordering::Relaxed) {
+                        let at = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(path) = self.paths.get(at) else {
+                            break;
+                        };
+                        if send.send((at, self.file(path))).is_err() {
+                            break;
+                        }
+                    }
+                });
+            }
+            drop(send);
+            self.merge(&results, ended, answer);
+            quit.store(true, Ordering::Relaxed);
+        });
+    }
+
+    /// None: the file is skipped or has no match. The SHA-256 is made only for a match.
+    fn file(&self, path: &str) -> Option<FileHit> {
+        let matcher = self.matcher?;
+        let file = resolve_inside_real(self.root, self.real_root, path).ok()?;
+        if !file.is_file || file.size > MAX_FILE_BYTES {
+            return None;
+        }
+        let text = text_of(file.read().ok()?)?;
+        let ranges = matcher.find_ranges(&text);
+        if ranges.is_empty() {
+            return None;
+        }
+        let (matches, left_out) = line_matches(&text, &ranges, MAX_LINES);
+        Some(FileHit {
+            version: version_of(text.as_bytes()),
+            matches,
+            left_out,
+            match_count: ranges.len(),
+        })
+    }
+
+    /// The loop of the one-thread search, over the results in path order.
+    fn merge(
+        &self,
+        results: &mpsc::Receiver<(usize, Option<FileHit>)>,
+        ended: &dyn Fn() -> bool,
+        answer: &mut SearchAnswer,
+    ) {
+        let mut early: HashMap<usize, Option<FileHit>> = HashMap::new();
+        let mut rows = 0;
+        for (at, path) in self.paths.iter().enumerate() {
+            if rows >= MAX_LINES {
+                answer.truncated = Some(Truncated::Matches);
+                return;
+            }
+            // A stopped search answers too, but the app drops it: a newer request is out.
+            if ended() {
+                answer.truncated = Some(Truncated::Time);
+                return;
+            }
+            let hit = loop {
+                if let Some(hit) = early.remove(&at) {
+                    break hit;
+                }
+                match results.recv() {
+                    Ok((done, hit)) => {
+                        early.insert(done, hit);
+                    }
+                    Err(_) => break None,
+                }
+            };
+            let Some(mut hit) = hit else {
+                continue;
+            };
+            let room = MAX_LINES - rows;
+            if hit.left_out || hit.matches.len() > room || hit.match_count >= MAX_MATCHES {
+                answer.truncated = Some(Truncated::Matches);
+            }
+            hit.matches.truncate(room);
+            rows += hit.matches.len();
+            let match_count = hit.match_count as u32;
+            answer.match_count += match_count;
+            answer.file_count += 1;
+            answer.files.push(FileMatches {
+                path: path.clone(),
+                version: hit.version,
+                matches: hit.matches,
+                match_count,
+            });
+        }
+    }
 }
 
 /// One row per line that holds the start of a match, `limit` rows at most, in line order. Also
