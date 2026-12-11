@@ -55,7 +55,7 @@ impl Setup {
 }
 
 fn changed(task: Task) -> DaemonMessage {
-    DaemonMessage::TaskChanged { task }
+    DaemonMessage::TaskChanged { task: task.into() }
 }
 
 #[test]

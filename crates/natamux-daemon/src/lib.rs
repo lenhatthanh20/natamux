@@ -10,6 +10,7 @@ pub mod agents {
     pub mod generic_signals;
     mod hook_activity;
     pub mod hook_config_watch;
+    #[cfg(test)]
     mod hook_paths;
     pub mod hook_service;
     mod hook_stages;
@@ -103,6 +104,7 @@ pub mod terminals {
     pub mod open_shells;
     mod open_shells_pause;
     mod open_shells_sync;
+    pub mod open_shells_write;
     pub mod screen_files;
     pub mod service;
     mod service_typing;
@@ -110,6 +112,7 @@ pub mod terminals {
     pub mod session_lifecycle;
     pub mod session_output;
     pub mod session_snapshot;
+    pub mod session_trim;
     pub mod shell_files;
     pub mod shells;
     pub mod tickets;
@@ -141,6 +144,7 @@ pub mod tasks {
     mod records_ci;
     mod removal;
     pub mod service;
+    pub mod step_memo;
     pub mod store;
     pub mod templates;
     pub mod upload;
@@ -158,7 +162,9 @@ pub mod workspaces {
     pub mod draft_agent;
     pub mod errors;
     pub mod fan_out;
+    pub mod fetch_share;
     pub mod files;
+    pub mod kept_files;
     pub mod main_checkout;
     pub mod new_workspace;
     pub mod publish;
@@ -168,9 +174,11 @@ pub mod workspaces {
     pub mod search;
     pub mod service;
     pub mod setup_script;
+    pub mod trash;
     pub mod symbols {
         pub mod api;
         pub mod blobs;
+        pub mod maps;
         pub mod parse;
         pub mod queue;
         pub mod resolve;

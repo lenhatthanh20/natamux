@@ -4,8 +4,9 @@
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 
+use natamux_proto::agents::activity::TaskActivity;
 use natamux_proto::tasks::task::{Task, TaskState};
-use natamux_proto::terminals::list::TerminalLane;
+use natamux_proto::terminals::list::{TerminalLane, TerminalList};
 
 use crate::sidebar::shell_rows::terminal_state;
 use crate::sidebar::sidebar_tree::state_label;
@@ -45,6 +46,59 @@ pub fn agent_pane_tasks<'a, T: Borrow<Task>>(
         .filter_map(|id| tasks.iter().map(task_of).find(|task| task.id == *id))
         .filter(|task| task.workspace.is_some())
         .collect()
+}
+
+/// The Terminal list and the agent lines of one shown task.
+type PaneLists = (Option<TerminalList>, Option<TaskActivity>);
+
+/// What the agents grid draws from the dashboard. An event of a task it does not show leaves the
+/// facts equal, so the grid does not draw for it.
+#[derive(Default)]
+pub struct GridFacts {
+    /// The shown tasks, picked again only when the task list or the view changed.
+    pub tasks: Vec<Task>,
+    /// Add a pane has a task to offer.
+    pub can_add: bool,
+    /// The lists of `tasks`, in the same order.
+    pub lists: Vec<PaneLists>,
+}
+
+impl GridFacts {
+    /// Keeps the shown tasks; true when they differ from the kept ones. The kept lists are
+    /// dropped then, so `set_lists` reads them again.
+    pub fn set_tasks(&mut self, shown: &[&Task]) -> bool {
+        if self.tasks.iter().eq(shown.iter().copied()) {
+            return false;
+        }
+        self.tasks = shown.iter().map(|task| (*task).clone()).collect();
+        self.lists.clear();
+        true
+    }
+
+    /// Reads the lists of the shown tasks; true when one changed. Copies them only then: most
+    /// list events are of tasks the grid does not show.
+    pub fn set_lists(
+        &mut self,
+        terminals: &BTreeMap<String, TerminalList>,
+        activity: &BTreeMap<String, TaskActivity>,
+    ) -> bool {
+        let mut lists = Vec::with_capacity(self.tasks.len());
+        for task in &self.tasks {
+            lists.push((terminals.get(&task.id), activity.get(&task.id)));
+        }
+        let kept = self
+            .lists
+            .iter()
+            .map(|(list, lines)| (list.as_ref(), lines.as_ref()));
+        if kept.eq(lists.iter().copied()) {
+            return false;
+        }
+        self.lists = lists
+            .into_iter()
+            .map(|(list, lines)| (list.cloned(), lines.cloned()))
+            .collect();
+        true
+    }
 }
 
 /// How many columns the pane grid has. Auto fits as many as the width allows.

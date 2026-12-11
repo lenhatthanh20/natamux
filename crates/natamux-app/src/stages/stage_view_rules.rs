@@ -7,7 +7,7 @@
 
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::stages::progress::{StageProgress, StageStatus};
-use natamux_proto::stages::schema::{BranchPath, Gate, Stage, StageBranch, StageKind, Step};
+use natamux_proto::stages::schema::{BranchPath, Gate, Stage, StageBranch, StageKind};
 use natamux_proto::tasks::task::TaskState;
 
 use crate::tasks::task_rules::state_label;
@@ -89,13 +89,6 @@ pub fn step_time(entries: &[Option<&StageProgress>], now_ms: i64) -> Option<Stri
     }
     let last = ends.into_iter().max_by_key(|time| parse_iso_ms(time))?;
     Some(format_duration_to(first, last))
-}
-
-pub fn find_stage<'a>(steps: &'a [Step], id: &str) -> Option<&'a Stage> {
-    steps
-        .iter()
-        .flat_map(Step::stages)
-        .find(|stage| stage.id == id)
 }
 
 /// What finishes a stage, in one sentence, for a stage not reached yet.

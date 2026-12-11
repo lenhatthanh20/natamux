@@ -247,7 +247,8 @@ impl Disk {
 pub struct WriteJob {
     slot: Arc<TaskSlot>,
     ticket: u64,
-    task: Task,
+    /// The pointer memory holds: no copy of the task.
+    task: Arc<Task>,
     events: Vec<LoggedEvent>,
     write_file: bool,
     ran: bool,
@@ -256,7 +257,7 @@ pub struct WriteJob {
 impl WriteJob {
     pub fn new(
         slot: Arc<TaskSlot>,
-        task: Task,
+        task: impl Into<Arc<Task>>,
         events: Vec<LoggedEvent>,
         write_file: bool,
     ) -> WriteJob {
@@ -264,7 +265,7 @@ impl WriteJob {
         WriteJob {
             slot,
             ticket,
-            task,
+            task: task.into(),
             events,
             write_file,
             ran: false,

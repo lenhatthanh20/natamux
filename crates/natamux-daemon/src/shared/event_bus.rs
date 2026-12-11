@@ -15,21 +15,22 @@ use natamux_proto::tasks::job::Job;
 use natamux_proto::tasks::task::Task;
 use serde_json::{Map, Value, json};
 
+/// A task message holds the pointer the store holds: no copy of the task per message.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DaemonMessage {
     TaskCreated {
-        task: Task,
+        task: Arc<Task>,
     },
     /// `moved`: the task entered another step; left out by writers that never move it.
     TaskUpdated {
-        task: Task,
+        task: Arc<Task>,
         event: TaskEvent,
         accepted: bool,
         moved: Option<bool>,
     },
     /// A change that is not worth a line in the log.
     TaskChanged {
-        task: Task,
+        task: Arc<Task>,
     },
     /// The task and its files are gone.
     TaskDeleted {

@@ -2,7 +2,9 @@
 //! tasks (200), the board with 300 Done tasks more, and the palette with 1,000 tasks. The big
 //! views (`flow_bench_big.rs`) run last.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow};
@@ -36,8 +38,16 @@ const PANES_OPEN: Duration = Duration::from_millis(1500);
 /// The `--bench-tasks` count of the extra task switch run: its rows have `_1000` in the name.
 const SWITCH_TASKS: usize = 1_000;
 
+#[path = "flow_bench_input.rs"]
+mod input;
+#[path = "flow_bench_motion.rs"]
+mod motion;
+#[path = "flow_bench_owner.rs"]
+mod owner;
 #[path = "flow_bench_resize.rs"]
 mod resize;
+#[path = "flow_bench_shell.rs"]
+mod shell;
 #[path = "flow_bench_term.rs"]
 mod term;
 
@@ -60,12 +70,13 @@ pub(super) async fn all(
         note("resize", resize::resize(handle, repeat, extra, cx).await);
         return Ok(());
     }
+    let suffix = if tasks == SWITCH_TASKS { "_1000" } else { "" };
     if only == Some("task_switch") {
-        note("task switch", task_switch(handle, tasks, cx).await);
+        note("task switch", task_switch(handle, suffix, cx).await);
         return Ok(());
     }
     extra.insert("tasks".into(), tasks as f64);
-    note("task switch", task_switch(handle, tasks, cx).await);
+    note("task switch", task_switch(handle, suffix, cx).await);
     note("event to row", event_to_row(handle, cx).await);
     note("event UI time", event_ui(handle, extra, cx).await);
     note("diff click", diff_click(handle, cx).await);
@@ -85,7 +96,7 @@ pub(super) async fn all(
     note("palette", palette(handle, cx).await);
     note("editor typing", super::big::editor_type(handle, cx).await);
     note("diff open", super::big::diff_open(handle, cx).await);
-    super::note_rss(extra);
+    super::note_rss(extra, cx).await;
     note("terminal flood", term::flood(handle, extra, cx).await);
     let idle = term::key(handle, "terminal_key", false, extra, cx).await;
     note("terminal key", idle);
@@ -110,6 +121,13 @@ pub(super) async fn all(
     );
     note("changes pick", super::big::changes_pick(handle, cx).await);
     note("file tree", super::big::file_tree(handle, cx).await);
+    owner::owner_flows(handle, extra, cx).await;
+    // The owner's-scale flows (T-0438) set their own sizes: they run after the rows above.
+    note("owner scale", shell::owner_scale(handle, extra, cx).await);
+    note(
+        "sidebar key",
+        super::big::sidebar_key_move(handle, extra, cx).await,
+    );
     Ok(())
 }
 
@@ -129,8 +147,9 @@ async fn wait_for_tasks(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result
 /// Task switch: `dashboard.open` to the end of the first frame drawn once the workspace has the
 /// task's change list. "Seen": two tasks opened in turn, both open before; "unseen": a task never
 /// open before. The git banner and the details have no state a bench can read, so only the
-/// change list counts. With `SWITCH_TASKS` tasks the rows are `task_switch_*_1000_*`.
-async fn task_switch(handle: WindowHandle<Root>, tasks: usize, cx: &mut AsyncApp) -> Result<()> {
+/// change list counts. `suffix` goes into the row names: `_1000` with `SWITCH_TASKS` tasks,
+/// `_3000x50` in the owner's-scale run.
+async fn task_switch(handle: WindowHandle<Root>, suffix: &str, cx: &mut AsyncApp) -> Result<()> {
     let ids = handle.update(cx, |root, _, cx| {
         let tasks = &root.dashboard().read(cx).data.tasks;
         let open = tasks
@@ -138,7 +157,8 @@ async fn task_switch(handle: WindowHandle<Root>, tasks: usize, cx: &mut AsyncApp
             .filter(|task| task.workspace.is_some() && !is_finished_state(task.state));
         open.map(|task| task.id.clone()).collect::<Vec<_>>()
     })?;
-    if ids.len() < RUNS + 2 {
+    // One task more than the runs: the warm-up run opens one of its own.
+    if ids.len() < RUNS + 3 {
         return Err(anyhow!("only {} tasks have a workspace", ids.len()));
     }
     for id in &ids[..2] {
@@ -146,7 +166,6 @@ async fn task_switch(handle: WindowHandle<Root>, tasks: usize, cx: &mut AsyncApp
         sleep(SETTLE, cx).await;
     }
     let workspace = handle.update(cx, |root, _, _| root.workspace_view().clone())?;
-    let suffix = if tasks == SWITCH_TASKS { "_1000" } else { "" };
     let flows = [
         (format!("task_switch_seen{suffix}"), None),
         (format!("task_switch_unseen{suffix}"), Some(2)),
@@ -154,13 +173,16 @@ async fn task_switch(handle: WindowHandle<Root>, tasks: usize, cx: &mut AsyncApp
     for (flow, first) in flows {
         let ids = ids.clone();
         let workspace = workspace.clone();
+        // Counted by calls, not by the run index: the warm-up and run 0 must open other tasks.
+        let mut turn = 0;
         time_runs(
             &flow,
             handle,
             cx,
-            |index, root, _, cx| {
+            move |_, root, _, cx| {
                 // Each run switches from the task open before, so the view reads again.
-                let id = first.map_or(index % 2, |first| first + index);
+                let id = first.map_or(turn % 2, |first| first + turn);
+                turn += 1;
                 root.dashboard()
                     .update(cx, |dashboard, cx| dashboard.open(&ids[id], cx));
             },
@@ -187,7 +209,8 @@ async fn event_to_row(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<(
         (id, dashboard)
     })?;
     let id = id.ok_or_else(|| anyhow!("the list is empty"))?;
-    for index in 0..RUNS {
+    // Run 0 is the warm-up: it is not kept.
+    for index in 0..=MANY_RUNS {
         let title = format!("Bench row change {index}");
         let started = Instant::now();
         if !fake_daemon::shared().touch_task(&id, &title) {
@@ -199,7 +222,9 @@ async fn event_to_row(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<(
             task.is_some_and(|task| task.title == title)
         })
         .await?;
-        record("event_to_row", drawn.saturating_duration_since(started), cx);
+        if index > 0 {
+            record("event_to_row", drawn.saturating_duration_since(started), cx);
+        }
         sleep(SETTLE, cx).await;
     }
     Ok(())
@@ -269,18 +294,22 @@ async fn diff_click(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<()>
         root.workspace_view().read(cx).changes_view().clone()
     })?;
     let (shown_paths, shown_view) = (paths.clone(), changes.clone());
+    // Another file each time, counted by calls: a pick of the shown file reads nothing, and the
+    // warm-up run repeats the index of run 0.
+    let turn = Rc::new(Cell::new(0));
+    let picked = Rc::clone(&turn);
     time_runs_n(
         MANY_RUNS,
         "diff_click",
         handle,
         cx,
-        |index, _, window, cx| {
-            // Another file each time: a pick of the shown file reads nothing.
-            let path = &paths[(index + 1) % paths.len()];
+        move |_, _, window, cx| {
+            picked.set(picked.get() + 1);
+            let path = &paths[picked.get() % paths.len()];
             changes.update(cx, |changes, cx| changes.shot_change(path, 0, window, cx));
         },
-        |index| {
-            let path = shown_paths[(index + 1) % shown_paths.len()].clone();
+        move |_| {
+            let path = shown_paths[turn.get() % shown_paths.len()].clone();
             let view = shown_view.clone();
             Box::new(move |_: &mut Window, cx: &mut App| view.read(cx).shot_shown(&path, cx))
         },
@@ -337,10 +366,12 @@ async fn board(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> Result<()> {
         root.task_view().read(cx).board().clone()
     })?;
     sleep(Duration::from_secs(1), cx).await;
-    for _ in 0..RUNS {
+    for run in 0..=MANY_RUNS {
         handle.update(cx, |_, _, cx| board.update(cx, |_, cx| cx.notify()))?;
         let (start, drawn) = drawn_when(handle, cx, |_, _| true).await?;
-        record("board_frame", drawn.saturating_duration_since(start), cx);
+        if run > 0 {
+            record("board_frame", drawn.saturating_duration_since(start), cx);
+        }
         sleep(SETTLE, cx).await;
     }
     Ok(())

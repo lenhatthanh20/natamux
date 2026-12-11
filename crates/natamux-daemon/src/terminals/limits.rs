@@ -5,10 +5,11 @@ pub use natamux_proto::terminals::list::SHELL_PROGRAMS;
 pub use natamux_proto::terminals::messages::MAIN_TERMINAL;
 pub use natamux_pty::input_gap::{ENTER_AFTER_PASTE_MS, INPUT_GAP_MS};
 
-/// 30 agents of the default pipeline (three agent shells a task) plus plain terminals.
-pub const MAX_SESSIONS: usize = 64;
-/// One task cannot take every slot. The perf bench opens 30 terminals in one task, so 32.
-pub const MAX_SESSIONS_PER_TASK: usize = 32;
+/// Hundreds of shells at once (T-0438). The daemon raises its open file limit at start, and a
+/// shell holds one pty fd.
+pub const MAX_SESSIONS: usize = 512;
+/// One task cannot take every slot.
+pub const MAX_SESSIONS_PER_TASK: usize = 64;
 pub const TICKET_TTL_MS: u64 = 30_000;
 /// Open (not yet used or expired) socket tickets.
 pub const MAX_OPEN_TICKETS: usize = 256;
@@ -29,6 +30,8 @@ pub const OUTPUT_FRAME_BYTES: usize = 64 * 1024;
 /// The last output sent, kept for a client that comes back and only needs what it missed. 2 MiB,
 /// so a terminal hidden for a short task switch resumes from the ring and draws in place.
 pub const OUTPUT_RING_BYTES: usize = 2 * 1024 * 1024;
+/// A shell with no client this long drops its ring but the last frame.
+pub const UNWATCHED_TRIM_MS: u64 = 60_000;
 /// A snapshot waits at most this long for a program to finish drawing a frame (mode 2026).
 pub const SNAPSHOT_SYNC_WAIT_MS: u64 = 150;
 /// A client with more output not acked than this is behind: its live output is dropped.

@@ -24,6 +24,8 @@ pub struct RepoIndex {
     pub serial: Mutex<()>,
     /// Files parsed with tree-sitter since the start, for the tests and the log.
     pub parsed: AtomicU64,
+    /// How often the live blobs of all worktrees were worked out, for the tests.
+    pub live_builds: AtomicU64,
     worktrees: Mutex<Vec<Weak<WorktreeIndex>>>,
     /// The custom extensions of the last request, so background builds use them too.
     types: Mutex<String>,
@@ -42,9 +44,11 @@ impl RepoIndex {
             .unwrap_or_default();
         Arc::new(RepoIndex {
             name: name.to_string(),
-            store: Mutex::new(BlobStore::open(file)),
+            // Read on first use, not under the lock of the project list (T-0438 B-E2).
+            store: Mutex::new(BlobStore::later(file)),
             serial: Mutex::new(()),
             parsed: AtomicU64::new(0),
+            live_builds: AtomicU64::new(0),
             worktrees: Mutex::default(),
             types: Mutex::new(types),
             types_file,
@@ -89,13 +93,21 @@ impl RepoIndex {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         self.removed.store(true, Ordering::SeqCst);
-        self.lock_store().drop_file();
-    }
-
-    pub fn lock_store(&self) -> MutexGuard<'_, BlobStore> {
+        // Not `lock_store`: a removed project's file is not read first.
         self.store
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .drop_file();
+    }
+
+    /// The store, its file read on the first call.
+    pub fn lock_store(&self) -> MutexGuard<'_, BlobStore> {
+        let mut store = self
+            .store
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        store.load();
+        store
     }
 
     pub fn add_worktree(&self, worktree: &Arc<WorktreeIndex>) {
@@ -108,8 +120,13 @@ impl RepoIndex {
     }
 
     /// Drops the blobs no worktree uses any more, when the file got big. Called by the build that
-    /// holds `serial`.
+    /// holds `serial`. The live blobs of all worktrees are worked out only once the file grew to
+    /// twice its size after the last compaction, not after every refresh (T-0438 B-E5).
     pub fn compact(&self) {
+        if !self.lock_store().wants_compact(COMPACT_FLOOR) {
+            return;
+        }
+        self.live_builds.fetch_add(1, Ordering::Relaxed);
         let list: Vec<Arc<WorktreeIndex>> = {
             let list = self
                 .worktrees

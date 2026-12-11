@@ -5,7 +5,7 @@
 //! bench's shells as panes, printing, and the first pane scrolls for 20 s: a third report. Last,
 //! the bench closes, 100 keys are typed into a quiet shell of the task, and a fourth report is
 //! saved. Every path is printed.
-//! With `--terminals` and `--output` the bench has up to 60 shells, and two phases follow the
+//! With `--terminals` and `--output` the bench has up to 300 shells, and two phases follow the
 //! panes: the hidden phase (the table on screen, every bench shell hidden and printing, for the
 //! draws and the CPU of an app that shows nothing) and the show latency (a hidden shell shown in
 //! a pane 20 times).

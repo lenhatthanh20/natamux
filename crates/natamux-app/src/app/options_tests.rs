@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::theme_catalog::theme_slug;
+use crate::app::theme_catalog::{theme_of_slug, theme_slug};
 
 fn parse(args: &[&str]) -> Result<Options, String> {
     Options::parse(args.iter().map(|arg| arg.to_string()))
@@ -46,9 +46,28 @@ fn bench_flows_run_on_the_fake_daemon() {
     assert!(options.bench_flows);
     assert!(options.fake_daemon);
     assert_eq!(options.bench_tasks, 50);
+    assert!(options.bench_tasks_given);
+    assert!(!parse(&["--bench-flows"]).unwrap().bench_tasks_given);
     assert!(parse(&["--bench-tasks", "0"]).is_err());
     assert!(parse(&["--bench-tasks", "many"]).is_err());
     assert!(parse(&["--bench-tasks"]).is_err());
+}
+
+#[test]
+fn bench_projects_and_stages_are_counts() {
+    let args = [
+        "--bench-flows",
+        "--bench-projects",
+        "50",
+        "--bench-stages",
+        "100",
+    ];
+    let options = parse(&args).unwrap();
+    assert_eq!((options.bench_projects, options.bench_stages), (50, 100));
+    assert_eq!(parse(&["--bench-flows"]).unwrap().bench_projects, 0);
+    assert!(parse(&["--bench-projects", "0"]).is_err());
+    assert!(parse(&["--bench-stages", "many"]).is_err());
+    assert!(parse(&["--bench-stages", "501"]).is_err());
 }
 
 #[test]
@@ -88,8 +107,8 @@ fn gate_2_takes_a_terminal_count_and_an_output() {
     let options = parse(&args).unwrap();
     assert_eq!(options.gate2_terminals, 30);
     assert_eq!(options.gate2_output, Output::Agent);
-    assert_eq!(parse(&["--terminals", "60"]).unwrap().gate2_terminals, 60);
-    for bad in ["0", "61", "many", "-1", ""] {
+    assert_eq!(parse(&["--terminals", "300"]).unwrap().gate2_terminals, 300);
+    for bad in ["0", "301", "many", "-1", ""] {
         assert!(parse(&["--terminals", bad]).is_err(), "{bad}");
     }
     assert!(parse(&["--output", "loud"]).is_err());

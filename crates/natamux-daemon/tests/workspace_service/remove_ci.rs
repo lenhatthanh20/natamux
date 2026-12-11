@@ -34,6 +34,7 @@ fn deletes_the_branch_of_an_unfinished_ci_task_and_only_logs_a_failed_ci_branch_
     ci_round(&fx, &removed.id, &format!("natamux-ci/{BRANCH}"));
 
     fx.ws.delete_branches_of(&removed).unwrap();
+    fx.ws.settle();
 
     assert!(!fx.branch_exists(BRANCH));
     assert!(
@@ -61,6 +62,7 @@ fn deletes_the_ci_branch_of_every_round_and_of_the_branch_now() {
     };
 
     fx.ws.delete_branches_of(&removed).unwrap();
+    fx.ws.settle();
 
     assert_eq!(heads(&origin), "");
 }

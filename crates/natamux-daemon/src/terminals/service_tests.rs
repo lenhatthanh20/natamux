@@ -190,3 +190,210 @@ fn a_busy_shell_is_saved_at_most_once_in_a_while() {
     service.inner.save_all_screens();
     assert!(file.exists());
 }
+
+#[derive(Default)]
+struct Recorder(std::sync::Mutex<Vec<Frame>>);
+
+impl TerminalClient for Recorder {
+    fn send(&self, frame: Frame) {
+        self.0.lock().unwrap().push(frame);
+    }
+}
+
+fn attach_recorder(service: &TerminalService) -> (Arc<Recorder>, Detach) {
+    let client = Arc::new(Recorder::default());
+    let size = Size { cols: 80, rows: 24 };
+    let options = AttachOptions::default();
+    let shown: ClientRef = client.clone();
+    let detach = service.attach("T-0001", shown, size, "1", options).unwrap();
+    (client, detach)
+}
+
+/// The binary frames that came after the client's `snapshot` message.
+fn snapshot_of(client: &Recorder) -> Vec<Bytes> {
+    let frames = client.0.lock().unwrap();
+    let start = frames
+        .iter()
+        .position(|frame| matches!(frame, Frame::Message(ServerMessage::Snapshot { .. })))
+        .unwrap();
+    frames[start + 1..]
+        .iter()
+        .map_while(|frame| match frame {
+            Frame::Bytes(bytes) => Some(bytes.clone()),
+            Frame::Message(_) => None,
+        })
+        .collect()
+}
+
+fn joined(frames: &[Bytes]) -> Vec<u8> {
+    frames
+        .iter()
+        .flat_map(|frame| frame.iter().copied())
+        .collect()
+}
+
+// Regression (T-0438 B-T9): each attach to an idle shell serialized its whole history again.
+#[test]
+fn an_idle_shell_shares_its_kept_snapshot_until_output_or_a_resize() {
+    use crate::terminals::session_lifecycle::take_output;
+
+    let service = service();
+    let (_first, _a) = attach_recorder(&service);
+    let session = service.inner.get("T-0001", "1").unwrap();
+    take_output(&mut lock(&session), b"hello\r\n");
+
+    let (one, _b) = attach_recorder(&service);
+    let (two, _c) = attach_recorder(&service);
+    let (one, two) = (snapshot_of(&one), snapshot_of(&two));
+    assert_eq!(one, two);
+    assert_eq!(one[0].as_ptr(), two[0].as_ptr());
+    assert_eq!(joined(&one), lock(&session).screen.snapshot());
+
+    take_output(&mut lock(&session), b"more\r\n");
+    assert!(lock(&session).kept_snapshot.is_none());
+    let (three, _d) = attach_recorder(&service);
+    let three = snapshot_of(&three);
+    assert_ne!(three[0].as_ptr(), one[0].as_ptr());
+    assert_eq!(joined(&three), lock(&session).screen.snapshot());
+    assert!(String::from_utf8_lossy(&joined(&three)).contains("more"));
+
+    assert!(lock(&session).kept_snapshot.is_some());
+    set_size(
+        &mut lock(&session),
+        Size {
+            cols: 100,
+            rows: 30,
+        },
+    );
+    assert!(lock(&session).kept_snapshot.is_none());
+}
+
+// Regression (T-0438 B-T7): the output of a shell nobody looked at set a flush timer on the one
+// scheduler thread for every few ms of output.
+#[test]
+fn output_of_a_shell_with_no_client_goes_to_the_ring_with_no_timer() {
+    use crate::terminals::session_lifecycle::take_output;
+
+    let service = service();
+    let detach = attach_one(&service, "1");
+    let session = service.inner.get("T-0001", "1").unwrap();
+    detach.detach();
+
+    take_output(&mut lock(&session), b"hello");
+    {
+        let guard = lock(&session);
+        assert!(guard.flush_timer.is_none());
+        assert!(guard.batch.is_empty());
+        assert_eq!(guard.offset, 5);
+    }
+
+    let _again = attach_one(&service, "1");
+    take_output(&mut lock(&session), b"again");
+    assert!(lock(&session).flush_timer.is_some());
+}
+
+fn big_output(session: &crate::terminals::types::SessionRef) {
+    use crate::terminals::session_lifecycle::take_output;
+
+    for _ in 0..4 {
+        let mut line = vec![b'x'; 70_000];
+        line.extend_from_slice(b"\r\n");
+        take_output(&mut lock(session), &line);
+    }
+}
+
+// T-0438 C-T2: the ring of a shell with no client was kept at 2 MiB for ever.
+#[test]
+fn a_shell_with_no_client_for_60_s_keeps_only_its_last_frame() {
+    let service = service();
+    let detach = attach_one(&service, "1");
+    let session = service.inner.get("T-0001", "1").unwrap();
+    detach.detach();
+    big_output(&session);
+    assert!(lock(&session).ring.len() > 1);
+
+    service.inner.options.scheduler.advance(59_999);
+    assert!(lock(&session).ring.len() > 1);
+    service.inner.options.scheduler.advance(1);
+    let guard = lock(&session);
+    assert_eq!(guard.ring.len(), 1);
+    assert_eq!(guard.ring_bytes, guard.ring[0].len());
+    assert_eq!(guard.ring_start + guard.ring_bytes as u64, guard.offset);
+}
+
+// Regression (T-0438 review): the kept snapshot of a detached idle shell was never dropped.
+#[test]
+fn the_trim_drops_the_kept_snapshot_of_a_shell_with_no_client() {
+    let service = service();
+    let detach = attach_one(&service, "1");
+    let session = service.inner.get("T-0001", "1").unwrap();
+    detach.detach();
+    lock(&session).kept_snapshot = Some(Bytes::from_static(b"screen"));
+
+    service.inner.options.scheduler.advance(59_999);
+    assert!(lock(&session).kept_snapshot.is_some());
+    service.inner.options.scheduler.advance(1);
+    assert!(lock(&session).kept_snapshot.is_none());
+}
+
+#[test]
+fn a_shell_with_a_client_keeps_its_ring() {
+    let service = service();
+    let _detach = attach_one(&service, "1");
+    let session = service.inner.get("T-0001", "1").unwrap();
+    big_output(&session);
+    // The output for a client waits for its flush timer: let it run before the count.
+    service.inner.options.scheduler.advance(1_000);
+    let frames = lock(&session).ring.len();
+    assert!(frames > 1);
+
+    service.inner.options.scheduler.advance(120_000);
+    assert_eq!(lock(&session).ring.len(), frames);
+}
+
+#[test]
+fn output_of_a_shell_unwatched_for_long_keeps_the_ring_short() {
+    let service = service();
+    let detach = attach_one(&service, "1");
+    let session = service.inner.get("T-0001", "1").unwrap();
+    detach.detach();
+    service.inner.options.scheduler.advance(61_000);
+    big_output(&session);
+    assert_eq!(lock(&session).ring.len(), 1);
+}
+
+#[test]
+fn an_attach_after_a_trim_gets_a_full_snapshot_and_no_resume() {
+    let service = service();
+    let (first, detach) = attach_recorder(&service);
+    let session = service.inner.get("T-0001", "1").unwrap();
+    let (shell_id, seen) = {
+        let guard = lock(&session);
+        (guard.shell_id.clone(), guard.offset)
+    };
+    drop(first);
+    detach.detach();
+    big_output(&session);
+    service.inner.options.scheduler.advance(60_000);
+    assert_eq!(lock(&session).ring.len(), 1);
+
+    let client = Arc::new(Recorder::default());
+    let shown: ClientRef = client.clone();
+    let options = AttachOptions {
+        shell_id: Some(shell_id),
+        offset: Some(seen),
+        ..AttachOptions::default()
+    };
+    let size = Size { cols: 80, rows: 24 };
+    let _again = service.attach("T-0001", shown, size, "1", options).unwrap();
+    let frames = client.0.lock().unwrap();
+    let resumed = frames
+        .iter()
+        .any(|frame| matches!(frame, Frame::Message(ServerMessage::Resume { .. })));
+    assert!(!resumed);
+    drop(frames);
+    assert_eq!(
+        joined(&snapshot_of(&client)),
+        lock(&session).screen.snapshot()
+    );
+}

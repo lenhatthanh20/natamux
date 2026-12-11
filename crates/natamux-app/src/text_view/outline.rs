@@ -1,11 +1,23 @@
 //! The outline of a text: the matcher lives in `natamux-syntax` (T-0434); this file keeps the
-//! picker rows, which only the app shows.
+//! picker rows and the header's symbol, which only the app shows.
 
 pub use natamux_syntax::outline::{
     OutlineItem, containing, outline, outline_in, symbol_path, warm,
 };
 
 use crate::files::outline_rules::OutlineRow;
+use crate::git::languages::Lang;
+
+/// `symbol_path` at byte `at`, from only the items that meet `at`: the editor header asks on each
+/// key, and the whole outline of a 50,000-line file took about 200 ms.
+pub fn symbol_at(
+    lang: &'static Lang,
+    tree: &tree_sitter::Tree,
+    text: &str,
+    at: usize,
+) -> Option<String> {
+    symbol_path(&outline_in(lang, tree, text, Some(at..at + 1)), at)
+}
 
 /// The picker rows of `items` (in text order) of `text`: 0-based row, and column in chars.
 pub fn rows(items: &[OutlineItem], text: &str) -> Vec<OutlineRow> {

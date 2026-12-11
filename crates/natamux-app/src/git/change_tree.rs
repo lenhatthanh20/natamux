@@ -143,35 +143,70 @@ fn digit_run(chars: &[char], from: usize) -> usize {
         .map_or(chars.len(), |n| from + n)
 }
 
+/// One piece of a name for the natural order: a lower-case character, or a run of digits.
+#[derive(Clone, Debug)]
+pub enum NamePart {
+    Char(char),
+    /// The run's first digit and the run without its leading zeros.
+    Digits(char, String),
+}
+
+impl Ord for NamePart {
+    fn cmp(&self, other: &Self) -> Ordering {
+        match (self, other) {
+            (Self::Char(a), Self::Char(b)) => a.cmp(b),
+            (Self::Digits(_, x), Self::Digits(_, y)) => x.len().cmp(&y.len()).then(x.cmp(y)),
+            // A digit against another character compares as the characters.
+            (Self::Char(a), Self::Digits(b, _)) | (Self::Digits(a, _), Self::Char(b)) => a.cmp(b),
+        }
+    }
+}
+
+impl PartialOrd for NamePart {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for NamePart {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for NamePart {}
+
+/// The sort key of a name; the name itself breaks a tie.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct NameKey(Vec<NamePart>, String);
+
+/// Built once a name, so a sort does not lower-case both names of every comparison.
+pub fn name_key(name: &str) -> NameKey {
+    let lower: Vec<char> = name.chars().flat_map(char::to_lowercase).collect();
+    let mut parts = Vec::with_capacity(lower.len());
+    let mut at = 0;
+    while at < lower.len() {
+        if lower[at].is_ascii_digit() {
+            let end = digit_run(&lower, at);
+            let zeros = lower[at..end].iter().take_while(|c| **c == '0').count();
+            parts.push(NamePart::Digits(
+                lower[at],
+                lower[at + zeros..end].iter().collect(),
+            ));
+            at = end;
+        } else {
+            parts.push(NamePart::Char(lower[at]));
+            at += 1;
+        }
+    }
+    NameKey(parts, name.to_owned())
+}
+
 /// Natural order (`file2` before `file10`), case-insensitive. Names that compare equal, like
 /// `a.ts` and `A.ts`, fall back to code points so the order never flips between reads. Written
 /// by hand: the app has no ICU collator.
 pub fn compare_names(a: &str, b: &str) -> Ordering {
-    let lower = |text: &str| -> Vec<char> { text.chars().flat_map(char::to_lowercase).collect() };
-    let (left, right) = (lower(a), lower(b));
-    let (mut i, mut j) = (0, 0);
-    while i < left.len() && j < right.len() {
-        let order = if left[i].is_ascii_digit() && right[j].is_ascii_digit() {
-            let (end_i, end_j) = (digit_run(&left, i), digit_run(&right, j));
-            let trim = |run: &[char]| -> usize { run.iter().take_while(|c| **c == '0').count() };
-            let x = &left[i + trim(&left[i..end_i])..end_i];
-            let y = &right[j + trim(&right[j..end_j])..end_j];
-            i = end_i;
-            j = end_j;
-            x.len().cmp(&y.len()).then_with(|| x.cmp(y))
-        } else {
-            let order = left[i].cmp(&right[j]);
-            i += 1;
-            j += 1;
-            order
-        };
-        if order != Ordering::Equal {
-            return order;
-        }
-    }
-    (left.len() - i)
-        .cmp(&(right.len() - j))
-        .then_with(|| a.cmp(b))
+    name_key(a).cmp(&name_key(b))
 }
 
 fn status_rank(status: ChangeStatus) -> u8 {
@@ -227,9 +262,9 @@ fn file_node(entry: &ChangeEntry, depth: usize) -> TreeFile {
 
 fn nodes_of(dir: &Dir, depth: usize, compact: bool) -> Vec<TreeNode> {
     let mut folders: Vec<&Dir> = dir.dirs.values().collect();
-    folders.sort_by(|a, b| compare_names(&a.name, &b.name));
+    folders.sort_by_cached_key(|dir| name_key(&dir.name));
     let mut files: Vec<TreeFile> = dir.files.iter().map(|e| file_node(e, depth)).collect();
-    files.sort_by(|a, b| compare_names(&a.name, &b.name));
+    files.sort_by_cached_key(|file| name_key(&file.name));
     folders
         .into_iter()
         .map(|child| TreeNode::Folder(folder_of(child, depth, compact)))

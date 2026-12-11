@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{Entity, Subscription};
@@ -217,9 +218,10 @@ impl WorkspaceView {
         self.shown.as_ref()?.changes.as_deref()
     }
 
-    fn task(&self, cx: &App) -> Option<Task> {
+    /// The shown task, shared with the dashboard: a read copies a pointer, not the task.
+    fn task(&self, cx: &App) -> Option<Arc<Task>> {
         let id = &self.shown.as_ref()?.task_id;
-        self.dashboard.read(cx).data.task(id).cloned()
+        self.dashboard.read(cx).data.shared_task(id).cloned()
     }
 
     fn on_change(&mut self, change: &DashboardChange, cx: &mut Context<Self>) {
@@ -242,6 +244,9 @@ impl WorkspaceView {
             DashboardChange::WorkspaceChanged(id) | DashboardChange::TaskLogged(id) => {
                 self.cache.mark_stale(id)
             }
+            // One task of the feed that is not the shown one: it removes no task and changes
+            // nothing shown here.
+            DashboardChange::Tasks(Some(id)) if !open(id, self) => {}
             DashboardChange::Tasks(_) => self.after_tasks(cx),
             DashboardChange::UndoRollback(id) => self.undo_rollback(id, cx),
             _ => {}

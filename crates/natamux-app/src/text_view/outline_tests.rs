@@ -210,6 +210,25 @@ fn symbol_path_joins_the_items_around_an_offset() {
     assert_eq!(symbol_path(&[], 0), None);
 }
 
+/// The symbol from the items at the caret is the one from the whole outline, at every byte.
+#[test]
+fn symbol_at_matches_the_whole_outline() {
+    let text = sticky_file();
+    let lang = lang_for(STICKY_FILE).unwrap();
+    let mut parser = tree_sitter::Parser::new();
+    parser.set_language(&(lang.grammar)()).unwrap();
+    let tree = parser.parse(&text, None).unwrap();
+    let items = outline(lang, &tree, &text);
+    assert!(symbol_path(&items, text.len() / 2).is_some());
+    for at in 0..=text.len() {
+        assert_eq!(
+            symbol_at(lang, &tree, &text, at),
+            symbol_path(&items, at),
+            "at byte {at}"
+        );
+    }
+}
+
 #[test]
 fn a_language_with_no_query_has_no_items() {
     let lang = lang_for("deploy.sh").unwrap();

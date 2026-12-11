@@ -5,6 +5,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext, WeakEntity};
 
 use super::*;
 use crate::app::test_views;
+use crate::git::diff_view::DiffEvent;
 
 const TASK: &str = "T-0143";
 const FILES: usize = 2_000;
@@ -234,4 +235,69 @@ fn a_folder_row_finds_its_folder_in_the_tree() {
         }
     }
     assert_eq!(folders, 3, "a, b/c and e/f");
+}
+
+fn built(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) -> usize {
+    changes.read_with(cx, |changes, _| changes.built.get())
+}
+
+/// The list item at the top of the view.
+fn top(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) -> usize {
+    changes.read_with(cx, |changes, _| {
+        changes.file_list.logical_scroll_top().item_ix
+    })
+}
+
+// B-D2: a list of 2,000 files builds the rows in view, not one element per file.
+#[gpui::test]
+fn the_panel_builds_only_the_rows_in_view(cx: &mut TestAppContext) {
+    let (changes, cx) = panel(cx);
+    frame(&changes, cx);
+    let before = built(&changes, cx);
+    frame(&changes, cx);
+    let one_frame = built(&changes, cx) - before;
+    assert!(one_frame > 0 && one_frame < 200, "built {one_frame} rows");
+}
+
+#[gpui::test]
+fn a_cursor_key_reveals_its_row(cx: &mut TestAppContext) {
+    let (changes, cx) = panel(cx);
+    frame(&changes, cx);
+    cx.update(|window, cx| {
+        let focus = changes.read(cx).files_focus.clone();
+        window.focus(&focus, cx);
+    });
+    cx.simulate_keystrokes("end");
+    cx.run_until_parked();
+    assert!(
+        top(&changes, cx) > FILES - 100,
+        "the list stayed at the top"
+    );
+    let cursor = changes.read_with(cx, |changes, _| changes.cursor.clone());
+    let last = changes.update(cx, |changes, cx| {
+        changes.rows(cx).last().map(|row| row.key.clone())
+    });
+    assert_eq!(cursor, last);
+    let rows = built(&changes, cx);
+    assert!(rows < 600, "built {rows} rows");
+
+    cx.simulate_keystrokes("home");
+    cx.run_until_parked();
+    assert_eq!(top(&changes, cx), 0);
+}
+
+// B-D2: a caret move in the diff builds no row facts, and only the rows in view as elements.
+#[gpui::test]
+fn a_caret_move_builds_no_row(cx: &mut TestAppContext) {
+    let (changes, cx) = panel(cx);
+    let facts = frame(&changes, cx);
+    let before = built(&changes, cx);
+    let diff = changes.read_with(cx, |changes, _| changes.diff.clone());
+    for _ in 0..5 {
+        diff.update(cx, |_, cx| cx.emit(DiffEvent::CursorMoved));
+        cx.run_until_parked();
+    }
+    // No frame is forced here: a notify from the caret event would draw the list by itself.
+    assert_eq!(built(&changes, cx), before, "a caret move built list rows");
+    assert_eq!(frame(&changes, cx), facts, "the rows were built again");
 }

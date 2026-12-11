@@ -13,15 +13,11 @@ use natamux_proto::workspaces::changes::ChangeStatus;
 use natamux_proto::workspaces::workspace::ChangeEntry;
 use serde_json::{Value, json};
 
-use crate::exec::{GitError, git, with_git_config};
+use crate::diff_stat::read_counts;
+use crate::exec::{GitError, git};
 use crate::file_diff::{MAX_FILE_BYTES, looks_binary, read_inside_real};
 
-/// Added and removed lines of one file. None for a file that is binary or not known.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct LineCounts {
-    pub added: Option<u64>,
-    pub removed: Option<u64>,
-}
+pub use crate::numstat::{LineCounts, NumstatRecord, numstat_records, parse_numstat_z, read_env};
 
 pub fn status_from_codes(index: char, worktree: char) -> ChangeStatus {
     let conflict = index == 'U'
@@ -86,62 +82,6 @@ pub fn parse_status(output: &str) -> Vec<ChangeEntry> {
         ));
     }
     entries
-}
-
-/// One record of `git diff --numstat -z`. `old_path` is set for a rename.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct NumstatRecord {
-    pub path: String,
-    pub old_path: Option<String>,
-    pub counts: LineCounts,
-}
-
-/// Reads `git diff --numstat -z`. A record is "added<TAB>removed<TAB>path" and a NUL. For a
-/// rename the path is empty and two NUL-ended items follow, the old path and the new one. Binary
-/// files have "-" for both counts.
-pub fn numstat_records(output: &str) -> Vec<NumstatRecord> {
-    let parts: Vec<&str> = output.split('\0').collect();
-    let mut records = Vec::new();
-    let mut position = 0;
-    while position < parts.len() {
-        let item = parts[position];
-        position += 1;
-        let Some((added, rest)) = item.split_once('\t') else {
-            continue;
-        };
-        let Some((removed, path)) = rest.split_once('\t') else {
-            continue;
-        };
-        let mut path = path;
-        let mut old_path = None;
-        if path.is_empty() {
-            // The old path is at `position`, the new one after it.
-            old_path = parts.get(position).copied();
-            path = parts.get(position + 1).copied().unwrap_or("");
-            position += 2;
-        }
-        if path.is_empty() {
-            continue;
-        }
-        let number = |text: &str| if text == "-" { None } else { text.parse().ok() };
-        records.push(NumstatRecord {
-            path: path.to_string(),
-            old_path: old_path.map(str::to_string),
-            counts: LineCounts {
-                added: number(added),
-                removed: number(removed),
-            },
-        });
-    }
-    records
-}
-
-/// `numstat_records` keyed by the path the file has now.
-pub fn parse_numstat_z(output: &str) -> HashMap<String, LineCounts> {
-    numstat_records(output)
-        .into_iter()
-        .map(|record| (record.path, record.counts))
-        .collect()
 }
 
 /// The lines of a text file: one for each line break, and one more for a last line without one.
@@ -224,16 +164,6 @@ fn untracked_counts(worktree: &Path, real_root: &Path, path: &str) -> LineCounts
     }
 }
 
-/// The settings of the status and diff reads the dashboard polls. If they took index.lock, an
-/// agent's git add or commit in the same worktree would fail. `git diff` writes the index even
-/// with optional locks off, so `diff.autoRefreshIndex` is off too.
-pub fn read_env() -> Vec<(String, String)> {
-    let count = std::env::var("GIT_CONFIG_COUNT").ok();
-    let mut env = with_git_config(count.as_deref(), &[("diff.autoRefreshIndex", "false")]);
-    env.push(("GIT_OPTIONAL_LOCKS".to_string(), "0".to_string()));
-    env
-}
-
 // The counts of the untracked files at `paths`, on at most `COUNT_THREADS` threads.
 fn count_untracked(worktree: &Path, paths: &[&str]) -> Vec<LineCounts> {
     // A root that cannot be resolved has no readable file.
@@ -270,18 +200,12 @@ fn count_untracked(worktree: &Path, paths: &[&str]) -> Vec<LineCounts> {
 }
 
 // The counts of the tracked files, by path. It does not read the status output, so it can run
-// while `git status` does.
+// while `git status` does. The three index-based diffs of `read_diff_stat` walk no tree, where
+// one `git diff HEAD` reads every tree object of HEAD.
 fn read_tracked_counts(worktree: &Path) -> HashMap<String, LineCounts> {
     // `-M` finds renames even when the user's git config turns them off. A repository without a
     // commit has no HEAD to compare with: no counts then.
-    git(
-        worktree,
-        &["diff", "--numstat", "-z", "-M", "HEAD", "--"],
-        None,
-        &read_env(),
-    )
-    .map(|output| parse_numstat_z(&output))
-    .unwrap_or_default()
+    read_counts(worktree, &["-M", "HEAD"]).unwrap_or_default()
 }
 
 fn apply_line_counts(
@@ -341,6 +265,13 @@ pub fn locale_compare(a: &str, b: &str) -> Ordering {
     })
 }
 
+/// The sort key of `locale_compare`, built once a path. Equal keys of the first part mean names
+/// of the same length, so the case flags then compare as `locale_compare`'s tie does.
+pub fn locale_sort_key(text: &str) -> (Vec<(u32, u32)>, Vec<bool>) {
+    let primary = text.chars().map(locale_key).collect();
+    (primary, text.chars().map(char::is_uppercase).collect())
+}
+
 /// The files of a worktree that differ from its last commit, including files not tracked yet,
 /// sorted by path. With `counts`, each file also has the lines it adds and removes (None when not
 /// known). Without, it costs one git call and the counts are None: Node leaves the keys out, which
@@ -366,7 +297,7 @@ pub fn list_changes(worktree: &Path, counts: bool) -> Result<Vec<ChangeEntry>, G
         (status(), None)
     };
     let mut entries = parse_status(&output?);
-    entries.sort_by(|a, b| locale_compare(&a.path, &b.path));
+    entries.sort_by_cached_key(|entry| locale_sort_key(&entry.path));
     Ok(match tracked {
         Some(tracked) => apply_line_counts(worktree, entries, &tracked),
         None => entries,

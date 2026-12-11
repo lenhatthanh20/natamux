@@ -103,7 +103,7 @@ fn run_snapshot(session: &mut Session, clients: &[ClientRef]) {
     let cut = session.offset;
     let size = session.size;
     // One buffer for the whole snapshot: each frame is a range of it, for every client.
-    let snapshot = Bytes::from(session.screen.snapshot());
+    let snapshot = screen_snapshot(session);
     let frames: Vec<Bytes> = split_frames(&snapshot, OUTPUT_FRAME_BYTES)
         .into_iter()
         .map(|frame| snapshot.slice_ref(frame))
@@ -129,6 +129,20 @@ fn run_snapshot(session: &mut Session, clients: &[ClientRef]) {
         }
     }
     catch_up_behind(session);
+}
+
+/// The snapshot of the screen as it is now. It is kept until the next output or resize, so
+/// another attach to an idle shell copies a pointer (T-0438).
+fn screen_snapshot(session: &mut Session) -> Bytes {
+    if let Some(kept) = &session.kept_snapshot {
+        return kept.clone();
+    }
+    let mut bytes = session.screen.snapshot();
+    // Kept while the shell is idle: no spare room of the serializer's buffer with it.
+    bytes.shrink_to_fit();
+    let snapshot = Bytes::from(bytes);
+    session.kept_snapshot = Some(snapshot.clone());
+    snapshot
 }
 
 /// Catches up the clients that are behind once they can take it: they acked what they got, they

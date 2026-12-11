@@ -249,3 +249,25 @@ fn flow_runs_are_kept_by_name_across_parts() {
     assert_eq!(stats.flows["diff_click"], [ms(12), ms(20)]);
     assert_eq!(stats.flows["palette_key"], [ms(5)]);
 }
+
+// A0.5: a 60 Hz display must not make every frame look like two refreshes.
+#[test]
+fn the_refresh_comes_from_the_frame_gaps() {
+    let mut stats = PerfStats::default();
+    assert_eq!(stats.refresh(), REFRESH);
+    let mut at = Instant::now();
+    stats.frame(at);
+    for _ in 0..70 {
+        at += Duration::from_micros(16_667);
+        stats.frame(at);
+    }
+    assert_eq!(stats.refresh(), Duration::from_micros(16_667));
+    at += Duration::from_micros(33_334);
+    stats.frame(at);
+    let summary = stats.summary(at, true);
+    assert_eq!(summary.over_one_refresh, 1);
+    assert_eq!(summary.missed_refreshes, 1);
+    // The next part keeps what the display showed.
+    stats.next_part();
+    assert_eq!(stats.refresh(), Duration::from_micros(16_667));
+}

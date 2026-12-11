@@ -20,6 +20,7 @@ use super::session_lifecycle::{
     NewSession, close_session, parse_in_turns, session_key, shell_exited, spawn_session,
     table_at_exit, take_output,
 };
+use super::session_trim::start_unwatched;
 use super::tickets::Tickets;
 use super::types::{ClientRef, Session, SessionRef, Size, TerminalError, same_client};
 use crate::agents::task_access::AgentTokens;
@@ -99,6 +100,7 @@ impl Detach {
         if let Some(size) = last {
             set_size(&mut guard, size);
         } else if guard.clients.is_empty() {
+            start_unwatched(&mut guard);
             inner.close_when_idle(&mut guard);
         }
     }
@@ -278,7 +280,11 @@ impl Inner {
         lock(&self.started).insert(key.clone());
         self.publish_shells_changed(task_id);
         let events = self.events(key, &session);
-        lock(&session).pty.start(events);
+        {
+            let mut guard = lock(&session);
+            start_unwatched(&mut guard);
+            guard.pty.start(events);
+        }
         Ok(session)
     }
 
@@ -294,16 +300,21 @@ impl Inner {
                 if !inner.is_current(&key, &session) {
                     return;
                 }
-                let parse = |piece| {
-                    let mut guard = lock(&session);
-                    let data = take_output(&mut guard, piece);
+                let parse = |guard: &mut Session, piece| {
+                    let data = take_output(guard, piece);
                     (data, guard.task_id.clone(), guard.terminal.clone())
                 };
-                parse_in_turns(&inner.parsing, &read, parse, |(data, task_id, terminal)| {
-                    if !data.is_empty() {
-                        inner.output(&task_id, &terminal, &data);
-                    }
-                });
+                parse_in_turns(
+                    &inner.parsing,
+                    &read,
+                    &*session,
+                    parse,
+                    |(data, task_id, terminal)| {
+                        if !data.is_empty() {
+                            inner.output(&task_id, &terminal, &data);
+                        }
+                    },
+                );
             }),
             on_exit: Box::new(move |code| {
                 let (Some(inner), Some(session)) = (exit_inner.upgrade(), exit_weak.upgrade())
@@ -362,23 +373,36 @@ impl Inner {
             let Some(inner) = inner.upgrade() else {
                 return;
             };
-            let mut seen = lock(&inner.output_seen);
-            if seen.get(&task_id) == Some(&true) {
-                seen.insert(task_id.clone(), false);
-                drop(seen);
-                inner.save_screens(&task_id, false);
-                inner.note_foreground(&task_id);
-                inner.check_quiet(task_id);
-                return;
-            }
-            seen.remove(&task_id);
-            drop(seen);
-            inner.save_screens(&task_id, true);
-            if let Some(listener) = &inner.options.on_output_idle {
-                listener(&task_id);
-            }
-            inner.note_foreground(&task_id);
+            let busy = {
+                let mut seen = lock(&inner.output_seen);
+                let busy = seen.get(&task_id) == Some(&true);
+                if busy {
+                    seen.insert(task_id.clone(), false);
+                } else {
+                    seen.remove(&task_id);
+                }
+                busy
+            };
+            // Screen files and session locks: off the timer thread, so no flush of another
+            // shell waits for them.
+            let scheduler = Arc::clone(&inner.options.scheduler);
+            scheduler.off_thread(move || inner.quiet_checked(task_id, busy));
         });
+    }
+
+    /// The work of a quiet check. `busy`: output came since the last check.
+    fn quiet_checked(&self, task_id: String, busy: bool) {
+        if busy {
+            self.save_screens(&task_id, false);
+            self.note_foreground(&task_id);
+            self.check_quiet(task_id);
+            return;
+        }
+        self.save_screens(&task_id, true);
+        if let Some(listener) = &self.options.on_output_idle {
+            listener(&task_id);
+        }
+        self.note_foreground(&task_id);
     }
 
     /// A program that starts or ends in a shell prints something. The dashboards show it: tell

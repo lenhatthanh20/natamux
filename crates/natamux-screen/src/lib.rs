@@ -4,8 +4,14 @@
 //! snapshot: escape sequences that xterm.js replays to the same cells, cursor and modes. Ported
 //! from `packages/daemon/src/terminals/screen-state.ts`, on `alacritty_terminal`.
 
+mod cold;
+#[cfg(test)]
+mod cold_tests;
 pub mod frames;
+mod rows;
 mod screen;
+mod scroll_bound;
 mod serialize;
+mod settle;
 
 pub use screen::Screen;

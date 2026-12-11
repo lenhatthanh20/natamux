@@ -79,7 +79,8 @@ mod tests {
                 id: "T-1".into(),
                 state,
                 ..Task::default()
-            },
+            }
+            .into(),
         }
     }
 

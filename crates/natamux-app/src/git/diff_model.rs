@@ -343,17 +343,25 @@ pub fn side_rows<'a>(
         .filter(|spacer| spacer.side == side)
         .map(|spacer| (spacer.before_row, spacer.rows))
         .collect();
+    // Rows come in order, so one cursor walks the spacers: O(rows + spacers). A spacer whose row
+    // is hidden or past the end goes below the last row.
+    empty.sort_by_key(|(before, _)| *before);
     let mut cursor = ChangeCursor {
         changes: &changes,
         next: 0,
     };
+    let (mut next, mut rest) = (0, 0);
     let mut out = Vec::new();
     walk(&parts(&changes, rows, collapse), &mut out, |row, out| {
-        let here: u32 = empty
-            .iter_mut()
-            .filter(|(before, _)| *before == row)
-            .map(|(_, rows)| std::mem::take(rows))
-            .sum();
+        let mut here = 0;
+        while let Some(&(before, count)) = empty.get(next).filter(|(before, _)| *before <= row) {
+            if before == row {
+                here += count;
+            } else {
+                rest += count;
+            }
+            next += 1;
+        }
         if here > 0 {
             out.push(Row::Spacer { rows: here });
         }
@@ -364,7 +372,8 @@ pub fn side_rows<'a>(
         };
         out.push(Row::Line { row, status });
     });
-    let rest: u32 = empty.iter().map(|(_, rows)| rows).sum();
+    let tail = empty.get(next..).unwrap_or_default();
+    let rest: u32 = rest + tail.iter().map(|(_, rows)| rows).sum::<u32>();
     if rest > 0 {
         out.push(Row::Spacer { rows: rest });
     }
@@ -415,3 +424,7 @@ pub fn inline_rows<'a>(
 #[cfg(test)]
 #[path = "diff_model_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "diff_model_old_tests.rs"]
+pub(crate) mod old_tests;

@@ -105,3 +105,31 @@ fn a_toggle_with_its_own_icon_shows_the_icon_first_and_the_mark_last() {
     );
     assert_eq!(look::mark_side(IconPosition::End, false), IconPosition::End);
 }
+
+#[test]
+fn only_long_menus_of_uniform_rows_use_the_virtual_list() {
+    let entries = |n: usize| -> Vec<Row> {
+        (0..n)
+            .map(|ix| Row::Entry(ContextMenuEntry::new(format!("Row {ix}"))))
+            .collect()
+    };
+    assert!(!virtual_rows::is_virtual(&entries(
+        virtual_rows::VIRTUAL_OVER
+    )));
+    assert!(virtual_rows::is_virtual(&entries(
+        virtual_rows::VIRTUAL_OVER + 1
+    )));
+    let mut mixed = entries(virtual_rows::VIRTUAL_OVER + 1);
+    mixed.push(Row::Line);
+    assert!(!virtual_rows::is_virtual(&mixed));
+}
+
+#[test]
+fn the_virtual_list_measures_the_row_with_the_longest_label() {
+    let rows = vec![
+        Row::Entry(ContextMenuEntry::new("Ab")),
+        Row::Entry(ContextMenuEntry::new("Abcdef")),
+        Row::Entry(ContextMenuEntry::new("Abc")),
+    ];
+    assert_eq!(virtual_rows::widest(&rows), 1);
+}

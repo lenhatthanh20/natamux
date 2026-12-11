@@ -6,13 +6,15 @@ use std::time::Instant;
 
 use gpui::{
     Action, AnyElement, App, AppContext, Context, DismissEvent, Entity, InteractiveElement,
-    IntoElement, Length, MouseDownEvent, ParentElement, Pixels, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, relative,
+    IntoElement, Length, MouseDownEvent, ParentElement, Pixels, Render, Role, ScrollStrategy,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
+    relative,
 };
 use theme::{ActiveTheme, BufferLineHeight};
 
 use super::look;
 use super::rows::record_box;
+use super::virtual_rows::is_virtual;
 use super::{
     ContextMenu, KEY_PICK_DELAY, KEYBOARD_OPEN_GRACE, OpenSubmenu, PARENT_BLUR_GRACE, Row,
     SUBMENU_ROOM, row_above, row_below,
@@ -78,6 +80,7 @@ impl ContextMenu {
     fn pick(&mut self, ix: usize) {
         if self.rows.get(ix).is_some_and(Row::pickable) {
             self.selected = Some(ix);
+            self.scroll.scroll_to_item(ix, ScrollStrategy::Nearest);
             // Only the key's row stays lit, not the one the pointer rests on.
             self.hovered = None;
         }
@@ -381,12 +384,17 @@ impl ContextMenu {
     /// The scrolling column of rows, with the menu's focus and keys.
     fn column(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let max_height = Length::from(window.viewport_size().height * 0.75);
-        let rows: Vec<AnyElement> = self
-            .rows
-            .iter()
-            .enumerate()
-            .map(|(ix, row)| self.render_row(ix, row, window, cx))
-            .collect();
+        let long = is_virtual(&self.rows);
+        let rows: Vec<AnyElement> = if long {
+            Vec::new()
+        } else {
+            self.rows
+                .iter()
+                .enumerate()
+                .map(|(ix, row)| self.render_row(ix, row, window, cx))
+                .collect()
+        };
+        let list = long.then(|| self.virtual_rows(cx));
         let mut column = v_flex()
             .id("context-menu")
             .role(Role::Menu)
@@ -396,7 +404,7 @@ impl ContextMenu {
                 Some(width) => column.w(width).overflow_x_hidden(),
                 None => column.min_w(look::min_width()).flex_1(),
             })
-            .overflow_y_scroll()
+            .when(!long, |column| column.overflow_y_scroll())
             .track_focus(&self.focus_handle)
             .key_context(self.key_context.as_ref())
             .on_action(cx.listener(Self::select_first))
@@ -416,7 +424,14 @@ impl ContextMenu {
         }
         column
             .child(record_box(self.side.last_box.clone(), true))
-            .child(v_flex().w_full().py(look::frame_pad_y()).children(rows))
+            .child(
+                v_flex()
+                    .w_full()
+                    .py(look::frame_pad_y())
+                    .when(long, |frame| frame.min_h_0())
+                    .children(rows)
+                    .children(list),
+            )
     }
 }
 

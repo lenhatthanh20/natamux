@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, AppContext as _, WindowHandle};
 
+use crate::app::options::Options;
 use crate::app::window::Root;
 use crate::components::motion_rules::Moving;
 
@@ -114,6 +115,27 @@ pub fn open_task(handle: WindowHandle<Root>, task_id: String, cx: &mut App) {
             cx.background_executor().timer(TASK_LOOK_EVERY).await;
         }
         eprintln!("open-task: the dashboard has no task {task_id}");
+    })
+    .detach();
+}
+
+/// `--hold-seconds`: closes the window (smoke) or quits the app after that time.
+pub fn hold(options: &Options, window: WindowHandle<Root>, cx: &mut App) {
+    let Some(seconds) = options.hold_seconds else {
+        return;
+    };
+    let smoke_window = options.smoke.then_some(window);
+    cx.spawn(async move |cx| {
+        cx.background_executor()
+            .timer(Duration::from_secs(seconds))
+            .await;
+        cx.update(|cx| {
+            if let Some(window) = smoke_window {
+                let _ = window.update(cx, |_, window, _| window.remove_window());
+            } else {
+                cx.quit();
+            }
+        });
     })
     .detach();
 }

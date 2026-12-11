@@ -1,6 +1,6 @@
 //! A real git repository for the seeded project, for the route tests of workspaces and git.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use hyper::Method;
 use natamux_git::test_support::{bare_origin, run_git};
@@ -14,6 +14,18 @@ pub async fn git_daemon(name: &str) -> TestDaemon {
     let d = bare(name).await;
     d.make_git_repo();
     d
+}
+
+/// The folder is gone, and git has not heard of it yet.
+#[allow(dead_code)]
+pub fn delete_folder(workspace: &Path) {
+    // On Windows a git process of the index build may still run in the new folder: try again.
+    let mut tries = 0;
+    while let Err(error) = std::fs::remove_dir_all(workspace) {
+        tries += 1;
+        assert!(tries < 100, "{error}");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 impl TestDaemon {

@@ -205,6 +205,35 @@ impl FakeDaemon {
         }
     }
 
+    /// `count` more changed files of the bench's 20,000-file Changes flows, in 200 folders (so the
+    /// tree has long folders too), each with a one-line text change. No other flow calls it.
+    pub fn put_vast_changes(&self, task_id: &str, count: usize) {
+        let mut guard = self.data();
+        let data = &mut *guard;
+        let list = data.changes.entry(task_id.into()).or_default();
+        let files = data.git.files.entry(task_id.into()).or_default();
+        list.reserve(count);
+        files.reserve(count);
+        for n in 0..count {
+            let path = format!("bench/vast/d{:03}/file{n}.ts", n % 200);
+            list.push(ChangeEntry {
+                path: path.clone(),
+                status: ChangeStatus::Modified,
+                original_path: None,
+                added: Some(1),
+                removed: Some(1),
+            });
+            files.push(FileDiff {
+                path,
+                status: ChangeStatus::Modified,
+                original: Some(format!("export const a{n} = 1;\n")),
+                modified: Some(format!("export const a{n} = 2;\n")),
+                binary: false,
+                too_large: false,
+            });
+        }
+    }
+
     /// The agent rewrites line `line` (0-based) of the working-tree text of a changed file, and
     /// the daemon tells the workspace changed. The shown diff then reads the file again.
     pub fn edit_change_line(&self, task_id: &str, path: &str, line: usize, text: &str) {

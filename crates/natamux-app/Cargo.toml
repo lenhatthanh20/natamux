@@ -17,7 +17,7 @@ linkify.workspace = true
 natamux-client.workspace = true
 natamux-core.workspace = true
 natamux-proto.workspace = true
-natamux-syntax.workspace = true
+natamux-syntax = { workspace = true, features = ["all-grammars"] }
 natamux-update = { path = "../natamux-update" }
 pulldown-cmark.workspace = true
 regex.workspace = true

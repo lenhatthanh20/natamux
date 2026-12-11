@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -14,6 +15,7 @@ use ui::prelude::*;
 
 use super::{ProgressInput, timeline};
 use crate::app::test_views;
+use crate::stages::flow_rules::NodeLinks;
 use crate::tasks::details_commands::OnCommand;
 
 struct BranchView {
@@ -36,6 +38,7 @@ impl Render for FirstStageView {
             let input = &self.input;
             let ctx = super::Ctx {
                 input,
+                stages: super::stage_map(&input.steps),
                 by_id: input
                     .progress
                     .iter()
@@ -368,4 +371,69 @@ fn a_stage_draws_its_stubs_but_none_under_an_open_card() {
     assert!(step.contains("out: out.filter(|_| !open)"));
     let pair = source_of(include_str!("progress_steps.rs"), "fn pair(");
     assert!(pair.contains("out: (!open).then(|| join_style(edge.status))"));
+}
+
+/// T-0438 B-S8: a card finds its stage in a map made once per draw; it must be the stage the old
+/// scan found, also for a stage inside a branch and for an id that shows twice.
+#[test]
+fn the_stage_map_finds_the_stage_a_scan_from_the_start_finds() {
+    let mut steps = branch_steps(true);
+    steps.push(Step::Stage(Stage::new(
+        "one",
+        StageKind::Context,
+        Gate::Auto,
+    )));
+    steps.push(Step::Stage(Stage::new(
+        "last",
+        StageKind::Agent,
+        Gate::Auto,
+    )));
+    let map = super::stage_map(&steps);
+    for id in ["one", "two", "three", "other", "last", "gone"] {
+        let scanned = steps
+            .iter()
+            .flat_map(Step::stages)
+            .find(|stage| stage.id == id);
+        assert_eq!(map.get(id).copied(), scanned, "{id}");
+    }
+    assert_eq!(
+        map.get("one").map(|stage| stage.kind),
+        Some(StageKind::Agent)
+    );
+}
+
+/// T-0438 B-S8: a card borrows its stage and its progress from the tab's lists, so a draw (a
+/// pulse tick of the running ring too) copies neither per card.
+#[test]
+fn a_card_borrows_its_stage_and_its_progress() {
+    let input = branch_input(true, false);
+    let on: OnCommand = Rc::new(|_, _, _| {});
+    let ctx = super::Ctx {
+        input: &input,
+        stages: super::stage_map(&input.steps),
+        by_id: input
+            .progress
+            .iter()
+            .map(|entry| (entry.stage.as_str(), entry))
+            .collect(),
+        workflow_ran: Vec::new(),
+        ci: Vec::new(),
+        ci_asks: Vec::new(),
+        missing: Vec::new(),
+        on: &on,
+    };
+    let card = ctx
+        .card_input("two", NodeLinks::default())
+        .expect("stage two");
+    let (Cow::Borrowed(stage), Cow::Borrowed(entry)) = (&card.stage, &card.entry) else {
+        panic!("the card copied its stage or its progress");
+    };
+    let listed = input
+        .steps
+        .iter()
+        .flat_map(Step::stages)
+        .find(|stage| stage.id == "two")
+        .expect("listed");
+    assert!(std::ptr::eq(*stage, listed));
+    assert!(std::ptr::eq(*entry, &input.progress[1]));
 }

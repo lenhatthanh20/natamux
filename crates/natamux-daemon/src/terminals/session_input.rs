@@ -82,6 +82,7 @@ pub fn set_size(session: &mut Session, size: Size) {
         session.size = size;
         session.pty.resize(size.cols, size.rows);
         session.screen.resize(size.cols, size.rows);
+        session.kept_snapshot = None;
     }
 }
 

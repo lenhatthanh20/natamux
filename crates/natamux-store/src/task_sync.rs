@@ -20,6 +20,8 @@ use crate::watch::TaskWatch;
 
 pub use crate::task_writes::StoreError;
 
+use self::lookups::TaskLookups;
+
 /// How often a read looks at the task files at most, for an edit by hand that the watcher missed:
 /// some file systems give no events. A task read stats one file; a list reads the folder.
 pub const STAT_CHECK_MS: i64 = 1000;
@@ -30,8 +32,10 @@ pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 pub struct TaskSync {
     disk: Disk,
-    /// Every task by id, so a read touches no disk.
-    pub tasks: HashMap<String, Task>,
+    /// Every task by id, so a read touches no disk. Shared: a change swaps the pointer, so a
+    /// reader's copy stays as it was. Changed only through `put` and `forget`.
+    pub tasks: HashMap<String, Arc<Task>>,
+    lookups: TaskLookups,
     /// The order of each task's writes, and the stat of its file as this service last wrote or
     /// read it.
     slots: HashMap<String, Arc<TaskSlot>>,
@@ -68,6 +72,7 @@ impl TaskSync {
         TaskSync {
             disk: Disk::new(data_dir.to_path_buf(), index),
             tasks: HashMap::new(),
+            lookups: TaskLookups::default(),
             slots: HashMap::new(),
             defer: false,
             later: Vec::new(),
@@ -101,6 +106,7 @@ impl TaskSync {
         let indexed = self.indexed_tasks();
         let now = (self.clock)();
         self.tasks.clear();
+        self.lookups = TaskLookups::default();
         self.slots.clear();
         self.checked_at.clear();
         self.folder_checked_at = now;
@@ -109,6 +115,8 @@ impl TaskSync {
         // changed.
         let mut changed = false;
         for id in list_task_ids(self.data_dir())? {
+            // Also a file that cannot be read: a new id must not take its name.
+            self.lookups.note_id(&id);
             let stat = stat_file(&task_file_path(self.data_dir(), &id))?;
             let known_files = known.get(&id).copied().unwrap_or_default();
             let cached = if same_stat(stat, known_files.task) {
@@ -137,7 +145,7 @@ impl TaskSync {
             };
             let log = self.sync_event_log(&id, known_files.log)?;
             changed |= !same_stat(log, known_files.log);
-            self.tasks.insert(id.clone(), task);
+            self.put(&id, Arc::new(task));
             self.slot(&id).set_stat(Some(stat));
             self.checked_at.insert(id.clone(), now);
             files.push((
@@ -152,7 +160,7 @@ impl TaskSync {
         // are: a task or file gone from disk, or a new one, shows in the counts.
         changed |= indexed.len() != files.len() || known.len() != files.len();
         if changed {
-            let tasks: Vec<&Task> = self.tasks.values().collect();
+            let tasks: Vec<&Task> = self.tasks.values().map(|task| &**task).collect();
             self.index()
                 .replace_all_tasks(&tasks, &files)
                 .map_err(StoreError::Failed)?;
@@ -254,7 +262,8 @@ impl TaskSync {
         let Some(task) = read_task_file(self.data_dir(), task_id)? else {
             return Ok(());
         };
-        self.tasks.insert(task_id.to_string(), task.clone());
+        let task = Arc::new(task);
+        self.put(task_id, Arc::clone(&task));
         // Not task.created, even for a new file: that would start the context stage.
         (self.on_changed)(&task);
         Ok(())
@@ -286,10 +295,11 @@ impl TaskSync {
     /// cannot be written leaves the map as it was; a failed index does not.
     pub fn store(
         &mut self,
-        task: Task,
+        task: impl Into<Arc<Task>>,
         events: &[LoggedEvent],
         write_file: bool,
     ) -> Result<(), StoreError> {
+        let task: Arc<Task> = task.into();
         if write_file {
             self.refuse_unread_edit(&task.id)?;
         }
@@ -299,7 +309,7 @@ impl TaskSync {
                 self.written_at
                     .insert(task.id.clone(), task.updated_at.clone());
             }
-            self.tasks.insert(task.id.clone(), task.clone());
+            self.put(&task.id, Arc::clone(&task));
             let job = WriteJob::new(slot, task, events.to_vec(), write_file);
             self.later.push(job);
             return Ok(());
@@ -318,7 +328,7 @@ impl TaskSync {
                 .insert(task.id.clone(), task.updated_at.clone());
         }
         if files_written {
-            self.tasks.insert(task.id.clone(), task);
+            self.put(&task.id, Arc::clone(&task));
         }
         written.map_err(WriteError::into_error)
     }
@@ -344,7 +354,10 @@ impl TaskSync {
     /// A deleted task leaves memory too.
     pub fn forget(&mut self, task_id: &str) {
         self.settle(task_id);
-        self.tasks.remove(task_id);
+        if let Some(task) = self.tasks.remove(task_id) {
+            self.lookups.remove(&task);
+        }
+        self.lookups.forget_id(task_id);
         self.slots.remove(task_id);
         self.written_at.remove(task_id);
         self.checked_at.remove(task_id);
@@ -384,9 +397,9 @@ impl TaskSync {
         let Some(task) = self.stored_task(task_id) else {
             return;
         };
-        if self.tasks.get(task_id) != Some(&task) {
+        if self.tasks.get(task_id).map(|known| &**known) != Some(&task) {
             (self.on_changed)(&task);
-            self.tasks.insert(task_id.to_string(), task);
+            self.put(task_id, Arc::new(task));
         }
     }
 
@@ -474,6 +487,9 @@ pub mod reads;
 
 #[path = "task_sync_scan.rs"]
 pub mod scan;
+
+#[path = "task_sync_lookups.rs"]
+pub mod lookups;
 
 #[cfg(test)]
 #[path = "task_sync_tests.rs"]

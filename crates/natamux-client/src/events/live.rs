@@ -20,8 +20,8 @@ use tokio::time::Instant;
 
 use crate::config::Config;
 use crate::error::ClientError;
-use crate::events::stale::{DashboardEvent, Halt, Stale, changed_shells, send, task_events};
-use crate::events::task_body::merge_task;
+use crate::events::stale::{DashboardEvent, Halt, Stale, send, shells_of, task_events_of};
+use crate::events::task_body::{Head, merge_task};
 use crate::events::terminal_lists::{TerminalLists, halted};
 use crate::terminals::backoff::reconnect_delay;
 
@@ -250,8 +250,8 @@ async fn follow(
         // After the round, as before the lane: a connect, a `resync` and the poll.
         lists.read_all(std::mem::take(&mut stale.terminals));
         let noted = !held.is_empty();
-        for text in held {
-            note(&mut stale, &text, &rows, events)?;
+        for (text, head) in held {
+            note(&mut stale, &text, head, &rows, events)?;
         }
         let wake = [
             Some(next_poll),
@@ -271,8 +271,10 @@ async fn follow(
                 // Messages that are already here join these reads.
                 while let Some(frame) = next {
                     if let Some(text) = text_of(frame).map_err(|()| gone())? {
-                        changed.extend(changed_shells(&text, &rows));
-                        note(&mut stale, &text, &rows, events)?;
+                        // Parsed once for every question the feed has of it.
+                        let head = Head::parse(&text);
+                        changed.extend(head.as_ref().and_then(|head| shells_of(head, &rows)));
+                        note(&mut stale, &text, head, &rows, events)?;
                     }
                     next = socket.next().now_or_never();
                 }
@@ -326,17 +328,19 @@ fn hold(
     rows: &BTreeSet<String>,
     lists: &TerminalLists,
     events: &UnboundedSender<DashboardEvent>,
-    held: &mut Vec<String>,
+    held: &mut Vec<(String, Option<Head>)>,
 ) -> Result<(), Halt> {
+    let head = Head::parse(&text);
     // The list may come before the task id of its message here: the id goes out with the next
     // round.
-    lists.read_all(changed_shells(&text, rows));
-    if let Some((now, _)) = task_events(&text) {
+    lists.read_all(head.as_ref().and_then(|head| shells_of(head, rows)));
+    // A copy: the held message gives its task again when it is noted after the round.
+    if let Some((now, _)) = head.clone().and_then(task_events_of) {
         for event in now {
             send(events, event)?;
         }
     }
-    held.push(text);
+    held.push((text, head));
     Ok(())
 }
 
@@ -393,10 +397,11 @@ fn text_of(frame: Option<Result<Message, tungstenite::Error>>) -> Result<Option<
 fn note(
     stale: &mut Stale,
     text: &str,
+    head: Option<Head>,
     shown: &BTreeSet<String>,
     events: &UnboundedSender<DashboardEvent>,
 ) -> Result<(), Halt> {
-    match stale.note(text, shown) {
+    match head.and_then(|head| stale.note_head(text, head, shown)) {
         Some(step) => send(events, DashboardEvent::WorkspaceStep(step)),
         None => Ok(()),
     }

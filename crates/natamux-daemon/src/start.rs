@@ -326,6 +326,8 @@ pub async fn start(
     scheduler: Arc<Scheduler>,
 ) -> std::io::Result<Daemon> {
     private_dir(&config.data_dir)?;
+    // Hundreds of shells (MAX_SESSIONS) need more open files than the default soft limit.
+    let _ = natamux_pty::raise_fd_limit();
     crate::agents::custom_agents::load_custom_agents(&config.data_dir);
     let store = task_store(config)?;
     let listener = bind(&config.host, config.port).await?;

@@ -188,6 +188,10 @@ jobs:
         run: cargo clean --release -p natamux-ui
       - name: Build the app and its daemon
         run: cargo build --release --locked -p natamux-app -p natamux-daemon -p natamux-cli
+      # Built alone, the daemon links only the grammars its index reads (T-0438 C-Z1): the build
+      # above shares the app's features and gives it all of them.
+      - name: Build the daemon with its own grammars
+        run: cargo build --release --locked -p natamux-daemon
       - name: Check the ui build matches the SDK
         if: runner.os == 'macOS'
         run: |

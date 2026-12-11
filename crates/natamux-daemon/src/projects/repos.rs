@@ -50,6 +50,8 @@ pub struct Repos {
     pub(crate) edit: Mutex<()>,
     pub(crate) tasks: OnceLock<TasksOf>,
     pub(crate) settings: Mutex<std::collections::HashMap<PathBuf, Cached>>,
+    /// Counts saves, so a read that started before a save does not fill the cache after it.
+    pub(crate) settings_saves: std::sync::atomic::AtomicU64,
     pub(crate) now: Clock,
     pub(crate) trust: TrustFile,
 }
@@ -90,6 +92,7 @@ impl Repos {
             edit: Mutex::new(()),
             tasks,
             settings: Mutex::default(),
+            settings_saves: std::sync::atomic::AtomicU64::new(0),
             now: Arc::clone(&options.now),
             trust: TrustFile::new(&options.data_dir),
         })
@@ -115,12 +118,17 @@ impl Repos {
     }
 
     pub(crate) fn stored(&self) -> Result<Vec<Repo>, TaskError> {
+        self.with_stored(<[Repo]>::to_vec)
+    }
+
+    /// `read` of the stored list, in place: a lookup of one project copies only that project.
+    fn with_stored<T>(&self, read: impl FnOnce(&[Repo]) -> T) -> Result<T, TaskError> {
         let mut cached = self
             .cached
             .lock()
             .map_err(|_| TaskError::Failed("The project list failed earlier".into()))?;
         if let Some(repos) = cached.as_ref() {
-            return Ok(repos.clone());
+            return Ok(read(repos));
         }
         let text = match std::fs::read_to_string(&self.file) {
             Ok(text) => text,
@@ -130,38 +138,44 @@ impl Repos {
         let mut repos: Vec<Repo> =
             serde_json::from_str(&text).map_err(|error| TaskError::Failed(error.to_string()))?;
         crate::projects::repo_store::check_repos(&mut repos)?;
-        *cached = Some(repos.clone());
-        Ok(repos)
+        let result = read(&repos);
+        *cached = Some(repos);
+        Ok(result)
     }
 
     /// None means the default repository.
     pub fn get(&self, id: Option<&str>) -> Result<Repo, TaskError> {
-        let wanted = id.unwrap_or(DEFAULT_REPO);
-        self.stored()?
-            .into_iter()
-            .find(|repo| repo.id == wanted)
-            .ok_or_else(|| {
-                TaskError::RepoNotFound(match id {
-                    None => "There is no default project. Add a project first".into(),
-                    Some(id) => format!("Repository {id} is not known. Add it first"),
-                })
-            })
+        self.find(id, Repo::clone)
     }
 
     pub fn path_of(&self, id: Option<&str>) -> Result<String, TaskError> {
-        self.get(id).map(|repo| repo.path)
+        self.find(id, |repo| repo.path.clone())
+    }
+
+    /// `pick` of the project `id`, or the error of an unknown one.
+    fn find<T>(&self, id: Option<&str>, pick: impl FnOnce(&Repo) -> T) -> Result<T, TaskError> {
+        let wanted = id.unwrap_or(DEFAULT_REPO);
+        let found = self.with_stored(|repos| {
+            let repo = repos.iter().find(|repo| repo.id == wanted);
+            repo.map(pick)
+        })?;
+        found.ok_or_else(|| {
+            TaskError::RepoNotFound(match id {
+                None => "There is no default project. Add a project first".into(),
+                Some(id) => format!("Repository {id} is not known. Add it first"),
+            })
+        })
     }
 
     /// The project's own worktree folder; None means the daemon's (`worktrees_dir`). An unknown id
     /// gets None too: a removed project's tasks still need a place (`RepoService.worktreesDirOf`).
     pub fn worktrees_dir_of(&self, repo: Option<&str>) -> Option<PathBuf> {
         let wanted = repo.unwrap_or(DEFAULT_REPO);
-        self.stored()
-            .ok()?
-            .into_iter()
-            .find(|each| each.id == wanted)
-            .and_then(|each| each.worktrees_dir)
-            .map(PathBuf::from)
+        let found = self.with_stored(|repos| {
+            let each = repos.iter().find(|each| each.id == wanted)?;
+            each.worktrees_dir.clone()
+        });
+        found.ok().flatten().map(PathBuf::from)
     }
 
     /// The stages of the project; the defaults for an unknown project or a file that is not

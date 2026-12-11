@@ -1,7 +1,9 @@
 use std::fs::{create_dir, create_dir_all, write};
 use std::path::PathBuf;
 
+use natamux_core::workspaces::text_find::find_ranges;
 use natamux_git::test_support::{TempDir, test_repo};
+use natamux_proto::workspaces::search::{ReplaceFile, ReplaceRequest, Skipped};
 
 use super::*;
 
@@ -220,4 +222,117 @@ fn a_match_over_two_lines_shows_on_its_first_line() {
     assert_eq!(rows[0].line_text, "ab");
     assert_eq!(rows[0].ranges, [(1, 2)]);
     assert_eq!(rows[0].starts, [1]);
+}
+
+/// The search before T-0438 B-E7: one thread, the term compiled for each file. Kept to prove the
+/// parallel scan gives the same answer.
+fn one_thread(root: &Path, query: &SearchQuery, max_files: usize) -> SearchAnswer {
+    let folder = folder_of(&query.folder).unwrap();
+    let prefix = format!("{folder}/");
+    let mask = FileMask::parse(&query.mask);
+    let (paths, cut) = list_files(root, max_files).unwrap();
+    let mut answer = SearchAnswer {
+        truncated: cut.then_some(Truncated::Files),
+        ..SearchAnswer::default()
+    };
+    let mut rows = 0;
+    for path in paths {
+        let name = path.rsplit('/').next().unwrap_or(path.as_str());
+        if !(folder.is_empty() || path.starts_with(&prefix)) || !mask.passes(name) {
+            continue;
+        }
+        if rows >= MAX_LINES {
+            answer.truncated = Some(Truncated::Matches);
+            break;
+        }
+        let Some((text, version)) = read_text(root, &path) else {
+            continue;
+        };
+        let ranges = find_ranges(&text, &query.term, options_of(query)).unwrap();
+        if ranges.is_empty() {
+            continue;
+        }
+        let (matches, left_out) = line_matches(&text, &ranges, MAX_LINES - rows);
+        if left_out || ranges.len() >= MAX_MATCHES {
+            answer.truncated = Some(Truncated::Matches);
+        }
+        rows += matches.len();
+        answer.match_count += ranges.len() as u32;
+        answer.file_count += 1;
+        answer.files.push(FileMatches {
+            path,
+            version,
+            matches,
+            match_count: ranges.len() as u32,
+        });
+    }
+    answer
+}
+
+/// T-0438 B-E7: the parallel scan gives the same files, rows and order as one thread.
+#[test]
+fn the_parallel_scan_equals_the_one_thread_search() {
+    let (_dir, root) = setup();
+    create_dir_all(root.join("src/deep")).unwrap();
+    for n in 0..300 {
+        let text = match n % 5 {
+            0 => format!("fn foo{n}() {{}}\nlet x = foo;\n"),
+            1 => "nothing here\n".to_string(),
+            2 => "foo\n".repeat(n),
+            3 => format!("FOO bar\u{0}{n}"),
+            _ => format!("a foo b foo\r\nfoofoo {n}\n"),
+        };
+        let folder = if n % 2 == 0 { "src" } else { "src/deep" };
+        write(root.join(format!("{folder}/f{n:03}.txt")), text).unwrap();
+    }
+    let regex = SearchQuery {
+        regex: true,
+        ..query(r"foo\d+|b\w+")
+    };
+    let word = SearchQuery {
+        whole_word: true,
+        match_case: true,
+        folder: "src/deep".into(),
+        ..query("foo")
+    };
+    for asked in [query("foo"), query("nothing"), query(""), regex, word] {
+        for max_files in [7, 1000] {
+            let parallel = search(&root, &asked, max_files, &never).unwrap();
+            assert_eq!(parallel, one_thread(&root, &asked, max_files), "{asked:?}");
+        }
+    }
+    let bad = SearchQuery {
+        regex: true,
+        ..query("(")
+    };
+    assert!(matches!(
+        search(&root, &bad, 1000, &never),
+        Err(WorkspaceError::BadRequest(_))
+    ));
+}
+
+/// T-0438 B-E7: the version of a hit is still the SHA-256 of the file, and a replace still
+/// refuses a file that changed after the search.
+#[test]
+fn a_replace_still_checks_the_version_the_search_gave() {
+    let (_dir, root) = setup();
+    write(root.join("a.txt"), "foo\n").unwrap();
+    let answer = run(&root, &query("foo"));
+    assert_eq!(answer.files[0].version, version_of(b"foo\n"));
+    let request = |version: &str| ReplaceRequest {
+        query: query("foo"),
+        with: "bar".into(),
+        preserve_case: false,
+        files: vec![ReplaceFile {
+            path: "a.txt".into(),
+            version: version.into(),
+            starts: None,
+        }],
+    };
+    write(root.join("a.txt"), "foo foo\n").unwrap();
+    let stale = crate::workspaces::replace::replace(&root, &request(&answer.files[0].version));
+    assert_eq!(stale.files[0].skipped, Some(Skipped::Changed));
+    let fresh = run(&root, &query("foo"));
+    let done = crate::workspaces::replace::replace(&root, &request(&fresh.files[0].version));
+    assert_eq!(done.files[0].replaced, 2);
 }

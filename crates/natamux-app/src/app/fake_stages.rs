@@ -101,6 +101,28 @@ pub(super) fn reference_pipeline() -> Vec<Step> {
     ]
 }
 
+/// The lanes of one parallel group of `bench_stages`.
+const BENCH_LANES: usize = 10;
+
+/// A pipeline of `total` stages as a task keeps it (`Task::stages`): a stage, then a group of
+/// `BENCH_LANES` side by side, and so on. Stage ids are `s1`, `s2`, ...
+pub(super) fn bench_stages(total: usize) -> Vec<Value> {
+    let mut steps = Vec::new();
+    let mut next = 1;
+    while next <= total {
+        if steps.len().is_multiple_of(2) {
+            steps.push(json!(format!("s{next}")));
+            next += 1;
+        } else {
+            let end = (next + BENCH_LANES).min(total + 1);
+            let lanes: Vec<String> = (next..end).map(|number| format!("s{number}")).collect();
+            steps.push(json!({ "id": format!("g{next}"), "parallel": lanes }));
+            next = end;
+        }
+    }
+    steps
+}
+
 /// The stages of a task in the order it runs them: the path it took (the first, before it chose
 /// one) of each branch.
 fn run_order(task: &Task) -> Vec<String> {

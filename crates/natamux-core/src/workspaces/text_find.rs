@@ -61,21 +61,45 @@ pub fn is_valid(term: &str, options: FindOptions) -> bool {
     matcher(term, options).is_ok()
 }
 
+/// A term compiled once, for a search over many texts (T-0438 B-E7).
+pub struct Matcher {
+    regex: Regex,
+    options: FindOptions,
+}
+
+impl Matcher {
+    /// None for an empty term: it finds nothing.
+    pub fn new(term: &str, options: FindOptions) -> Result<Option<Matcher>, BadRegex> {
+        if term.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(Matcher {
+            regex: matcher(term, options)?,
+            options,
+        }))
+    }
+
+    /// The ranges of the term in `text`, in order, `MAX_MATCHES` at most.
+    pub fn find_ranges(&self, text: &str) -> Vec<Range<usize>> {
+        self.regex
+            .find_iter(text)
+            .map(|found| found.range())
+            .filter(|range| counts(text, range, self.options))
+            .take(MAX_MATCHES)
+            .collect()
+    }
+}
+
 /// The ranges of `term` in `text`, in order, `MAX_MATCHES` at most. An empty term finds nothing.
 pub fn find_ranges(
     text: &str,
     term: &str,
     options: FindOptions,
 ) -> Result<Vec<Range<usize>>, BadRegex> {
-    if term.is_empty() {
-        return Ok(Vec::new());
-    }
-    Ok(matcher(term, options)?
-        .find_iter(text)
-        .map(|found| found.range())
-        .filter(|range| counts(text, range, options))
-        .take(MAX_MATCHES)
-        .collect())
+    Ok(match Matcher::new(term, options)? {
+        Some(found) => found.find_ranges(text),
+        None => Vec::new(),
+    })
 }
 
 /// `with` in the letter case of `found`: all upper case, all lower case, or a first upper-case
@@ -205,6 +229,25 @@ mod tests {
         assert_eq!(find_ranges("abc", "(", regex), Err(BadRegex));
         assert!(!is_valid("(", regex));
         assert!(is_valid("(", PLAIN));
+    }
+
+    #[test]
+    fn a_kept_matcher_finds_what_find_ranges_finds() {
+        let word = FindOptions {
+            whole_word: true,
+            ..PLAIN
+        };
+        let text = "cat concat Cat\ncat";
+        let kept = Matcher::new("cat", word).unwrap().unwrap();
+        let want = find_ranges(text, "cat", word).unwrap();
+        assert_eq!(kept.find_ranges(text), want);
+        assert_eq!(kept.find_ranges("dog"), Vec::<Range<usize>>::new());
+        assert!(Matcher::new("", word).unwrap().is_none());
+        let regex = FindOptions {
+            regex: true,
+            ..PLAIN
+        };
+        assert!(Matcher::new("(", regex).is_err());
     }
 
     #[test]

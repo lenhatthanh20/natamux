@@ -7,32 +7,54 @@ publish.workspace = true
 
 [dependencies]
 tree-sitter.workspace = true
-tree-sitter-bash.workspace = true
+tree-sitter-bash = { workspace = true, optional = true }
 tree-sitter-c.workspace = true
 tree-sitter-c-sharp.workspace = true
 tree-sitter-cpp.workspace = true
-tree-sitter-css.workspace = true
-tree-sitter-diff.workspace = true
-tree-sitter-gitcommit.workspace = true
+tree-sitter-css = { workspace = true, optional = true }
+tree-sitter-diff = { workspace = true, optional = true }
+tree-sitter-gitcommit = { workspace = true, optional = true }
 tree-sitter-go.workspace = true
-tree-sitter-gomod.workspace = true
-tree-sitter-gowork.workspace = true
-tree-sitter-haskell.workspace = true
-tree-sitter-html.workspace = true
+tree-sitter-gomod = { workspace = true, optional = true }
+tree-sitter-gowork = { workspace = true, optional = true }
+tree-sitter-haskell = { workspace = true, optional = true }
+tree-sitter-html = { workspace = true, optional = true }
 tree-sitter-java.workspace = true
-tree-sitter-jsdoc.workspace = true
-tree-sitter-json.workspace = true
-tree-sitter-julia.workspace = true
-tree-sitter-md.workspace = true
-tree-sitter-ocaml.workspace = true
+tree-sitter-jsdoc = { workspace = true, optional = true }
+tree-sitter-json = { workspace = true, optional = true }
+tree-sitter-julia = { workspace = true, optional = true }
+tree-sitter-md = { workspace = true, optional = true }
+tree-sitter-ocaml = { workspace = true, optional = true }
 tree-sitter-php.workspace = true
 tree-sitter-python.workspace = true
-tree-sitter-regex.workspace = true
-tree-sitter-ruby.workspace = true
+tree-sitter-regex = { workspace = true, optional = true }
+tree-sitter-ruby = { workspace = true, optional = true }
 tree-sitter-rust.workspace = true
-tree-sitter-scala.workspace = true
+tree-sitter-scala = { workspace = true, optional = true }
 tree-sitter-typescript.workspace = true
-tree-sitter-yaml.workspace = true
+tree-sitter-yaml = { workspace = true, optional = true }
+
+[features]
+# The daemon links only the grammars its code index reads; the app turns on all of them.
+all-grammars = [
+    "dep:tree-sitter-bash",
+    "dep:tree-sitter-css",
+    "dep:tree-sitter-diff",
+    "dep:tree-sitter-gitcommit",
+    "dep:tree-sitter-gomod",
+    "dep:tree-sitter-gowork",
+    "dep:tree-sitter-haskell",
+    "dep:tree-sitter-html",
+    "dep:tree-sitter-jsdoc",
+    "dep:tree-sitter-json",
+    "dep:tree-sitter-julia",
+    "dep:tree-sitter-md",
+    "dep:tree-sitter-ocaml",
+    "dep:tree-sitter-regex",
+    "dep:tree-sitter-ruby",
+    "dep:tree-sitter-scala",
+    "dep:tree-sitter-yaml",
+]
 
 [lints]
 workspace = true

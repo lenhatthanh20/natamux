@@ -6,6 +6,7 @@ use std::borrow::Borrow;
 
 use natamux_proto::tasks::task::Task;
 
+use super::seen_order::Ordered;
 use crate::app::view_rules::Entries;
 use crate::tasks::task_changes::task_of;
 
@@ -52,13 +53,27 @@ pub fn seen_results_after_list<T: Borrow<Task>>(
     tasks: &[T],
     open: Option<&str>,
 ) -> Entries<String> {
-    let mut next = current.to_vec();
+    // `note_result` on one map: a scan of the remembered list per task cost O(tasks x 1,000).
+    let mut next = Ordered::new(current);
     for task in tasks.iter().map(task_of) {
-        if task.workspace.is_some() {
-            note_result(&mut next, task, open == Some(task.id.as_str()));
+        if task.workspace.is_none() {
+            continue;
+        }
+        let now = result_of(task);
+        match next.get(&task.id).map(|at| at == now) {
+            Some(same) => {
+                if open == Some(task.id.as_str()) && !same {
+                    next.remove_first(&task.id);
+                    next.push(&task.id, now.to_owned());
+                }
+            }
+            None => {
+                next.push(&task.id, now.to_owned());
+                next.trim(MAX_REMEMBERED);
+            }
         }
     }
-    next
+    next.into_entries()
 }
 
 #[cfg(test)]
@@ -113,5 +128,24 @@ mod tests {
         }
         assert_eq!(seen.len(), MAX_REMEMBERED);
         assert_eq!(seen.first().map(|(id, _)| id.as_str()), Some("T-1"));
+    }
+
+    #[test]
+    fn the_one_pass_list_equals_one_note_per_task_past_the_limit_and_with_twice_an_id() {
+        let results = [None, Some(AT), Some(LATER)];
+        let mut current: Entries<String> = (0..1_100)
+            .map(|index| (format!("T-{}", index * 7 % 1_300), String::new()))
+            .collect();
+        current.push(("T-0".into(), AT.into()));
+        let tasks: Vec<Task> = (0..1_400)
+            .map(|index| task(&format!("T-{}", index * 3 % 1_500), results[index % 3]))
+            .collect();
+        for open in [None, Some("T-3"), Some("T-0")] {
+            let mut old = current.clone();
+            for each in &tasks {
+                note_result(&mut old, each, open == Some(each.id.as_str()));
+            }
+            assert_eq!(seen_results_after_list(&current, &tasks, open), old);
+        }
     }
 }

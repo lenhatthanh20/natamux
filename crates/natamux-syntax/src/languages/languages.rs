@@ -48,11 +48,15 @@ const TS_EXTRA: QueryFile = query!("typescript", "extra", false);
 const JSX_EXTRA: QueryFile = query!("tsx", "extra", false);
 const C: QueryFile = query!("c", "highlights");
 
+#[cfg(feature = "all-grammars")]
 pub const LANG_COUNT: usize = 32;
+#[cfg(not(feature = "all-grammars"))]
+pub const LANG_COUNT: usize = 11;
 
 /// The languages in alphabetical order of their ids. A lookup takes the last one that fits: that
 /// is why a `.c` file gets C++ (its suffix `C` fits without case).
 pub static LANGS: [Lang; LANG_COUNT] = [
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Shell Script",
         suffixes: &[
@@ -111,6 +115,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         ],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "CSS",
         suffixes: &["css", "postcss", "pcss"],
@@ -121,6 +126,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         ],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Diff",
         suffixes: &["diff", "patch"],
@@ -128,6 +134,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("diff", "highlights")],
         renames: &[("string.special.path", None)],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Env",
         suffixes: &[".env"],
@@ -135,6 +142,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("env", "highlights", false)],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Git Commit",
         suffixes: &[
@@ -166,6 +174,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("go", "highlights"), query!("go", "extra", false)],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Go Mod",
         suffixes: &["mod"],
@@ -173,6 +182,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("gomod", "highlights")],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Go Work",
         suffixes: &["work"],
@@ -180,6 +190,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("gowork", "highlights")],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Haskell",
         suffixes: &["hs"],
@@ -188,6 +199,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         // A spell-check mark, not a colour.
         renames: &[("spell", None)],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "HTML",
         suffixes: &["html", "htm", "xhtml"],
@@ -209,6 +221,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[JS, JSX, JS_EXTRA, JSX_EXTRA],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "JSDoc",
         suffixes: &[],
@@ -216,6 +229,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("jsdoc", "highlights")],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "JSON",
         suffixes: &[
@@ -234,6 +248,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
             ("string.special.key", Some("property")),
         ],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "JSONC",
         suffixes: &[
@@ -256,6 +271,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
             ("string.special.key", Some("property")),
         ],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Julia",
         suffixes: &["jl"],
@@ -263,6 +279,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("julia", "highlights")],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Markdown",
         suffixes: &["md", "mdx", "mdwn", "mdc", "markdown", "MD"],
@@ -278,6 +295,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
             ("text.uri", Some("link_uri")),
         ],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Markdown-Inline",
         suffixes: &[],
@@ -285,6 +303,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("markdown-inline", "highlights")],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "OCaml",
         suffixes: &["ml"],
@@ -292,6 +311,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("ocaml", "highlights")],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "OCaml Interface",
         suffixes: &["mli"],
@@ -320,6 +340,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
             ("function.method", Some("function")),
         ],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Regex",
         suffixes: &[],
@@ -327,6 +348,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[query!("regex", "highlights")],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Ruby",
         suffixes: &["rb", "rake", "gemspec", "ru", "Gemfile", "Rakefile"],
@@ -348,6 +370,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
             ("variable.builtin", Some("variable.special")),
         ],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "Scala",
         suffixes: &["scala", "sc", "sbt"],
@@ -370,6 +393,7 @@ pub static LANGS: [Lang; LANG_COUNT] = [
         queries: &[JS, TS, JS_EXTRA, TS_EXTRA],
         renames: &[],
     },
+    #[cfg(feature = "all-grammars")]
     Lang {
         name: "YAML",
         suffixes: &["yml", "yaml", "pixi.lock", "clang-format", "clangd", "bst"],

@@ -22,7 +22,8 @@ use crate::shared::jobs::{Clock, system_clock};
 use crate::tasks::errors::{TaskError, TaskResult};
 use crate::tasks::helpers::legacy_pipeline;
 use crate::tasks::records::{ActivityOptions, WorkspaceChange, activity_due};
-use crate::tasks::store::{Applied, Catalog, SettingsOf, Store, steps_in};
+use crate::tasks::step_memo::{StepMemo, VersionOf};
+use crate::tasks::store::{Applied, Blockers, Catalog, SettingsOf, Store};
 
 pub struct TaskServiceOptions {
     pub data_dir: PathBuf,
@@ -41,7 +42,7 @@ pub struct TaskService {
     store: Arc<Mutex<Store>>,
     bus: Arc<EventBus>,
     now: Clock,
-    settings_of: SettingsOf,
+    steps: Arc<StepMemo>,
 }
 
 impl TaskService {
@@ -53,24 +54,28 @@ impl TaskService {
             options.index,
             options.clock.unwrap_or_else(system_clock),
             Box::new(move |task: &Task| {
-                changed.enqueue(DaemonMessage::TaskChanged { task: task.clone() });
+                changed.enqueue(DaemonMessage::TaskChanged {
+                    task: Arc::new(task.clone()),
+                });
             }),
         );
         let now = options.now.unwrap_or_else(system_clock);
         let settings_of: SettingsOf = options
             .settings_of
             .unwrap_or_else(|| Arc::new(|_| legacy_pipeline()));
+        let steps = Arc::new(StepMemo::new(Arc::clone(&settings_of)));
         let store = Store {
             sync,
             bus: Arc::clone(&bus),
             settings_of: Arc::clone(&settings_of),
+            steps: Arc::clone(&steps),
             now: Arc::clone(&now),
         };
         TaskService {
             store: Arc::new(Mutex::new(store)),
             bus,
             now,
-            settings_of,
+            steps,
         }
     }
 
@@ -188,6 +193,11 @@ impl TaskService {
         self.with(|store| store.get_task(task_id))
     }
 
+    /// `get_task` as the pointer the store holds: no copy, for a caller that only reads it.
+    pub fn get_shared(&self, task_id: &str) -> TaskResult<Arc<Task>> {
+        self.with(|store| store.get_shared(task_id))
+    }
+
     pub fn list_tasks(&self, state: Option<TaskState>) -> TaskResult<Vec<Task>> {
         self.scan_folder();
         self.with(|store| Ok(store.list_tasks(state)))
@@ -199,25 +209,28 @@ impl TaskService {
         self.scan_folder();
         self.with(|store| {
             store.sync.check_folder();
-            Ok(store.sync.tasks.values().filter_map(pick).collect())
+            let tasks = store.sync.tasks.values().map(|task| &**task);
+            Ok(tasks.filter_map(pick).collect())
         })
     }
 
     /// The task a hook is for, in one lock take: the one the header names, else the one whose
-    /// workspace `holds` accepts. None when there is none. It looks in memory first and runs the
-    /// folder pass only on a miss, so a hook never pays for the scan of a task it already knows;
-    /// a task added by hand just before the hook is found by the second look.
-    pub fn task_for_hook(
+    /// workspace holds the working directory of the hook, through the store's map of workspace
+    /// folders: no pass over every task. It looks in memory first and runs the folder pass only
+    /// on a miss, so a task added by hand just before the hook is found by the second look. The
+    /// task is the pointer the store holds.
+    pub fn task_for_folder(
         &self,
         header: Option<&str>,
-        holds: Option<&dyn Fn(&str) -> bool>,
-    ) -> TaskResult<Option<Task>> {
-        let first = self.with(|store| hook_lookup(store, header, holds))?;
-        if first.is_some() || holds.is_none() {
+        cwd: Option<&str>,
+    ) -> TaskResult<Option<Arc<Task>>> {
+        let by_folder = |store: &Store| cwd.and_then(|cwd| store.id_in_folder_known(cwd));
+        let first = self.with(|store| store.task_by(header, by_folder))?;
+        if first.is_some() || cwd.is_none() {
             return Ok(first);
         }
         self.scan_folder();
-        self.with(|store| hook_lookup(store, header, holds))
+        self.with(|store| store.task_by(header, by_folder))
     }
 
     pub fn has_task(&self, task_id: &str) -> TaskResult<bool> {
@@ -228,6 +241,31 @@ impl TaskService {
     pub fn id_in_workspace(&self, holds: impl Fn(&str) -> bool) -> TaskResult<Option<String>> {
         self.scan_folder();
         self.with(|store| Ok(store.id_in_workspace(holds)))
+    }
+
+    /// The id of the task whose workspace holds `cwd`, by the map of workspace folders.
+    pub fn id_in_folder(&self, cwd: &str) -> TaskResult<Option<String>> {
+        self.scan_folder();
+        self.with(|store| Ok(store.id_in_folder(cwd)))
+    }
+
+    /// What holds the next agent of `task`, with no copy of the task list.
+    pub fn blockers(&self, task: &Task) -> TaskResult<Blockers> {
+        self.scan_folder();
+        self.with(|store| {
+            store.sync.check_folder();
+            Ok(store.blockers(task))
+        })
+    }
+
+    /// `blockers` of the task as stored; None when there is no such task.
+    pub fn blockers_of(&self, task_id: &str) -> TaskResult<Option<Blockers>> {
+        self.scan_folder();
+        self.with(|store| {
+            store.sync.check_folder();
+            let task = store.sync.tasks.get(task_id).cloned();
+            Ok(task.map(|task| store.blockers(&task)))
+        })
     }
 
     pub fn workspace_list(&self) -> TaskResult<Vec<crate::tasks::store::WorkspaceRef>> {
@@ -275,9 +313,14 @@ impl TaskService {
         self.with_later(|store| store.apply_event(task_id, raw))
     }
 
-    /// The stages of a repository, read with no lock, for `apply_event_in`.
+    /// The version of the stages of a repository, read with no lock, for `apply_event_in`.
     pub fn catalog(&self, repo: Option<&str>) -> Catalog {
-        (repo.map(str::to_string), (self.settings_of)(repo))
+        (repo.map(str::to_string), self.steps.version(repo))
+    }
+
+    /// Lets the kept steps work: `version_of` gives a new value when a project's stages change.
+    pub fn set_version_of(&self, version_of: VersionOf) {
+        self.steps.set_version_of(version_of);
     }
 
     /// `apply_event` for a caller that holds a copy of the task, such as a hook: `catalog`, the
@@ -287,13 +330,15 @@ impl TaskService {
         task_id: &str,
         catalog: &Catalog,
         raw: Option<&Value>,
-    ) -> TaskResult<Applied> {
-        self.with_later(|store| store.apply_event_on(task_id, raw, Some(catalog)))
+    ) -> TaskResult<Arc<Task>> {
+        let applied = self.with_later(|store| store.apply_shared(task_id, raw, Some(catalog)))?;
+        Ok(applied.0)
     }
 
     /// Needs no lock: the steps come from this copy of the task and its repository's settings.
-    pub fn steps_of(&self, task: &Task) -> TaskResult<Vec<Step>> {
-        Ok(steps_in(task, &(self.settings_of)(task.repo.as_deref())))
+    pub fn steps_of(&self, task: &Task) -> TaskResult<Arc<Vec<Step>>> {
+        let version = self.steps.version(task.repo.as_deref());
+        Ok(self.steps.steps(task, version.as_deref()))
     }
 
     /// Whether the task is done or cancelled, with no copy of it. None when there is no task.
@@ -423,30 +468,4 @@ pub fn is_task_ended(tasks: &TaskService, task_id: &str) -> bool {
     tasks
         .is_finished(task_id)
         .map_or(true, |finished| finished.unwrap_or(true))
-}
-
-/// The lookup of `task_for_hook`, from the tasks in memory.
-fn hook_lookup(
-    store: &mut Store,
-    header: Option<&str>,
-    holds: Option<&dyn Fn(&str) -> bool>,
-) -> TaskResult<Option<Task>> {
-    if let Some(header) = header {
-        match store.get_task(header) {
-            Ok(task) => return Ok(Some(task)),
-            Err(TaskError::NotFound(_)) => {}
-            Err(error) => return Err(error),
-        }
-    }
-    let Some(holds) = holds else {
-        return Ok(None);
-    };
-    match store.id_in_workspace_known(holds) {
-        Some(id) => match store.get_task(&id) {
-            Ok(task) => Ok(Some(task)),
-            Err(TaskError::NotFound(_)) => Ok(None),
-            Err(error) => Err(error),
-        },
-        None => Ok(None),
-    }
 }

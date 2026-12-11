@@ -52,16 +52,22 @@ fn normalize(path: &Path) -> PathBuf {
     out
 }
 
-/// The path in the worktree, with the guards of every explorer request.
-pub(super) fn resolve_inside(root: &Path, path: &str) -> WorkspaceResult<FileInWorktree> {
-    // Checked before the disk is read, so the answer never tells whether a file outside is there.
+/// `path` cleaned, when it stays inside `root`. Checked before the disk is read, so the answer
+/// never tells whether a file outside is there.
+fn lexical_inside(root: &Path, path: &str) -> WorkspaceResult<String> {
     let base = normalize(root);
     let wanted = normalize(&root.join(path));
     let Ok(inside) = wanted.strip_prefix(&base) else {
         return Err(OutsideWorkspaceError(path.to_string()).into());
     };
     // The cleaned path, so `src/../.git` finds `.git` even when `src` is not there.
-    let found = read_inside(root, &inside.to_string_lossy())?
+    Ok(inside.to_string_lossy().into_owned())
+}
+
+/// The path in the worktree, with the guards of every explorer request.
+pub(super) fn resolve_inside(root: &Path, path: &str) -> WorkspaceResult<FileInWorktree> {
+    let inside = lexical_inside(root, path)?;
+    let found = read_inside(root, &inside)?
         .ok_or_else(|| WorkspaceError::PathNotFound(path.to_string()))?;
     let real_root = root
         .canonicalize()
@@ -70,6 +76,33 @@ pub(super) fn resolve_inside(root: &Path, path: &str) -> WorkspaceResult<FileInW
         return Err(WorkspaceError::GitFolder(path.to_string()));
     }
     Ok(found)
+}
+
+/// `resolve_inside` for a caller that reads many files of one worktree: `real_root` is the
+/// canonical root, resolved once (search in files, T-0438 B-E7). The same guards.
+pub(super) fn resolve_inside_real(
+    root: &Path,
+    real_root: &Path,
+    path: &str,
+) -> WorkspaceResult<FileInWorktree> {
+    let inside = lexical_inside(root, path)?;
+    let not_found = || WorkspaceError::PathNotFound(path.to_string());
+    // As `read_inside` of natamux-git, without its second resolve of the root.
+    let real = root.join(&inside).canonicalize().map_err(|_| not_found())?;
+    if !real.starts_with(real_root) {
+        return Err(OutsideWorkspaceError(inside).into());
+    }
+    let stats = std::fs::metadata(&real).map_err(|_| not_found())?;
+    if is_in_git_folder(real_root, &real) {
+        return Err(WorkspaceError::GitFolder(path.to_string()));
+    }
+    Ok(FileInWorktree {
+        is_file: stats.is_file(),
+        is_folder: stats.is_dir(),
+        size: stats.len(),
+        mtime: stats.modified().ok(),
+        real,
+    })
 }
 
 // The kind a link shows as; None for one that leaves the worktree or points nowhere.

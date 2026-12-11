@@ -67,3 +67,24 @@ fn the_extensions_file_only_the_user_can_read() {
     assert_eq!(mode(&file.with_extension("types")), 0o600);
     assert_eq!(mode(file.parent().unwrap()), 0o700);
 }
+
+/// T-0438 B-E2: a new project index reads its file on first use, not when it is made (under
+/// the lock of the project list).
+#[test]
+fn the_blob_file_is_read_on_first_use() {
+    let dir = natamux_git::test_support::TempDir::new("symbols-lazy");
+    let file = dir.path().join("symbols").join("demo.jsonl");
+    let mut store = BlobStore::open(Some(file.clone()));
+    let entry = store.make("o1", "PHP", Vec::new(), None);
+    store.add(&[entry]).unwrap();
+
+    let lazy = RepoIndex::new("demo", Some(file.clone()));
+    let later = RepoIndex::new("demo", Some(file.clone()));
+    std::fs::remove_file(&file).unwrap();
+    assert!(lazy.lock_store().is_empty());
+
+    let mut store = BlobStore::open(Some(file.clone()));
+    let entry = store.make("o2", "PHP", Vec::new(), None);
+    store.add(&[entry]).unwrap();
+    assert_eq!(later.lock_store().len(), 1);
+}

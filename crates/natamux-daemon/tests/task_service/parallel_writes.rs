@@ -217,5 +217,8 @@ fn a_hook_change_whose_file_cannot_be_written_fails_and_keeps_the_task_as_it_was
     );
     assert_eq!(event_kinds(&fx.service, &task.id), ["task.created"]);
     // The dashboards heard of the change, so they hear that the task is back.
-    assert_eq!(last_message(&fx), DaemonMessage::TaskChanged { task });
+    assert_eq!(
+        last_message(&fx),
+        DaemonMessage::TaskChanged { task: task.into() }
+    );
 }

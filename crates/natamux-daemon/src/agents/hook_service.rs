@@ -14,7 +14,6 @@ use serde_json::{Map, Value, json};
 
 use super::errors::HookError;
 use super::hook_activity::{Activities, changes_files, is_before_tool};
-use super::hook_paths::{is_inside_parts, parts_of};
 pub use super::hook_stages::{Lane, NoStages, StageLookup};
 use super::hook_turns::Turns;
 use super::hook_usage::{TurnStage, UsageStages};
@@ -179,9 +178,8 @@ impl HookService {
         let Some(cwd) = cwd else {
             return Ok(None);
         };
-        let cwd = parts_of(cwd);
-        self.tasks
-            .id_in_workspace(|workspace| is_inside_parts(workspace, &cwd))
+        // The map of workspace folders: the parents of `cwd`, not a pass over every task.
+        self.tasks.id_in_folder(cwd)
     }
 
     /// What the agent of each task does now, from its last hook: `{ task: { terminal: line } }`.
@@ -264,16 +262,10 @@ impl HookService {
         };
         let cwd = hook.cwd.as_deref().filter(|_| by_cwd);
         let seen = self.changes.load(Ordering::SeqCst);
-        let cwd = cwd.map(parts_of);
-        let holds = |workspace: &str| {
-            cwd.as_ref()
-                .is_some_and(|cwd| is_inside_parts(workspace, cwd))
-        };
         let header = task_id_header.filter(|header| task_id_param(header).is_ok());
-        let by_folder: Option<&dyn Fn(&str) -> bool> =
-            if cwd.is_some() { Some(&holds) } else { None };
-        // One lock take of the store finds the task and reads it.
-        let Some(read) = self.tasks.task_for_hook(header, by_folder)? else {
+        // One lock take of the store finds the task, by the map of workspace folders, and shares
+        // it: no copy of the task.
+        let Some(read) = self.tasks.task_for_folder(header, cwd)? else {
             return Ok(HookResult::none());
         };
         let lock = self.task_lock(&read.id);
@@ -286,7 +278,7 @@ impl HookService {
         };
         // A hook of this task may have changed it while this one waited.
         let task = if waited || self.changes.load(Ordering::SeqCst) != seen {
-            match self.tasks.get_task(&read.id) {
+            match self.tasks.get_shared(&read.id) {
                 Ok(task) => task,
                 Err(TaskError::NotFound(_)) => return Ok(HookResult::none()),
                 Err(error) => return Err(error.into()),

@@ -58,3 +58,10 @@ fn terminal_limits_match_the_node_daemon() {
     assert_eq!(number(OPEN_SHELLS_TS, "EXIT_CONFIRM_MS"), EXIT_CONFIRM_MS);
     assert!(LIMITS_TS.contains(&format!("export const MAIN_TERMINAL = '{MAIN_TERMINAL}'")));
 }
+
+/// The limits moved on from the Node values twice: T-0210 and T-0438 (hundreds of shells).
+#[test]
+fn shell_limits_allow_hundreds_of_shells() {
+    assert_eq!(MAX_SESSIONS, 512);
+    assert_eq!(MAX_SESSIONS_PER_TASK, 64);
+}

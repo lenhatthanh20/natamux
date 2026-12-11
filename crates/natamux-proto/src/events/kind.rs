@@ -90,7 +90,8 @@ impl EventKind {
         ))
     }
 
-    fn from_name(kind: &str) -> EventKind {
+    /// The kind of a `kind` field a caller already read, so a message is parsed once.
+    pub fn from_name(kind: &str) -> EventKind {
         match kind {
             "task.created" | "task.updated" | "task.changed" | "task.deleted" => {
                 EventKind::TaskChanged

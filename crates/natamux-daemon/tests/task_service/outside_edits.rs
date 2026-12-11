@@ -28,7 +28,7 @@ fn write_task(fx: &Fixture, task: &Task) {
 }
 
 fn changed(task: Task) -> DaemonMessage {
-    DaemonMessage::TaskChanged { task }
+    DaemonMessage::TaskChanged { task: task.into() }
 }
 
 #[test]
@@ -148,8 +148,6 @@ fn a_hook_finds_a_task_added_by_hand_and_a_known_one_needs_no_scan() {
     let watching = fx.make(None);
     let known = create(&watching, "Known");
     watching.init().unwrap();
-    let holds_known = |workspace: &str| workspace == "/work/known";
-    let holds_hand = |workspace: &str| workspace == "/work/by-hand";
     write_task(
         &fx,
         &Task {
@@ -169,7 +167,9 @@ fn a_hook_finds_a_task_added_by_hand_and_a_known_one_needs_no_scan() {
     // A miss runs the folder pass, which is due within two seconds of `init`.
     let until = Instant::now() + SEEN;
     loop {
-        let found = watching.task_for_hook(None, Some(&holds_hand)).unwrap();
+        let found = watching
+            .task_for_folder(None, Some("/work/by-hand"))
+            .unwrap();
         if let Some(task) = found {
             assert_eq!(task.id, "T-0008");
             break;
@@ -177,6 +177,6 @@ fn a_hook_finds_a_task_added_by_hand_and_a_known_one_needs_no_scan() {
         assert!(Instant::now() < until, "the hook did not find the task");
         sleep(Duration::from_millis(20));
     }
-    let found = watching.task_for_hook(None, Some(&holds_known)).unwrap();
-    assert_eq!(found.map(|task| task.id), Some(known.id));
+    let found = watching.task_for_folder(None, Some("/work/known")).unwrap();
+    assert_eq!(found.map(|task| task.id.clone()), Some(known.id));
 }

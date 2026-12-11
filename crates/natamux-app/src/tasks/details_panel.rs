@@ -6,6 +6,7 @@
 //! it read for the task it shows, and runs the clicks of the views.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{Entity, FocusHandle, Focusable, KeyContext, ScrollHandle, Subscription};
@@ -172,9 +173,10 @@ impl DetailsPanel {
         }
     }
 
-    pub(super) fn task(&self, cx: &App) -> Option<Task> {
+    /// The shown task, shared with the dashboard: a read copies a pointer, not the task.
+    pub(super) fn task(&self, cx: &App) -> Option<Arc<Task>> {
         let id = &self.shown.as_ref()?.task_id;
-        self.dashboard.read(cx).data.task(id).cloned()
+        self.dashboard.read(cx).data.shared_task(id).cloned()
     }
 
     /// The panel is on screen, in the mode Root gave it.
@@ -183,7 +185,8 @@ impl DetailsPanel {
     }
 
     fn on_change(&mut self, change: &DashboardChange, cx: &mut Context<Self>) {
-        if matches!(change, DashboardChange::Tasks(_)) {
+        // One task of the feed removes no task: only a whole list can.
+        if matches!(change, DashboardChange::Tasks(None)) {
             let dashboard = self.dashboard.read(cx);
             self.cache.retain(|id| dashboard.data.task(id).is_some());
         }

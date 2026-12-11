@@ -3,6 +3,7 @@
 //! would cost a tree build per draw otherwise. `set_list` drops it all when the list changes;
 //! the rows are also built again when the mode or the folded folders change.
 
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -13,8 +14,8 @@ use ui::prelude::*;
 
 use super::ChangesView;
 use crate::git::change_tree::{
-    FileViewMode, TreeFile, TreeNode, TreeRow, all_folder_keys, ancestor_keys, build_change_tree,
-    entries_under, file_order, flatten_tree, list_rows,
+    FileViewMode, TreeFile, TreeFolder, TreeNode, TreeRow, all_folder_keys, ancestor_keys,
+    build_change_tree, entries_under, file_order, flatten_tree, list_rows,
 };
 
 #[derive(Default)]
@@ -92,18 +93,27 @@ impl RowNode {
     }
 }
 
+impl FolderFacts {
+    fn of(folder: &TreeFolder) -> Self {
+        FolderFacts {
+            key: folder.key.clone(),
+            name: folder.name.clone(),
+            file_count: folder.file_count,
+            added: folder.added,
+            removed: folder.removed,
+            status: folder.status,
+        }
+    }
+}
+
 impl RowFacts {
     fn of(row: TreeRow<'_>) -> Self {
-        let node = match row.node.as_ref() {
-            TreeNode::File(file) => RowNode::File(file.clone()),
-            TreeNode::Folder(folder) => RowNode::Folder(FolderFacts {
-                key: folder.key.clone(),
-                name: folder.name.clone(),
-                file_count: folder.file_count,
-                added: folder.added,
-                removed: folder.removed,
-                status: folder.status,
-            }),
+        let node = match row.node {
+            // A list row owns its file: moved, not copied, for each of thousands of rows.
+            Cow::Owned(TreeNode::File(file)) => RowNode::File(file),
+            Cow::Borrowed(TreeNode::File(file)) => RowNode::File(file.clone()),
+            Cow::Owned(TreeNode::Folder(folder)) => RowNode::Folder(FolderFacts::of(&folder)),
+            Cow::Borrowed(TreeNode::Folder(folder)) => RowNode::Folder(FolderFacts::of(folder)),
         };
         RowFacts {
             key: row.key,
@@ -188,6 +198,16 @@ impl ChangesView {
                     .collect()
             }
         }
+    }
+
+    /// True when a folder of the tree is open. It builds the tree.
+    pub(super) fn any_folder_open(&self, list: &[ChangeEntry]) -> bool {
+        let folded = self.folded_now();
+        !self
+            .kept
+            .folder_keys(list)
+            .iter()
+            .all(|key| folded.contains(key))
     }
 
     /// The folded folders of the task on screen.

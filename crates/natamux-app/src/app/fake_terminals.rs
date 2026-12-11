@@ -129,6 +129,21 @@ fn feed(key: &FloodKey, line: &[u8]) -> bool {
     !feeds.is_empty()
 }
 
+impl FakeEcho {
+    /// `--bench-flows` only: tells the open terminals of this echo that their link dropped
+    /// (`Reconnecting`) or came back (`Open`), as the client's session does.
+    pub fn send_status(&self, status: &TerminalStatus) {
+        let mut floods = floods();
+        if let Some(feeds) = floods.get_mut(&self.key) {
+            feeds.retain(|(sender, _)| {
+                sender
+                    .unbounded_send(TerminalEvent::Status(status.clone()))
+                    .is_ok()
+            });
+        }
+    }
+}
+
 /// A terminal that prints lines while printing is on. Dropped: it stops, and its feeds end.
 pub struct FakeFlood {
     key: FloodKey,

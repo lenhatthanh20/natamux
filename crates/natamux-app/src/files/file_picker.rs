@@ -6,15 +6,16 @@
 
 use std::ops::Range;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui::{
     DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle,
-    KeyDownEvent, ScrollHandle, StyledText, Subscription,
+    KeyDownEvent, ScrollHandle, StyledText, Subscription, Task,
 };
 use ui::prelude::*;
 
 use super::file_icon_view::file_icon;
-use super::file_picker_rules::{FileGroup, FileRow, file_rows};
+use super::file_picker_rules::{FileGroup, FileRow, Newest, file_rows, parse_query};
 use crate::app::dashboard::Dashboard;
 use crate::components::dialog::{DialogLayer, DialogSize, DialogView};
 use crate::components::form::text_editor;
@@ -28,13 +29,15 @@ const MAX_SHOWN: usize = 12;
 const ROW_H: f32 = 26.;
 const LABEL_H: f32 = 20.;
 /// The daemon lists this many files at most.
-const LISTED_MAX: usize = 20_000;
+const LISTED_MAX: usize = 200_000;
+/// A longer list is ranked off the UI thread; a shorter one at once, with no frame of old rows.
+const RANK_AT_ONCE: usize = 2_000;
 
 pub const LOADING: &str = "Loading files\u{2026}";
 pub const FAILED: &str = "Could not list the files.";
 pub const NO_MATCH: &str = "No file matches.";
 pub const NO_RECENT: &str = "Type a file name.";
-pub const TRUNCATED: &str = "Only the first 20000 files are listed.";
+pub const TRUNCATED: &str = "Only the first 200000 files are listed.";
 pub const PLACEHOLDER: &str = "Search files by name (name:line, dir/name, *.rs)";
 
 /// A line of the list: a group label, the row at that index of `rows`, or the last note.
@@ -100,11 +103,12 @@ fn marked(text: &str, ranges: &[Range<usize>], cx: &App) -> StyledText {
     StyledText::new(text.to_owned()).with_highlights(marks)
 }
 
-/// The files of the worktree, as the daemon lists them.
+/// The files of the worktree, as the daemon lists them. An `Arc`, so a ranking can read them
+/// on a background thread.
 enum Listed {
     Loading,
     Failed,
-    Ready(Rc<Vec<String>>),
+    Ready(Arc<Vec<String>>),
 }
 
 /// Opens the picker on the files of `task_id`.
@@ -132,11 +136,17 @@ pub fn open_file_picker(
         let read = kept.is_none();
         // The kept list has no flag: a full list is taken as cut.
         let truncated = kept.as_ref().is_some_and(|files| files.len() >= LISTED_MAX);
+        // shortcut: the dashboard keeps the list in an `Rc`, so each open copies it (up to
+        // LISTED_MAX names) on the UI thread; an `Arc` there would remove the copy.
+        let files = match kept {
+            Some(kept) => Listed::Ready(Arc::new(Vec::clone(&kept))),
+            None => Listed::Loading,
+        };
         let mut picker = FilePicker {
             dashboard,
             task_id,
             input,
-            files: kept.map_or(Listed::Loading, Listed::Ready),
+            files,
             recent,
             truncated,
             rows: Vec::new(),
@@ -144,6 +154,8 @@ pub fn open_file_picker(
             active: 0,
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
+            newest: Newest::default(),
+            ranking: None,
             _edits: edits,
         };
         if read {
@@ -174,6 +186,9 @@ pub struct FilePicker {
     active: usize,
     scroll: ScrollHandle,
     focus: FocusHandle,
+    newest: Newest,
+    /// The ranking that runs now; a newer one drops it.
+    ranking: Option<Task<()>>,
     _edits: Subscription,
 }
 
@@ -191,7 +206,7 @@ impl FilePicker {
                 this.files = match answer {
                     Ok(list) => {
                         this.truncated = list.truncated || list.files.len() >= LISTED_MAX;
-                        this.keep(Rc::new(list.files), mark, cx)
+                        this.keep(Arc::new(list.files), mark, cx)
                     }
                     Err(_) => Listed::Failed,
                 };
@@ -203,21 +218,46 @@ impl FilePicker {
     }
 
     /// The task keeps the list for the next Mod+P, until its workspace changes.
-    fn keep(&self, list: Rc<Vec<String>>, mark: u64, cx: &mut Context<Self>) -> Listed {
-        let (task, kept) = (self.task_id.clone(), list.clone());
+    fn keep(&self, list: Arc<Vec<String>>, mark: u64, cx: &mut Context<Self>) -> Listed {
+        let (task, kept) = (self.task_id.clone(), Rc::new(Vec::clone(&list)));
         self.dashboard.update(cx, |dashboard, _| {
             dashboard.files.keep_file_list(&task, kept, mark)
         });
         Listed::Ready(list)
     }
 
+    /// Ranks the files for the text typed. A long list is ranked on a background thread and the
+    /// old rows stay until the newest query's rows come.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let query = self.input.text(cx);
-        let files: &[String] = match &self.files {
-            Listed::Ready(files) => files.as_slice(),
-            _ => &[],
+        let ranking = self.newest.start();
+        let files = match &self.files {
+            Listed::Ready(files) => Arc::clone(files),
+            _ => Arc::default(),
         };
-        self.rows = file_rows(files, &self.recent, &query);
+        if files.len() <= RANK_AT_ONCE || parse_query(&query).0.is_empty() {
+            self.ranking = None;
+            let rows = file_rows(&files, &self.recent, &query);
+            self.show(ranking, rows, cx);
+            return;
+        }
+        let recent = self.recent.clone();
+        let rows = cx
+            .background_executor()
+            .spawn(async move { file_rows(&files, &recent, &query) });
+        self.ranking = Some(cx.spawn(async move |this, cx| {
+            let rows = rows.await;
+            this.update(cx, |this, cx| this.show(ranking, rows, cx))
+                .ok();
+        }));
+    }
+
+    fn show(&mut self, ranking: u64, rows: Vec<FileRow>, cx: &mut Context<Self>) {
+        // A newer query is out: its rows come later.
+        if !self.newest.is_newest(ranking) {
+            return;
+        }
+        self.rows = rows;
         self.items = list_items(&self.rows, self.truncated);
         self.active = 0;
         self.scroll.scroll_to_item(0);
@@ -453,44 +493,5 @@ impl Render for FilePicker {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn row(group: FileGroup) -> FileRow {
-        FileRow {
-            path: "a.rs".to_owned(),
-            line: None,
-            name_ranges: Vec::new(),
-            folder_ranges: Vec::new(),
-            group,
-        }
-    }
-
-    #[test]
-    fn a_label_stands_where_the_group_changes() {
-        let rows = [
-            row(FileGroup::Recent),
-            row(FileGroup::Recent),
-            row(FileGroup::Results),
-        ];
-        assert_eq!(
-            list_items(&rows, true),
-            [
-                Item::Label(FileGroup::Recent),
-                Item::Row(0),
-                Item::Row(1),
-                Item::Label(FileGroup::Results),
-                Item::Row(2),
-                Item::Truncated,
-            ]
-        );
-        assert!(list_items(&[], false).is_empty());
-    }
-
-    #[test]
-    fn twelve_rows_show_before_the_list_scrolls() {
-        let rows: Vec<FileRow> = (0..20).map(|_| row(FileGroup::Results)).collect();
-        let height = shown_height(&list_items(&rows, true));
-        assert_eq!(height, LABEL_H + 12. * ROW_H);
-    }
-}
+#[path = "file_picker_tests.rs"]
+mod tests;

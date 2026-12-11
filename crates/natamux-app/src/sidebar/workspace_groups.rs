@@ -2,7 +2,7 @@
 //! milliseconds; nothing here reads the clock.
 
 use std::borrow::Borrow;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use natamux_proto::tasks::task::{Task, TaskState};
@@ -79,9 +79,10 @@ fn known_repos_of<'a>(
     tasks: impl IntoIterator<Item = &'a Task>,
 ) -> Vec<RepoRef> {
     let mut known = repos.to_vec();
+    let mut ids: HashSet<String> = repos.iter().map(|repo| repo.id.clone()).collect();
     for task in tasks {
         let id = repo_of(task);
-        if !known.iter().any(|repo| repo.id == id) {
+        if ids.insert(id.to_owned()) {
             known.push(RepoRef {
                 id: id.to_owned(),
                 name: id.to_owned(),
@@ -171,14 +172,16 @@ fn repo_groups(
     children: &BTreeMap<String, Vec<Arc<Task>>>,
     is_finished: impl Fn(&Task) -> bool,
 ) -> Vec<RepoGroup> {
+    // One pass into a bucket per project: a filter of every task per project cost O(tasks x
+    // projects) (T-0438 B-S5).
+    let mut buckets: HashMap<&str, Vec<&Arc<Task>>> = HashMap::new();
+    for task in rest {
+        buckets.entry(repo_of(task)).or_default().push(*task);
+    }
     known_repos_of(repos, rest.iter().map(|task| task_of(*task)))
         .into_iter()
         .map(|repo| {
-            let own: Vec<&Arc<Task>> = rest
-                .iter()
-                .copied()
-                .filter(|task| repo_of(task) == repo.id)
-                .collect();
+            let own: &[&Arc<Task>] = buckets.get(repo.id.as_str()).map_or(&[], Vec::as_slice);
             let split = |finished: bool| -> Vec<Arc<Task>> {
                 own.iter()
                     .filter(|task| is_finished(task) == finished)

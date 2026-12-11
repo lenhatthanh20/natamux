@@ -351,3 +351,63 @@ fn a_maximized_task_shows_the_shown_terminal_else_its_agent_else_the_first() {
     );
     assert_eq!(maximized_pane(&[], Some("1"), Some("1")), None);
 }
+
+#[test]
+fn the_grid_facts_change_only_with_the_lists_of_shown_tasks() {
+    let mut facts = GridFacts {
+        tasks: vec![running("T-1")],
+        ..GridFacts::default()
+    };
+    let mut terminals = BTreeMap::new();
+    let activity = BTreeMap::new();
+    assert!(facts.set_lists(&terminals, &activity));
+    assert!(!facts.set_lists(&terminals, &activity));
+    let list = TerminalList {
+        terminals: picked(&["1"]),
+        ..TerminalList::default()
+    };
+    terminals.insert("T-2".to_owned(), list.clone());
+    assert!(!facts.set_lists(&terminals, &activity));
+    terminals.insert("T-1".to_owned(), list);
+    assert!(facts.set_lists(&terminals, &activity));
+    assert_eq!(facts.lists.len(), 1);
+}
+
+#[test]
+fn the_grid_picks_its_tasks_again_only_when_the_shown_tasks_differ() {
+    let mut facts = GridFacts::default();
+    let one = running("T-1");
+    assert!(facts.set_tasks(&[&one]));
+    assert!(!facts.set_tasks(&[&one]));
+    // A task the grid does not show came to the list: the shown ones stay equal.
+    assert!(!facts.set_tasks(&[&one]));
+    // A shown task changed state, or a new one is shown: the grid must draw.
+    let mut waiting = one.clone();
+    waiting.state = TaskState::Review;
+    assert!(facts.set_tasks(&[&waiting]));
+    assert!(facts.set_tasks(&[&waiting, &running("T-3")]));
+    assert_eq!(facts.tasks.len(), 2);
+}
+
+#[test]
+fn a_new_shown_task_reads_its_lists_and_events_of_hidden_tasks_draw_nothing() {
+    let mut facts = GridFacts::default();
+    let mut terminals = BTreeMap::new();
+    let activity = BTreeMap::new();
+    let list = TerminalList {
+        terminals: picked(&["1"]),
+        ..TerminalList::default()
+    };
+    terminals.insert("T-1".to_owned(), list.clone());
+    let (one, two) = (running("T-1"), running("T-2"));
+    assert!(facts.set_tasks(&[&one]));
+    assert!(facts.set_lists(&terminals, &activity));
+    // Events of a hidden task: no draw.
+    terminals.insert("T-9".to_owned(), list.clone());
+    assert!(!facts.set_lists(&terminals, &activity));
+    // The shown ids change: the lists are read for the new task.
+    terminals.insert("T-2".to_owned(), list);
+    assert!(facts.set_tasks(&[&one, &two]));
+    assert!(facts.set_lists(&terminals, &activity));
+    assert_eq!(facts.lists.len(), 2);
+}

@@ -10,13 +10,12 @@ use natamux_core::stages::capabilities::runs_workflow;
 use natamux_core::stages::terminal_lane::{
     StageAgent, stage_agent, stage_terminals, terminal_at_start, terminal_of_stage_pinned,
 };
-use natamux_core::tasks::dependencies::{open_subtasks, waiting_on};
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::projects::repo_trust::UNTRUSTED_REASON;
 use natamux_proto::stages::actions::STAGE_TICKET_ENV;
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::stages::terminal_lane::free_terminal;
-use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_proto::tasks::task::Task;
 use natamux_stages::actions::send_back_reason;
 use natamux_stages::checks::current_head;
 use natamux_stages::files::exclude_stage_dir;
@@ -166,9 +165,9 @@ impl StageRun {
         // The agent may not start before the tasks it depends on are done, nor a new stage
         // before the open subtasks, whose work it goes on with. The stage stays ready and starts
         // when they are.
-        let all = self.all_tasks();
-        if !waiting_on(task, &all).is_empty() || (!resumed && !open_subtasks(task, &all).is_empty())
-        {
+        // As the old list read: a failed read holds nothing back.
+        let blockers = self.options.tasks.blockers(task).unwrap_or_default();
+        if !blockers.waiting_on.is_empty() || (!resumed && !blockers.open_subtasks.is_empty()) {
             self.state().waiting_for_tasks.insert(task.id.clone());
             return Ok(());
         }
@@ -182,7 +181,7 @@ impl StageRun {
         let pull_error = if resumed {
             None
         } else {
-            self.pull_subtasks(task, workspace, &all)
+            self.pull_subtasks(workspace, blockers.merged_subtask)
         };
         let head = current_head(workspace);
         let own = stage_agent(stage);
@@ -232,10 +231,7 @@ impl StageRun {
 
     /// Merged subtasks are in the remote copy of the task's branch: the stage goes on with them.
     /// Gives git's message when the pull fails.
-    fn pull_subtasks(&self, task: &Task, workspace: &Path, all: &[Task]) -> Option<String> {
-        let merged = all.iter().any(|other| {
-            other.parent_id.as_deref() == Some(task.id.as_str()) && other.state == TaskState::Done
-        });
+    fn pull_subtasks(&self, workspace: &Path, merged: bool) -> Option<String> {
         if !merged {
             return None;
         }

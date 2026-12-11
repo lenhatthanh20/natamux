@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::UNIX_EPOCH;
 
 use natamux_git::changes::list_changes;
@@ -18,6 +18,7 @@ use natamux_syntax::languages::Lang;
 
 use crate::shared::jobs::{JobGuard, Jobs};
 use crate::workspaces::symbols::blobs::{BlobEntry, BlobKey};
+use crate::workspaces::symbols::maps::Maps;
 use crate::workspaces::symbols::parse::{Parsed, Types, lang_of, parse_file};
 use crate::workspaces::symbols::queue::{RepoIndex, pool};
 
@@ -28,11 +29,32 @@ pub const JOB_FILES: usize = 200;
 
 pub type Files = Vec<(Arc<str>, Arc<BlobEntry>)>;
 
+/// The first build parses and stores this many files at a time, so its memory peak is one
+/// chunk and a quit loses one chunk at most (T-0438 B-E3).
+pub const CHUNK: usize = 500;
+
 /// What a worktree defines now. Replaced as a whole by each refresh.
 #[derive(Default)]
 pub struct Snapshot {
     pub files: Files,
     pub truncated: bool,
+    maps: OnceLock<Maps>,
+}
+
+impl Snapshot {
+    pub fn new(files: Files, truncated: bool) -> Snapshot {
+        Snapshot {
+            files,
+            truncated,
+            maps: OnceLock::new(),
+        }
+    }
+
+    /// The lookup maps, built on the first request after a refresh: a background refresh that no
+    /// request reads keeps none.
+    pub fn maps(&self) -> &Maps {
+        self.maps.get_or_init(|| Maps::build(&self.files))
+    }
 }
 
 #[derive(Clone)]
@@ -100,6 +122,17 @@ fn stamp_of(meta: &std::fs::Metadata) -> (u128, u64) {
         .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
         .map_or(0, |since| since.as_nanos());
     (nanos, meta.len())
+}
+
+/// A test stops a build after a chunk, as a quit would.
+#[cfg(test)]
+fn stopped(chunk: usize) -> bool {
+    tests::stops_after(chunk)
+}
+
+#[cfg(not(test))]
+fn stopped(_: usize) -> bool {
+    false
 }
 
 fn useful(entry: &BlobEntry) -> bool {
@@ -276,8 +309,20 @@ impl WorktreeIndex {
         self.total.store(total as u64, Ordering::Relaxed);
         let label = format!("Indexing {}", self.repo.name);
         let job = (total >= JOB_FILES).then(|| Jobs::start(jobs, "index", &label, None));
-        let results = self.parse(&plan.work, job.as_ref());
-        Ok(self.finish(plan, results))
+        let Plan {
+            mut entries,
+            mut overlay,
+            work,
+            truncated,
+        } = plan;
+        for (number, chunk) in work.chunks(CHUNK).enumerate() {
+            let results = self.parse(chunk, job.as_ref());
+            self.store_chunk(chunk, results, &mut entries, &mut overlay);
+            if stopped(number) {
+                return Err("stopped by the test".into());
+            }
+        }
+        Ok((Snapshot::new(entries, truncated), overlay))
     }
 
     fn plan(&self, types: &Types, old: &HashMap<Arc<str>, Overlay>) -> Result<Plan, String> {
@@ -355,7 +400,7 @@ impl WorktreeIndex {
     }
 
     fn parse(&self, work: &[Work], job: Option<&JobGuard>) -> Vec<Option<Parsed>> {
-        let total = work.len() as u64;
+        let total = self.total.load(Ordering::Relaxed);
         let results = pool().run(
             work,
             |item| parse_file(&item.abs, item.lang),
@@ -373,20 +418,18 @@ impl WorktreeIndex {
         results
     }
 
-    fn finish(
+    /// Keeps the parsed files of one chunk: the blobs go to the store (and its file) at once,
+    /// the changed files to the overlay; the parse results are dropped.
+    fn store_chunk(
         &self,
-        plan: Plan,
+        work: &[Work],
         results: Vec<Option<Parsed>>,
-    ) -> (Snapshot, HashMap<Arc<str>, Overlay>) {
-        let Plan {
-            mut entries,
-            mut overlay,
-            work,
-            truncated,
-        } = plan;
+        entries: &mut Files,
+        overlay: &mut HashMap<Arc<str>, Overlay>,
+    ) {
         let mut store = self.repo.lock_store();
         let mut fresh: Vec<Arc<BlobEntry>> = Vec::new();
-        for (item, parsed) in work.into_iter().zip(results) {
+        for (item, parsed) in work.iter().zip(results) {
             // Gone while it was read: it is left out.
             let Some(parsed) = parsed else {
                 continue;
@@ -405,18 +448,11 @@ impl WorktreeIndex {
                 overlay.insert(Arc::clone(&item.path), kept);
             }
             if useful(&entry) {
-                entries.push((item.path, entry));
+                entries.push((Arc::clone(&item.path), entry));
             }
         }
-        // A file that cannot be written leaves the index in memory only: the next start parses again.
+        // A file that cannot be written leaves it in memory only: the next start parses again.
         let _ = store.add(&fresh);
-        (
-            Snapshot {
-                files: entries,
-                truncated,
-            },
-            overlay,
-        )
     }
 }
 

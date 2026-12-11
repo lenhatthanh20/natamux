@@ -290,6 +290,7 @@ mod sidebar {
     pub mod tree_lines;
     pub mod tree_model;
     pub mod tree_rename;
+    pub mod tree_snapshot;
     pub mod workspace_groups;
     pub mod workspace_row;
     pub mod workspace_tree;
@@ -525,7 +526,6 @@ mod workspaces {
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use gpui::{App, WindowHandle};
 
@@ -678,28 +678,17 @@ fn run_modes(options: &Options, window: WindowHandle<Root>, cx: &mut App) {
         let only = options.bench_only.clone();
         app::flow_bench::run(window, options.bench_tasks, only, options.bench_repeat, cx);
     }
+    if options.fake_daemon && options.bench_tasks_given && !options.bench_flows {
+        // Same call as the flows: the idle cost case measures a busy list (motion-cost.sh).
+        app::fake_daemon::shared().grow_tasks(options.bench_tasks, 0);
+    }
     if options.count_draws {
         perf::draws::start(window, cx);
     }
     if let Some(task) = &options.open_task {
         perf::draws::open_task(window, task.clone(), cx);
     }
-    if let Some(seconds) = options.hold_seconds {
-        let smoke_window = options.smoke.then_some(window);
-        cx.spawn(async move |cx| {
-            cx.background_executor()
-                .timer(Duration::from_secs(seconds))
-                .await;
-            cx.update(|cx| {
-                if let Some(window) = smoke_window {
-                    let _ = window.update(cx, |_, window, _| window.remove_window());
-                } else {
-                    cx.quit();
-                }
-            });
-        })
-        .detach();
-    }
+    perf::draws::hold(options, window, cx);
 }
 
 /// The daemon, or why the app has none: the window then asks for a token, or says why.

@@ -6,12 +6,12 @@
 //! Threads: the timer (on the `Scheduler` thread), `wake` and the bus listener only put work on a
 //! channel. One worker thread takes it and runs gh. `check` runs on the caller's thread.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 
-use natamux_git::gh::{GitHubError, RunGh, read_pull_request_status};
+use natamux_git::gh::{RunGh, read_pull_request_status};
 use natamux_proto::tasks::task::{Task, TaskState};
 
 use crate::shared::event_bus::{DaemonMessage, EventBus};
@@ -21,6 +21,8 @@ use crate::tasks::service::TaskService;
 
 #[path = "pull_request_finder.rs"]
 mod finder;
+
+pub use self::finder::WatchError;
 
 pub const WATCH_INTERVAL_MS: u64 = 60_000;
 /// How often GitHub is asked once no watched pull request waits for its checks. Failures in a row
@@ -42,38 +44,6 @@ pub type RemoteBranches = Arc<dyn Fn(&Path) -> Result<HashSet<String>, String> +
 pub type Log = Arc<dyn Fn(&str) + Send + Sync>;
 /// The task, after its branch follows the one checked out in its worktree.
 pub type SyncBranch = Arc<dyn Fn(&str) -> Result<Task, TaskError> + Send + Sync>;
-
-#[derive(Debug)]
-pub enum WatchError {
-    GitHub(GitHubError),
-    Task(TaskError),
-    /// git could not tell whether origin has the branch.
-    Git(String),
-}
-
-impl std::fmt::Display for WatchError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            WatchError::GitHub(error) => write!(f, "{error}"),
-            WatchError::Task(error) => write!(f, "{error}"),
-            WatchError::Git(text) => f.write_str(text),
-        }
-    }
-}
-
-impl std::error::Error for WatchError {}
-
-impl From<GitHubError> for WatchError {
-    fn from(error: GitHubError) -> WatchError {
-        WatchError::GitHub(error)
-    }
-}
-
-impl From<TaskError> for WatchError {
-    fn from(error: TaskError) -> WatchError {
-        WatchError::Task(error)
-    }
-}
 
 /// A task is watched while it has an open pull request and is not cancelled.
 pub fn is_watched(task: &Task) -> bool {
@@ -168,6 +138,10 @@ struct State {
     running: bool,
     /// A `CheckAll` is on the channel.
     queued: bool,
+    /// Tasks with a `Check` on the channel: a burst of stop events makes one check a task.
+    checks: HashSet<String>,
+    /// The branches of origin by project, and when they were read: a burst reads them once.
+    branches: HashMap<String, (u64, HashSet<String>)>,
     last_error: Option<String>,
     last_check_at: Option<u64>,
     /// Checks in a row that had a failure.
@@ -322,6 +296,8 @@ fn work_loop(weak: &Weak<Inner>, receiver: &Receiver<Work>) {
                 inner.check_all();
             }
             Work::Check(task_id) => {
+                // From here a new stop event needs a new check: this one may read the task first.
+                locked(&inner.state).checks.remove(&task_id);
                 if let Err(error) = inner.check(&task_id) {
                     inner.report(&error.to_string());
                 }
@@ -400,11 +376,16 @@ impl Inner {
     }
 
     fn on_message(&self, message: &DaemonMessage) {
-        if let DaemonMessage::TaskUpdated { task, event, .. } = message
-            && AGENT_STOP_EVENTS.contains(&event.kind.as_str())
-            && is_candidate(task)
-        {
-            self.send(Work::Check(task.id.clone()));
+        let DaemonMessage::TaskUpdated { task, event, .. } = message else {
+            return;
+        };
+        if !AGENT_STOP_EVENTS.contains(&event.kind.as_str()) || !is_candidate(task) {
+            return;
+        }
+        // The state lock is let go before `send`, which takes it too.
+        let fresh = locked(&self.state).checks.insert(task.id.clone());
+        if fresh && !self.send(Work::Check(task.id.clone())) {
+            locked(&self.state).checks.remove(&task.id);
         }
     }
 

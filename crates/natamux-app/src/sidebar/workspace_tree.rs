@@ -4,8 +4,6 @@
 //! to a row by title. What it shows comes from `tree_model`; `workspace_row` and `project_header`
 //! draw the lines.
 
-use std::collections::BTreeMap;
-
 use gpui::{
     Entity, FocusHandle, Focusable, ListAlignment, ListState, Pixels, Point, Subscription, list,
 };
@@ -22,7 +20,7 @@ use crate::app::shortcuts::{
 use crate::sidebar::snapshot_memo::{SnapshotKey, SnapshotMemo};
 use crate::sidebar::tree_entries::{EntryAction, TreeKey, move_target, tree_key};
 use crate::sidebar::tree_lines::{Heights, LinesChange, changed_lines, follow, reveal_open};
-use crate::sidebar::tree_model::{Line, TaskLook, TreeInput, TreeModel};
+use crate::sidebar::tree_model::{TreeInput, TreeModel};
 use crate::sidebar::tree_rename::Rename;
 use crate::sidebar::workspace_groups::{Hold, held_id, next_hold};
 
@@ -66,6 +64,9 @@ pub struct WorkspaceTree {
     pub(super) builds: usize,
     #[cfg(test)]
     pub(super) draws: usize,
+    /// Builds that kept the groups (`TreeModel::patch`).
+    #[cfg(test)]
+    pub(super) patches: usize,
     _observe: Subscription,
     /// Focus in and out of the tree draws it again: the ring is read in `snapshot`.
     pub(super) focus_watch: Option<[Subscription; 2]>,
@@ -110,6 +111,8 @@ impl WorkspaceTree {
             builds: 0,
             #[cfg(test)]
             draws: 0,
+            #[cfg(test)]
+            patches: 0,
             _observe: observe,
             focus_watch: None,
             clock: None,
@@ -121,25 +124,15 @@ impl WorkspaceTree {
         &self.list
     }
 
-    fn entry_keys(&self) -> Vec<String> {
-        self.model.as_ref().map_or_else(Vec::new, |model| {
-            model
-                .entries
-                .iter()
-                .map(|entry| entry.key.clone())
-                .collect()
-        })
-    }
-
     /// The row with the tab stop: the one last focused, else the open task, else the first row.
     fn stop(&self, current: Option<&str>) -> Option<String> {
-        let keys = self.entry_keys();
+        let model = self.model.as_ref()?;
         let preferred = current.map(|id| format!("task:{id}"));
         [self.active.clone(), preferred]
             .into_iter()
             .flatten()
-            .find(|key| keys.contains(key))
-            .or_else(|| keys.first().cloned())
+            .find(|key| model.entry_position(key).is_some())
+            .or_else(|| model.entries.first().map(|entry| entry.key.clone()))
     }
 
     pub(super) fn current_stop(&self, cx: &App) -> Option<String> {
@@ -175,13 +168,18 @@ impl WorkspaceTree {
     }
 
     fn move_by(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let keys = self.entry_keys();
         let Some(stop) = self.current_stop(cx) else {
             return;
         };
-        let index = keys.iter().position(|each| *each == stop).unwrap_or(0);
-        if let Some(next) = move_target(key, index, keys.len(), false) {
-            self.focus_key(keys[next].clone(), window, cx);
+        let Some(model) = self.model.as_ref() else {
+            return;
+        };
+        let index = model.entry_position(&stop).unwrap_or(0);
+        let next = move_target(key, index, model.entries.len(), false)
+            .and_then(|next| model.entries.get(next))
+            .map(|entry| entry.key.clone());
+        if let Some(next) = next {
+            self.focus_key(next, window, cx);
         }
     }
 
@@ -226,7 +224,7 @@ impl WorkspaceTree {
             });
         } else {
             let toggle = self.model.as_ref().and_then(|model| {
-                let entry = model.entries.iter().find(|entry| entry.key == key)?;
+                let entry = model.entries.get(model.entry_position(key)?)?;
                 entry.toggle.clone()
             });
             if let Some(toggle) = toggle {
@@ -301,7 +299,7 @@ impl WorkspaceTree {
 
     /// The tree of the dashboard as it is now. It is built again only after the dashboard
     /// changed: the beat of a running glyph and the age clock draw the same tree.
-    fn build_model(&mut self, cx: &App) {
+    pub(super) fn build_model(&mut self, cx: &App) {
         if self.model_fresh && self.model.is_some() {
             return;
         }
@@ -314,7 +312,7 @@ impl WorkspaceTree {
         let view = dashboard.view();
         let current = dashboard.open_task.as_deref();
         self.hold = next_hold(&self.hold, current, &data.tasks);
-        let model = TreeModel::build(&TreeInput {
+        let input = TreeInput {
             repos: &data.repos,
             tasks: &data.tasks,
             filter: &dashboard.filter,
@@ -323,7 +321,14 @@ impl WorkspaceTree {
             pinned: &view.pinned,
             folds: &view.folds,
             terminals: &data.terminals,
-        });
+        };
+        // A switch or an event of one task keeps the groups (T-0438 B-S1, B-S2).
+        let patched = self.model.as_ref().and_then(|old| old.patch(&input));
+        #[cfg(test)]
+        {
+            self.patches += usize::from(patched.is_some());
+        }
+        let model = patched.unwrap_or_else(|| TreeModel::build(&input));
         dashboard.show_terminals(TerminalReader::Sidebar, model.reads_terminals.clone());
         let old = self.model.as_ref().map_or(&[][..], |old| &old.lines);
         // A fold or a new task changes the lines: the list keeps the row at its top. Lines
@@ -357,52 +362,6 @@ impl WorkspaceTree {
         self.memo.invalidate();
         cx.notify();
     }
-
-    fn snapshot(&mut self, window: &Window, cx: &App) -> Snapshot {
-        self.build_model(cx);
-        let dashboard = self.dashboard.read(cx);
-        let data = &dashboard.data;
-        let view = dashboard.view();
-        let current = dashboard.open_task.clone();
-        let now = now_ms();
-        let mut snapshot = Snapshot {
-            current,
-            blurred: view.blurred.clone(),
-            show_ids: view.sidebar_ids,
-            seen: view.seen.clone(),
-            seen_results: view.seen_results.clone(),
-            attention: dashboard.attention(now),
-            tips: BTreeMap::new(),
-            labels: BTreeMap::new(),
-            terminal_activity: BTreeMap::new(),
-            diff_stats: data.diff_stats.clone(),
-            waiting: BTreeMap::new(),
-            subtasks: BTreeMap::new(),
-            now_ms: now,
-            focused: self.focus.contains_focused(window, cx),
-            stop: None,
-        };
-        let counts = crate::sidebar::sidebar_tree::subtask_counts(&data.tasks);
-        let lines = self.model.as_ref().map_or(&[][..], |model| &model.lines);
-        for line in lines {
-            let Line::Task {
-                task,
-                pinned_row,
-                look,
-                ..
-            } = line
-            else {
-                continue;
-            };
-            snapshot.add_task(data, task, *pinned_row, &view.blurred, &counts);
-            if let TaskLook::Open { children, .. } = look {
-                for child in children {
-                    snapshot.add_task(data, child, false, &view.blurred, &counts);
-                }
-            }
-        }
-        snapshot
-    }
 }
 
 /// The task id of a task row's key.
@@ -426,14 +385,19 @@ impl Render for WorkspaceTree {
         let key = SnapshotKey {
             window_active: window.is_window_active(),
             focused: self.focus.contains_focused(window, cx),
-            current: self.dashboard.read(cx).open_task.clone(),
-            active: self.active.clone(),
         };
         if self.shown.is_none() || !self.memo.is_fresh(&key) {
-            let mut snapshot = self.snapshot(window, cx);
-            snapshot.stop = self.stop(snapshot.current.as_deref());
+            let snapshot = self.snapshot(window, cx);
             self.shown = Some(snapshot);
             self.memo.built(key);
+        }
+        // Read at each draw, not kept in the memo key: a switch or a key move then costs no
+        // snapshot (T-0438 B-S1).
+        let current = self.dashboard.read(cx).open_task.clone();
+        let stop = self.stop(current.as_deref());
+        if let Some(shown) = self.shown.as_mut() {
+            shown.current = current;
+            shown.stop = stop;
         }
         self.follow_clock(now_ms(), cx);
         let rows = cx.processor(|tree, index: usize, _, cx| tree.render_line(index, cx));
@@ -476,3 +440,11 @@ impl Render for WorkspaceTree {
 #[cfg(test)]
 #[path = "workspace_tree_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "workspace_tree_patch_tests.rs"]
+mod patch_tests;
+
+#[cfg(test)]
+#[path = "workspace_tree_scroll_tests.rs"]
+mod scroll_tests;

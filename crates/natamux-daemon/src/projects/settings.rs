@@ -1,7 +1,10 @@
 //! `.natamux.json` of each project (`project-settings.ts`): read again when the file changes, so an
 //! edit in the editor counts within a second, and saved with a version check.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, MutexGuard};
 use std::time::SystemTime;
 
 use natamux_core::json::to_js_string_pretty;
@@ -36,7 +39,8 @@ pub(crate) struct Loaded {
 pub(crate) struct Cached {
     mtime: Option<SystemTime>,
     checked_at: i64,
-    loaded: Loaded,
+    /// Shared: a hook takes the pointer, not a copy of the file text and its JSON.
+    loaded: Arc<Loaded>,
 }
 
 /// `versionOf`: "none" for no file, else the first 16 hex digits of the SHA-256 of the text.
@@ -111,42 +115,69 @@ impl Repos {
         Ok(Path::new(&self.path_of(id)?).join(SETTINGS_FILE))
     }
 
-    /// `load` with the one-second look cache.
-    fn loaded(&self, repo: Option<&str>) -> Result<Loaded, TaskError> {
+    fn settings_cache(&self) -> Result<MutexGuard<'_, HashMap<PathBuf, Cached>>, TaskError> {
+        self.settings
+            .lock()
+            .map_err(|_| TaskError::Failed("The settings cache failed earlier".into()))
+    }
+
+    /// `load` with the one-second look cache. The lock is held for the map only: the stat and
+    /// the read of the file run without it, so hooks of other projects do not wait on the disk.
+    fn loaded(&self, repo: Option<&str>) -> Result<Arc<Loaded>, TaskError> {
         let file = self.settings_file(repo)?;
         let now = (self.now)();
-        let mut cache = self
-            .settings
-            .lock()
-            .map_err(|_| TaskError::Failed("The settings cache failed earlier".into()))?;
-        if let Some(known) = cache.get(&file)
-            && now - known.checked_at < STAT_EVERY_MS
+        let saves = self.settings_saves.load(Ordering::SeqCst);
+        let known = self
+            .settings_cache()?
+            .get(&file)
+            .map(|known| (known.checked_at, known.mtime, Arc::clone(&known.loaded)));
+        if let Some((checked_at, _, loaded)) = &known
+            && now - checked_at < STAT_EVERY_MS
         {
-            return Ok(known.loaded.clone());
+            return Ok(Arc::clone(loaded));
         }
         let mtime = std::fs::metadata(&file)
             .and_then(|meta| meta.modified())
             .ok();
-        let loaded = match cache.get(&file) {
-            Some(known) if known.mtime == mtime => known.loaded.clone(),
-            _ => read_file(&file, mtime.is_some()),
+        let loaded = match known {
+            Some((_, known_mtime, loaded)) if known_mtime == mtime => loaded,
+            _ => Arc::new(read_file(&file, mtime.is_some())),
         };
-        cache.insert(
-            file,
-            Cached {
-                mtime,
-                checked_at: now,
-                loaded: loaded.clone(),
-            },
-        );
+        let cached = Cached {
+            mtime,
+            checked_at: now,
+            loaded: Arc::clone(&loaded),
+        };
+        self.keep_settings(file, cached, saves)?;
         Ok(loaded)
+    }
+
+    /// Keeps a look only when no save ran since it began: `save` bumps the counter under this
+    /// lock, so an old read can never come back after a save.
+    fn keep_settings(&self, file: PathBuf, cached: Cached, saves: u64) -> Result<(), TaskError> {
+        let mut cache = self.settings_cache()?;
+        if self.settings_saves.load(Ordering::SeqCst) == saves {
+            cache.insert(file, cached);
+        }
+        Ok(())
     }
 
     /// The settings of the project, with the default pipeline when the file has no stages. The
     /// defaults for an unknown project or a file that cannot be used (`ProjectSettingsService.get`).
     pub fn settings_of(&self, repo: Option<&str>) -> ProjectSettings {
-        self.loaded(repo)
-            .map_or_else(|_| default_settings(), |loaded| loaded.settings)
+        match self.loaded(repo) {
+            Ok(loaded) => loaded.settings.clone(),
+            Err(_) => default_settings(),
+        }
+    }
+
+    /// The version of the file the stages come from, as `settings_of` reads it. Read before the
+    /// settings, so the version is never newer than the stages kept under it.
+    pub fn stages_version(&self, repo: Option<&str>) -> String {
+        match self.loaded(repo) {
+            Ok(loaded) => loaded.version.clone(),
+            Err(_) => "error".into(),
+        }
     }
 
     /// `GET /repos/:id/settings`: `{settings, error, found, text, version, path}`.
@@ -154,11 +185,11 @@ impl Repos {
         let path = self.settings_file(Some(id)).map_err(repo_error)?;
         let loaded = self.loaded(Some(id)).map_err(repo_error)?;
         Ok(json!({
-            "settings": loaded.json,
-            "error": loaded.error,
+            "settings": &loaded.json,
+            "error": &loaded.error,
             "found": loaded.found,
-            "text": loaded.text,
-            "version": loaded.version,
+            "text": &loaded.text,
+            "version": &loaded.version,
             "path": path.display().to_string(),
         }))
     }
@@ -190,6 +221,7 @@ impl Repos {
             .and_then(|()| std::fs::rename(&temporary, &path))
             .map_err(|error| RepoError::Failed(error.to_string()))?;
         if let Ok(mut cache) = self.settings.lock() {
+            self.settings_saves.fetch_add(1, Ordering::SeqCst);
             cache.remove(&path);
         }
         Ok((parsed.json, version_of(Some(&text))))
@@ -203,3 +235,7 @@ mod tests;
 #[cfg(test)]
 #[path = "settings_strict_tests.rs"]
 mod strict_tests;
+
+#[cfg(test)]
+#[path = "settings_shared_tests.rs"]
+mod shared_tests;

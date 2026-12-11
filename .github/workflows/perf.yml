@@ -2,7 +2,8 @@ name: Perf
 
 # The perf numbers of docs/perf.md: the app's flows, start and idle cost on macOS, the daemon's
 # numbers on Linux, then scripts/perf-check.py against the targets and the baseline.
-# Nightly on main, by hand, and on a push to natamux-ci/perf or natamux-ci/perf-*, so a snapshot
+# Every bench runs 5 times (a median of one value is no median); a missing row fails the run
+# (REQUIRED in scripts/perf-check.py). Nightly on main, by hand, and on a push to natamux-ci/perf or natamux-ci/perf-*, so a snapshot
 # can run it before this file is on main. Reads the main-scope caches of rust.yml, saves none.
 on:
   schedule:
@@ -34,7 +35,7 @@ env:
 jobs:
   app:
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -53,7 +54,17 @@ jobs:
             rust-app-${{ runner.os }}-
       - run: python3 scripts/ci-changes.py mtimes
       - run: cargo build --release --locked -p natamux-app -p natamux-daemon -p natamux-cli
+      # Built alone, the daemon links only the grammars its index reads (T-0438 C-Z1): the build
+      # above shares the app's features and gives it all of them.
+      - name: Build the daemon with its own grammars
+        run: cargo build --release --locked -p natamux-daemon
       - run: mkdir -p perf
+      # The runner decides how far two runs can be compared (docs/perf.md).
+      - name: Runner info
+        run: |
+          hz=$(system_profiler SPDisplaysDataType 2>/dev/null | sed -n 's/.*@ \([0-9.]*\) *Hz.*/\1/p' | head -n 1 || true)
+          echo "runner_info: cores=$(sysctl -n hw.ncpu) display_hz=${hz:-0} os_build=$(sw_vers -buildVersion)" |
+            tee perf/runner-info.txt
       # Reported only. This job builds with no debug info (CARGO_PROFILE_RELEASE_DEBUG), so the
       # sizes are below those of the release bundle.
       - name: Binary sizes
@@ -67,21 +78,27 @@ jobs:
           echo "binary_size: app_binary_mb=$(mb natamux-app) daemon_binary_mb=$(mb natamux-daemon) cli_binary_mb=$(mb natamux)" |
             tee perf/size.txt
       # Each run quits by itself; a run that hangs ends at the step's timeout.
+      # A flow that prints `skipped:` on stderr fails the step: its rows would be missing.
       - name: Flows (5 runs)
-        timeout-minutes: 20
+        timeout-minutes: 60
         run: |
           for run in 1 2 3 4 5; do
-            target/release/natamux-app --bench-flows --size 1280x800 | tee -a perf/flows.txt
+            target/release/natamux-app --bench-flows --size 1280x800 2>>perf/flows-stderr.txt |
+              tee -a perf/flows.txt
           done
+          cat perf/flows-stderr.txt >&2
+          if grep ' skipped: ' perf/flows-stderr.txt; then exit 1; fi
       # The task switch with 1,000 tasks, as `task_switch_*_1000_*`. Its own file, so the rows of
       # the 200-task runs keep their medians.
       - name: Task switch with 1,000 tasks (5 runs)
         timeout-minutes: 10
         run: |
           for run in 1 2 3 4 5; do
-            target/release/natamux-app --bench-only task_switch --bench-tasks 1000 --size 1280x800 |
-              tee -a perf/flows-1000.txt
+            target/release/natamux-app --bench-only task_switch --bench-tasks 1000 --size 1280x800 \
+              2>>perf/flows-1000-stderr.txt | tee -a perf/flows-1000.txt
           done
+          cat perf/flows-1000-stderr.txt >&2
+          if grep ' skipped: ' perf/flows-1000-stderr.txt; then exit 1; fi
       # Where the frames of the resize go: the resize flow alone, 15 rounds (~30 s), under macOS
       # `sample`, into the perf-app artifact. perf-check.py does not read these files.
       # Process substitution keeps $! the app's pid, not tee's.
@@ -118,32 +135,71 @@ jobs:
                 -e 's/^smoke: first_frame_ms=\([0-9.]*\).*/slow_shell: slow_shell_first_frame_ms=\1 slow_shell_first_data_ms=5000/p' |
               tee -a perf/slow-shell.txt
           done
-      - name: Idle cost and a focused and a background profile
-        timeout-minutes: 10
+      # Only the first of the 5 runs is profiled: the sampling adds 20 s a run.
+      - name: Idle cost and a focused and a background profile (5 runs)
+        timeout-minutes: 30
         env:
-          PROFILE: "1"
           PROFILE_FILE: perf/motion-sample.txt
           PROFILE_FOCUS_FILE: perf/motion-focus-sample.txt
-        run: scripts/motion-cost.sh | tee perf/motion.txt
+        run: |
+          for run in 1 2 3 4 5; do
+            if [ "$run" = 1 ]; then export PROFILE=1; else unset PROFILE; fi
+            scripts/motion-cost.sh | tee -a perf/motion.txt
+          done
+      # 300 tasks in the fake daemon: rows `tasks300_*`.
+      - name: Idle cost with 300 tasks (5 runs)
+        timeout-minutes: 20
+        env:
+          TASKS: "300"
+        run: |
+          for run in 1 2 3 4 5; do
+            scripts/motion-cost.sh | tee -a perf/motion-300.txt
+          done
       # Task T-0146 open (4 shell panes, the clock, the cursor blink). Its numbers are reported
       # only; the script's own limits (1 draw/s, 2% CPU with focus) may fail this step.
-      - name: Idle cost with a task open
-        timeout-minutes: 10
+      - name: Idle cost with a task open (5 runs)
+        timeout-minutes: 30
         continue-on-error: true
         env:
-          PROFILE: "1"
           PROFILE_FILE: perf/motion-task-sample.txt
           PROFILE_FOCUS_FILE: perf/motion-task-focus-sample.txt
-        run: scripts/motion-cost.sh target/release/natamux-app T-0146 | tee perf/motion-task.txt
+        run: |
+          # A run over a focus limit exits non-zero: keep going, fail the step after the 5 runs.
+          failed=0
+          for run in 1 2 3 4 5; do
+            if [ "$run" = 1 ]; then export PROFILE=1; else unset PROFILE; fi
+            scripts/motion-cost.sh target/release/natamux-app T-0146 | tee -a perf/motion-task.txt || failed=1
+          done
+          exit "$failed"
       # Gate 2 on a real daemon and shells: key to glyph, hidden draws and CPU, show latency.
-      # The runner draws the window as for the flows. Reported only, and a daemon or shell
-      # that fails to start must not fail the job.
-      - name: Gate 2
-        timeout-minutes: 15
-        continue-on-error: true
+      # The runner draws the window as for the flows. The rows are required: a daemon or shell
+      # that fails to start fails the step. 30 terminals, then 300 (rows `gate2_300_*`).
+      - name: Gate 2 (5 runs)
+        timeout-minutes: 60
         env:
           GATE2_REPORTS: perf/gate2-reports
-        run: scripts/gate2-ci.sh target/release 30 agent | tee perf/gate2.txt
+        run: |
+          for run in 1 2 3 4 5; do
+            scripts/gate2-ci.sh target/release 30 agent | tee -a perf/gate2.txt
+          done
+      - name: Gate 2 with 300 terminals (5 runs)
+        timeout-minutes: 90
+        env:
+          GATE2_REPORTS: perf/gate2-reports
+        run: |
+          for run in 1 2 3 4 5; do
+            scripts/gate2-ci.sh target/release 300 agent | tee -a perf/gate2.txt
+          done
+      # The package sizes of the macOS release steps. The binaries are stripped here, after the
+      # runs that need their names, as the release profile ships them.
+      - name: Package sizes
+        run: |
+          strip target/release/natamux-app target/release/natamux-daemon target/release/natamux target/release/nmx
+          scripts/package-rust-desktop.sh "$RUNNER_TEMP/dist" mac-arm64
+          mb() { awk -v bytes="$1" 'BEGIN { printf "%.2f", bytes / 1048576 }'; }
+          bundle=$(du -sk "$RUNNER_TEMP/dist/Natamux.app" | awk '{ print $1 * 1024 }')
+          dmg=$(stat -f%z "$RUNNER_TEMP/dist/Natamux-mac-arm64.dmg")
+          echo "package_size: bundle_mb=$(mb "$bundle") dmg_mb=$(mb "$dmg")" | tee perf/package-mac.txt
       - name: Keep the perf reports
         if: always()
         run: cp ~/Library/Logs/Natamux/perf-*.json perf/ 2>/dev/null || true
@@ -157,7 +213,7 @@ jobs:
   daemon:
     # As net-trace of rust.yml, whose cache it reads: that job builds these tests on main.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,17 +232,38 @@ jobs:
       - run: python3 scripts/ci-changes.py mtimes
       - run: cargo test --release --locked -p natamux-daemon --test daemon_bench --test terminal_bench --no-run
       - run: mkdir -p perf
-      - name: Daemon bench
+      - name: Runner info
+        run: |
+          echo "runner_info: cores=$(nproc) os_build=${ImageVersion:-unknown}" | tee perf/runner-info.txt
+      # One JSON file a run; stderr is kept in perf/daemon-stderr.txt.
+      - name: Daemon bench (5 runs)
+        timeout-minutes: 90
         env:
           NATAMUX_BENCH: "1"
-          NATAMUX_BENCH_JSON: ${{ github.workspace }}/perf/daemon.json
-        run: cargo test --release --locked -p natamux-daemon --test daemon_bench -- --nocapture
-      # Parse speed, flood frames and snapshot sizes, as the `terminal_bench:` line.
-      - name: Terminal bench
-        timeout-minutes: 10
         run: |
-          cargo test --release --locked -p natamux-daemon --test terminal_bench -- --ignored --nocapture |
-            tee perf/terminal-bench.txt
+          for run in 1 2 3 4 5; do
+            NATAMUX_BENCH_JSON="$GITHUB_WORKSPACE/perf/daemon-$run.json" \
+              cargo test --release --locked -p natamux-daemon --test daemon_bench -- --nocapture \
+              2>>perf/daemon-stderr.txt
+          done
+      # The index of a 100,000-file repository, as the unit test of the symbols code runs it; its
+      # numbers go to one more JSON file that perf-check.py reads with the daemon files.
+      - name: Index bench
+        timeout-minutes: 60
+        env:
+          NATAMUX_BENCH: "1"
+        run: |
+          NATAMUX_INDEX_JSON="$GITHUB_WORKSPACE/perf/daemon-index.json" \
+            cargo test --release --locked -p natamux-daemon --lib big_tests:: -- --nocapture \
+            2>>perf/daemon-stderr.txt
+      # Parse speed, flood frames and snapshot sizes, as the `terminal_bench:` line.
+      - name: Terminal bench (5 runs)
+        timeout-minutes: 30
+        run: |
+          for run in 1 2 3 4 5; do
+            cargo test --release --locked -p natamux-daemon --test terminal_bench -- --ignored --nocapture \
+              2>>perf/terminal-bench-stderr.txt | tee -a perf/terminal-bench.txt
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -194,8 +271,114 @@ jobs:
           path: perf/
           if-no-files-found: ignore
 
+  # The Linux package sizes, and the sizes of the app's and the daemon's crates, from the symbols of
+  # the unstripped build (CARGO_PROFILE_RELEASE_STRIP=none above). Then the binaries are stripped
+  # in place and packaged as the release does.
+  packages-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: mkdir -p perf
+      - name: Runner info
+        run: |
+          echo "runner_info: cores=$(nproc) os_build=${ImageVersion:-unknown}" | tee perf/runner-info.txt
+      - name: Install Linux build tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libfontconfig-dev \
+            libglib2.0-dev libssl-dev libva-dev libvulkan1 libwayland-dev libx11-xcb-dev \
+            libxkbcommon-x11-dev libzstd-dev libsqlite3-dev squashfs-tools dpkg-dev
+          gh release download 1.9.1 -R AppImage/appimagetool \
+            -p appimagetool-x86_64.AppImage -D "$RUNNER_TEMP"
+          gh release download 20251108 -R AppImage/type2-runtime \
+            -p runtime-x86_64 -D "$RUNNER_TEMP"
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool-x86_64.AppImage" | sha256sum -c
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $RUNNER_TEMP/runtime-x86_64" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/appimagetool-x86_64.AppImage"
+      - run: cargo build --release --locked -p natamux-app -p natamux-daemon -p natamux-cli
+      # Built alone, the daemon links only the grammars its index reads (T-0438 C-Z1): the build
+      # above shares the app's features and gives it all of them.
+      - name: Build the daemon with its own grammars
+        run: cargo build --release --locked -p natamux-daemon
+      - name: Crate sizes
+        run: |
+          for name in app daemon; do
+            grammars=()
+            [ "$name" = daemon ] && grammars=(--grammars)
+            nm -S -C "target/release/natamux-$name" |
+              python3 -I scripts/crate-sizes.py "$name" ${grammars[@]+"${grammars[@]}"} |
+              tee -a perf/crates-linux.txt
+          done
+      - name: Package sizes
+        env:
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool-x86_64.AppImage
+          APPIMAGETOOL_RUNTIME_FILE: ${{ runner.temp }}/runtime-x86_64
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          strip target/release/natamux-app target/release/natamux-daemon target/release/natamux target/release/nmx
+          scripts/package-rust-desktop.sh "$RUNNER_TEMP/dist" linux-x64
+          mb() { awk -v bytes="$(stat -c%s "$1")" 'BEGIN { printf "%.2f", bytes / 1048576 }'; }
+          echo "package_size: linux_targz_mb=$(mb "$RUNNER_TEMP/dist/Natamux-linux-x64.tar.gz") appimage_mb=$(mb "$RUNNER_TEMP/dist/Natamux-linux-x86_64.AppImage")" |
+            tee perf/package-linux.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: perf-packages-linux
+          path: perf/
+          if-no-files-found: ignore
+
+  # The Windows installer size. Built with the release profile's own debug and strip settings.
+  packages-windows:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      CARGO_PROFILE_RELEASE_DEBUG: limited
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - run: mkdir -p perf
+      - name: Runner info
+        run: |
+          echo "runner_info: cores=$NUMBER_OF_PROCESSORS os_build=${ImageVersion:-unknown}" | tee perf/runner-info.txt
+      - name: Install Windows installer tool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/nsis-setup.exe" \
+            "https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13-setup.exe"
+          echo "db9a1038bbc0e53fef24f423fd609979bd578e942f1be1198db186d1c42652a3  $RUNNER_TEMP/nsis-setup.exe" | sha256sum -c
+          powershell -NoProfile -Command "Start-Process -Wait -FilePath '$(cygpath -w "$RUNNER_TEMP/nsis-setup.exe")' -ArgumentList '/S'"
+          test -f "C:/Program Files (x86)/NSIS/makensis.exe"
+      - run: cargo build --release --locked -p natamux-app -p natamux-daemon -p natamux-cli
+      # Built alone, the daemon links only the grammars its index reads (T-0438 C-Z1): the build
+      # above shares the app's features and gives it all of them.
+      - name: Build the daemon with its own grammars
+        run: cargo build --release --locked -p natamux-daemon
+      - name: Installer size
+        run: |
+          mkdir -p dist
+          version=$(sed -n 's/^version = "\([^"]*\)"$/\1/p' crates/natamux-app/Cargo.toml | head -n 1)
+          "C:/Program Files (x86)/NSIS/makensis.exe" \
+            -DROOT="$(cygpath -w "$PWD")" -DBIN="$(cygpath -w "$PWD/target/release")" -DOUT="$(cygpath -w "$PWD/dist")" \
+            -DVERSION="$version" scripts/natamux-windows.nsi
+          echo "package_size: windows_installer_mb=$(awk -v bytes="$(stat -c%s dist/Natamux-win-x64.exe)" 'BEGIN { printf "%.2f", bytes / 1048576 }')" |
+            tee perf/package-windows.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: perf-packages-windows
+          path: perf/
+          if-no-files-found: ignore
+
   check:
-    needs: [app, daemon]
+    needs: [app, daemon, packages-linux, packages-windows]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -205,6 +388,7 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/perf-check.test.py
       - run: python3 -I scripts/gate2-numbers.test.py
+      - run: python3 -I scripts/crate-sizes.test.py
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: perf-*
@@ -214,8 +398,9 @@ jobs:
           shopt -s nullglob
           python3 scripts/perf-check.py --medians perf-medians.json \
             perf/*/flows.txt perf/*/flows-1000.txt perf/*/smoke.txt perf/*/slow-shell.txt perf/*/motion.txt \
-            perf/*/motion-task.txt perf/*/size.txt perf/*/gate2.txt \
-            perf/*/daemon.json perf/*/terminal-bench.txt |
+            perf/*/motion-300.txt perf/*/motion-task.txt perf/*/size.txt perf/*/gate2.txt \
+            perf/*/daemon-*.json perf/*/terminal-bench.txt perf/*/package-*.txt perf/*/crates-*.txt \
+            perf/*/runner-info.txt |
             tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

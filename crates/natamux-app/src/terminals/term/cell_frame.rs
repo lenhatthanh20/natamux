@@ -1,21 +1,20 @@
 //! The cells of a frame, placed and shaped: background rects, runs of text and block elements.
 //! Most frames change no cell (a blink of the cursor, a key before its echo, a fade of the
 //! scrollbar), so the cells of the last frame are kept and used again while all they are made
-//! from is the same.
+//! from is the same. A frame that changed some cells lays out and shapes only the rows that
+//! changed (`cell_rows`).
 
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use alacritty_terminal::index::Point as GridPoint;
-use gpui::{
-    Bounds, Font, FontStyle, Hsla, Pixels, Point, ShapedLine, TextRun, WindowTextSystem, point,
-    size,
-};
+use gpui::{Bounds, Font, Hsla, Pixels, Point, ShapedLine, WindowTextSystem, point, size};
 use theme::Theme;
 
+use self::cell_rows::KeptRows;
 use super::{Metrics, merged_rects};
-use crate::terminals::term::cell_layout::{self, BLOCK_COLUMNS, BLOCK_LINES, MINIMUM_CONTRAST};
+use crate::terminals::term::cell_layout::{self, BLOCK_COLUMNS, BLOCK_LINES};
 use crate::terminals::term::model::Content;
 
 /// What a frame paints for its cells, in window pixels.
@@ -46,12 +45,15 @@ pub struct FrameMemo {
     /// Held, so no other theme can take its address while it is compared by address.
     theme: Arc<Theme>,
     cells: Rc<CellFrame>,
+    /// The rows the cells were made from, for the next frame that changed some.
+    rows: KeptRows,
     #[cfg(test)]
     laid: cell_layout::CellLayout,
 }
 
 /// The cells of `content` with the grid's top left at `origin`: those of the last frame when
-/// they were made from the same, else laid out and shaped now and kept in `memo`.
+/// they were made from the same, else made now from the rows of the last frame that stayed the
+/// same and rows laid out and shaped now, and kept in `memo`.
 pub(super) fn cells(
     memo: &mut Option<FrameMemo>,
     content: &Content,
@@ -71,33 +73,52 @@ pub(super) fn cells(
         line_height: metrics.line_height,
         origin,
     };
-    let lay_out = || {
+    // A part missing from a key would draw an old screen, so every frame of every test is
+    // checked against a new layout of all the cells.
+    #[cfg(test)]
+    let full = || {
         cell_layout::layout(
             &content.cells,
             content.display_offset,
             theme,
             hovered,
-            MINIMUM_CONTRAST,
+            cell_layout::MINIMUM_CONTRAST,
         )
     };
     if let Some(kept) = memo.as_ref()
         && kept.key == key
         && Arc::ptr_eq(&kept.theme, theme)
     {
-        // A part missing from the key would draw an old screen, so every kept frame of every
-        // test is checked against a new layout.
         #[cfg(test)]
-        assert!(
-            kept.laid == lay_out(),
-            "the kept cells are not this frame's"
-        );
+        assert!(kept.laid == full(), "the kept cells are not this frame's");
         return kept.cells.clone();
     }
     #[cfg(test)]
     super::LAYOUTS.with(|count| count.set(count.get() + 1));
-    let laid = lay_out();
+    let mut rows = memo.take().map(|kept| kept.rows).unwrap_or_default();
+    rows.update(content, theme, metrics, text_system);
+    let laid = rows.placed();
     #[cfg(test)]
-    let checked = laid.clone();
+    assert!(laid == full(), "the kept rows are not this frame's");
+    let cells = Rc::new(frame(&laid, &rows, metrics, origin));
+    *memo = Some(FrameMemo {
+        key,
+        theme: theme.clone(),
+        cells: cells.clone(),
+        rows,
+        #[cfg(test)]
+        laid,
+    });
+    cells
+}
+
+/// The rects and blocks of `laid` and the shaped runs of `rows`, in window pixels.
+fn frame(
+    laid: &cell_layout::CellLayout,
+    rows: &KeptRows,
+    metrics: &Metrics,
+    origin: Point<Pixels>,
+) -> CellFrame {
     let (cell_width, line_height) = (metrics.cell_width, metrics.line_height);
     let at = |line: usize, column: usize| {
         point(
@@ -119,35 +140,9 @@ pub(super) fn cells(
             (bounds, rect.color)
         })
         .collect();
-    let runs = laid
-        .runs
-        .into_iter()
-        .map(|run| {
-            let font = Font {
-                weight: run.style.weight,
-                style: if run.style.italic {
-                    FontStyle::Italic
-                } else {
-                    FontStyle::Normal
-                },
-                ..metrics.font.clone()
-            };
-            let text_run = TextRun {
-                len: run.text.len(),
-                font,
-                color: run.style.color,
-                background_color: None,
-                underline: run.style.underline,
-                strikethrough: run.style.strikethrough,
-            };
-            let line = text_system.shape_line(
-                run.text.into(),
-                metrics.font_size,
-                &[text_run],
-                Some(cell_width),
-            );
-            (at(run.line, run.column), line)
-        })
+    let runs = rows
+        .runs()
+        .map(|(line, run, shaped)| (at(line, run.column), shaped.clone()))
         .collect();
     let (part_width, part_height) = (
         cell_width / BLOCK_COLUMNS as f32,
@@ -170,17 +165,16 @@ pub(super) fn cells(
             (bounds, block.color)
         })
         .collect();
-    let cells = Rc::new(CellFrame {
+    CellFrame {
         rects,
         runs,
         blocks,
-    });
-    *memo = Some(FrameMemo {
-        key,
-        theme: theme.clone(),
-        cells: cells.clone(),
-        #[cfg(test)]
-        laid: checked,
-    });
-    cells
+    }
 }
+
+#[path = "cell_rows.rs"]
+mod cell_rows;
+
+#[cfg(test)]
+#[path = "cell_frame_tests.rs"]
+mod tests;

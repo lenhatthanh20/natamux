@@ -16,7 +16,7 @@ use gpui::{
 };
 use ui::{ContextMenu, prelude::*};
 
-use super::element::{FrameMemo, TermElement};
+use super::element::{FrameMemo, HighlightMemo, TermElement};
 use super::input_bytes::encode;
 use super::links;
 use super::model::{HoveredWord, TermEvent, TermModel};
@@ -26,6 +26,9 @@ use crate::app::appearance::Inputs;
 use crate::app::appearance_rules::shows_scrollbars;
 use crate::app::shortcuts::{TerminalCopy, TerminalPaste};
 use crate::components::menu::icon_entry;
+
+#[path = "view_bar.rs"]
+mod view_bar;
 
 /// One phase of a blinking cursor.
 const BLINK: Duration = Duration::from_millis(500);
@@ -59,6 +62,13 @@ struct Press {
     /// and a release on the same link opens it.
     link: Option<HoveredWord>,
     dragged: bool,
+}
+
+impl Press {
+    /// A left press that may select: not on a link, not sent as a report.
+    fn selects(&self) -> bool {
+        self.button == MouseButton::Left && self.link.is_none() && !self.reported
+    }
 }
 
 struct OpenMenu {
@@ -130,6 +140,8 @@ pub struct TermView {
     pub(crate) laid: Option<Laid>,
     /// The cells the last frame laid out, kept for a frame made from the same.
     pub(super) frame_memo: Option<FrameMemo>,
+    /// The match and selection paths of the last frame.
+    pub(super) highlight_memo: Option<HighlightMemo>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -179,6 +191,7 @@ impl TermView {
             keeps_track: Self::show_scrollbar(cx) != Show::Never,
             laid: None,
             frame_memo: None,
+            highlight_memo: None,
             _subscriptions: subscriptions,
         }
     }
@@ -280,6 +293,7 @@ impl TermView {
     /// frame lays the cells out once more, to the same pixels.
     pub(crate) fn drop_frame(&mut self) {
         self.frame_memo = None;
+        self.highlight_memo = None;
     }
 
     #[cfg(test)]
@@ -563,7 +577,8 @@ impl TermView {
                 if self.model.read(cx).last_content().selection.is_none() {
                     let at = event.position;
                     self.model.update(cx, |model, _| {
-                        model.start_selection(SelectionType::Semantic, at)
+                        model.start_selection(SelectionType::Semantic, at);
+                        model.write_primary_selection();
                     });
                 }
                 self.deploy_context_menu(event.position, window, cx);
@@ -761,6 +776,13 @@ impl TermView {
         // The next move is reported, even in the same cell.
         self.reported = None;
         let press = self.press.take();
+        // B-T3: the selection a left press made or dragged, once, also when released off the
+        // screen.
+        if press.as_ref().is_some_and(Press::selects) {
+            self.model
+                .update(cx, |model, _| model.write_primary_selection());
+            cx.notify();
+        }
         // Off the screen a release opens no link and sends no report.
         if !over {
             return;
@@ -868,99 +890,6 @@ impl TermView {
             })
             .ok();
         }));
-    }
-
-    /// A left press on the thumb starts its drag; one elsewhere in the track moves the thumb's
-    /// middle to the pointer, with no drag.
-    fn bar_press(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        let Some(laid) = self.laid else {
-            return false;
-        };
-        let Some(thumb) = laid.thumb else {
-            return false;
-        };
-        if Self::show_scrollbar(cx) == Show::Never || !laid.track.contains(&position) {
-            return false;
-        }
-        if thumb.contains(&position) {
-            self.bar.grab = Some(position.y - thumb.top());
-            return true;
-        }
-        self.scroll_bar_to(laid, thumb, position.y - thumb.size.height / 2., cx);
-        true
-    }
-
-    /// The thumb follows a drag; else the pointer may hover it.
-    fn bar_move(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) -> bool {
-        let Some(laid) = self.laid else {
-            return false;
-        };
-        // A hidden thumb is hovered too, and that shows it.
-        let hovered = Self::show_scrollbar(cx) != Show::Never
-            && laid.thumb.is_some_and(|thumb| thumb.contains(&position));
-        if hovered != self.bar.hovered {
-            // A thumb the pointer leaves stays for a moment, then fades.
-            if !hovered {
-                self.show_bar(cx);
-            }
-            self.bar.hovered = hovered;
-            cx.notify();
-        }
-        let (Some(grab), Some(thumb)) = (self.bar.grab, laid.thumb) else {
-            return false;
-        };
-        self.scroll_bar_to(laid, thumb, position.y - grab, cx);
-        true
-    }
-
-    /// Scrolls so the thumb's top is at `top`.
-    fn scroll_bar_to(
-        &mut self,
-        laid: Laid,
-        thumb: Bounds<Pixels>,
-        top: Pixels,
-        cx: &mut Context<Self>,
-    ) {
-        let content = self.model.read(cx).last_content();
-        let (total, screen, now) = (
-            content.total_lines,
-            content.screen_lines,
-            content.display_offset,
-        );
-        let wanted = scrollbar::offset_at(laid.track, thumb.size.height, top, total, screen);
-        self.model.update(cx, |model, _| {
-            if wanted > now {
-                model.scroll_up_by(wanted - now);
-            } else if wanted < now {
-                model.scroll_down_by(now - wanted);
-            }
-        });
-        self.show_bar(cx);
-        cx.notify();
-    }
-
-    /// How much of the scrollbar shows now.
-    pub(crate) fn bar_alpha(&self, cx: &App) -> f32 {
-        match Self::show_scrollbar(cx) {
-            Show::Never => 0.,
-            Show::Always => 1.,
-            Show::Auto if self.bar.grab.is_some() || self.bar.hovered => 1.,
-            Show::Auto => self.bar.shown_at.map_or(0., |at| {
-                let now = cx.background_executor().now();
-                scrollbar::auto_alpha(now.saturating_duration_since(at))
-            }),
-        }
-    }
-
-    /// Whether the scrollbar shows in or fades out now, so frames must keep coming.
-    pub(super) fn bar_fading(&self, cx: &App) -> bool {
-        Self::show_scrollbar(cx) == Show::Auto
-            && self.bar.grab.is_none()
-            && !self.bar.hovered
-            && self.bar.shown_at.is_some_and(|at| {
-                let now = cx.background_executor().now();
-                scrollbar::auto_fading(now.saturating_duration_since(at))
-            })
     }
 }
 

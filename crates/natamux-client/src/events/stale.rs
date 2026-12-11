@@ -7,23 +7,25 @@ use std::time::Duration;
 use futures::channel::mpsc::UnboundedSender;
 use natamux_proto::agents::activity::{TaskActivity, TaskUsage};
 use natamux_proto::agents::limits::AgentLimits;
-use natamux_proto::events::kind::{
-    EventKind, IndexFailedMessage, PreparingMessage, Resource, is_task_updated, task_id_of,
-};
+use natamux_proto::events::kind::{IndexFailedMessage, PreparingMessage, Resource};
 use natamux_proto::projects::repo::Repo;
 use natamux_proto::tasks::job::Job;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::list::TerminalList;
 use natamux_proto::workspaces::workspace::{DiffStat, PreparingStep};
-use serde::Deserialize;
 use tokio::time::Instant;
 
 use crate::config::Config;
 use crate::error::ClientError;
 use crate::events::live::LinkStatus;
-use crate::events::task_body::{has_moved, task_of};
-use crate::terminals::backoff::reconnect_delay;
+use crate::events::task_body::Head;
 use crate::{agents, projects, tasks, workspaces};
+
+#[path = "stale_parts.rs"]
+mod parts;
+
+use self::parts::PartBody;
+pub(crate) use self::parts::Retry;
 
 /// Task list reads in a row that fail before the daemon is taken for gone.
 const TASK_LIST_TRIES: u32 = 3;
@@ -126,31 +128,40 @@ pub(crate) async fn timed<T>(
 
 /// The shown task whose shells a message says changed. Its list has a lane of its own
 /// (`terminal_lists.rs`), so it never waits for the reads of the other parts.
+#[cfg(test)]
 pub(crate) fn changed_shells(text: &str, shown: &BTreeSet<String>) -> Option<String> {
-    let resource = EventKind::parse(text).and_then(EventKind::resource)?;
-    let id = task_id_of(text).filter(|_| matches!(resource, Resource::Shells))?;
-    shown.contains(&id).then_some(id)
+    shells_of(&Head::parse(text)?, shown)
+}
+
+/// `changed_shells` of a message parsed once.
+pub(crate) fn shells_of(head: &Head, shown: &BTreeSet<String>) -> Option<String> {
+    let id = head.task_id.as_ref()?;
+    let shells = head.kind.resource() == Some(Resource::Shells);
+    (shells && shown.contains(id)).then(|| id.clone())
 }
 
 /// The events of one task message, and whether the task list must be read too. None for a message
 /// of another part. Pure, so `live::follow` sends them at once while a round holds the `Stale`.
 /// A move to another stage is rare: its task goes out, and the whole list is read too, a check
 /// that the merged list still matches. `task.deleted` has no task.
+#[cfg(test)]
 pub(crate) fn task_events(text: &str) -> Option<(Vec<DashboardEvent>, bool)> {
-    let resource = EventKind::parse(text).and_then(EventKind::resource)?;
-    if resource != Resource::Tasks {
+    task_events_of(Head::parse(text)?)
+}
+
+/// `task_events` of a message parsed once: its task moves into the event, with no copy.
+pub(crate) fn task_events_of(head: Head) -> Option<(Vec<DashboardEvent>, bool)> {
+    if head.kind.resource() != Some(Resource::Tasks) {
         return None;
     }
-    let task = task_of(text);
-    let read = task.is_none() || has_moved(text);
-    let mut events: Vec<DashboardEvent> = task
+    let read = head.task.is_none() || head.moved;
+    let mut events: Vec<DashboardEvent> = head
+        .task
         .into_iter()
         .map(|task| DashboardEvent::TaskChanged(Box::new(task)))
         .collect();
     // After the task: the app reads the log of the task it holds now.
-    if is_task_updated(text)
-        && let Some(task_id) = task_id_of(text)
-    {
+    if let Some(task_id) = head.task_id.filter(|_| head.updated) {
         events.push(DashboardEvent::TaskLogged { task_id });
     }
     Some((events, read))
@@ -190,42 +201,6 @@ pub(crate) struct Stale {
     task_failures: u32,
 }
 
-/// The wait before a part is read again after a read that did not get an answer.
-#[derive(Clone, Copy)]
-pub(crate) struct Retry {
-    tries: u32,
-    pub(crate) not_before: Instant,
-}
-
-impl Retry {
-    /// The wait after one more read with no answer.
-    pub(crate) fn after(before: Option<Retry>) -> Retry {
-        let tries = before.map_or(0, |retry| retry.tries);
-        Retry {
-            tries: tries.saturating_add(1),
-            not_before: Instant::now() + reconnect_delay(tries, fastrand::f64()),
-        }
-    }
-}
-
-/// The data an `activity.changed`, `usage.changed` or `jobs.changed` carries. The daemon builds
-/// it from the same state as the GET of that part (`DaemonMessage::to_json`): one task's whole
-/// activity or usage, or every job.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct PartBody {
-    task_id: Option<String>,
-    activity: Option<TaskActivity>,
-    usage: Option<TaskUsage>,
-    jobs: Option<Vec<Job>>,
-}
-
-impl PartBody {
-    fn of(text: &str) -> Option<PartBody> {
-        serde_json::from_str(text).ok()
-    }
-}
-
 impl Stale {
     /// Everything, as after a connect: messages sent while no socket was open are lost.
     pub fn everything(shown: &BTreeSet<String>) -> Stale {
@@ -252,10 +227,22 @@ impl Stale {
     }
 
     /// Marks what one message makes out of date. A workspace step comes back to pass on at once.
+    #[cfg(test)]
     pub fn note(&mut self, text: &str, shown: &BTreeSet<String>) -> Option<PreparingMessage> {
-        match EventKind::parse(text).and_then(EventKind::resource)? {
+        self.note_head(text, Head::parse(text)?, shown)
+    }
+
+    /// `note` of a message the caller parsed once into `head`.
+    pub fn note_head(
+        &mut self,
+        text: &str,
+        head: Head,
+        shown: &BTreeSet<String>,
+    ) -> Option<PreparingMessage> {
+        let task_id = head.task_id.clone();
+        match head.kind.resource()? {
             Resource::Tasks => {
-                if let Some((passed, read)) = task_events(text) {
+                if let Some((passed, read)) = task_events_of(head) {
                     self.passed.extend(passed);
                     self.tasks |= read;
                 }
@@ -288,14 +275,14 @@ impl Stale {
             Resource::Limits => self.limits = true,
             Resource::DiffStats => {
                 self.dirty = true;
-                if let Some(task_id) = task_id_of(text) {
+                if let Some(task_id) = task_id {
                     self.passed
                         .push(DashboardEvent::WorkspaceChanged { task_id });
                 }
             }
             // The list itself: `changed_shells`.
             Resource::Shells => {
-                if let Some(task_id) = task_id_of(text) {
+                if let Some(task_id) = task_id {
                     self.passed.push(DashboardEvent::ShellsChanged { task_id });
                 }
             }
@@ -308,7 +295,7 @@ impl Stale {
                 }
             }
             Resource::ReviewComments => {
-                if let Some(task_id) = task_id_of(text) {
+                if let Some(task_id) = task_id {
                     self.passed
                         .push(DashboardEvent::ReviewCommentsChanged { task_id });
                 }

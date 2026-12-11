@@ -83,6 +83,19 @@ fn an_echoed_terminal_sends_its_input_back_after_its_screen() {
 }
 
 #[test]
+fn an_echoed_terminal_gets_the_status_the_bench_sends() {
+    let fake = FakeDaemon::default();
+    let echo = fake.echo("T-status-test", "1");
+    let mut events = fake.terminal("T-status-test", "1");
+    assert_eq!(heard(&mut events).len(), 2);
+    echo.send_status(&TerminalStatus::Reconnecting);
+    assert_eq!(
+        heard(&mut events),
+        vec![TerminalEvent::Status(TerminalStatus::Reconnecting)]
+    );
+}
+
+#[test]
 fn input_to_a_terminal_with_no_echo_goes_nowhere() {
     let fake = FakeDaemon::default();
     let mut handle = fake.open_terminal("T-0146", "12");

@@ -307,6 +307,33 @@ fn graph_inputs_stay_while_no_ref_moves_and_change_when_one_does() {
 }
 
 #[test]
+fn ref_folders_are_hashed_by_time_and_size_not_by_content() {
+    let root = TempDir::new("ref-hash");
+    let file = root.path().join("main");
+    let hash = || {
+        let mut hasher = DefaultHasher::new();
+        hash_folder(root.path(), &mut hasher).unwrap();
+        hasher.finish()
+    };
+    let stamp = |secs: u64| {
+        let time = std::time::UNIX_EPOCH + Duration::from_secs(secs);
+        let file = std::fs::File::options().write(true).open(&file).unwrap();
+        file.set_modified(time).unwrap();
+    };
+    std::fs::write(&file, "aaaa\n").unwrap();
+    stamp(1_700_000_000);
+    let first = hash();
+    std::fs::write(&file, "bbbb\n").unwrap();
+    stamp(1_700_000_000);
+    assert_eq!(hash(), first);
+    stamp(1_700_000_001);
+    assert_ne!(hash(), first);
+    std::fs::write(&file, "bbbbb\n").unwrap();
+    stamp(1_700_000_000);
+    assert_ne!(hash(), first);
+}
+
+#[test]
 fn cuts_the_list_at_the_limit_and_says_so() {
     let f = fixture();
     diverged_worktree(&f);

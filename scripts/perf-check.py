@@ -10,8 +10,10 @@ OUTPUT    text files with the numbers, one run per line. A line is a JSON object
 --medians   also write the medians as JSON, to fill the baseline from a run.
 
 Each number is the median of its runs. It fails when a gated number is over its target, when a
-number is more than 20% worse than its baseline, or when a gated number is missing. Lower is
-better unless the name is in HIGHER_IS_BETTER. Prints a markdown table for the job summary.
+number is worse than its baseline by more than max(20%, 0.5 ms; the 0.5 ms only for `_ms` rows), or
+when a gated or REQUIRED number is missing. Lower is better unless the name is in
+HIGHER_IS_BETTER. A `_ok` flag counts as 1 (true) or 0 (false). Prints a markdown table for the job
+summary.
 """
 
 import argparse
@@ -22,6 +24,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORSE_SHARE = 0.20
+# The least a `_ms` row must move to count as worse: below it a run's noise decides.
+WORSE_FLOOR_MS = 0.5
 # One refresh of a 60 Hz display, as the CI runner's.
 REFRESH_MS = 16.7
 
@@ -33,11 +37,11 @@ TARGETS = {
     "slow_shell_first_frame_ms": (300, True),
     "slow_shell_first_data_ms": (1000, True),
     "task_switch_seen_p95_ms": (REFRESH_MS, False),
-    "task_switch_unseen_p95_ms": (300, True),
+    "task_switch_unseen_draw_p95_ms": (300, True),
     "event_to_row_p95_ms": (50, True),
     "event_ui_p95_ms": (1, False),
-    "diff_click_p95_ms": (100, True),
-    "palette_key_p95_ms": (REFRESH_MS, False),
+    "diff_click_draw_p95_ms": (100, True),
+    "palette_key_draw_p95_ms": (REFRESH_MS, False),
     "resize_frame_p99_ms": (REFRESH_MS, False),
     "board_frame_p95_ms": (REFRESH_MS, False),
     "app_rss_mb": (800, True),
@@ -54,8 +58,11 @@ TARGETS = {
     "table_background_draws": (0.2, True),
 }
 HIGHER_IS_BETTER = set()
+# Whole-action rows hold a wait for the display's next refresh: shown, never gated, and not
+# compared with the baseline. Their `_draw` rows are the gate (A0.4). `event_to_row` has no draw row.
+WHOLE_ACTION = {"task_switch_unseen_p95_ms", "diff_click_p95_ms", "palette_key_p95_ms"}
 # Shown with no target and no baseline until a few CI runs show what they hold.
-REPORTED = {"term_draws_per_wake", "term_flood_frame_p95_ms"}
+REPORTED = {"term_draws_per_wake", "term_flood_frame_p95_ms"} | WHOLE_ACTION
 # daemon_bench (memory per shell, hooks on the daemon's wiring) and terminal_bench.
 REPORTED |= {
     "daemon_idle_30_shells_rss_mb",
@@ -105,7 +112,6 @@ REPORTED |= {
     "gate2_key_to_echo_p95_ms",
     "gate2_hidden_draws_per_s",
     "gate2_hidden_cpu_pct",
-    "gate2_show_latency_p95_ms",
     "gate2_panes_frame_p99_ms",
 }
 # T-0396 part A: draw times (frame start to the end of its draw), the full-history resize, the
@@ -140,6 +146,190 @@ REPORTED |= {
 }
 HIGHER_IS_BETTER |= {"parse_plain_mb_s", "parse_sgr_mb_s"}
 
+# T-0438 part A: the owner's scale (300 terminals, 100,000 files, 3,000 tasks, a 100,000-line diff)
+# and the package sizes. `_us` rows are microseconds, `_kib` KiB.
+EXISTING = set(REPORTED)
+NEW = {
+    # A1 terminals, daemon
+    "shells_open_100_ms",
+    "shells_open_300_ms",
+    "shell_spawn_p95_ms",
+    "daemon_idle_300_rss_mb",
+    "daemon_busy_300_rss_mb",
+    "daemon_fds_300",
+    "close_all_64_ms",
+    "close_all_300_ms",
+    "parse_scaling_8_mb_s",
+    "parse_scaling_64_mb_s",
+    "parse_scaling_300_mb_s",
+    "timer_latency_300_p99_ms",
+    "echo_flood_300_p95_us",
+    "echo_while_attach_burst_p95_us",
+    "reattach_idle_100_ms",
+    "daemon_cpu_300_unwatched_pct",
+    "screen_resize_full_history_ms",
+    "parse_small_writes_mb_s",
+    "daemon_ring_shell_mb",
+    # A2 terminals, app
+    "term_tui_spinner_draw_p95_ms",
+    "term_wide_draw_p95_ms",
+    "term_scroll_draw_p95_ms",
+    "term_find_stall_max_ms",
+    "term_select_draw_p95_ms",
+    "agents_grid_event_draw_ms",
+    "agents_grid_draws_per_event",
+    "term_parse_app_mb_s",
+    "gate2_300_key_to_glyph_p95_ms",
+    "gate2_300_key_to_echo_p95_ms",
+    "gate2_300_hidden_draws_per_s",
+    "gate2_300_hidden_cpu_pct",
+    "gate2_300_panes_frame_p99_ms",
+    # A3 diff and Changes
+    "changes_list_100k_ms",
+    "changes_list_20000_ms",
+    "changes_get_20000_ms",
+    "file_diff_20000_ms",
+    "file_diff_repeat_ms",
+    "changes_pick_20000_draw_p50_ms",
+    "changes_pick_20000_draw_p95_ms",
+    "changes_caret_20000_draw_ms",
+    "changes_update_20000_main_ms",
+    "diff_open_100000_ms",
+    "diff_open_100000_draw_p50_ms",
+    "diff_open_100000_draw_p95_ms",
+    "diff_scroll_100000_frame_p95_ms",
+    "diff_hover_100000_frame_p95_ms",
+    "diff_update_100000_main_ms",
+    "graph_read_ms",
+    # A4 editor and index
+    "index_build_100k_ms",
+    "index_build_100k_ok",
+    "index_build_peak_rss_mb",
+    "index_open_from_disk_ms",
+    "index_refresh_13x100k_ms",
+    "index_definitions_p95_us",
+    "index_search_p95_us",
+    "index_build_echo_p95_us",
+    "index_all_start_ms",
+    "find_in_files_100k_ms",
+    "file_names_100k_ms",
+    "go_to_file_key_100k_p95_ms",
+    "file_tree_refresh_50x5000_ms",
+    "editor_jump_1mb_ms",
+    "editor_hover_50000_ms",
+    "editor_find_type_1mb_ms",
+    "editor_hold_key_50000_frame_p95_ms",
+    # A5 worktrees
+    "create_100k_ms",
+    "create_100k_fetch_ms",
+    "create_100k_checkout_ms",
+    "create_burst_20_ms",
+    "create_spawns",
+    "task_delete_100k_ms",
+    "delete_spawns",
+    "task_create_5000_ms",
+    "task_delete_5000_ms",
+    "diff_stats_300_cold_ms",
+    "diff_stats_300_expiry_spawns",
+    "repos_list_40_ms",
+    "git_call_overhead_us",
+    # A6 data and app shell
+    "task_switch_seen_3000x50_draw_p50_ms",
+    "tree_build_3000x50_ms",
+    "event_ui_3000_p95_us",
+    "list_event_3000_ms",
+    "sidebar_key_move_3000_ms",
+    "progress_frame_3000x50_ms",
+    "details_progress_100stages_frame_ms",
+    "progress_pulse_100_draw_p95_ms",
+    "first_data_3000_ms",
+    "start_300_agents_ms",
+    "hook_staged_50stages_p95_us",
+    "hook_cwd_lookup_5000_p95_us",
+    "apply_event_alloc_kib",
+    "event_fanout_kib_per_s",
+    "task_list_get_5000_ms",
+    "start_agent_5000_ms",
+    "pr_watch_burst_processes",
+    "usage_read_100mb_ms",
+    # A7 feel and size
+    "click_task_row_1500_draw_p95_ms",
+    "hover_diff_hunk_draw_p95_ms",
+    "anim_running_30_draw_p95_ms",
+    "scroll_sidebar_1500_frame_p95_ms",
+    "blur_sidebar_600_frame_p95_ms",
+    "focus_gain_draw_ms",
+    "menu_open_200_draw_ms",
+    "reconnect_grid_6_draws",
+    "bundle_mb",
+    "dmg_mb",
+    "windows_installer_mb",
+    "linux_targz_mb",
+    "appimage_mb",
+    "syntax_grammars_mb",
+}
+REPORTED |= NEW
+# Rows of the plan that no bench emits yet. Not REQUIRED, or every run would fail; move one into NEW
+# when its bench is built. Gate 2 has no show sample on CI: its report writes null.
+NOT_BUILT = {"gate2_show_latency_p95_ms", "gate2_300_show_latency_p95_ms"}
+REPORTED |= NOT_BUILT
+# Rows the benches print that no gate or plan row names: shown, never fail.
+FLOWS_MORE = (
+    "task_switch_unseen_3000x50_draw",
+    "term_flood_draw",
+    "term_grid_draw",
+    "term_tui_spinner_draw",
+    "term_wide_draw",
+    "term_scroll_draw",
+    "term_select_draw",
+    "diff_open_100000_del_draw",
+    "changes_pick_20000_tree_draw",
+    "go_to_file_key_100k_draw",
+    "go_to_file_key_100k",
+    "sidebar_key_move_3000_draw",
+    "editor_jump_1mb_draw",
+    "editor_find_type_1mb_draw",
+    "click_task_row_1500_draw",
+    "hover_diff_hunk_draw",
+    "anim_running_30_draw",
+    "scroll_sidebar_1500_frame",
+    "blur_sidebar_600_frame",
+    "progress_pulse_100_draw",
+)
+REPORTED |= {f"{flow}_{what}_ms" for flow in FLOWS_MORE for what in ("p50", "p95", "max")}
+REPORTED |= {
+    "app_rss_peak_mb",
+    "refresh_ms",
+    "event_draws_per_event",
+    "term_wide_cols",
+    "term_wide_rows",
+    "term_find_matches",
+    "diff_open_100000_del_ms",
+    "editor_jump_1mb_ms",
+    "editor_find_type_1mb_ms",
+    "find_in_files_regex_100k_ms",
+    "changes_fresh_20000_ms",
+    "index_files",
+    "index_worktrees",
+    "index_refresh_ok",
+    "index_store_mb",
+    "index_build_echo_build_ms",
+    "create_100k_workers_ms",
+}
+REPORTED |= {
+    f"tasks300_{what}" for what in ("focus_cpu_pct", "background_cpu_pct", "focus_draws", "background_draws")
+}
+HIGHER_IS_BETTER |= {
+    "parse_scaling_8_mb_s",
+    "parse_scaling_64_mb_s",
+    "parse_scaling_300_mb_s",
+    "parse_small_writes_mb_s",
+    "term_parse_app_mb_s",
+    "index_build_100k_ok",
+}
+# A missing number fails the run (a bench that did not run must not pass as no data).
+REQUIRED = (set(TARGETS) | EXISTING | NEW) - NOT_BUILT
+
 
 def parse_line(line):
     """The numbers of one line, or {} when it holds none."""
@@ -161,7 +351,7 @@ def parse_line(line):
         return {
             key: float(value)
             for key, value in data.items()
-            if isinstance(value, (int, float)) and not isinstance(value, bool)
+            if isinstance(value, (int, float)) and (not isinstance(value, bool) or key.endswith("_ok"))
         }
     numbers = {}
     for token in body.split():
@@ -186,10 +376,13 @@ def collect(texts):
     return runs
 
 
-def worse_than(value, baseline, higher):
+def worse_than(value, baseline, higher, name=""):
+    room = baseline * WORSE_SHARE
+    if name.endswith("_ms"):
+        room = max(room, WORSE_FLOOR_MS)
     if higher:
-        return value < baseline * (1 - WORSE_SHARE)
-    return value > baseline * (1 + WORSE_SHARE)
+        return value < baseline - room
+    return value > baseline + room
 
 
 def over(value, target, higher):
@@ -199,14 +392,14 @@ def over(value, target, higher):
 def check(runs, baseline):
     """Rows of (name, median, runs, target, baseline, result, failed), sorted by name."""
     rows = []
-    for name in sorted(set(runs) | set(TARGETS) | set(baseline) | REPORTED):
+    for name in sorted(set(runs) | set(TARGETS) | set(baseline) | REPORTED | REQUIRED):
         values = runs.get(name, [])
         target, gated = TARGETS.get(name, (None, False))
-        base = baseline.get(name)
+        base = None if name in WHOLE_ACTION else baseline.get(name)
         higher = name in HIGHER_IS_BETTER
         if not values:
-            failed = gated
-            result = "missing" if gated else "no data"
+            failed = gated or name in REQUIRED
+            result = "missing" if failed else "no data"
             rows.append((name, None, 0, target, base, result, failed))
             continue
         median = statistics.median(values)
@@ -215,8 +408,8 @@ def check(runs, baseline):
         if target is not None and over(median, target, higher):
             problems.append("over target" if gated else "over target (not gated yet)")
             failed = gated
-        if base is not None and worse_than(median, base, higher):
-            problems.append(f"{int(WORSE_SHARE * 100)}% worse than baseline")
+        if base is not None and worse_than(median, base, higher, name):
+            problems.append("worse than baseline")
             failed = True
         result = ", ".join(problems) or "ok"
         rows.append((name, median, len(values), target, base, result, failed))

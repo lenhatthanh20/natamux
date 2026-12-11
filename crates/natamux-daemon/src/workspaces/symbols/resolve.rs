@@ -1,8 +1,8 @@
 //! Answers of the code index: where a name is defined (with the class chain of PHP and a ranking
 //! by closeness to the file asked from) and the fuzzy search of Go to Symbol in Workspace
-//! (T-0434). Pure: it reads a `Snapshot` and nothing else.
+//! (T-0434). Pure: it reads a `Snapshot` and its kept maps (`maps.rs`) and nothing else.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use natamux_proto::workspaces::symbols::{DefinitionQuery, SymbolHit, SymbolList};
@@ -11,6 +11,7 @@ use natamux_syntax::lookup::Want;
 use natamux_syntax::php_facts::PhpClass;
 
 use crate::workspaces::symbols::blobs::{BlobEntry, Def};
+use crate::workspaces::symbols::maps::DefAt;
 use crate::workspaces::symbols::parse::{Types, lang_of};
 use crate::workspaces::symbols::worktree::Snapshot;
 
@@ -90,10 +91,9 @@ struct Context<'a> {
 
 impl<'a> Context<'a> {
     fn new(snap: &'a Snapshot, from: &'a str, types: &Types) -> Context<'a> {
-        let includes: Vec<&str> = snap
-            .files
-            .iter()
-            .find(|(path, _)| &**path == from)
+        let file = snap.maps().by_path.get(from).copied();
+        let includes: Vec<&str> = file
+            .and_then(|file| snap.files.get(file as usize))
             .and_then(|(_, entry)| entry.facts.as_deref())
             .map(|facts| {
                 facts
@@ -139,27 +139,22 @@ struct ClassRef<'a> {
     class: &'a PhpClass,
 }
 
-/// The classes of every PHP file by lower case full name.
-fn class_index(snap: &Snapshot) -> HashMap<String, Vec<ClassRef<'_>>> {
-    let mut index: HashMap<String, Vec<ClassRef<'_>>> = HashMap::new();
-    for (path, entry) in &snap.files {
-        let Some(facts) = entry.facts.as_deref() else {
-            continue;
-        };
-        for class in &facts.classes {
-            let key = class.name.to_ascii_lowercase();
-            index
-                .entry(key)
-                .or_default()
-                .push(ClassRef { entry, path, class });
-        }
-    }
-    index
+/// The classes of `key` (a lower case full name), from the kept class map.
+fn classes_named<'a>(snap: &'a Snapshot, key: &str) -> Vec<ClassRef<'a>> {
+    let Some(found) = snap.maps().classes.get(key) else {
+        return Vec::new();
+    };
+    let class_at = |&(file, at): &(u32, u32)| {
+        let (path, entry) = snap.files.get(file as usize)?;
+        let class = entry.facts.as_deref()?.classes.get(at as usize)?;
+        Some(ClassRef { entry, path, class })
+    };
+    found.iter().filter_map(class_at).collect()
 }
 
 /// The class, its traits, up its `extends` chain, then the `implements` of all of them. At most
 /// `MAX_STEPS` classes, and a class that came before is not followed again (a loop ends).
-fn chain<'a>(index: &HashMap<String, Vec<ClassRef<'a>>>, start: &str) -> Vec<ClassRef<'a>> {
+fn chain<'a>(snap: &'a Snapshot, start: &str) -> Vec<ClassRef<'a>> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut out: Vec<ClassRef<'a>> = Vec::new();
     let mut steps = 0;
@@ -169,7 +164,7 @@ fn chain<'a>(index: &HashMap<String, Vec<ClassRef<'a>>>, start: &str) -> Vec<Cla
             return Vec::new();
         }
         steps += 1;
-        let found = index.get(&key).cloned().unwrap_or_default();
+        let found = classes_named(snap, &key);
         out.extend(found.iter().copied());
         found
     };
@@ -197,12 +192,7 @@ fn returned_class(snap: &Snapshot, query: &DefinitionQuery) -> Option<String> {
         Some(class) => format!("{}::{name}", class.trim_start_matches('\\')),
         None => name.to_string(),
     };
-    snap.files
-        .iter()
-        .filter_map(|(_, entry)| entry.facts.as_deref())
-        .flat_map(|facts| facts.returns.iter())
-        .find(|(from, _)| from.eq_ignore_ascii_case(&key))
-        .map(|(_, class)| class.clone())
+    snap.maps().returns.get(&key.to_ascii_lowercase()).cloned()
 }
 
 fn in_chain<'a>(
@@ -211,8 +201,7 @@ fn in_chain<'a>(
     query: &DefinitionQuery,
     want: Want,
 ) -> Vec<Found<'a>> {
-    let index = class_index(snap);
-    for owner in chain(&index, class) {
+    for owner in chain(snap, class) {
         let short = owner.class.name.rsplit('\\').next().unwrap_or_default();
         let defs: Vec<Found<'a>> = owner
             .entry
@@ -239,19 +228,33 @@ fn in_chain<'a>(
     Vec::new()
 }
 
+/// Every definition of the name and kind, from the kept name maps, in file order.
 fn scan<'a>(
     snap: &'a Snapshot,
     query: &DefinitionQuery,
     want: Want,
     ctx: &Context<'_>,
 ) -> Vec<Found<'a>> {
+    let maps = snap.maps();
+    let exact = maps.by_name.get(query.name.as_str());
+    let exact = exact.and_then(|&at| maps.names.get(at));
+    let key = query.name.to_ascii_lowercase();
+    let lower = maps.by_lower.get(key.as_str());
+    let mut places: Vec<DefAt> = exact.map(|name| name.defs.clone()).unwrap_or_default();
+    places.extend(lower.into_iter().flatten().copied());
+    places.sort_unstable();
+    places.dedup();
     let mut found = Vec::new();
-    for (path, entry) in &snap.files {
-        for def in &entry.defs {
-            if fits(want, def.kind) && name_is(entry.lang, def, &query.name) {
-                let rank = ctx.rank(path, entry.lang);
-                found.push(Found { rank, path, def });
-            }
+    for (file, at) in places {
+        let Some((path, entry)) = snap.files.get(file as usize) else {
+            continue;
+        };
+        let Some(def) = entry.defs.get(at as usize) else {
+            continue;
+        };
+        if fits(want, def.kind) && name_is(entry.lang, def, &query.name) {
+            let rank = ctx.rank(path, entry.lang);
+            found.push(Found { rank, path, def });
         }
     }
     found
@@ -289,12 +292,12 @@ pub fn definitions(snap: &Snapshot, query: &DefinitionQuery, types: &Types) -> S
 }
 
 /// 0 the name is the query, 1 starts with it, 2 holds it, 3 holds its letters in order.
-fn fuzzy(query: &str, letters: &[char], name: &str) -> Option<u8> {
+/// `lower` is the kept lower case of `name`.
+fn fuzzy(query: &str, letters: &[char], name: &str, lower: &str) -> Option<u8> {
     let mut chars = name.chars().flat_map(char::to_lowercase);
     for letter in letters {
         chars.find(|c| c == letter)?;
     }
-    let lower = name.to_lowercase();
     Some(if lower == query {
         0
     } else if lower.starts_with(query) {
@@ -307,27 +310,36 @@ fn fuzzy(query: &str, letters: &[char], name: &str) -> Option<u8> {
 }
 
 /// The definitions whose name fuzzy-matches `query`, best first. An empty query gives none.
+/// Each distinct name is matched once.
 pub fn search(snap: &Snapshot, query: &str) -> SymbolList {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
         return SymbolList::default();
     }
     let letters: Vec<char> = query.chars().collect();
-    let mut matched: Vec<(u8, usize, &Arc<str>, &Def)> = Vec::new();
-    for (path, entry) in &snap.files {
-        for def in &entry.defs {
-            if let Some(score) = fuzzy(&query, &letters, &def.name) {
-                matched.push((score, def.name.len(), path, def));
+    let mut matched: Vec<(u8, usize, &Arc<str>, &Def, DefAt)> = Vec::new();
+    for name in &snap.maps().names {
+        let Some(score) = fuzzy(&query, &letters, &name.name, &name.lower) else {
+            continue;
+        };
+        for &(file, at) in &name.defs {
+            let Some((path, entry)) = snap.files.get(file as usize) else {
+                continue;
+            };
+            if let Some(def) = entry.defs.get(at as usize) {
+                matched.push((score, def.name.len(), path, def, (file, at)));
             }
         }
     }
-    matched.sort_unstable_by(|a, b| (a.0, a.1, a.2, a.3.row).cmp(&(b.0, b.1, b.2, b.3.row)));
+    // The place last: the order of the old walk over the files for equal keys.
+    matched
+        .sort_unstable_by(|a, b| (a.0, a.1, a.2, a.3.row, a.4).cmp(&(b.0, b.1, b.2, b.3.row, b.4)));
     let truncated = matched.len() > MAX_SEARCH;
     matched.truncate(MAX_SEARCH);
     SymbolList {
         hits: matched
             .iter()
-            .map(|(_, _, path, def)| hit(path, def, false))
+            .map(|(_, _, path, def, _)| hit(path, def, false))
             .collect(),
         truncated,
     }
@@ -336,3 +348,7 @@ pub fn search(snap: &Snapshot, query: &str) -> SymbolList {
 #[cfg(test)]
 #[path = "resolve_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "resolve_old_tests.rs"]
+mod old;

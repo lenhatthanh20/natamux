@@ -3,7 +3,8 @@
 //! Names and paths are interned: one `Arc<str>` copy per project.
 
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use natamux_core::workspaces::private_dir::{append_options, private_dir, write_p
 use natamux_syntax::definitions::{Definition, Kind};
 use natamux_syntax::languages::LANGS;
 use natamux_syntax::php_facts::{PhpClass, PhpFacts};
+use serde::Deserialize;
 use serde_json::{Value, json};
 
 /// A blob is parsed again for a language it was not parsed for.
@@ -70,32 +72,87 @@ pub struct BlobStore {
     names: Interner,
     /// Lines in the file, also the ones a later line replaced.
     lines: usize,
+    /// Lines after the last compaction, or the last one that was not needed.
+    compacted: usize,
+    /// The file was read.
+    loaded: bool,
+}
+
+/// One line of the file, typed: read without a `Value` tree.
+#[derive(Deserialize)]
+struct Line {
+    o: String,
+    l: String,
+    d: Vec<(String, String, Option<String>, String, u32, u32)>,
+    #[serde(default)]
+    f: Option<FactsLine>,
+}
+
+/// One class of a facts line: name, parent, interfaces, traits.
+type ClassLine = (String, Option<String>, Vec<String>, Vec<String>);
+
+#[derive(Deserialize)]
+struct FactsLine {
+    #[serde(default)]
+    n: Option<String>,
+    #[serde(default)]
+    u: Vec<(String, String)>,
+    #[serde(default)]
+    c: Vec<ClassLine>,
+    #[serde(default)]
+    r: Vec<(String, String)>,
+    #[serde(default)]
+    i: Vec<String>,
 }
 
 impl BlobStore {
     /// Reads the file when there is one. A line that cannot be read is left out.
     pub fn open(file: Option<PathBuf>) -> BlobStore {
-        let mut store = BlobStore {
+        let mut store = BlobStore::later(file);
+        store.load();
+        store
+    }
+
+    /// A store whose file is read on the first `load` (T-0438 B-E2): the daemon start opens no
+    /// index file.
+    pub fn later(file: Option<PathBuf>) -> BlobStore {
+        BlobStore {
             file,
             by_oid: HashMap::new(),
             names: Interner::default(),
             lines: 0,
+            compacted: 0,
+            loaded: false,
+        }
+    }
+
+    /// Reads the file once, line by line.
+    pub fn load(&mut self) {
+        if std::mem::replace(&mut self.loaded, true) {
+            return;
+        }
+        let Some(file) = self.file.as_ref().and_then(|file| File::open(file).ok()) else {
+            return;
         };
-        let text = store
-            .file
-            .as_ref()
-            .and_then(|file| std::fs::read_to_string(file).ok())
-            .unwrap_or_default();
-        for line in text.lines() {
-            store.lines += 1;
-            if let Some(entry) = serde_json::from_str::<Value>(line)
+        for line in BufReader::new(file).split(b'\n') {
+            let Ok(line) = line else {
+                break;
+            };
+            self.lines += 1;
+            if let Some(entry) = serde_json::from_slice::<Line>(&line)
                 .ok()
-                .and_then(|value| store.entry_from(&value))
+                .and_then(|line| self.entry_from(line))
             {
-                store.insert(Arc::new(entry));
+                self.insert(Arc::new(entry));
             }
         }
-        store
+        self.compacted = self.len();
+    }
+
+    /// Whether the file grew to over twice its size after the last compaction (and `floor`), so
+    /// the live blobs are worth working out (T-0438 B-E5).
+    pub fn wants_compact(&self, floor: usize) -> bool {
+        self.lines > floor.max(self.compacted * 2)
     }
 
     /// The project is removed: later adds and compacts no longer write the file.
@@ -189,6 +246,7 @@ impl BlobStore {
     /// (and at least `floor`). Gives whether it did.
     pub fn compact(&mut self, live: &HashSet<BlobKey>, floor: usize) -> bool {
         if self.lines <= floor.max(live.len() * 2) {
+            self.compacted = self.lines;
             return false;
         }
         for entries in self.by_oid.values_mut() {
@@ -196,6 +254,7 @@ impl BlobStore {
         }
         self.by_oid.retain(|_, entries| !entries.is_empty());
         self.lines = self.len();
+        self.compacted = self.lines;
         let Some(file) = self.file.clone() else {
             return true;
         };
@@ -212,32 +271,26 @@ impl BlobStore {
         true
     }
 
-    fn entry_from(&mut self, value: &Value) -> Option<BlobEntry> {
-        let lang = LANGS
-            .iter()
-            .find(|lang| lang.name == value["l"].as_str().unwrap_or_default())?
-            .name;
-        let oid = self.names.get(value["o"].as_str()?);
-        let mut defs = Vec::new();
-        for row in value["d"].as_array()? {
-            let row = row.as_array()?;
-            let text = |at: usize| row.get(at).and_then(Value::as_str);
-            let number = |at: usize| row.get(at).and_then(Value::as_u64).unwrap_or(0) as u32;
-            defs.push(Def {
-                name: self.names.get(text(0)?),
-                kind: Kind::parse(text(1)?),
-                container: text(2).map(|name| self.names.get(name)),
-                text: text(3)?.into(),
-                row: number(4),
-                column: number(5),
-            });
-        }
-        let facts = value.get("f").map(facts_from).map(Box::new);
+    fn entry_from(&mut self, line: Line) -> Option<BlobEntry> {
+        let lang = LANGS.iter().find(|lang| lang.name == line.l)?.name;
+        let oid = self.names.get(&line.o);
+        let defs = line
+            .d
+            .into_iter()
+            .map(|(name, kind, container, text, row, column)| Def {
+                name: self.names.get(&name),
+                kind: Kind::parse(&kind),
+                container: container.map(|name| self.names.get(&name)),
+                text: text.into_boxed_str(),
+                row,
+                column,
+            })
+            .collect();
         Some(BlobEntry {
             oid,
             lang,
             defs,
-            facts,
+            facts: line.f.map(facts_from).map(Box::new),
         })
     }
 }
@@ -279,42 +332,22 @@ fn facts_json(facts: &PhpFacts) -> Value {
     })
 }
 
-fn strings(value: &Value) -> Vec<String> {
-    let list = value.as_array().into_iter().flatten();
-    list.filter_map(|item| item.as_str().map(str::to_string))
-        .collect()
-}
-
-fn pairs(value: &Value) -> Vec<(String, String)> {
-    let list = value.as_array().into_iter().flatten();
-    list.filter_map(|item| {
-        let pair = item.as_array()?;
-        Some((
-            pair.first()?.as_str()?.into(),
-            pair.get(1)?.as_str()?.into(),
-        ))
-    })
-    .collect()
-}
-
-fn facts_from(value: &Value) -> PhpFacts {
-    let classes = value["c"].as_array().into_iter().flatten();
+fn facts_from(line: FactsLine) -> PhpFacts {
     PhpFacts {
-        namespace: value["n"].as_str().map(str::to_string),
-        uses: pairs(&value["u"]),
-        classes: classes
-            .filter_map(|c| {
-                let c = c.as_array()?;
-                Some(PhpClass {
-                    name: c.first()?.as_str()?.to_string(),
-                    extends: c.get(1)?.as_str().map(str::to_string),
-                    implements: strings(c.get(2)?),
-                    traits: strings(c.get(3)?),
-                })
+        namespace: line.n,
+        uses: line.u,
+        classes: line
+            .c
+            .into_iter()
+            .map(|(name, extends, implements, traits)| PhpClass {
+                name,
+                extends,
+                implements,
+                traits,
             })
             .collect(),
-        returns: pairs(&value["r"]),
-        includes: strings(&value["i"]),
+        returns: line.r,
+        includes: line.i,
     }
 }
 

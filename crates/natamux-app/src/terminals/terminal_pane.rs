@@ -161,7 +161,37 @@ impl TerminalPane {
 
 /// When the terminal left the open state, so the strip waits 200 ms before it shows: a fast
 /// connect shows no flash (`.hm-late-in`).
-struct StripClock(Option<Instant>);
+#[derive(Default)]
+struct StripWait {
+    since: Option<Instant>,
+    /// The one timer for the delay is set.
+    armed: bool,
+    /// The timer ran out: the strip shows, whatever the clock says.
+    due: bool,
+}
+
+impl StripWait {
+    /// Whether the strip shows at `now`, and how long the timer waits when it is to be set now.
+    /// It is set once a wait: a draw per refresh would cost every pane of a grid a frame each.
+    fn poll(&mut self, failed: bool, now: Instant) -> (bool, Option<Duration>) {
+        let since = *self.since.get_or_insert(now);
+        let waited = now.saturating_duration_since(since);
+        if self.due || strip_shows(failed, waited) {
+            return (true, None);
+        }
+        if self.armed {
+            return (false, None);
+        }
+        self.armed = true;
+        (false, Some(STRIP_DELAY.saturating_sub(waited)))
+    }
+}
+
+struct StripClock {
+    wait: StripWait,
+    /// Dropped, so stopped, when the terminal is open again.
+    _wake: Option<gpui::Task<()>>,
+}
 
 /// The strip shows a failure at once, and connecting or reconnecting after this long.
 pub fn strip_shows(failed: bool, waited: Duration) -> bool {
@@ -174,17 +204,36 @@ impl TerminalPane {
         let clock = window.use_keyed_state(
             SharedString::from(format!("{}-strip", self.key)),
             cx,
-            |_, _| StripClock(None),
+            |_, _| StripClock {
+                wait: StripWait::default(),
+                _wake: None,
+            },
         );
         let Some(text) = strip_text(status) else {
-            clock.update(cx, |clock, _| clock.0 = None);
+            clock.update(cx, |clock, _| {
+                clock.wait = StripWait::default();
+                clock._wake = None;
+            });
             return None;
         };
-        let since = clock.update(cx, |clock, _| *clock.0.get_or_insert_with(Instant::now));
         let failed = matches!(status, TerminalStatus::Failed(_));
-        if !strip_shows(failed, since.elapsed()) {
-            // Draws again until the delay has passed; at most 200 ms of frames.
-            window.request_animation_frame();
+        let shows = clock.update(cx, |clock, cx| {
+            let (shows, wait) = clock.wait.poll(failed, Instant::now());
+            if let Some(wait) = wait {
+                // Notifying the clock draws the pane that renders it again.
+                clock._wake = Some(cx.spawn(async move |clock, cx| {
+                    cx.background_executor().timer(wait).await;
+                    clock
+                        .update(cx, |clock, cx| {
+                            clock.wait.due = true;
+                            cx.notify();
+                        })
+                        .ok();
+                }));
+            }
+            shows
+        });
+        if !shows {
             return None;
         }
         let colors = cx.theme().colors();
@@ -381,98 +430,5 @@ impl RenderOnce for TerminalPane {
 }
 
 #[cfg(test)]
-mod tests {
-    use natamux_proto::tasks::task::TaskState;
-
-    use super::*;
-
-    fn task(id: &str, state: TaskState) -> Task {
-        Task {
-            id: id.into(),
-            title: "A task".into(),
-            state,
-            stage: "implement".into(),
-            workspace: Some("/w".into()),
-            agent: None,
-            parent_id: None,
-            repo: None,
-            updated_at: "2026-10-22T00:00:00.000Z".into(),
-            ..Task::default()
-        }
-    }
-
-    #[test]
-    fn keeps_the_socket_while_the_same_task_stays_live() {
-        let running = task("T-1", TaskState::Running);
-        let review = task("T-1", TaskState::Review);
-        assert!(!needs_new_terminal(Some(&running), &review, true, true));
-    }
-
-    #[test]
-    fn a_task_that_finishes_drops_its_socket_and_one_that_starts_connects() {
-        let running = task("T-1", TaskState::Running);
-        let done = task("T-1", TaskState::Done);
-        assert!(needs_new_terminal(Some(&running), &done, true, false));
-        assert!(needs_new_terminal(Some(&done), &running, false, true));
-        assert!(!needs_new_terminal(Some(&done), &done, false, false));
-    }
-
-    #[test]
-    fn another_task_gets_its_own_socket() {
-        let one = task("T-1", TaskState::Running);
-        let two = task("T-2", TaskState::Running);
-        assert!(needs_new_terminal(Some(&one), &two, true, true));
-        assert!(needs_new_terminal(None, &two, false, true));
-    }
-
-    fn list(terminals: &[&str], agents: &[&str]) -> TerminalList {
-        TerminalList {
-            terminals: terminals.iter().map(|name| name.to_string()).collect(),
-            agents: agents.iter().map(|name| name.to_string()).collect(),
-            ..TerminalList::default()
-        }
-    }
-
-    #[test]
-    fn opens_the_first_agent_terminal_in_the_daemons_order() {
-        let terminals = list(&["5", "1", "2"], &["2", "1"]);
-        assert_eq!(first_agent_terminal(Some(&terminals)).as_deref(), Some("1"));
-        assert_eq!(
-            first_agent_terminal(Some(&list(&[], &["3"]))).as_deref(),
-            Some("3")
-        );
-    }
-
-    #[test]
-    fn a_task_with_no_agent_terminal_opens_none() {
-        assert_eq!(first_agent_terminal(Some(&list(&["5"], &[]))), None);
-        assert_eq!(first_agent_terminal(None), None);
-    }
-
-    #[test]
-    fn the_strip_waits_200_ms_unless_the_terminal_failed() {
-        assert!(!strip_shows(false, Duration::from_millis(150)));
-        assert!(strip_shows(false, Duration::from_millis(200)));
-        assert!(strip_shows(true, Duration::ZERO));
-    }
-
-    #[test]
-    fn says_the_exit_code_only_when_it_is_not_0_and_the_task_runs() {
-        assert_eq!(
-            ended_text(Some(2), false),
-            "The terminal ended. Exit code 2."
-        );
-        assert_eq!(ended_text(Some(0), false), "The terminal ended.");
-        assert_eq!(ended_text(Some(2), true), "The terminal ended.");
-        assert_eq!(ended_text(None, false), "The terminal ended.");
-    }
-
-    #[test]
-    fn says_after_how_many_idle_minutes_the_terminal_paused_and_shows_no_strip() {
-        assert_eq!(
-            paused_text(30),
-            "Paused after 30 min idle. Starts again when shown."
-        );
-        assert_eq!(strip_text(&TerminalStatus::Paused { minutes: 30 }), None);
-    }
-}
+#[path = "terminal_pane_tests.rs"]
+mod tests;

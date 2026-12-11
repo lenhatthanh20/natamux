@@ -7,13 +7,17 @@ use natamux_proto::tasks::task::{Task, TaskState};
 /// The tasks this task waits for: those it depends on that are not done. A task that does not
 /// exist (any more) is not waited for.
 pub fn waiting_on(task: &Task, all: &[Task]) -> Vec<String> {
+    // The last task with that id wins, as in a JS Map.
+    waiting_on_by(task, |id| {
+        all.iter().rfind(|other| other.id == id).map(|t| t.state)
+    })
+}
+
+/// `waiting_on` with a lookup of a task's state by id, for a caller that keeps tasks by id.
+pub fn waiting_on_by(task: &Task, state_of: impl Fn(&str) -> Option<TaskState>) -> Vec<String> {
     task.depends_on
         .iter()
-        .filter(|id| {
-            // The last task with that id wins, as in a JS Map.
-            let state = all.iter().rfind(|other| &other.id == *id).map(|t| t.state);
-            state.is_some_and(|state| state != TaskState::Done)
-        })
+        .filter(|id| state_of(id).is_some_and(|state| state != TaskState::Done))
         .cloned()
         .collect()
 }
@@ -21,12 +25,17 @@ pub fn waiting_on(task: &Task, all: &[Task]) -> Vec<String> {
 /// The subtasks of this task that are not finished. Its next stage waits for them, as their work
 /// is merged into its branch.
 pub fn open_subtasks(task: &Task, all: &[Task]) -> Vec<String> {
-    all.iter()
-        .filter(|other| {
-            other.parent_id.as_deref() == Some(task.id.as_str())
-                && other.state != TaskState::Done
-                && other.state != TaskState::Cancelled
-        })
+    let children = all
+        .iter()
+        .filter(|other| other.parent_id.as_deref() == Some(task.id.as_str()));
+    open_of(children)
+}
+
+/// `open_subtasks` of the subtasks of a task, for a caller that keeps them by parent.
+pub fn open_of<'a>(children: impl IntoIterator<Item = &'a Task>) -> Vec<String> {
+    children
+        .into_iter()
+        .filter(|other| other.state != TaskState::Done && other.state != TaskState::Cancelled)
         .map(|other| other.id.clone())
         .collect()
 }
@@ -114,6 +123,30 @@ mod tests {
         let all = family();
         assert_eq!(open_subtasks(&all[0], &all), ids(&["T-0002", "T-0005"]));
         assert!(open_subtasks(&all[1], &all).is_empty());
+    }
+
+    #[test]
+    fn the_lookup_versions_give_what_the_list_versions_give() {
+        let mut all = family();
+        all.push(task("T-0007", TaskState::Running, None, &[]));
+        let by_id: HashMap<&str, &Task> = all.iter().map(|task| (task.id.as_str(), task)).collect();
+        let state_of = |id: &str| by_id.get(id).map(|task| task.state);
+        for each in &all {
+            let waiting = task(
+                "T-0100",
+                TaskState::Ready,
+                None,
+                &[each.id.as_str(), "T-0099"],
+            );
+            assert_eq!(
+                waiting_on_by(&waiting, state_of),
+                waiting_on(&waiting, &all)
+            );
+            let children = all
+                .iter()
+                .filter(|other| other.parent_id.as_deref() == Some(each.id.as_str()));
+            assert_eq!(open_of(children), open_subtasks(each, &all));
+        }
     }
 
     #[test]

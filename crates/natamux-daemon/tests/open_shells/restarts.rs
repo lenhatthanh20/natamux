@@ -81,7 +81,7 @@ fn gives_the_same_file_after_a_stop_as_after_a_kill() {
     let killed = two_agents(dir.path());
     killed.terminals.set_program(T, "2", None);
     killed.advance(EXIT_CONFIRM_MS);
-    let after_kill = read_open_shells(dir.path(), T);
+    let after_kill = killed.read(T);
     killed.shells.stop();
     std::fs::remove_dir_all(dir.path().join("tasks")).unwrap();
 
@@ -290,7 +290,7 @@ fn keeps_the_same_agents_through_many_restarts_killed_or_stopped_opened_or_not()
         current = next;
     }
     assert_eq!(
-        read_open_shells(dir.path(), T),
+        current.read(T),
         vec![
             open("2", Some("codex"), Some("x-2")),
             open("3", Some("claude-code"), Some("a-3"))

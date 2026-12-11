@@ -62,8 +62,10 @@ pub async fn changes(state: Arc<AppState>, id: String, query: &str) -> Answer {
         Err(answer) => return *answer,
     };
     answer(StatusCode::OK, move || {
-        let changes = state.workspaces.changes(&id, fresh)?;
+        // The shared list, not a copy of it.
+        let changes = state.workspaces.change_list(&id, fresh)?;
         let list: Vec<Value> = changes
+            .entries
             .iter()
             .map(|entry| change_json(entry, true))
             .collect();
@@ -182,7 +184,7 @@ pub async fn file_names(state: Arc<AppState>, id: String) -> Answer {
         Err(answer) => return *answer,
     };
     answer(StatusCode::OK, move || {
-        Ok(to_value(&state.workspaces.file_names(&id)?))
+        Ok(to_value(&*state.workspaces.file_names(&id)?))
     })
     .await
 }

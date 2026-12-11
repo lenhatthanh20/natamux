@@ -174,8 +174,7 @@ impl DashboardData {
         self.by_id.get(id).map(|task| &**task)
     }
 
-    /// `task`, shared.
-    #[cfg(test)]
+    /// `task`, shared: a view that keeps it copies a pointer, not the task.
     pub fn shared_task(&self, id: &str) -> Option<&Arc<Task>> {
         self.by_id.get(id)
     }

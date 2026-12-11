@@ -108,15 +108,7 @@ pub(crate) fn run_checked(
     if let Some(refused) = crate::offline::backstop(cwd, args, pinned) {
         return Err(refused);
     }
-    let env = call_env(cwd, env);
-    let mut command = Command::new("git");
-    command
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .envs(env.iter().map(|(key, value)| (key, value)));
-    // After the caller's variables: the pinned git folders of an isolated worktree must win.
-    natamux_core::security::harden_git_in(&mut command, cwd, &env);
-    command.args(args).current_dir(cwd);
-    natamux_core::login_path::apply(&mut command);
+    let command = git_command(cwd, args, env);
     note_spawn();
     let ran = capture_bytes(
         command,
@@ -132,6 +124,107 @@ pub(crate) fn run_checked(
         args.first().unwrap_or(&""),
         error_text(&ran, args)
     ))))
+}
+
+/// The git process of `run_checked` and `git_stream_records`, with no pipes set yet.
+fn git_command(cwd: &Path, args: &[&str], env: &[(String, String)]) -> Command {
+    let env = call_env(cwd, env);
+    let mut command = Command::new("git");
+    command
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .envs(env.iter().map(|(key, value)| (key, value)));
+    // After the caller's variables: the pinned git folders of an isolated worktree must win.
+    natamux_core::security::harden_git_in(&mut command, cwd, &env);
+    command.args(args).current_dir(cwd);
+    natamux_core::login_path::apply(&mut command);
+    command
+}
+
+/// Runs git and gives each NUL-ended record of its stdout to `on_record` as it comes, with no
+/// cap: a file list of a large repository passes the 10 MB of `MAX_OUTPUT_BYTES`. The stderr
+/// keeps that cap. A git that fails, or a stdout that ends inside a record, is an error, never a
+/// short list.
+pub fn git_stream_records(
+    cwd: &Path,
+    args: &[&str],
+    on_record: &mut dyn FnMut(&[u8]),
+) -> Result<(), GitError> {
+    // Git's stderr and the arguments can hold a remote URL with a token in it.
+    let fail = |detail: &str| {
+        let name = args.first().unwrap_or(&"");
+        GitError(redact_text(&format!("git {name} failed: {detail}")))
+    };
+    if let Some(refused) = crate::offline::backstop(cwd, args, false) {
+        return Err(refused);
+    }
+    let mut command = git_command(cwd, args, &[]);
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    note_spawn();
+    let mut child = command.spawn().map_err(|error| {
+        if error.kind() == std::io::ErrorKind::NotFound {
+            fail("git is not installed or not on the PATH")
+        } else {
+            fail(&error.to_string())
+        }
+    })?;
+    let stderr = child
+        .stderr
+        .take()
+        .map(|pipe| std::thread::spawn(move || read_capped(pipe)));
+    let read = match child.stdout.take() {
+        Some(pipe) => read_records(pipe, on_record),
+        None => Err(std::io::Error::other("no pipe to git")),
+    };
+    if read.is_err() {
+        let _ = child.kill();
+    }
+    let status = child.wait();
+    let stderr = stderr
+        .and_then(|reader| reader.join().ok())
+        .unwrap_or_default();
+    let ok = status.is_ok_and(|done| done.success());
+    match read {
+        Ok(()) if ok => Ok(()),
+        _ if !js_trim(&stderr).is_empty() => Err(fail(js_trim(&stderr))),
+        Err(error) => Err(fail(&error.to_string())),
+        Ok(()) => Err(fail(&format!("Command failed: git {}", args.join(" ")))),
+    }
+}
+
+/// Gives each record of `pipe` that ends with a NUL byte to `on_record`, without the NUL; empty
+/// records are left out. Bytes after the last NUL mean the stream was cut: an error.
+pub fn read_records(pipe: impl Read, on_record: &mut dyn FnMut(&[u8])) -> std::io::Result<()> {
+    let mut reader = BufReader::with_capacity(64 * 1024, pipe);
+    let mut record = Vec::new();
+    loop {
+        record.clear();
+        if reader.read_until(0, &mut record)? == 0 {
+            return Ok(());
+        }
+        if record.pop() != Some(0) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "the output of git ended inside a record",
+            ));
+        }
+        if !record.is_empty() {
+            on_record(&record);
+        }
+    }
+}
+
+/// The stderr up to `MAX_OUTPUT_BYTES`; the rest is read and dropped, so git never blocks on it.
+fn read_capped(mut pipe: impl Read) -> String {
+    let mut text = Vec::new();
+    let _ = pipe
+        .by_ref()
+        .take(MAX_OUTPUT_BYTES as u64)
+        .read_to_end(&mut text);
+    let _ = std::io::copy(&mut pipe, &mut std::io::sink());
+    text_of(text)
 }
 
 /// `env`, and no lazy fetch of a partial clone and no LFS download while the network is closed:

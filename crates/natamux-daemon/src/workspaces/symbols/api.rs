@@ -215,11 +215,22 @@ impl WorkspaceService {
         }
     }
 
-    /// The daemon starts: every project's main checkout, then every live worktree.
-    pub fn index_all(&self) {
+    /// The daemon starts: every project's main checkout, then every live worktree. The list is
+    /// made on a thread of its own, so the daemon listens without waiting for the project and
+    /// task lists (T-0438 B-E2).
+    pub fn index_all(self: &Arc<Self>) {
         if !self.symbols.background {
             return;
         }
+        let service = Arc::clone(self);
+        let spawned = std::thread::Builder::new()
+            .name("symbols-start".into())
+            .spawn(move || service.build_in_background(service.index_targets()));
+        drop(spawned);
+    }
+
+    /// The worktrees `index_all` builds.
+    fn index_targets(&self) -> Vec<Arc<WorktreeIndex>> {
         let mut targets = Vec::new();
         for repo in self.repos.list().unwrap_or_default() {
             let index = self.symbols.repo(&self.data_dir, &repo);
@@ -236,7 +247,7 @@ impl WorkspaceService {
                 targets.push(worktree);
             }
         }
-        self.build_in_background(targets);
+        targets
     }
 
     /// A removed project: its code index goes from memory and disk.

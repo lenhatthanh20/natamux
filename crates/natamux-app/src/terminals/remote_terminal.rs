@@ -12,7 +12,7 @@ use gpui::{AnyWindowHandle, App, Entity, Focusable, Priority, Subscription, Task
 use natamux_client::{SessionOptions, TerminalHandle, TerminalStatus};
 use ui::prelude::*;
 
-use self::screen::{Modes, Range, Search, Terminal, TerminalView};
+use self::screen::{Modes, Terminal, TerminalView};
 
 use self::events::{Screen, build_screen};
 use super::paste_rules::bracketed;
@@ -184,48 +184,6 @@ impl RemoteTerminal {
     /// The terminal, for the find bar, the shots and the tests.
     pub fn terminal(&self) -> &Entity<Terminal> {
         &self.terminal
-    }
-
-    /// Searches the shown screen for `pattern`, on a background task. None when the pattern is
-    /// not a valid search.
-    pub fn find(&self, pattern: &str, cx: &mut App) -> Option<Task<Vec<Range>>> {
-        let search = Search::new(pattern)?;
-        Some(
-            self.terminal
-                .update(cx, |terminal, cx| terminal.find_matches(search, cx)),
-        )
-    }
-
-    /// Shows the matches of a find, the first one active.
-    pub fn set_matches(&self, matches: Vec<Range>, cx: &mut App) {
-        self.terminal.update(cx, |terminal, cx| {
-            let found = !matches.is_empty();
-            terminal.matches = matches;
-            if found {
-                terminal.activate_match(0);
-            }
-            cx.notify();
-        });
-    }
-
-    /// Selects match `index` and scrolls it into view.
-    pub fn activate_match(&self, index: usize, cx: &mut App) {
-        self.terminal.update(cx, |terminal, cx| {
-            terminal.activate_match(index);
-            cx.notify();
-        });
-    }
-
-    pub fn clear_matches(&self, cx: &mut App) {
-        self.terminal.update(cx, |terminal, cx| {
-            terminal.matches.clear();
-            cx.notify();
-        });
-    }
-
-    #[cfg(test)]
-    pub fn match_count(&self, cx: &App) -> usize {
-        self.terminal.read(cx).matches.len()
     }
 
     /// For the cache's tests: the fake daemon's terminals never end.
@@ -492,9 +450,14 @@ pub fn send_input(handle: &TerminalHandle, text: String) {
 mod behaviour_tests;
 #[path = "remote_terminal_events.rs"]
 mod events;
+#[path = "remote_terminal_find.rs"]
+mod find;
 #[cfg(test)]
 #[path = "term_golden_tests.rs"]
 mod golden_tests;
+#[cfg(test)]
+#[path = "remote_terminal_select_tests.rs"]
+mod select_tests;
 #[cfg(test)]
 #[path = "remote_terminal_sent.rs"]
 pub mod sent;

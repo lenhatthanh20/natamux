@@ -80,6 +80,7 @@ fn writes_only_when_a_shell_changes_not_on_every_hook() {
     let s = setup(dir.path());
     s.terminals.start_shell(T, "6");
     s.shells.note_session(T, "6", "copilot", "c-1");
+    s.shells.write_pending();
     let before = s.writes.lock().unwrap().len();
 
     for _ in 0..20 {
@@ -87,6 +88,7 @@ fn writes_only_when_a_shell_changes_not_on_every_hook() {
         s.publish(changed(T));
     }
 
+    s.shells.write_pending();
     assert_eq!(s.writes.lock().unwrap().len(), before);
 }
 
@@ -313,7 +315,7 @@ fn forgets_the_shells_of_a_task_whose_workspace_was_removed() {
         ..Default::default()
     };
     s.publish(DaemonMessage::TaskUpdated {
-        task,
+        task: task.into(),
         event,
         accepted: true,
         moved: None,

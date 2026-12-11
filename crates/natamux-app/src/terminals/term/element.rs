@@ -16,9 +16,9 @@ use gpui::{
     Element, ElementId, Entity, FocusHandle, Font, FontFeatures, FontStyle, FontWeight,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
     IntoElement, LayoutId, ModifiersChangedEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Path, PathBuilder, Pixels, Point, ScrollWheelEvent, ShapedLine, StatefulInteractiveElement,
-    Style, Styled, TextAlign, TextRun, UnderlineStyle, Window, WindowTextSystem, div, fill,
-    outline, point, px, relative, size,
+    Path, Pixels, Point, ScrollWheelEvent, ShapedLine, StatefulInteractiveElement, Style, Styled,
+    TextAlign, TextRun, UnderlineStyle, Window, WindowTextSystem, div, fill, outline, point, px,
+    relative, size,
 };
 use theme::ActiveTheme;
 use ui::Tooltip;
@@ -38,6 +38,17 @@ mod cell_frame;
 
 use cell_frame::CellFrame;
 pub(super) use cell_frame::FrameMemo;
+
+#[path = "highlight_memo.rs"]
+mod highlight_memo;
+
+pub(super) use highlight_memo::HighlightMemo;
+use highlight_memo::Highlights;
+
+#[path = "outline_path.rs"]
+mod outline_path;
+
+pub use outline_path::rounded_path;
 
 /// The line height of the terminal, a factor of its font size.
 const LINE_HEIGHT: f32 = 1.3;
@@ -174,7 +185,8 @@ pub struct Frame {
     background: Hsla,
     /// The cell backgrounds, the text and the block elements; often those of the last frame.
     cells: Rc<CellFrame>,
-    highlights: Vec<(Path<Pixels>, Hsla)>,
+    /// The match and selection paths; often those of the last frame.
+    highlights: Highlights,
     marked: Option<(Bounds<Pixels>, Hsla, ShapedLine)>,
     cursor: Option<Cursor>,
     scrollbar: Option<Scrollbar>,
@@ -263,6 +275,7 @@ impl Element for TermElement {
         });
         // Taken out for this frame, so the screen and the theme can be read beside it.
         let mut memo = self.view.update(cx, |view, _| view.frame_memo.take());
+        let mut highlight_memo = self.view.update(cx, |view, _| view.highlight_memo.take());
         let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
         let focused = self.focus.is_focused(window);
         let origin = laid.origin;
@@ -314,28 +327,33 @@ impl Element for TermElement {
             lines: content.screen_lines,
             offset: content.display_offset,
         };
-        let mut highlights = Vec::new();
+        let mut highlights = Highlights::default();
         if !clipped_out {
             // Matches are in grid order, so only the shown ones are walked.
             let top = -(content.display_offset as i32);
             let bottom = top + content.screen_lines as i32 - 1;
             let matches = &model.matches;
             let first = matches.partition_point(|found| found.end().line.0 < top);
-            for found in matches
+            let visible = matches[first..]
                 .iter()
-                .skip(first)
                 .take_while(|found| found.start().line.0 <= bottom)
-            {
-                for path in shown.highlight(found, false) {
-                    highlights.push((path, colours.search_match_background));
-                }
-            }
-            if let Some(selection) = &content.selection {
-                let range = selection.start..=selection.end;
-                for path in shown.highlight(&range, selection.is_block) {
-                    highlights.push((path, theme.players().local().selection));
-                }
-            }
+                .cloned()
+                .collect::<Vec<_>>();
+            let selected = content
+                .selection
+                .as_ref()
+                .map(|selection| (selection.start, selection.end, selection.is_block));
+            let colours = (
+                colours.search_match_background,
+                theme.players().local().selection,
+            );
+            highlights = highlight_memo::highlights(
+                &mut highlight_memo,
+                &shown,
+                &visible,
+                selected,
+                colours,
+            );
         }
 
         // The cursor, where the input method's text also goes.
@@ -456,6 +474,7 @@ impl Element for TermElement {
         self.view.update(cx, |view, cx| {
             view.laid = Some(laid);
             view.frame_memo = memo;
+            view.highlight_memo = highlight_memo;
             if view.bar.seen != seen {
                 view.bar.seen = seen;
                 view.show_bar(cx);
@@ -524,8 +543,8 @@ impl Element for TermElement {
             for (bounds, colour) in &frame.cells.rects {
                 window.paint_quad(fill(*bounds, *colour));
             }
-            for (path, colour) in frame.highlights.drain(..) {
-                window.paint_path(path, colour);
+            for (path, colour) in frame.highlights.iter() {
+                window.paint_path(path.clone(), *colour);
             }
             for (origin, line) in &frame.cells.runs {
                 line.paint(
@@ -652,6 +671,7 @@ fn merged_rects(rects: &[BackgroundRect]) -> Vec<(BackgroundRect, usize)> {
 }
 
 /// The shown rows of the grid, to turn grid ranges into highlights.
+#[derive(Clone, PartialEq)]
 struct Shown {
     origin: Point<Pixels>,
     cell_width: Pixels,
@@ -716,105 +736,6 @@ impl Shown {
     }
 }
 
-/// The outline of rows of spans (left, right) from `top`, each `line_height` high, with every
-/// corner rounded by up to `radius` (at most half of each edge). The own text input paints its
-/// selection with it too.
-pub fn rounded_path(
-    spans: &[(Pixels, Pixels)],
-    top: Pixels,
-    line_height: Pixels,
-    radius: Pixels,
-) -> Option<Path<Pixels>> {
-    let y = |row: usize| top + line_height * row as f32;
-    let last = spans.len().checked_sub(1)?;
-    // Down the right side, then up the left side.
-    let mut corners = vec![point(spans[0].0, y(0)), point(spans[0].1, y(0))];
-    for row in 0..last {
-        corners.push(point(spans[row].1, y(row + 1)));
-        corners.push(point(spans[row + 1].1, y(row + 1)));
-    }
-    corners.push(point(spans[last].1, y(last + 1)));
-    corners.push(point(spans[last].0, y(last + 1)));
-    for row in (1..=last).rev() {
-        corners.push(point(spans[row].0, y(row)));
-        corners.push(point(spans[row - 1].0, y(row)));
-    }
-    let corners = without_straight_points(corners);
-    if corners.len() < 3 {
-        return None;
-    }
-    let count = corners.len();
-    let toward = |from: Point<Pixels>, to: Point<Pixels>, by: Pixels| {
-        let length = edge_length(from, to);
-        if length <= px(0.) {
-            return from;
-        }
-        let part = by / length;
-        point(
-            from.x + (to.x - from.x) * part,
-            from.y + (to.y - from.y) * part,
-        )
-    };
-    let corner_points = |index: usize| {
-        let here = corners[index];
-        let before = corners[(index + count - 1) % count];
-        let after = corners[(index + 1) % count];
-        let into = radius.min(edge_length(before, here) / 2.);
-        let out = radius.min(edge_length(here, after) / 2.);
-        (toward(here, before, into), here, toward(here, after, out))
-    };
-    // Tessellated, not a raw gpui path: a raw path fills a fan from its start, which is wrong
-    // for an outline with a corner turned in (a selection from the middle of a line).
-    let (_, _, start) = corner_points(0);
-    let mut path = PathBuilder::fill();
-    path.move_to(start);
-    for index in 1..=count {
-        let (enter, corner, leave) = corner_points(index % count);
-        path.line_to(enter);
-        path.curve_to(leave, corner);
-    }
-    path.close();
-    path.build().ok()
-}
-
-fn edge_length(from: Point<Pixels>, to: Point<Pixels>) -> Pixels {
-    let (dx, dy) = (f32::from(to.x - from.x), f32::from(to.y - from.y));
-    px((dx * dx + dy * dy).sqrt())
-}
-
-/// The corners of an outline, without repeated points and points in the middle of a straight
-/// edge.
-fn without_straight_points(points: Vec<Point<Pixels>>) -> Vec<Point<Pixels>> {
-    let mut kept: Vec<Point<Pixels>> = Vec::new();
-    for point in points {
-        if kept.last() == Some(&point) {
-            continue;
-        }
-        kept.push(point);
-    }
-    while kept.len() > 1 && kept.first() == kept.last() {
-        kept.pop();
-    }
-    let mut changed = true;
-    while changed && kept.len() >= 3 {
-        changed = false;
-        let count = kept.len();
-        for index in 0..count {
-            let before = kept[(index + count - 1) % count];
-            let here = kept[index];
-            let after = kept[(index + 1) % count];
-            let straight = (before.x == here.x && here.x == after.x)
-                || (before.y == here.y && here.y == after.y);
-            if straight {
-                kept.remove(index);
-                changed = true;
-                break;
-            }
-        }
-    }
-    kept
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -830,23 +751,6 @@ mod tests {
         };
         let merged = merged_rects(&[rect(0, 2, 3), rect(1, 2, 3), rect(1, 7, 1), rect(2, 2, 3)]);
         assert_eq!(merged, [(rect(0, 2, 3), 3), (rect(1, 7, 1), 1)]);
-    }
-
-    #[test]
-    fn an_outline_keeps_only_its_corners() {
-        let at = |x: f32, y: f32| point(px(x), px(y));
-        // Two rows of one width: a plain rect.
-        let kept = without_straight_points(vec![
-            at(0., 0.),
-            at(10., 0.),
-            at(10., 5.),
-            at(10., 5.),
-            at(10., 10.),
-            at(0., 10.),
-            at(0., 5.),
-            at(0., 5.),
-        ]);
-        assert_eq!(kept, [at(0., 0.), at(10., 0.), at(10., 10.), at(0., 10.)]);
     }
 
     /// Catches the bug only where the fallback font of CJK text is wider than a cell (macOS,

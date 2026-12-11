@@ -95,25 +95,23 @@ fn active_of(step: &Step) -> Vec<Step> {
 /// that is gone from the settings keeps the catalog settings of its id; a stage of its own that is
 /// gone becomes a manual stage, so the task can go on. A stage that is off still runs.
 pub fn resolve_steps(refs: &[StepRef], pipeline: &[Step]) -> Vec<Step> {
-    let mut known: HashMap<String, Stage> = HashMap::new();
     let one_agent = matches!(refs, [StepRef::Stage(context), StepRef::Stage(agent)]
         if context.as_str() == "context" && agent.as_str() == "agent");
-    let from_settings = pipeline.iter().flat_map(Step::stages).cloned();
-    for stage in catalog().iter().cloned() {
-        known.insert(stage.id.clone(), stage);
-    }
-    for stage in from_settings {
+    // Borrowed: only the stages the task names are copied, not the whole catalog (T-0438).
+    let mut known: HashMap<&str, &Stage> = catalog()
+        .iter()
+        .map(|stage| (stage.id.as_str(), stage))
+        .collect();
+    for stage in pipeline.iter().flat_map(Step::stages) {
         // The two-node task keeps its promptless Agent stage even if project settings change.
         if one_agent && stage.id == "agent" {
             continue;
         }
-        known.insert(stage.id.clone(), stage);
+        known.insert(stage.id.as_str(), stage);
     }
-    let stage = |id: &str| {
-        known
-            .get(id)
-            .cloned()
-            .unwrap_or_else(|| Stage::new(id, Default::default(), Default::default()))
+    let stage = |id: &str| match known.get(id) {
+        Some(found) => (*found).clone(),
+        None => Stage::new(id, Default::default(), Default::default()),
     };
     refs.iter()
         .map(|reference| resolve_ref(reference, pipeline, &stage))

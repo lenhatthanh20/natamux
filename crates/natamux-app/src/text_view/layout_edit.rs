@@ -85,7 +85,7 @@ fn runs_shared_end(a: &[TextRun], a_len: usize, b: &[TextRun], b_len: usize) -> 
     runs_shared(a.iter().rev(), b.iter().rev())
 }
 
-/// The rows of `lines`; a layout with no spacers has no rows outside them.
+/// The rows of `lines`, without the spacers below the last line.
 fn rows_of(lines: &[Line]) -> usize {
     lines
         .last()
@@ -108,21 +108,21 @@ impl Line {
 }
 
 impl Layout {
-    /// The lines of this layout fit a layout at `key`: the same wrap and look, and no spacers or
-    /// placeholder, whose rows do not follow the lines.
+    /// The lines of this layout fit a layout at `key`: the same wrap and look, the same spacers,
+    /// and no placeholder, whose rows do not follow the lines.
     pub(super) fn takes_edit(&self, key: &LayoutKey) -> bool {
         let old = &self.key;
-        let plain = |key: &LayoutKey| key.blocks.is_none() && key.placeholder.is_none();
-        (old.width, &old.font, old.font_size, old.color)
-            == (key.width, &key.font, key.font_size, key.color)
-            && plain(old)
-            && plain(key)
+        (old.width, &old.font, old.font_size, old.color, &old.blocks)
+            == (key.width, &key.font, key.font_size, key.color, &key.blocks)
+            && old.placeholder.is_none()
+            && key.placeholder.is_none()
     }
 
     /// The lines that change when this layout's text and runs become `text` and `runs`: the
     /// lines in the start and in the end that both texts and both runs share are kept, the lines
     /// between are made (an old line with the same text and runs still gives its rows). None
-    /// only when the changed part does not fall on line edges, which should not happen.
+    /// when the changed part does not fall on line edges, which should not happen, and when a
+    /// layout with spacers would gain or lose lines: its spacers are per line.
     pub(super) fn edit_of(
         &self,
         key: &LayoutKey,
@@ -132,9 +132,11 @@ impl Layout {
     ) -> Option<Edit> {
         let (old_len, new_len) = (self.text.len(), text.len());
         let same = prefix_len(self.text.as_bytes(), text.as_bytes());
-        let room = old_len.min(new_len) - same;
-        let same_end = suffix_len(self.text.as_bytes(), text.as_bytes(), room);
         let before = same.min(runs_shared(self.runs.iter(), runs.iter()));
+        // Room from `before`, not `same`: when only the runs changed (a diff side's coloured
+        // window moved) the text is all prefix, and the lines below the runs' change are kept.
+        let room = old_len.min(new_len) - before;
+        let same_end = suffix_len(self.text.as_bytes(), text.as_bytes(), room);
         let runs_end = runs_shared_end(&self.runs, old_len, runs, new_len);
         let after = same_end.min(runs_end);
         // A kept first line ends, its line break too, inside `before`; a kept last line starts,
@@ -155,6 +157,11 @@ impl Layout {
         };
         let middle = text.get(from..to)?;
         let made = middle.split('\n').count();
+        let blocks = key.blocks.as_deref();
+        if blocks.is_some() && made != tail - head {
+            return None;
+        }
+        let above = |index: usize| blocks.and_then(|b| b.get(index).copied()).unwrap_or(0);
         // New line `index` was old line `index + shift` below the edit.
         let shift = tail as isize - head as isize - made as isize;
         let mut row = self.lines.get(head).map_or(0, |line| line.first_row);
@@ -162,6 +169,10 @@ impl Layout {
         let mut start = from;
         let mut fresh = Vec::with_capacity(made);
         for (at, source) in middle.split('\n').enumerate() {
+            // The first line's row already has the spacers above it.
+            if at > 0 {
+                row += above(head + at);
+            }
             cursor.take_into(start..start + source.len(), &mut line_runs);
             let (index, old) = (head + at, (self.lines.as_slice(), shift));
             let line = line_from(index, source, (start, row), &line_runs, old, key, window);
@@ -170,7 +181,10 @@ impl Layout {
             fresh.push(line);
         }
         let old_row = match self.lines.get(tail) {
-            Some(line) => line.first_row,
+            Some(line) => {
+                row += above(tail);
+                line.first_row
+            }
             None => rows_of(&self.lines),
         };
         Some(Edit {
@@ -203,7 +217,8 @@ impl Layout {
         lines.extend(self.lines[..head].iter().map(|line| line.moved(0, 0)));
         lines.extend(fresh);
         lines.extend(after.iter().map(|line| line.moved(delta, row_shift)));
-        let rows = rows_of(&lines);
+        let below = key.blocks.as_deref().and_then(|b| b.get(lines.len()));
+        let rows = rows_of(&lines) + below.copied().unwrap_or(0);
         Layout::assemble(key, lines, rows, (text.clone(), runs.to_vec()), window)
     }
 }

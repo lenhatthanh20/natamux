@@ -126,7 +126,9 @@ pub(super) fn workspace_service(
     options.run_agent_once = run_agent_once_with(agents.isolation());
     options.trust_paths = Some(agents.trust_paths().clone());
     options.index_in_background = true;
-    WorkspaceService::new(options)
+    let service = WorkspaceService::new(options);
+    service.empty_trash();
+    service
 }
 
 /// Types the setup script of a new worktree into its first terminal. A project whose commands
@@ -265,6 +267,8 @@ pub(super) fn task_store(config: &Config) -> std::io::Result<TaskStore> {
         settings_of: Some(Arc::new(move |repo| settings.stages_of(repo))),
         clock: None,
     });
+    let versions = Arc::clone(&repos);
+    tasks.set_version_of(Arc::new(move |repo| versions.stages_version(repo)));
     tasks.init().map_err(io_error)?;
     // The task service is made after the projects, which count its workspaces.
     let listing = tasks.clone();

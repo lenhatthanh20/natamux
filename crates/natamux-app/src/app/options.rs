@@ -1,14 +1,17 @@
 //! Command line flags. CI uses them to check the app and take screenshots.
 
-use super::theme_catalog::{ThemeKind, theme_of_slug};
-use crate::bench::bench_view::{MAX_TERMINALS, Output, TERMINALS};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use super::theme_catalog::ThemeKind;
+use crate::bench::bench_view::{Output, TERMINALS};
 
 pub const USAGE: &str =
     "usage: natamux-app [--smoke] [--theme light|dark] [--theme-name NAME] [--size WxH] [--hold SECONDS]
                    [--fake-daemon]
                    [--gate2 TASK [--terminals N] [--output flood|agent]]
                    [--shot STATE] [--count-draws] [--open-task TASK]
-                   [--bench-flows [--bench-tasks N] [--bench-only FLOW [--bench-repeat N]]]
+                   [--bench-flows [--bench-tasks N] [--bench-projects P] [--bench-stages S]
+                                  [--bench-only FLOW [--bench-repeat N]]]
   --smoke   draw a frame, type into the text box, check it, then quit (exit 1 on failure)
             with --fake-daemon, also check that a workspace's terminal grid does not scroll
             and that the pipeline chart scrolls to its last step
@@ -17,8 +20,8 @@ pub const USAGE: &str =
   --size    window size in points, placed at the top left of the screen
   --hold    quit after this many seconds (for screenshots)
   --fake-daemon  show fixed tasks and a fixed terminal instead of the daemon's (for screenshots)
-  --gate2   run gate 2 on TASK's shells 901-960 and 990, save the perf reports, print their paths, then quit
-  --terminals  with --gate2: how many shells to bench, 1 to 60 (default 10)
+  --gate2   run gate 2 on TASK's shells 601-900 and 990, save the perf reports, print their paths, then quit
+  --terminals  with --gate2: how many shells to bench, 1 to 300 (default 10)
   --output     with --gate2: what they print, flood (1 MB/s of text, the default) or agent (a TUI)
   --shot    open the window in one screen-1 or screen-2 state, for the CI screenshots (docs/rust-phase3.md)
   --count-draws  print the window's draws once a second, to measure the cost of motion
@@ -27,7 +30,10 @@ pub const USAGE: &str =
                  print a `flow_bench: {...}` line of numbers, then quit (docs/perf.md)
   --bench-only   run only this flow (resize, task_switch); implies --bench-flows, for a profiler
   --bench-repeat with --bench-only: run the flow's loop N times, 1 to 100 (default 1)
-  --bench-tasks  with --bench-flows: the fake's task count for the event flows (default 200)
+  --bench-tasks  with --bench-flows: the fake's task count for the event flows (default 200);
+                 with --count-draws alone: grows the fake to N tasks
+  --bench-projects  with --bench-flows: the fake grows to P projects for the owner's-scale flows (default 0: the seed's)
+  --bench-stages    with --bench-flows: the fake's tasks get a pipeline of S stages with parallel groups (default 0: the seed's)
 
 The daemon: NATAMUX_URL and NATAMUX_TOKEN, else http://127.0.0.1:4317 and the Natamux app's token.";
 
@@ -35,6 +41,21 @@ The daemon: NATAMUX_URL and NATAMUX_TOKEN, else http://127.0.0.1:4317 and the Na
 const BENCH_TASKS: usize = 200;
 const MAX_BENCH_TASKS: usize = 10_000;
 const MAX_BENCH_REPEAT: usize = 100;
+const MAX_BENCH_PROJECTS: usize = 500;
+const MAX_BENCH_STAGES: usize = 500;
+
+/// `--bench-projects` and `--bench-stages`, kept where the flows can read them: `main` passes
+/// only the task count to `flow_bench::run`.
+static BENCH_PROJECTS: AtomicUsize = AtomicUsize::new(0);
+static BENCH_STAGES: AtomicUsize = AtomicUsize::new(0);
+
+/// (projects, stages) of the last parse; 0 means the seed's own.
+pub fn bench_scale() -> (usize, usize) {
+    (
+        BENCH_PROJECTS.load(Ordering::Relaxed),
+        BENCH_STAGES.load(Ordering::Relaxed),
+    )
+}
 /// The flows `--bench-only` can run alone.
 const ONLY_FLOWS: [&str; 2] = ["resize", "task_switch"];
 
@@ -751,8 +772,12 @@ pub struct Options {
     pub open_task: Option<String>,
     pub bench_flows: bool,
     pub bench_tasks: usize,
+    /// `--bench-tasks` was given: with `--count-draws` alone it grows the fake.
+    pub bench_tasks_given: bool,
     pub bench_only: Option<String>,
     pub bench_repeat: usize,
+    pub bench_projects: usize,
+    pub bench_stages: usize,
 }
 
 impl Options {
@@ -772,8 +797,11 @@ impl Options {
             open_task: None,
             bench_flows: false,
             bench_tasks: BENCH_TASKS,
+            bench_tasks_given: false,
             bench_only: None,
             bench_repeat: 1,
+            bench_projects: 0,
+            bench_stages: 0,
         };
         let mut args = args.into_iter();
         while let Some(arg) = args.next() {
@@ -792,7 +820,18 @@ impl Options {
                     options.fake_daemon = true;
                 }
                 "--bench-repeat" => options.bench_repeat = parse_repeat(&value(&mut args, &arg)?)?,
-                "--bench-tasks" => options.bench_tasks = parse_tasks(&value(&mut args, &arg)?)?,
+                "--bench-tasks" => {
+                    options.bench_tasks = parse_tasks(&value(&mut args, &arg)?)?;
+                    options.bench_tasks_given = true;
+                }
+                "--bench-projects" => {
+                    let text = value(&mut args, &arg)?;
+                    options.bench_projects = parse_count(&text, &arg, MAX_BENCH_PROJECTS)?;
+                }
+                "--bench-stages" => {
+                    let text = value(&mut args, &arg)?;
+                    options.bench_stages = parse_count(&text, &arg, MAX_BENCH_STAGES)?;
+                }
                 "--theme" => options.theme = Some(parse_theme(&value(&mut args, &arg)?)?),
                 "--theme-name" => {
                     options.theme_name = Some(parse_theme_name(&value(&mut args, &arg)?)?);
@@ -815,77 +854,19 @@ impl Options {
                 _ => return Err(format!("unknown argument {arg:?}")),
             }
         }
+        BENCH_PROJECTS.store(options.bench_projects, Ordering::Relaxed);
+        BENCH_STAGES.store(options.bench_stages, Ordering::Relaxed);
         Ok(options)
     }
 }
 
-fn value(args: &mut impl Iterator<Item = String>, flag: &str) -> Result<String, String> {
-    args.next().ok_or_else(|| format!("{flag} needs a value"))
-}
+#[path = "options_parse.rs"]
+mod parse;
 
-fn parse_theme(text: &str) -> Result<ThemeMode, String> {
-    match text {
-        "light" => Ok(ThemeMode::Light),
-        "dark" => Ok(ThemeMode::Dark),
-        _ => Err(format!("--theme is light or dark, not {text:?}")),
-    }
-}
-
-fn parse_theme_name(text: &str) -> Result<(&'static str, ThemeKind), String> {
-    theme_of_slug(text).ok_or_else(|| format!("--theme-name does not know the theme {text:?}"))
-}
-
-fn parse_terminals(text: &str) -> Result<u16, String> {
-    match text.parse::<u16>() {
-        Ok(count) if (1..=MAX_TERMINALS).contains(&count) => Ok(count),
-        _ => Err(format!(
-            "--terminals is a number from 1 to {MAX_TERMINALS}, not {text:?}"
-        )),
-    }
-}
-
-fn parse_tasks(text: &str) -> Result<usize, String> {
-    match text.parse::<usize>() {
-        Ok(count) if (1..=MAX_BENCH_TASKS).contains(&count) => Ok(count),
-        _ => Err(format!(
-            "--bench-tasks is a number from 1 to {MAX_BENCH_TASKS}, not {text:?}"
-        )),
-    }
-}
-
-fn parse_only(text: &str) -> Result<String, String> {
-    if ONLY_FLOWS.contains(&text) {
-        return Ok(text.to_string());
-    }
-    Err(format!(
-        "--bench-only is one of {}, not {text:?}",
-        ONLY_FLOWS.join(", ")
-    ))
-}
-
-fn parse_repeat(text: &str) -> Result<usize, String> {
-    match text.parse::<usize>() {
-        Ok(count) if (1..=MAX_BENCH_REPEAT).contains(&count) => Ok(count),
-        _ => Err(format!(
-            "--bench-repeat is a number from 1 to {MAX_BENCH_REPEAT}, not {text:?}"
-        )),
-    }
-}
-
-fn parse_output(text: &str) -> Result<Output, String> {
-    Output::parse(text).ok_or_else(|| format!("--output is flood or agent, not {text:?}"))
-}
-
-fn parse_size(text: &str) -> Result<(u32, u32), String> {
-    let bad = || format!("--size looks like 1280x800, not {text:?}");
-    let (width, height) = text.split_once('x').ok_or_else(bad)?;
-    let width: u32 = width.parse().map_err(|_| bad())?;
-    let height: u32 = height.parse().map_err(|_| bad())?;
-    if width < 200 || height < 200 {
-        return Err(bad());
-    }
-    Ok((width, height))
-}
+use parse::{
+    parse_count, parse_only, parse_output, parse_repeat, parse_size, parse_tasks, parse_terminals,
+    parse_theme, parse_theme_name, value,
+};
 
 #[cfg(test)]
 #[path = "options_tests.rs"]

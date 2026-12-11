@@ -75,6 +75,19 @@ pub fn match_chars(query: &[char], text: &str) -> Option<(i32, Vec<usize>)> {
     Some((score(&at, &chars), at))
 }
 
+/// Whether the chars of `word` (lower case, `/` left out) are in `path` in that order, as each
+/// way of `match_word` needs: a cheap test with no allocation, so most paths of a large list are
+/// left out before any `Vec` is made (nucleo's prefilter, T-0438 B-E8). A pattern always passes.
+pub fn may_match(word: &str, path: &str) -> bool {
+    if word.contains(['*', '?']) {
+        return true;
+    }
+    let mut chars = path.chars().map(lower);
+    word.chars()
+        .filter(|c| *c != '/')
+        .all(|wanted| chars.any(|c| c == wanted))
+}
+
 fn shifted(found: Option<(i32, Vec<usize>)>, by: usize) -> Option<(i32, Vec<usize>)> {
     found.map(|(score, at)| (score, at.into_iter().map(|index| index + by).collect()))
 }
@@ -162,6 +175,29 @@ mod tests {
         let loose = match_word("src/pick", "src/files/", "file_picker.rs");
         assert!(loose.is_some());
         assert!(match_word("zzz/pick", "src/files/", "file_picker.rs").is_none());
+    }
+
+    /// T-0438 B-E8: the prefilter never drops a path that `match_word` matches.
+    #[test]
+    fn the_prefilter_keeps_every_match() {
+        let paths = [
+            ("src/files/", "file_picker.rs"),
+            ("docs/editor/", "notes.md"),
+            ("", "FileEditor.php"),
+            ("app/Ünï/", "Straße.rs"),
+        ];
+        let words = "fpr files/pick src/pick editor fe zzz ü/str *.rs a/b/c notes.md pick/";
+        for (folder, name) in paths {
+            let path = format!("{folder}{name}");
+            for word in words.split(' ') {
+                if match_word(word, folder, name).is_some() {
+                    assert!(may_match(word, &path), "{word} in {path}");
+                }
+            }
+        }
+        assert!(!may_match("zzz", "src/main.rs"));
+        assert!(!may_match("nim", "src/main.rs"));
+        assert!(may_match("s/main", "src/main.rs"));
     }
 
     #[test]

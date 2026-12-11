@@ -181,3 +181,29 @@ fn the_gutter_numbers_only_the_lines_in_the_box(cx: &mut gpui::TestAppContext) {
     );
     assert_eq!(numbers, want);
 }
+
+/// B-E9: the gutter takes its line count from the kept line index, and still grows when an edit
+/// adds the line with the fifth digit.
+#[gpui::test]
+fn the_gutter_counts_the_lines_from_the_kept_index(cx: &mut gpui::TestAppContext) {
+    use gpui::AppContext as _;
+    let text = vec!["x"; 9_999].join("\n");
+    let (host, _, cx) = crate::app::test_views::init_app(cx, move |_, window, cx| {
+        let view = super::super::code_view::CodeView::editor("x.rs", &text, window, cx);
+        cx.new(|_| Host { view })
+    });
+    cx.run_until_parked();
+    let input = host.read_with(cx, |host, _| host.view.input().clone());
+    let four = input.update_in(cx, |input, window, cx| {
+        assert_eq!(input.with_lines(|lines, _| lines.rows()), 9_999);
+        input.layout(window, cx).key.gutter
+    });
+    input.update_in(cx, |input, _, cx| input.insert_at_caret("\n", cx));
+    cx.run_until_parked();
+    let five = input.update_in(cx, |input, window, cx| {
+        let count = input.model.text().split('\n').count();
+        assert_eq!(input.with_lines(|lines, _| lines.rows()), count);
+        input.layout(window, cx).key.gutter
+    });
+    assert!(five > four, "{five:?} > {four:?}");
+}

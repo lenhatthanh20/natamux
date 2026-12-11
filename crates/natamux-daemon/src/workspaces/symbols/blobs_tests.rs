@@ -92,6 +92,50 @@ fn the_file_is_rewritten_only_when_it_holds_over_twice_the_live_blobs() {
     assert_eq!(BlobStore::open(Some(file)).len(), 2);
 }
 
+fn blob(store: &mut BlobStore, n: usize) -> Arc<BlobEntry> {
+    store.make(&format!("o{n}"), "PHP", vec![def("f", None)], None)
+}
+
+/// T-0438 B-E5: the live blobs are worth working out only once the file doubled after the last
+/// compaction, also after a compaction that found nothing to drop.
+#[test]
+fn compaction_waits_until_the_file_doubled() {
+    let mut store = BlobStore::open(None);
+    let first: Vec<_> = (0..4).map(|n| blob(&mut store, n)).collect();
+    store.add(&first).unwrap();
+    assert!(store.wants_compact(0));
+    let mut live: HashSet<BlobKey> = HashSet::new();
+    for entry in &first {
+        live.insert((Arc::clone(&entry.oid), entry.lang));
+    }
+    assert!(!store.compact(&live, 0));
+    assert!(!store.wants_compact(0));
+    let more: Vec<_> = (4..8).map(|n| blob(&mut store, n)).collect();
+    store.add(&more).unwrap();
+    assert!(!store.wants_compact(0));
+    assert!(!store.wants_compact(100));
+    let last = blob(&mut store, 8);
+    store.add(&[last]).unwrap();
+    assert!(store.wants_compact(0));
+}
+
+/// T-0438 B-E2: the typed read gives what the file holds, also an entry with no facts.
+#[test]
+fn a_store_made_later_reads_its_file_once() {
+    let (_dir, file) = temp_file("blobs-later");
+    let mut store = BlobStore::open(Some(file.clone()));
+    let one = store.make("o1", "PHP", vec![def("save", None)], Some(facts()));
+    store.add(&[one]).unwrap();
+    let mut later = BlobStore::later(Some(file));
+    assert!(later.is_empty());
+    later.load();
+    later.load();
+    assert_eq!(later.len(), 1);
+    let entry = later.get("o1", "PHP").unwrap();
+    assert_eq!(entry.defs[0].container, None);
+    assert_eq!(entry.facts.as_deref(), Some(&facts()));
+}
+
 #[cfg(unix)]
 #[test]
 fn the_index_files_and_folder_only_the_user_can_read() {

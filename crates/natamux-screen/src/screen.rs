@@ -1,14 +1,20 @@
 use std::time::Duration;
 
 use alacritty_terminal::event::VoidListener;
-use alacritty_terminal::grid::Dimensions;
+use alacritty_terminal::grid::{Dimensions, Grid};
 use alacritty_terminal::index::{Column, Line};
-use alacritty_terminal::term::cell::Flags;
-use alacritty_terminal::term::{Config, Term};
+use alacritty_terminal::term::cell::{Cell, Flags};
+use alacritty_terminal::term::{Term, TermMode};
 use alacritty_terminal::vte::ansi::{Processor, Timeout};
-use natamux_proto::terminals::history::scrollback_lines;
+use natamux_proto::terminals::history::{DAEMON_HOT_HISTORY_ROWS, scrollback_lines};
 
-use crate::serialize::serialize;
+use crate::cold::{ColdRows, type_lines};
+use crate::scroll_bound::ScrollBound;
+use crate::serialize::{normal_bytes, serialize, with_normal};
+use crate::settle::{history_config, set_history, settle};
+
+/// Hot rows over their count before the oldest go cold: a move costs two history updates.
+const MOVE_BATCH: usize = 128;
 
 /// The screen of one shell. Output is parsed at once, in the order it came, so a snapshot holds
 /// exactly the output written before it (xterm.js in the Node daemon parses later and needs a
@@ -17,18 +23,37 @@ pub struct Screen {
     term: Term<VoidListener>,
     parser: Processor<Unbuffered>,
     sync: SyncFrame,
+    /// History rows older than the hot ones, as snapshot bytes.
+    cold: ColdRows,
+    bound: ScrollBound,
+    /// History rows kept as cells; older rows go cold.
+    hot_rows: usize,
+    /// The history alacritty keeps: the hot rows and room for one piece of output. More while a
+    /// long line stays hot.
+    history_cap: usize,
+    /// History rows of the normal buffer after the last piece of output.
+    normal_history: usize,
 }
 
 impl Screen {
     pub fn new(cols: u16, rows: u16) -> Screen {
-        let config = Config {
-            scrolling_history: scrollback_lines(cols),
-            ..Config::default()
-        };
+        Screen::with_hot_rows(cols, rows, DAEMON_HOT_HISTORY_ROWS)
+    }
+
+    /// `usize::MAX` hot rows keep all of the history as cells.
+    pub(crate) fn with_hot_rows(cols: u16, rows: u16, hot_rows: usize) -> Screen {
+        let size = Size::new(cols, rows);
+        let limit = scrollback_lines(cols);
+        let history_cap = history_cap(limit, size.lines, hot_rows);
         Screen {
-            term: Term::new(config, &Size::new(cols, rows), VoidListener),
+            term: Term::new(history_config(history_cap), &size, VoidListener),
             parser: Processor::new(),
             sync: SyncFrame::default(),
+            cold: ColdRows::new(limit),
+            bound: ScrollBound::default(),
+            hot_rows,
+            history_cap,
+            normal_history: 0,
         }
     }
 
@@ -39,20 +64,114 @@ impl Screen {
         let mut rest = data;
         while let Some(at) = find(rest, SOFT_RESET) {
             let (before, after) = rest.split_at(at + SOFT_RESET.len());
-            self.parser.advance(&mut self.term, before);
-            self.parser.advance(&mut self.term, SOFT_RESET_PARTS);
+            self.advance(before);
+            self.advance(SOFT_RESET_PARTS);
             rest = after;
         }
-        self.parser.advance(&mut self.term, rest);
+        self.advance(rest);
+    }
+
+    /// Parses output in pieces that each push fewer rows into the history than alacritty has
+    /// room for, so the oldest go cold before alacritty would drop them.
+    fn advance(&mut self, data: &[u8]) {
+        let joined: Vec<u8>;
+        let mut data = match self.bound.take_held() {
+            Some(mut held) => {
+                held.extend_from_slice(data);
+                joined = held;
+                &joined[..]
+            }
+            None => data,
+        };
+        if self.cold.is_empty() && self.cold.limit() <= self.hot_rows {
+            self.parser.advance(&mut self.term, data);
+            return;
+        }
+        while !data.is_empty() {
+            // At the full limit, a dropped row is one the limit drops anyway.
+            let budget = if self.history_cap < self.cold.limit() {
+                self.history_cap.saturating_sub(self.normal_history)
+            } else {
+                usize::MAX
+            };
+            let (columns, lines) = (self.term.columns(), self.term.screen_lines());
+            let piece = self.bound.piece(data, budget, columns, lines);
+            let (now, rest) = data.split_at(piece.len);
+            // One sequence, such as a long repeat, can push more rows than the budget.
+            let raised = piece.rows > budget;
+            if raised {
+                set_history(
+                    &mut self.term,
+                    self.normal_history.saturating_add(piece.rows),
+                );
+            }
+            self.parser.advance(&mut self.term, now);
+            self.after_piece(piece.clears);
+            if raised {
+                // Under the cap now: settle moved the rows over it to the cold store.
+                set_history(&mut self.term, self.history_cap);
+            }
+            if piece.holds_rest {
+                self.bound.hold(rest);
+                return;
+            }
+            data = rest;
+        }
+    }
+
+    fn after_piece(&mut self, clears: bool) {
+        // The normal buffer does not change behind the alternate screen: a piece ends before a
+        // switch.
+        if self.term.mode().contains(TermMode::ALT_SCREEN) {
+            return;
+        }
+        let history = self.term.grid().history_size();
+        // A sequence that may clear the history did, when it left none.
+        if clears && history == 0 {
+            self.cold.clear();
+        }
+        self.normal_history = if history >= self.hot_rows.saturating_add(MOVE_BATCH) {
+            let keep = self.cold.limit();
+            let cap = history_cap(keep, self.term.screen_lines(), self.hot_rows);
+            let (hot, live) = settle(&mut self.term, &mut self.cold, self.hot_rows, cap, keep);
+            self.history_cap = live;
+            hot
+        } else {
+            history
+        };
     }
 
     /// The history keeps the same memory at the new width, as the dashboard's does.
     pub fn resize(&mut self, cols: u16, rows: u16) {
-        self.term.resize(Size::new(cols, rows));
-        self.term.set_options(Config {
-            scrolling_history: scrollback_lines(cols),
-            ..Config::default()
+        let size = Size::new(cols, rows);
+        let limit = scrollback_lines(cols);
+        let cap = history_cap(limit, size.lines, self.hot_rows);
+        let all_hot = limit <= self.hot_rows && self.cold.limit() <= self.hot_rows;
+        if all_hot && self.cold.is_empty() {
+            self.term.resize(size);
+            set_history(&mut self.term, cap);
+            self.cold.set_limit(limit);
+            self.history_cap = cap;
+            return;
+        }
+        // The rows that the limits before and after both keep.
+        let keep = self.cold.limit().min(limit);
+        let (old_columns, new_columns) = (self.term.columns(), size.columns);
+        // Room for every row the reflow makes, so none is dropped before it goes cold.
+        let growth = old_columns.div_ceil(new_columns) + 1;
+        let room = (self.history_cap + self.term.screen_lines()) * growth + size.lines;
+        set_history(&mut self.term, room);
+        self.term.resize(size);
+        if old_columns != new_columns {
+            reflow_cold(&mut self.cold, cols);
+        }
+        self.cold.set_limit(limit);
+        let (cold, hot_rows) = (&mut self.cold, self.hot_rows);
+        let (hot, live) = with_normal(&mut self.term, |term| {
+            settle(term, cold, hot_rows, cap, keep)
         });
+        self.normal_history = hot;
+        self.history_cap = live;
     }
 
     pub fn size(&self) -> (u16, u16) {
@@ -69,43 +188,103 @@ impl Screen {
 
     /// The screen and the lines above it, as escape sequences for a terminal that was just reset.
     pub fn snapshot(&mut self) -> Vec<u8> {
-        serialize(&mut self.term, None)
+        serialize(&mut self.term, &self.cold, None)
     }
 
     /// Like `snapshot`, with only the newest `max_history` rows above the screen.
     pub fn snapshot_tail(&mut self, max_history: usize) -> Vec<u8> {
-        serialize(&mut self.term, Some(max_history))
+        serialize(&mut self.term, &self.cold, Some(max_history))
     }
 
     /// The last lines of the screen and the history above it, as plain text, without the empty
     /// rows under the last output.
     pub fn last_lines(&self, max: usize) -> String {
         let grid = self.term.grid();
-        let top = grid.topmost_line().0;
-        let bottom = grid.bottommost_line().0;
-        let line = |row: i32| {
-            let cells = &grid[Line(row)];
-            let mut text = String::new();
-            for column in 0..grid.columns() {
-                let cell = &cells[Column(column)];
-                if cell
-                    .flags
-                    .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
-                {
-                    continue;
-                }
-                text.push(cell.c);
-                text.extend(cell.zerowidth().unwrap_or_default());
-            }
-            text.trim_end().to_string()
-        };
-        let mut end = bottom + 1;
-        while end > top && line(end - 1).is_empty() {
-            end -= 1;
+        let normal = !self.term.mode().contains(TermMode::ALT_SCREEN);
+        if normal && self.cold.shown(grid.history_size(), None) > 0 && !self.hot_holds(max) {
+            // The cold rows are snapshot bytes: a screen that keeps them as cells reads them.
+            let (cols, rows) = self.size();
+            let mut all = Screen::with_hot_rows(cols, rows, usize::MAX);
+            all.write(&normal_bytes(grid, &self.cold));
+            return all.last_lines(max);
         }
-        let start = (end - i32::try_from(max).unwrap_or(i32::MAX)).max(top);
-        (start..end).map(line).collect::<Vec<_>>().join("\n")
+        let top = grid.topmost_line().0;
+        let end = text_end(grid);
+        let start = end
+            .saturating_sub(i32::try_from(max).unwrap_or(i32::MAX))
+            .max(top);
+        (start..end)
+            .map(|row| row_text(grid, row))
+            .collect::<Vec<_>>()
+            .join("\n")
     }
+
+    /// The hot rows and the screen hold the last `max` lines, as `last_lines` counts them.
+    fn hot_holds(&self, max: usize) -> bool {
+        let grid = self.term.grid();
+        let rows = text_end(grid) - grid.topmost_line().0;
+        usize::try_from(rows).is_ok_and(|rows| rows >= max)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn cold_rows(&self) -> usize {
+        self.cold.len()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn hot_history(&self) -> usize {
+        self.term.grid().history_size()
+    }
+}
+
+/// The row under the last one with text.
+fn text_end(grid: &Grid<Cell>) -> i32 {
+    let top = grid.topmost_line().0;
+    let mut end = grid.bottommost_line().0 + 1;
+    while end > top && row_text(grid, end - 1).is_empty() {
+        end -= 1;
+    }
+    end
+}
+
+fn row_text(grid: &Grid<Cell>, row: i32) -> String {
+    let cells = &grid[Line(row)];
+    let mut text = String::new();
+    for column in 0..grid.columns() {
+        let cell = &cells[Column(column)];
+        if cell
+            .flags
+            .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+        {
+            continue;
+        }
+        text.push(cell.c);
+        text.extend(cell.zerowidth().unwrap_or_default());
+    }
+    text.trim_end().to_string()
+}
+
+/// The history alacritty keeps: all of it when it fits in the hot rows and the room for one
+/// piece of output, else that.
+fn history_cap(limit: usize, lines: usize, hot_rows: usize) -> usize {
+    limit.min(hot_rows.saturating_add(2 * lines + 256))
+}
+
+/// Wraps the cold rows again at a new width, as a terminal that gets them again does.
+fn reflow_cold(cold: &mut ColdRows, cols: u16) {
+    if cold.is_empty() {
+        // The hot rows start a new sequence of rows at the new width.
+        cold.clear();
+        return;
+    }
+    // `settle` moves no part of a line: the text ends with a line end.
+    let text = cold.take_text();
+    // Every row takes one byte of the text at least.
+    let config = history_config(text.len() + 1);
+    let mut term = Term::new(config, &Size::new(cols, 1), VoidListener);
+    type_lines(&mut term, &mut Processor::<Unbuffered>::new(), &text);
+    let grid = term.grid();
+    cold.push_rows(grid, grid.topmost_line().0..0);
 }
 
 /// The grid size alacritty asks for.

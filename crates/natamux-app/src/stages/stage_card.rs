@@ -4,6 +4,8 @@
 //! backs, the PR), the reasons and wait boxes, the evidence, the workflow and CI boxes, and the
 //! actions of the current stage.
 
+use std::borrow::Cow;
+
 use gpui::{AnyElement, Div, FocusHandle, FontWeight, Stateful};
 use natamux_proto::stages::actions::StageFile;
 use natamux_proto::stages::progress::{StageProgress, StageStatus};
@@ -26,10 +28,11 @@ pub enum FileChip {
     Written(StageFile),
 }
 
-/// What one card shows; the Progress tab works it out.
-pub struct CardInput {
-    pub entry: StageProgress,
-    pub stage: Stage,
+/// What one card shows; the Progress tab works it out. The stage and its progress are borrowed
+/// from the tab's lists, so a draw copies neither per card.
+pub struct CardInput<'a> {
+    pub entry: Cow<'a, StageProgress>,
+    pub stage: Cow<'a, Stage>,
     pub now_ms: i64,
     /// The selected node: a ring on the node, and its details card under the step.
     pub selected: bool,
@@ -112,7 +115,7 @@ fn badge(text: String, cx: &App) -> impl IntoElement {
 /// The facts of the node's meta line, in order: time, "you approve", who approved, cost and
 /// tokens.
 fn fact_parts(input: &CardInput) -> Vec<String> {
-    let entry = &input.entry;
+    let entry = &*input.entry;
     let finished = matches!(entry.status, StageStatus::Done | StageStatus::Skipped);
     let manual = input.stage.gate == Gate::Manual && input.stage.kind != StageKind::Release;
     let approved = match (&entry.approved_by, entry.status) {

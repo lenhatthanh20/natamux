@@ -16,14 +16,14 @@ use super::pane_facts::{agent_lanes, restoring_label};
 use super::pane_grid::grid_rows;
 use super::pane_header::{PaneHeader, PaneTitle};
 use super::pane_rules::{
-    MAX_PANES, PANE_LAYOUTS, PaneLayout, agent_pane_tasks, columns_for, max_columns,
+    GridFacts, MAX_PANES, PANE_LAYOUTS, PaneLayout, agent_pane_tasks, columns_for, max_columns,
     other_terminal_hint, pane_state_text,
 };
 use super::terminal_cache::{Owner, TerminalCache, terminal_key};
 use super::terminal_find::open_find;
 use super::terminal_pane::TerminalPane;
 use crate::app::dashboard::{Dashboard, TerminalReader};
-use crate::app::dashboard_data::Part;
+use crate::app::dashboard_data::{Changed, Part, Seen};
 use crate::components::agent_badge::narrow_pane;
 use crate::components::button_style::{action_button, button_icon};
 use crate::components::chips::CountBadge;
@@ -80,6 +80,8 @@ pub struct AgentPanes {
     width: Entity<Option<f32>>,
     /// The panes are narrower than the agent badge's name needs.
     narrow: bool,
+    /// What the grid drew last; the dashboard follow draws again only when it changes.
+    facts: GridFacts,
     _subscriptions: [Subscription; 2],
 }
 
@@ -88,16 +90,47 @@ impl AgentPanes {
         let width = cx.new(|_| None);
         let observe = cx.observe(&width, |_, _, cx| cx.notify());
         // The grid's tasks, their terminals and the agents' lines come from the dashboard. Root
-        // does not draw for those, so the grid asks for its own draw.
-        let parts = &[Part::Tasks, Part::Terminals, Part::Activity, Part::View];
-        let follow = Dashboard::redraw_on(&dashboard, parts, cx);
+        // does not draw for those, so the grid asks for its own draw, only for the tasks it shows.
+        let mut seen = Seen::default();
+        let follow = Dashboard::observe(&dashboard, cx, move |panes, dashboard, cx| {
+            let draw = {
+                let dashboard = dashboard.read(cx);
+                let changed = seen.take(&dashboard.data.gens);
+                panes.follow(dashboard, &changed)
+            };
+            if draw {
+                cx.notify();
+            }
+        });
         AgentPanes {
             dashboard,
             maximized: None,
             width,
             narrow: false,
+            facts: GridFacts::default(),
             _subscriptions: [observe, follow],
         }
+    }
+
+    /// Reads the grid's facts after a dashboard change; true when the grid must draw again. The
+    /// shown tasks are picked again only when the task list or the view changed.
+    fn follow(&mut self, dashboard: &Dashboard, changed: &Changed) -> bool {
+        let view = changed.any(&[Part::View]);
+        let list = view || changed.any_exact(&[Part::Tasks]);
+        if !list && !changed.any_exact(&[Part::Terminals, Part::Activity]) {
+            return false;
+        }
+        let data = &dashboard.data;
+        if !list {
+            return self.facts.set_lists(&data.terminals, &data.activity);
+        }
+        let shown = agent_pane_tasks(dashboard.view().agent_panes.as_deref(), &data.tasks);
+        let ids: Vec<String> = shown.iter().map(|task| task.id.clone()).collect();
+        let can_add = !pane_candidates(&data.tasks, &ids).is_empty();
+        let tasks = self.facts.set_tasks(&shown);
+        let lists = self.facts.set_lists(&data.terminals, &data.activity);
+        let added = std::mem::replace(&mut self.facts.can_add, can_add) != can_add;
+        view || tasks || lists || added
     }
 
     fn shown_ids(&self, cx: &App) -> Vec<String> {

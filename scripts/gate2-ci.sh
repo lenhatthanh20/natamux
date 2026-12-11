@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Gate 2 on CI (docs/perf.md): a real daemon on a temp HOME, data folder and git repo with one
 # task and its worktree, then `natamux-app --gate2` on that task (about 4 min). Prints the app's
-# output and one `gate2: gate2_...=...` line (scripts/gate2-numbers.py) for perf-check.py.
+# output and one `gate2: gate2_...=...` line (scripts/gate2-numbers.py) for perf-check.py; with 300
+# terminals the rows are `gate2_300_...`.
 # With GATE2_REPORTS=dir the perf reports are copied there.
 # Runs in CI only, on macOS (.github/workflows/perf.yml): cargo never runs on the owner's Mac.
 # Usage: [GATE2_REPORTS=dir] scripts/gate2-ci.sh [bin_dir] [terminals] [flood|agent]
@@ -82,4 +83,7 @@ NATAMUX_URL="$url" NATAMUX_TOKEN="$token" \
 if [ -n "$reports" ]; then
   sed -n 's/^gate2: [^ ]* report //p' "$out" | while read -r path; do cp "$path" "$reports/"; done
 fi
-python3 -I "$scripts/gate2-numbers.py" "$out"
+# The run with 300 terminals keeps its own rows (`gate2_300_*`).
+prefix=()
+[ "$terminals" -ge 300 ] && prefix=(--prefix gate2_300_)
+python3 -I "$scripts/gate2-numbers.py" ${prefix[@]+"${prefix[@]}"} "$out"

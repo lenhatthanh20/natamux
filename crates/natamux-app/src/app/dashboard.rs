@@ -37,7 +37,7 @@ pub enum DashboardChange {
     /// The daemon sent a new task list, or one task of it (`DashboardData::tasks_news`).
     Tasks(Option<String>),
     /// The user opened a task in main.
-    Opened(Box<Task>),
+    Opened(Arc<Task>),
     /// Main shows All tasks again.
     BackToList,
     /// Main shows the Agents grid.
@@ -234,7 +234,7 @@ impl Dashboard {
         if gone(&self.open_task) {
             self.back(cx);
         }
-        self.mark_seen_after_list(cx);
+        self.mark_seen_after(one.as_deref(), cx);
         self.read_events(cx);
         cx.emit(DashboardChange::Tasks(one));
     }
@@ -321,9 +321,10 @@ impl Dashboard {
 
     /// Opens the task in main and records the state the user now saw.
     pub fn open(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(task) = self.data.task(id).cloned() else {
+        let Some(shared) = self.data.shared_task(id).cloned() else {
             return;
         };
+        let task = Task::clone(&shared);
         self.selected = Some(task.id.clone());
         self.shell_request = request_on_open(
             self.open_task.as_deref(),
@@ -341,7 +342,7 @@ impl Dashboard {
         note_result(&mut self.view.seen_results, &task, true);
         self.view.recent = with_recent(&self.view.recent, &task.id);
         self.save_view(cx);
-        cx.emit(DashboardChange::Opened(Box::new(task)));
+        cx.emit(DashboardChange::Opened(shared));
         self.touch_view(cx);
     }
 

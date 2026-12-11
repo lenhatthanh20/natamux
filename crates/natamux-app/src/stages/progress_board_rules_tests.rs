@@ -283,3 +283,96 @@ fn a_section_of_shared_tasks_holds_the_tasks_it_was_given_not_copies() {
     assert!(Arc::ptr_eq(&sections[0].open[0], &shared[0]));
     assert!(Arc::ptr_eq(&sections[0].done[0], &shared[1]));
 }
+
+#[test]
+fn the_board_memo_keeps_its_sections_until_an_input_changes() {
+    let tasks = [
+        task("a", "2026-10-09T09:00:00Z"),
+        task("b", "2026-10-09T09:00:00Z"),
+    ]
+    .map(Arc::new);
+    let early = Attention::from(0);
+    let mut memo = BoardMemo::default();
+    let first = memo.sections(&tasks, &[], full_pipelines(), early);
+    let made: Vec<Section> = first.iter().map(|(section, _)| section.clone()).collect();
+    assert_eq!(made, board_sections(&tasks, &[], &full_pipelines(), early));
+    for (section, columns) in first.iter() {
+        assert_eq!(*columns, stage_columns(&section.steps, &section.open));
+    }
+    // A later clock that turns no task quiet: the same sections, not made again.
+    let again = memo.sections(&tasks, &[], full_pipelines(), Attention::from(1));
+    assert!(Rc::ptr_eq(&first, &again));
+    // A new pointer for a task, though its text is the same.
+    let copied = [Arc::new((*tasks[0]).clone()), Arc::clone(&tasks[1])];
+    let moved = memo.sections(&copied, &[], full_pipelines(), early);
+    assert!(!Rc::ptr_eq(&first, &moved));
+    // Other pipelines.
+    let unread = memo.sections(&copied, &[], BTreeMap::new(), early);
+    assert!(!Rc::ptr_eq(&moved, &unread));
+    // A task that turns quiet.
+    let quiet = memo.sections(&copied, &[], BTreeMap::new(), Attention::from(i64::MAX));
+    assert!(!Rc::ptr_eq(&unread, &quiet));
+}
+
+fn section_of(key: &str, open: usize, done: usize) -> Section<Task> {
+    let made = |prefix: &str, count: usize| -> Vec<Task> {
+        (0..count)
+            .map(|at| task(&format!("{prefix}{at}"), "2026-10-09T09:00:00Z"))
+            .collect()
+    };
+    Section {
+        key: key.into(),
+        title: key.into(),
+        steps: Vec::new(),
+        open: made("open", open),
+        done: made("done", done),
+    }
+}
+
+#[test]
+fn the_list_has_a_title_a_head_the_rows_and_the_disclosure_of_each_section() {
+    use BoardItem::{Alert, Disclosure, Head, Row, Title};
+    let sections = [section_of("a", 2, 1), section_of("b", 1, 0)];
+    assert_eq!(
+        board_items(&sections, &BTreeSet::new(), true),
+        [
+            Alert,
+            Title(0),
+            Head(0),
+            Row(0, 0),
+            Row(0, 1),
+            Disclosure(0),
+            Title(1),
+            Head(1),
+            Row(1, 0),
+        ]
+    );
+    // The done tasks of an expanded section are rows after the open ones.
+    let expanded = BTreeSet::from(["a".to_owned()]);
+    let items = board_items(&sections, &expanded, false);
+    assert_eq!(
+        &items[..5],
+        [Title(0), Head(0), Row(0, 0), Row(0, 1), Row(0, 2)]
+    );
+    assert_eq!(items[5], Disclosure(0));
+    let ids: Vec<&str> = (0..4)
+        .filter_map(|row| sections[0].row(row))
+        .map(|task| task.id.as_str())
+        .collect();
+    assert_eq!(ids, ["open0", "open1", "done0"]);
+    assert!(!Alert.in_box() && !Title(0).in_box());
+    assert!(Head(0).in_box() && Row(0, 0).in_box() && Disclosure(0).in_box());
+}
+
+#[test]
+fn a_row_builds_only_the_stage_cells_in_view() {
+    // They fit: all of them, as they grow.
+    assert_eq!(cell_range(5, 72., 0., 400.), 0..5);
+    assert_eq!(cell_range(100, 72., 0., 720.), 0..10);
+    // A cell cut at either edge is built too.
+    assert_eq!(cell_range(100, 72., 100., 720.), 1..12);
+    // Scrolled past the end, as before a clamp: from the clamped start to the end.
+    assert_eq!(cell_range(100, 72., 10_000., 720.), 90..100);
+    // The view grew at the end: the clamp moves the start left, and those cells are built.
+    assert_eq!(cell_range(100, 72., 6_480., 1_000.), 86..100);
+}

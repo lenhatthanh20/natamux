@@ -4,38 +4,91 @@
 
 use std::cmp::Ordering;
 
+use natamux_proto::events::kind::EventKind;
 use natamux_proto::tasks::task::Task;
 use serde::Deserialize;
+use serde_json::Value;
 
+/// A message as the daemon sends it: the task, when there is one, is whole.
 #[derive(Deserialize)]
-struct WithTask {
+#[serde(rename_all = "camelCase")]
+struct Whole {
     kind: String,
-    task: Task,
-}
-
-#[derive(Deserialize)]
-struct WithMoved {
-    kind: String,
+    #[serde(default)]
+    task_id: Option<String>,
+    #[serde(default)]
+    task: Option<Task>,
     #[serde(default)]
     moved: bool,
 }
 
-/// The task a message carries. None for another kind, or for a body that is not a whole task:
-/// then the list is read instead.
-pub fn task_of(text: &str) -> Option<Task> {
-    let message: WithTask = serde_json::from_str(text).ok()?;
-    match message.kind.as_str() {
-        "task.created" | "task.updated" | "task.changed" => Some(message.task),
-        _ => None,
+/// Any other message: a task that is not whole, or a `moved` that is no flag.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Loose {
+    kind: String,
+    #[serde(default)]
+    task_id: Option<String>,
+    #[serde(default)]
+    task: Option<Value>,
+}
+
+/// One message of `/events`, parsed once: the feed reads its kind, its task id and its task from
+/// here, not from the text again for each question.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Head {
+    pub kind: EventKind,
+    /// `taskId`, else the id of the task the message carries.
+    pub task_id: Option<String>,
+    /// The whole task of a `task.created`, `task.updated` or `task.changed`.
+    pub task: Option<Task>,
+    /// `task.updated`: the change added a line to the task's log.
+    pub updated: bool,
+    /// A `task.updated` that moved the task to another step.
+    pub moved: bool,
+}
+
+impl Head {
+    /// None when the text is not an event message at all.
+    pub fn parse(text: &str) -> Option<Head> {
+        let (kind, task_id, task, moved) = match serde_json::from_str::<Whole>(text) {
+            Ok(whole) => {
+                let id = whole.task.as_ref().map(|task| task.id.clone());
+                (whole.kind, whole.task_id.or(id), whole.task, whole.moved)
+            }
+            Err(_) => {
+                let loose: Loose = serde_json::from_str(text).ok()?;
+                let id = loose.task.as_ref().and_then(|task| task.get("id"));
+                let id = id.and_then(Value::as_str).map(str::to_string);
+                (loose.kind, loose.task_id.or(id), None, false)
+            }
+        };
+        let updated = kind == "task.updated";
+        let carries = matches!(
+            kind.as_str(),
+            "task.created" | "task.updated" | "task.changed"
+        );
+        Some(Head {
+            kind: EventKind::from_name(&kind),
+            task_id,
+            task: task.filter(|_| carries),
+            updated,
+            moved: updated && moved,
+        })
     }
 }
 
+/// The task a message carries. None for another kind, or for a body that is not a whole task:
+/// then the list is read instead.
+#[cfg(test)]
+pub fn task_of(text: &str) -> Option<Task> {
+    Head::parse(text)?.task
+}
+
 /// A `task.updated` that moved the task to another step.
+#[cfg(test)]
 pub fn has_moved(text: &str) -> bool {
-    let Ok(message) = serde_json::from_str::<WithMoved>(text) else {
-        return false;
-    };
-    message.kind == "task.updated" && message.moved
+    Head::parse(text).is_some_and(|head| head.moved)
 }
 
 /// Puts one task into a list in the order of `GET /tasks`: newest `updatedAt` first, then id
@@ -116,6 +169,25 @@ mod tests {
         let no_title = r#"{"kind":"task.changed","task":{"id":"T-1"}}"#;
         assert_eq!(task_of(no_title), None);
         assert_eq!(task_of("not json"), None);
+    }
+
+    #[test]
+    fn one_parse_gives_the_kind_the_id_the_task_and_the_move() {
+        let value = serde_json::to_value(task("T-1", "a")).unwrap();
+        let message = json!({ "kind": "task.updated", "task": value, "moved": true });
+        let head = Head::parse(&message.to_string()).unwrap();
+        assert_eq!(head.kind, EventKind::TaskChanged);
+        assert_eq!(head.task_id.as_deref(), Some("T-1"));
+        assert_eq!(head.task, Some(task("T-1", "a")));
+        assert!(head.updated && head.moved);
+
+        let half = Head::parse(r#"{"kind":"task.changed","task":{"id":"T-2"}}"#).unwrap();
+        assert_eq!((half.task_id.as_deref(), half.task), (Some("T-2"), None));
+        let shells = Head::parse(r#"{"kind":"shells.changed","taskId":"T-3"}"#).unwrap();
+        assert_eq!(shells.kind, EventKind::ShellsChanged);
+        assert_eq!(shells.task_id.as_deref(), Some("T-3"));
+        assert!(!shells.updated);
+        assert_eq!(Head::parse("nope"), None);
     }
 
     #[test]

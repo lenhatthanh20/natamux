@@ -90,6 +90,8 @@ pub struct NormalizedHook {
     pub details: Map<String, Value>,
     /// One line on what the agent does now, such as "Edit src/a.ts".
     pub summary: Option<String>,
+    /// The tool of this hook, as the agent names it (`Edit`, `Read`). None when the hook has none.
+    pub tool: Option<String>,
     /// The session file that holds the token usage. Not in `details`, so it stays out of the log.
     pub transcript: Option<String>,
 }

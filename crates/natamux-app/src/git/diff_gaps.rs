@@ -7,7 +7,7 @@ use ui::prelude::*;
 
 use super::DiffView;
 use crate::git::diff_model::gap_name;
-use crate::git::diff_rows::{BlockKind, SideRows};
+use crate::git::diff_rows::{Block, BlockKind, SideRows};
 use crate::text_view::diff_side::{DiffSide, Place};
 
 /// "12 unchanged lines".
@@ -19,19 +19,29 @@ pub(in crate::git) fn gap_label(hidden: u32) -> String {
     }
 }
 
-/// The top of each gap row of a side, in the order of the gaps. Blocks above the same line lie
-/// one under the other.
-fn gap_tops(place: &Place, rows: &SideRows) -> Vec<Pixels> {
+/// The gap rows of a side near the view: each gap's index (counted from the top), its top and
+/// the lines it hides. Blocks above the same line lie one under the other.
+fn gap_tops(place: &Place, rows: &SideRows) -> Vec<(usize, Pixels, u32)> {
+    let near = place.blocks_in_view(rows);
+    let is_gap = |block: &&Block| block.kind == BlockKind::Gap;
+    let skipped = rows.blocks.get(..near.start).unwrap_or_default();
+    let mut gap = skipped.iter().filter(is_gap).count();
     let mut before: Option<(usize, usize)> = None;
-    let tops = rows.blocks.iter().filter_map(|block| {
+    let mut tops = Vec::new();
+    for block in rows.blocks.get(near).unwrap_or_default() {
         let offset = match before {
             Some((line, rows)) if line == block.line => rows,
             _ => 0,
         };
         before = Some((block.line, offset + block.rows));
-        (block.kind == BlockKind::Gap).then(|| place.block_top(block.line, offset))
-    });
-    tops.collect()
+        if is_gap(&block) {
+            if let Some(hidden) = rows.gaps.get(gap) {
+                tops.push((gap, place.block_top(block.line, offset), *hidden));
+            }
+            gap += 1;
+        }
+    }
+    tops
 }
 
 impl DiffView {
@@ -43,17 +53,14 @@ impl DiffView {
         place: &Place,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let gaps = side
-            .rows(cx, |rows| (gap_tops(place, rows), rows.gaps.clone()))
+        let tops = side
+            .rows(cx, |rows| gap_tops(place, rows))
             .unwrap_or_default();
         let line_height = place.line_height();
         let background = cx.theme().colors().editor_background;
-        let (tops, hidden) = gaps;
         tops.into_iter()
-            .zip(hidden)
-            .enumerate()
-            .filter(|(_, (top, _))| *top + line_height > px(0.) && *top < place.size.height)
-            .map(|(gap, (top, hidden))| {
+            .filter(|(_, top, _)| *top + line_height > px(0.) && *top < place.size.height)
+            .map(|(gap, top, hidden)| {
                 div()
                     .id(("diff-gap", index * 100_000 + gap))
                     .absolute()

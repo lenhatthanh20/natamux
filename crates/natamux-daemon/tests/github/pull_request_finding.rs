@@ -260,7 +260,7 @@ fn looks_when_the_agent_of_the_task_stops() {
         payload: Map::new(),
     };
     fx.bus.publish(DaemonMessage::TaskUpdated {
-        task: task.clone(),
+        task: task.clone().into(),
         event,
         accepted: true,
         moved: None,
@@ -329,5 +329,46 @@ fn still_slows_down_to_5_minutes_while_gh_keeps_failing_for_such_a_task() {
     assert_eq!(calls.load(Ordering::SeqCst), 4);
     tick(&fx, &watcher, SETTLED_INTERVAL_MS);
     assert_eq!(calls.load(Ordering::SeqCst), 5);
+    watcher.stop();
+}
+
+fn stopped(task: &Task) -> DaemonMessage {
+    let event = TaskEvent {
+        task_id: task.id.clone(),
+        source: "system".into(),
+        kind: "agent.stopped".into(),
+        at: "2026-10-24T09:00:00.000Z".into(),
+        payload: Map::new(),
+    };
+    DaemonMessage::TaskUpdated {
+        task: task.clone().into(),
+        event,
+        accepted: true,
+        moved: None,
+    }
+}
+
+#[test]
+fn a_burst_of_stop_events_reads_the_branches_of_a_project_once() {
+    let fx = Fx::new();
+    let one = task_on_branch(&fx, "natamux/t-1", Some("web"));
+    let two = task_on_branch(&fx, "natamux/t-2", Some("web"));
+    let (gh, calls) = github(vec![]);
+    let looks = Arc::new(AtomicUsize::new(0));
+    let mut options = options(&fx, gh);
+    options.remote_branches = Some(origin_with(&["natamux/t-1", "natamux/t-2"], &looks));
+    options.bus = Some(Arc::clone(&fx.bus));
+    let watcher = started(options);
+    let at_start = (looks.load(Ordering::SeqCst), count(&calls));
+
+    for task in [&one, &one, &one, &two] {
+        fx.bus.publish(stopped(task));
+    }
+    watcher.settle();
+
+    // The list read for the first check is kept 10 s: the other checks of the project use it.
+    assert_eq!(looks.load(Ordering::SeqCst) - at_start.0, 1);
+    // A check that waits on the channel takes the stop events that come after it.
+    assert!(count(&calls) - at_start.1 <= 4);
     watcher.stop();
 }

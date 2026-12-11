@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -40,7 +41,7 @@ const BUTTONS: [CardButton; 9] = [
 ];
 
 struct Row {
-    input: CardInput,
+    input: CardInput<'static>,
     actions: ActionsInput,
     on: OnCommand,
 }
@@ -51,7 +52,7 @@ impl Render for Row {
     }
 }
 
-fn input() -> CardInput {
+fn input() -> CardInput<'static> {
     let entry = StageProgress {
         stage: STAGE.into(),
         name: "Review".into(),
@@ -75,12 +76,12 @@ fn input() -> CardInput {
     let mut buttons = BUTTONS.to_vec();
     buttons.insert(6, CardButton::FinishedWhen);
     CardInput {
-        entry,
-        stage: Stage {
+        entry: Cow::Owned(entry),
+        stage: Cow::Owned(Stage {
             id: STAGE.into(),
             kind: StageKind::Review,
             ..Default::default()
-        },
+        }),
         now_ms: 0,
         selected: false,
         node_agent: None,

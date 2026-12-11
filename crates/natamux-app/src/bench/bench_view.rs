@@ -1,5 +1,5 @@
 //! Tools > Bench: 10 Terminals (gate 2): ten shells of one task, each printing about 1 MB/s of
-//! coloured text, side by side, while the perf overlay measures. `--gate2` can bench up to 60
+//! coloured text, side by side, while the perf overlay measures. `--gate2` can bench up to 300
 //! shells printing an agent's TUI (`--terminals`, `--output`); the ones past the grid stay hidden.
 
 use std::sync::Arc;
@@ -15,11 +15,11 @@ use crate::terminals::terminal_screen::terminal_screen;
 
 /// Far from the terminals a task's stages use (1, 2, 5, 6 and up), so the bench never types into
 /// an agent.
-pub const FIRST_TERMINAL: u16 = 901;
+pub const FIRST_TERMINAL: u16 = 601;
 /// What Tools > Bench opens, and what `--gate2` opens without `--terminals`.
 pub const TERMINALS: u16 = 10;
-/// The most `--gate2 --terminals` takes: 901 to 960.
-pub const MAX_TERMINALS: u16 = 60;
+/// The most `--gate2 --terminals` takes: 601 to 900, the owner's 300 terminals.
+pub const MAX_TERMINALS: u16 = 300;
 /// A quiet shell for typing after the bench (`--gate2`).
 pub const TYPING_TERMINAL: u16 = 990;
 /// The IME check's shell (ime/ime_check.rs).
@@ -406,7 +406,7 @@ mod tests {
         assert!(
             totals
                 .iter()
-                .any(|(name, bytes)| name == "bench:T-0146/901" && *bytes > 0),
+                .any(|(name, bytes)| name == "bench:T-0146/601" && *bytes > 0),
             "{totals:?}"
         );
         assert_eq!(skeletons, 0);

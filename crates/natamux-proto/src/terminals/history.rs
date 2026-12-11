@@ -11,6 +11,11 @@ pub const TERMINAL_SCROLLBACK_MAX_LINES: usize = 10_000;
 /// this limit too (T-0221 P8), but the app swaps in a new screen built from the snapshot, so a
 /// terminal that fell behind lost its older rows: every snapshot is the full history now (T-0403).
 pub const CATCH_UP_HISTORY_ROWS: usize = 1000;
+/// History rows the daemon's screen keeps as cells. Older rows are kept as the bytes a snapshot
+/// writes for them, about a twentieth of the memory (T-0438 C-T1).
+pub const DAEMON_HOT_HISTORY_ROWS: usize = 1000;
+// Every terminal keeps at least the hot rows, so the cold rows are always the oldest ones.
+const _: () = assert!(DAEMON_HOT_HISTORY_ROWS <= TERMINAL_SCROLLBACK_MIN_LINES);
 
 /// The rows a terminal of this width keeps above its screen.
 pub fn scrollback_lines(cols: u16) -> usize {

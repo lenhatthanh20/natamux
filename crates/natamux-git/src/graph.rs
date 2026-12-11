@@ -85,7 +85,7 @@ pub fn fetch_upstream(repo_dir: &Path, branch: &str) -> Result<(), GitError> {
         };
         ["fetch", "--quiet", to, spec].map(str::to_string).to_vec()
     };
-    with_fetch_lock(repo_dir, || {
+    let fetched = with_fetch_lock(repo_dir, || {
         git_remote(
             repo_dir,
             RemoteOp::Fetch,
@@ -94,8 +94,11 @@ pub fn fetch_upstream(repo_dir: &Path, branch: &str) -> Result<(), GitError> {
             Some(FETCH_TIMEOUT),
             &[],
         )
-    })
-    .map(|_| ())
+    });
+    if fetched.is_ok() {
+        commit_graph::write_in_background(repo_dir);
+    }
+    fetched.map(|_| ())
 }
 
 /// What a fetch of one branch of origin found.
@@ -143,6 +146,9 @@ pub fn fetch_origin_branch_report(repo_dir: &Path, name: &str) -> OriginFetch {
             &[],
         )
     });
+    if fetched.is_ok() {
+        commit_graph::write_in_background(repo_dir);
+    }
     let commit = format!("{local}^{{commit}}");
     let there = run(repo_dir, &["rev-parse", "--verify", "--quiet", &commit]).is_ok();
     let readable = there && tree_readable(repo_dir, &local);
@@ -374,7 +380,7 @@ fn read_if_there(path: &Path) -> Option<Option<Vec<u8>>> {
     }
 }
 
-// Every file under `folder`, by name and content, in a fixed order.
+// Every file under `folder`, by name, size, time and inode (not content), in a fixed order.
 fn hash_folder(folder: &Path, hasher: &mut DefaultHasher) -> Option<()> {
     let entries = match fs::read_dir(folder) {
         Ok(entries) => entries,
@@ -393,8 +399,15 @@ fn hash_folder(folder: &Path, hasher: &mut DefaultHasher) -> Option<()> {
             2u8.hash(hasher);
             hash_folder(&entry.path(), hasher)?;
         } else {
+            // Time and size, not the bytes: a ref is a 41-byte file that git replaces by rename,
+            // so every update gives a new time. Reading thousands of ref files was the cost.
             3u8.hash(hasher);
-            fs::read(entry.path()).ok()?.hash(hasher);
+            let meta = entry.metadata().ok()?;
+            meta.len().hash(hasher);
+            meta.modified().ok()?.hash(hasher);
+            // Git replaces a ref by rename, so the inode also moves: it covers a coarse clock.
+            #[cfg(unix)]
+            std::os::unix::fs::MetadataExt::ino(&meta).hash(hasher);
         }
     }
     4u8.hash(hasher);
@@ -403,6 +416,9 @@ fn hash_folder(folder: &Path, hasher: &mut DefaultHasher) -> Option<()> {
 
 /// `MAX_GRAPH_COMMITS`, for callers that take the default limit.
 pub const DEFAULT_LIMIT: usize = MAX_GRAPH_COMMITS;
+
+#[path = "graph_commit_graph.rs"]
+mod commit_graph;
 
 #[cfg(test)]
 #[path = "graph_push_tests.rs"]

@@ -34,7 +34,10 @@ fn records_a_task_created_event_and_publishes_the_new_task() {
     let task = create(&fx.service, "First");
 
     assert_eq!(event_kinds(&fx.service, &task.id), ["task.created"]);
-    assert_eq!(fx.messages(), vec![DaemonMessage::TaskCreated { task }]);
+    assert_eq!(
+        fx.messages(),
+        vec![DaemonMessage::TaskCreated { task: task.into() }]
+    );
 }
 
 #[test]
@@ -148,7 +151,10 @@ fn logs_and_publishes_the_task_with_the_id_the_user_chose() {
         ("TASK-0005", "Fix bug xxx")
     );
     assert_eq!(event_kinds(&fx.service, "TASK-0005"), ["task.created"]);
-    assert_eq!(fx.messages(), vec![DaemonMessage::TaskCreated { task }]);
+    assert_eq!(
+        fx.messages(),
+        vec![DaemonMessage::TaskCreated { task: task.into() }]
+    );
 }
 
 #[test]
