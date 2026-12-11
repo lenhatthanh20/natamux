@@ -115,6 +115,7 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("POST", "workspaces"),
     ("POST", "repos"),
     ("PUT", "repos/order"),
+    ("PATCH", "repos/*"),
     ("DELETE", "repos/*"),
     ("PUT", "repos/*/settings"),
     ("GET", "repos/*/trust"),

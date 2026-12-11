@@ -15,6 +15,14 @@ impl Source {
         self.ask(|c| c.add_repo(input), |f| f.add_repo(input))
     }
 
+    /// `PATCH /repos/:id`: a new name; the id and the folder stay.
+    pub fn rename_repo(&self, repo_id: &str, name: &str) -> Answer<Repo> {
+        self.ask(
+            |c| c.rename_repo(repo_id, name),
+            |f| f.rename_repo(repo_id, name),
+        )
+    }
+
     /// `PUT /repos/order`: every project id once, in the new order.
     pub fn reorder_repos(&self, ids: &[String]) -> Answer<()> {
         self.ask(|c| c.reorder_repos(ids), |f| f.reorder_repos(ids))

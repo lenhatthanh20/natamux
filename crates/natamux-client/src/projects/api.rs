@@ -2,8 +2,8 @@
 
 use hyper::Method;
 use natamux_proto::projects::repo::{
-    AddRepo, AddedRepo, BranchList, LoadedSettings, RemoteBranchList, ReorderRepos, Repo, RepoList,
-    SavedSettings, SkillList,
+    AddRepo, AddedRepo, BranchList, LoadedSettings, RemoteBranchList, RenameRepo, ReorderRepos,
+    Repo, RepoList, SavedSettings, SkillList,
 };
 use natamux_proto::projects::repo_trust::{ApproveRepo, RepoTrustView};
 use natamux_proto::terminals::query::encode;
@@ -26,6 +26,14 @@ pub async fn add_repo(config: &Config, input: &AddRepo) -> Result<Repo, ClientEr
 pub async fn remove_repo(config: &Config, repo_id: &str) -> Result<(), ClientError> {
     let path = format!("/repos/{}", encode(repo_id));
     send(config, Method::DELETE, &path, None).await.map(|_| ())
+}
+
+/// Gives a project a new name. Its id and folder stay. 400 for a bad name, 404 for no project.
+pub async fn rename_repo(config: &Config, repo_id: &str, name: &str) -> Result<Repo, ClientError> {
+    let path = format!("/repos/{}", encode(repo_id));
+    let body = RenameRepo { name: name.into() };
+    let renamed: AddedRepo = call_with(config, Method::PATCH, &path, &body).await?;
+    Ok(renamed.repo)
 }
 
 /// Saves the order of the projects. 409 when the list changed since it was read.

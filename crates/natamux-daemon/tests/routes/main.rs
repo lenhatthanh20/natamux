@@ -27,6 +27,7 @@ mod raw_client;
 mod repo_trust;
 mod repos;
 mod repos_order;
+mod repos_rename;
 mod review_comments;
 mod search;
 mod security;

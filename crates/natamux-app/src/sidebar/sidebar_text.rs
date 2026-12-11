@@ -162,6 +162,7 @@ pub fn row_menu(task: &Task, pinned: bool) -> Vec<MenuItem<RowCommand>> {
 pub enum ProjectCommand {
     StartTask,
     Settings,
+    Rename,
     ToggleBlur,
     MoveUp,
     MoveDown,
@@ -217,6 +218,12 @@ pub fn project_menu(input: ProjectMenuInput) -> Vec<MenuItem<ProjectCommand>> {
             "Settings",
             "settings",
             ProjectCommand::Settings,
+        ));
+        items.push(item(
+            "project.rename",
+            "Rename…",
+            "pencil",
+            ProjectCommand::Rename,
         ));
     }
     items.push(blur);

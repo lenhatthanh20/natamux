@@ -36,7 +36,13 @@ pub struct ReorderRepos {
     pub ids: Vec<String>,
 }
 
-/// The answer of `POST /repos` (201).
+/// The body of `PATCH /repos/:id`: the new name. The id and the folder stay.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RenameRepo {
+    pub name: String,
+}
+
+/// The answer of `POST /repos` (201), and of `PATCH /repos/:id` (200).
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct AddedRepo {
     pub repo: Repo,
@@ -378,6 +384,14 @@ mod tests {
         let added: AddedRepo =
             serde_json::from_str(r#"{"repo":{"id":"app","name":"App","path":"/r/app"}}"#).unwrap();
         assert_eq!(added.repo.id, "app");
+    }
+
+    #[test]
+    fn the_rename_body_is_the_name() {
+        let body = RenameRepo {
+            name: "Shop".into(),
+        };
+        assert_eq!(serde_json::to_string(&body).unwrap(), r#"{"name":"Shop"}"#);
     }
 
     #[test]
