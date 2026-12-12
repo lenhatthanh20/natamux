@@ -170,6 +170,7 @@ mod files {
     pub mod file_icons;
     pub mod file_picker;
     pub mod file_picker_match;
+    pub mod file_picker_rows;
     pub mod file_picker_rules;
     pub mod file_reads;
     pub mod file_search;

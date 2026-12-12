@@ -4,30 +4,29 @@
 //! comes from the daemon once per task and is kept until the workspace changes
 //! (`workspace.dirty`); the open and the closed files show at once.
 
-use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, HighlightStyle,
-    KeyDownEvent, ScrollHandle, StyledText, Subscription, Task,
+    DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, ScrollHandle,
+    Subscription, Task,
 };
 use ui::prelude::*;
 
-use super::file_icon_view::file_icon;
+use super::file_picker_rows::{
+    LABEL_GAP, LABEL_H, LIST_PAD, ROW_H, count_text, is_cut, render_footer, render_head,
+    render_note, render_row,
+};
 use super::file_picker_rules::{FileGroup, FileRow, Newest, file_rows, parse_query};
 use crate::app::dashboard::Dashboard;
 use crate::components::dialog::{DialogLayer, DialogSize, DialogView};
 use crate::components::form::text_editor;
 use crate::components::icons::icon_path;
 use crate::components::scrollbars::scroll_area;
-use crate::git::change_rules::split_path;
 use crate::text_view::text_box::{TextBox, TextEvent};
 
 /// Rows shown at once before the list scrolls.
 const MAX_SHOWN: usize = 12;
-const ROW_H: f32 = 26.;
-const LABEL_H: f32 = 20.;
 /// The daemon lists this many files at most.
 const LISTED_MAX: usize = 200_000;
 /// A longer list is ranked off the UI thread; a shorter one at once, with no frame of old rows.
@@ -38,7 +37,7 @@ pub const FAILED: &str = "Could not list the files.";
 pub const NO_MATCH: &str = "No file matches.";
 pub const NO_RECENT: &str = "Type a file name.";
 pub const TRUNCATED: &str = "Only the first 200000 files are listed.";
-pub const PLACEHOLDER: &str = "Search files by name (name:line, dir/name, *.rs)";
+pub const PLACEHOLDER: &str = "Search files by name";
 
 /// A line of the list: a group label, the row at that index of `rows`, or the last note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,9 +67,10 @@ fn list_items(rows: &[FileRow], truncated: bool) -> Vec<Item> {
 /// The height of the list: the lines up to the last of the first `MAX_SHOWN` rows.
 fn shown_height(items: &[Item]) -> f32 {
     let (mut rows, mut height) = (0, 0.);
-    for item in items {
+    for (line, item) in items.iter().enumerate() {
         match item {
-            Item::Label(_) => height += LABEL_H,
+            Item::Label(_) if line == 0 => height += LABEL_H,
+            Item::Label(_) => height += LABEL_GAP + LABEL_H,
             Item::Row(_) if rows == MAX_SHOWN => break,
             Item::Row(_) => {
                 rows += 1;
@@ -80,27 +80,6 @@ fn shown_height(items: &[Item]) -> f32 {
         }
     }
     height
-}
-
-/// `text` with the char `ranges` in the accent colour and semibold.
-fn marked(text: &str, ranges: &[Range<usize>], cx: &App) -> StyledText {
-    let style = HighlightStyle {
-        color: Some(cx.theme().colors().text_accent),
-        font_weight: Some(FontWeight::SEMIBOLD),
-        ..Default::default()
-    };
-    let starts: Vec<usize> = text
-        .char_indices()
-        .map(|(byte, _)| byte)
-        .chain([text.len()])
-        .collect();
-    let marks = ranges
-        .iter()
-        .filter_map(|range| Some(*starts.get(range.start)?..*starts.get(range.end)?))
-        .filter(|bytes| bytes.start < bytes.end)
-        .map(|bytes| (bytes, style))
-        .collect::<Vec<_>>();
-    StyledText::new(text.to_owned()).with_highlights(marks)
 }
 
 /// The files of the worktree, as the daemon lists them. An `Arc`, so a ranking can read them
@@ -327,86 +306,24 @@ impl FilePicker {
         cx.stop_propagation();
     }
 
-    fn render_label(group: FileGroup, cx: &App) -> AnyElement {
-        let colors = cx.theme().colors();
-        h_flex()
-            .flex_none()
-            .h(rems_from_px(LABEL_H))
-            .items_center()
-            .child(div().flex_1().h(px(1.)).bg(colors.border_variant))
-            .child(
-                div()
-                    .px(rems_from_px(12.0_f32))
-                    .text_size(rems_from_px(11.0_f32))
-                    .text_color(colors.text_muted)
-                    .child(group.label()),
-            )
-            .into_any_element()
-    }
-
-    fn render_note(cx: &App) -> AnyElement {
-        h_flex()
-            .flex_none()
-            .h(rems_from_px(ROW_H))
-            .px(rems_from_px(12.0_f32))
-            .items_center()
-            .text_xs()
-            .text_color(cx.theme().colors().text_muted)
-            .child(TRUNCATED)
-            .into_any_element()
-    }
-
-    fn render_row(&self, index: usize, row: &FileRow, cx: &mut Context<Self>) -> AnyElement {
-        let colors = cx.theme().colors();
-        let (folder, name) = split_path(&row.path);
-        let folder = folder.trim_end_matches('/');
-        let (selected, hover, ink, muted) = (
-            colors.element_selected,
-            colors.element_hover,
-            colors.text,
-            colors.text_muted,
-        );
-        let clipped = |text: StyledText| {
-            div()
-                .min_w_0()
-                .overflow_hidden()
-                .whitespace_nowrap()
-                .text_ellipsis()
-                .child(text)
-        };
-        h_flex()
-            .id(("file-picker-row", index))
-            .flex_none()
-            .w_full()
-            .h(rems_from_px(ROW_H))
-            .px(rems_from_px(12.0_f32))
-            .gap_2()
-            .items_center()
-            .when(index == self.active, |this| this.bg(selected))
-            .hover(move |style| style.bg(hover))
-            .on_click(cx.listener(move |this, _, window, cx| this.pick(index, window, cx)))
-            .child(file_icon(&row.path, cx).size(rems_from_px(14.0_f32)))
-            .child(
-                clipped(marked(name, &row.name_ranges, cx))
-                    .flex_none()
-                    .text_color(ink),
-            )
-            .child(
-                clipped(marked(folder, &row.folder_ranges, cx))
-                    .flex_1()
-                    .text_xs()
-                    .text_color(muted),
-            )
-            .into_any_element()
-    }
-
     fn render_items(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         self.items
             .iter()
-            .filter_map(|item| match item {
-                Item::Label(group) => Some(Self::render_label(*group, cx)),
-                Item::Row(index) => Some(self.render_row(*index, self.rows.get(*index)?, cx)),
-                Item::Truncated => Some(Self::render_note(cx)),
+            .enumerate()
+            .filter_map(|(line, item)| match item {
+                Item::Label(group) => {
+                    let count = self.rows.iter().filter(|row| row.group == *group).count();
+                    let count = count_text(count, is_cut(&self.rows, *group));
+                    Some(render_head(*group, count, line == 0, cx))
+                }
+                Item::Row(index) => {
+                    let index = *index;
+                    let row = self.rows.get(index)?;
+                    let pick = cx.listener(move |this, _, window, cx| this.pick(index, window, cx));
+                    let line = render_row(index, row, index == self.active, cx).on_click(pick);
+                    Some(line.into_any_element())
+                }
+                Item::Truncated => Some(render_note(TRUNCATED, cx)),
             })
             .collect()
     }
@@ -458,32 +375,34 @@ impl Render for FilePicker {
                     .color(Color::Muted),
             )
             .child(div().flex_1().min_w_0().child(self.input.clone()));
+        let header = div()
+            .p(rems_from_px(8.0_f32))
+            .border_b_1()
+            .border_color(colors.border_variant)
+            .child(field);
         let lines = self.render_items(cx);
         let list = (!lines.is_empty()).then(|| {
             let list = v_flex()
                 .id("file-picker-rows")
+                .px(rems_from_px(LIST_PAD))
                 .max_h(rems_from_px(shown_height(&self.items)))
                 .overflow_y_scroll()
                 .track_scroll(&self.scroll)
                 .children(lines);
-            scroll_area(list, &self.scroll, window, cx)
+            div()
+                .py(rems_from_px(LIST_PAD))
+                .child(scroll_area(list, &self.scroll, window, cx))
         });
-        // No title bar and no footer: the placeholder carries the hints.
+        // No title bar; the footer carries the key and pattern hints.
         let frame = v_flex()
             .w_full()
             .overflow_hidden()
             .elevation_3(cx)
             .rounded(px(10.))
-            .child(
-                div()
-                    .px(rems_from_px(10.0_f32))
-                    .pt(rems_from_px(10.0_f32))
-                    .pb(rems_from_px(4.0_f32))
-                    .child(field),
-            )
+            .child(header)
             .children(list)
             .children(note)
-            .child(div().h(rems_from_px(6.0_f32)));
+            .child(render_footer(cx));
         div()
             .key_context("Dialog")
             .track_focus(&self.focus)
