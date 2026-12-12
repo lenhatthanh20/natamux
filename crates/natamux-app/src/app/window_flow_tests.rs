@@ -277,3 +277,34 @@ fn t6_window_focus_turns_not_editing_of_the_cached_details_panel_off_and_on(
     }
     assert_eq!(seen, [Some(false), Some(true), Some(false)]);
 }
+
+/// T-0444 AC 8 and 9: the task list shown again asks the sidebar to show the card of a task
+/// opened while it was hidden, and only then; a hide and show alone keeps the scroll.
+#[gpui::test]
+fn the_task_list_shown_again_reveals_a_task_opened_while_it_was_hidden(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root(cx);
+    let tree = parts(&root, cx).tree;
+    dashboard.update(cx, |dashboard, cx| dashboard.open(REVIEWED, cx));
+    cx.run_until_parked();
+    let requests = |cx: &mut VisualTestContext| {
+        dashboard.read_with(cx, |dashboard, _| dashboard.reveal_request)
+    };
+    let show = |open: bool, cx: &mut VisualTestContext| {
+        dashboard.update(cx, |dashboard, cx| dashboard.set_sidebar_open(open, cx));
+        cx.run_until_parked();
+    };
+    let top = |cx: &mut VisualTestContext| {
+        let top = tree.read_with(cx, |tree, _| tree.list_state().logical_scroll_top());
+        (top.item_ix, top.offset_in_item)
+    };
+    let before = (requests(cx), top(cx));
+    show(false, cx);
+    show(true, cx);
+    assert_eq!((requests(cx), top(cx)), before);
+
+    show(false, cx);
+    dashboard.update(cx, |dashboard, cx| dashboard.open("T-0141", cx));
+    cx.run_until_parked();
+    show(true, cx);
+    assert_eq!(requests(cx), before.0 + 1);
+}
