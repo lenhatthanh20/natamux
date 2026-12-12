@@ -187,6 +187,7 @@ Editor, search and index:
 | `index_open_from_disk_ms` | the index file of that worktree opened at a daemon start |
 | `index_refresh_13x100k_ms` | a refresh of 13 worktrees of 100,000 files with one file touched |
 | `index_definitions_p95_us`, `index_search_p95_us` | p95 of Go to Definition and of Go to Symbol in Workspace answers, over many queries |
+| `index_usages_p95_us` | p95 of a usages answer for a name with 1,000 matches in the 100,000-file repository |
 | `index_all_start_ms` | the call time of `index_all` with 40 projects and 400 tasks: how long the daemon waits before it listens |
 | `index_build_echo_p95_us` | the echo of a typed key while an index build runs |
 | `find_in_files_100k_ms` | Find in Files over 100,000 files: a literal with 10 matches and a regex with 10,000 (the worse of the two); `find_in_files_regex_100k_ms` is the regex alone |

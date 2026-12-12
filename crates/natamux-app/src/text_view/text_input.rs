@@ -1557,5 +1557,6 @@ impl Render for TextInput {
         );
         root.child(TextElement::new(cx.entity()))
             .children(self.menu_element())
+            .children(self.hint_element(cx))
     }
 }

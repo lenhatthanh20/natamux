@@ -22,6 +22,9 @@ pub enum TextEvent {
     Blurred,
     /// A Mod+click on the name at this byte of a code view (T-0434): Go to Definition.
     GoToDefinition(usize),
+    /// Mod was held and the pointer rested on the word at this byte (its start): the owner may
+    /// answer with `set_hint`. Once per word.
+    HoverLookup(usize),
 }
 
 #[derive(Clone)]

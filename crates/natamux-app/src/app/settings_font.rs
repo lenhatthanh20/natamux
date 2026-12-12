@@ -49,7 +49,7 @@ impl FontRows {
                 editor.subscribe(cx, |view, _, event, cx| match event {
                     TextEvent::Edited => cx.notify(),
                     TextEvent::Blurred => view.font.apply(cx),
-                    TextEvent::GoToDefinition(_) => {}
+                    TextEvent::GoToDefinition(_) | TextEvent::HoverLookup(_) => {}
                 })
             })
             .collect();

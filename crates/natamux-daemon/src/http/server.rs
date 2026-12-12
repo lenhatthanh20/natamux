@@ -328,6 +328,9 @@ async fn workspace_route(
         (&Method::GET, ["tasks", id, "symbols", "definitions"]) => {
             workspace_symbols::definitions(state, id.to_string(), query).await
         }
+        (&Method::GET, ["tasks", id, "symbols", "usages"]) => {
+            workspace_symbols::usages(state, id.to_string(), query).await
+        }
         (&Method::GET, ["tasks", id, "symbols", "state"]) => {
             workspace_symbols::state(state, id.to_string()).await
         }

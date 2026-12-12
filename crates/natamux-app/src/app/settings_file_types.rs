@@ -40,7 +40,7 @@ impl FileTypesRows {
         let typing = field.subscribe(cx, |view, _, event, cx| match event {
             TextEvent::Edited => cx.notify(),
             TextEvent::Blurred => view.file_types.apply(cx),
-            TextEvent::GoToDefinition(_) => {}
+            TextEvent::GoToDefinition(_) | TextEvent::HoverLookup(_) => {}
         });
         let rows = Self {
             dashboard,

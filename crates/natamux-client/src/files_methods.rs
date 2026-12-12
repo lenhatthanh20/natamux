@@ -4,7 +4,9 @@ use natamux_proto::stages::actions::StageFileText;
 use natamux_proto::tasks::attachments::Attachment;
 use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
 use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
-use natamux_proto::workspaces::symbols::{DefinitionQuery, IndexState, SymbolList};
+use natamux_proto::workspaces::symbols::{
+    DefinitionQuery, IndexState, SymbolList, UsageList, UsageQuery,
+};
 
 use crate::{Answer, Client, stages, tasks, workspaces};
 
@@ -51,6 +53,14 @@ impl Client {
         let task_id = task_id.to_string();
         self.with_config(move |config| async move {
             workspaces::api::definitions(&config, &task_id, &query).await
+        })
+    }
+
+    /// One page of the usages of a name, from the code index and the files of the worktree.
+    pub fn usages(&self, task_id: &str, query: UsageQuery) -> Answer<UsageList> {
+        let task_id = task_id.to_string();
+        self.with_config(move |config| async move {
+            workspaces::api::usages(&config, &task_id, &query).await
         })
     }
 

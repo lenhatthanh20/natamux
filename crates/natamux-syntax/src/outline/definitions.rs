@@ -8,6 +8,7 @@ use tree_sitter::{Node, Parser, Tree};
 use crate::languages::Lang;
 use crate::outline::{OutlineItem, outline, outline_in};
 use crate::php_facts::{PhpFacts, php_facts};
+use crate::php_index::php_members;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -15,6 +16,10 @@ pub enum Kind {
     Function,
     Method,
     Const,
+    /// A PHP property, also a promoted constructor parameter.
+    Property,
+    /// A file that an `include` names.
+    File,
     Other,
 }
 
@@ -25,6 +30,8 @@ impl Kind {
             Kind::Function => "function",
             Kind::Method => "method",
             Kind::Const => "const",
+            Kind::Property => "property",
+            Kind::File => "file",
             Kind::Other => "other",
         }
     }
@@ -35,6 +42,8 @@ impl Kind {
             "function" => Kind::Function,
             "method" => Kind::Method,
             "const" => Kind::Const,
+            "property" => Kind::Property,
+            "file" => Kind::File,
             _ => Kind::Other,
         }
     }
@@ -164,7 +173,45 @@ pub fn definitions(lang: &'static Lang, tree: &Tree, text: &str) -> Vec<Definiti
     if !is_indexed(lang) {
         return Vec::new();
     }
-    definitions_of(tree, text, outline(lang, tree, text))
+    let mut found = definitions_of(tree, text, outline(lang, tree, text));
+    add_members(lang, tree, text, None, &mut found);
+    found
+}
+
+/// The PHP rows that are not outline items (properties, constants), put in place by position.
+fn add_members(
+    lang: &Lang,
+    tree: &Tree,
+    text: &str,
+    name: Option<&str>,
+    found: &mut Vec<Definition>,
+) {
+    if lang.name != "PHP" {
+        return;
+    }
+    let lines = line_starts(text);
+    let before = found.len();
+    for member in php_members(tree, text) {
+        if name.is_some_and(|name| name != member.name) {
+            continue;
+        }
+        let (row, column) = position(text, &lines, member.start);
+        found.push(Definition {
+            name: member.name,
+            kind: if member.property {
+                Kind::Property
+            } else {
+                Kind::Const
+            },
+            container: member.container,
+            text: member.text,
+            row,
+            column,
+        });
+    }
+    if found.len() > before {
+        found.sort_by_key(|def| (def.row, def.column));
+    }
 }
 
 /// More places than this and the whole outline is cheaper than one query per place.
@@ -195,7 +242,9 @@ pub fn definitions_named(
         .collect();
     items.sort_by_key(|item| (item.range.start, std::cmp::Reverse(item.range.end)));
     items.dedup_by(|later, earlier| later.range == earlier.range);
-    definitions_of(tree, text, items)
+    let mut found = definitions_of(tree, text, items);
+    add_members(lang, tree, text, Some(name), &mut found);
+    found
 }
 
 fn definitions_of(tree: &Tree, text: &str, items: Vec<OutlineItem>) -> Vec<Definition> {
@@ -267,14 +316,31 @@ thread_local! {
     static PARSER: RefCell<Parser> = RefCell::new(Parser::new());
 }
 
-/// Parses `text` as `lang` and reads its definitions, and its PHP facts for a PHP file: what the
-/// daemon's index stores per file. None when the grammar does not load or the parse fails.
-pub fn index_text(lang: &'static Lang, text: &str) -> Option<(Vec<Definition>, Option<PhpFacts>)> {
-    let tree = PARSER.with(|cell| {
+/// The source line `row` (0-based) of `text`: no leading white space, cut before the first `{`
+/// and at 200 chars, trailing white space removed. Empty when there is no such row.
+pub fn signature_line(text: &str, row: u32) -> String {
+    let line = text.lines().nth(row as usize).unwrap_or("");
+    let head = line.trim_start().split('{').next().unwrap_or("");
+    head.chars()
+        .take(200)
+        .collect::<String>()
+        .trim_end()
+        .to_string()
+}
+
+/// Parses `text` as `lang` with the thread's parser. None when the grammar does not load.
+pub fn parse_text(lang: &'static Lang, text: &str) -> Option<Tree> {
+    PARSER.with(|cell| {
         let mut parser = cell.borrow_mut();
         parser.set_language(&(lang.grammar)()).ok()?;
         parser.parse(text, None)
-    })?;
+    })
+}
+
+/// Parses `text` as `lang` and reads its definitions, and its PHP facts for a PHP file: what the
+/// daemon's index stores per file. None when the grammar does not load or the parse fails.
+pub fn index_text(lang: &'static Lang, text: &str) -> Option<(Vec<Definition>, Option<PhpFacts>)> {
+    let tree = parse_text(lang, text)?;
     let facts = (lang.name == "PHP").then(|| php_facts(&tree, text));
     Some((definitions(lang, &tree, text), facts))
 }

@@ -32,6 +32,7 @@ use super::view_state::Layout;
 use crate::bench::bench_view::BenchView;
 use crate::components::dialog::DialogLayer;
 use crate::components::menu::MenuLayer;
+use crate::components::popup_layer::PopupLayer;
 use crate::components::toasts::Toaster;
 use crate::ime::ime_check::ImeCheck;
 use crate::palette::palette_layer::PaletteLayer;
@@ -72,6 +73,7 @@ pub struct Root {
     parked_bench: Option<Entity<BenchView>>,
     menus: Entity<MenuLayer>,
     dialogs: Entity<DialogLayer>,
+    popups: Entity<PopupLayer>,
     palette: Entity<PaletteLayer>,
     /// Fills the window while the app has no token the daemon takes.
     sign_in: Option<Entity<SignIn>>,
@@ -102,6 +104,7 @@ impl Root {
         let wants_sign_in = matches!(source, Err(StartProblem::SignIn));
         let menus = MenuLayer::init(cx);
         let dialogs = DialogLayer::init(cx);
+        let popups = PopupLayer::init(cx);
         let palette = PaletteLayer::init(cx);
         let toaster = Toaster::init(cx);
         let dashboard = cx.new(|cx| Dashboard::new(source.clone(), saved, cx));
@@ -143,6 +146,7 @@ impl Root {
             parked_bench: None,
             menus,
             dialogs,
+            popups,
             palette,
             sign_in: None,
             toaster,

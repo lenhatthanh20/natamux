@@ -89,8 +89,8 @@ pub struct ChangesView {
     pub(super) comment: Option<TextBox>,
     pub(super) quote: Option<Quote>,
     pub(super) find: Option<Entity<EditorFind>>,
-    /// A Mod+click asked for a definition (the byte of the click); the next draw runs it.
-    definition_asked: Option<Option<usize>>,
+    /// A Mod+click, Show Usages or a Mod+hover on a name (`DiffEvent`); the next draw runs it.
+    definition_asked: Option<DiffEvent>,
     pub(super) sending: bool,
     /// The running send is Send now, not Add comment: only its button spins.
     pub(super) sending_now: bool,
@@ -129,9 +129,9 @@ impl ChangesView {
                     DiffEvent::RevertHunk { index, version } => {
                         view.revert_hunk(index, version, cx)
                     }
-                    DiffEvent::GoToDefinition(at) => view.definition_asked = Some(Some(at)),
                     DiffEvent::CursorMoved => return, // the list shows no caret
                     DiffEvent::Ready => {}
+                    ask => view.definition_asked = Some(ask), // the three events on a name
                 }
                 cx.notify()
             }),
