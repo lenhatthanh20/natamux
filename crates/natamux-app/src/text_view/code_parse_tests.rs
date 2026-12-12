@@ -8,6 +8,7 @@ use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use super::code_view::CodeView;
 use super::text_input::TextInput;
 use crate::app::test_views::{self, Opener};
+use crate::files::file_types;
 use crate::git::languages::LANGS;
 
 /// The colour count of the code view and whether it has a tree.
@@ -40,6 +41,29 @@ fn a_caret_move_does_not_restart_a_parse_in_flight(cx: &mut TestAppContext) {
     );
     cx.run_until_parked();
     assert_eq!(parse_state(&input, cx), (2, true));
+}
+
+/// A `.phpx` file opened before its extension was given to PHP stayed plain text with no tree,
+/// so it had no colours and no Go to Definition until the app started again.
+#[gpui::test]
+fn an_open_file_takes_the_language_its_extension_is_given_later(cx: &mut TestAppContext) {
+    let (_, _, cx) = test_views::init_app(cx, |_, _, cx| cx.new(Opener::new));
+    let text = "<?php\nclass Foo {}\n";
+    let view = cx.update(|window, cx| CodeView::new("a.phpx", text, false, window, cx));
+    let input = view.input().clone();
+    assert_eq!(cx.update(|_, cx| view.language_name(cx)), None);
+    assert!(!parse_state(&input, cx).1);
+
+    cx.update(|_, cx| file_types::set(&[("phpx".to_owned(), "PHP".to_owned())], cx));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| view.language_name(cx)), Some("PHP"));
+    assert!(parse_state(&input, cx).1, "no tree after the type was set");
+
+    // The extension is taken away again: the open file is plain text again.
+    cx.update(|_, cx| file_types::set(&[], cx));
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| view.language_name(cx)), None);
+    assert!(!parse_state(&input, cx).1);
 }
 
 /// The tree of a fresh parse of `text`, as an s-expression.

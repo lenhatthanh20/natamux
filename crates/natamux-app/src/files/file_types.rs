@@ -4,7 +4,7 @@
 
 use std::borrow::Cow;
 
-use gpui::{App, Global};
+use gpui::{App, Context, Global, Subscription};
 
 use crate::git::languages::{LANGS, Lang, lang_for};
 
@@ -24,6 +24,14 @@ pub fn set(map: &[(String, String)], cx: &mut App) {
         return;
     }
     cx.set_global(FileTypes(map.to_vec()));
+}
+
+/// Calls `on_change` when the user's file types change (`set` with another map).
+pub fn observe<T: 'static>(
+    cx: &mut Context<T>,
+    on_change: impl FnMut(&mut T, &mut Context<T>) + 'static,
+) -> Subscription {
+    cx.observe_global::<FileTypes>(on_change)
 }
 
 fn map(cx: &App) -> &[(String, String)] {

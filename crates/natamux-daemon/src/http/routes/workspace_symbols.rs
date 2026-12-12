@@ -165,6 +165,20 @@ pub async fn search(state: Arc<AppState>, id: String, query: &str) -> Answer {
     .await
 }
 
+/// The app's custom extensions, sent when it connects and when the setting changes: the index
+/// is built with them at once, not at the first lookup.
+pub async fn set_types(state: Arc<AppState>, query: &str) -> Answer {
+    let types = match parsed(|issues| text(query, "types", MAX_TYPES, issues)) {
+        Ok(types) => types,
+        Err(answer) => return *answer,
+    };
+    answer(StatusCode::OK, move || {
+        state.workspaces.set_symbol_types(&types);
+        Ok(json!({}))
+    })
+    .await
+}
+
 pub async fn state(state: Arc<AppState>, id: String) -> Answer {
     let id = match param(&id) {
         Ok(id) => id,

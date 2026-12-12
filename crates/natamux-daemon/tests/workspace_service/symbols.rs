@@ -115,6 +115,32 @@ fn a_background_build_uses_the_extensions_of_the_last_request() {
     assert_eq!(ws.symbol_state(&second.id).unwrap().files, 2);
 }
 
+/// The first index of a project knew no custom extension, so the first lookup in a `.phpx` file
+/// waited for a second build. The app now sends its extensions when it connects.
+#[test]
+fn the_apps_extensions_build_the_index_again_before_a_lookup() {
+    let fx = Fx::new();
+    fs::write(fx.repo.join("a.phpx"), "<?php\nclass Foo {}\n").unwrap();
+    run_git(&fx.repo, &["add", "--all"]);
+    run_git(&fx.repo, &["commit", "-m", "php"]);
+    let ws = fx.build(|options| options.index_in_background = true);
+    let task = fx.made_by(&ws, "One");
+    wait_for("the first build", || {
+        ws.symbol_state(&task.id)
+            .is_ok_and(|state| state.state == "ready")
+    });
+    let before = ws.symbol_state(&task.id).unwrap().files;
+
+    ws.set_symbol_types("phpx:PHP");
+
+    wait_for("the build with the extensions", || {
+        ws.symbol_state(&task.id)
+            .is_ok_and(|state| state.state == "ready" && state.files == before + 1)
+    });
+    let saved = fs::read_to_string(fx.data.join("symbols/default.2.types")).unwrap();
+    assert_eq!(saved, "phpx:PHP");
+}
+
 #[test]
 fn a_removed_project_takes_its_code_index_with_it() {
     let fx = Fx::new();
