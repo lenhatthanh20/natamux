@@ -244,6 +244,13 @@ impl Render for Root {
         } else {
             self.drawer_open
         };
+        let open = self.dashboard.read(cx).open_task.clone();
+        if self.followed.list_shown(sidebar_shown, open.as_deref()) {
+            let dashboard = self.dashboard.clone();
+            cx.defer(move |cx| {
+                dashboard.update(cx, |dashboard, cx| dashboard.reveal_open_task(cx))
+            });
+        }
         let (title_bar, status_bar) = self.render_bars(sidebar_shown, window, cx);
         let body = self.render_body(width, window, cx);
         let settings = self.render_settings(window, cx);

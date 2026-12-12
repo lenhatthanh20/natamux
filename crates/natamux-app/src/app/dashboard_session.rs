@@ -226,6 +226,13 @@ impl Dashboard {
         cx.notify();
     }
 
+    /// The sidebar shows the open task's card (T-0444): after a notification click, or when the
+    /// task list shows again after a task opened while it was hidden.
+    pub fn reveal_open_task(&mut self, cx: &mut Context<Self>) {
+        self.reveal_request = self.reveal_request.wrapping_add(1);
+        self.tell(cx);
+    }
+
     /// Tells the followers without a notify of the dashboard itself, so the window draws only
     /// when one of them asks for it.
     pub(super) fn tell(&mut self, cx: &mut Context<Self>) {

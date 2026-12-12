@@ -164,9 +164,14 @@ pub fn follow_clicks(dashboard: &Entity<Dashboard>, main: AnyWindowHandle, cx: &
         let (id, terminal) = tag_target(&tag);
         main.update(cx, |_, window, cx| {
             window.activate_window();
-            dashboard.update(cx, |dashboard, cx| match terminal {
-                Some(terminal) => dashboard.open_shell(id, Some(terminal.to_owned()), cx),
-                None => dashboard.open(id, cx),
+            dashboard.update(cx, |dashboard, cx| {
+                match terminal {
+                    Some(terminal) => dashboard.open_shell(id, Some(terminal.to_owned()), cx),
+                    None => dashboard.open(id, cx),
+                }
+                if dashboard.open_task.as_deref() == Some(id) {
+                    dashboard.reveal_open_task(cx);
+                }
             });
         })
         .ok();

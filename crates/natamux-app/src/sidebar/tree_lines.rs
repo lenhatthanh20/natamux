@@ -9,6 +9,12 @@ use crate::app::dashboard_data::{Changed, Part, Seen};
 use crate::app::theme_catalog::ThemeNames;
 use crate::sidebar::tree_model::{Line, TreeModel};
 
+/// Rows laid out above and below the visible ones, so a scroll does not show them late.
+pub(super) const OVERDRAW: f32 = 200.;
+
+/// Frames a centre may take; the list's start can stop it short of the target.
+const CENTRE_STEPS: u8 = 8;
+
 /// What the tree builds from: the lines and the terminals each row reads.
 const MODEL_PARTS: &[Part] = &[Part::Tasks, Part::Repos, Part::Terminals, Part::View];
 
@@ -20,8 +26,10 @@ pub(super) struct TreeNews {
     pub(super) draw: bool,
     /// Every row is measured again.
     pub(super) measure: bool,
-    /// The task that just became the open one: the tree shows its card (T-0436).
+    /// The task that just became the open one: its card takes the tab stop (T-0436).
     pub(super) opened: Option<String>,
+    /// A notification or the list shown again asks to show the open task's card (T-0444).
+    pub(super) reveal: bool,
 }
 
 /// The tree shows neither the selection nor a panel width, so a key move in the table and a
@@ -40,6 +48,7 @@ pub(super) fn tree_news(changed: &Changed, switch: bool) -> TreeNews {
         measure: changed.any_exact(&[Part::Events])
             || (changed.any_exact(&[Part::View]) && !switch),
         opened: None,
+        reveal: false,
     }
 }
 
@@ -60,6 +69,8 @@ struct Look {
 pub(super) struct Heights {
     open: Option<String>,
     look: Look,
+    /// The last `Dashboard.reveal_request` seen.
+    reveal: u64,
     /// Lines measured again, for the tests.
     #[cfg(test)]
     pub(super) measured: usize,
@@ -93,6 +104,8 @@ pub(super) fn follow(
     heights.look = look;
     let mut news = tree_news(&seen.take(&dashboard.data.gens), switch);
     news.opened = opened;
+    news.reveal = std::mem::replace(&mut heights.reveal, dashboard.reveal_request)
+        != dashboard.reveal_request;
     let measured = if news.measure {
         let all = list.item_count();
         list.remeasure_items(0..all);
@@ -156,35 +169,76 @@ pub(super) fn changed_lines(old: &[Line], new: &[Line]) -> LinesChange {
     LinesChange::Range(first..last + 1)
 }
 
-/// After task `reveal` opened: scrolls the list to its card and returns the new tab stop. A task
-/// with no line (the filter hides it) changes nothing.
-pub(super) fn reveal_open(
-    list: &ListState,
+/// The tab stop after task `opened` opened. A task with no line (the filter hides it) changes
+/// nothing.
+pub(super) fn stop_on_open(
     model: &TreeModel,
-    reveal: Option<String>,
+    opened: Option<String>,
     active: Option<String>,
 ) -> Option<String> {
-    let Some(id) = reveal else {
-        return active;
-    };
-    let Some(line) = model.line_of(&format!("task:{id}")) else {
-        return active;
-    };
-    reveal_line(list, line);
-    Some(stop_after_open(active, &id))
+    match opened {
+        Some(id) if model.line_of(&format!("task:{id}")).is_some() => {
+            Some(stop_after_open(active, &id))
+        }
+        _ => active,
+    }
 }
 
-/// Scrolls the list so line `line` shows. `scroll_to_reveal_item` moves only to a line the list
-/// has laid out, so any other line goes to the top of the view.
-fn reveal_line(list: &ListState, line: usize) {
-    if list.bounds_for_item(line).is_some() {
-        list.scroll_to_reveal_item(line);
-    } else {
-        list.scroll_to(ListOffset {
-            item_ix: line,
-            offset_in_item: px(0.),
-        });
+/// Showing the open card after a reveal, one step per frame: the list must lay a line out
+/// before it knows where the line is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Centre {
+    /// The build has the card's line: check where the last layout put it.
+    Check(usize),
+    /// The line was scrolled to the top: centre it once it is measured, `u8` frames left.
+    Scrolled(usize, u8),
+}
+
+/// One step of `Centre`, run before the tree draws. Returns the next step; None: done.
+pub(super) fn centre_step(list: &ListState, centre: Centre) -> Option<Centre> {
+    let view = list.viewport_bounds();
+    let height = f32::from(view.size.height);
+    match centre {
+        Centre::Check(line) => {
+            let inside = list.bounds_for_item(line).is_some_and(|card| {
+                let top = f32::from(card.top() - view.top());
+                fully_inside(top, f32::from(card.size.height), height)
+            });
+            if inside {
+                return None;
+            }
+            // The card is not laid out or cut off: from a known place, so its height is known.
+            list.scroll_to(ListOffset {
+                item_ix: line,
+                offset_in_item: px(0.),
+            });
+            Some(Centre::Scrolled(line, CENTRE_STEPS))
+        }
+        Centre::Scrolled(line, left) => {
+            let card = list.bounds_for_item(line)?;
+            let top = f32::from(card.top() - view.top());
+            let delta = centre_delta(top, f32::from(card.size.height), height);
+            // Lines not laid out yet count 0 px, so one move up goes only as far as the
+            // overdraw the last layout measured.
+            let step = delta.max(-OVERDRAW);
+            if step.abs() < 1. {
+                return None;
+            }
+            list.scroll_by(px(step));
+            (step != delta && left > 1).then_some(Centre::Scrolled(line, left - 1))
+        }
     }
+}
+
+/// A card `top` below the view's top and `height` tall is all inside a view `view` tall.
+pub(super) fn fully_inside(top: f32, height: f32, view: f32) -> bool {
+    top >= 0. && top + height <= view
+}
+
+/// How far to scroll down so the card's centre is at the view's centre. A card taller than the
+/// view goes to the top. The list clamps it at its start and end.
+pub(super) fn centre_delta(top: f32, height: f32, view: f32) -> f32 {
+    top - ((view - height) / 2.).max(0.)
 }
 
 /// The tree's tab stop after task `id` opened: a row of that task keeps it, else its card takes

@@ -52,3 +52,19 @@ fn an_opened_task_takes_the_tab_stop_unless_one_of_its_rows_has_it() {
     let other_row = Some("agent:T-00021:shell:1".to_owned());
     assert_eq!(stop_after_open(other_row, "T-0002"), "task:T-0002");
 }
+
+/// T-0444: a card fully in the view does not move; any other card's centre goes to the view's
+/// centre, and a card taller than the view to its top.
+#[test]
+fn a_revealed_card_scrolls_only_when_cut_off_and_then_to_the_centre() {
+    assert!(fully_inside(0., 100., 400.));
+    assert!(fully_inside(300., 100., 400.));
+    assert!(!fully_inside(-1., 100., 400.));
+    assert!(!fully_inside(301., 100., 400.));
+    assert!(!fully_inside(0., 500., 400.));
+    // Scrolled to the top first: down by half of what is left, so the centre is at 200.
+    assert_eq!(centre_delta(0., 100., 400.), -150.);
+    assert_eq!(centre_delta(350., 100., 400.), 200.);
+    assert_eq!(centre_delta(0., 500., 400.), 0.);
+    assert_eq!(centre_delta(-20., 500., 400.), -20.);
+}
