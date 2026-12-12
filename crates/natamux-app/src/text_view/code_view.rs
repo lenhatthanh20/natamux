@@ -75,8 +75,11 @@ impl CodeView {
         let input = cx.new(|cx| {
             let mut input = TextInput::full(current_line, false, window, cx);
             input.model = TextModel::with_text(text);
-            input.code = Some(Code::new(lang, true));
+            let mut code = Code::new(lang, true);
+            code.path = Some(path.to_owned());
+            input.code = Some(code);
             input.sync_code(cx);
+            input.follow_file_types_from_now(cx);
             input
         });
         Self { input }
@@ -214,6 +217,8 @@ pub(super) fn brackets_around(
 /// What a text input has more as a code view.
 pub struct Code {
     pub(super) lang: Option<&'static Lang>,
+    /// The file the text is of: its language follows the user's file types (`code_tree.rs`).
+    path: Option<String>,
     pub(super) guides: bool,
     /// Line numbers left of the text (the editor tab).
     pub(super) gutter: bool,
@@ -280,6 +285,7 @@ impl Code {
     pub(super) fn new(lang: Option<&'static Lang>, guides: bool) -> Self {
         Code {
             lang,
+            path: None,
             guides,
             gutter: false,
             sticky: false,

@@ -300,6 +300,11 @@ impl TextInput {
         cx.background_executor().now()
     }
 
+    /// Keeps `subscription` as long as the input lives.
+    pub(super) fn keep(&mut self, subscription: Subscription) {
+        self._subscriptions.push(subscription);
+    }
+
     pub fn set_text(&mut self, text: &str, cx: &mut Context<Self>) {
         let now = self.now(cx);
         let edited = self.model.set_text(text, now);

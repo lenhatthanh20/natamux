@@ -80,6 +80,14 @@ impl Client {
         })
     }
 
+    /// The app's custom extensions, for the code index of every project.
+    pub fn set_symbol_types(&self, types: &str) -> Answer<()> {
+        let types = types.to_string();
+        self.with_config(move |config| async move {
+            workspaces::api::set_symbol_types(&config, &types).await
+        })
+    }
+
     pub fn read_workspace_file(&self, task_id: &str, path: &str) -> Answer<WorkspaceFile> {
         let (task_id, path) = (task_id.to_string(), path.to_string());
         self.with_config(move |config| async move {

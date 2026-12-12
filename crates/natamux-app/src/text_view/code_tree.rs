@@ -2,12 +2,16 @@
 //! The model's replaces of one key give the tree edit with no copy of the text and no scan of
 //! it; when they do not line up, one edit is guessed from the two texts as before.
 
+use gpui::Context;
 use tree_sitter::{InputEdit, Point};
 
 use super::Code;
+use crate::files::file_types::{self, lang_of};
+use crate::git::languages::Lang;
 use crate::text::model::{Logged, Splice};
 use crate::text_view::code_rules::LineIndex;
 use crate::text_view::code_runs::input_edit;
+use crate::text_view::highlight::Syntax;
 use crate::text_view::text_input::TextInput;
 
 /// An edit that changes nothing: for a tree that is not there yet.
@@ -140,7 +144,48 @@ pub(super) fn tree_edit(
     edit
 }
 
+impl Code {
+    /// Takes `lang` and drops the tree and the colours of the old one. False: it is the same.
+    fn retype(&mut self, lang: Option<&'static Lang>) -> bool {
+        let same = match (self.lang, lang) {
+            (Some(old), Some(new)) => std::ptr::eq(old, new),
+            (None, None) => true,
+            _ => false,
+        };
+        if same {
+            return false;
+        }
+        self.lang = lang;
+        self.syntax = lang.and_then(|lang| Syntax::new(lang).ok());
+        self.parsed = None;
+        self.parsed_len = 0;
+        self.parsed_end = Point::new(0, 0);
+        self._parse = None;
+        self.link = None;
+        self.colors += 1;
+        true
+    }
+}
+
 impl TextInput {
+    /// An open file kept the language it was opened with: a `.phpx` file opened before its
+    /// extension was given to PHP stayed plain text, also after closing and opening its tab.
+    /// From now on the file takes the language its path has when the file types change.
+    pub(super) fn follow_file_types_from_now(&mut self, cx: &mut Context<Self>) {
+        let watch = file_types::observe(cx, |input, cx| {
+            let path = input.code.as_ref().and_then(|code| code.path.clone());
+            let Some(path) = path else {
+                return;
+            };
+            let lang = lang_of(&path, cx);
+            if input.code.as_mut().is_some_and(|code| code.retype(lang)) {
+                input.sync_code(cx);
+                cx.notify();
+            }
+        });
+        self.keep(watch);
+    }
+
     /// Runs `f` with the line index of the text and the text, built when the text has a new
     /// version. `f` must not ask for the index again.
     pub(in crate::text_view) fn with_lines<R>(&self, f: impl FnOnce(&LineIndex, &str) -> R) -> R {

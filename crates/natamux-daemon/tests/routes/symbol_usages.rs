@@ -3,6 +3,7 @@
 use serde_json::json;
 
 use crate::git_repo::git_daemon;
+use crate::server::TOKEN;
 
 const FOUND: &str = "/tasks/T-0001/symbols/usages?name=target&kind=function";
 
@@ -53,4 +54,20 @@ async fn answers_404_for_an_unknown_task_and_409_without_a_workspace() {
     assert_eq!(d.get(FOUND).await.0, 409);
     let unknown = "/tasks/T-0099/symbols/usages?name=target&kind=function";
     assert_eq!(d.get(unknown).await.0, 404);
+}
+
+/// `PUT /symbols/types`: the app's extensions, kept for every project.
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_the_apps_extensions_and_refuses_a_too_long_list() {
+    let d = git_daemon("symbol-types").await;
+    d.task_with_workspace().await;
+
+    let put = hyper::Method::PUT;
+    let (status, answer) = d
+        .call(put.clone(), "/symbols/types?types=phpx:PHP", Some(TOKEN))
+        .await;
+    assert_eq!(status, 200, "{answer}");
+
+    let long = format!("/symbols/types?types={}", "a".repeat(4097));
+    assert_eq!(d.call(put, &long, Some(TOKEN)).await.0, 400);
 }

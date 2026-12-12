@@ -331,6 +331,15 @@ pub async fn symbol_state(config: &Config, task_id: &str) -> Result<IndexState, 
     call(config, Method::GET, &path).await
 }
 
+/// Sends the app's custom extensions (`phpx:PHP,inc:PHP`): the daemon builds the code index
+/// with them at once, not at the first lookup.
+pub async fn set_symbol_types(config: &Config, types: &str) -> Result<(), ClientError> {
+    let path = format!("/symbols/types?types={}", encode(types));
+    call::<serde_json::Value>(config, Method::PUT, &path)
+        .await
+        .map(|_| ())
+}
+
 /// A file of the worktree. 409: the path leaves the worktree (`OutsideWorkspaceError`), 404: no
 /// such file.
 pub async fn read_workspace_file(

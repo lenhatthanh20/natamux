@@ -281,6 +281,22 @@ impl WorkspaceService {
         drop(spawned);
     }
 
+    /// The app's custom extensions: every project remembers them. When a project had others,
+    /// its worktrees are built again in the background, so the first lookup does not wait.
+    pub fn set_symbol_types(self: &Arc<Self>, types: &str) {
+        let mut changed = false;
+        for repo in self.repos.list().unwrap_or_default() {
+            let index = self.symbols.repo(&self.data_dir, &repo);
+            if index.types() != types {
+                index.remember_types(types);
+                changed = true;
+            }
+        }
+        if changed {
+            self.index_all();
+        }
+    }
+
     /// The worktrees `index_all` builds.
     fn index_targets(&self) -> Vec<Arc<WorktreeIndex>> {
         let mut targets = Vec::new();

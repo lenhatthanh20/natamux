@@ -113,6 +113,8 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("POST", "tasks/*/search"),
     ("POST", "tasks/*/replace"),
     ("POST", "workspaces"),
+    // The file types are the app's setting.
+    ("PUT", "symbols/types"),
     ("POST", "repos"),
     ("PUT", "repos/order"),
     ("PATCH", "repos/*"),

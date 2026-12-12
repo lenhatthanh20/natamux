@@ -27,7 +27,7 @@ use super::super::view_state::ViewState;
 use super::saves::Wait;
 use super::{Dashboard, DashboardChange};
 use crate::agents::agent_choices::{custom_agents_set_count, set_custom_agents};
-use crate::files::file_types::Associations;
+use crate::files::file_types::{Associations, types_text};
 use crate::tasks::task_attention::Attention;
 
 /// Events that came together apply in one update, at most this many.
@@ -74,6 +74,21 @@ impl Dashboard {
     pub fn set_file_associations(&mut self, map: Associations, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.file_associations = map);
         appearance::apply(&self.view, cx);
+        self.send_file_types(cx);
+    }
+
+    /// The daemon builds the code index with the user's file types before the first lookup, not
+    /// at it: sent when the daemon is there and when the setting changes. A failed send is
+    /// harmless, each lookup carries them too.
+    fn send_file_types(&self, cx: &mut Context<Self>) {
+        let Some(source) = self.source.as_ref() else {
+            return;
+        };
+        let sent = source.set_symbol_types(&types_text(&self.view.file_associations));
+        cx.background_spawn(async move {
+            let _ = sent.await;
+        })
+        .detach();
     }
 
     /// Shows Settings over main on `page`; None: the page on screen, else the last one. Root
@@ -117,6 +132,7 @@ impl Dashboard {
         };
         self.read_custom_agents(&source, cx);
         self.read_security(cx);
+        self.send_file_types(cx);
         let Feed { mut events, rows } = source.watch_dashboard();
         self.rows = Some(rows);
         self.data.link = Link::Loading;

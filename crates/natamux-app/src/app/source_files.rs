@@ -74,6 +74,12 @@ impl Source {
         self.ask(|c| c.symbol_state(task_id), |f| f.symbol_state(task_id))
     }
 
+    /// Sends the user's file extensions, so the daemon builds the code index with them before
+    /// the first lookup.
+    pub fn set_symbol_types(&self, types: &str) -> Answer<()> {
+        self.ask(|c| c.set_symbol_types(types), |_| Ok(()))
+    }
+
     pub fn read_workspace_file(&self, task_id: &str, path: &str) -> Answer<WorkspaceFile> {
         self.ask(
             |c| c.read_workspace_file(task_id, path),
