@@ -21,6 +21,9 @@ pub struct GoToLineAsked;
 /// A Mod+click on the name at this byte (T-0434): the owner goes to its definition.
 pub struct GoToDefinitionAsked(pub usize);
 
+/// Mod was held and the pointer rested on the word at this byte: the owner may show a hint.
+pub struct HoverAsked(pub usize);
+
 pub struct FileEditorBody {
     view: CodeView,
     /// The file on disk has CRLF line ends: the status bar says so.
@@ -31,6 +34,7 @@ pub struct FileEditorBody {
 impl EventEmitter<Edited> for FileEditorBody {}
 impl EventEmitter<GoToLineAsked> for FileEditorBody {}
 impl EventEmitter<GoToDefinitionAsked> for FileEditorBody {}
+impl EventEmitter<HoverAsked> for FileEditorBody {}
 
 impl FileEditorBody {
     /// `text` is what the editor shows first: the draft, or the file as read.
@@ -42,6 +46,7 @@ impl FileEditorBody {
             .subscribe(cx, |_, text_box, event, cx| match event {
                 TextEvent::Edited => cx.emit(Edited(text_box.text(cx))),
                 TextEvent::GoToDefinition(at) => cx.emit(GoToDefinitionAsked(at)),
+                TextEvent::HoverLookup(at) => cx.emit(HoverAsked(at)),
                 TextEvent::Blurred => {}
             });
         // The status bar follows the caret.

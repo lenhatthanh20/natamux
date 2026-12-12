@@ -7,7 +7,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use natamux_proto::projects::repo::Repo;
 use natamux_proto::tasks::task::Task;
-use natamux_proto::workspaces::symbols::{DefinitionQuery, IndexState, SymbolList};
+use natamux_proto::workspaces::symbols::{
+    DefinitionQuery, IndexState, SymbolList, UsageList, UsageQuery,
+};
 
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
@@ -15,6 +17,8 @@ use crate::workspaces::service::WorkspaceService;
 use crate::workspaces::symbols::parse::Types;
 use crate::workspaces::symbols::queue::RepoIndex;
 use crate::workspaces::symbols::resolve;
+use crate::workspaces::symbols::resolve_files::with_lines;
+use crate::workspaces::symbols::usages::{USAGE_TIME, usages};
 use crate::workspaces::symbols::worktree::WorktreeIndex;
 
 /// The indexes of the daemon: one per project, one per worktree.
@@ -24,6 +28,8 @@ pub struct Symbols {
     repos: Mutex<HashMap<String, Arc<RepoIndex>>>,
     worktrees: Mutex<HashMap<PathBuf, Arc<WorktreeIndex>>>,
     by_task: Mutex<HashMap<String, Arc<WorktreeIndex>>>,
+    /// The number of the newest usages request of each task: an older one stops.
+    usage_runs: Mutex<HashMap<String, u64>>,
 }
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -39,17 +45,31 @@ impl Symbols {
             repos: Mutex::default(),
             worktrees: Mutex::default(),
             by_task: Mutex::default(),
+            usage_runs: Mutex::default(),
         }
     }
 
-    /// The index of a project; its blobs are read from `<data>/symbols/<id>.jsonl` on first use.
+    /// The index of a project; its blobs are read from `<data>/symbols/<id>.2.jsonl` on first use.
     pub fn repo(&self, data_dir: &Path, repo: &Repo) -> Arc<RepoIndex> {
         let mut repos = locked(&self.repos);
-        let file = data_dir.join("symbols").join(format!("{}.jsonl", repo.id));
-        let made = repos
-            .entry(repo.id.clone())
-            .or_insert_with(|| RepoIndex::new(&repo.name, Some(file)));
+        let name = format!("{}.2.jsonl", repo.id);
+        let file = data_dir.join("symbols").join(name);
+        let made = repos.entry(repo.id.clone()).or_insert_with(|| {
+            remove_old_files(data_dir, &repo.id);
+            RepoIndex::new(&repo.name, Some(file))
+        });
         Arc::clone(made)
+    }
+
+    fn next_usage_run(&self, task_id: &str) -> u64 {
+        let mut runs = locked(&self.usage_runs);
+        let number = runs.entry(task_id.to_string()).or_default();
+        *number = number.wrapping_add(1);
+        *number
+    }
+
+    fn is_last_usage_run(&self, task_id: &str, number: u64) -> bool {
+        locked(&self.usage_runs).get(task_id) == Some(&number)
     }
 
     pub fn worktree(&self, repo: &Arc<RepoIndex>, path: &Path) -> Arc<WorktreeIndex> {
@@ -88,15 +108,23 @@ impl Symbols {
             locked(&self.worktrees).retain(|_, worktree| !Arc::ptr_eq(&worktree.repo, &gone));
             locked(&self.by_task).retain(|_, worktree| !Arc::ptr_eq(&worktree.repo, &gone));
         }
-        let file = data_dir.join("symbols").join(format!("{id}.jsonl"));
+        let file = data_dir.join("symbols").join(format!("{id}.2.jsonl"));
         // A file that stays is only read again if a project with the same id comes back.
         drop(std::fs::remove_file(file.with_extension("types")));
         drop(std::fs::remove_file(file));
+        remove_old_files(data_dir, id);
     }
 
     fn attach(&self, task_id: &str, worktree: &Arc<WorktreeIndex>) {
         locked(&self.by_task).insert(task_id.to_string(), Arc::clone(worktree));
     }
+}
+
+/// The index before T-0443 (`<id>.jsonl`): its blobs lack the new kinds, so it is never read.
+fn remove_old_files(data_dir: &Path, id: &str) {
+    let old = data_dir.join("symbols").join(format!("{id}.jsonl"));
+    drop(std::fs::remove_file(old.with_extension("types")));
+    drop(std::fs::remove_file(old));
 }
 
 /// The app shows one toast for a build that failed.
@@ -151,7 +179,26 @@ impl WorkspaceService {
     ) -> WorkspaceResult<SymbolList> {
         let worktree = self.fresh_index(task_id, &query.types)?;
         let types = Types::parse(&query.types);
-        Ok(resolve::definitions(&worktree.snapshot(), query, &types))
+        let mut list = resolve::definitions(&worktree.snapshot(), query, &types);
+        if query.with_line {
+            with_lines(&worktree.path, &mut list);
+        }
+        Ok(list)
+    }
+
+    /// Where a name is used. Waits while the worktree builds or refreshes; a newer request of the
+    /// same task stops this one.
+    pub fn symbol_usages(&self, task_id: &str, query: &UsageQuery) -> WorkspaceResult<UsageList> {
+        let worktree = self.fresh_index(task_id, &query.types)?;
+        let number = self.symbols.next_usage_run(task_id);
+        let stop = || !self.symbols.is_last_usage_run(task_id, number);
+        usages(
+            &worktree.path,
+            &worktree.snapshot(),
+            query,
+            USAGE_TIME,
+            &stop,
+        )
     }
 
     /// The definitions whose name fuzzy-matches `query`.

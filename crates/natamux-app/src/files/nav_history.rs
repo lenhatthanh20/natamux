@@ -69,6 +69,7 @@ impl NavStacks {
 pub struct NavHistory {
     tasks: HashMap<String, NavStacks>,
     request: u64,
+    hint: u64,
 }
 
 impl Global for NavHistory {}
@@ -88,6 +89,17 @@ impl NavHistory {
 
     pub fn is_newest(cx: &mut App, request: u64) -> bool {
         cx.default_global::<NavHistory>().request == request
+    }
+
+    /// Hover hints count apart, so a hint never drops a jump or a usages answer.
+    pub fn next_hint(cx: &mut App) -> u64 {
+        let history = cx.default_global::<NavHistory>();
+        history.hint += 1;
+        history.hint
+    }
+
+    pub fn is_newest_hint(cx: &mut App, request: u64) -> bool {
+        cx.default_global::<NavHistory>().hint == request
     }
 }
 

@@ -188,7 +188,7 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
             | ["file"]
             | ["graph"]
             | ["symbols"]
-            | ["symbols", "definitions" | "state"],
+            | ["symbols", "definitions" | "state" | "usages"],
         ) => (FilesRwOwn, Scope::Child),
         ("PUT", ["files", _] | ["file"]) => (FilesRwOwn, Scope::Own),
         ("PATCH", [] | ["review-comments", _])

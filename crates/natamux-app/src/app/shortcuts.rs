@@ -13,7 +13,7 @@ pub use super::commands_app::{
 };
 pub use super::commands_editor::{
     FindInEditor, GoBack, GoForward, GoToDefinition, GoToLine, ReplaceAll, ReplaceInEditor,
-    ShowOutline, WorkspaceSymbols,
+    ShowOutline, ShowUsages, WorkspaceSymbols,
 };
 pub use super::commands_files::{
     CloseTab, FindInFiles, NextFileTab, OpenFileByName, PreviousFileTab, ReopenClosedFile,
@@ -203,6 +203,7 @@ command_actions! {
     "editor.go-to-line" => GoToLine,
     "editor.outline" => ShowOutline,
     "editor.go-to-definition" => GoToDefinition,
+    "editor.show-usages" => ShowUsages,
     "editor.workspace-symbols" => WorkspaceSymbols,
     "editor.go-back" => GoBack,
     "editor.go-forward" => GoForward,

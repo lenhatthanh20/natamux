@@ -8,14 +8,19 @@ use gpui::WeakEntity;
 use ui::{ContextMenu, prelude::*};
 
 use super::ChangesView;
-use crate::app::shortcuts::{FindInEditor, GoToDefinition, GoToLine, OpenInEditor, ShowOutline};
+use crate::app::shortcuts::{
+    FindInEditor, GoToDefinition, GoToLine, OpenInEditor, ShowOutline, ShowUsages,
+};
 use crate::components::go_to_line::open_go_to_line;
 use crate::components::menu::icon_entry;
-use crate::files::definitions::ask_definition;
+use crate::files::definition_hints::ask_hint;
+use crate::files::definitions::{Site, go_to_declaration, show_usages};
 use crate::files::nav_history::Place;
 use crate::files::outline_picker::open_outline;
 use crate::git::change_rules::{BodyKind, opens_in_editor};
+use crate::git::diff_view::DiffEvent;
 use crate::git::editor_find::open_editor_find;
+use crate::text_view::code_jump::Jump;
 use crate::text_view::diff_side::DiffSide;
 
 /// "Open in Editor" for the right-click menu of the diff: off for a file Open in editor cannot
@@ -58,6 +63,9 @@ impl ChangesView {
             .on_action(cx.listener(|view, _: &GoToDefinition, window, cx| {
                 view.go_to_definition(None, window, cx)
             }))
+            .on_action(
+                cx.listener(|view, _: &ShowUsages, window, cx| view.show_usages(None, window, cx)),
+            )
             .on_action(
                 cx.listener(|view, _: &OpenInEditor, window, cx| view.open_in_editor(window, cx)),
             )
@@ -105,31 +113,61 @@ impl ChangesView {
         );
     }
 
-    /// A Mod+click asked for a definition: run it now that a window is at hand.
+    /// A Mod+click, Show Usages or Mod+hover asked: run it now that a window is at hand.
     pub(super) fn take_definition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(at) = self.definition_asked.take() {
-            cx.defer_in(window, move |view, window, cx| {
-                view.go_to_definition(at, window, cx)
+        if let Some(event) = self.definition_asked.take() {
+            cx.defer_in(window, move |view, window, cx| match event {
+                DiffEvent::GoToDefinition(at) => view.go_to_definition(Some(at), window, cx),
+                DiffEvent::HoverLookup(at) => view.hover_lookup(at, window, cx),
+                _ => {}
             });
         }
     }
 
-    /// F12, Mod+click and the right-click item on the working tree's side. A local answer opens
-    /// the file in the editor tab at the definition, as an answer in another file does.
-    fn go_to_definition(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(task), Some(path)) = (self.task_id.clone(), self.shown_path(cx)) else {
-            return;
-        };
-        let Some((jump, (row, column))) = self.diff.read(cx).definition_at(at, window, cx) else {
-            return;
-        };
+    /// The request of the working tree's side at byte `at` (None: the caret): where it is asked
+    /// from, and what the buffer says about the name.
+    fn lookup_at(&self, at: Option<usize>, window: &Window, cx: &App) -> Option<(Site, Jump)> {
+        let (task, path) = (self.task_id.clone()?, self.shown_path(cx)?);
+        let (jump, (row, column)) = self.diff.read(cx).definition_at(at, window, cx)?;
         let from = Place {
             path: path.clone(),
             row,
             column,
         };
-        let dashboard = self.dashboard.clone();
-        ask_definition(&dashboard, &task, &path, from, jump, window, cx);
+        let site = Site {
+            dashboard: self.dashboard.clone(),
+            task,
+            path,
+            from,
+        };
+        Some((site, jump))
+    }
+
+    /// F12, Mod+click and the right-click item on the working tree's side. A local answer opens
+    /// the file in the editor tab at the definition, as an answer in another file does.
+    fn go_to_definition(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((site, jump)) = self.lookup_at(at, window, cx) {
+            go_to_declaration(site, jump, window, cx);
+        }
+    }
+
+    /// Shift+F12 and the right-click row Show Usages.
+    fn show_usages(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((site, jump)) = self.lookup_at(at, window, cx) {
+            show_usages(site, jump, window, cx);
+        }
+    }
+
+    /// Mod held and the pointer rested on the name at shown byte `at`: its hint.
+    fn hover_lookup(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((site, jump)) = self.lookup_at(Some(at), window, cx) else {
+            return;
+        };
+        let diff = self.diff.clone();
+        let show = move |text: Option<String>, cx: &mut App| {
+            diff.update(cx, |diff, cx| diff.set_hint(at, text, cx))
+        };
+        ask_hint(site, jump, show, window, cx);
     }
 
     /// Open in editor (F4, the toolbar's button, the diff's menu): the shown file in the editor

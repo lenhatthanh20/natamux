@@ -263,6 +263,97 @@ fn the_declared_return_type_of_a_call_gives_the_class() {
     assert!(found.hits[0].exact);
 }
 
+/// A PHP class `full` with the member `name` of `kind`.
+fn php_member(path: &'static str, full: &str, name: &str, kind: Kind) -> File {
+    let mut file = php_class(path, class(full, None, &[], &[]), None);
+    let short = full.rsplit('\\').next().unwrap();
+    file.defs.push(def(name, kind, Some(short), 3));
+    file
+}
+
+#[test]
+fn a_property_or_constant_is_found_through_the_class_chain() {
+    let child = php_class("C.php", class("App\\C", Some("App\\P"), &[], &[]), None);
+    let snap = snapshot(vec![
+        php_member("P.php", "App\\P", "repo", Kind::Property),
+        php_member("K.php", "App\\K", "repo", Kind::Property),
+        php_member("Q.php", "App\\Q", "BAR", Kind::Const),
+        child,
+    ]);
+    let mut q = query("repo", "property", "C.php");
+    q.self_class = Some("App\\C".into());
+    let found = definitions(&snap, &q, &Types::default());
+    assert_eq!(paths(&found), ["P.php"]);
+    assert!(found.hits[0].exact);
+    let mut q = query("BAR", "const", "C.php");
+    q.class = Some("App\\Q".into());
+    let found = definitions(&snap, &q, &Types::default());
+    assert_eq!(paths(&found), ["Q.php"]);
+    assert_eq!(found.hits[0].kind, "const");
+}
+
+#[test]
+fn a_class_with_a_full_name_is_the_one_exact_hit() {
+    let snap = snapshot(vec![
+        php_class("a/Foo.php", class("App\\Foo", None, &[], &[]), None),
+        php_class("b/Foo.php", class("Other\\Foo", None, &[], &[]), None),
+    ]);
+    let mut q = query("Foo", "class", "z.php");
+    q.class = Some("\\Other\\foo".into());
+    let found = definitions(&snap, &q, &Types::default());
+    assert_eq!(paths(&found), ["b/Foo.php"]);
+    assert!(found.hits[0].exact);
+    // A full name that no class has falls back to the short name.
+    q.class = Some("Nope\\Foo".into());
+    let found = definitions(&snap, &q, &Types::default());
+    assert_eq!(found.hits.len(), 2);
+    assert!(found.hits.iter().all(|hit| !hit.exact));
+}
+
+#[test]
+fn the_declared_type_of_a_property_gives_the_receiver_class() {
+    let mut service = php_class("S.php", class("App\\Svc", None, &[], &[]), None);
+    service.facts.as_mut().unwrap().props = vec![("App\\Svc::repo".into(), "App\\Repo".into())];
+    let snap = snapshot(vec![
+        service,
+        php_class("R.php", class("App\\Repo", None, &[], &[]), Some("find")),
+        php_class("O.php", class("App\\Other", None, &[], &[]), Some("find")),
+    ]);
+    let mut q = query("find", "method", "S.php");
+    q.prop_class = Some("App\\Svc".into());
+    q.prop_name = Some("repo".into());
+    let found = definitions(&snap, &q, &Types::default());
+    assert_eq!(paths(&found), ["R.php"]);
+    assert!(found.hits[0].exact);
+}
+
+#[test]
+fn an_include_path_gives_the_files_that_end_with_it() {
+    let snap = snapshot(vec![
+        file("lib/util.php", "PHP", vec![]),
+        file("old/lib/util.php", "PHP", vec![]),
+        file("xlib/util.php", "PHP", vec![]),
+        file("web/main.php", "PHP", vec![]),
+    ]);
+    let found = definitions(
+        &snap,
+        &query("./lib/util.php", "file", "web/main.php"),
+        &Types::default(),
+    );
+    assert_eq!(paths(&found), ["lib/util.php", "old/lib/util.php"]);
+    let kinds: Vec<&str> = found.hits.iter().map(|hit| hit.kind.as_str()).collect();
+    assert_eq!(kinds, ["file", "file"]);
+    assert!(!found.hits[0].exact);
+    assert_eq!(found.hits[0].row, 0);
+    assert_eq!(found.hits[0].text, "lib/util.php");
+    let one = definitions(
+        &snap,
+        &query("xlib/util.php", "file", "web/main.php"),
+        &Types::default(),
+    );
+    assert!(one.hits[0].exact);
+}
+
 #[test]
 fn the_answer_has_at_most_fifty_hits() {
     let files = (0..60)

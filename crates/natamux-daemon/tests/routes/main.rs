@@ -35,6 +35,7 @@ mod server;
 mod socket;
 mod stage_files;
 mod stages;
+mod symbol_usages;
 mod task_events;
 mod task_extras;
 mod tasks;

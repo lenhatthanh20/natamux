@@ -53,8 +53,10 @@ const TABS: [&str; 11] = [
 ];
 /// A line inside `checkout` of the source file.
 const CARET_LINE: u32 = 4;
-/// T-0434: the word of the Mod+hover shot, and the text of the symbol picker's shot.
+/// T-0434: the word of the Mod+hover and popup shots, and the text of the symbol picker's shot.
 const LINKED: &str = "total";
+/// T-0443: the line the hover hint shows over it.
+const HINT: &str = "export const total = (items: Item[]) =>";
 const SYMBOL_QUERY: &str = "mon";
 /// The edits of the draft shots.
 const SOURCE_EDIT: &str = "\n// Keep the total at zero or more, also with two coupons.\n";
@@ -84,7 +86,10 @@ pub fn is_files_shot(shot: Shot) -> bool {
             | Shot::FilePicker
             | Shot::EditorGoToLine
             | Shot::EditorOutline
-            | Shot::EditorDefinitions
+            | Shot::EditorUsages
+            | Shot::EditorUsagesSearching
+            | Shot::EditorChooseDeclaration
+            | Shot::EditorHoverHint
             | Shot::EditorWorkspaceSymbols
             | Shot::EditorLinkHover
             | Shot::EditorBlame
@@ -108,7 +113,10 @@ pub async fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) {
             | Shot::FilePicker
             | Shot::EditorGoToLine
             | Shot::EditorOutline
-            | Shot::EditorDefinitions
+            | Shot::EditorUsages
+            | Shot::EditorUsagesSearching
+            | Shot::EditorChooseDeclaration
+            | Shot::EditorHoverHint
             | Shot::EditorWorkspaceSymbols
             | Shot::EditorLinkHover
             | Shot::EditorBlame
@@ -181,7 +189,10 @@ fn enter(shot: Shot, dashboard: &Entity<Dashboard>, cx: &mut App) {
         | Shot::FilePicker
         | Shot::EditorGoToLine
         | Shot::EditorOutline
-        | Shot::EditorDefinitions
+        | Shot::EditorUsages
+        | Shot::EditorUsagesSearching
+        | Shot::EditorChooseDeclaration
+        | Shot::EditorHoverHint
         | Shot::EditorWorkspaceSymbols
         | Shot::EditorLinkHover
         | Shot::EditorBlame
@@ -259,7 +270,12 @@ fn editor_tool(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::
         Shot::EditorReplace => editor.shot_replace(FOUND_IN_SOURCE, "voucher", window, cx),
         Shot::EditorGoToLine => editor.go_to_line(window, cx),
         Shot::EditorBlame => editor.annotate(cx),
-        Shot::EditorDefinitions => editor.shot_definitions(definition_hits(), window, cx),
+        Shot::EditorUsages => editor.shot_usages(LINKED, window, cx),
+        Shot::EditorUsagesSearching => editor.shot_usages_searching(LINKED, window, cx),
+        Shot::EditorChooseDeclaration => {
+            editor.shot_declarations(LINKED, definition_hits(), window, cx)
+        }
+        Shot::EditorHoverHint => editor.shot_hint(LINKED, HINT, cx),
         Shot::EditorWorkspaceSymbols => editor.shot_symbols(SYMBOL_QUERY, window, cx),
         Shot::EditorLinkHover => editor.shot_link(LINKED, cx),
         Shot::WorkspaceEditorSource => editor.go_to_when_ready(CARET_LINE, Some(3), cx),
@@ -267,7 +283,7 @@ fn editor_tool(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::
     });
 }
 
-/// The rows of the definition picker shot: two files define `total`, the same-folder one first.
+/// The rows of the Choose Declaration shot: two files define `total`, the same-folder one first.
 fn definition_hits() -> Vec<SymbolHit> {
     let hit = |path: &str, row: u32, text: &str, container: Option<&str>| SymbolHit {
         path: path.to_owned(),
@@ -277,6 +293,7 @@ fn definition_hits() -> Vec<SymbolHit> {
         kind: "function".to_owned(),
         container: container.map(str::to_owned),
         exact: false,
+        line: None,
     };
     vec![
         hit("src/cart.ts", 2, "export const total", None),

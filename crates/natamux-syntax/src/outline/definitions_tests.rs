@@ -22,6 +22,8 @@ fn kind_text_round_trips() {
         Kind::Function,
         Kind::Method,
         Kind::Const,
+        Kind::Property,
+        Kind::File,
         Kind::Other,
     ] {
         assert_eq!(Kind::parse(kind.as_str()), kind);
@@ -126,4 +128,78 @@ fn a_language_that_is_not_linked_gives_no_grammar() {
     assert!(lang_for("a.css").is_none());
     assert!(lang_for("a.json").is_none());
     assert!(lang_for("a.rs").is_some());
+}
+
+const PHP_MEMBERS: &str = "<?php\nconst TOP = 1;\ndefine('LEGACY', 2);\nenum Suit { case Hearts; }\nclass A {\n    const LIMIT = 3;\n    private Repo $repo;\n    public function __construct(private Logger $log) {}\n}\n";
+
+#[test]
+fn php_members_are_definitions() {
+    let all = defs("a.php", PHP_MEMBERS);
+    let shape = |name: &str| {
+        let def = find(&all, name);
+        (def.kind, def.container.as_deref(), def.row, def.column)
+    };
+    assert_eq!(shape("TOP"), (Kind::Const, None, 1, 6));
+    assert_eq!(shape("LEGACY"), (Kind::Const, None, 2, 8));
+    assert_eq!(shape("Hearts"), (Kind::Const, Some("Suit"), 3, 17));
+    assert_eq!(shape("LIMIT"), (Kind::Const, Some("A"), 5, 10));
+    assert_eq!(shape("repo"), (Kind::Property, Some("A"), 6, 18));
+    assert_eq!(shape("log"), (Kind::Property, Some("A"), 7, 48));
+}
+
+#[test]
+fn php_members_keep_the_position_order() {
+    let all = defs("a.php", PHP_MEMBERS);
+    let places: Vec<_> = all.iter().map(|def| (def.row, def.column)).collect();
+    let mut sorted = places.clone();
+    sorted.sort();
+    assert_eq!(places, sorted);
+}
+
+#[test]
+fn php_members_are_not_outline_items() {
+    let lang = lang_for("a.php").unwrap();
+    let mut parser = tree_sitter::Parser::new();
+    parser.set_language(&(lang.grammar)()).unwrap();
+    let tree = parser.parse(PHP_MEMBERS, None).unwrap();
+    let items = crate::outline::outline(lang, &tree, PHP_MEMBERS);
+    assert!(items.iter().all(|item| !item.text.contains("repo")));
+    assert!(items.iter().all(|item| !item.text.contains("LIMIT")));
+}
+
+#[test]
+fn named_php_members() {
+    let lang = lang_for("a.php").unwrap();
+    let mut parser = tree_sitter::Parser::new();
+    parser.set_language(&(lang.grammar)()).unwrap();
+    let tree = parser.parse(PHP_MEMBERS, None).unwrap();
+    let found = definitions_named(lang, &tree, PHP_MEMBERS, "repo");
+    assert!(
+        found
+            .iter()
+            .any(|def| def.kind == Kind::Property && def.name == "repo")
+    );
+    assert!(found.iter().all(|def| def.name != "LIMIT"));
+}
+
+#[test]
+fn index_text_has_php_members_and_props() {
+    let lang = lang_for("a.php").unwrap();
+    let (defs, facts) = index_text(lang, PHP_MEMBERS).unwrap();
+    assert!(defs.iter().any(|def| def.name == "repo"));
+    assert_eq!(facts.unwrap().props.len(), 2);
+}
+
+#[test]
+fn signature_lines() {
+    let text = "a\n    public function f(A $a) : void {\n}\n";
+    assert_eq!(signature_line(text, 1), "public function f(A $a) : void");
+    assert_eq!(signature_line(text, 9), "");
+    assert_eq!(signature_line(&"y".repeat(300), 0).len(), 200);
+}
+
+#[test]
+fn parse_text_parses() {
+    let tree = parse_text(lang_for("a.rs").unwrap(), "fn a() {}").unwrap();
+    assert_eq!(tree.root_node().kind(), "source_file");
 }

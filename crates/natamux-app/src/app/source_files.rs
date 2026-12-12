@@ -5,7 +5,9 @@ use natamux_proto::stages::actions::StageFileText;
 use natamux_proto::tasks::attachments::Attachment;
 use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
 use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
-use natamux_proto::workspaces::symbols::{DefinitionQuery, IndexState, SymbolList};
+use natamux_proto::workspaces::symbols::{
+    DefinitionQuery, IndexState, SymbolList, UsageList, UsageQuery,
+};
 
 use super::Source;
 
@@ -52,6 +54,12 @@ impl Source {
             |c| c.definitions(task_id, query),
             |f| f.definitions(task_id, &fake),
         )
+    }
+
+    /// One page of the usages of a name (T-0443). The daemon waits while the worktree is indexed.
+    pub fn usages(&self, task_id: &str, query: UsageQuery) -> Answer<UsageList> {
+        let fake = query.clone();
+        self.ask(|c| c.usages(task_id, query), |f| f.usages(task_id, &fake))
     }
 
     /// The symbols of the worktree whose name fuzzy-matches `query`.
