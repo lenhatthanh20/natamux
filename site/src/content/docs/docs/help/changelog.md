@@ -7,6 +7,15 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.2.0 (2026-12-12)
+
+- **Find in Files** (`Mod+Shift+F`) and **Replace in Files** (`Mod+Shift+H`), and a smarter `Mod+P`. See [Files of the worktree](/docs/guides/dashboard/#files-of-the-worktree) and [Shortcuts](/docs/reference/shortcuts/#find-in-files).
+- **Go to Definition** (`F12`, `Mod+click`), usages of a declaration in a popup (**Show Usages**, `Shift+F12`) and **Go to Symbol in Workspace** (`Mod+T`), from a code index Natamux builds in the background. See [Shortcuts](/docs/reference/shortcuts/#editor).
+- New **Settings → Editor** page: extra file extensions per language, **Clean on save** and **Show root folder**. Nine new languages: PHP, HTML, Java, C#, Ruby, Scala, Haskell, OCaml and Julia. See [Custom file extensions](/docs/guides/desktop-app/#custom-file-extensions).
+- **Rename…** a project from its menu, and the sidebar scrolls to a task you open from a notification. See [Sidebar](/docs/guides/dashboard/#sidebar).
+- Right-click menus have a new look. Natamux is much faster with big repositories and many tasks, and allows up to 512 terminals.
+- Fix: each task has its own commit and comment box in the Changes tab, **Remove workspace** no longer loses a file written at the last moment, and settings files with a byte order mark are read.
+
 ## v1.1.6 (2026-12-09)
 
 - The editor header shows the folders, the name and the code symbol at the cursor, with icon buttons for **Wrap long lines**, **Find** and **Go to symbol**. See [Files of the worktree](/docs/guides/dashboard/#files-of-the-worktree).
