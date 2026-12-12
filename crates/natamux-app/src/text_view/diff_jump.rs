@@ -7,10 +7,10 @@ use std::ops::Range;
 
 use gpui::App;
 use natamux_syntax::definitions::definitions;
-use natamux_syntax::lookup::{Lookup, Want, lookup_at};
+use natamux_syntax::lookup::Lookup;
 
 use super::{DiffDecor, DiffSide};
-use crate::text_view::code_jump::{Jump, local_hits, row_column, word_at};
+use crate::text_view::code_jump::{Jump, bare_jump, row_column, tree_jump, word_at};
 use crate::text_view::highlight::Syntax;
 use crate::text_view::text_input::TextInput;
 
@@ -76,33 +76,27 @@ impl DiffSide {
         let input = self.input.read(cx);
         let code = input.code.as_ref()?;
         let decor = code.diff.as_ref()?;
-        let at = decor.source_byte(at.unwrap_or_else(|| input.model.head()))?;
+        let shown = at.unwrap_or_else(|| input.model.head());
+        let at = decor.source_byte(shown)?;
         let source = decor.own_source()?;
-        let text = &*source.text;
-        let word = word_at(text, at, input.word_chars())?;
+        let text = source.text.clone();
+        let word = word_at(&text, at, input.word_chars())?;
         let lang = code.lang?;
+        // The anchor is of the shown text, which has the deleted lines of an inline diff.
+        let anchor = word_at(input.model.text(), shown, input.word_chars())
+            .and_then(|range| input.name_anchor(range));
         let Some(tree) = source.syntax.as_ref().and_then(Syntax::tree) else {
-            let lookup = Lookup {
-                name: text[word].to_owned(),
-                want: Want::Any,
-                class: None,
-                self_class: None,
-                call: None,
-            };
-            return Some(Jump {
-                lookup,
-                local: Vec::new(),
-                on_definition: false,
-            });
+            return Some(bare_jump(text, word, anchor));
         };
-        let lookup = lookup_at(lang, tree, text, at, word);
-        let (local, on_definition) =
-            local_hits(definitions(lang, tree, text), &lookup, row_column(text, at));
-        Some(Jump {
-            lookup,
-            local,
-            on_definition,
-        })
+        let buffer = text.clone();
+        let defs_of = |_: &Lookup| definitions(lang, tree, &buffer);
+        Some(tree_jump((lang, tree), text, at, word, anchor, defs_of))
+    }
+
+    /// Shows `text` as the Mod+hover hint over the current link (shown byte `at`); None hides it.
+    pub fn set_hint(&self, at: usize, text: Option<String>, cx: &mut App) {
+        self.input
+            .update(cx, |input, cx| input.set_hint(at, text, cx));
     }
 
     /// The caret as a 0-based row and column of the working tree's file; the top when the caret

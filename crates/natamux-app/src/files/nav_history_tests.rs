@@ -56,3 +56,18 @@ fn the_same_place_twice_in_a_row_is_kept_once() {
     stacks.pop_back();
     assert!(!stacks.can_back());
 }
+
+#[gpui::test]
+fn a_hint_leaves_a_jump_request_the_newest_and_a_newer_hint_drops_an_older_one(
+    cx: &mut gpui::TestAppContext,
+) {
+    cx.update(|cx| {
+        let jump = NavHistory::next_request(cx);
+        let first = NavHistory::next_hint(cx);
+        assert!(NavHistory::is_newest(cx, jump));
+        let second = NavHistory::next_hint(cx);
+        assert!(!NavHistory::is_newest_hint(cx, first));
+        assert!(NavHistory::is_newest_hint(cx, second));
+        assert!(NavHistory::is_newest(cx, jump));
+    });
+}

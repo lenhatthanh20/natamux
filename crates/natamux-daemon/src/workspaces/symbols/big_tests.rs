@@ -9,12 +9,13 @@ use std::path::Path;
 use std::time::Instant;
 
 use natamux_git::test_support::{run_git, test_repo};
-use natamux_proto::workspaces::symbols::DefinitionQuery;
+use natamux_proto::workspaces::symbols::{DefinitionQuery, UsageQuery};
 
 use super::tests::{commit_all, jobs, write};
 use super::*;
 use crate::workspaces::symbols::queue::pool_size;
 use crate::workspaces::symbols::resolve::{definitions, search};
+use crate::workspaces::symbols::usages::{USAGE_TIME, usages};
 
 fn php_file(n: usize) -> String {
     let mut text = format!(
@@ -22,6 +23,10 @@ fn php_file(n: usize) -> String {
         n % 40
     );
     for m in 0..28 {
+        // One call of `hotspot` in every 100th file: the usages bench finds 1,000 of them.
+        if m == 0 && n.is_multiple_of(100) {
+            text.push_str("    public function first() { return $this->hotspot(); }\n\n");
+        }
         text.push_str(&format!(
             "    /** @return int */\n    public function method{m}(int $a, string $b): int\n    {{\n        return $a + {m};\n    }}\n\n"
         ));
@@ -54,7 +59,7 @@ fn generate(dir: &Path, files: usize) {
     write(
         dir,
         "php/Base.php",
-        "<?php\nclass Base { public function save() {} }\n",
+        "<?php\nclass Base { public function save() {} public function hotspot() {} }\n",
     );
     commit_all(dir);
 }
@@ -167,6 +172,39 @@ fn log_definitions(main: &WorktreeIndex, numbers: &mut Numbers) -> usize {
     answer.hits.len()
 }
 
+/// p95 in us of the first page of the usages of a name with 1,000 matches (T-0443).
+fn log_usages(main: &WorktreeIndex, numbers: &mut Numbers) {
+    let snapshot = main.snapshot();
+    let types = Types::parse("phpx:PHP");
+    let ask = DefinitionQuery {
+        name: "hotspot".into(),
+        want: "method".into(),
+        class: Some("Base".into()),
+        types: "phpx:PHP".into(),
+        ..DefinitionQuery::default()
+    };
+    let declared = definitions(&snapshot, &ask, &types).hits.remove(0);
+    let query = UsageQuery {
+        name: "hotspot".into(),
+        kind: "method".into(),
+        class: Some("Base".into()),
+        path: declared.path,
+        row: declared.row,
+        column: declared.column,
+        types: "phpx:PHP".into(),
+        ..UsageQuery::default()
+    };
+    let times: Vec<f64> = (0..10)
+        .map(|_| {
+            let started = Instant::now();
+            let page = usages(&main.path, &snapshot, &query, USAGE_TIME, &|| false).unwrap();
+            assert!(!page.usages.is_empty());
+            started.elapsed().as_secs_f64() * 1e6
+        })
+        .collect();
+    numbers.put("index_usages_p95_us", p95_us(times).into());
+}
+
 /// The heap of the index: blobs and interned names once, the paths and pairs of the main
 /// worktree, and what each extra worktree adds. The budget is 60 MB + 2 MB per extra worktree.
 fn log_heap(repo: &RepoIndex, main: &WorktreeIndex, extra: &[Arc<WorktreeIndex>]) {
@@ -227,6 +265,7 @@ fn a_big_generated_worktree_builds_and_a_second_one_is_quick() {
     println!("index_second_worktree_target_ms=2000");
 
     let hits = log_definitions(&main, &mut numbers);
+    log_usages(&main, &mut numbers);
     log_heap(&repo, &main, &extra);
     numbers.save();
     // Every file was parsed once for the whole project, whatever the worktree count.

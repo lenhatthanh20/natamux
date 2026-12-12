@@ -200,9 +200,12 @@ pub enum Shot {
     FindInFolderMenu,
     EditorGoToLine,
     EditorOutline,
-    /// T-0434: the definition picker, Go to symbol in workspace, the Mod+hover link, and the
-    /// footer's index bar.
-    EditorDefinitions,
+    /// T-0434: Go to symbol in workspace, the Mod+hover link, and the footer's index bar.
+    /// T-0443: the usages popup (also while it searches), Choose Declaration and the hover hint.
+    EditorUsages,
+    EditorUsagesSearching,
+    EditorChooseDeclaration,
+    EditorHoverHint,
     EditorWorkspaceSymbols,
     EditorLinkHover,
     StatusIndexing,
@@ -262,7 +265,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 199] = [
+    pub const ALL: [Shot; 202] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -387,7 +390,10 @@ impl Shot {
         Shot::FindInFolderMenu,
         Shot::EditorGoToLine,
         Shot::EditorOutline,
-        Shot::EditorDefinitions,
+        Shot::EditorUsages,
+        Shot::EditorUsagesSearching,
+        Shot::EditorChooseDeclaration,
+        Shot::EditorHoverHint,
         Shot::EditorWorkspaceSymbols,
         Shot::EditorLinkHover,
         Shot::StatusIndexing,
@@ -590,7 +596,10 @@ impl Shot {
             Shot::FindInFolderMenu => "find-in-folder-menu",
             Shot::EditorGoToLine => "editor-go-to-line",
             Shot::EditorOutline => "editor-outline",
-            Shot::EditorDefinitions => "editor-definitions",
+            Shot::EditorUsages => "editor-usages",
+            Shot::EditorUsagesSearching => "editor-usages-searching",
+            Shot::EditorChooseDeclaration => "editor-choose-declaration",
+            Shot::EditorHoverHint => "editor-hover-hint",
             Shot::EditorWorkspaceSymbols => "editor-workspace-symbols",
             Shot::EditorLinkHover => "editor-link-hover",
             Shot::StatusIndexing => "status-indexing",

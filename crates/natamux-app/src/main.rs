@@ -126,6 +126,7 @@ mod components {
     mod menu_tests;
     pub mod motion;
     pub mod motion_rules;
+    pub mod popup_layer;
     pub mod resize_handle;
     pub mod resize_rules;
     pub mod scroll_rules;
@@ -155,6 +156,7 @@ mod daemon {
     mod start_async_tests;
 }
 mod files {
+    pub mod definition_hints;
     pub mod definitions;
     pub mod draft_store;
     pub mod explorer_tree;
@@ -162,6 +164,7 @@ mod files {
     pub mod file_editor;
     pub mod file_editor_body;
     pub mod file_editor_header;
+    pub mod file_editor_nav;
     pub mod file_editor_tools;
     pub mod file_icon_view;
     pub mod file_icons;
@@ -184,11 +187,15 @@ mod files {
     pub mod file_tree_rows;
     pub mod file_types;
     pub mod file_writes;
+    pub mod jumper;
     pub mod nav_history;
     pub mod open_files;
     pub mod outline_picker;
     pub mod outline_rules;
     pub mod symbol_picker;
+    pub mod usages;
+    pub mod usages_popup;
+    pub mod usages_rows;
 }
 mod git {
     pub mod blame_marks;
@@ -451,6 +458,7 @@ mod text_view {
     mod code_enter;
     mod code_find;
     mod code_gutter;
+    mod code_hint;
     pub mod code_jump;
     mod code_langs;
     mod code_langs_extra;

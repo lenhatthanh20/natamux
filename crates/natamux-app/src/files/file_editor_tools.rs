@@ -11,10 +11,13 @@ use ui::{Tooltip, prelude::*};
 use super::file_editor::FileEditor;
 use super::file_editor_header::tool_button;
 use super::outline_picker::open_outline;
-use super::symbol_picker::{open_definitions, open_workspace_symbols};
+use super::symbol_picker::open_workspace_symbols;
+use super::usages::popup_hooks;
+use super::usages_popup::{Head, Shown, open_declarations, open_usages};
+use super::usages_rows::decl_row;
 use crate::app::shortcuts::{
     FindInEditor, GoBack, GoForward, GoToDefinition, GoToLine, ReplaceInEditor, ShowOutline,
-    WorkspaceSymbols,
+    ShowUsages, WorkspaceSymbols,
 };
 use crate::components::button_style::action_button;
 use crate::components::colors::signal;
@@ -22,6 +25,7 @@ use crate::components::go_to_line::open_go_to_line;
 use crate::components::segmented::Segmented;
 use crate::git::change_rules::is_markdown;
 use crate::git::editor_find::open_editor_find;
+use crate::text_view::code_jump::NameAnchor;
 
 impl FileEditor {
     pub(super) fn with_editor_tools(
@@ -39,6 +43,9 @@ impl FileEditor {
             this.go_to_definition(None, window, cx)
         }))
         .on_action(
+            cx.listener(|this, _: &ShowUsages, window, cx| this.show_usages(None, window, cx)),
+        )
+        .on_action(
             cx.listener(|this, _: &WorkspaceSymbols, window, cx| {
                 this.workspace_symbols(window, cx)
             }),
@@ -47,10 +54,62 @@ impl FileEditor {
         .on_action(cx.listener(|this, _: &GoForward, window, cx| this.go_forward(window, cx)))
     }
 
-    /// The definition picker with `hits` given: the `editor-definitions` shot. The fake index
-    /// has one definition of each name, so the shot brings its own rows.
-    pub fn shot_definitions(&self, hits: Vec<SymbolHit>, window: &mut Window, cx: &mut App) {
-        open_definitions(hits, |_, _, _| {}, window, cx);
+    /// Choose Declaration with `hits` given, under `word`: the `editor-choose-declaration`
+    /// shot. The fake index has one definition of each name, so the shot brings its own rows.
+    pub fn shot_declarations(
+        &self,
+        word: &str,
+        hits: Vec<SymbolHit>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let rows = hits.into_iter().map(|hit| decl_row(word, hit)).collect();
+        let anchor = self.shot_anchor(word, cx);
+        open_declarations(rows, false, Rc::new(|_, _, _| {}), anchor, window, cx);
+    }
+
+    /// The usages popup of the name `word` (its last place in the text), through the same flow
+    /// as Shift+F12 on it: the `editor-usages` shot. The fake daemon answers.
+    pub fn shot_usages(&mut self, word: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.body.as_ref().map(|body| body.read(cx).text(cx));
+        let at = text.and_then(|text| text.rfind(word));
+        self.show_usages(at, window, cx);
+    }
+
+    /// The usages popup in its slow state, "Searching…": the `editor-usages-searching` shot.
+    pub fn shot_usages_searching(&self, word: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let anchor = self.shot_anchor(word, cx);
+        let head = Head {
+            bold: format!("Function {word}"),
+            muted: "\u{2026}/src".to_owned(),
+        };
+        let shown = Shown {
+            head,
+            rows: Vec::new(),
+            next: None,
+            timed_out: false,
+            loading: true,
+        };
+        let hooks = popup_hooks(&self.site(cx).jumper(), None);
+        open_usages(shown, hooks, anchor, window, cx);
+    }
+
+    /// The hint over `word`, with `text` in it: the `editor-hover-hint` shot.
+    pub fn shot_hint(&self, word: &str, text: &str, cx: &mut Context<Self>) {
+        let Some(view) = self.body.as_ref().map(|body| body.read(cx).view().clone()) else {
+            return;
+        };
+        if let Some(at) = view.text_box().text(cx).rfind(word) {
+            view.shot_link(word, cx);
+            view.set_hint(at, Some(text.to_owned()), cx);
+        }
+    }
+
+    /// Where the popup of a shot opens: under the last place of `word`.
+    fn shot_anchor(&self, word: &str, cx: &App) -> Option<NameAnchor> {
+        let view = self.body.as_ref()?.read(cx).view().clone();
+        let at = view.text_box().text(cx).rfind(word)?;
+        view.jump_at(Some(at), cx)?.anchor
     }
 
     /// Go to symbol in workspace with `query` typed: the `editor-workspace-symbols` shot.

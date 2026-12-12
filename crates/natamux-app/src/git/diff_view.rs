@@ -44,6 +44,8 @@ pub enum DiffEvent {
     },
     /// A Mod+click on a name of the working tree's side, at this byte of the shown text.
     GoToDefinition(usize),
+    /// The pointer rested on the word at this shown byte with Mod held.
+    HoverLookup(usize),
 }
 
 /// The left side is 0, the right side (or the only one, inline) is 1.
@@ -235,6 +237,13 @@ impl DiffView {
         self.path.as_deref() == Some(path) && self.ready()
     }
 
+    /// The Mod+hover hint of the working tree's side (`CodeView::set_hint`).
+    pub fn set_hint(&self, at: usize, text: Option<String>, cx: &mut App) {
+        if let Some(sides) = &self.sides {
+            sides.right.set_hint(at, text, cx);
+        }
+    }
+
     /// The changes in Monaco's shape, for the counts and the navigator.
     pub fn changes(&self) -> Vec<LineChange> {
         self.hunks.iter().map(line_change).collect()
@@ -256,11 +265,13 @@ impl DiffView {
             left.pair(&right, cx);
         }
         right.set_jumps(cx);
-        let jumps = right.text_box().subscribe(cx, |_, _, event, cx| {
-            if let TextEvent::GoToDefinition(at) = event {
-                cx.emit(DiffEvent::GoToDefinition(at));
-            }
-        });
+        let jumps = right
+            .text_box()
+            .subscribe(cx, |_, _, event, cx| match event {
+                TextEvent::GoToDefinition(at) => cx.emit(DiffEvent::GoToDefinition(at)),
+                TextEvent::HoverLookup(at) => cx.emit(DiffEvent::HoverLookup(at)),
+                TextEvent::Edited | TextEvent::Blurred => {}
+            });
         let mut subscriptions = vec![Self::watch(&right, RIGHT, cx), jumps];
         if let Some(left) = &left {
             subscriptions.push(Self::watch(left, LEFT, cx));

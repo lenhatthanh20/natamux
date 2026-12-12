@@ -33,6 +33,8 @@ pub struct Maps {
     pub classes: HashMap<String, Vec<(u32, u32)>>,
     /// The first declared return type of `Class::name` or `name`, by lower case key.
     pub returns: HashMap<String, String>,
+    /// The declared type of `Class::prop`, by lower case key.
+    pub props: HashMap<String, String>,
 }
 
 /// Whether a definition is found by its name in any letter case.
@@ -86,6 +88,10 @@ impl Maps {
         for (from, class) in &facts.returns {
             let key = from.to_ascii_lowercase();
             self.returns.entry(key).or_insert_with(|| class.clone());
+        }
+        for (from, class) in &facts.props {
+            let key = from.to_ascii_lowercase();
+            self.props.entry(key).or_insert_with(|| class.clone());
         }
     }
 }
