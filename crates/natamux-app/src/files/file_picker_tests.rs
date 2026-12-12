@@ -38,6 +38,18 @@ fn twelve_rows_show_before_the_list_scrolls() {
     assert_eq!(height, LABEL_H + 12. * ROW_H);
 }
 
+/// T-0442: a head after the first one has a gap above it; the first head has none.
+#[test]
+fn a_second_head_adds_its_gap() {
+    let rows = [
+        row(FileGroup::Recent),
+        row(FileGroup::Results),
+        row(FileGroup::Results),
+    ];
+    let height = shown_height(&list_items(&rows, false));
+    assert_eq!(height, 2. * LABEL_H + LABEL_GAP + 3. * ROW_H);
+}
+
 /// T-0438 B-E8: rows of an older ranking that end late are not shown.
 #[test]
 fn a_late_ranking_never_replaces_a_newer_one() {
