@@ -124,15 +124,16 @@ fn match_word(word: &str, original: &str) -> Option<FuzzyMatch> {
     }
     Some(FuzzyMatch {
         score,
-        ranges: to_ranges(&chars, original.len(), &positions),
+        ranges: to_ranges(&chars, &positions),
     })
 }
 
-fn to_ranges(chars: &[(usize, char)], len: usize, positions: &[usize]) -> Vec<Range> {
+fn to_ranges(chars: &[(usize, char)], positions: &[usize]) -> Vec<Range> {
     let mut ranges: Vec<Range> = Vec::new();
     for &position in positions {
-        let start = chars[position].0;
-        let end = chars.get(position + 1).map_or(len, |next| next.0);
+        let (start, ch) = chars[position];
+        // Not the end of the text: `chars` is cut at MAX_TEXT, the text may go on.
+        let end = start + ch.len_utf8();
         match ranges.last_mut() {
             Some(previous) if previous.1 == start => previous.1 = end,
             _ => ranges.push((start, end)),

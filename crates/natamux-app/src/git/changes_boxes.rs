@@ -13,9 +13,9 @@ use crate::components::button_style::{action_button, busy, key_hint, quiet_butto
 use crate::components::form::{input_box, text_editor};
 use crate::git::comment_rules::{
     REMOVE_QUOTE_LABEL, SENT_TEXT, chip_text, comment_for_agent, comment_label, comment_spinners,
-    placeholder, send_reason,
+    placeholder, send_reason, sent_status,
 };
-use crate::git::commit_rules::{commit_reason, draft_result, draft_tip};
+use crate::git::commit_rules::{commit_reason, draft_result, draft_tip, swap_kept};
 use crate::text_view::text_box::TextBox;
 use crate::workspaces::workspace_rules::GitStep;
 
@@ -23,6 +23,29 @@ use crate::workspaces::workspace_rules::GitStep;
 const COMMIT_MIN: f32 = 136.;
 
 impl ChangesView {
+    /// Another task shows: each task has its own commit box and comment box. An answer that
+    /// comes late (a draft, a commit that clears the box) holds the box of its own task.
+    pub(super) fn enter_task(&mut self, task_id: &str, cx: &App) {
+        let typed = |text_box: &Option<TextBox>| {
+            text_box
+                .as_ref()
+                .is_some_and(|text_box| !text_box.text(cx).is_empty())
+        };
+        let message = self.message.take();
+        // The text of a comment that was being edited is not a new comment later.
+        let comment = self
+            .comment
+            .take()
+            .filter(|_| self.review.editing.is_none());
+        let has_text = typed(&message) || typed(&comment);
+        let left = self.task_id.replace(task_id.to_owned());
+        let left = left.map(|id| (id, (message, comment), has_text));
+        let data = &self.dashboard.read(cx).data;
+        let alive = |id: &str| data.task(id).is_some();
+        (self.message, self.comment) = swap_kept(&mut self.kept_boxes, left, task_id, alive);
+        self.drafting = false;
+    }
+
     fn message_box(&mut self, window: &mut Window, cx: &mut App) -> TextBox {
         self.message
             .get_or_insert_with(|| text_editor("Commit message", Some((3, 3)), window, cx))
@@ -80,13 +103,17 @@ impl ChangesView {
         cx.spawn_in(window, async move |view, cx| {
             let drafted = answer.await;
             view.update_in(cx, |view, window, cx| {
-                view.drafting = false;
+                // The box is the one of the task that asked, also after a switch of task.
+                let shown = view.task_id.as_deref() == Some(id.as_str());
+                view.drafting &= !shown;
                 if let Ok(draft) = drafted {
                     let now = message.text(cx);
                     let text = draft_result(&before, &now, &draft.message);
                     message.set_text(text, window, cx);
                     message.move_to_end(window, cx);
-                    window.focus(&message.focus_handle(cx), cx);
+                    if shown {
+                        window.focus(&message.focus_handle(cx), cx);
+                    }
                 }
                 cx.notify();
             })
@@ -148,13 +175,16 @@ impl ChangesView {
             view.update_in(cx, |view, window, cx| {
                 view.sending = false;
                 view.sending_now = false;
-                match result {
-                    Ok(_) => {
+                let result = result.map(|_| ()).map_err(|error| reason(&error));
+                // The box is the one of the task that asked, also after a switch of task.
+                if result.is_ok() {
+                    comment.set_text("", window, cx);
+                }
+                if let Some(sent) = sent_status(view.task_id.as_deref(), &id, result) {
+                    if sent.is_ok() {
                         view.quote = None;
-                        view.sent = Some(Ok(()));
-                        comment.set_text("", window, cx);
                     }
-                    Err(error) => view.sent = Some(Err(reason(&error))),
+                    view.sent = Some(sent);
                 }
                 cx.notify();
             })

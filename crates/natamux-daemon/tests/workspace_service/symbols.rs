@@ -130,3 +130,19 @@ fn a_removed_project_takes_its_code_index_with_it() {
     let again = ws.symbol_search(&task.id, "Foo", "").unwrap();
     assert!(again.hits.is_empty());
 }
+
+/// T-0441: only Delete task dropped the index of a worktree. After Remove workspace it stayed in
+/// memory and kept its blobs live.
+#[test]
+fn a_removed_workspace_takes_its_code_index_with_it() {
+    let fx = Fx::new();
+    let ws = fx.build(|_| {});
+    let task = fx.made_by(&ws, "One");
+    ws.symbol_search(&task.id, "Foo", "").unwrap();
+    let before = ws.indexed_worktrees();
+    assert!(before > 0);
+
+    ws.remove(&task.id, false).unwrap();
+
+    assert_eq!(ws.indexed_worktrees(), before - 1);
+}

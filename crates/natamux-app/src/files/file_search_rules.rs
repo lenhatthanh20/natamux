@@ -443,10 +443,14 @@ pub fn confirm_text(plan: &ReplacePlan, truncated: Option<Truncated>) -> (String
         1 => lines.push("1 file with unsaved edits is skipped.".to_owned()),
         many => lines.push(format!("{many} files with unsaved edits are skipped.")),
     }
-    if truncated == Some(Truncated::Matches) {
-        lines.push(format!(
+    // Each way the answer was cut says what Replace All will and will not reach.
+    match truncated {
+        Some(Truncated::Matches) => lines.push(format!(
             "The list is cut at 1000 lines; all matches in the {files} files are replaced."
-        ));
+        )),
+        Some(Truncated::Files) => lines.push("Only the first 200000 files were searched.".into()),
+        Some(Truncated::Time) => lines.push("The search took too long and was cut.".into()),
+        None => {}
     }
     (title, lines.join(" "))
 }

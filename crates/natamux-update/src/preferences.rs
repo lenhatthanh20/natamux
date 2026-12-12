@@ -18,7 +18,15 @@ pub fn offline(text: &str) -> bool {
 }
 
 pub fn set_auto_update(text: &str, enabled: bool) -> Result<String, String> {
-    let mut value: Value = serde_json::from_str(text).unwrap_or_else(|_| json!({}));
+    // A file that does not parse is kept as it is: written new, its other keys (`offline`)
+    // would be lost. Only an empty file starts from nothing.
+    // Notepad saves "UTF-8 with BOM"; the JSON reader refuses the mark, `offline` reads past it.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut value: Value = if text.trim().is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(text).map_err(|_| "settings.json is not valid JSON")?
+    };
     let object = value
         .as_object_mut()
         .ok_or("settings.json must hold a JSON object")?;

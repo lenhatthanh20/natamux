@@ -111,3 +111,11 @@ fn matches_mixed_case_the_same_as_lower_case() {
     assert_eq!(ranges("fIx", "FiX it"), ranges("fix", "fix it"));
     assert_eq!(ranges("ÉCOLE", "école"), Some(vec![(0, 6)]));
 }
+
+/// T-0441: a match on the last character that is read (the 160th) was marked to the end of a
+/// longer text.
+#[test]
+fn a_match_on_the_last_read_character_ends_there() {
+    let text = format!("{}a{}", "b".repeat(MAX_TEXT - 1), "b".repeat(10));
+    assert_eq!(ranges("a", &text), Some(vec![(MAX_TEXT - 1, MAX_TEXT)]));
+}

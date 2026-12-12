@@ -30,6 +30,9 @@ fn matcher(term: &str, options: FindOptions) -> Result<Regex, BadRegex> {
     RegexBuilder::new(&pattern)
         .case_insensitive(!options.match_case)
         .multi_line(true)
+        // `$` also before the `\r` of a Windows line end. Only for a regex: plain text has no
+        // `$`, and the file search keeps the matcher it was measured with.
+        .crlf(options.regex)
         .build()
         .map_err(|_| BadRegex)
 }
@@ -206,6 +209,19 @@ mod tests {
             out.replace_range(range, &new);
         }
         out
+    }
+
+    /// T-0441: `foo$` found nothing in a file with Windows line ends.
+    #[test]
+    fn a_regex_line_end_is_also_before_a_windows_line_end() {
+        let regex = FindOptions {
+            regex: true,
+            ..PLAIN
+        };
+        assert_eq!(
+            find_ranges("a foo\r\nb foo\n", "foo$", regex),
+            Ok(vec![2..5, 9..12])
+        );
     }
 
     #[test]

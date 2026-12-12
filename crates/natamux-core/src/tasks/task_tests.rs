@@ -403,3 +403,25 @@ fn leaves_a_title_without_an_id_as_a_plain_title() {
         );
     }
 }
+
+/// T-0441: an import line with no owner and repo made the slice start after its end, a panic
+/// under the store lock.
+#[test]
+fn an_import_line_with_no_repo_is_not_an_issue() {
+    assert_eq!(
+        imported_issue("Imported from https://github.com/issues/5"),
+        None
+    );
+    assert_eq!(
+        imported_issue("Imported from https://github.com//issues/5"),
+        None
+    );
+    assert_eq!(
+        imported_issue("Imported from https://github.com/a/b/issues/"),
+        None
+    );
+    assert_eq!(
+        imported_issue("x\nImported from https://github.com/a/b/issues/5"),
+        Some(("https://github.com/a/b/issues/5".into(), "5".into()))
+    );
+}

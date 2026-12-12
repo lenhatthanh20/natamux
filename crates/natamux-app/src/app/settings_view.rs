@@ -26,6 +26,7 @@ use crate::components::form::text_editor;
 use crate::components::input_rules::{DialogKey, dialog_key, ring_step, segment_step};
 use crate::components::menu::press_of;
 use crate::projects::project_settings_page::{Discarded, ProjectSettingsPage};
+use crate::projects::repo_trust_dialog::rules::repo_name;
 use crate::text_view::text_box::{TextBox, TextEvent};
 
 const NAV_WIDTH: f32 = 232.;
@@ -90,6 +91,11 @@ impl SettingsView {
                 .map(|repo| repo.id.clone())
                 .collect();
             view.projects.retain(|id, _| ids.contains(id));
+            // A page lives until the project is gone, so a rename must reach it.
+            for (id, (page, _)) in &view.projects {
+                let name = repo_name(&dashboard.read(cx).data.repos, id);
+                page.update(cx, |page, cx| page.set_repo_name(&name, cx));
+            }
             cx.notify();
         });
         let font = FontRows::new(dashboard.clone(), window, cx);

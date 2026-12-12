@@ -124,6 +124,22 @@ pub fn comment_spinners(sending: bool, sending_now: bool) -> (bool, bool) {
     (sending && !sending_now, sending && sending_now)
 }
 
+/// An answer about the comments of task `asked` came: it is for the view only while that task
+/// still shows. One Changes view serves every task, and an answer can come after a switch.
+pub fn same_task(shown: Option<&str>, asked: &str) -> bool {
+    shown == Some(asked)
+}
+
+/// The status line after a Send now for task `asked`: none when another task shows by then, so
+/// its quote and its status stay.
+pub fn sent_status(
+    shown: Option<&str>,
+    asked: &str,
+    result: Result<(), String>,
+) -> Option<Result<(), String>> {
+    same_task(shown, asked).then_some(result)
+}
+
 #[cfg(test)]
 #[path = "comment_rules_tests.rs"]
 mod tests;

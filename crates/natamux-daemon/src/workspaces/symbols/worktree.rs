@@ -5,10 +5,10 @@
 //! when a request comes for a stale worktree, or in the background after a start.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use natamux_git::changes::list_changes;
 use natamux_git::tracked::staged_blobs;
@@ -75,6 +75,12 @@ struct Inner {
     epoch: u64,
     error: Option<String>,
     types: String,
+}
+
+/// The file was written at `since` or later. A file that cannot be read was not.
+fn written_since(path: &Path, since: SystemTime) -> bool {
+    let written = std::fs::symlink_metadata(path).and_then(|meta| meta.modified());
+    written.is_ok_and(|at| at >= since)
 }
 
 struct Work {
@@ -304,6 +310,7 @@ impl WorktreeIndex {
     ) -> Result<(Snapshot, HashMap<Arc<str>, Overlay>), String> {
         self.done.store(0, Ordering::Relaxed);
         self.total.store(0, Ordering::Relaxed);
+        let planned = SystemTime::now();
         let plan = self.plan(types, old)?;
         let total = plan.work.len();
         self.total.store(total as u64, Ordering::Relaxed);
@@ -316,7 +323,7 @@ impl WorktreeIndex {
             truncated,
         } = plan;
         for (number, chunk) in work.chunks(CHUNK).enumerate() {
-            let results = self.parse(chunk, job.as_ref());
+            let results = self.parse(chunk, job.as_ref(), planned);
             self.store_chunk(chunk, results, &mut entries, &mut overlay);
             if stopped(number) {
                 return Err("stopped by the test".into());
@@ -399,11 +406,23 @@ impl WorktreeIndex {
         Ok(plan)
     }
 
-    fn parse(&self, work: &[Work], job: Option<&JobGuard>) -> Vec<Option<Parsed>> {
+    fn parse(
+        &self,
+        work: &[Work],
+        job: Option<&JobGuard>,
+        planned: SystemTime,
+    ) -> Vec<Option<Parsed>> {
         let total = self.total.load(Ordering::Relaxed);
         let results = pool().run(
             work,
-            |item| parse_file(&item.abs, item.lang),
+            // A blob is shared by every worktree of the project: a tracked file that was
+            // written after the plan is not the blob the plan names, so it is left out. The
+            // next refresh sees it as changed and reads it into the overlay.
+            |item| {
+                let parsed = parse_file(&item.abs, item.lang)?;
+                let blob_text = item.oid.is_none() || !written_since(&item.abs, planned);
+                blob_text.then_some(parsed)
+            },
             || {
                 let done = self.done.fetch_add(1, Ordering::Relaxed) + 1;
                 if let Some(job) = job

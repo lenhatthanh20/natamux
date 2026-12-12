@@ -118,6 +118,12 @@ pub(super) fn next_hovered(now: Option<usize>, ix: usize, on: bool) -> Option<us
     }
 }
 
+/// The key's pick after the pointer enters (`on`) or leaves a row: the pointer's row takes over,
+/// so only one row is lit and Enter never runs a row the pointer is not on.
+pub(super) fn pick_after_hover(picked: Option<usize>, on: bool) -> Option<usize> {
+    if on { None } else { picked }
+}
+
 /// The fill of a lit row and the colour of what sits on it.
 pub(super) fn lit_colors(cx: &App) -> (Hsla, Color) {
     let colors = cx.theme().colors();

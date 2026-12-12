@@ -137,9 +137,13 @@ impl MenuLayer {
         // The app binds no keys to the `menu` actions, so the open menu gets its keys here,
         // before any binding of the views under it.
         let keys = cx.intercept_keystrokes({
-            let focus = focus.clone();
+            let menu = menu.downgrade();
             move |event: &KeystrokeEvent, window, cx| {
-                if !focus.contains_focused(window, cx) {
+                // A submenu is drawn beside the menu, so its focus is not inside the menu's.
+                let inside = menu
+                    .upgrade()
+                    .is_some_and(|menu| menu.read(cx).has_focus_inside(window, cx));
+                if !inside {
                     return;
                 }
                 let Some(name) = menu_action(press_of(&event.keystroke)) else {
@@ -167,7 +171,7 @@ impl MenuLayer {
             return;
         };
         // Only when focus is still in the menu: an item that opened a dialog keeps it there.
-        if open.menu.focus_handle(cx).contains_focused(window, cx)
+        if open.menu.read(cx).has_focus_inside(window, cx)
             && let Some(opener) = open.opener
         {
             window.focus(&opener, cx);

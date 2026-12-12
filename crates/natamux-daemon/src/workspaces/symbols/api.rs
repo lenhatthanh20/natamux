@@ -76,6 +76,11 @@ impl Symbols {
         locked(&self.by_task).retain(|_, worktree| !Arc::ptr_eq(worktree, &gone));
     }
 
+    /// The worktrees that hold an index, for tests.
+    pub fn worktree_count(&self) -> usize {
+        locked(&self.worktrees).len()
+    }
+
     /// A removed project: its index, its worktrees and its two files go.
     pub fn forget_repo(&self, data_dir: &Path, id: &str) {
         if let Some(gone) = locked(&self.repos).remove(id) {
@@ -258,5 +263,10 @@ impl WorkspaceService {
     /// A deleted task: its overlay goes.
     pub fn forget_index(&self, workspace: &str) {
         self.symbols.forget(Path::new(workspace));
+    }
+
+    /// The worktrees that hold a code index, for tests.
+    pub fn indexed_worktrees(&self) -> usize {
+        self.symbols.worktree_count()
     }
 }

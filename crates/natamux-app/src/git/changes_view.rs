@@ -85,6 +85,7 @@ pub struct ChangesView {
     pub(super) svg_preview: bool,
     pub(super) message: Option<TextBox>,
     pub(super) drafting: bool,
+    pub(super) kept_boxes: crate::git::commit_rules::Kept<(Option<TextBox>, Option<TextBox>)>,
     pub(super) comment: Option<TextBox>,
     pub(super) quote: Option<Quote>,
     pub(super) find: Option<Entity<EditorFind>>,
@@ -161,6 +162,7 @@ impl ChangesView {
             svg_preview: false,
             message: None,
             drafting: false,
+            kept_boxes: Default::default(),
             comment: None,
             quote: None,
             find: None,
@@ -191,10 +193,8 @@ impl ChangesView {
         cx: &mut Context<Self>,
     ) {
         if self.task_id.as_deref() != Some(task_id) {
-            self.task_id = Some(task_id.to_owned());
-            self.picked = None;
-            self.cursor = None;
-            self.file = None;
+            self.enter_task(task_id, cx);
+            (self.picked, self.cursor, self.file) = (None, None, None);
             self.quote = None;
             self.sent = None;
             self.reset_review();

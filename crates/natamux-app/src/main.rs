@@ -171,6 +171,7 @@ mod files {
     pub mod file_reads;
     pub mod file_search;
     pub mod file_search_fields;
+    pub mod file_search_kept;
     pub mod file_search_moves;
     pub mod file_search_preview;
     pub mod file_search_replace;

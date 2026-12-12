@@ -19,6 +19,27 @@ pub const DRAFT_FALLBACK: &str =
     "The agent could not draft the message. A simple draft is in the box.";
 pub const DRAFT_FAILED: &str = "Could not draft the commit message.";
 
+/// The boxes of each task that was left with text in them. One Changes view serves every task,
+/// so without this a message typed for one task was committed with the files of another.
+pub type Kept<T> = std::collections::BTreeMap<String, T>;
+
+/// Puts away the boxes of the task that is left (`left`: its id, its boxes, whether they hold
+/// text) and gives the boxes of the task that is entered: its own from before, else new ones.
+/// Boxes of a task that is gone (`alive` says no) are dropped, the task that is left included:
+/// nobody enters a deleted task again, so its boxes would stay for the life of the app.
+pub fn swap_kept<T: Default>(
+    kept: &mut Kept<T>,
+    left: Option<(String, T, bool)>,
+    to: &str,
+    alive: impl Fn(&str) -> bool,
+) -> T {
+    if let Some((id, boxes, true)) = left {
+        kept.insert(id, boxes);
+    }
+    kept.retain(|id, _| alive(id));
+    kept.remove(to).unwrap_or_default()
+}
+
 /// "1 file" or "N files".
 pub fn files_text(count: u64) -> String {
     if count == 1 {

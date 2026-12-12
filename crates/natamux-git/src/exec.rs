@@ -132,6 +132,9 @@ fn git_command(cwd: &Path, args: &[&str], env: &[(String, String)]) -> Command {
     let mut command = Command::new("git");
     command
         .env("GIT_TERMINAL_PROMPT", "0")
+        // The code reads git's messages ("no such path", "already exists"): they must stay
+        // English whatever the user's language is. Not LC_ALL: hooks keep the user's encoding.
+        .env("LANGUAGE", "C")
         .envs(env.iter().map(|(key, value)| (key, value)));
     // After the caller's variables: the pinned git folders of an isolated worktree must win.
     natamux_core::security::harden_git_in(&mut command, cwd, &env);

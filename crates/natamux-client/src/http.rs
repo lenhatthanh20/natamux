@@ -120,6 +120,8 @@ pub async fn request(
     let host = uri
         .host()
         .ok_or_else(|| ClientError::BadUrl(config.base_url.clone()))?
+        // An IPv6 host comes with its brackets ("[::1]"), which no address has.
+        .trim_matches(['[', ']'])
         .to_string();
     let port = uri.port_u16().unwrap_or(80);
     let stream = TcpStream::connect((host.as_str(), port))
@@ -222,6 +224,36 @@ mod tests {
         });
         assert!(
             matches!(&answer, Err(ClientError::Unreachable { reason, .. }) if reason.contains("did not answer")),
+            "{answer:?}"
+        );
+    }
+
+    /// T-0441: `http://[::1]:port` never connected, the brackets were part of the host.
+    #[test]
+    fn an_ipv6_address_is_reached() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let answer = rt.block_on(async {
+            // A machine with no IPv6 has nothing to check.
+            let listener = tokio::net::TcpListener::bind("[::1]:0").await.ok()?;
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(async move {
+                let held = listener.accept().await;
+                std::future::pending::<()>().await;
+                drop(held);
+            });
+            let config = Config {
+                base_url: format!("http://[::1]:{port}"),
+                token: "t".into(),
+            };
+            let limit = Duration::from_millis(200);
+            Some(send_within(&config, Method::GET, "/diffstats", &[], None, limit).await)
+        });
+        // Reached: the listener holds the connection, so the read runs into its limit.
+        assert!(
+            !matches!(&answer, Some(Err(ClientError::Unreachable { reason, .. })) if !reason.contains("did not answer")),
             "{answer:?}"
         );
     }

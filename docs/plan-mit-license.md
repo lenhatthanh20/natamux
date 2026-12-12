@@ -313,7 +313,7 @@ If D1 says no new crates: the kit and theme become modules `components/kit/` and
 - These write to the sink directly, with no scroll and no selection clear: query answers, focus reports, mouse reports, wheel reports, alternate scroll.
 - `paste(text)`:
   - bracketed mode on: `ESC[200~` + text with every ESC removed + `ESC[201~`;
-  - off: `\r\n` and `\n` become `\r` (ESC kept).
+  - off: ESC and every control byte but tab, `\n` and `\r` are removed (the shell would read them as keys), then `\r\n` and `\n` become `\r`. Since T-0441; before, ESC was kept.
 - Search: alacritty `RegexIter` over the whole grid, on a background task, under the lock.
 - `set_size` queues a resize only when cols, rows, cell width or line height change. A pixel-only change does nothing.
 
@@ -334,7 +334,7 @@ If D1 says no new crates: the kit and theme become modules `components/kit/` and
   - Mouse mode = mode 1000, 1002 or 1003 on, and no Shift.
   - Buttons: left 0, middle 1, right 2; release 3 (X10/UTF-8) or `m` (SGR). Modifiers: Shift +4, Alt +8, Ctrl +16.
   - SGR: `ESC[<b;col+1;line+1M` or `m`.
-  - X10: `ESC[M` + 32+b, 33+col, 33+line, max 223.
+  - X10: `ESC[M` + 32+b, 33+col, 33+line, max 94. Input goes to the daemon as text, so a byte over 127 cannot be sent: past column 94 there is no report (T-0441; before, the byte arrived as U+FFFD).
   - UTF-8 encoding from 95, max 2015.
   - No report for lines above the screen.
   - Motion: mode 1003 reports every move (button 35 when none is down); mode 1002 reports only drags (32/33/34). Only when the cell or the side changed.

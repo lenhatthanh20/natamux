@@ -23,6 +23,8 @@ pub fn is_on(value: Option<&str>) -> bool {
 
 /// A key of a settings file: only a JSON boolean counts, anything else is not set.
 fn key(text: &str, name: &str) -> Option<bool> {
+    // Notepad saves "UTF-8 with BOM"; the JSON reader refuses the mark.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     serde_json::from_str::<Value>(text)
         .ok()
         .and_then(|value| value.get(name).and_then(Value::as_bool))
@@ -64,11 +66,26 @@ pub fn machine_files_for(os: &str, program_data: Option<OsString>) -> Vec<PathBu
     }
 }
 
+/// The text of a settings file. Windows PowerShell 5 writes UTF-16 with a mark by default, and
+/// a machine file that is not read would leave Strict mode off without a word.
+fn text_of(bytes: &[u8]) -> Option<String> {
+    let units = |read: fn([u8; 2]) -> u16| -> Vec<u16> {
+        let (pairs, _) = bytes.get(2..).unwrap_or_default().as_chunks::<2>();
+        pairs.iter().map(|pair| read(*pair)).collect()
+    };
+    match bytes {
+        [0xff, 0xfe, ..] => String::from_utf16(&units(u16::from_le_bytes)).ok(),
+        [0xfe, 0xff, ..] => String::from_utf16(&units(u16::from_be_bytes)).ok(),
+        _ => String::from_utf8(bytes.to_vec()).ok(),
+    }
+}
+
 /// True when any machine file turns the key on.
 fn machine_any(on: fn(&str) -> bool) -> bool {
     machine_files_for(std::env::consts::OS, std::env::var_os("ProgramData"))
         .into_iter()
-        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .filter_map(|file| std::fs::read(file).ok())
+        .filter_map(|bytes| text_of(&bytes))
         .any(|text| on(&text))
 }
 
@@ -105,7 +122,24 @@ pub fn force(on: bool) {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{is_on, machine_files_for, setting, strict_setting, updates_off_setting};
+    use super::{is_on, machine_files_for, setting, strict_setting, text_of, updates_off_setting};
+
+    /// T-0441: a machine file saved by Notepad (UTF-8 with a mark) or by Windows PowerShell 5
+    /// (UTF-16 with a mark) was not read, so Strict mode stayed off.
+    #[test]
+    fn a_file_with_a_byte_order_mark_is_read() {
+        let json = "{\"strict\":true}";
+        assert!(strict_setting(&format!("\u{feff}{json}")));
+        let utf8: Vec<u8> = [&[0xef, 0xbb, 0xbf][..], json.as_bytes()].concat();
+        assert!(text_of(&utf8).is_some_and(|text| strict_setting(&text)));
+        let mut le = vec![0xff, 0xfe];
+        le.extend(json.encode_utf16().flat_map(u16::to_le_bytes));
+        assert!(text_of(&le).is_some_and(|text| strict_setting(&text)));
+        let mut be = vec![0xfe, 0xff];
+        be.extend(json.encode_utf16().flat_map(u16::to_be_bytes));
+        assert!(text_of(&be).is_some_and(|text| strict_setting(&text)));
+        assert_eq!(text_of(&[0xc3, 0x28]), None);
+    }
 
     #[test]
     fn only_the_exact_value_one_turns_it_on() {

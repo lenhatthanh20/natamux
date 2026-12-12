@@ -327,18 +327,20 @@ impl Inner {
                     shell_exited(&mut guard, code, table.as_deref());
                     (guard.task_id.clone(), guard.terminal.clone())
                 };
-                let removed = {
+                let (removed, replaced) = {
                     let mut sessions = lock(&inner.sessions);
-                    let current = sessions
-                        .get(&exit_key)
-                        .is_some_and(|known| Arc::ptr_eq(known, &session));
-                    current && sessions.remove(&exit_key).is_some()
+                    let known = sessions.get(&exit_key);
+                    let current = known.is_some_and(|known| Arc::ptr_eq(known, &session));
+                    let replaced = known.is_some() && !current;
+                    (current && sessions.remove(&exit_key).is_some(), replaced)
                 };
                 if removed {
                     inner.publish_shells_changed(&task_id);
                 }
                 // Also for a shell that `close_one` forgot already: its agent ended all the same.
-                if let Some(listener) = &inner.options.on_exit {
+                // Not when a new shell took the name meanwhile: the listener knows a shell by
+                // its name, and would clear what the new agent has.
+                if let (false, Some(listener)) = (replaced, &inner.options.on_exit) {
                     listener(&task_id, &terminal);
                 }
             }),

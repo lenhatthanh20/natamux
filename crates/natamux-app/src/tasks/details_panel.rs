@@ -222,6 +222,8 @@ impl DetailsPanel {
             .map(|task| task.id.clone());
         let same = self.shown.as_ref().map(|shown| &shown.task_id) == id.as_ref();
         if !same {
+            // A request that waited for the task that was shown is not one for the next task.
+            self.pending = None;
             self.edit = None;
             self.keep_shown();
             self.shown = id.clone().map(|task_id| match self.cache.take(&task_id) {

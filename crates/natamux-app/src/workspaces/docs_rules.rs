@@ -92,6 +92,21 @@ impl DocDraft {
     }
 }
 
+/// The draft after a save of the text `sent`, now on disk as of `modified`: gone, unless the
+/// user typed on while the save ran. Then it stays, as an edit of the saved text.
+pub fn draft_after_save(
+    draft: Option<DocDraft>,
+    sent: &str,
+    modified: Option<String>,
+) -> Option<DocDraft> {
+    let draft = draft.filter(|draft| draft.text != sent)?;
+    Some(DocDraft {
+        text: draft.text,
+        original: sent.to_owned(),
+        base: modified.or(draft.base),
+    })
+}
+
 /// The file changed since the edit began.
 pub fn is_stale(draft: &DocDraft, modified_at: Option<&str>) -> bool {
     draft.base.as_deref() != modified_at

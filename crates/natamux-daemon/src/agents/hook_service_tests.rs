@@ -341,3 +341,20 @@ fn a_throttled_sign_of_life_is_not_due_and_writes_nothing() {
     assert_ne!(bumped.updated_at, running.updated_at);
     assert!(!tasks.activity_due(&bumped, &options));
 }
+
+/// T-0441: the activity line of a shell that was closed before its agent's turn ended stayed.
+#[test]
+fn a_shell_that_ended_takes_its_activity_line_with_it() {
+    let (dir, time) = (temp_dir(), Arc::new(AtomicI64::new(1_000_000)));
+    let tasks = service(&dir, &time);
+    let task = new_task(&tasks, &time);
+    place(&tasks, &time, &task, "/w/ended");
+    let service = hooks(&tasks, Arc::new(NoStages));
+    let raw = prompt_hook("/w/ended", 0);
+    service
+        .handle("claude-code", &raw, None, Some("1"))
+        .unwrap();
+    assert!(service.activity().contains_key(&task.id));
+    service.shell_ended(&task.id, "1");
+    assert!(!service.activity().contains_key(&task.id));
+}

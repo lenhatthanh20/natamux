@@ -26,7 +26,8 @@ pub fn branch_list_json(list: &BranchList) -> Value {
 pub fn list_branches(repo: &Path) -> Result<BranchList, GitError> {
     let output = git(
         repo,
-        &["for-each-ref", "--format=%(refname:short)", "refs/heads"],
+        // Not `refname:short`: with a tag of the same name git gives "heads/<name>".
+        &["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"],
         None,
         &[],
     )?;

@@ -8,6 +8,7 @@ use gpui::{AppContext as _, TestAppContext};
 
 use super::DetailsPanel;
 use crate::app::dashboard::Dashboard;
+use crate::app::dashboard::details::PanelRequest;
 use crate::app::source::Source;
 use crate::app::test_views;
 use crate::workspaces::workspace_view::WorkspaceView;
@@ -338,4 +339,26 @@ fn the_panel_shares_the_task_and_one_task_of_the_feed_keeps_the_kept_details(
     dashboard.update(cx, |dashboard, cx| dashboard.take_event(event, cx));
     cx.run_until_parked();
     assert!(!kept(cx));
+}
+
+/// T-0441: a Send back that still waited for the stages of one task opened on the next task.
+#[gpui::test]
+fn a_waiting_request_does_not_go_to_the_next_task(cx: &mut TestAppContext) {
+    test_views::init(cx);
+    let source = Arc::new(Source::FakeDaemon);
+    let dashboard = cx.new(|cx| Dashboard::new(Ok(source), Default::default(), cx));
+    cx.run_until_parked();
+    let (panel_dashboard, workspace_dashboard) = (dashboard.clone(), dashboard.clone());
+    let (panel, cx) = cx.add_window_view(move |window, cx| {
+        let workspace = cx.new(|cx| WorkspaceView::new(workspace_dashboard, cx));
+        DetailsPanel::new(panel_dashboard, workspace, window, cx)
+    });
+    let pick = |id: &str, cx: &mut gpui::VisualTestContext| {
+        dashboard.update(cx, |dashboard, cx| dashboard.select(Some(id.into()), cx));
+        panel.update(cx, |panel, cx| panel.sync(cx));
+    };
+    pick("T-0137", cx);
+    panel.update(cx, |panel, _| panel.pending = Some(PanelRequest::SendBack));
+    pick("T-0146", cx);
+    panel.read_with(cx, |panel, _| assert_eq!(panel.pending, None));
 }

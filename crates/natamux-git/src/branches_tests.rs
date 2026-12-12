@@ -302,3 +302,14 @@ fn refuses_a_branch_name_that_starts_with_a_dash() {
     assert!(!delete_merged_branch(&repo, "-D"));
     assert!(!delete_branch_force(&repo, "--help"));
 }
+
+/// T-0441: `refname:short` names a branch "heads/main" when a tag "main" exists, so the branch
+/// was not found and the default branch was lost.
+#[test]
+fn a_tag_of_the_same_name_does_not_rename_a_branch() {
+    let (_root, repo) = test_repo();
+    run_git(&repo, &["tag", "main"]);
+    let list = list_branches(&repo).unwrap();
+    assert_eq!(list.branches, ["main"]);
+    assert_eq!(list.default_branch.as_deref(), Some("main"));
+}

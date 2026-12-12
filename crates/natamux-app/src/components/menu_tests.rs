@@ -4,14 +4,14 @@
 //! each key does what it does today: the menu opens with its toggled entry picked, Up, Down,
 //! Home, End, Page Up, Page Down move, Enter and Space run the entry once and close, Esc and Tab
 //! close, keys with a modifier stay with the app, and the focus goes back to the opener. Right
-//! opens a submenu, but its keys then reach nothing (see "Bugs found" of the MIT move).
+//! opens a submenu, which then gets the keys; Left and Esc go back to the menu.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{Entity, Focusable, TestAppContext, VisualTestContext, point};
+use gpui::{Entity, TestAppContext, VisualTestContext, point};
 use ui::{ContextMenu, ContextMenuEntry, prelude::*};
 
 use super::menu::MenuLayer;
@@ -179,37 +179,54 @@ fn t23_tab_closes_with_nothing_run(cx: &mut TestAppContext) {
     closes_with_nothing_run("tab", cx);
 }
 
-/// Right opens the submenu and moves the focus into it, outside the main menu, so the menu layer
-/// no longer hands the keys over: Down, Enter, Left and Esc reach nothing and the menu stays.
+/// Right opens the submenu and moves the focus into it, outside the main menu. T-0441: the menu
+/// layer handed the keys over only while the focus was in the main menu, so they reached nothing.
 #[gpui::test]
-fn t23_right_opens_the_submenu_whose_keys_reach_nothing(cx: &mut TestAppContext) {
+fn t23_right_opens_the_submenu_and_enter_runs_its_row(cx: &mut TestAppContext) {
     let open = open(cx);
     let cx = open.cx;
-    press(cx, "end up");
-    assert_eq!(selected(&open.menu, cx), Some(6));
-    let mut seen = Vec::new();
-    for key in ["right", "down", "enter", "left", "escape"] {
-        press(cx, key);
-        let inside =
-            cx.update(|window, cx| open.menu.focus_handle(cx).contains_focused(window, cx));
-        seen.push(format!(
-            "{key}: open {}, in main menu {inside}, picked {:?}, ran {:?}, opener {}",
-            is_open(cx),
-            selected(&open.menu, cx),
-            open.log.borrow(),
-            is_focused(&open.opener, cx)
-        ));
-    }
-    assert_eq!(
-        seen,
-        [
-            "right: open true, in main menu false, picked Some(6), ran [], opener false",
-            "down: open true, in main menu false, picked Some(6), ran [], opener false",
-            "enter: open true, in main menu false, picked Some(6), ran [], opener false",
-            "left: open true, in main menu false, picked Some(6), ran [], opener false",
-            "escape: open true, in main menu false, picked Some(6), ran [], opener false",
-        ]
-    );
+    enter_submenu(&open.menu, cx);
+    assert!(is_open(cx));
+    assert!(!is_focused(&open.menu, cx));
+    press(cx, "down");
+    press(cx, "enter");
+    assert_eq!(*open.log.borrow(), ["Other"]);
+    assert!(!is_open(cx));
+    // T-0441: the focus was left on the dropped submenu.
+    assert!(is_focused(&open.opener, cx));
+}
+
+/// Right on "More". The submenu is drawn in the frame after the one that measured its row; the
+/// test window draws no frame on its own, so the test asks for it.
+fn enter_submenu(menu: &Entity<ContextMenu>, cx: &mut VisualTestContext) {
+    press(cx, "end");
+    press(cx, "up");
+    press(cx, "right");
+    menu.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+}
+
+fn goes_back_to_the_menu(back: &str, cx: &mut TestAppContext) {
+    let open = open(cx);
+    let cx = open.cx;
+    enter_submenu(&open.menu, cx);
+    press(cx, back);
+    assert!(is_open(cx));
+    assert!(is_focused(&open.menu, cx));
+    assert!(open.log.borrow().is_empty());
+    press(cx, "escape");
+    assert!(!is_open(cx));
+    assert!(is_focused(&open.opener, cx));
+}
+
+#[gpui::test]
+fn t23_left_in_a_submenu_goes_back_to_the_menu(cx: &mut TestAppContext) {
+    goes_back_to_the_menu("left", cx);
+}
+
+#[gpui::test]
+fn t23_esc_in_a_submenu_goes_back_to_the_menu(cx: &mut TestAppContext) {
+    goes_back_to_the_menu("escape", cx);
 }
 
 #[gpui::test]

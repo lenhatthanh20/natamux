@@ -59,7 +59,8 @@ impl TemplateService {
         for entry in entries {
             let name = entry?.file_name().to_string_lossy().into_owned();
             if let Some(id) = template_id_of_file(&name) {
-                templates.push(self.get(id)?);
+                // One file that does not read (a hand edit) must not hide the others.
+                templates.extend(self.get(id));
             }
         }
         templates.sort_by(|a, b| locale_compare(&a.name, &b.name));

@@ -380,3 +380,15 @@ fn t15_tab_walks_the_stops_of_the_page_and_wraps(cx: &mut TestAppContext) {
     press(cx, "shift-tab");
     assert!(focused(ring.last().unwrap(), cx));
 }
+
+/// T-0441: a kept page showed the old name after a rename (header, save toast, export name).
+#[gpui::test]
+fn a_rename_reaches_the_open_page(cx: &mut TestAppContext) {
+    let (open, cx) = open_settings(cx);
+    open.dashboard.update(cx, |dashboard, cx| {
+        dashboard.rename_repo(PROJECT, "Shop", cx).detach();
+    });
+    cx.run_until_parked();
+    open.page
+        .read_with(cx, |page, _| assert_eq!(page.repo_name, "Shop"));
+}

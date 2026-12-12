@@ -149,6 +149,13 @@ pub fn parse_extensions(text: &str) -> Result<Vec<String>, String> {
                 "\u{201c}{entry}\u{201d}: give the extension only, as phpx"
             ));
         }
+        // Only the text after the last dot of a file name is looked up, so "blade.php" would be
+        // kept, shown, and never match.
+        if extension.contains('.') {
+            return Err(format!(
+                "\u{201c}{entry}\u{201d}: give the last extension only, as php"
+            ));
+        }
         if !extensions.contains(&extension) {
             extensions.push(extension);
         }
