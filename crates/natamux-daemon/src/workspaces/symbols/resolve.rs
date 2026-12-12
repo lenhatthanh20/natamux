@@ -34,6 +34,7 @@ fn hit(path: &str, def: &Def, exact: bool) -> SymbolHit {
         kind: def.kind.as_str().to_string(),
         container: def.container.as_deref().map(str::to_string),
         exact,
+        line: None,
     }
 }
 
@@ -45,6 +46,8 @@ fn fits(want: Want, kind: Kind) -> bool {
         Want::Method => kind == Kind::Method,
         Want::Callable => matches!(kind, Kind::Function | Kind::Method),
         Want::Const => kind == Kind::Const,
+        Want::Property => kind == Kind::Property,
+        Want::File => kind == Kind::File,
     }
 }
 
@@ -195,6 +198,77 @@ fn returned_class(snap: &Snapshot, query: &DefinitionQuery) -> Option<String> {
     snap.maps().returns.get(&key.to_ascii_lowercase()).cloned()
 }
 
+/// The declared type of the property that the query names as the receiver (`$this->repo->find()`),
+/// from the class or the first of its parents that declares it.
+fn property_type(snap: &Snapshot, query: &DefinitionQuery) -> Option<String> {
+    let (class, prop) = (query.prop_class.as_deref()?, query.prop_name.as_deref()?);
+    for owner in chain(snap, class) {
+        let key = format!("{}::{prop}", owner.class.name).to_ascii_lowercase();
+        if let Some(found) = snap.maps().props.get(&key) {
+            return Some(found.clone());
+        }
+    }
+    None
+}
+
+/// The class with this full name, as the definition of a class name in the code.
+fn class_named<'a>(snap: &'a Snapshot, full: &str) -> Vec<Found<'a>> {
+    let key = full.trim_start_matches('\\').to_ascii_lowercase();
+    let mut found = Vec::new();
+    for owner in classes_named(snap, &key) {
+        let short = owner.class.name.rsplit('\\').next().unwrap_or_default();
+        let is_it = |def: &&Def| def.kind == Kind::Class && def.name.eq_ignore_ascii_case(short);
+        if let Some(def) = owner.entry.defs.iter().find(is_it) {
+            found.push(Found {
+                rank: 0,
+                path: owner.path,
+                def,
+            });
+        }
+    }
+    found
+}
+
+fn file_hit(path: &str, exact: bool) -> SymbolHit {
+    SymbolHit {
+        path: path.to_string(),
+        row: 0,
+        column: 0,
+        text: path.to_string(),
+        kind: Kind::File.as_str().to_string(),
+        container: None,
+        exact,
+        line: None,
+    }
+}
+
+/// The indexed files that an include path names, closest first.
+fn files_named(snap: &Snapshot, query: &DefinitionQuery, types: &Types) -> SymbolList {
+    let wanted = bare_include(&query.name);
+    if wanted.is_empty() {
+        return SymbolList::default();
+    }
+    let ctx = Context::new(snap, &query.from, types);
+    let mut found: Vec<(u8, &Arc<str>)> = Vec::new();
+    for (path, entry) in &snap.files {
+        let rest = path.strip_suffix(wanted);
+        if rest.is_some_and(|rest| rest.is_empty() || rest.ends_with('/')) {
+            found.push((ctx.rank(path, entry.lang), path));
+        }
+    }
+    found.sort();
+    let truncated = found.len() > MAX_DEFINITIONS;
+    found.truncate(MAX_DEFINITIONS);
+    let exact = found.len() == 1;
+    SymbolList {
+        hits: found
+            .iter()
+            .map(|(_, path)| file_hit(path, exact))
+            .collect(),
+        truncated,
+    }
+}
+
 fn in_chain<'a>(
     snap: &'a Snapshot,
     class: &str,
@@ -276,7 +350,17 @@ fn listed(mut found: Vec<Found<'_>>, exact: bool) -> SymbolList {
 /// of the name and kind, closest first.
 pub fn definitions(snap: &Snapshot, query: &DefinitionQuery, types: &Types) -> SymbolList {
     let want = Want::parse(&query.want);
+    if want == Want::File {
+        return files_named(snap, query, types);
+    }
+    if let (Want::Class, Some(full)) = (want, query.class.as_deref()) {
+        let found = class_named(snap, full);
+        if !found.is_empty() {
+            return listed(found, true);
+        }
+    }
     let class = (query.class.clone())
+        .or_else(|| property_type(snap, query))
         .or_else(|| query.self_class.clone())
         .or_else(|| returned_class(snap, query));
     if let Some(class) = class {

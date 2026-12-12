@@ -54,3 +54,12 @@ fn a_read_only_text_only_copies_and_selects() {
         ]
     );
 }
+
+#[test]
+fn a_name_gets_the_two_usage_rows_first_and_other_places_none() {
+    assert_eq!(
+        name_items(true),
+        ["Go to Declaration or Usages", "Show Usages"]
+    );
+    assert!(name_items(false).is_empty());
+}

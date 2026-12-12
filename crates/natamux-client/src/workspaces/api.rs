@@ -13,7 +13,9 @@ use natamux_proto::workspaces::files::{
     FileList, FileText, SavedFile, TreeEntry, TreeList, WorkspaceFile,
 };
 use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
-use natamux_proto::workspaces::symbols::{DefinitionQuery, IndexState, SymbolList};
+use natamux_proto::workspaces::symbols::{
+    DefinitionQuery, IndexState, SymbolList, UsageList, UsageQuery,
+};
 use natamux_proto::workspaces::workspace::{
     ChangeEntry, ChangeList, CreateWorkspaceInput, DiffStat, DiffStatList, FanOutAnswer,
     FanOutInput, GitGraph, NewWorkspaceInput, PreparingList, PreparingStep, RemoveWorkspaceAnswer,
@@ -272,10 +274,38 @@ pub async fn definitions(
         ("selfClass", &query.self_class),
         ("callClass", &query.call_class),
         ("callName", &query.call_name),
+        ("propClass", &query.prop_class),
+        ("propName", &query.prop_name),
     ] {
         if let Some(value) = value {
             path.push_str(&format!("&{key}={}", encode(value)));
         }
+    }
+    if query.with_line {
+        path.push_str("&withLine=true");
+    }
+    call(config, Method::GET, &path).await
+}
+
+/// `GET /tasks/:id/symbols/usages`: one page of the usages of a name.
+pub async fn usages(
+    config: &Config,
+    task_id: &str,
+    query: &UsageQuery,
+) -> Result<UsageList, ClientError> {
+    let mut path = format!(
+        "/tasks/{}/symbols/usages?name={}&kind={}&path={}&row={}&column={}&after={}&types={}",
+        encode(task_id),
+        encode(&query.name),
+        encode(&query.kind),
+        encode(&query.path),
+        query.row,
+        query.column,
+        encode(&query.after),
+        encode(&query.types),
+    );
+    if let Some(class) = &query.class {
+        path.push_str(&format!("&class={}", encode(class)));
     }
     call(config, Method::GET, &path).await
 }

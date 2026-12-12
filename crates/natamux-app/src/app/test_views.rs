@@ -19,6 +19,7 @@ use super::source::Source;
 use super::view_state::ViewState;
 use crate::components::dialog::DialogLayer;
 use crate::components::menu::MenuLayer;
+use crate::components::popup_layer::PopupLayer;
 use crate::projects::project_settings_page::ProjectSettingsPage;
 
 /// The globals of `start`, with the app's own themes. Natamux Dark is set through the same
@@ -47,6 +48,7 @@ pub struct TestRoot {
     view: AnyView,
     menus: Entity<MenuLayer>,
     dialogs: Entity<DialogLayer>,
+    popups: Entity<PopupLayer>,
 }
 
 impl Render for TestRoot {
@@ -59,6 +61,7 @@ impl Render for TestRoot {
             .child(self.view.clone())
             .child(self.menus.clone())
             .child(self.dialogs.clone())
+            .child(self.popups.clone())
     }
 }
 
@@ -78,6 +81,7 @@ pub fn init_app<V: Render>(
     let (root, cx) = cx.add_window_view(move |window, cx| TestRoot {
         menus: MenuLayer::init(cx),
         dialogs: DialogLayer::init(cx),
+        popups: PopupLayer::init(cx),
         view: build(shown, window, cx).into(),
     });
     // The window is the active one, as the app's is: focus leaving a view tells it then.

@@ -5,7 +5,7 @@ use gpui::{Action, Entity, FocusHandle};
 use ui::{ContextMenu, prelude::*};
 
 use super::text_input::actions as own;
-use crate::app::shortcuts::GoToDefinition;
+use crate::app::shortcuts::{GoToDefinition, ShowUsages};
 use crate::components::menu::icon_entry;
 use crate::git::code_target::RowMenu;
 
@@ -90,11 +90,24 @@ fn edit_icon(label: &str) -> &'static str {
     }
 }
 
-/// "Go to Definition" first, then a separator. It sends its action to the input at `focus`, as
-/// the edit items do: the editor around the input handles it.
+/// The labels of the rows on a name: Go to Declaration or Usages, then Show Usages (T-0443).
+pub(super) fn name_items(go_to: bool) -> &'static [&'static str] {
+    if go_to {
+        &["Go to Declaration or Usages", "Show Usages"]
+    } else {
+        &[]
+    }
+}
+
+/// The name rows first, then a separator. Each sends its action to the input at `focus`, as the
+/// edit items do: the editor around the input handles it.
 fn go_to_definition_item(menu: ContextMenu, focus: &FocusHandle) -> ContextMenu {
-    let entry = icon_entry("Go to Definition", "search").sends(Box::new(GoToDefinition));
-    menu.context(focus.clone()).item(entry).separator()
+    let go = icon_entry(name_items(true)[0], "search").sends(Box::new(GoToDefinition));
+    let usages = icon_entry(name_items(true)[1], "list-tree").sends(Box::new(ShowUsages));
+    menu.context(focus.clone())
+        .item(go)
+        .item(usages)
+        .separator()
 }
 
 fn action_of(label: &str) -> Box<dyn Action> {

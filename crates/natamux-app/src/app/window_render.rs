@@ -289,6 +289,7 @@ impl Render for Root {
             .children(overlay::render(cx))
             .child(self.menus.clone())
             .child(self.dialogs.clone())
+            .child(self.popups.clone())
             .child(self.palette.clone())
             .child(self.toaster.clone())
             .into_any_element()

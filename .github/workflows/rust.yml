@@ -610,7 +610,8 @@ jobs:
             whats-new diff-find editor-find editor-replace editor-tab-menu file-picker
             file-picker-match find-in-files find-in-files-empty find-in-files-none
             replace-in-files replace-in-files-confirm find-in-folder-menu
-            editor-go-to-line editor-outline editor-definitions editor-workspace-symbols
+            editor-go-to-line editor-outline editor-usages editor-usages-searching
+            editor-choose-declaration editor-hover-hint editor-workspace-symbols
             editor-link-hover status-indexing
             diff-blame editor-blame board-more board-scrolled
             terminal-look terminal-cursors terminal-cursors-underline terminal-cursors-bar
@@ -662,7 +663,8 @@ jobs:
             whats-new diff-find editor-find editor-replace editor-tab-menu file-picker
             file-picker-match find-in-files find-in-files-empty find-in-files-none
             replace-in-files replace-in-files-confirm find-in-folder-menu
-            editor-go-to-line editor-outline editor-definitions editor-workspace-symbols
+            editor-go-to-line editor-outline editor-usages editor-usages-searching
+            editor-choose-declaration editor-hover-hint editor-workspace-symbols
             editor-link-hover status-indexing
             diff-blame editor-blame board-more board-scrolled
             terminal-look terminal-cursors terminal-cursors-underline terminal-cursors-bar

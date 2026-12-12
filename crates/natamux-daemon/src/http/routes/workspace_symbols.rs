@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use hyper::StatusCode;
-use natamux_core::zod::{Issues, Rule, string};
-use natamux_proto::workspaces::symbols::DefinitionQuery;
+use natamux_core::zod::{Issue, Issues, Rule, string};
+use natamux_proto::workspaces::symbols::{DefinitionQuery, UsageQuery};
 use serde_json::{Value, json};
 
 use crate::http::errors::Answer;
@@ -15,6 +15,7 @@ use crate::http::server::{AppState, query_value};
 
 const MAX_TEXT: usize = 1024;
 const MAX_TYPES: usize = 4096;
+const USAGE_KINDS: [&str; 6] = ["class", "function", "method", "const", "property", "other"];
 
 fn to_value<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
@@ -47,6 +48,9 @@ fn definition_query(query: &str, issues: &mut Issues) -> Option<DefinitionQuery>
     let call_name = named(query, "callName", issues);
     let from = text(query, "from", MAX_TEXT, issues);
     let types = text(query, "types", MAX_TYPES, issues);
+    let prop_class = named(query, "propClass", issues);
+    let prop_name = named(query, "propName", issues);
+    let with_line = query_value(query, "withLine") == Some(Value::String("true".into()));
     Some(DefinitionQuery {
         name: name?,
         want: want?,
@@ -55,6 +59,55 @@ fn definition_query(query: &str, issues: &mut Issues) -> Option<DefinitionQuery>
         call_class: call_class?,
         call_name: call_name?,
         from: from?,
+        types: types?,
+        prop_class: prop_class?,
+        prop_name: prop_name?,
+        with_line,
+    })
+}
+
+/// A row or a column: missing is 0.
+fn number(query: &str, key: &str, issues: &mut Issues) -> Option<u32> {
+    let value = text(query, key, 10, issues)?;
+    if value.is_empty() {
+        return Some(0);
+    }
+    let found = value.parse::<u32>().ok();
+    if found.is_none() {
+        let message = format!("{key}: Expected a number");
+        issues.push(Issue::custom(&[json!(key)], &message));
+    }
+    found
+}
+
+fn usage_query(query: &str, issues: &mut Issues) -> Option<UsageQuery> {
+    let name = string(
+        query_value(query, "name").as_ref(),
+        &[json!("name")],
+        &[Rule::Min(1), Rule::Max(MAX_TEXT)],
+        issues,
+    );
+    let kind = text(query, "kind", MAX_TEXT, issues);
+    if let Some(kind) = kind.as_deref()
+        && !USAGE_KINDS.contains(&kind)
+    {
+        let message = "kind: Expected class, function, method, const, property or other";
+        issues.push(Issue::custom(&[json!("kind")], message));
+    }
+    let class = named(query, "class", issues);
+    let path = text(query, "path", MAX_TEXT, issues);
+    let row = number(query, "row", issues);
+    let column = number(query, "column", issues);
+    let after = text(query, "after", MAX_TEXT, issues);
+    let types = text(query, "types", MAX_TYPES, issues);
+    Some(UsageQuery {
+        name: name?,
+        kind: kind.filter(|kind| USAGE_KINDS.contains(&kind.as_str()))?,
+        class: class?,
+        path: path?,
+        row: row?,
+        column: column?,
+        after: after?,
         types: types?,
     })
 }
@@ -70,6 +123,21 @@ pub async fn definitions(state: Arc<AppState>, id: String, query: &str) -> Answe
     };
     answer(StatusCode::OK, move || {
         Ok(to_value(&state.workspaces.symbol_definitions(&id, &query)?))
+    })
+    .await
+}
+
+pub async fn usages(state: Arc<AppState>, id: String, query: &str) -> Answer {
+    let id = match param(&id) {
+        Ok(id) => id,
+        Err(answer) => return *answer,
+    };
+    let query = match parsed(|issues| usage_query(query, issues)) {
+        Ok(query) => query,
+        Err(answer) => return *answer,
+    };
+    answer(StatusCode::OK, move || {
+        Ok(to_value(&state.workspaces.symbol_usages(&id, &query)?))
     })
     .await
 }

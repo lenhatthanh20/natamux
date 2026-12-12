@@ -1,5 +1,5 @@
 //! The blob layer of the code index of one project: what each git blob defines, shared by every
-//! worktree of the project and kept on disk as `symbols/<repo>.jsonl`, one line per blob (T-0434).
+//! worktree of the project and kept on disk as `symbols/<repo>.2.jsonl`, one line per blob (T-0434).
 //! Names and paths are interned: one `Arc<str>` copy per project.
 
 use std::collections::{HashMap, HashSet};
@@ -44,7 +44,7 @@ impl BlobEntry {
             .map(|def| std::mem::size_of::<Def>() + def.text.len())
             .sum();
         let facts = self.facts.as_ref().map_or(0, |facts| {
-            let pairs = facts.uses.iter().chain(&facts.returns);
+            let pairs = facts.uses.iter().chain(&facts.returns).chain(&facts.props);
             let text: usize = pairs.map(|(a, b)| a.len() + b.len() + 48).sum();
             text + facts.classes.len() * 120 + facts.includes.len() * 40
         });
@@ -103,6 +103,8 @@ struct FactsLine {
     r: Vec<(String, String)>,
     #[serde(default)]
     i: Vec<String>,
+    #[serde(default)]
+    p: Vec<(String, String)>,
 }
 
 impl BlobStore {
@@ -329,6 +331,7 @@ fn facts_json(facts: &PhpFacts) -> Value {
         "c": classes,
         "r": facts.returns,
         "i": facts.includes,
+        "p": facts.props,
     })
 }
 
@@ -348,6 +351,7 @@ fn facts_from(line: FactsLine) -> PhpFacts {
             .collect(),
         returns: line.r,
         includes: line.i,
+        props: line.p,
     }
 }
 

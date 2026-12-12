@@ -100,3 +100,24 @@ fn full_name_rules() {
     assert_eq!(full_name(&f, "Local"), "App\\Local");
     assert_eq!(full_name(&PhpFacts::default(), "Local"), "Local");
 }
+
+#[test]
+fn property_types_from_hints_docs_and_promotion() {
+    let f = facts(
+        "<?php\nnamespace App;\nuse Lib\\Repo;\nclass A {\n  private Repo $repo;\n  /** @var Cache|null */\n  protected $cache;\n  private int $n = 1;\n  public function __construct(private ?Logger $log, string $s, private $untyped) {}\n  public self $me;\n}\n",
+    );
+    let props: Vec<(&str, &str)> = f
+        .props
+        .iter()
+        .map(|(a, b)| (a.as_str(), b.as_str()))
+        .collect();
+    assert_eq!(
+        props,
+        [
+            ("App\\A::repo", "Lib\\Repo"),
+            ("App\\A::cache", "App\\Cache"),
+            ("App\\A::log", "App\\Logger"),
+            ("App\\A::me", "App\\A"),
+        ]
+    );
+}

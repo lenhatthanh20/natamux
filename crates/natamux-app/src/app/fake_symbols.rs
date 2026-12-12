@@ -2,12 +2,16 @@
 //! the texts of a task's worktree. Enough for the shots and the flow tests; the daemon's index
 //! reads real syntax trees.
 
-use natamux_proto::workspaces::symbols::{DefinitionQuery, IndexState, SymbolHit, SymbolList};
+use natamux_proto::workspaces::symbols::{
+    DefinitionQuery, IndexState, SymbolHit, SymbolList, Usage, UsageList, UsageQuery,
+};
 
 use super::{Answer, FakeDaemon};
 
 /// Hits the daemon's route would cap at.
 const MAX_HITS: usize = 200;
+/// A usages page ends after the file that brings it to this many.
+const PAGE: usize = 100;
 
 struct Found {
     name: String,
@@ -60,6 +64,39 @@ fn scan(text: &str) -> Vec<Found> {
     found
 }
 
+/// The whole-word matches of the query's name in `text`, as the daemon's usages: lines that are
+/// comments and the declaration itself are not usages. The fake knows no syntax, so a name in
+/// a string counts.
+fn usages_in(path: &str, text: &str, query: &UsageQuery) -> Vec<Usage> {
+    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    let mut found = Vec::new();
+    for (row, line) in text.lines().enumerate() {
+        let shown = line.trim_start();
+        if shown.starts_with("//") || shown.starts_with('#') {
+            continue;
+        }
+        let lead = line.chars().count() - shown.chars().count();
+        for (at, _) in line.match_indices(&query.name) {
+            let before = line[..at].chars().next_back();
+            let after = line[at + query.name.len()..].chars().next();
+            let column = line[..at].chars().count() as u32;
+            let own = path == query.path && row as u32 == query.row && column == query.column;
+            if word(before) || word(after) || own {
+                continue;
+            }
+            let start = column - lead as u32;
+            found.push(Usage {
+                path: path.to_owned(),
+                row: row as u32,
+                column,
+                line_text: shown.to_owned(),
+                range: (start, start + query.name.chars().count() as u32),
+            });
+        }
+    }
+    found
+}
+
 fn fuzzy(name: &str, query: &str) -> bool {
     let mut name = name.chars().flat_map(char::to_lowercase);
     query
@@ -88,6 +125,7 @@ impl FakeDaemon {
                     kind: found.kind.to_owned(),
                     container: None,
                     exact: false,
+                    line: None,
                 });
             }
         }
@@ -100,6 +138,30 @@ impl FakeDaemon {
         let mut list = self.hits(task_id, |name| name == query.name)?;
         let one = list.hits.len() == 1;
         list.hits.iter_mut().for_each(|hit| hit.exact = one);
+        Ok(list)
+    }
+
+    /// The usages of a name in the code files, a page of about 100 after `query.after`.
+    pub fn usages(&self, task_id: &str, query: &UsageQuery) -> Answer<UsageList> {
+        let data = self.data();
+        let mut files: Vec<(&String, &str)> = Vec::new();
+        for (path, file) in data.worktree(task_id)? {
+            let indexed = natamux_syntax::languages::lang_for(path)
+                .is_some_and(natamux_syntax::definitions::is_indexed);
+            let text = file.text.as_deref().filter(|_| indexed);
+            if let Some(text) = text.filter(|_| path.as_str() > query.after.as_str()) {
+                files.push((path, text));
+            }
+        }
+        files.sort();
+        let mut list = UsageList::default();
+        for (index, (path, text)) in files.iter().enumerate() {
+            list.usages.extend(usages_in(path, text, query));
+            if list.usages.len() >= PAGE && index + 1 < files.len() {
+                list.next = Some((*path).clone());
+                break;
+            }
+        }
         Ok(list)
     }
 
@@ -139,6 +201,69 @@ mod tests {
                 ("total", "function", 3, 13)
             ]
         );
+    }
+
+    fn query(name: &str) -> UsageQuery {
+        UsageQuery {
+            name: name.to_owned(),
+            ..UsageQuery::default()
+        }
+    }
+
+    #[test]
+    fn usages_are_whole_words_outside_comments_with_the_name_marked() {
+        let text = "// total is a sum\nconst a = total(1) + totals\n  return total\n";
+        let found = usages_in("a.ts", text, &query("total"));
+        let places: Vec<_> = found
+            .iter()
+            .map(|u| (u.row, u.column, u.range, u.line_text.as_str()))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                (1, 10, (10, 15), "const a = total(1) + totals"),
+                (2, 9, (7, 12), "return total"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_declaration_is_not_a_usage() {
+        let text = "const total = 1\nuse(total)\n";
+        let mut at = query("total");
+        at.path = "a.ts".to_owned();
+        at.column = 6;
+        let found = usages_in("a.ts", text, &at);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].row, found[0].column), (1, 4));
+        // Another file's row 0 column 6 is a usage.
+        assert_eq!(usages_in("b.ts", text, &at).len(), 2);
+    }
+
+    #[test]
+    fn the_fake_answers_usages_of_a_name_in_the_worktree() {
+        let fake = FakeDaemon::default();
+        let mut at = query("total");
+        at.path = "src/cart.ts".to_owned();
+        at.row = 2;
+        at.column = 13;
+        let list = fake.usages("T-0143", &at).unwrap();
+        let places: Vec<_> = list
+            .usages
+            .iter()
+            .map(|u| (u.path.as_str(), u.row))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                ("src/checkout.ts", 0),
+                ("src/checkout.ts", 4),
+                ("test/coupon.test.ts", 2)
+            ]
+        );
+        assert!(list.next.is_none());
+        at.after = "test/coupon.test.ts".to_owned();
+        assert!(fake.usages("T-0143", &at).unwrap().usages.is_empty());
     }
 
     #[test]
