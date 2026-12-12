@@ -428,8 +428,9 @@ fn a_task_switch_measures_two_lines_but_other_changes_measure_all(cx: &mut TestA
 }
 
 /// T-0436: a notification opened a task whose card was scrolled off, and the sidebar stayed put.
+/// Since T-0444 only the notification's reveal scrolls, not the open.
 #[gpui::test]
-fn opening_a_task_from_elsewhere_scrolls_the_tree_to_its_card(cx: &mut TestAppContext) {
+fn a_notification_scrolls_the_tree_to_the_opened_card(cx: &mut TestAppContext) {
     let (dashboard, tree, cx) = sidebar_tree(cx);
     let (id, last) = tree.read_with(cx, |tree, _| {
         let lines = &tree.model.as_ref().unwrap().lines;
@@ -452,7 +453,10 @@ fn opening_a_task_from_elsewhere_scrolls_the_tree_to_its_card(cx: &mut TestAppCo
         cx.notify();
     });
     cx.run_until_parked();
-    dashboard.update(cx, |dashboard, cx| dashboard.open_shell(&id, None, cx));
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.open_shell(&id, None, cx);
+        dashboard.reveal_open_task(cx);
+    });
     cx.run_until_parked();
     let (top, line, active) = tree.read_with(cx, |tree, _| {
         let line = tree.model.as_ref().unwrap().line_of(&format!("task:{id}"));

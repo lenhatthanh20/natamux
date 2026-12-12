@@ -85,6 +85,7 @@ pub struct Dashboard {
     pub toasts: Toasts,
     pub selected: Option<String>,
     pub open_task: Option<String>,
+    pub reveal_request: u64,
     /// Main shows the Agents grid (then no task is open).
     pub agents_open: bool,
     /// The Settings popup over the dashboard (T-0174, T-0306); None: closed.
@@ -140,6 +141,7 @@ impl Dashboard {
             toasts: Toasts::default(),
             selected: None,
             open_task: None,
+            reveal_request: 0,
             agents_open: false,
             settings: None,
             last_settings_page: SettingsPage::Appearance,

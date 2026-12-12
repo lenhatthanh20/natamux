@@ -31,9 +31,28 @@ pub(super) struct Followed {
     toasts_shown: u64,
     refused: bool,
     parts: Seen,
+    /// The open task when the task list hid; None: the list shows.
+    hidden_open: Option<Option<String>>,
 }
 
 impl Followed {
+    /// Follows whether the task list shows. True when it shows again and the open task is not
+    /// the one open when it hid: the sidebar then shows that task's card (T-0444).
+    pub(super) fn list_shown(&mut self, shown: bool, open: Option<&str>) -> bool {
+        match (&self.hidden_open, shown) {
+            (None, false) => {
+                self.hidden_open = Some(open.map(str::to_owned));
+                false
+            }
+            (Some(at_hide), true) => {
+                let reveal = open.is_some() && at_hide.as_deref() != open;
+                self.hidden_open = None;
+                reveal
+            }
+            _ => false,
+        }
+    }
+
     /// The toasts not shown yet, and whether Root draws again. `layered`: a layer shows, which
     /// draws with Root and may read any part.
     fn take(
@@ -139,5 +158,27 @@ mod tests {
         gens.bump(Part::Usage);
         gens.bump(Part::Jobs);
         assert!(followed.take(&[], false, &gens, false).1);
+    }
+
+    /// T-0444: the list shown again shows the card of a task opened while it was hidden.
+    #[test]
+    fn the_list_shown_again_reveals_only_a_task_opened_while_it_was_hidden() {
+        let mut followed = Followed::default();
+        assert!(!followed.list_shown(true, Some("T-1")));
+        // Hide and show with no open in between: the user's scroll stays.
+        assert!(!followed.list_shown(false, Some("T-1")));
+        assert!(!followed.list_shown(false, Some("T-1")));
+        assert!(!followed.list_shown(true, Some("T-1")));
+        // Another task opened while hidden: once, at the first show.
+        assert!(!followed.list_shown(false, Some("T-1")));
+        assert!(!followed.list_shown(false, Some("T-2")));
+        assert!(followed.list_shown(true, Some("T-2")));
+        assert!(!followed.list_shown(true, Some("T-2")));
+        // Hidden with no task open, then one opened.
+        assert!(!followed.list_shown(false, None));
+        assert!(followed.list_shown(true, Some("T-3")));
+        // A task closed while hidden: nothing to show.
+        assert!(!followed.list_shown(false, Some("T-3")));
+        assert!(!followed.list_shown(true, None));
     }
 }

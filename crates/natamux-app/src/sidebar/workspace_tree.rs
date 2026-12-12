@@ -19,13 +19,12 @@ use crate::app::shortcuts::{
 };
 use crate::sidebar::snapshot_memo::{SnapshotKey, SnapshotMemo};
 use crate::sidebar::tree_entries::{EntryAction, TreeKey, move_target, tree_key};
-use crate::sidebar::tree_lines::{Heights, LinesChange, changed_lines, follow, reveal_open};
+use crate::sidebar::tree_lines::{
+    Centre, Heights, LinesChange, OVERDRAW, centre_step, changed_lines, follow, stop_on_open,
+};
 use crate::sidebar::tree_model::{TreeInput, TreeModel};
 use crate::sidebar::tree_rename::Rename;
 use crate::sidebar::workspace_groups::{Hold, held_id, next_hold};
-
-/// Rows laid out above and below the visible ones, so a scroll does not show them late.
-const OVERDRAW: f32 = 200.;
 
 /// shortcut: ages use UTC for dates a week old or more; pass the local offset once the app has a
 /// helper for it.
@@ -45,8 +44,12 @@ pub struct WorkspaceTree {
     memo: SnapshotMemo,
     /// The row with the tree's tab stop, by entry key.
     pub(super) active: Option<String>,
-    /// The task that just opened: the next build scrolls to its card.
-    reveal: Option<String>,
+    /// The task that just opened: the next build gives its card the tab stop.
+    opened: Option<String>,
+    /// The next build shows the open task's card (a notification click, T-0444).
+    reveal: bool,
+    /// The steps left to show that card.
+    centre: Option<Centre>,
     hold: Hold,
     pub(super) rename: Option<Rename>,
     /// The project header a dragged project is over, and which half.
@@ -80,13 +83,14 @@ impl WorkspaceTree {
             let model = tree.model.as_ref();
             let data = dashboard.read(cx);
             let news = follow(&mut tree.heights, &mut tree.seen, data, &tree.list, model);
-            if news.build || news.opened.is_some() {
+            if news.build || news.opened.is_some() || news.reveal {
                 tree.model_fresh = false;
             }
             if news.opened.is_some() {
-                tree.reveal = news.opened;
+                tree.opened = news.opened;
             }
-            if news.draw || tree.reveal.is_some() {
+            tree.reveal |= news.reveal;
+            if news.draw || news.reveal || tree.opened.is_some() {
                 tree.memo.invalidate();
                 cx.notify();
             }
@@ -98,7 +102,9 @@ impl WorkspaceTree {
             shown: None,
             memo: SnapshotMemo::default(),
             active: None,
-            reveal: None,
+            opened: None,
+            reveal: false,
+            centre: None,
             hold: Hold::default(),
             rename: None,
             project_target: None,
@@ -340,7 +346,12 @@ impl WorkspaceTree {
             LinesChange::Count => self.list.reset(model.lines.len()),
         }
         self.list.scroll_to(top);
-        self.active = reveal_open(&self.list, &model, self.reveal.take(), self.active.take());
+        self.active = stop_on_open(&model, self.opened.take(), self.active.take());
+        if std::mem::take(&mut self.reveal) {
+            self.centre = current
+                .and_then(|id| model.line_of(&format!("task:{id}")))
+                .map(Centre::Check);
+        }
         self.model = Some(model);
         self.model_fresh = true;
         self.clock = None;
@@ -382,6 +393,10 @@ impl Render for WorkspaceTree {
             self.draws += 1;
         }
         self.watch_focus(window, cx);
+        // Before the build: the step reads where the last frame laid the card out.
+        if let Some(centre) = self.centre.take() {
+            self.centre = centre_step(&self.list, centre);
+        }
         let key = SnapshotKey {
             window_active: window.is_window_active(),
             focused: self.focus.contains_focused(window, cx),
@@ -400,6 +415,9 @@ impl Render for WorkspaceTree {
             shown.stop = stop;
         }
         self.follow_clock(now_ms(), cx);
+        if self.centre.is_some() {
+            cx.defer_in(window, |_, _, cx| cx.notify());
+        }
         let rows = cx.processor(|tree, index: usize, _, cx| tree.render_line(index, cx));
         // Bindings of lists stay off while the rename field takes keys.
         let context = if self.rename.is_some() {
