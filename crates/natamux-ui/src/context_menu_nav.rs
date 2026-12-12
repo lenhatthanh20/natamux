@@ -95,13 +95,10 @@ impl ContextMenu {
 
     /// The row that is checked, else the first row that can be picked.
     pub(super) fn pick_on_open(&mut self, cx: &mut Context<Self>) {
-        match self.rows.iter().position(Row::checked) {
-            Some(ix) => {
-                self.pick(ix);
-                cx.notify();
-            }
-            None => self.pick_top(cx),
+        if let Some(ix) = super::row_on_open(&self.rows) {
+            self.pick(ix);
         }
+        cx.notify();
     }
 
     /// Picks the last row that can be picked. None when there is none.
@@ -221,6 +218,15 @@ impl ContextMenu {
             .is_some_and(|open| open.menu.read(cx).focus_handle.contains_focused(window, cx))
     }
 
+    /// The focus is in this menu or in a submenu open beside it, at any depth.
+    pub fn has_focus_inside(&self, window: &Window, cx: &App) -> bool {
+        let below = |open: &OpenSubmenu| open.menu.read(cx).has_focus_inside(window, cx);
+        // `is_focused`: a submenu holds the focus one frame before it is drawn.
+        self.focus_handle.is_focused(window)
+            || self.focus_handle.contains_focused(window, cx)
+            || self.side.open.as_ref().is_some_and(below)
+    }
+
     /// Clears the pick and takes the focus back, as the pointer does when it comes over a row.
     pub(super) fn forget_pick_and_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.selected = None;
@@ -257,13 +263,22 @@ impl ContextMenu {
         let build = build.clone();
         let parent = cx.entity();
         let menu = cx.new(|cx| build(Self::empty(Some(parent), window, cx), window, cx));
-        let closed = cx.subscribe(&menu, |this, submenu, _: &DismissEvent, cx| {
-            let close_too = submenu.read(cx).picked;
-            this.close_submenu(cx);
-            if close_too {
-                cx.emit(DismissEvent);
-            }
-        });
+        let closed = cx.subscribe_in(
+            &menu,
+            window,
+            |this, submenu, _: &DismissEvent, window, cx| {
+                let close_too = submenu.read(cx).picked;
+                // The submenu goes away with the focus in it: take it back, so the layer can
+                // hand it to the opener. A row that moved the focus elsewhere keeps it there.
+                if close_too && submenu.read(cx).has_focus_inside(window, cx) {
+                    window.focus(&this.focus_handle.clone(), cx);
+                }
+                this.close_submenu(cx);
+                if close_too {
+                    cx.emit(DismissEvent);
+                }
+            },
+        );
         let viewport_width = window.viewport_size().width;
         let on_left = self
             .side
@@ -442,6 +457,9 @@ impl Render for ContextMenu {
             // The keys go to the submenu while it is open.
             let submenu_focus = submenu.read(cx).focus_handle.clone();
             window.focus(&submenu_focus, cx);
+        } else if self.side.open.is_some() {
+            // Its row is measured in this frame, so the submenu is drawn in the next one.
+            cx.on_next_frame(window, |_, _, cx| cx.notify());
         }
 
         let settings = theme::theme_settings(cx);

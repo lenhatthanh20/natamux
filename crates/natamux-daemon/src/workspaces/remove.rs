@@ -171,6 +171,15 @@ impl WorkspaceService {
             };
             // A terminal that runs in the folder would keep files open while git removes it.
             (self.close_terminals)(task_id);
+            // The agent may have written a file between the check and its end, and the trash
+            // takes the folder with no check of its own (`git worktree remove` had one).
+            if state == WorktreeState::Present
+                && !discard
+                && let Err(error) = clean_worktree(task_id, folder)
+            {
+                let _ = self.tasks.stop_agents(task_id);
+                return Err(error);
+            }
             // A stale entry keeps git from deleting the branch or adding the worktree again.
             if state != WorktreeState::Missing {
                 // After the terminals ended, so the agent writes no stage file after the copy.
@@ -214,6 +223,8 @@ impl WorkspaceService {
                     },
                 },
             )?;
+            // Else the index of the folder stays in memory, and its blobs stay live for ever.
+            self.forget_index(&workspace);
             // After the workspace is cleared: a hook of the ending agent may have moved the task
             // while git worked, and later hooks are ignored (see AgentHookService).
             Ok(RemoveWorkspaceResult {

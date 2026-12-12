@@ -124,3 +124,29 @@ fn keeps_the_toast_texts_of_the_web_client() {
         "The agent could not draft the message. A simple draft is in the box."
     );
 }
+
+/// T-0441: the one Changes view kept the commit message of task A in the box when task B showed,
+/// so Commit all committed the files of B with the message of A.
+#[test]
+fn each_task_gets_its_own_boxes_back() {
+    let mut kept = Kept::new();
+    assert_eq!(swap_kept(&mut kept, None, "a", |_| true), "");
+    let left = Some(("a".to_owned(), "fix a".to_owned(), true));
+    assert_eq!(swap_kept(&mut kept, left, "b", |_| true), "");
+    // Empty boxes are not kept: a task that was only looked at leaves nothing behind.
+    let left = Some(("b".to_owned(), String::new(), false));
+    assert_eq!(swap_kept(&mut kept, left, "a", |_| true), "fix a");
+    assert!(kept.is_empty());
+}
+
+/// T-0441 review: the boxes of a deleted task stayed in the map until the app quit.
+#[test]
+fn the_boxes_of_a_deleted_task_are_dropped() {
+    let mut kept = Kept::new();
+    let left = Some(("a".to_owned(), "fix a".to_owned(), true));
+    swap_kept(&mut kept, left, "b", |_| true);
+    // Task "a" was deleted while "b" showed; "b" is deleted as it is left.
+    let left = Some(("b".to_owned(), "fix b".to_owned(), true));
+    assert_eq!(swap_kept(&mut kept, left, "c", |id| id == "c"), "");
+    assert!(kept.is_empty());
+}

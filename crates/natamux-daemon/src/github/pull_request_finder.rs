@@ -12,6 +12,7 @@ use natamux_proto::tasks::task::Task;
 use serde_json::json;
 
 use super::{Inner, candidate, is_watched, locked};
+use crate::projects::repos::DEFAULT_REPO;
 use crate::tasks::errors::TaskError;
 use crate::tasks::helpers::compare_text;
 
@@ -111,7 +112,9 @@ impl Inner {
     fn look(&self, task: &Task, workspace: &str, branch: &str) -> Result<(), WatchError> {
         let task_id = task.id.as_str();
         let worktree = Path::new(workspace);
-        if !self.on_origin(task.repo.as_deref().unwrap_or(workspace), worktree, branch)? {
+        // No `repo` is the default project, not one project per worktree.
+        let project = task.repo.as_deref().unwrap_or(DEFAULT_REPO);
+        if !self.on_origin(project, worktree, branch)? {
             locked(&self.state).on_origin.remove(task_id);
             return Ok(());
         }

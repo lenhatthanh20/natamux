@@ -326,3 +326,17 @@ fn a_refresh_builds_no_live_set_while_the_store_did_not_grow() {
     assert_eq!(repo.live_builds.load(Ordering::SeqCst), 0);
     assert_eq!(found(&worktree, "one", "any").len(), 1);
 }
+
+/// T-0441: a tracked file edited while a long build ran was parsed from disk and kept under the
+/// blob id of its committed text, for every worktree of the project.
+#[test]
+fn a_file_written_after_the_plan_is_not_the_blob_of_the_plan() {
+    let dir = TempDir::new("written-since");
+    let file = dir.path().join("a.php");
+    std::fs::write(&file, "<?php\n").unwrap();
+    let hour = std::time::Duration::from_secs(3600);
+    let now = SystemTime::now();
+    assert!(written_since(&file, now - hour));
+    assert!(!written_since(&file, now + hour));
+    assert!(!written_since(&dir.path().join("gone.php"), now - hour));
+}

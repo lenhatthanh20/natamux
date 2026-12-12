@@ -92,6 +92,11 @@ impl ContextMenu {
     }
 
     fn hover_row(&mut self, ix: usize, on: bool, cx: &mut Context<Self>) {
+        let picked = look::pick_after_hover(self.selected, on);
+        if picked != self.selected {
+            self.selected = picked;
+            cx.notify();
+        }
         let now = look::next_hovered(self.hovered, ix, on);
         if now != self.hovered {
             self.hovered = now;

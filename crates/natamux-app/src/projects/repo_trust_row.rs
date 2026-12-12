@@ -56,6 +56,10 @@ impl RepoTrustRow {
         row
     }
 
+    pub fn set_repo_name(&mut self, name: &str) {
+        name.clone_into(&mut self.repo_name);
+    }
+
     /// The page shows the row only then, so a trusted project gets no empty gap.
     pub fn untrusted(&self) -> bool {
         self.untrusted

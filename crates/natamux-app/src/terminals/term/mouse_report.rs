@@ -1,8 +1,8 @@
 //! Mouse reports to a program that asked for them (docs/plan-mit-license.md 6.2.5), in the xterm
 //! forms: mode 1000 reports presses and releases, 1002 also drags, 1003 every move; the report is
-//! `CSI M` with three bytes (X10, coordinates up to 223), the same with UTF-8 coordinates (mode
-//! 1005, up to 2015), or `CSI <` with numbers (SGR, mode 1006). The golden table T-M1 is the
-//! reference.
+//! `CSI M` with three bytes (X10, coordinates up to 94: input is sent as text), the same with
+//! UTF-8 coordinates (mode 1005, up to 2015), or `CSI <` with numbers (SGR, mode 1006). The golden
+//! table T-M1 is the reference.
 
 use alacritty_terminal::term::TermMode;
 use gpui::{Modifiers, MouseButton};
@@ -102,7 +102,10 @@ fn push_coordinate(bytes: &mut Vec<u8>, value: usize, utf8: bool) -> Option<()> 
         let mut buffer = [0; 4];
         bytes.extend(ch.encode_utf8(&mut buffer).as_bytes());
     } else {
-        bytes.push(u8::try_from(value).ok()?);
+        // Input goes to the daemon as text, so a byte over 127 cannot be sent as it is: past
+        // column 94 there is no report. shortcut: X10 ends at 94 not 222; programs that need
+        // more ask for SGR (1006).
+        bytes.push(u8::try_from(value).ok().filter(u8::is_ascii)?);
     }
     Some(())
 }
@@ -116,8 +119,9 @@ mod tests {
         let mode = TermMode::MOUSE_REPORT_CLICK;
         let press = MouseAction::Press(MouseButton::Left);
         let none = Modifiers::default();
-        assert!(report(press, 0, 222, &none, mode).is_some());
-        assert_eq!(report(press, 0, 223, &none, mode), None);
+        // T-0441: 95 to 222 gave a byte over 127, which reached the program as U+FFFD.
+        assert!(report(press, 0, 94, &none, mode).is_some());
+        assert_eq!(report(press, 0, 95, &none, mode), None);
         let utf8 = mode | TermMode::UTF8_MOUSE;
         assert!(report(press, 0, 2014, &none, utf8).is_some());
         assert_eq!(report(press, 0, 2015, &none, utf8), None);

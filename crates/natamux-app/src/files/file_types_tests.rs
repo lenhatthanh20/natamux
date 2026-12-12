@@ -94,6 +94,8 @@ fn the_field_reads_extensions_split_by_commas_or_spaces() {
     );
     assert_eq!(parse_extensions("phpx phpx"), Ok(strings(&["phpx"])));
     assert_eq!(parse_extensions("  "), Ok(Vec::new()));
+    // T-0441: an extension with a dot inside was kept and never matched a file.
+    assert!(parse_extensions("blade.php").is_err());
     assert_eq!(format_extensions(&strings(&["phpx", "inc"])), "phpx, inc");
     assert_eq!(
         parse_extensions(&format_extensions(&strings(&["phpx", "inc"]))),

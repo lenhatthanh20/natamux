@@ -458,6 +458,9 @@ impl HookService {
     /// next agent in this shell starts with no stage and no file.
     pub fn shell_ended(&self, task_id: &str, terminal: &str) {
         self.state().turns.forget(task_id, terminal);
+        // No Stop hook follows a closed shell, so its line would show for ever.
+        let forgotten = self.state().activities.forget(task_id, terminal);
+        self.publish_activity(task_id, forgotten);
         let (stage, file) = self.state().usage.take(&format!("{task_id}/{terminal}"));
         if let (Some((agent, transcript)), Some(seen)) = (file, &self.options.usage_seen) {
             seen(task_id, stage.as_deref(), &agent, &transcript);

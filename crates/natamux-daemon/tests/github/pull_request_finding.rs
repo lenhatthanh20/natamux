@@ -350,9 +350,20 @@ fn stopped(task: &Task) -> DaemonMessage {
 
 #[test]
 fn a_burst_of_stop_events_reads_the_branches_of_a_project_once() {
+    reads_the_branches_once(Some("web"));
+}
+
+/// T-0441: a task of the default project has no `repo`, and its worktree path was the key of
+/// the kept list: each task read origin itself and left its own list behind for ever.
+#[test]
+fn a_burst_of_stop_events_reads_the_branches_of_the_default_project_once() {
+    reads_the_branches_once(None);
+}
+
+fn reads_the_branches_once(repo: Option<&str>) {
     let fx = Fx::new();
-    let one = task_on_branch(&fx, "natamux/t-1", Some("web"));
-    let two = task_on_branch(&fx, "natamux/t-2", Some("web"));
+    let one = task_on_branch(&fx, "natamux/t-1", repo);
+    let two = task_on_branch(&fx, "natamux/t-2", repo);
     let (gh, calls) = github(vec![]);
     let looks = Arc::new(AtomicUsize::new(0));
     let mut options = options(&fx, gh);

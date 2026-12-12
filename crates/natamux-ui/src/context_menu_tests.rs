@@ -133,3 +133,28 @@ fn the_virtual_list_measures_the_row_with_the_longest_label() {
     ];
     assert_eq!(virtual_rows::widest(&rows), 1);
 }
+
+/// T-0441: a checked entry that is off was "picked" on open, so nothing was picked at all.
+#[test]
+fn a_menu_opens_on_its_checked_row_only_when_that_row_can_be_picked() {
+    let on = |off| {
+        Row::Entry(
+            ContextMenuEntry::new("On")
+                .toggleable(IconPosition::Start, true)
+                .disabled(off),
+        )
+    };
+    let first = || Row::Entry(ContextMenuEntry::new("First"));
+    assert_eq!(row_on_open(&[first(), on(false)]), Some(1));
+    assert_eq!(row_on_open(&[first(), on(true)]), Some(0));
+    assert_eq!(row_on_open(&[Row::Line]), None);
+}
+
+/// T-0441: a custom row under the pointer and the key's row were both lit, and Enter ran the
+/// key's row.
+#[test]
+fn the_pointer_on_a_row_takes_the_pick_of_the_keys() {
+    assert_eq!(look::pick_after_hover(Some(2), true), None);
+    assert_eq!(look::pick_after_hover(Some(2), false), Some(2));
+    assert_eq!(look::pick_after_hover(None, true), None);
+}

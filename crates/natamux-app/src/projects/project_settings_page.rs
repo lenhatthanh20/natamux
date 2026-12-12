@@ -82,6 +82,16 @@ pub struct ProjectSettingsPage {
 }
 
 impl ProjectSettingsPage {
+    /// The project was renamed while its page was open or kept.
+    pub fn set_repo_name(&mut self, name: &str, cx: &mut Context<Self>) {
+        if self.repo_name == name {
+            return;
+        }
+        name.clone_into(&mut self.repo_name);
+        self.trust.update(cx, |trust, _| trust.set_repo_name(name));
+        cx.notify();
+    }
+
     /// Reads the settings of `repo_id` and its skills; the Stages tab shows first.
     pub fn new(
         dashboard: Entity<Dashboard>,

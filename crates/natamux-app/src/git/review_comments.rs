@@ -12,7 +12,7 @@ use crate::app::dashboard::Written;
 use crate::app::source::reason;
 use crate::app::view_rules::WorkspaceTab;
 use crate::git::change_rules::Side;
-use crate::git::comment_rules::send_reason;
+use crate::git::comment_rules::{same_task, send_reason};
 use crate::git::review_rules::{CommentAction, draft_count, is_visible, target};
 
 /// The comments of the shown task and what the user is doing with them.
@@ -114,14 +114,17 @@ impl ChangesView {
             let result = answer.await;
             view.update_in(cx, |view, window, cx| {
                 view.sending = false;
+                // The box is the one of the task that asked; the rest is of the task shown.
+                let shown = same_task(view.task_id.as_deref(), &id);
                 match result {
-                    Ok(_) => {
-                        view.quote = None;
-                        view.review.editing = None;
-                        comment.set_text("", window, cx);
-                        view.read_comments(cx);
-                    }
-                    Err(error) => view.sent = Some(Err(reason(&error))),
+                    Ok(_) => comment.set_text("", window, cx),
+                    Err(error) if shown => view.sent = Some(Err(reason(&error))),
+                    Err(_) => {}
+                }
+                if shown && view.sent.is_none() {
+                    view.quote = None;
+                    view.review.editing = None;
+                    view.read_comments(cx);
                 }
                 cx.notify();
             })
@@ -204,9 +207,13 @@ impl ChangesView {
     /// After a write: read the list again, or show why it failed.
     fn finish_review_write<T: 'static>(&mut self, answer: Written<T>, cx: &mut Context<Self>) {
         self.review.error = None;
+        let id = self.task_id.clone();
         cx.spawn(async move |view, cx| {
             let result = answer.await;
             view.update(cx, |view, cx| {
+                if view.task_id != id {
+                    return;
+                }
                 match result {
                     Ok(_) => view.read_comments(cx),
                     Err(error) => view.review.error = Some(reason(&error)),
@@ -234,6 +241,9 @@ impl ChangesView {
         cx.spawn(async move |view, cx| {
             let result = answer.await;
             view.update(cx, |view, cx| {
+                if !same_task(view.task_id.as_deref(), &id) {
+                    return;
+                }
                 view.review.sending = false;
                 match result {
                     Ok(sent) => view.review.comments = sent.comments,

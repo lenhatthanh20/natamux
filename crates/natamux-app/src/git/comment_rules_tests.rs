@@ -161,3 +161,24 @@ fn only_the_comment_button_that_sends_spins() {
     assert_eq!(comment_spinners(true, true), (false, true));
     assert_eq!(comment_spinners(false, false), (false, false));
 }
+
+/// T-0441: the answer to "send comments" of one task filled the list of the task shown next.
+#[test]
+fn an_answer_is_only_for_the_task_that_asked() {
+    assert!(same_task(Some("T-1"), "T-1"));
+    assert!(!same_task(Some("T-2"), "T-1"));
+    assert!(!same_task(None, "T-1"));
+}
+
+/// T-0441: a late Send now answer cleared the quote of the task shown next and said "sent" there.
+#[test]
+fn a_late_send_answer_leaves_the_next_task_alone() {
+    assert_eq!(sent_status(Some("T-1"), "T-1", Ok(())), Some(Ok(())));
+    let failed = Err("no agent".to_owned());
+    assert_eq!(
+        sent_status(Some("T-1"), "T-1", failed.clone()),
+        Some(failed.clone())
+    );
+    assert_eq!(sent_status(Some("T-2"), "T-1", Ok(())), None);
+    assert_eq!(sent_status(None, "T-1", failed), None);
+}

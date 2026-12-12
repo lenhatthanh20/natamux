@@ -187,3 +187,21 @@ fn refuses_an_unknown_template_and_an_empty_title() {
             .is_err()
     );
 }
+
+/// T-0441: one template file that does not parse made the whole list fail, so none showed.
+#[test]
+fn a_broken_template_file_does_not_hide_the_others() {
+    let f = fixture("broken");
+    f.templates
+        .save(Some(&json!({ "name": "Good", "title": "G" })))
+        .unwrap();
+    std::fs::write(f.dir.join("templates/bad.md"), "---\n: [\n---\n").unwrap();
+    let names: Vec<String> = f
+        .templates
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|template| template.name)
+        .collect();
+    assert_eq!(names, ["Good"]);
+}

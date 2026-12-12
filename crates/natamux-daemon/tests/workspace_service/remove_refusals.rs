@@ -197,3 +197,22 @@ fn a_refused_delete_keeps_every_file_of_the_task() {
     assert!(path.join("new.txt").exists());
     assert!(fx.tasks.get_task(&task.id).is_ok());
 }
+
+/// T-0441: the worktree was checked for changes only before the terminals were closed, and the
+/// trash takes the folder with no check: a file the agent wrote in between was deleted.
+#[test]
+fn refuses_a_file_the_agent_wrote_after_the_first_check() {
+    let fx = Fx::new();
+    let task = fx.task("Fix the bug");
+    let created = fx.ws.create(&task.id, None, None).unwrap();
+    let late = path_of(&created).join("late.txt");
+    let written = late.clone();
+    let ending = fx.build(|options| {
+        options.close_terminals = Arc::new(move |_| fs::write(&written, "work").unwrap());
+    });
+
+    assert!(is_conflict(&ending.remove(&task.id, false)));
+
+    assert_eq!(fs::read_to_string(&late).unwrap(), "work");
+    assert_eq!(fx.workspace_of(&task.id), created.workspace);
+}

@@ -106,6 +106,12 @@ fn row_below(rows: &[Row], from: Option<usize>) -> Option<usize> {
     after.or_else(|| rows.iter().position(Row::pickable))
 }
 
+/// The row picked when the menu opens: the checked one if it can be picked, else the first.
+fn row_on_open(rows: &[Row]) -> Option<usize> {
+    let checked = rows.iter().position(|row| row.checked() && row.pickable());
+    checked.or_else(|| row_below(rows, None))
+}
+
 /// The row Up goes to from `from`: the pickable row before it, else the last one.
 fn row_above(rows: &[Row], from: Option<usize>) -> Option<usize> {
     let before = from.and_then(|from| rows.get(..from)?.iter().rposition(Row::pickable));

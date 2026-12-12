@@ -19,6 +19,7 @@ use natamux_proto::workspaces::search::{SearchAnswer, SearchQuery};
 use ui::prelude::*;
 
 use super::draft_store::DraftStore;
+use super::file_search_kept::carry_dismissed;
 use super::file_search_preview::{SearchPreview, target_of};
 pub use super::file_search_rules::SearchMode;
 use super::file_search_rules::{
@@ -374,6 +375,8 @@ impl FileSearch {
         if answer.is_some() && self.searched.as_ref() != Some(&query) {
             self.folded.clear();
             self.dismissed.clear();
+        } else if let (Some(old), Some(new)) = (&self.answer, &answer) {
+            self.dismissed = carry_dismissed(old, new, &self.dismissed);
         }
         if answer.is_some() {
             self.searched = Some(query);

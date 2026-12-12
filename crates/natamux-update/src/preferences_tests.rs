@@ -55,3 +55,23 @@ fn offline_file_missing_or_unreadable_is_off() {
     assert!(!load_offline(&file));
     std::fs::remove_dir_all(folder).expect("cleanup");
 }
+
+/// T-0441: a file with a typo was written new with one key, so `offline` and the rest were lost.
+#[test]
+fn a_file_that_does_not_parse_is_not_replaced() {
+    assert!(set_auto_update("{\"offline\":true,", true).is_err());
+    assert_eq!(
+        set_auto_update(" \n", true).as_deref(),
+        Ok("{\n  \"autoUpdate\": true\n}")
+    );
+}
+
+/// T-0441 review: a file with a byte order mark is valid (its `offline` key is read), so the
+/// switch must not refuse it.
+#[test]
+fn a_file_with_a_byte_order_mark_keeps_its_settings() {
+    let saved = set_auto_update("\u{feff}{\"offline\":true}", true).expect("settings");
+    let value: serde_json::Value = serde_json::from_str(&saved).expect("valid json");
+    assert_eq!(value["offline"], true);
+    assert_eq!(value["autoUpdate"], true);
+}

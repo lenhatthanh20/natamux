@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use natamux_proto::tasks::attachments::Attachment;
 use ui::prelude::*;
 
-use super::docs_rules::{cancel_question, is_stale, save_question};
+use super::docs_rules::{cancel_question, draft_after_save, is_stale, save_question};
 use super::docs_tab::DocsTab;
 use crate::app::links::open_local_html;
 use crate::app::source::reason;
@@ -75,7 +75,7 @@ impl DocsTab {
         self.saving = true;
         cx.notify();
         let task = self.task_id.clone();
-        let saved = source.write_stage_file(&task, &name, text);
+        let saved = source.write_stage_file(&task, &name, text.clone());
         cx.spawn(async move |this, cx| {
             let saved = saved.await.map_err(|error| reason(&error));
             if let Err(message) = saved {
@@ -99,18 +99,23 @@ impl DocsTab {
                     .find(|file| file.name == name)
                     .map(|file| file.modified_at.clone())
             });
+            let (sent, saved_at) = (text, modified.clone());
             let text = match modified {
                 Some(_) => Some(source.read_stage_file(&task, &name).await),
                 None => None,
             };
             this.update(cx, |this, cx| {
                 this.toast(&format!("Saved {name}."), ToastTone::Success, None, cx);
-                if let (Some(modified), Some(Ok(file))) = (modified, text) {
+                if let (Some(modified), Some(Ok(file))) = (saved_at.clone(), text) {
                     this.apply_text((name.clone(), modified), Ok(file.text), cx);
                 }
                 this.apply_list(list, cx);
                 this.saving = false;
-                this.drop_draft(&name, cx);
+                // Not `drop_draft`: text typed while the save ran is not saved yet.
+                let draft = this.store.read(cx).doc(&task, &name).cloned();
+                let left = draft_after_save(draft, &sent, saved_at);
+                this.store
+                    .update(cx, |store, cx| store.set_doc(&task, &name, left, cx));
             })
             .ok();
         })

@@ -142,8 +142,10 @@ fn move_step(steps: &[Step], id: &str, direction: i32) -> Vec<Step> {
         return same();
     };
     // A stage or a group next to a branch goes into its nearest path; it leaves the same way.
+    // A branch with no path (a hand-edited file) has nowhere to take it: a plain swap.
     if let Step::Branch(next_branch) = other
         && fits_in_path(step)
+        && !next_branch.paths.is_empty()
     {
         let Some(out) = take_out(steps, id) else {
             return same();
@@ -472,6 +474,10 @@ pub fn remove_stage(steps: &[Step], id: &str) -> Vec<Step> {
 #[cfg(test)]
 #[path = "editor_moves_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "editor_moves_empty_tests.rs"]
+mod empty_tests;
 
 #[cfg(test)]
 #[path = "editor_moves_path_tests.rs"]

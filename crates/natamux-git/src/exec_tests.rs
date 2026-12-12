@@ -205,3 +205,16 @@ fn a_blob_read_fetches_nothing_while_the_network_is_closed() {
     let _forced = force_network(NetworkSettings::defaults(false));
     assert_eq!(value_of("GIT_NO_LAZY_FETCH"), None);
 }
+
+/// T-0441: with a translated git, "already exists" was not found and the branch of another
+/// create was deleted; a blame of a new file showed a git error.
+#[test]
+fn git_speaks_english_whatever_the_language_of_the_user_is() {
+    let (_root, repo) = test_repo();
+    let command = git_command(&repo, &["status"], &[]);
+    let language = command.get_envs().find(|(name, _)| *name == "LANGUAGE");
+    assert_eq!(
+        language.and_then(|(_, value)| value),
+        Some(std::ffi::OsStr::new("C"))
+    );
+}

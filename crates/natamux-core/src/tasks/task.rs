@@ -406,7 +406,9 @@ fn imported_issue(text: &str) -> Option<(String, String)> {
         return None;
     }
     let (_, number) = url.rsplit_once("/issues/")?;
-    let middle = &url["https://github.com/".len()..url.len() - number.len() - "/issues/".len()];
+    // No owner and repo ("github.com/issues/5"): the two ends overlap, so there is no middle.
+    let end = url.len() - number.len() - "/issues/".len();
+    let middle = url.get("https://github.com/".len()..end)?;
     let ok = !number.is_empty()
         && number.bytes().all(|byte| byte.is_ascii_digit())
         && !middle.is_empty();

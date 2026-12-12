@@ -1,5 +1,7 @@
 //! `describe('TerminalService')`.
 
+use std::sync::{Arc, Mutex};
+
 use natamux_daemon::terminals::limits::{MAX_SESSIONS, MAX_SESSIONS_PER_TASK};
 use natamux_daemon::terminals::service::AttachOptions;
 use natamux_daemon::terminals::types::TerminalError;
@@ -244,4 +246,32 @@ fn refuses_a_new_shell_above_the_limit_of_one_task() {
     // Another task still gets its terminal.
     let (_, other) = client();
     h.attach_to("T-0102", &other, SIZE, "1", AttachOptions::default());
+}
+
+/// T-0441: a closed shell that ended late ran the exit listener for the new shell of the same
+/// name, which cleared the hooks, the usage and the trust of the new agent.
+#[test]
+fn a_closed_shell_that_ends_late_is_not_the_end_of_the_new_one_of_its_name() {
+    let ended: Arc<Mutex<Vec<String>>> = Arc::default();
+    let seen = Arc::clone(&ended);
+    let h = setup_with(SetupOptions {
+        on_exit: Some(Arc::new(move |task: &str, terminal: &str| {
+            seen.lock().unwrap().push(format!("{task}/{terminal}"));
+        })),
+        ..SetupOptions::default()
+    });
+    let (_first, first_ref) = client();
+    h.attach(&first_ref);
+    h.service.close_one("T-0001", "1");
+    let (_second, second_ref) = client();
+    h.attach(&second_ref);
+
+    h.pty(0).exit(None);
+    h.pump();
+    assert!(ended.lock().unwrap().is_empty());
+    assert!(h.service.is_open("T-0001", "1"));
+
+    h.pty(1).exit(Some(0));
+    h.pump();
+    assert_eq!(*ended.lock().unwrap(), ["T-0001/1"]);
 }

@@ -160,8 +160,9 @@ fn typing_scrolls_to_the_bottom_and_drops_the_selection(cx: &mut TestAppContext)
 #[gpui::test]
 fn pastes_with_the_marks_only_when_the_program_asks(cx: &mut TestAppContext) {
     let mut screen = screen(cx, (40, 10));
-    change(&screen, cx, |model| model.paste("a\r\nb\nc\x1b"));
-    assert_eq!(sent(&mut screen), "a\rb\rc\x1b");
+    // T-0441: without the marks ESC and ^C went to the shell as keys.
+    change(&screen, cx, |model| model.paste("a\r\nb\nc\x1b[2J\x03\td"));
+    assert_eq!(sent(&mut screen), "a\rb\rc[2J\td");
     feed(&mut screen, "\x1b[?2004h", cx);
     change(&screen, cx, |model| model.paste("x\x1by\n"));
     assert_eq!(sent(&mut screen), "\x1b[200~xy\n\x1b[201~");

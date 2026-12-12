@@ -447,13 +447,14 @@ impl TermModel {
     }
 
     /// Wrapped in the bracketed paste marks, with no ESC inside, when the program asked for
-    /// them; else every line break becomes a CR.
+    /// them; else every line break becomes a CR and no control byte goes through, as for a drop:
+    /// the shell would read it as a key (^C, ^D).
     pub fn paste(&mut self, text: &str) {
-        let text = if self.last_content.mode.contains(TermMode::BRACKETED_PASTE) {
-            format!("\x1b[200~{}\x1b[201~", text.replace('\x1b', ""))
-        } else {
-            text.replace("\r\n", "\r").replace('\n', "\r")
-        };
+        let marks = self.last_content.mode.contains(TermMode::BRACKETED_PASTE);
+        let mut text = crate::terminals::paste_rules::bracketed(text, marks);
+        if !marks {
+            text = text.replace("\r\n", "\r").replace('\n', "\r");
+        }
         self.type_bytes(text);
     }
 

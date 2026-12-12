@@ -284,6 +284,15 @@ fn the_confirm_counts_and_warns() {
     );
     let plan = replace_plan(&answer, &ReplaceScope::All, &none, &[]);
     assert_eq!(confirm_text(&plan, None).1, "");
+    // T-0441: a search cut by the file count or the time gave no warning.
+    assert_eq!(
+        confirm_text(&plan, Some(Truncated::Files)).1,
+        "Only the first 200000 files were searched."
+    );
+    assert_eq!(
+        confirm_text(&plan, Some(Truncated::Time)).1,
+        "The search took too long and was cut."
+    );
 }
 
 #[test]

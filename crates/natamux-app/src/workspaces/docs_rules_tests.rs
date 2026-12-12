@@ -174,3 +174,24 @@ fn shows_the_header_buttons_each_kind_allows() {
         all(false, false, false)
     );
 }
+
+/// T-0441: the draft was dropped when a save ended, with the text typed while the save ran.
+#[test]
+fn a_save_keeps_the_text_typed_while_it_ran() {
+    let draft = |text: &str| DocDraft {
+        text: text.into(),
+        original: "old".into(),
+        base: Some("t1".into()),
+    };
+    assert_eq!(draft_after_save(Some(draft("sent")), "sent", None), None);
+    assert_eq!(draft_after_save(None, "sent", None), None);
+    let left = draft_after_save(Some(draft("sent more")), "sent", Some("t2".into()));
+    let kept = DocDraft {
+        text: "sent more".into(),
+        original: "sent".into(),
+        base: Some("t2".into()),
+    };
+    assert_eq!(left, Some(kept.clone()));
+    // The save of the rest must not ask "the file changed": the base is the saved file.
+    assert!(kept.is_dirty() && !is_stale(&kept, Some("t2")));
+}
