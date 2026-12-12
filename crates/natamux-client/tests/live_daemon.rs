@@ -40,6 +40,8 @@ struct Screen {
     live: Vec<u8>,
     caught_up: Vec<u8>,
     offset: u64,
+    /// This socket's catch-up ended.
+    joined: bool,
 }
 
 impl Screen {
@@ -72,6 +74,7 @@ async fn read_until(
             TerminalEvent::Output { bytes, end: None } => screen.caught_up.extend(bytes),
             TerminalEvent::CaughtUp { offset } => {
                 screen.offset = offset;
+                screen.joined = true;
                 handle.caught_up(offset);
             }
             TerminalEvent::Status(TerminalStatus::Failed(reason)) => panic!("failed: {reason}"),
@@ -86,6 +89,8 @@ async fn read_until(
 fn types_into_a_shell_and_resumes_without_repeating_bytes() {
     let (client, task) = client();
     runtime().block_on(async {
+        for round in 0..150 {
+        eprintln!("round {round}");
         let mut handle = client.open_terminal(SessionOptions::new(&task, TERMINAL, 100, 30, true));
         let mut screen = Screen::default();
         // The shell's first prompt, then the echo of a command and its output. A prompt printed
@@ -104,7 +109,12 @@ fn types_into_a_shell_and_resumes_without_repeating_bytes() {
         let before = screen.offset;
         handle.reconnect();
         let mut after = Screen::default();
-        read_until(&mut handle, &mut after, |screen| screen.offset >= before).await;
+        // Until the new socket's catch-up ended: output that the old socket still had on its way
+        // also moves the offset, and keys typed before the new socket is open are dropped.
+        read_until(&mut handle, &mut after, |screen| {
+            screen.joined && screen.offset >= before
+        })
+        .await;
         assert!(
             !String::from_utf8_lossy(&after.caught_up).contains("natamux-42"),
             "the resume repeated old output"
@@ -115,9 +125,16 @@ fn types_into_a_shell_and_resumes_without_repeating_bytes() {
         })
         .await;
         assert!(!after.text().contains("natamux-42"));
+            drop(handle);
+        client.close_terminal(&task, TERMINAL).await.unwrap();
+        for _ in 0..100 {
+            if !client.list_terminals(&task).await.unwrap().terminals.iter().any(|n| n == TERMINAL) { break; }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        }
     });
     runtime().block_on(async {
-        client.close_terminal(&task, TERMINAL).await.unwrap();
+        client.close_terminal(&task, TERMINAL).await.ok();
     });
 }
 
