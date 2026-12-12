@@ -124,6 +124,7 @@ fn names_the_actions_as_the_strict_grants_do() {
         "tasks/T-1/symbols",
         "tasks/T-1/symbols/definitions",
         "tasks/T-1/symbols/state",
+        "tasks/T-1/symbols/usages",
     ] {
         assert_eq!(
             of(Method::GET, path),

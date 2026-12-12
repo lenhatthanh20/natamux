@@ -1,12 +1,11 @@
-//! Go to Definition, Go to symbol in workspace, Go Back and Go Forward of the editor tab
-//! (T-0434). The buffer's own outline answers first (unsaved edits count), then the daemon's
-//! index for the other files. One answer jumps; several open the picker; none says so in a toast.
-//! Every jump keeps the place it left (`nav_history.rs`). A jump opens the file through the
-//! dashboard, as Open in editor does, so the same path serves this file and the others.
+//! Go to Declaration or Usages (T-0434, T-0443). The decision: a PHP variable is answered from the
+//! buffer; the name of a definition shows its usages; any other name goes to its definitions
+//! (the buffer's own outline first, unsaved edits count, then the daemon's index). One answer or
+//! exactly one `exact` answer jumps; several open Choose Declaration; none says so in a toast.
+//! Show Usages asks for the definitions first and lists the usages of the one it finds. Every
+//! jump keeps the place it left (`nav_history.rs`) and opens the file through the dashboard.
 
 use gpui::Entity;
-use natamux_client::ClientError;
-use natamux_proto::workspaces::files::EntryKind;
 use natamux_proto::workspaces::symbols::{DefinitionQuery, SymbolHit, SymbolList};
 use natamux_syntax::definitions::Definition;
 use natamux_syntax::lookup::Lookup;
@@ -14,15 +13,21 @@ use ui::prelude::*;
 
 use super::file_editor::FileEditor;
 use super::file_types::types_param;
+use super::jumper::Jumper;
 use super::nav_history::{NavHistory, Place};
-use super::symbol_picker::{open_definitions, open_workspace_symbols};
+use super::usages::{
+    Ask, UsageTarget, ask_usages, run_usages, target_of_definition, target_of_hit,
+    target_of_lookup, variable_flow,
+};
+use super::usages_popup::open_declarations;
+use super::usages_rows::decl_row;
 use crate::app::dashboard::Dashboard;
 use crate::app::source::{Source, reason};
 use crate::components::toast_rules::ToastTone;
-use crate::git::change_rules::split_path;
-use crate::text_view::code_jump::Jump;
+use crate::text_view::code_jump::{Jump, NameAnchor};
 
-pub const WAITING: &str = "Indexing the project, the jump follows when it is done.";
+/// Choose Declaration shows this many rows at most, as the daemon's cap is.
+const MAX_DECLARATIONS: usize = 50;
 
 /// What the answers lead to.
 #[derive(Debug, PartialEq, Eq)]
@@ -32,7 +37,7 @@ pub enum Decision {
     Pick,
 }
 
-/// One hit, or exactly one `exact` hit, jumps at once; more open the picker.
+/// One hit, or exactly one `exact` hit, jumps at once; more open Choose Declaration.
 pub fn decide(hits: &[SymbolHit]) -> Decision {
     match hits {
         [] => Decision::Nothing,
@@ -47,9 +52,29 @@ pub fn decide(hits: &[SymbolHit]) -> Decision {
     }
 }
 
+/// What Mod+click and F12 do first.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Action {
+    /// A PHP variable: answered from the buffer, no request.
+    Variable,
+    /// On the name of a definition: its usages.
+    Usages,
+    /// Else: the definitions.
+    Definitions,
+}
+
+pub fn action_for(variable: bool, on_definition: bool) -> Action {
+    match (variable, on_definition) {
+        (true, _) => Action::Variable,
+        (false, true) => Action::Usages,
+        (false, false) => Action::Definitions,
+    }
+}
+
 /// The daemon's question for a lookup of the file `from`.
 pub fn definition_query(lookup: &Lookup, from: &str, types: String) -> DefinitionQuery {
     let call = lookup.call.as_ref();
+    let prop = lookup.prop.as_ref();
     DefinitionQuery {
         name: lookup.name.clone(),
         want: lookup.want.as_str().to_owned(),
@@ -59,6 +84,9 @@ pub fn definition_query(lookup: &Lookup, from: &str, types: String) -> Definitio
         call_name: call.map(|(_, name)| name.clone()),
         from: from.to_owned(),
         types,
+        prop_class: prop.map(|(class, _)| class.clone()),
+        prop_name: prop.map(|(_, name)| name.clone()),
+        with_line: false,
     }
 }
 
@@ -72,6 +100,7 @@ pub fn local_hit(def: &Definition, path: &str) -> SymbolHit {
         kind: def.kind.as_str().to_owned(),
         container: def.container.clone(),
         exact: false,
+        line: None,
     }
 }
 
@@ -81,115 +110,170 @@ pub fn merge(local: Vec<SymbolHit>, daemon: Vec<SymbolHit>, path: &str) -> Vec<S
     local.into_iter().chain(others).collect()
 }
 
-/// What a jump needs: the dashboard to open the file, and the place the jump leaves.
-#[derive(Clone)]
-struct Jumper {
-    dashboard: Entity<Dashboard>,
-    task: String,
-    from: Place,
+/// Keeps `MAX_DECLARATIONS` hits; the answer counts as cut when it was or when hits went.
+pub fn cap(hits: &mut Vec<SymbolHit>, cut: bool) -> bool {
+    let over = hits.len() > MAX_DECLARATIONS;
+    hits.truncate(MAX_DECLARATIONS);
+    cut || over
 }
 
-impl Jumper {
-    fn toast(&self, text: &str, tone: ToastTone, cx: &mut App) {
-        self.dashboard
-            .update(cx, |dashboard, cx| dashboard.toast(text, tone, None, cx));
+/// The usages to list after a Show Usages on a usage: those of the one declaration the answers
+/// lead to, else by name and kind alone.
+pub fn target_after(lookup: &Lookup, hits: &[SymbolHit]) -> UsageTarget {
+    let declaration = match decide(hits) {
+        Decision::Jump(index) => hits.get(index),
+        _ => None,
+    };
+    match declaration {
+        Some(hit) => target_of_hit(lookup, hit),
+        None => target_of_lookup(lookup, hits),
     }
+}
 
-    fn open(&self, place: &Place, cx: &mut App) {
-        let (task, at) = (self.task.clone(), (place.row + 1, Some(place.column + 1)));
-        self.dashboard.update(cx, |dashboard, cx| {
-            dashboard.open_file_at(&task, &place.path, at, cx)
-        });
-    }
+/// Where a request came from: the file it is asked in and the caret's place there.
+pub struct Site {
+    pub dashboard: Entity<Dashboard>,
+    pub task: String,
+    pub path: String,
+    pub from: Place,
+}
 
-    /// Goes to `hit`; Go Back returns to where the jump started.
-    fn jump(&self, hit: &SymbolHit, cx: &mut App) {
-        NavHistory::stacks(cx, &self.task).jumped(self.from.clone());
-        let place = Place {
-            path: hit.path.clone(),
-            row: hit.row,
-            column: hit.column,
-        };
-        self.open(&place, cx);
-    }
-
-    /// The answers are in: jump, pick or say there is none.
-    fn answered(
-        &self,
-        name: &str,
-        on_definition: bool,
-        hits: Vec<SymbolHit>,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        match decide(&hits) {
-            Decision::Jump(index) => {
-                if let Some(hit) = hits.get(index) {
-                    self.jump(hit, cx);
-                }
-            }
-            Decision::Pick => {
-                let jumper = self.clone();
-                open_definitions(hits, move |hit, _, cx| jumper.jump(&hit, cx), window, cx);
-            }
-            Decision::Nothing if on_definition => self.toast(
-                &format!("This is the definition of `{name}`."),
-                ToastTone::Info,
-                cx,
-            ),
-            Decision::Nothing => self.toast(
-                &format!("No definition found for `{name}`."),
-                ToastTone::Info,
-                cx,
-            ),
+impl Site {
+    pub fn jumper(&self) -> Jumper {
+        Jumper {
+            dashboard: self.dashboard.clone(),
+            task: self.task.clone(),
+            from: self.from.clone(),
         }
     }
+
+    /// The name the request is about, as the Current tag marks it.
+    fn current(&self, jump: &Jump) -> Place {
+        Place {
+            path: self.path.clone(),
+            row: jump.place.0,
+            column: jump.place.1,
+        }
+    }
+
+    pub fn source(&self, cx: &App) -> Option<std::sync::Arc<Source>> {
+        self.dashboard.read(cx).source().cloned()
+    }
+
+    /// The hits of the buffer for `jump`.
+    pub fn local_hits(&self, jump: &Jump) -> Vec<SymbolHit> {
+        let defs = jump.local.iter();
+        defs.map(|def| local_hit(def, &self.path)).collect()
+    }
 }
 
-/// Asks for the definitions of `jump`, a lookup in file `path`, and goes to the answer: the
-/// editor tab and the diff of the Changes tab share it.
-pub fn ask_definition<T: 'static>(
-    dashboard: &Entity<Dashboard>,
-    task: &str,
-    path: &str,
-    from: Place,
+/// The definitions of the buffer and of the daemon for one lookup.
+pub struct Found {
+    pub hits: Vec<SymbolHit>,
+    /// The daemon cut its answer.
+    pub cut: bool,
+    /// Why the daemon failed.
+    pub failed: Option<String>,
+}
+
+impl Found {
+    /// The reason to tell, when the daemon failed and there is no hit to go to anyway.
+    pub fn failure(&self) -> Option<&String> {
+        self.failed.as_ref().filter(|_| self.hits.is_empty())
+    }
+}
+
+pub async fn find_definitions(
+    source: &Source,
+    site: &Site,
+    query: DefinitionQuery,
+    local: Vec<SymbolHit>,
+) -> Found {
+    let answer = source.definitions(&site.task, query).await;
+    let failed = answer.as_ref().err().map(reason);
+    let SymbolList { hits, truncated } = answer.unwrap_or_default();
+    Found {
+        hits: merge(local, hits, &site.path),
+        cut: truncated,
+        failed,
+    }
+}
+
+/// F12, Mod+click and the right-click row: the decision of part 1. The editor tab and the diff
+/// of the Changes tab share it.
+pub fn go_to_declaration<T: 'static>(
+    site: Site,
     jump: Jump,
     window: &mut Window,
     cx: &mut Context<T>,
 ) {
-    let Some(source) = dashboard.read(cx).source().cloned() else {
+    match action_for(jump.variable.is_some(), jump.on_definition) {
+        Action::Variable => {
+            let anchor = jump.anchor;
+            if let Some(var) = jump.variable {
+                variable_flow(&site.jumper(), var, false, anchor, window, cx);
+            }
+        }
+        Action::Usages => ask_own_usages(site, jump, window, cx),
+        Action::Definitions => ask_definition(site, jump, window, cx),
+    }
+}
+
+/// Show Usages (Shift+F12 and the right-click row).
+pub fn show_usages<T: 'static>(site: Site, jump: Jump, window: &mut Window, cx: &mut Context<T>) {
+    match action_for(jump.variable.is_some(), jump.on_definition) {
+        Action::Variable => {
+            let anchor = jump.anchor;
+            if let Some(var) = jump.variable {
+                variable_flow(&site.jumper(), var, true, anchor, window, cx);
+            }
+        }
+        Action::Usages => ask_own_usages(site, jump, window, cx),
+        Action::Definitions => ask_usages_of_usage(site, jump, window, cx),
+    }
+}
+
+/// The usages of the definition the place is on.
+fn ask_own_usages<T: 'static>(site: Site, jump: Jump, window: &mut Window, cx: &mut Context<T>) {
+    let target = match &jump.own {
+        Some(own) => target_of_definition(own, &jump.lookup, &site.path),
+        None => target_of_lookup(&jump.lookup, &[]),
+    };
+    let ask = Ask {
+        jumper: site.jumper(),
+        target,
+        anchor: jump.anchor,
+        current: Some(site.current(&jump)),
+        types: types_param(cx),
+    };
+    ask_usages(ask, window, cx);
+}
+
+/// Asks for the definitions of `jump` and goes to the answer.
+pub fn ask_definition<T: 'static>(
+    site: Site,
+    jump: Jump,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) {
+    let Some(source) = site.source(cx) else {
         return;
     };
-    let jumper = Jumper {
-        dashboard: dashboard.clone(),
-        task: task.to_owned(),
-        from,
-    };
-    let local: Vec<SymbolHit> = (jump.local.iter())
-        .map(|def| local_hit(def, path))
-        .collect();
-    let query = definition_query(&jump.lookup, path, types_param(cx));
-    let (name, on_definition) = (jump.lookup.name, jump.on_definition);
+    let local = site.local_hits(&jump);
+    let query = definition_query(&jump.lookup, &site.path, types_param(cx));
+    let (name, anchor) = (jump.lookup.name, jump.anchor);
     let request = NavHistory::next_request(cx);
     cx.spawn_in(window, async move |_, cx| {
-        // The daemon holds the request while the worktree is indexed; the footer shows how
-        // far it is, so the toast comes once.
-        let state = source.symbol_state(&jumper.task).await.ok();
-        if state.is_some_and(|state| state.state != "ready") {
-            cx.update(|_, cx| jumper.toast(WAITING, ToastTone::Info, cx))
-                .ok();
-        }
-        let answer = source.definitions(&jumper.task, query).await;
+        let jumper = site.jumper();
+        jumper.say_if_indexing(&source, cx).await;
+        let found = find_definitions(&source, &site, query, local).await;
         cx.update(|window, cx| {
             if !NavHistory::is_newest(cx, request) {
                 return;
             }
-            let failed = answer.as_ref().err().map(reason);
-            let SymbolList { hits, .. } = answer.unwrap_or_default();
-            let hits = merge(local, hits, &jumper.from.path);
-            match failed.filter(|_| hits.is_empty()) {
-                Some(message) => jumper.toast(&message, ToastTone::Error, cx),
-                None => jumper.answered(&name, on_definition, hits, window, cx),
+            match found.failure() {
+                Some(message) => jumper.toast(message, ToastTone::Error, cx),
+                None => answered(&jumper, &name, found, anchor, window, cx),
             }
         })
         .ok();
@@ -197,22 +281,87 @@ pub fn ask_definition<T: 'static>(
     .detach();
 }
 
-/// Whether the file is still in the worktree: its folder lists it. Any answer but a 404 keeps
-/// the place, so a hiccup does not eat the history.
-async fn file_exists(source: &Source, task: &str, path: &str) -> bool {
-    let (folder, name) = split_path(path);
-    match source.list_folder(task, folder.trim_end_matches('/')).await {
-        Ok(entries) => entries
-            .iter()
-            .any(|entry| entry.name == name && entry.kind == EntryKind::File),
-        Err(ClientError::Status { status: 404, .. }) => false,
-        Err(_) => true,
+/// The answers are in: jump, choose or say there is none.
+fn answered(
+    jumper: &Jumper,
+    name: &str,
+    found: Found,
+    anchor: Option<NameAnchor>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let Found { mut hits, cut, .. } = found;
+    match decide(&hits) {
+        Decision::Jump(index) => {
+            if let Some(hit) = hits.get(index) {
+                jumper.jump(hit, cx);
+            }
+        }
+        Decision::Pick => {
+            let cut = cap(&mut hits, cut);
+            let rows = hits.into_iter().map(decl_row).collect();
+            let jumper = jumper.clone();
+            let on_pick = std::rc::Rc::new(move |place: Place, _: &mut Window, cx: &mut App| {
+                jumper.jump_to(&place, cx)
+            });
+            open_declarations(rows, cut, on_pick, anchor, window, cx);
+        }
+        Decision::Nothing => {
+            let text = format!("No definition found for `{name}`.");
+            jumper.toast(&text, ToastTone::Info, cx);
+        }
     }
+}
+
+/// Show Usages on a usage: the definitions first, then the usages of the one it leads to.
+fn ask_usages_of_usage<T: 'static>(
+    site: Site,
+    jump: Jump,
+    window: &mut Window,
+    cx: &mut Context<T>,
+) {
+    let Some(source) = site.source(cx) else {
+        return;
+    };
+    let local = site.local_hits(&jump);
+    let query = definition_query(&jump.lookup, &site.path, types_param(cx));
+    let (lookup, anchor) = (jump.lookup, jump.anchor);
+    let current = Place {
+        path: site.path.clone(),
+        row: jump.place.0,
+        column: jump.place.1,
+    };
+    let types = types_param(cx);
+    let request = NavHistory::next_request(cx);
+    cx.spawn_in(window, async move |_, cx| {
+        let jumper = site.jumper();
+        jumper.say_if_indexing(&source, cx).await;
+        let found = find_definitions(&source, &site, query, local).await;
+        let newest = cx.update(|_, cx| NavHistory::is_newest(cx, request));
+        if !newest.unwrap_or(false) {
+            return;
+        }
+        if let Some(message) = found.failure() {
+            cx.update(|_, cx| jumper.toast(message, ToastTone::Error, cx))
+                .ok();
+            return;
+        }
+        let target = target_after(&lookup, &found.hits);
+        let ask = Ask {
+            jumper,
+            target,
+            anchor,
+            current: Some(current),
+            types,
+        };
+        run_usages(ask, source, request, cx).await;
+    })
+    .detach();
 }
 
 impl FileEditor {
     /// The caret as a place of this file.
-    fn place(&self, cx: &App) -> Place {
+    pub(super) fn place(&self, cx: &App) -> Place {
         let (row, column) = self
             .body
             .as_ref()
@@ -224,10 +373,11 @@ impl FileEditor {
         }
     }
 
-    fn jumper(&self, cx: &App) -> Jumper {
-        Jumper {
+    pub(super) fn site(&self, cx: &App) -> Site {
+        Site {
             dashboard: self.dashboard.clone(),
             task: self.task_id.clone(),
+            path: self.path.clone(),
             from: self.place(cx),
         }
     }
@@ -246,75 +396,19 @@ impl FileEditor {
         let Some(jump) = body.read(cx).view().jump_at(at, cx) else {
             return;
         };
-        let from = self.place(cx);
-        let dashboard = self.dashboard.clone();
-        let (task, path) = (self.task_id.clone(), self.path.clone());
-        ask_definition(&dashboard, &task, &path, from, jump, window, cx);
+        go_to_declaration(self.site(cx), jump, window, cx);
     }
 
-    /// Mod+T: the symbols of the whole worktree.
-    pub fn workspace_symbols(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Shift+F12 and the right-click row Show Usages.
+    pub fn show_usages(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         self.set_rendered(false, window, cx);
-        let jumper = self.jumper(cx);
-        open_workspace_symbols(
-            &self.dashboard,
-            &self.task_id,
-            move |hit, _, cx| jumper.jump(&hit, cx),
-            window,
-            cx,
-        );
-    }
-
-    pub fn go_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.walk(false, window, cx);
-    }
-
-    pub fn go_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.walk(true, window, cx);
-    }
-
-    /// Back or forward to the next place whose file still exists; this place goes on the other
-    /// stack.
-    fn walk(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(source) = self.dashboard.read(cx).source().cloned() else {
+        let Some(body) = self.body.clone() else {
             return;
         };
-        let jumper = self.jumper(cx);
-        cx.spawn_in(window, async move |_, cx| {
-            loop {
-                let task = jumper.task.clone();
-                let popped = cx
-                    .update(|_, cx| {
-                        let stacks = NavHistory::stacks(cx, &task);
-                        if forward {
-                            stacks.pop_forward()
-                        } else {
-                            stacks.pop_back()
-                        }
-                    })
-                    .ok()
-                    .flatten();
-                let Some(place) = popped else {
-                    return;
-                };
-                if !file_exists(&source, &task, &place.path).await {
-                    continue;
-                }
-                cx.update(|_, cx| {
-                    let stacks = NavHistory::stacks(cx, &task);
-                    let left = jumper.from.clone();
-                    if forward {
-                        stacks.keep_back(left);
-                    } else {
-                        stacks.keep_forward(left);
-                    }
-                    jumper.open(&place, cx);
-                })
-                .ok();
-                return;
-            }
-        })
-        .detach();
+        let Some(jump) = body.read(cx).view().jump_at(at, cx) else {
+            return;
+        };
+        show_usages(self.site(cx), jump, window, cx);
     }
 }
 

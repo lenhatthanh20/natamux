@@ -68,13 +68,14 @@ fn go_to_definition_workspace_symbols_and_history_have_keys_and_actions() {
     };
     for (id, key) in [
         ("editor.go-to-definition", "F12"),
+        ("editor.show-usages", "Shift+F12"),
         ("editor.workspace-symbols", "Mod+T"),
         ("editor.go-back", back),
         ("editor.go-forward", forward),
     ] {
         let command = command_by_id(id);
         assert_eq!(command.map(|c| c.keys), Some(&[key][..]), "{id}");
-        let contexts: &[&str] = if id == "editor.go-to-definition" {
+        let contexts: &[&str] = if matches!(id, "editor.go-to-definition" | "editor.show-usages") {
             &[DIFF_VIEW, FILE_VIEW]
         } else {
             &[FILE_VIEW]
@@ -82,6 +83,17 @@ fn go_to_definition_workspace_symbols_and_history_have_keys_and_actions() {
         assert_eq!(command.map(|c| c.contexts), Some(contexts), "{id}");
         assert!(crate::app::shortcuts::action_for(id).is_some(), "{id}");
     }
+}
+
+/// T-0443: the command reads as PhpStorm's action, and Show usages is a command of its own.
+#[test]
+fn the_definition_commands_have_their_titles() {
+    let title = |id| command_by_id(id).map(|command| command.title);
+    assert_eq!(
+        title("editor.go-to-definition"),
+        Some("Go to declaration or usages")
+    );
+    assert_eq!(title("editor.show-usages"), Some("Show usages"));
 }
 
 #[test]

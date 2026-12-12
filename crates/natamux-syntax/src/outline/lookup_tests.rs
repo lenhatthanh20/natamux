@@ -30,6 +30,8 @@ fn want_text_round_trips() {
         Want::Method,
         Want::Callable,
         Want::Const,
+        Want::Property,
+        Want::File,
     ] {
         assert_eq!(Want::parse(want.as_str()), want);
     }
@@ -140,4 +142,153 @@ fn other_languages_use_the_generic_rule() {
     assert_eq!(look("a.ts", "const a = new §Foo();").want, Want::Class);
     assert_eq!(look("a.ts", "let a: §Foo;").want, Want::Class);
     assert_eq!(look("a.py", "x = 1 + §y").want, Want::Any);
+}
+
+#[test]
+fn property_access() {
+    let own = php("class B { function r() { return $this->§repo; } }");
+    assert_eq!(
+        (own.want, own.self_class.as_deref()),
+        (Want::Property, Some("B"))
+    );
+    let typed = php("function f(Foo $x) { return $x->§prop; }");
+    assert_eq!(
+        (typed.want, typed.class.as_deref()),
+        (Want::Property, Some("Foo"))
+    );
+    let null_safe = php("function f(Foo $x) { return $x?->§prop; }");
+    assert_eq!(null_safe.want, Want::Property);
+    let statics = php("Foo::$§bar;");
+    assert_eq!(
+        (
+            statics.name.as_str(),
+            statics.want,
+            statics.class.as_deref()
+        ),
+        ("bar", Want::Property, Some("Foo"))
+    );
+    let own_static = php("class B { function r() { return self::$§bar; } }");
+    assert_eq!(own_static.self_class.as_deref(), Some("B"));
+}
+
+#[test]
+fn bare_constants() {
+    assert_eq!(php("$a = §LIMIT;").want, Want::Const);
+    assert_eq!(php("foo(§LIMIT);").want, Want::Const);
+    assert_eq!(php("$a = §true;").want, Want::Any);
+    assert_eq!(php("const A = 1;\nconst §B = A;").want, Want::Any);
+}
+
+#[test]
+fn class_names_are_full_names() {
+    let imported = php("namespace App;\nuse Lib\\Foo;\n$a = new §Foo();");
+    assert_eq!(
+        (
+            imported.name.as_str(),
+            imported.want,
+            imported.class.as_deref()
+        ),
+        ("Foo", Want::Class, Some("Lib\\Foo"))
+    );
+    let local = php("namespace App;\n$a = new §Foo();");
+    assert_eq!(local.class.as_deref(), Some("App\\Foo"));
+    let hint = php("namespace App;\nfunction f(§Foo $x) {}");
+    assert_eq!(hint.class.as_deref(), Some("App\\Foo"));
+    let qualified = php("$a = new \\App\\§Foo();");
+    assert_eq!(qualified.class.as_deref(), Some("App\\Foo"));
+    let scoped = php("namespace App;\n§Foo::create();");
+    assert_eq!(
+        (scoped.want, scoped.class.as_deref()),
+        (Want::Class, Some("App\\Foo"))
+    );
+    let class_const = php("namespace App;\n§Foo::class;");
+    assert_eq!(class_const.class.as_deref(), Some("App\\Foo"));
+    let test = php("namespace App;\n$a instanceof §Foo;");
+    assert_eq!(test.class.as_deref(), Some("App\\Foo"));
+    let caught = php("namespace App;\ntry {} catch (§Foo $e) {}");
+    assert_eq!(caught.class.as_deref(), Some("App\\Foo"));
+}
+
+#[test]
+fn use_statement_names() {
+    let class = php("use App\\§Foo;");
+    assert_eq!(
+        (class.name.as_str(), class.want, class.class.as_deref()),
+        ("Foo", Want::Class, Some("App\\Foo"))
+    );
+    let group = php("use App\\{§Foo, Bar};");
+    assert_eq!(group.class.as_deref(), Some("App\\Foo"));
+    let function = php("use function App\\§helper;");
+    assert_eq!((function.want, function.class), (Want::Function, None));
+}
+
+#[test]
+fn doc_tag_types() {
+    let var = php("namespace App;\nuse Lib\\Foo;\n/** @var §Foo $x */\n$x = 1;");
+    assert_eq!(
+        (var.want, var.class.as_deref()),
+        (Want::Class, Some("Lib\\Foo"))
+    );
+    let union = php("namespace App;\n/** @param Foo|§Bar $x */\nfunction f($x) {}");
+    assert_eq!(union.class.as_deref(), Some("App\\Bar"));
+    let swapped = php("namespace App;\n/** @var $x §Foo */\n$x = 1;");
+    assert_eq!(swapped.class.as_deref(), Some("App\\Foo"));
+    let thrown = php("namespace App;\n/**\n * @throws §Oops\n */\nfunction f() {}");
+    assert_eq!(thrown.class.as_deref(), Some("App\\Oops"));
+    let primitive = php("/** @return §int */\nfunction f() {}");
+    assert_eq!(primitive.class, None);
+    let prose = php("/** Returns §Foo for you. */\nfunction f() {}");
+    assert_eq!(prose.class, None);
+}
+
+#[test]
+fn this_alone_is_the_enclosing_class() {
+    let found = php("namespace App;\nclass B { function r() { return $§this; } }");
+    assert_eq!(
+        (found.name.as_str(), found.want, found.class.as_deref()),
+        ("B", Want::Class, Some("App\\B"))
+    );
+}
+
+#[test]
+fn include_strings_are_files() {
+    let plain = php("require_once 'lib/§util.php';");
+    assert_eq!(
+        (plain.name.as_str(), plain.want),
+        ("lib/util.php", Want::File)
+    );
+    let call = php("include(\"a/§b.php\");");
+    assert_eq!((call.name.as_str(), call.want), ("a/b.php", Want::File));
+    let joined = php("require __DIR__ . '/§d.php';");
+    assert_ne!(joined.want, Want::File);
+    let other = php("$x = 'lib/§util.php';");
+    assert_ne!(other.want, Want::File);
+}
+
+#[test]
+fn receivers_that_are_properties_or_calls() {
+    let prop = php("class B { function r() { $this->repo->§find(); } }");
+    assert_eq!(
+        (prop.want, prop.prop),
+        (Want::Method, Some(("B".to_string(), "repo".to_string())))
+    );
+    let member = php("class B { function r() { return $this->repo->§size; } }");
+    assert_eq!(
+        (member.want, member.prop),
+        (Want::Property, Some(("B".to_string(), "repo".to_string())))
+    );
+    let method = php("class B { function r() { $this->make()->§run(); } }");
+    assert_eq!(
+        method.call,
+        Some((Some("B".to_string()), "make".to_string()))
+    );
+    let scoped = php("namespace App;\nFoo::make()->§run();");
+    assert_eq!(
+        scoped.call,
+        Some((Some("App\\Foo".to_string()), "make".to_string()))
+    );
+    let function = php("make()->§run();");
+    assert_eq!(function.call, Some((None, "make".to_string())));
+    let typed = php("function f(Foo $x) { $x->repo->§find(); }");
+    assert_eq!(typed.prop, Some(("Foo".to_string(), "repo".to_string())));
 }

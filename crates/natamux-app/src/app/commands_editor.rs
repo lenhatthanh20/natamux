@@ -18,6 +18,7 @@ actions!(
         ReplaceInEditor,
         ReplaceAll,
         GoToDefinition,
+        ShowUsages,
         WorkspaceSymbols,
         GoBack,
         GoForward
@@ -116,12 +117,20 @@ pub const EDITOR_COMMANDS: &[Command] = &[
         group(
             command(
                 "editor.go-to-definition",
-                "Go to definition",
+                "Go to declaration or usages",
                 Category::View,
             ),
             SheetGroup::Editor,
         ),
         &["F12"],
+        &[DIFF_VIEW, FILE_VIEW],
+    )),
+    in_workspace(keys(
+        group(
+            command("editor.show-usages", "Show usages", Category::View),
+            SheetGroup::Editor,
+        ),
+        &["Shift+F12"],
         &[DIFF_VIEW, FILE_VIEW],
     )),
     in_workspace(keys(

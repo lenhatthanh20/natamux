@@ -166,6 +166,7 @@ fn command_icon(id: &str) -> Option<&'static str> {
         "tab.editor" => "file-code",
         "files.show" => "folder-tree",
         "files.open-by-name" => "file-text",
+        "editor.show-usages" => "list-tree",
         "files.find-in-files" => "search",
         "files.replace-in-files" => "pencil",
         "zoom.in" => "plus",

@@ -1,8 +1,6 @@
-//! The two symbol pickers of the index (T-0434), one dialog with two sources:
-//! - Go to Definition with more than one answer: the rows are given, no search box;
-//! - Go to symbol in workspace (Mod+T): a search box over the daemon's `symbols` route, asked
-//!   again 100 ms after the last key. While the worktree is indexed, a muted top row says how far
-//!   it is.
+//! Go to symbol in workspace (Mod+T, T-0434): a search box over the daemon's `symbols` route,
+//! asked again 100 ms after the last key. While the worktree is indexed, a muted top row says how
+//! far it is. Several definitions of one name are Choose Declaration (`usages_popup.rs`).
 //!
 //! Up and Down move, Enter or a click picks. The caller opens the file at the hit.
 
@@ -33,6 +31,7 @@ const DEBOUNCE: Duration = Duration::from_millis(100);
 /// How often the build's progress is read while the dialog shows it.
 const POLL: Duration = Duration::from_secs(1);
 
+const TITLE: &str = "Go to symbol in workspace";
 pub const NO_QUERY: &str = "Type the name of a class, function or method.";
 pub const NO_MATCH: &str = "No symbol matches.";
 pub const FAILED: &str = "Could not search the symbols.";
@@ -49,19 +48,6 @@ struct Workspace {
 /// The muted top row while the worktree is indexed.
 pub fn indexing_text(percent: u32) -> String {
     format!("Indexing\u{2026} {percent} %")
-}
-
-/// Opens the picker on the `hits` of Go to Definition; `on_pick` gets the picked one.
-pub fn open_definitions(
-    hits: Vec<SymbolHit>,
-    on_pick: impl Fn(SymbolHit, &mut Window, &mut App) + 'static,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let picker = cx.new(|cx| SymbolPicker::new(None, None, hits, Rc::new(on_pick), cx));
-    let focus = picker.read(cx).first_focus(cx);
-    DialogLayer::open(picker, window, cx);
-    window.focus(&focus, cx);
 }
 
 /// Opens Go to symbol in workspace for `task_id`.
@@ -369,14 +355,9 @@ impl Render for SymbolPicker {
                 .py_2()
                 .child(Label::new(text).size(LabelSize::Small).color(Color::Muted))
         };
-        let title = if self.workspace.is_some() {
-            "Go to symbol in workspace"
-        } else {
-            "Go to definition"
-        };
         let building = self.progress.map(|percent| muted(indexing_text(percent)));
         let note = self.note(cx).map(|text| muted(text.to_owned()));
-        let frame = DialogFrame::new(title, cx.listener(|_, _, _, cx| cx.emit(DismissEvent)))
+        let frame = DialogFrame::new(TITLE, cx.listener(|_, _, _, cx| cx.emit(DismissEvent)))
             .body_padded()
             .children(self.input.as_ref().map(|input| input_box(input, cx)))
             .children(building)

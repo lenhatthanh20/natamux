@@ -45,6 +45,7 @@ impl TextInput {
         let Some(code) = self.code.as_mut() else {
             return;
         };
+        code.hover.drop_hint();
         code.bar.scrolled_at = Some(now);
         code.bar._hide = Some(cx.spawn(async move |input, cx| {
             cx.background_executor().timer(BAR_SHOWS_FOR).await;

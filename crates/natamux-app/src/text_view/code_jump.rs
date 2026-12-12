@@ -1,26 +1,76 @@
 //! Go to Definition in a code view (T-0434): the name under the caret or the pointer, what the
 //! syntax says about it (`natamux_syntax::lookup`), the definitions the buffer itself holds
 //! (unsaved edits count), and the Mod+hover link (underline, hand pointer). The daemon's index
-//! answers for the other files (`files/definitions.rs`).
+//! answers for the other files (`files/definitions.rs`). T-0443 adds the PHP variable answer, the
+//! name's window place and the buffer text, for the usages popup and the hover hint.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use gpui::{App, Bounds, Context, Modifiers, MouseDownEvent, Pixels, Point, Window, point, px};
-use natamux_syntax::definitions::{Definition, Kind, definitions_named};
+use natamux_syntax::definitions::{Definition, Kind, definitions_named, signature_line};
+use natamux_syntax::languages::Lang;
 use natamux_syntax::lookup::{Lookup, Want, lookup_at};
+use natamux_syntax::php_vars::{VarAnswer, VarPlace, variable_at};
+use tree_sitter::Tree;
 
 use super::code_view::CodeView;
 use super::element::Layout;
 use super::text_box::TextEvent;
 use super::text_input::TextInput;
 
-/// What Go to Definition asks of the buffer at one place.
+/// Where a name is, in window coordinates, so a popup or a hint can sit at it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NameAnchor {
+    /// x: the start of the name; y: the bottom of its line.
+    pub below: Point<Pixels>,
+    /// x: the start of the name; y: the top of its line.
+    pub above: Point<Pixels>,
+}
+
+/// One occurrence of a PHP variable, as a row of the usages popup.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VarRow {
+    pub row: u32,
+    pub column: u32,
+    /// The line without its leading white space.
+    pub line_text: String,
+    /// The name inside `line_text`, in chars.
+    pub range: (u32, u32),
+    /// The occurrence the place is on.
+    pub current: bool,
+}
+
+/// What the buffer says about the PHP variable at a place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VarJump {
+    pub name: String,
+    pub is_param: bool,
+    pub type_name: Option<String>,
+    /// Row and column (0-based, chars) of the declaration.
+    pub declaration: Option<(u32, u32)>,
+    pub on_declaration: bool,
+    /// The occurrences in the scope, in source order; a parameter's declaration is not one.
+    pub rows: Vec<VarRow>,
+}
+
+/// What Go to Declaration or Usages asks of the buffer at one place.
 pub struct Jump {
     pub lookup: Lookup,
     /// The definitions of the buffer that fit, not the one the place is on.
     pub local: Vec<Definition>,
     /// The place is the name of a definition itself.
     pub on_definition: bool,
+    /// That definition.
+    pub own: Option<Definition>,
+    pub variable: Option<VarJump>,
+    pub anchor: Option<NameAnchor>,
+    /// Row and column (0-based, chars) of the start of the name.
+    pub place: (u32, u32),
+    /// The source line of the place's row, as a hint on a declaration shows it.
+    pub line: String,
+    /// The buffer text, for the hint lines of the local hits.
+    pub text: Arc<str>,
 }
 
 /// The word around `at`: letters, digits, `_` and the chars `extra` (the language's
@@ -63,28 +113,143 @@ pub fn fits(want: Want, kind: Kind) -> bool {
         Want::Method => kind == Kind::Method,
         Want::Callable => matches!(kind, Kind::Function | Kind::Method),
         Want::Const => kind == Kind::Const,
+        Want::Property => kind == Kind::Property,
+        Want::File => kind == Kind::File,
     }
 }
 
 /// The definitions of the lookup's name that fit it, minus the one whose name holds `cursor`
-/// (0-based row and column); and whether there was one.
+/// (0-based row and column); and that one.
 pub(super) fn local_hits(
     defs: Vec<Definition>,
     lookup: &Lookup,
     cursor: (u32, u32),
-) -> (Vec<Definition>, bool) {
-    let mut on_definition = false;
+) -> (Vec<Definition>, Option<Definition>) {
+    let mut own_def = None;
     let hits = defs
         .into_iter()
         .filter(|def| def.name == lookup.name && fits(lookup.want, def.kind))
         .filter(|def| {
             let end = def.column + def.name.chars().count() as u32;
             let own = def.row == cursor.0 && def.column <= cursor.1 && cursor.1 <= end;
-            on_definition |= own;
+            if own && own_def.is_none() {
+                own_def = Some(def.clone());
+            }
             !own
         })
         .collect();
-    (hits, on_definition)
+    (hits, own_def)
+}
+
+/// The anchor of a name whose rect in the text is `rect`, the text's origin in the window `origin`.
+fn anchor_at(origin: Point<Pixels>, rect: Bounds<Pixels>) -> NameAnchor {
+    let x = origin.x + rect.origin.x;
+    NameAnchor {
+        below: point(x, origin.y + rect.bottom()),
+        above: point(x, origin.y + rect.origin.y),
+    }
+}
+
+/// The occurrence `place` of a variable as a row: its line without leading white space.
+fn var_row(text: &str, place: &VarPlace, at: usize) -> VarRow {
+    let (row, column) = row_column(text, place.start);
+    let line_start = text
+        .get(..place.start)
+        .and_then(|before| before.rfind('\n'))
+        .map_or(0, |found| found + 1);
+    let line_end = text[place.start..]
+        .find('\n')
+        .map_or(text.len(), |found| place.start + found);
+    let line = text[line_start..line_end].trim_end_matches('\r');
+    let kept = line.trim_start();
+    let lead = line_start + (line.len() - kept.len());
+    let before = text.get(lead..place.start).unwrap_or("").chars().count() as u32;
+    let width = text
+        .get(place.start..place.end)
+        .unwrap_or("")
+        .chars()
+        .count() as u32;
+    VarRow {
+        row,
+        column,
+        line_text: kept.to_owned(),
+        range: (before, before + width),
+        current: place.start <= at && at <= place.end,
+    }
+}
+
+/// The variable answer of the syntax, for the buffer `text` with the place at byte `at`.
+pub(super) fn var_jump(answer: &VarAnswer, text: &str, at: usize) -> VarJump {
+    let declaration = answer.declaration.as_ref();
+    let rows = answer
+        .occurrences
+        .iter()
+        .filter(|place| !(answer.is_param && declaration.is_some_and(|d| d.start == place.start)))
+        .map(|place| var_row(text, place, at))
+        .collect();
+    VarJump {
+        name: answer.name.clone(),
+        is_param: answer.is_param,
+        type_name: answer.type_name.clone(),
+        declaration: declaration.map(|place| row_column(text, place.start)),
+        on_declaration: declaration.is_some_and(|place| place.start <= at && at <= place.end),
+        rows,
+    }
+}
+
+/// The name only: no tree, so no local hits and no variable answer.
+pub(super) fn bare_jump(text: Arc<str>, word: Range<usize>, anchor: Option<NameAnchor>) -> Jump {
+    let place = row_column(&text, word.start);
+    let lookup = Lookup {
+        name: text[word].to_owned(),
+        want: Want::Any,
+        class: None,
+        self_class: None,
+        call: None,
+        prop: None,
+    };
+    Jump {
+        lookup,
+        local: Vec::new(),
+        on_definition: false,
+        own: None,
+        variable: None,
+        anchor,
+        place,
+        line: signature_line(&text, place.0),
+        text,
+    }
+}
+
+/// The jump of the name `word` of `text`, whose caret or pointer is at byte `at`. `defs_of` gives
+/// the definitions of the buffer for the lookup.
+pub(super) fn tree_jump(
+    (lang, tree): (&'static Lang, &Tree),
+    text: Arc<str>,
+    at: usize,
+    word: Range<usize>,
+    anchor: Option<NameAnchor>,
+    defs_of: impl FnOnce(&Lookup) -> Vec<Definition>,
+) -> Jump {
+    let start = word.start;
+    let lookup = lookup_at(lang, tree, &text, at, word);
+    let (local, own) = local_hits(defs_of(&lookup), &lookup, row_column(&text, at));
+    let variable = (lang.name == "PHP")
+        .then(|| variable_at(tree, &text, at))
+        .flatten()
+        .map(|answer| var_jump(&answer, &text, at));
+    let place = row_column(&text, start);
+    Jump {
+        lookup,
+        local,
+        on_definition: own.is_some(),
+        own,
+        variable,
+        anchor,
+        place,
+        line: signature_line(&text, place.0),
+        text,
+    }
 }
 
 impl CodeView {
@@ -106,28 +271,21 @@ impl CodeView {
         let at = at.unwrap_or_else(|| input.model.head());
         let word = word_at(text, at, input.word_chars())?;
         let code = input.code.as_ref()?;
+        let anchor = input.name_anchor(word.clone());
+        let text: Arc<str> = Arc::from(text);
         let (Some(lang), Some(tree)) = (code.lang, code.tree()) else {
-            let lookup = Lookup {
-                name: text[word].to_owned(),
-                want: Want::Any,
-                class: None,
-                self_class: None,
-                call: None,
-            };
-            return Some(Jump {
-                lookup,
-                local: Vec::new(),
-                on_definition: false,
-            });
+            return Some(bare_jump(text, word, anchor));
         };
-        let lookup = lookup_at(lang, tree, text, at, word);
-        let defs = definitions_named(lang, tree, text, &lookup.name);
-        let (local, on_definition) = local_hits(defs, &lookup, row_column(text, at));
-        Some(Jump {
-            lookup,
-            local,
-            on_definition,
-        })
+        let buffer = text.clone();
+        let defs_of = |lookup: &Lookup| definitions_named(lang, tree, &buffer, &lookup.name);
+        Some(tree_jump((lang, tree), text, at, word, anchor, defs_of))
+    }
+
+    /// Shows `text` as the Mod+hover hint over the current link; None hides it. Ignored when
+    /// the link is no longer the word at `at`.
+    pub fn set_hint(&self, at: usize, text: Option<String>, cx: &mut App) {
+        self.input_ref()
+            .update(cx, |input, cx| input.set_hint(at, text, cx));
     }
 
     /// The caret's 0-based row and column in chars.
@@ -215,6 +373,17 @@ impl TextInput {
             code.link = link;
             cx.notify();
         }
+        self.watch_rest(cx);
+    }
+
+    /// Where the name `shown` (a range of the shown text) is in the window, from the last layout.
+    pub(super) fn name_anchor(&self, shown: Range<usize>) -> Option<NameAnchor> {
+        let bounds = self.last_bounds?;
+        let laid = self.laid.as_ref()?;
+        let origin = bounds.origin + point(laid.inset, px(0.)) - self.scroll;
+        let range = self.to_display(shown.start)..self.to_display(shown.end);
+        let rect = laid.selection_rects(range).into_iter().next()?;
+        Some(anchor_at(origin, rect))
     }
 
     /// A Mod+click on a name: the caret goes there and the owner is told. False: not one.

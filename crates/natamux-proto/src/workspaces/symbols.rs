@@ -17,6 +17,9 @@ pub struct SymbolHit {
     /// Found through a known class or as the only match: the editor may jump without a picker.
     #[serde(default)]
     pub exact: bool,
+    /// The declaration's source line, only when the query had `withLine`.
+    #[serde(default)]
+    pub line: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -61,6 +64,56 @@ pub struct DefinitionQuery {
     pub from: String,
     #[serde(default)]
     pub types: String,
+    /// The receiver is this property: class full name and property name.
+    #[serde(default)]
+    pub prop_class: Option<String>,
+    #[serde(default)]
+    pub prop_name: Option<String>,
+    #[serde(default)]
+    pub with_line: bool,
+}
+
+/// Where the usages of a name are wanted. `kind`: class, function, method, const, property, other.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageQuery {
+    pub name: String,
+    pub kind: String,
+    #[serde(default)]
+    pub class: Option<String>,
+    #[serde(default)]
+    pub path: String,
+    #[serde(default)]
+    pub row: u32,
+    #[serde(default)]
+    pub column: u32,
+    #[serde(default)]
+    pub after: String,
+    #[serde(default)]
+    pub types: String,
+}
+
+/// One usage. `range` is the name inside `line_text`, in chars.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Usage {
+    pub path: String,
+    pub row: u32,
+    pub column: u32,
+    pub line_text: String,
+    pub range: (u32, u32),
+}
+
+/// `truncated` is "time" when the search ran out of time.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsageList {
+    #[serde(default)]
+    pub usages: Vec<Usage>,
+    #[serde(default)]
+    pub next: Option<String>,
+    #[serde(default)]
+    pub truncated: Option<String>,
 }
 
 #[cfg(test)]
@@ -74,6 +127,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(list.hits[0].container, None);
+        assert_eq!(list.hits[0].line, None);
         assert!(!list.hits[0].exact && !list.truncated);
         let state: IndexState = serde_json::from_str(r#"{"state":"building","done":4}"#).unwrap();
         assert_eq!((state.done, state.total), (4, 0));
@@ -90,5 +144,26 @@ mod tests {
         };
         let text = serde_json::to_string(&query).unwrap();
         assert!(text.contains("\"selfClass\":\"App\\\\A\""));
+    }
+
+    #[test]
+    fn a_usage_list_uses_camel_case_and_reads_missing_fields() {
+        let list: UsageList = serde_json::from_str(
+            r#"{"usages":[{"path":"a.rs","row":1,"column":2,"lineText":"x","range":[0,1]}],"next":"b.rs"}"#,
+        )
+        .unwrap();
+        assert_eq!(list.usages[0].line_text, "x");
+        assert_eq!(list.truncated, None);
+        let text = serde_json::to_string(&list).unwrap();
+        assert!(text.contains("\"lineText\""));
+        let query: UsageQuery = serde_json::from_str(r#"{"name":"a","kind":"method"}"#).unwrap();
+        assert_eq!(query.after, "");
+        let def = DefinitionQuery {
+            prop_class: Some("A".into()),
+            with_line: true,
+            ..Default::default()
+        };
+        let text = serde_json::to_string(&def).unwrap();
+        assert!(text.contains("\"propClass\"") && text.contains("\"withLine\":true"));
     }
 }

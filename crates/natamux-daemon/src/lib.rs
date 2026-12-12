@@ -182,6 +182,8 @@ pub mod workspaces {
         pub mod parse;
         pub mod queue;
         pub mod resolve;
+        pub mod resolve_files;
+        pub mod usages;
         pub mod worktree;
     }
 }

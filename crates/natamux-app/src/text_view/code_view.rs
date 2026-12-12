@@ -26,6 +26,7 @@ use tree_sitter::{Point, Tree};
 use super::code_bar::{BAR_WIDTH, Bar};
 use super::code_editor::{Labels, OpenMenu};
 use super::code_gutter::Caches;
+use super::code_hint::Hover;
 use super::code_langs::typing_for;
 use super::code_marks::LineMark;
 use super::code_rules::{Typing, find_all};
@@ -271,6 +272,8 @@ pub struct Code {
     /// Mod held, the link.
     pub(super) jump: bool,
     pub(super) link: Option<Range<usize>>,
+    /// The rest timer and the hint of the link (`code_hint.rs`).
+    pub(super) hover: Hover,
 }
 
 impl Code {
@@ -311,6 +314,7 @@ impl Code {
             marks: Vec::new(),
             jump: false,
             link: None,
+            hover: Hover::default(),
         }
     }
 
@@ -351,6 +355,7 @@ impl TextInput {
         let Some(code) = self.code.as_mut() else {
             return;
         };
+        code.hover.drop_hint();
         let logged = self.model.take_logged();
         let edits: Option<Vec<Splice>> = logged
             .as_ref()

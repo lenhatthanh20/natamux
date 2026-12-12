@@ -21,6 +21,8 @@ pub struct PhpFacts {
     pub classes: Vec<PhpClass>,
     /// ("Class::method" or "function", full type name), from a type hint or `@return`.
     pub returns: Vec<(String, String)>,
+    /// ("Full\\Class::prop", full type name), from a type hint or `@var`; promoted parameters too.
+    pub props: Vec<(String, String)>,
     /// Literal `require`/`include` paths as written.
     pub includes: Vec<String>,
 }
@@ -196,6 +198,8 @@ impl Walk<'_> {
                 self.function(node);
                 self.children(node);
             }
+            "property_declaration" => self.property(node),
+            "property_promotion_parameter" => self.promoted(node),
             "include_expression"
             | "include_once_expression"
             | "require_expression"
@@ -300,6 +304,68 @@ impl Walk<'_> {
         self.facts.returns.push((key, kind));
     }
 
+    /// `private Repo $repo;` or `/** @var Repo */ private $repo;`: the type goes to every
+    /// property of the declaration.
+    fn property(&mut self, node: Node) {
+        let raw = node
+            .child_by_field_name("type")
+            .and_then(|kind| pick_type(node_text(kind, self.text)))
+            .or_else(|| {
+                let doc = doc_of(node, self.text);
+                let words = doc_tags(doc, "@var").into_iter().next()?;
+                let word = words.into_iter().find(|word| !word.starts_with('$'))?;
+                pick_type(word)
+            });
+        let names: Vec<String> = kids(node)
+            .into_iter()
+            .filter(|kid| kid.kind() == "property_element")
+            .filter_map(|element| {
+                let var = kids(element)
+                    .into_iter()
+                    .find(|kid| kid.kind() == "variable_name")?;
+                Some(
+                    node_text(var, self.text)
+                        .trim_start_matches('$')
+                        .to_string(),
+                )
+            })
+            .collect();
+        for name in names {
+            self.add_prop(&name, raw.clone());
+        }
+    }
+
+    fn promoted(&mut self, node: Node) {
+        let name = node.child_by_field_name("name").map(|var| {
+            node_text(var, self.text)
+                .trim_start_matches('$')
+                .to_string()
+        });
+        let raw = node
+            .child_by_field_name("type")
+            .and_then(|kind| pick_type(node_text(kind, self.text)));
+        if let Some(name) = name {
+            self.add_prop(&name, raw);
+        }
+    }
+
+    fn add_prop(&mut self, name: &str, raw: Option<String>) {
+        let owner = self
+            .current
+            .and_then(|at| self.facts.classes.get(at))
+            .map(|class| class.name.clone());
+        let (Some(owner), Some(raw)) = (owner, raw) else {
+            return;
+        };
+        // `self` and `static` are the class itself; a leading `\` keeps them from resolving.
+        let kind = if matches!(raw.as_str(), "self" | "static") {
+            format!("\\{owner}")
+        } else {
+            raw
+        };
+        self.facts.props.push((format!("{owner}::{name}"), kind));
+    }
+
     fn include(&mut self, node: Node) {
         let mut cursor = node.walk();
         let mut arg = node.named_children(&mut cursor).next();
@@ -335,7 +401,7 @@ pub fn php_facts(tree: &Tree, text: &str) -> PhpFacts {
             *name = full_name(&resolved, name);
         }
     }
-    for (_, kind) in &mut facts.returns {
+    for (_, kind) in facts.returns.iter_mut().chain(facts.props.iter_mut()) {
         *kind = full_name(&resolved, kind);
     }
     facts
