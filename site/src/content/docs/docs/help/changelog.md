@@ -7,6 +7,11 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.2.1 (2026-12-13)
+
+- Fix: a file that was open before its extension was set in **Settings → Editor → Languages** gets its colours and Go to Definition at once. See [Custom file extensions](/docs/guides/desktop-app/#custom-file-extensions).
+- Fix: the code index covers files with a custom extension from the start, not after the first Go to Definition.
+
 ## v1.2.0 (2026-12-12)
 
 - **Find in Files** (`Mod+Shift+F`) and **Replace in Files** (`Mod+Shift+H`), and a smarter `Mod+P`. See [Files of the worktree](/docs/guides/dashboard/#files-of-the-worktree) and [Shortcuts](/docs/reference/shortcuts/#find-in-files).
