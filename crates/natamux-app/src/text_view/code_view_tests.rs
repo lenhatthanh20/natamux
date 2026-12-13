@@ -534,3 +534,34 @@ fn the_other_places_in_view_paint_as_before_in_a_long_text(cx: &mut TestAppConte
     assert!(want.len() > 5, "places in view: {}", want.len());
     assert_eq!(got, want);
 }
+
+/// T-0445 P3: with nothing selected, every whole-word place of the word at the caret is marked,
+/// the one at the caret too; the marks follow the caret.
+#[gpui::test]
+fn the_word_at_the_caret_is_marked_in_every_place(cx: &mut TestAppContext) {
+    let (input, _, cx) = open("x.txt", "foo foobar foo\nab a", cx);
+    let places = |cx: &mut VisualTestContext| {
+        input.read_with(cx, |input, _| {
+            let code = input.code.as_ref().unwrap();
+            code.other_occurrences(input.model.selection().range())
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    };
+    select(&input, 1, 1, cx);
+    assert!(places(cx).is_empty(), "before the wait");
+    wait(cx);
+    assert_eq!(places(cx), vec![0..3, 11..14]);
+    select(&input, 3, 3, cx);
+    assert_eq!(places(cx), vec![0..3, 11..14], "same word: the marks stay");
+    select(&input, 16, 16, cx);
+    assert!(places(cx).is_empty(), "another word: no stale marks");
+    wait(cx);
+    assert_eq!(places(cx), vec![15..17]);
+    select(&input, 19, 19, cx);
+    wait(cx);
+    assert!(places(cx).is_empty(), "a word of one char");
+    select(&input, 0, 3, cx);
+    wait(cx);
+    assert_eq!(places(cx), vec![4..7, 11..14], "a selection: as before");
+}

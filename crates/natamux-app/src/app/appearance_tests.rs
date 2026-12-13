@@ -5,6 +5,7 @@ use serde_json::json;
 use theme::ActiveTheme;
 
 use super::*;
+use crate::app::editor_font::{EditorFont, LineHeight};
 use crate::app::test_views;
 use crate::components::colors::CLEAR;
 
@@ -195,6 +196,37 @@ fn the_zoom_level_scales_every_font(cx: &mut TestAppContext) {
         assert_eq!(f32::from(own.buffer_font_size), 15.6);
         let terminal = own.terminal_font.as_ref().map(|(_, size)| f32::from(*size));
         assert_eq!(terminal, Some(16.8));
+    });
+}
+
+// T-0445 P4: the editor font goes to the theme settings and the own values at once; a terminal
+// with no font of its own keeps the built-in size.
+#[gpui::test]
+fn the_editor_font_changes_code_and_not_the_terminal(cx: &mut TestAppContext) {
+    test_views::init(cx);
+    cx.update(|cx| {
+        let view = ViewState {
+            ui_size: "large".into(),
+            editor_font: EditorFont {
+                size: 16.,
+                line_height: LineHeight::Standard,
+            },
+            ..ViewState::default()
+        };
+        apply(&view, cx);
+        let shown = theme::theme_settings(cx).clone();
+        assert_eq!(f32::from(shown.buffer_font_size), 17.2);
+        assert_eq!(shown.line_height(), 1.3);
+        assert_eq!(f32::from(shown.ui_font_size), 17.2);
+        let own = cx.global::<Appearance>();
+        assert_eq!(own.buffer_font_size, shown.buffer_font_size);
+        assert_eq!(own.buffer_line_height, 1.3);
+        assert_eq!(own.terminal_font, None);
+        assert_eq!(f32::from(own.built_in_size), 14.0);
+        apply(&ViewState::default(), cx);
+        let own = cx.global::<Appearance>();
+        assert_eq!(f32::from(own.buffer_font_size), 13.0);
+        assert_eq!(own.buffer_line_height, 1.618);
     });
 }
 

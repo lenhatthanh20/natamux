@@ -19,7 +19,7 @@ use crate::components::menu::{MenuLayer, icon_entry};
 use crate::components::resize_handle::ResizeHandle;
 use crate::components::resize_rules::{Edge, Resize};
 use crate::components::skeleton::{Loading, SkeletonList};
-use crate::components::text_size::row_text;
+use crate::components::text_size::{TREE_ROW_HEIGHT, row_text};
 use crate::files::file_icon_view::file_icon;
 use crate::git::change_rules::{split_path, status_tone};
 use crate::git::change_tree::{FileViewMode, entry_counts};
@@ -46,11 +46,9 @@ impl ChangesView {
                 .into_any_element();
         }
         let Some(list) = self.list.as_ref() else {
+            let skeleton = SkeletonList::new(6, TREE_ROW_HEIGHT);
             return root
-                .child(
-                    Loading::new("changes-panel-loading", true, SkeletonList::new(6, 28.))
-                        .content(div()),
-                )
+                .child(Loading::new("changes-panel-loading", true, skeleton).content(div()))
                 .into_any_element();
         };
         if list.is_empty() {

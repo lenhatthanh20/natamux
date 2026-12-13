@@ -1,8 +1,9 @@
 //! Theme and UI size, and the theme settings the app makes of them (`lib/theme.ts`,
 //! `lib/ui-size.ts` of the web).
 
-use theme::{ThemeMode, ThemeSettings};
+use theme::{ThemeMode, ThemeSettings, zoomed};
 
+use crate::app::editor_font::EditorFont;
 use crate::app::theme_catalog::ThemeNames;
 use crate::components::colors::CLEAR;
 
@@ -141,6 +142,16 @@ pub fn theme_settings(choice: ThemeChoice, names: ThemeNames, ui_zoom: f32) -> T
         dark_theme: names.dark.into(),
         color_overrides: vec![("scrollbar_track_border".into(), CLEAR)],
         ..ThemeSettings::at_zoom(ui_zoom)
+    }
+}
+
+/// `settings` with the editor's own font size and line height (T-0445). `ui_zoom` scales the
+/// size as it scales the built-in one.
+pub fn with_editor_font(settings: ThemeSettings, font: EditorFont, ui_zoom: f32) -> ThemeSettings {
+    ThemeSettings {
+        buffer_font_size: zoomed(font.size, ui_zoom),
+        buffer_line_height: font.line_height.buffer(),
+        ..settings
     }
 }
 

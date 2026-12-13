@@ -28,6 +28,7 @@ use crate::app::source::reason;
 use crate::app::view_rules::DetailsView;
 use crate::components::empty_state::EmptyState;
 use crate::components::skeleton::{Loading, SkeletonList};
+use crate::components::text_size::TREE_ROW_HEIGHT;
 use crate::files::file_types::lang_of;
 use crate::tasks::state_filter::width_probe;
 use crate::text_view::text_box::TextBox;
@@ -430,10 +431,9 @@ impl Render for ChangesView {
                 .into_any_element();
         }
         let Some(list) = self.list.as_ref() else {
+            let skeleton = SkeletonList::new(6, TREE_ROW_HEIGHT);
             return root
-                .child(
-                    Loading::new("changes-loading", true, SkeletonList::new(6, 28.)).content(div()),
-                )
+                .child(Loading::new("changes-loading", true, skeleton).content(div()))
                 .into_any_element();
         };
         if list.is_empty() {

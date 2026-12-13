@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::editor_font::LineHeight;
 
 fn temp_folder(name: &str) -> PathBuf {
     let unique = std::time::SystemTime::now()
@@ -61,6 +62,10 @@ fn a_saved_view_reads_back_the_same() {
         ui_size: "large".into(),
         zoom_level: -2,
         terminal_font: Some(serde_json::json!({ "family": "Iosevka", "size": 15 })),
+        editor_font: EditorFont {
+            size: 16.,
+            line_height: LineHeight::Standard,
+        },
         recent: vec!["T-2".into(), "T-1".into()],
         whats_new_seen: Some("1.0.19".into()),
         clean_on_save: true,
@@ -623,6 +628,23 @@ fn whitespace_and_clean_on_save_start_off_and_read_back() {
     let new = ViewState::parse(r#"{"diff": {"showWhitespace": true}, "cleanOnSave": true}"#);
     assert!(new.diff.show_whitespace && new.clean_on_save);
     assert_eq!(ViewState::parse(&new.to_json()), new);
+}
+
+/// T-0445 P4: a bad size or line height loads as the nearest good value, and both are written.
+#[test]
+fn the_editor_font_starts_at_13_comfortable_and_reads_back() {
+    let size = |json: &str| ViewState::parse(json).editor_font.size;
+    assert_eq!(ViewState::parse("{}").editor_font, EditorFont::default());
+    assert_eq!(size(r#"{"editorFontSize": 4}"#), 8.);
+    assert_eq!(size(r#"{"editorFontSize": 99}"#), 32.);
+    assert_eq!(size(r#"{"editorFontSize": "x"}"#), 13.);
+    let odd = ViewState::parse(r#"{"editorLineHeight": "tight"}"#);
+    assert_eq!(odd.editor_font.line_height, LineHeight::Comfortable);
+    let set = ViewState::parse(r#"{"editorFontSize": 16, "editorLineHeight": "standard"}"#);
+    let saved: Value = serde_json::from_str(&set.to_json()).unwrap();
+    assert_eq!(saved["editorFontSize"], json!(16.0));
+    assert_eq!(saved["editorLineHeight"], json!("standard"));
+    assert_eq!(ViewState::parse(&set.to_json()), set);
 }
 
 #[test]

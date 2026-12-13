@@ -9,9 +9,9 @@ use natamux_proto::workspaces::files::EntryKind;
 use ui::{Disclosure, Tooltip, prelude::*};
 
 use super::explorer_tree::{DraggedPath, ExplorerRow};
-use super::file_icon_view::file_icon;
+use super::file_icon_view::{file_icon, folder_icon};
 use crate::components::colors::{change_color, signal};
-use crate::components::text_size::row_text;
+use crate::components::text_size::{TREE_ROW_HEIGHT, row_text};
 use crate::git::change_rules::{StatusTone, status_tone};
 
 /// What a row shows besides its place in the tree.
@@ -87,7 +87,7 @@ pub fn tree_row(
         .id(SharedString::from(format!("file-row-{}", row.key)))
         // A list item is laid out on its own: without the width it takes its content's.
         .w_full()
-        .h(rems_from_px(28.0_f32))
+        .h(rems_from_px(TREE_ROW_HEIGHT))
         .pl(px(4. + 12. * (row.level.saturating_sub(1)) as f32))
         .pr_2()
         .gap_1p5()
@@ -112,6 +112,7 @@ pub fn tree_row(
                 .justify_center()
                 .child(lead),
         )
+        .when(!is_file, |this| this.child(folder_icon()))
         .child(name_label(row, look.root_path.as_deref(), tone))
         .child(div().flex_1())
         .when(look.unsaved, |this| {

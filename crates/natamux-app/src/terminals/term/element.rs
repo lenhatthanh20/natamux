@@ -86,14 +86,15 @@ struct Metrics {
     line_height: Pixels,
 }
 
-/// The user's terminal font, else the buffer font and size (6.1); ligatures off.
+/// The user's terminal font, else the buffer font at the built-in size (6.1), which the editor's
+/// Font size setting does not change; ligatures off.
 fn metrics(window: &Window, cx: &App) -> Metrics {
     let (family, font_size) = match cx.try_global::<Appearance>() {
         Some(appearance) => match &appearance.terminal_font {
             Some((family, size)) => (family.clone(), *size),
             None => (
                 appearance.buffer_font.family.clone(),
-                appearance.buffer_font_size,
+                appearance.built_in_size,
             ),
         },
         None => (".ZedMono".into(), px(13.)),

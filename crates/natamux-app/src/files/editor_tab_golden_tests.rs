@@ -111,7 +111,7 @@ fn find_steps(label: &str, editor: &Entity<FileEditor>, cx: &mut VisualTestConte
     editor.update_in(cx, |editor, window, cx| editor.shot_find(TERM, window, cx));
     cx.run_until_parked();
     let mut rows = vec![find_row(&format!("{label} typed"), &target, cx)];
-    let count = rows[0][1].as_array().unwrap().len();
+    let count = match_count(&rows[0]);
     for press in 1..=count + 1 {
         cx.dispatch_action(FindNext);
         cx.run_until_parked();
@@ -204,6 +204,16 @@ fn blame_with_a_draft_matches_the_golden_file(cx: &mut TestAppContext) {
     golden_files::check(SET, "blame-draft-checkout", &blocked_rows(cx));
 }
 
+/// The matches of the find in a row. The places of the word at the caret (T-0445) are in the
+/// row too, as a colour.
+fn match_count(row: &Value) -> usize {
+    let found = row[1].as_array().unwrap();
+    found
+        .iter()
+        .filter(|found| found[2] == "match" || found[2] == "active")
+        .count()
+}
+
 /// The active matches of a find row.
 fn active(row: &Value) -> Vec<Value> {
     let found = row[1].as_array().unwrap();
@@ -222,7 +232,7 @@ fn assert_find_moves(rows: &[Value]) {
             .iter()
             .filter(|row| row[0].as_str().is_some_and(|step| step.starts_with(label)))
             .collect();
-        let count = steps[0][1].as_array().unwrap().len();
+        let count = match_count(steps[0]);
         assert!(count > 1, "{label}: one match or none");
         let enters = &steps[1..=count + 1];
         assert_ne!(

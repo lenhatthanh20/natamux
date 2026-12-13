@@ -13,6 +13,7 @@ use ui::{ToggleButtonGroup, ToggleButtonGroupStyle, ToggleButtonSimple, prelude:
 use super::dashboard::Dashboard;
 use super::dashboard_data::{Part, Seen};
 use super::settings_agents::AgentRows;
+use super::settings_editor_font::EditorSizeRow;
 use super::settings_file_types::FileTypesRows;
 use super::settings_font::FontRows;
 use super::settings_rules::{
@@ -52,11 +53,13 @@ pub struct SettingsView {
     sidebar_ids_focus: FocusHandle,
     clean_focus: FocusHandle,
     root_folder_focus: FocusHandle,
+    line_height_focus: FocusHandle,
     update_focus: FocusHandle,
     check_focus: FocusHandle,
     strict_focus: FocusHandle,
     ci_push_focus: FocusHandle,
     pub(super) font: FontRows,
+    pub(super) editor_size: EditorSizeRow,
     pub(super) file_types: FileTypesRows,
     pub(super) agents: AgentRows,
     /// One stop per nav row. Grown while drawing.
@@ -99,6 +102,7 @@ impl SettingsView {
             cx.notify();
         });
         let font = FontRows::new(dashboard.clone(), window, cx);
+        let editor_size = EditorSizeRow::new(dashboard.clone(), window, cx);
         let file_types = FileTypesRows::new(dashboard.clone(), window, cx);
         let agents = AgentRows::new(dashboard.clone(), cx);
         let keys = Self::watch_keys(cx);
@@ -118,11 +122,13 @@ impl SettingsView {
             sidebar_ids_focus: cx.focus_handle(),
             clean_focus: cx.focus_handle(),
             root_folder_focus: cx.focus_handle(),
+            line_height_focus: cx.focus_handle().tab_stop(true),
             update_focus: cx.focus_handle(),
             check_focus: cx.focus_handle(),
             strict_focus: cx.focus_handle(),
             ci_push_focus: cx.focus_handle().tab_stop(true),
             font,
+            editor_size,
             file_types,
             agents,
             nav_stops: Vec::new(),
@@ -158,6 +164,7 @@ impl SettingsView {
     pub fn show(&mut self, focus: SettingsFocus, window: &mut Window, cx: &mut Context<Self>) {
         // The view lives as long as the window: the saved extensions may be newer than the field.
         self.file_types.show_saved(window, cx);
+        self.editor_size.show_saved(window, cx);
         let target = match (self.page(cx), focus) {
             (_, SettingsFocus::Font) => self.font.family.focus_handle(cx),
             (SettingsPage::Project(id), SettingsFocus::Page) => {
@@ -290,6 +297,8 @@ impl SettingsView {
                 self.update_focus.clone(),
             ]),
             SettingsPage::Editor => {
+                ring.extend(self.editor_size.stops(cx));
+                ring.push(self.line_height_focus.clone());
                 ring.extend([self.root_folder_focus.clone(), self.clean_focus.clone()]);
                 ring.extend(self.file_types.stops(cx));
             }
@@ -327,6 +336,8 @@ impl SettingsView {
             SettingRow::FlagBackground => vec![self.flag_background_focus.clone()],
             SettingRow::UpdatesVersion => vec![self.check_focus.clone()],
             SettingRow::UpdatesAuto => vec![self.update_focus.clone()],
+            SettingRow::EditorFontSize => self.editor_size.stops(cx),
+            SettingRow::EditorLineHeight => vec![self.line_height_focus.clone()],
             SettingRow::ShowRootFolder => vec![self.root_folder_focus.clone()],
             SettingRow::CleanOnSave => vec![self.clean_focus.clone()],
             SettingRow::Language => vec![self.file_types.pick_stop()],

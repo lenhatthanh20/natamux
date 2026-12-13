@@ -1,6 +1,7 @@
 use gpui::{SharedString, font};
 
 use super::*;
+use crate::app::editor_font::LineHeight;
 
 #[test]
 fn keeps_light_and_dark_and_treats_anything_else_as_system() {
@@ -92,6 +93,23 @@ fn scales_the_ui_and_buffer_sizes_by_the_zoom_to_one_decimal() {
     };
     assert_eq!(sizes(UiSize::Compact), (14.7, 12.0));
     assert_eq!(sizes(UiSize::Large), (17.2, 14.0));
+}
+
+// T-0445 P4: the editor's font size takes the UI zoom, and the UI font does not follow it.
+#[test]
+fn the_editor_font_sets_the_code_size_and_line_height() {
+    let font = EditorFont {
+        size: 16.,
+        line_height: LineHeight::Standard,
+    };
+    let built_in = theme_settings(ThemeChoice::Dark, ThemeNames::default(), 1.077);
+    let value = with_editor_font(built_in.clone(), font, 1.077);
+    assert_eq!(f32::from(value.buffer_font_size), 17.2);
+    assert_eq!(value.line_height(), 1.3);
+    assert_eq!(value.ui_font_size, built_in.ui_font_size);
+    assert_eq!(value.color_overrides, built_in.color_overrides);
+    let same = with_editor_font(built_in.clone(), EditorFont::default(), 1.077);
+    assert_eq!(same, built_in, "the default font changes nothing");
 }
 
 // The JSON tab's bar drew a track border line (T-0294).

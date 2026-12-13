@@ -18,7 +18,8 @@ use crate::components::colors::change_color;
 use crate::components::icons::icon_path;
 use crate::components::menu::MenuLayer;
 use crate::components::resize_rules::Limits;
-use crate::components::text_size::row_text;
+use crate::components::text_size::{TREE_ROW_HEIGHT, row_text};
+use crate::files::file_icon_view::folder_icon;
 use crate::files::file_tree_menu::copy_path_items;
 use crate::git::change_rules::{count_label, status_tone};
 use crate::git::change_tree::{FileViewMode, total_counts};
@@ -213,7 +214,7 @@ impl ChangesView {
         // `scroll_to_reveal_item` knows only the items the list has measured, so an item far
         // below the view is put at the bottom with `scroll_to`.
         let top = self.file_list.logical_scroll_top().item_ix;
-        let row = f32::from(self.list_rem) * 28. / 16.;
+        let row = f32::from(self.list_rem) * TREE_ROW_HEIGHT / 16.;
         let view = f32::from(self.file_list.viewport_bounds().size.height);
         let fit = if row > 0. { (view / row) as usize } else { 0 };
         if item <= top + fit + NEAR_ITEMS {
@@ -423,6 +424,7 @@ impl ChangesView {
                     .gap_1()
                     .min_w_0()
                     .child(Disclosure::new(("folder", index), row.expanded))
+                    .child(folder_icon())
                     .child(Label::new(folder.name.clone()).size(row_text()).truncate())
                     .child(
                         Label::new(folder.file_count.to_string())
@@ -445,7 +447,7 @@ impl ChangesView {
             .id(SharedString::from(format!("changed-row-{}", row.key)))
             // A list item is laid out on its own: without the width it takes its content's.
             .w_full()
-            .h(rems_from_px(28.0_f32))
+            .h(rems_from_px(TREE_ROW_HEIGHT))
             .pl(px(6. + indent))
             .pr_1p5()
             .rounded_sm()
