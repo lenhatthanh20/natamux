@@ -132,17 +132,19 @@ impl ChangesView {
             return;
         }
         let files = self.list.as_ref().map_or(0, Vec::len);
-        let started = self.workspace.update(cx, |workspace, cx| {
-            workspace.run_git(
-                GitStep::Commit,
-                move |dashboard, id, cx| dashboard.commit(id, text, files, cx),
-                cx,
-            )
-        });
-        let Ok(Some(answer)) = started else {
-            return;
-        };
+        let workspace = self.workspace.clone();
+        // `run_git` updates this view back, so it starts after this update ends.
         cx.spawn_in(window, async move |_, cx| {
+            let started = workspace.update(cx, |workspace, cx| {
+                workspace.run_git(
+                    GitStep::Commit,
+                    move |dashboard, id, cx| dashboard.commit(id, text, files, cx),
+                    cx,
+                )
+            });
+            let Ok(Some(answer)) = started else {
+                return;
+            };
             if answer.await.is_ok() {
                 cx.update(|window, cx| message.set_text("", window, cx))
                     .ok();
@@ -369,3 +371,7 @@ impl ChangesView {
             .into_any_element()
     }
 }
+
+#[cfg(test)]
+#[path = "changes_workspace_tests.rs"]
+mod workspace_tests;
