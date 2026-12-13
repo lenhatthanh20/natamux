@@ -369,3 +369,7 @@ impl ChangesView {
             .into_any_element()
     }
 }
+
+#[cfg(test)]
+#[path = "changes_workspace_tests.rs"]
+mod workspace_tests;
