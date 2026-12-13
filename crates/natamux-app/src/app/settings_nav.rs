@@ -1,13 +1,13 @@
-//! The rows of the Settings nav (layout-b 2): the app's pages, Keyboard shortcuts, one row per
-//! project and "Add project…", with the tile, selected and dim state of each.
+//! The rows of the Settings nav (layout-b 2): the app's pages with Keyboard shortcuts last, one
+//! row per project and "Add project…", with the tile, selected and dim state of each.
 
 use natamux_proto::projects::repo::Repo;
 
 use crate::app::settings_rules::{SearchResults, SettingsPage, page_tile};
 use crate::components::colors::TileColor;
 
-/// General, Appearance, Agents, Security and Keyboard shortcuts come before the projects.
-pub const APP_ITEMS: usize = 5;
+/// General, Appearance, Editor, Agents, Security and Keyboard shortcuts come before the projects.
+pub const APP_ITEMS: usize = 6;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NavItem {

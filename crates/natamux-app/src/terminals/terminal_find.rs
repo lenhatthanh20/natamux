@@ -264,6 +264,8 @@ impl Render for TerminalFind {
             .on_action(cx.listener(Self::previous))
             .on_action(cx.listener(Self::close))
             .occlude()
+            .max_w_full()
+            .min_w_0()
             .gap_1()
             .p_1()
             .rounded_md()
@@ -274,6 +276,8 @@ impl Render for TerminalFind {
             .child(
                 h_flex()
                     .w(px(200.))
+                    .min_w(px(48.))
+                    .flex_shrink(1.)
                     .h(px(24.))
                     .px_1p5()
                     .gap_1()

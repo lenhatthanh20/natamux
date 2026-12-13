@@ -62,7 +62,7 @@ fn ci_approval(window: &mut Window, cx: &mut App) {
     let ask = sample_ask();
     let rows = ask_rows(&ask, SHOWN_FILES)
         .into_iter()
-        .map(|(id, file)| (id.into(), file.into()))
+        .map(|(_, file)| ("".into(), file.into()))
         .collect();
     Confirm::new(
         format!("Approve the CI push of {}?", ask.stage),

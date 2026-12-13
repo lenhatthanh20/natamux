@@ -13,7 +13,7 @@ use natamux_proto::tasks::task::Task;
 use ui::{IconButton, ListItem, ListItemSpacing, Tooltip, prelude::*};
 
 use super::jump_rows::{JumpInput, jump_sections};
-use super::palette_list::{Item, active_at, content_height, flatten, into_rows, item_of};
+use super::palette_list::{Item, active_at, fit_height, flatten, into_rows, item_of};
 use super::palette_pick::{PaletteKey, classify};
 use super::palette_row::{digit_hint, row_body, row_height};
 use super::palette_rows::{
@@ -443,9 +443,9 @@ impl PaletteView {
                 .into_any_element();
         }
         // A list does not size to its items: the box is as high as they are, up to `max`.
-        let wanted = px(content_height(&self.items, &self.rows) + 12.);
+        let wanted = px(fit_height(&self.items, &self.rows, f32::from(max)));
         let items = cx.processor(|this, index: usize, _, cx| this.palette_item(index, cx));
-        body.h(wanted.min(max))
+        body.h(wanted)
             .child(list(self.list.clone(), items).size_full())
             .into_any_element()
     }

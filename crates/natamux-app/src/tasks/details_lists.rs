@@ -2,10 +2,13 @@
 //! Tries (`CompareTries.tsx`), Details and Activity (`Timeline.tsx`).
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gpui::{AnyElement, FontWeight};
 use natamux_proto::events::task_event::StoredEvent;
+use natamux_proto::stages::capabilities::stage_name;
+use natamux_proto::stages::schema::Step;
 use natamux_proto::tasks::task::Task;
 use ui::{ButtonLike, Tooltip, prelude::*};
 
@@ -50,7 +53,24 @@ impl DetailsPanel {
 
     fn usage(&self, task: &Task, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let usage = self.dashboard.read(cx).data.usage.get(&task.id).cloned();
-        let text = usage_section(task.agent.as_deref(), usage.as_ref())?;
+        let mut text = usage_section(task.agent.as_deref(), usage.as_ref())?;
+        // The pipeline names a stage as the Progress panel does; without it the id gives the name.
+        let names: BTreeMap<String, String> = self
+            .progress(task, cx)
+            .map(|computed| {
+                let stages = computed.steps.iter().flat_map(Step::stages);
+                stages
+                    .map(|stage| (stage.id.clone(), stage_name(stage)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if let Some(usage) = &usage {
+            for (cells, row) in text.rows.iter_mut().zip(&usage.stages) {
+                if let Some(name) = names.get(&row.stage) {
+                    cells.stage.clone_from(name);
+                }
+            }
+        }
         let section = DetailSection::new(
             "usage",
             "Usage",
@@ -66,17 +86,34 @@ impl DetailsPanel {
                 .gap_2()
                 .child(div().flex_1().min_w_0().child(small(row.stage).truncate()))
                 .child(
-                    div().flex_1().min_w_0().child(
-                        small(format!("{} / {}", row.agent, row.model))
-                            .color(Color::Muted)
-                            .truncate(),
-                    ),
+                    div()
+                        .id(SharedString::from(format!(
+                            "agent-{}-{}",
+                            row.agent, row.model
+                        )))
+                        .flex_1()
+                        .min_w_0()
+                        .tooltip(Tooltip::text(row.model.clone()))
+                        .child(small(row.agent.clone()).color(Color::Muted).truncate()),
                 )
-                .child(small(row.input).color(Color::Muted))
-                .child(small(row.cache).color(Color::Muted))
-                .child(small(row.output).color(Color::Muted))
                 .child(
                     div()
+                        .flex_none()
+                        .child(small(row.input).color(Color::Muted)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .child(small(row.cache).color(Color::Muted)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .child(small(row.output).color(Color::Muted)),
+                )
+                .child(
+                    div()
+                        .flex_none()
                         .id(SharedString::from(format!(
                             "cost-{}-{}",
                             row.agent, row.model
@@ -198,22 +235,29 @@ impl DetailsPanel {
                             .child(small(each.id.clone()).weight(weight).buffer_font(cx)),
                     )
                     .child(StateChip::new(each.state))
-                    .child(div().flex_1().child(small(stat).color(Color::Muted)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(small(stat).color(Color::Muted).truncate()),
+                    )
                     .child(small(pr).color(Color::Muted))
                     .when(can_keep(each), |this| {
                         this.child(
-                            busy_button(
-                                action_button(
-                                    SharedString::from(format!("keep-{}", each.id)),
-                                    "Keep this try",
-                                ),
-                                keeping,
-                            )
-                            .label_size(LabelSize::Small)
-                            .disabled(busy)
-                            .on_click(move |_, window, cx| {
-                                keep(PanelCommand::KeepTry(kept.clone()), window, cx)
-                            }),
+                            div().flex_none().child(
+                                busy_button(
+                                    action_button(
+                                        SharedString::from(format!("keep-{}", each.id)),
+                                        "Keep this try",
+                                    ),
+                                    keeping,
+                                )
+                                .label_size(LabelSize::Small)
+                                .disabled(busy)
+                                .on_click(move |_, window, cx| {
+                                    keep(PanelCommand::KeepTry(kept.clone()), window, cx)
+                                }),
+                            ),
                         )
                     })
                     .into_any_element()
