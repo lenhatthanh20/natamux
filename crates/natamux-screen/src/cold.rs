@@ -27,6 +27,8 @@ pub(crate) struct ColdRows {
     tail: RowState,
     /// The most rows above the screen, cold and hot together.
     limit: usize,
+    /// Rows that ever went cold. It only grows, so it tells how many went cold since a moment.
+    pushed: usize,
 }
 
 impl ColdRows {
@@ -35,7 +37,12 @@ impl ColdRows {
             rows: VecDeque::new(),
             tail: RowState::default(),
             limit,
+            pushed: 0,
         }
+    }
+
+    pub(crate) fn pushed(&self) -> usize {
+        self.pushed
     }
 
     #[cfg(test)]
@@ -65,6 +72,7 @@ impl ColdRows {
     pub(crate) fn push_rows(&mut self, grid: &Grid<Cell>, lines: Range<i32>) {
         for row in lines {
             let pen_before = self.pen_before();
+            self.pushed = self.pushed.wrapping_add(1);
             let mut text = String::new();
             write_row(&mut text, grid, row, &mut self.tail, true);
             self.rows.push_back(ColdRow {

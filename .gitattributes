@@ -2,3 +2,5 @@
 crates/natamux-update/tests/fixtures/minisign/** -text
 # The task file fixtures hold the exact bytes gray-matter writes: no CRs on Windows either.
 crates/natamux-store/tests/fixtures/** -text
+# Recorded terminal output: every byte counts, CRs too.
+crates/natamux-screen/tests/fixtures/** -text

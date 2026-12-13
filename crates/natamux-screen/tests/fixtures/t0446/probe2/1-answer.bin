@@ -1,0 +1,357 @@
+(B[?2004h[?25l[2D[5B[2C[5APrint the numbers 1 to 120,[31Gone[35Gper[39Gline,[1B  then two long paragraphs of prose. Use no[K[2C[1Btools.[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[8C[5A[?25h[?25l[8D[5B[8A[100m[37m❯ [97mPrint the numbers 1 to 120, one per line, [39m   [1B  [97mthen two long paragraphs of prose. Use no [39m   [1B  [97mtools.[39m                                       [2C[1B[49m[K[1B[91m✢[39m [91mSketching… [39m[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◐ Claude Code[?25l[2D[5B[13C[8A[37m[2m(running UserPromptSubmit hook · [1B0s)[1B[22m[39m[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2K[G[1A[8A[91m✳[14G[39m[K[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[1B[39m  [37m[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m[K[2C[1B[37m⏸ manual mode on[2m ·[22Gesc to interrupt · ← 3 …[2C[1B[22m[93mYour login expires in 1 day[37m[2m · [34Gun /login t[1B[22m[39m[K[2C[5A[?25h[?25l[2D[5B[8A[91m✶[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✽[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◐ Numbers 1 to 120 and prose[?25l[2D[5B[8A[91m✻[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◑ Numbers 1 to 120 and prose[?25l[2D[5B[8A[91m✶[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[13C[8A[37m[2m(1s · thinking)[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m·[20G[37m[2m↓[22m[39m [37m[2m18 tokens · thinking)[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[11C[8A[93m…[22G[37m[2m2[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[21C[8A[37m[2m34[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[11G[93mg[23G[37m[2m6[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m8[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◐ Numbers 1 to 120 and prose[?25l[2D[5B[14C[8A[37m[2m2[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[10G[93mn[22G[37m[2m63[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[97m⏺[3G[39m1[K[2C[1B2[1B  3[K[1B  4[1B  5[K[2C[1B6[K[2C[1B7[K[2C[1B8[K
+[3G9
+[3G10
+[3G11
+[3G12
+[3G13
+[3G14
+[3G15
+[3G16
+[3G17
+[3G18
+[3G19
+[3G20
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7A21[1B  22[K[1B  23[1B  24[K[2C[1B25[K[2C[1B26[K[2C[1B27[K
+[3G28
+[3G29
+[3G30
+[3G31
+[3G32
+[3G33
+[3G34
+[3G35
+[3G36
+[3G37
+[3G38
+[3G39
+[3G40
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7A41[1B  42[K[1B  43[1B  44[K[2C[1B45[K[2C[1B46[K[2C[1B47[K
+[3G48
+[3G49
+[3G50
+[3G51
+[3G52
+[3G53
+[3G54
+[3G55
+[3G56
+[3G57
+[3G58
+[3G59
+[3G60
+[3G61
+[3G62
+[3G63
+[3G64
+[3G65
+[3G66
+[3G67
+[3G68
+[3G69
+[3G70
+[3G71
+[3G72
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7A73[1B  74[K[1B  75[1B  76[K[2C[1B77[K[2C[1B78[K[2C[1B79[K
+[3G80
+[3G81
+[3G82
+[3G83
+[3G84
+[3G85
+[3G86
+[3G87
+[3G88
+[3G89
+[3G90
+[3G91
+[3G92
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7A93[1B  94[K[1B  95[1B  96[K[2C[1B97[K[2C[1B98[K[2C[1B99[K
+[3G100
+[3G101
+[3G102
+[3G103
+[3G104
+[3G105
+[3G106
+[3G107
+[3G108
+[3G109
+[3G110
+[3G111
+[3G112
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7A113[1B  114[K[1B  115[1B  116[K[2C[1B117[K[2C[1B118[K[2C[1B119[K
+[3G120
+
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◑ Numbers 1 to 120 and prose[?25l[2D[5B[2C[7AThe[7Glighthouse[18Gstood[24Gat[27Gthe[31Gedge[36Gof[39Ga[41Ggrey[1B  northern coast, where the sea met the rocks[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Ain[6Glong,[12Gpatient[20Gstrokes[28Gthat[33Ghad[37Gbeen[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Arepeating[13Gthemselves[24Gfor[28Glonger[35Gthan[40Ganyone[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Ain[6Gthe[10Gnearby[17Gvillage[25Gcould[31Gremember.[41GIts[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Akeeper,[11Gan[14Gold[18Gwoman[24Gnamed[30GIngrid,[38Gclimbed[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Athe[7Gspiral[14Gstairs[21Gevery[27Gevening[35Gat[38Gdusk,[44Gone[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Ahand[8Gon[11Gthe[15Gcold[20Giron[25Grailing,[34Gand[38Glit[42Gthe[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Agreat[9Glamp[14Gthat[19Gswept[25Gits[29Gbeam[34Gacross[41Gthe[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Awater.[10GShe[14Ghad[18Gdone[23Gthis[28Gfor[32Gforty-one[42Gyears.[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◐ Numbers 1 to 120 and prose[?25l[2D[5B[2C[7AFishermen[13Gwho[17Gpassed[24Gin[27Gthe[31Gnight[37Grarely[44Gsaw[1B  her face, but they knew the light, and many[K[1B  of[6Gthem[11Gsaid[16Gthat[21Ga[23Gboat[28Gcould[34Gfind[39Gits[43Gway[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Ahome[8Gby[11Gwatching[20Gfor[24Git[27Gthe[31Gway[35Ga[37Gchild[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Awatches[11Gfor[15Ga[17Gparent[24Gat[27Gthe[31Ggate.[37GIngrid[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Anever[9Gthought[17Gof[20Gherself[28Gas[31Gimportant.[42GShe[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Acleaned[11Gthe[15Glens[20Gwith[25Gsoft[30Gcloth,[37Gtrimmed[45Gthe[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Awick,[9Gwound[15Gthe[19Gmechanism[29Gthat[34Gturned[41Gthe[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Alamp,[9Gand[13Gwrote[19Gevery[25Gnight[31Gin[34Ga[36Gledger[43Gthe[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Aweather,[12Gthe[16Gwind,[22Gand[26Gany[30Gvessel[37Gshe[41Ghad[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◑ Numbers 1 to 120 and prose[?25l[2D[5B[2C[7Aseen.[9GOver[14Gthe[18Gdecades[26Gthat[31Gledger[38Ghad[42Ggrown[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Ainto[8Ga[10Glong,[16Gcareful[24Grecord[31Gof[34Gthe[38Gcoast,[45Gand[1B  the younger people in the village had begun[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Ato[6Gcome[11Gto[14Gher[18Gwith[23Gquestions[33Gabout[39Gtides,[1B  storms, and the old shipwrecks that lay in[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Athe[7Gshallows[16Gbeneath[24Gthe[28Gcliffs.[1B[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7AWhen[8Gthe[12Gautomatic[22Glight[28Gwas[32Ginstalled[42Gon[45Gthe[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Aheadland,[13Gthe[17Gauthorities[29Gtold[34Gher[38Gthat[43Gher[1B  position would no longer be needed. The new[K[1B  lamp[8Gwas[12Gbrighter,[22Gcheaper[30Gto[33Grun,[38Gand[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Arequired[12Gno[15Gone[19Gto[22Gtend[27Git.[31GIngrid[38Gaccepted[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Athe[7Gnews[12Gwith[17Ga[19Gquiet[25Gnod,[30Gbut[34Gthe[38Gvillage[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◐ Numbers 1 to 120 and prose[?25l[2D[5B[2C[7Adid[7Gnot.[12GA[14Gpetition[23Gappeared[32Gon[35Gthe[39Gnotice[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Aboard[9Gat[12Gthe[16Gharbour,[25Gthen[30Ga[32Gsecond[39Gone,[44Gand[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Asoon[8Gthere[14Gwere[19Gmeetings[28Gin[31Gthe[35Gchurch[42Ghall[1B  where people argued about what a lighthouse[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Awas[7Gfor.[12GSome[17Gsaid[22Git[25Gwas[29Ga[31Gmachine[39Gfor[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Aguiding[11Gships,[18Gand[22Gthat[27Ga[29Gmachine[37Gcould[43Gdo[1B  that as well as a person. Others said that[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Athe[7Glight[13Gwas[17Gnever[23Gonly[28Ga[30Glight,[37Gthat[42Git[45Gwas[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Aa[5Gpromise[13Gthat[18Gsomeone[26Gwas[30Gawake[36Gand[1B  watching the dark on behalf of everyone else.[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7AIn[6Gthe[10Gend,[15Gthe[19Gdecision[28Gwas[32Greversed,[42Gnot[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◑ Numbers 1 to 120 and prose[?25l[2D[5B[2C[7Abecause[11Gthe[15Garguments[25Gwere[30Gwon[34Gin[37Gany[41Gformal[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Asense,[10Gbut[14Gbecause[22Gthe[26Gharbour[34Gmaster,[42Gwho[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Ahad[7Gbeen[12Ga[14Gboy[18Gwhen[23GIngrid[30Gfirst[36Ghung[41Gher[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Alantern[11Gon[14Gthe[18Grail,[24Gstood[30Gup[33Gat[36Gthe[40Gfinal[1B  meeting and read aloud three pages from her[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Aledger[10Gdescribing[21Ga[23Gstorm[29Gthat[34Ghad[38Gnearly[1B  claimed his father's boat. The room was[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Asilent[10Gafterward.[21GIngrid[28Gkept[33Gclimbing[42Gthe[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Astairs[10Gevery[16Gdusk,[22Gand[26Gthe[30Gbeam[35Gcontinued[45Gto[1B  sweep across the water, steady as it had[K[1B  always[10Gbeen.[1B[K[1B[91m·[3GSketching… [37m[2m(7s · ↓[22m[39m [37m[2m990 tokens)[22m[39m[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[14C[8A[37m[2mrunning Stop hook · 7s · [1B↓[3G990 tokens)[1B[22m[39m[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to inte[34Grupt · ← 3 [22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2K[G[1A[8A[37m[2m✻[3GCrunched for 7s · done 2:07 PM[22m[39m[K[1B[K[1B[37m───────────────────────────────────────────────[1B[39m❯ [K[1B[37m───────────────────────────────────────────────[1B[39m  [37m[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m[K[2C[1B[37m⏸ manual mode on[2m ·[22G← 3 agents[22m[39m[K[2C[1B[93mYour login expires in 1 day[37m[2m · [34Gun /login t[1B[22m[39m[K[2C[5A[?25h]0;✳ Numbers 1 to 120 and prose[?25l[2D[5B[5C[1A[93m've used 84% of[22Gyour[27Gweekly limit · res…[39m
+[2C[5A[?25h[?25l[2D[5B[2K[G[1A[K[2C[4A[?25h

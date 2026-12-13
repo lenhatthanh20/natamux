@@ -12,7 +12,7 @@ use super::limits::{
     ACK_STALL_MS, OUTPUT_FRAME_BYTES, RESYNC_MAX_WAIT_MS, RESYNC_QUIET_WINDOW_MS,
     SNAPSHOT_SYNC_WAIT_MS,
 };
-use super::session_output::{drop_old_output, flush_output, ring_since};
+use super::session_output::{clear_ring, drop_old_output, flush_output, ring_since};
 use super::types::{ClientRef, Frame, Phase, Session, SnapshotJob, same_client};
 
 /// Sends a client that comes back the output since `offset`, when the ring still has all of it.
@@ -230,6 +230,35 @@ fn snapshot_catch_up(session: &mut Session, client: &ClientRef, now: u64) {
     request_snapshot(session, client);
 }
 
+/// The screen took rows out of its history, because a program painted them again after a width
+/// change (T-0446). The clients hold those rows, and the frames in the ring lead to them: every
+/// live client gets the cleaned screen as a snapshot, after the frames of the repaint, and the
+/// ring starts again, so a client that is behind or comes back gets a snapshot too. A client
+/// that waits for a snapshot gets the cleaned screen with it.
+pub fn snapshot_after_removal(session: &mut Session, rows: usize) {
+    eprintln!(
+        "{}",
+        removal_line(&session.task_id, &session.terminal, rows)
+    );
+    flush_output(session);
+    clear_ring(session);
+    let live: Vec<ClientRef> = session
+        .clients
+        .iter()
+        .filter(|(_, state)| state.phase == Phase::Live)
+        .map(|(client, _)| Arc::clone(client))
+        .collect();
+    let now = session.now();
+    for client in live {
+        snapshot_catch_up(session, &client, now);
+    }
+}
+
+/// The log line of a removal, next to the resize line that led to it.
+fn removal_line(task_id: &str, terminal: &str, rows: usize) -> String {
+    format!("terminal {task_id}/{terminal}: dropped {rows} repeated rows after resize")
+}
+
 /// When the shell counts as quiet if it prints nothing more: less than cols * rows / 8 bytes in
 /// the last RESYNC_QUIET_WINDOW_MS.
 fn quiet_at(session: &mut Session, now: u64) -> u64 {
@@ -285,5 +314,18 @@ pub fn catch_up_at_exit(session: &mut Session) {
 pub fn end_snapshots(session: &mut Session) {
     if let Some(mut job) = session.snapshot.take() {
         session.scheduler.clear(&mut job.timer);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::removal_line;
+
+    #[test]
+    fn the_removal_line_names_the_shell_and_the_rows() {
+        assert_eq!(
+            removal_line("T-0446", "1", 24),
+            "terminal T-0446/1: dropped 24 repeated rows after resize"
+        );
     }
 }

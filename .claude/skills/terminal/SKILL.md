@@ -200,6 +200,33 @@ A dropped socket does not end the shell. The client comes back by itself and get
   - The terminal list has `closing`: the shells of ended stages that wait for their agent's turn end (`StageRun::closing_shells`). `ShellPanes` leaves them out (`without_closing`, never Terminal 1). Kept, a new stage terminal first took their place, then changed width when they closed, and Claude Code printed its prompt again (T-0234).
   - A visible resume sends its size when the catch-up ends, unless its `snapshot` came at that same size. Hidden: nothing.
 
+## Resize repaint (T-0446)
+
+Why output repeated, measured with Claude Code 2.1.346 (classic renderer):
+
+- At every size change it writes `ESC[H`, `ESC[2K ESC[1B` per screen row, `ESC[H`, then the newest part of its transcript at the new width, rows ended by `\r\r\n`. Never `ESC[2J`, `ESC[3J`, the alternate screen, mode 2026 or a scroll sequence.
+- Wider, or rows only: as many rows as the screen has. Narrower: more rows, so rows scroll into the history (75 rows on a 47 row screen for 101 -> 47, 351 for 47 -> 20).
+- The repaint starts at a row of the new layout, above the old screen's top. So the text between that point and the old screen's top is in the history already, wrapped for the old width.
+- `Screen::resize` adds to it when the screen gets narrower: alacritty wraps the wide screen rows and pushes the ones that no longer fit into the history.
+
+The rule (`natamux-screen` `repaint.rs`):
+
+- Armed by `Screen::resize` when the columns change, the normal screen is in front, and the screen holds 16 characters of text or more. It keeps `base` (hot history rows right after the resize; each row that goes cold later moves it up by one, `ColdRows::pushed`) and the anchor: the first 16 characters of the screen then.
+- Text = characters without whitespace, empty cells, wide-character spacers and box-drawing characters (U+2500 to U+257F). Each width wraps and rules in its own way; styles do not count.
+- The check runs at the end of each `Screen::write` once the output since the resize held a cursor home (`ESC[H` or `ESC[1;1H`). `R` = the text of the rows from `base` on. Find the anchor in `R`, the last place first, at offset `k` > 0. When the history before `base` ends with `R[..k]`, those `k` characters are the repeat.
+- The repeat leaves the history: whole rows are removed (older rows move down, the history shrinks as in `settle`), and a row that the repeat starts inside is cut there. The row before no longer wraps into the next one. Then the check runs again, and the rule is disarmed.
+- Only hot rows are looked at (1,000 in the daemon).
+- Disarmed also by: 256 KiB of output since the resize, `ESC[3J` or `ESC c`, the alternate screen, the first row of the repaint gone cold, a resize of rows only. A history at its limit is fine in the daemon: rows go cold one by one and are counted. A screen with no cold rows (history all hot) disarms when alacritty's history is full.
+- No lower limit on `k`: a repeat of one short row left in would make the next repaint's start differ from the history's end, and nothing would be removed from then on. The anchor is the proof that the program painted again.
+
+The daemon (`session_snapshot.rs` `snapshot_after_removal`), when `Screen::take_removed` gives rows after `take_output`:
+
+- It flushes the output (clients get the repaint's frames), clears the ring (`clear_ring`), and sends every live client a snapshot. A client that is behind, parked or away finds no frames in the ring and gets a snapshot too. A client that waits in a snapshot job gets that one snapshot.
+- It writes `terminal <task>/<name>: dropped <n> repeated rows after resize` to `daemon.log`.
+- The app builds a new screen from the snapshot and swaps it in; the pane goes to the newest row. The snapshot has the shell's size, so the app sends no `resize`.
+
+Tests: `repaint_tests.rs`, `cold_tests.rs` (cold rows), `tests/t0446_replay.rs` with 7 recorded sessions in `tests/fixtures/t0446/` (scrubbed), daemon `part_c/repaint.rs`.
+
 ## Input trace
 
 For typing bugs (lost or extra letters, wrong order). `crates/natamux-daemon/src/terminals/input_trace.rs`.
@@ -218,7 +245,7 @@ For typing bugs (lost or extra letters, wrong order). `crates/natamux-daemon/src
 |---|---|---|
 | Old lines stay narrow after a pane is widened | Claude Code wraps lines itself, with hard newlines and its gutter (`+`, indent). No terminal can reflow them | Nothing to fix. Keep the pane wide before long output |
 | Empty rows under Claude Code's footer (classic TUI) | Its inline renderer erases rows when its live area shrinks (spinner, notices, menus gone), but cannot move the screen back down, so the rows stay empty until new output. A narrow pane wraps the footer into more rows. The pty has xterm's size after first show, pane resize, maximize and back, and task switch (checked on T-0072, `stty -F /dev/pts/N size` in the daemon container vs xterm rows/cols). Under the last row, a pane shows its 9 px padding plus less than one row left by the fit: that band is not a row. A captured 18x53 start shows the shrink (`\x1b[2K`, `\x1b[1A\x1b[K`) | `/tui fullscreen` ends it. A wider pane makes the footer shorter |
-| Blocks of output repeat after a resize | Claude Code's classic renderer repaints on every width change, and rows already in the scrollback cannot be erased (anthropics/claude-code#84247). It also happens when its live area is taller than the pane | `/tui fullscreen` (alternate screen) ends it. Natamux keeps resizes few: a shell that closes at its agent's turn end leaves the native grid at once (T-0234) |
+| Blocks of output repeat after a resize | Claude Code's classic renderer repaints on every width change, and rows already in the scrollback cannot be erased (anthropics/claude-code#84247). The daemon's screen removes them after the repaint (see Resize repaint). They stay when the repaint is longer than the hot rows (1,000), when the repeat was there before the first resize, when only the rows changed and its live area is taller than the pane, or when the daemon heard of two resizes before the first repaint came | Read the `resize` and `dropped` lines in `daemon.log`. `/tui fullscreen` (alternate screen) never repeats |
 | Vietnamese letters lost or mixed up | Input methods (GoTiengViet, EVKey, OpenKey, Unikey) send DEL and then the accented letter. Claude Code drops text it reads in the same chunk as a DEL (anthropics/claude-code#30240) | `INPUT_GAP_MS` makes this rare. If it still happens, record it with the input trace (below) |
 
 Before calling something a Natamux bug, check whether the bytes are wrong (daemon), the size is wrong (several clients, resize order), or the program draws that way.
@@ -240,7 +267,7 @@ Before calling something a Natamux bug, check whether the bytes are wrong (daemo
 ## Pitfalls
 
 
-- Add a resize only where the size really changes. Each one costs a redraw, and in Claude Code's classic renderer a duplicate block.
+- Add a resize only where the size really changes. Each one costs a redraw, and in Claude Code's classic renderer a repaint that the daemon's screen must clean up (a snapshot to every client).
 - A test client that never acks goes behind after 512 KB of live output, or past 512 KB of output during its snapshot. Use `ackingClient` when a test needs all the bytes.
 - The serializer fills new rows with the current background only past the first screen of a piece. Do not change the slice size or `historyJoin` without the "colored rows" tests.
 - Windows: node-pty reports only the shell as the foreground program, and there are no signals. An agent's exit is seen through the window title (`AGENT_EXITED_TITLE`).
