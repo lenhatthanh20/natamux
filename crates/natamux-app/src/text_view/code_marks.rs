@@ -53,8 +53,8 @@ fn color_of(kind: MarkKind, cx: &App) -> Hsla {
     }
 }
 
-/// The marks of a diff side: one for each run of lines of a hunk, and one for each hunk with no
-/// lines on this side, in the colour of the hunk's kind.
+/// The marks of a diff side: one for each run of lines of a hunk, and one for each closed inline
+/// hunk with no lines on this side, in the colour of the hunk's kind.
 pub(super) fn diff_marks(rows: &SideRows) -> Vec<LineMark> {
     let kind_of = |hunk: usize| match rows.kinds.get(hunk) {
         Some(Kind::Added) => MarkKind::Added,

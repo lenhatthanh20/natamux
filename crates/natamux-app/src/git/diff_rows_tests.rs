@@ -82,7 +82,7 @@ fn the_shorter_side_of_a_hunk_gets_empty_rows_and_deleted_lines_no_number() {
 }
 
 #[test]
-fn the_working_tree_side_marks_where_deleted_lines_were() {
+fn side_by_side_has_no_marker_for_deleted_lines() {
     let (_, new) = beside("a\nb\nc", "a\nc", Side::New);
     assert_eq!(new.text, "a\nc");
     assert_eq!(new.kinds, vec![Kind::Deleted]);
@@ -94,13 +94,32 @@ fn the_working_tree_side_marks_where_deleted_lines_were() {
             kind: BlockKind::Spacer
         }]
     );
-    assert_eq!(new.markers, vec![(1, 0)]);
+    // The spacer row already stands where the lines were.
+    assert!(new.markers.is_empty());
     // The last commit's side shows the lines: no marker there, nor inline.
     let (_, old) = beside("a\nb\nc", "a\nc", Side::Old);
     assert!(old.markers.is_empty());
     let (_, inline) = inline("a\nb\nc", "a\nc", false);
     assert_eq!(inline.text, "a\nb\nc");
     assert!(inline.markers.is_empty());
+}
+
+/// The inline rows of `diff` with every hunk's deleted lines closed, as `side_works` leaves them.
+fn closed_rows(diff: &FileDiff, collapse: bool) -> Vec<Row> {
+    let rows = inline_rows(&diff.hunk_rows(), diff.new_rows(), collapse);
+    rows.into_iter()
+        .filter(|row| !matches!(row, Row::Deleted { .. }))
+        .collect()
+}
+
+/// T-0453: side by side showed a stray square under the spacer rows of a deleted-only change.
+#[test]
+fn only_a_closed_inline_change_of_deleted_lines_has_a_marker() {
+    let (diff, new) = beside("a\nb\nc\nd", "a\nd", Side::New);
+    assert!(new.markers.is_empty());
+    let closed = side_rows(&diff, &closed_rows(&diff, false), true);
+    assert_eq!(closed.text, "a\nd");
+    assert_eq!(closed.markers, vec![(1, 0)]);
 }
 
 #[test]
@@ -186,13 +205,15 @@ fn the_markers_equal_the_old_search_on_generated_diffs() {
             let (old_rows, new_rows) = (diff.old_rows(), diff.new_rows());
             let rows = model::side_rows(&hunks, Side::New, old_rows, new_rows, collapse);
             let side = side_rows(diff, &rows, true);
-            let want = old_markers(diff, &side);
-            assert_eq!(side.markers, want, "diff {n}, {collapse}");
-            found += side.markers.len();
+            assert!(side.markers.is_empty(), "diff {n}, {collapse}");
             let rows = inline_rows(&hunks, new_rows, collapse);
             let side = side_rows(diff, &rows, true);
             let want = old_markers(diff, &side);
             assert_eq!(side.markers, want, "inline {n}, {collapse}");
+            let side = side_rows(diff, &closed_rows(diff, collapse), true);
+            let want = old_markers(diff, &side);
+            assert_eq!(side.markers, want, "closed {n}, {collapse}");
+            found += side.markers.len();
         }
     }
     assert!(found > 100, "{found}");
