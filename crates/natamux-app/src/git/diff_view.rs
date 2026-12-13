@@ -7,19 +7,20 @@
 //! sides: the last commit at the left (its deleted lines marked), the working tree at the right
 //! (its added lines marked). Empty rows keep the two sides level, and a scroll of one side
 //! scrolls the other. "Collapse unchanged lines" shows 3 lines around each change. The buttons of
-//! a change and the review comments are drawn over the sides, where their rows are.
+//! a change and the review comments are drawn over the sides, where their rows are; side by side,
+//! the `>>` of every change is in the middle gutter between the sides (`diff_middle.rs`).
 
 use gpui::{
     EventEmitter, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, Subscription,
 };
 use ui::prelude::*;
 
-use super::change_rules::{LineChange, Side};
+use super::change_rules::{LineChange, Step};
 use super::diff_model::{FileDiff, Status};
 use super::diff_rules::{DiffRefresh, HunkRows, diff_refresh, line_change};
 use super::review_blocks::ReviewInput;
 use crate::files::file_types::lang_of;
-use crate::text_view::diff_side::{DiffSide, Place};
+use crate::text_view::diff_side::DiffSide;
 use crate::text_view::text_box::TextEvent;
 use natamux_proto::workspaces::review_comments::ReviewComment;
 
@@ -97,6 +98,12 @@ pub struct DiffView {
     pub(super) opened: Vec<u32>,
     /// The change under the pointer on each side; its buttons show too.
     pub(super) hovered: [Option<usize>; 2],
+    /// The change whose `>>` in the middle gutter is under the pointer, hovered on both sides.
+    pub(super) gutter_hovered: Option<usize>,
+    /// The step that stopped at the file's edge: one more goes to the next file (T-0448).
+    pub(super) edge_hint: Option<Step>,
+    /// The file the Changes tab goes to, and the change to put the cursor on once it is drawn.
+    pub(super) after_show: Option<(String, Step)>,
     /// The diff of a large newer read, worked out on a background thread (C7).
     _pending: Option<gpui::Task<()>>,
     /// Its result, put in at the next draw, so its main-thread work is in a frame.
@@ -123,6 +130,9 @@ impl DiffView {
             closed: Vec::new(),
             opened: Vec::new(),
             hovered: [None, None],
+            gutter_hovered: None,
+            edge_hint: None,
+            after_show: None,
             _pending: None,
             arrived: None,
         }
@@ -257,6 +267,12 @@ impl DiffView {
         self.closed.clear();
         self.opened.clear();
         self.hovered = [None, None];
+        self.gutter_hovered = None;
+        self.edge_hint = None;
+        self.after_show = self
+            .after_show
+            .take()
+            .filter(|(path, _)| self.path.as_deref() == Some(path.as_str()));
         let right = DiffSide::new(options.wrap, window, cx);
         let left = options
             .side_by_side
@@ -301,6 +317,7 @@ impl DiffView {
             };
             if sides.seen[index] != now {
                 sides.seen[index] = now;
+                view.edge_hint = None;
                 cx.emit(DiffEvent::CursorMoved);
                 cx.notify();
             }
@@ -415,85 +432,6 @@ impl DiffView {
             )
             .into_any_element()
     }
-
-    /// The buttons of the change the caret is in and of the one under the pointer, at the right
-    /// of its first row (or of the top row, while that row is scrolled above it or under the
-    /// `pinned` header), as Zed's editor placed them: 10 px left of the scrollbar's room.
-    fn hunk_buttons(
-        &self,
-        side: &DiffSide,
-        index: usize,
-        place: &Place,
-        pinned: bool,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        let top_edge = if pinned {
-            super::diff_header::header_bottom(place)
-        } else {
-            px(0.)
-        };
-        let head = side.selection(cx).1;
-        let caret = side
-            .rows(cx, |rows| {
-                let line = rows.lines.get(rows.line_at(head))?;
-                line.hunk.filter(|_| line.status != Status::Unchanged)
-            })
-            .flatten();
-        let mut active = vec![];
-        for hunk in [self.hovered[index], caret].into_iter().flatten() {
-            if !active.contains(&hunk) {
-                active.push(hunk);
-            }
-        }
-        let line_height = place.line_height();
-        let view = cx.weak_entity();
-        let mut out = Vec::new();
-        let near = place.lines_near_view();
-        for hunk in active {
-            let near = near.clone();
-            let span = side
-                .rows(cx, |rows| spans::hunk_span(&rows.lines, hunk, near))
-                .flatten();
-            let Some((first, last, old, row)) = span else {
-                continue;
-            };
-            let (Some((top, _)), Some((last_top, last_rows))) =
-                (place.line(first), place.line(last))
-            else {
-                continue;
-            };
-            let bottom = last_top + line_height * last_rows as f32;
-            if bottom <= px(0.) || top >= place.size.height {
-                continue;
-            }
-            let y = if top >= top_edge {
-                top
-            } else {
-                top_edge.min(bottom - line_height)
-            };
-            let file_side = if old { Side::Old } else { Side::New };
-            let Some(arrow) = self.arrow_at(file_side, row) else {
-                continue;
-            };
-            let buttons = super::diff_hunk_controls::hunk_buttons(
-                view.clone(),
-                index == RIGHT,
-                arrow,
-                first,
-                line_height,
-                cx,
-            );
-            out.push(
-                div()
-                    .absolute()
-                    .top(y)
-                    .right(place.room + px(10.))
-                    .child(buttons)
-                    .into_any_element(),
-            );
-        }
-        out
-    }
 }
 
 impl Render for DiffView {
@@ -501,13 +439,14 @@ impl Render for DiffView {
         if let Some(worked) = self.arrived.take() {
             self.put_worked(worked, cx);
         }
+        self.take_after_show(window, cx);
         let Some(sides) = &self.sides else {
             return div().size_full().into_any_element();
         };
         let (right, left) = (sides.right.clone(), sides.left.clone());
-        let border = cx.theme().colors().border;
         match left {
             Some(left) => {
+                let middle = self.middle_gutter(&left, &right, window, cx);
                 let left = self.side_element(&left, LEFT, false, window, cx);
                 let right = self.side_element(&right, RIGHT, false, window, cx);
                 h_flex()
@@ -515,7 +454,7 @@ impl Render for DiffView {
                     .size_full()
                     .on_action(cx.listener(Self::toggle_hunk))
                     .child(left)
-                    .child(div().w_px().h_full().bg(border))
+                    .child(middle)
                     .child(right)
                     .into_any_element()
             }
@@ -538,8 +477,11 @@ mod closed;
 #[path = "diff_gaps.rs"]
 mod gaps;
 
+#[path = "diff_middle.rs"]
+mod middle;
+
 #[path = "diff_spans.rs"]
-mod spans;
+pub(super) mod spans;
 
 #[path = "diff_update.rs"]
 mod update;

@@ -1,10 +1,13 @@
 //! The cursor and the selection of the diff view: the line under the cursor, the step to the
-//! next change (Alt+F5), the lines picked for Ask agent, and the focus.
+//! next change (F7, Alt+F5) and on into the next file, the lines picked for Ask agent, and the
+//! focus.
 
 use gpui::EntityId;
 use ui::prelude::*;
 
-use super::change_rules::{Side, Step, change_anchor, change_at, step_change, whole_lines};
+use super::change_rules::{
+    Side, Step, at_edge, change_anchor, change_at, step_change, whole_lines,
+};
 use super::comment_rules::Quote;
 use super::diff_rows::{SideRows, line_ranges};
 use super::diff_rules::new_row_for_old;
@@ -29,6 +32,15 @@ fn line_end(rows: &SideRows, index: usize) -> usize {
         .map_or(rows.text_len(), |next| next - 1)
 }
 
+/// What a step of the Changes tab did: the cursor moved, the edge hint shows, or the tab goes
+/// to the next or previous file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Walk {
+    Moved,
+    Hinted,
+    Leave,
+}
+
 impl DiffView {
     /// The line of the working tree under the cursor, 1-based. On a deleted line of an inline
     /// diff it is that line's row in the last commit, as Zed's editor gave it.
@@ -43,18 +55,78 @@ impl DiffView {
             .flatten()
     }
 
-    /// Alt+F5 and Shift+Alt+F5: the cursor goes to the next or the previous change, which
+    /// F7 and Shift+F7 (or Alt+F5): the cursor goes to the next or the previous change, which
     /// scrolls to the top. Changes wrap at both ends.
     pub fn step_change(&mut self, by: Step, window: &mut Window, cx: &mut Context<Self>) {
-        let changes = self.changes();
         let line = self.cursor_line(cx);
-        let Some(index) = step_change(&changes, line, by) else {
+        if let Some(index) = step_change(&self.changes(), line, by) {
+            self.select_change(index, window, cx);
+        }
+    }
+
+    /// A step for the Changes tab, with `has_more` files in that direction (T-0448): not at the
+    /// edge, or no more files, it steps as `step_change` does. At the edge the first press hints,
+    /// the second leaves the file. No change shown: leave at once.
+    pub fn walk(
+        &mut self,
+        by: Step,
+        has_more: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Walk {
+        let changes = self.changes();
+        if has_more && (changes.is_empty() || self.sides.is_none()) {
+            self.edge_hint = None;
+            return Walk::Leave;
+        }
+        if !has_more || !at_edge(&changes, self.cursor_line(cx), by) {
+            self.edge_hint = None;
+            self.step_change(by, window, cx);
+            return Walk::Moved;
+        }
+        if self.edge_hint == Some(by) {
+            self.edge_hint = None;
+            Walk::Leave
+        } else {
+            self.edge_hint = Some(by);
+            Walk::Hinted
+        }
+    }
+
+    /// Once `path` is built and drawn, the cursor goes to its first change (Next) or its last
+    /// change (Prev), as a step does.
+    pub fn step_after_show(&mut self, path: &str, by: Step) {
+        self.after_show = Some((path.to_owned(), by));
+    }
+
+    /// The step `step_after_show` kept, once its file is drawn: the side needs its bounds for
+    /// the row to go to the top. Called on each draw.
+    pub(super) fn take_after_show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((path, by)) = self.after_show.clone() else {
             return;
         };
         let Some(sides) = &self.sides else {
             return;
         };
-        let row = change_anchor(&changes[index]).0.saturating_sub(1);
+        if sides.path.as_deref() != Some(path.as_str()) || sides.right.place(window, cx).is_none() {
+            return;
+        }
+        self.after_show = None;
+        // No change: `select_change` does nothing.
+        let index = match by {
+            Step::Next => 0,
+            Step::Prev => self.hunks.len().saturating_sub(1),
+        };
+        self.select_change(index, window, cx);
+    }
+
+    /// The cursor goes to the start of change `index`, its row at the top.
+    fn select_change(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let changes = self.changes();
+        let (Some(change), Some(sides)) = (changes.get(index), &self.sides) else {
+            return;
+        };
+        let row = change_anchor(change).0.saturating_sub(1);
         let right = sides.right.clone();
         if let Some(at) = right
             .rows(cx, |rows| offset_of(rows, false, row, 0))

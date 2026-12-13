@@ -1,5 +1,6 @@
 //! The keys of the Changes tab (`lib/commands`): Refresh (Shift+R), the previous and next file
-//! (`[`, `]`), the previous and next change (Shift+Alt+F5, Alt+F5), comment or Ask agent
+//! (`[`, `]`), the previous and next change (Shift+F7, F7, Shift+Alt+F5, Alt+F5; on into the
+//! next file at the edge), comment or Ask agent
 //! (Mod+Shift+A), roll back the shown file (Mod+Alt+Z) and draft the commit message
 //! (Mod+Shift+G in the commit box), add a review comment (Mod+Enter in the comment box) and
 //! send them (Mod+Alt+Enter), and undo the last revert arrow (Mod+Z in the diff).
@@ -11,7 +12,10 @@ use crate::app::shortcuts::{
     AddReviewComment, CommentOnDiff, DraftCommit, NextChange, NextFile, PrevChange, PrevFile,
     RefreshChanges, RollbackFile, SendReviewComments, UndoMove,
 };
-use crate::git::change_rules::{Step, step_file};
+use crate::components::toast_rules::ToastTone;
+use crate::components::toasts::toast;
+use crate::git::change_rules::{BodyKind, Step, step_file};
+use crate::git::diff_cursor::Walk;
 
 impl ChangesView {
     /// Refresh: the list past the daemon's cache, and the shown file again.
@@ -30,6 +34,44 @@ impl ChangesView {
         }
     }
 
+    /// F7, Shift+F7, Alt+F5, Shift+Alt+F5 and the toolbar's arrows (T-0448): the next or the
+    /// previous change; at the file's edge a hint first, then the next or the previous file in
+    /// the panel's order, at its first or last change. Changes wrap only with no file that way.
+    pub(super) fn step_change(&mut self, by: Step, window: &mut Window, cx: &mut Context<Self>) {
+        let order = self.order(cx);
+        let current = self.shown_path(cx);
+        let Some(current) = current else {
+            return;
+        };
+        let other = step_file(&order, Some(current.as_str()), by)
+            .filter(|path| *path != current)
+            .map(str::to_owned);
+        // A whole file, an image, a notice: no change to step through.
+        let text = self.body_kind() == BodyKind::Text && self.diff.read(cx).shown(&current);
+        let walk = if text {
+            let has_more = other.is_some();
+            self.diff
+                .update(cx, |diff, cx| diff.walk(by, has_more, window, cx))
+        } else {
+            Walk::Leave
+        };
+        match (walk, other) {
+            (Walk::Hinted, _) => {
+                let text = match by {
+                    Step::Next => "Last change in this file. Press again for the next file.",
+                    Step::Prev => "First change in this file. Press again for the previous file.",
+                };
+                toast(text, ToastTone::Info, cx);
+            }
+            (Walk::Leave, Some(path)) => {
+                self.diff
+                    .update(cx, |diff, _| diff.step_after_show(&path, by));
+                self.pick(&path, cx);
+            }
+            _ => {}
+        }
+    }
+
     fn rollback_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(entry) = self.shown_entry(cx) {
             self.open_rollback(vec![entry], window, cx);
@@ -41,12 +83,10 @@ impl ChangesView {
             .on_action(cx.listener(|view, _: &PrevFile, _, cx| view.step_file(Step::Prev, cx)))
             .on_action(cx.listener(|view, _: &NextFile, _, cx| view.step_file(Step::Next, cx)))
             .on_action(cx.listener(|view, _: &NextChange, window, cx| {
-                view.diff
-                    .update(cx, |diff, cx| diff.step_change(Step::Next, window, cx))
+                view.step_change(Step::Next, window, cx)
             }))
             .on_action(cx.listener(|view, _: &PrevChange, window, cx| {
-                view.diff
-                    .update(cx, |diff, cx| diff.step_change(Step::Prev, window, cx))
+                view.step_change(Step::Prev, window, cx)
             }))
             .on_action(
                 cx.listener(|view, _: &CommentOnDiff, window, cx| view.comment_on_diff(window, cx)),
@@ -62,3 +102,7 @@ impl ChangesView {
             .on_action(cx.listener(|view, _: &UndoMove, _, cx| view.undo_move(cx)))
     }
 }
+
+#[cfg(test)]
+#[path = "changes_walk_tests.rs"]
+mod walk_tests;
