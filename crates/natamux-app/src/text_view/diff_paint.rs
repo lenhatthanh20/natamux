@@ -5,7 +5,7 @@
 //! - the strip in the gutter, floor(0.275 x line height) wide, filled with the colour of the
 //!   hunk's kind at 0.3 inside a 1 px line of it;
 //! - a 1 px `border_variant` line half a row down a gap row;
-//! - the changed words, and the marker of a hunk with no lines on the side.
+//! - the changed words, and the marker of a closed inline hunk with no lines on the side.
 
 use std::ops::Range;
 
