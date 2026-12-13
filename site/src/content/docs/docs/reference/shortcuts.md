@@ -138,8 +138,8 @@ These work when a workspace is open.
 |---|---|
 | Previous changed file | `[` |
 | Next changed file | `]` |
-| Next change in the file | `F7` or `Alt+F5` |
-| Previous change in the file | `Shift+F7` or `Shift+Alt+F5` |
+| Next change; twice at the last change, the next file | `F7` or `Alt+F5` |
+| Previous change; twice at the first change, the previous file | `Shift+F7` or `Shift+Alt+F5` |
 | Comment on the file or the selection for the agent | `Mod+Shift+A` |
 | Roll back the shown file | `Mod+Alt+Z` |
 | Undo the last revert in the diff (focus in the diff) | `Mod+Z` |

@@ -108,9 +108,9 @@ pub fn change_at(changes: &[LineChange], line: u32) -> Option<usize> {
     })
 }
 
-/// The change to go to from `line`. Unlike files, changes wrap at both ends, as in VS Code.
-/// Without a line yet, the first step goes to the first or the last change. None when there is
-/// no change.
+/// The change to go to from `line`. Changes wrap at both ends, as in VS Code; the Changes tab
+/// lets them wrap only when no file is in that direction (`at_edge`). Without a line yet, the
+/// first step goes to the first or the last change. None when there is no change.
 pub fn step_change(changes: &[LineChange], line: Option<u32>, by: Step) -> Option<usize> {
     let last = changes.len().checked_sub(1)?;
     let Some(line) = line else {
@@ -124,6 +124,22 @@ pub fn step_change(changes: &[LineChange], line: Option<u32>, by: Step) -> Optio
             .rposition(|start| *start < line)
             .unwrap_or(last),
     })
+}
+
+/// No change starts past `line` in direction `by`, so a step would wrap: the same comparison as
+/// `step_change`. True with no changes; false with no line yet (the first step has a change).
+pub fn at_edge(changes: &[LineChange], line: Option<u32>, by: Step) -> bool {
+    if changes.is_empty() {
+        return true;
+    }
+    let Some(line) = line else {
+        return false;
+    };
+    let mut starts = changes.iter().map(|change| change_anchor(change).0);
+    match by {
+        Step::Next => !starts.any(|start| start > line),
+        Step::Prev => !starts.any(|start| start < line),
+    }
 }
 
 /// "2 of 7" when the cursor is in a change, else the count.

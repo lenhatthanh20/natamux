@@ -272,10 +272,9 @@ impl ChangesView {
                 .gap_0p5()
                 .child(
                     icon_button("diff-prev-change", "arrow-up")
-                        .tooltip(Tooltip::text("Previous change (Shift+Alt+F5)"))
+                        .tooltip(tip_with_keys("Previous change", "Shift+F7"))
                         .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
-                            view.diff
-                                .update(cx, |diff, cx| diff.step_change(Step::Prev, window, cx))
+                            view.step_change(Step::Prev, window, cx)
                         })),
                 )
                 .child(
@@ -285,10 +284,9 @@ impl ChangesView {
                 )
                 .child(
                     icon_button("diff-next-change", "arrow-down")
-                        .tooltip(Tooltip::text("Next change (Alt+F5)"))
+                        .tooltip(tip_with_keys("Next change", "F7"))
                         .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
-                            view.diff
-                                .update(cx, |diff, cx| diff.step_change(Step::Next, window, cx))
+                            view.step_change(Step::Next, window, cx)
                         })),
                 )
         });

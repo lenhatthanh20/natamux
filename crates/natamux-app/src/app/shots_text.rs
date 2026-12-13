@@ -21,7 +21,7 @@ use super::shots::{
 use super::shots_input::{TEXT_END, pointer_to, press, send, wait};
 use super::title_bar::title_bar_height;
 use super::view_rules::DetailsView;
-use super::view_state::ViewState;
+use super::view_state::{FILES_MIN, ViewState};
 use super::window::Root;
 use crate::files::file_editor::FileEditor;
 use crate::git::changes_view::ChangesView;
@@ -103,8 +103,12 @@ pub fn adjust_view(shot: Shot, view: &mut ViewState) {
     match shot {
         Shot::WorkspaceDocsSource | Shot::WorkspaceDocsSourceFocused => view.docs_source = true,
         Shot::ChangesDiffWrapped => view.diff.wrap_code = true,
-        // The sidebar and the panel closed: the diff column has room for both sides.
-        Shot::ChangesDiffSideBySide => view.sidebar_open = false,
+        // The sidebar closed and the file panel at its least: the diff column passes the 720 px
+        // side by side needs from a 1000 px window on, with the middle gutter (T-0448).
+        Shot::ChangesDiffSideBySide => {
+            view.sidebar_open = false;
+            view.files_width = FILES_MIN;
+        }
         Shot::Code(CodeLang::Phpx) | Shot::SettingsEditor => {
             view.file_associations = vec![("phpx".into(), "PHP".into())];
         }

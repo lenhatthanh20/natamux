@@ -9,7 +9,7 @@ use crate::git::diff_rows::SideLine;
 /// The run of changed lines of `hunk` that has a line in `near`: its first and last line, and
 /// the file and row of the first. A hunk has one run on a side; a run with no line near the view
 /// is not in view, and has no buttons.
-pub(super) fn hunk_span(
+pub(in crate::git) fn hunk_span(
     lines: &[SideLine],
     hunk: usize,
     near: Range<usize>,

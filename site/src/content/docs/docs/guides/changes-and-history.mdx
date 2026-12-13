@@ -49,7 +49,7 @@ Click a file to see its diff. The toolbar above it has these controls.
 | Control | What it does |
 |---|---|
 | **Side by side** / **Inline** | Show the old and new text in two columns, or in one. Images say **Stacked** instead of **Inline**. |
-| **Previous change** / **Next change** | Jump between the changes in this file. The counter shows where you are. Keys: `Shift+F7` and `F7`, or `Shift+Alt+F5` and `Alt+F5`. |
+| **Previous change** / **Next change** | Jump between the changes in this file. The counter shows where you are. Keys: `Shift+F7` and `F7`, or `Shift+Alt+F5` and `Alt+F5`. At the last change, `F7` says **Last change in this file. Press again for the next file.** Press it again to open the next file at its first change. `Shift+F7` at the first change goes back the same way, to the last change of the previous file. In the last file, the changes start again from the top. |
 | **Collapse unchanged lines** | Fold long runs of lines that did not change. On by default. A folded run between two changes shows as a row that says **N unchanged lines**; click it to show those lines. |
 | **Wrap long lines** | Wrap lines instead of scrolling sideways. On by default for prose (`md`, `markdown`, `txt`, `rst` and files with no extension), off for code. The two have separate settings. |
 | **Diff options** > **Ignore leading and trailing whitespace** | Hide changes that only touch whitespace. On by default. |
@@ -78,7 +78,7 @@ In the desktop app the toolbar has **Ignore whitespace** (on by default) and **S
 - `Mod+F` opens a find bar under the toolbar. It searches the side that has the focus. `Enter` and `Shift+Enter` go to the next and previous match, `Esc` closes it.
 - `Ctrl+G` goes to a line of the working tree: type `120`, or `120:5` for a column.
 - `Mod+Shift+O` lists the functions and types of the file. Pick one to go there.
-- The change the cursor is in has a **Comment** button next to the revert button. It quotes the change's lines in the comment box.
+- The change the cursor is in has a **Comment** button at its right. It quotes the change's lines in the comment box.
 - In the inline layout, `Mod+'` folds or opens the change at the cursor.
 - Right-click the text and pick **Annotate with Git Blame**. The date and the author of the last commit that changed each line show before the line. Side by side, both sides show them. Right-click again for the commit of that line, **Copy Commit Hash** and **Close Annotations**. The editor tab of a file has the same menu; save your edits first, as blame reads the file on disk.
 
@@ -187,10 +187,10 @@ A toast says **Rolled back N files.** and has an **Undo** action. **Undo** bring
 
 ### Revert one change
 
-To put back only one change of a file, click a line of that change in the diff, or step to it with `F7`. An arrow shows at the right of the change:
+To put back only one change of a file:
 
-- **Side by side**: `→` on the left (last commit) side, and a revert icon on the right side.
-- **Inline**: a revert icon.
+- **Side by side**: click the `→` of the change in the gutter between the two sides. Every change has one.
+- **Inline**: click a line of the change, or step to it with `F7`. A revert icon shows at the right of the change.
 
 Click it to replace the change with the lines of the last commit. The file is written on disk, and the diff reads it again. The toast **Reverted a change in &lt;file&gt;.** has **Undo**. `Mod+Z` in the diff also undoes the last revert, up to 50 of them.
 

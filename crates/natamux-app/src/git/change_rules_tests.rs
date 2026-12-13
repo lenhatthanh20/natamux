@@ -137,6 +137,30 @@ fn has_nothing_to_go_to_without_changes() {
     assert_eq!(step_change(&[], Some(5), Step::Prev), None);
 }
 
+/// T-0448: at the edge, F7 offers the next file instead of wrapping.
+#[test]
+fn is_at_the_edge_when_no_change_starts_past_the_cursor() {
+    let list = changes();
+    // Before, inside and after the last change, going on.
+    assert!(!at_edge(&list, Some(1), Step::Next));
+    assert!(!at_edge(&list, Some(10), Step::Next));
+    assert!(at_edge(&list, Some(20), Step::Next));
+    assert!(at_edge(&list, Some(30), Step::Next));
+    // Before, inside and after the first change, going back.
+    assert!(at_edge(&list, Some(1), Step::Prev));
+    assert!(at_edge(&list, Some(3), Step::Prev));
+    assert!(!at_edge(&list, Some(4), Step::Prev));
+    assert!(!at_edge(&list, Some(20), Step::Prev));
+}
+
+#[test]
+fn no_cursor_line_is_not_an_edge_but_no_change_is() {
+    assert!(!at_edge(&changes(), None, Step::Next));
+    assert!(!at_edge(&changes(), None, Step::Prev));
+    assert!(at_edge(&[], None, Step::Next));
+    assert!(at_edge(&[], Some(5), Step::Prev));
+}
+
 #[test]
 fn names_the_change_the_cursor_is_in_or_counts_them_all() {
     assert_eq!(change_count_label(Some(1), 7), "2 of 7");

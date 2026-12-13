@@ -234,6 +234,21 @@ impl Toaster {
     }
 }
 
+/// The texts of the toasts shown now, oldest first.
+#[cfg(test)]
+pub fn shown_texts(cx: &App) -> Vec<String> {
+    cx.try_global::<GlobalToaster>()
+        .map_or_else(Vec::new, |global| {
+            let toaster = global.0.read(cx);
+            toaster
+                .queue
+                .toasts
+                .iter()
+                .map(|t| t.text.clone())
+                .collect()
+        })
+}
+
 impl Render for Toaster {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.queue.toasts.is_empty() {

@@ -225,12 +225,9 @@ fn hover_buttons_stay(index: usize, selector: &'static str, cx: &mut TestAppCont
     }
 }
 
+/// T-0448: the last commit's side has no buttons now; its `>>` is in the middle gutter
+/// (`diff_middle_tests.rs`).
 #[gpui::test]
 fn hover_buttons_of_the_working_tree_side_stay(cx: &mut TestAppContext) {
     hover_buttons_stay(crate::git::diff_view::RIGHT, "DIFF-HUNK-BUTTONS-NEW", cx);
-}
-
-#[gpui::test]
-fn hover_buttons_of_the_last_commit_side_stay(cx: &mut TestAppContext) {
-    hover_buttons_stay(crate::git::diff_view::LEFT, "DIFF-HUNK-BUTTONS-OLD", cx);
 }
