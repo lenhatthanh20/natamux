@@ -49,7 +49,7 @@ Click a file to see its diff. The toolbar above it has these controls.
 | Control | What it does |
 |---|---|
 | **Side by side** / **Inline** | Show the old and new text in two columns, or in one. Images say **Stacked** instead of **Inline**. |
-| **Previous change** / **Next change** | Jump between the changes in this file. The counter shows where you are. Keys: `Shift+Alt+F5` and `Alt+F5`. |
+| **Previous change** / **Next change** | Jump between the changes in this file. The counter shows where you are. Keys: `Shift+F7` and `F7`, or `Shift+Alt+F5` and `Alt+F5`. |
 | **Collapse unchanged lines** | Fold long runs of lines that did not change. On by default. A folded run between two changes shows as a row that says **N unchanged lines**; click it to show those lines. |
 | **Wrap long lines** | Wrap lines instead of scrolling sideways. On by default for prose (`md`, `markdown`, `txt`, `rst` and files with no extension), off for code. The two have separate settings. |
 | **Diff options** > **Ignore leading and trailing whitespace** | Hide changes that only touch whitespace. On by default. |
@@ -71,7 +71,7 @@ New and deleted files show their whole text with a **New file** or **Deleted** b
 - **Renamed without changes.**
 - **The text did not change. Only the file mode may differ.**
 
-Natamux keeps your toolbar choices. In a diff, `F7` and `Shift+F7` open the accessible diff view.
+Natamux keeps your toolbar choices.
 
 In the desktop app the toolbar has **Ignore whitespace** (on by default) and **Show whitespace** as buttons instead of **Diff options**. Also in the desktop app:
 
@@ -187,7 +187,7 @@ A toast says **Rolled back N files.** and has an **Undo** action. **Undo** bring
 
 ### Revert one change
 
-To put back only one change of a file, click a line of that change in the diff, or step to it with `Alt+F5`. An arrow shows at the right of the change:
+To put back only one change of a file, click a line of that change in the diff, or step to it with `F7`. An arrow shows at the right of the change:
 
 - **Side by side**: `→` on the left (last commit) side, and a revert icon on the right side.
 - **Inline**: a revert icon.

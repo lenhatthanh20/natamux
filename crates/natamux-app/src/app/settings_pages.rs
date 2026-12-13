@@ -8,6 +8,7 @@ use ui::{Switch, Tooltip, prelude::*};
 
 use super::super::appearance_rules::{UiSize, parse_ui_size};
 use super::super::dashboard::Dashboard;
+use super::super::editor_font::{EditorFont, LineHeight};
 use super::super::settings_rules::{
     SearchResults, SettingRow, SettingsPage, no_match_text, page_groups, results_groups,
 };
@@ -78,6 +79,12 @@ impl SettingsView {
             }
             SettingRow::UpdatesVersion => self.version_row(),
             SettingRow::UpdatesAuto => Self::plain_row(row).control(self.updates_switch(cx)),
+            SettingRow::EditorFontSize => Self::plain_row(row)
+                .error(self.editor_size.error(cx))
+                .control(self.editor_size.control(cx)),
+            SettingRow::EditorLineHeight => {
+                Self::plain_row(row).control(self.line_height_control(cx))
+            }
             SettingRow::ShowRootFolder => Self::plain_row(row).control(self.root_folder_switch(cx)),
             SettingRow::CleanOnSave => Self::plain_row(row).control(self.clean_switch(cx)),
             SettingRow::Language => Self::plain_row(row).control(self.file_types.pick_control(cx)),
@@ -320,6 +327,34 @@ impl SettingsView {
                 };
                 let name = choice.name();
                 dashboard.update(cx, |dashboard, cx| dashboard.set_ui_size(name, cx))
+            },
+        )
+        .into_any_element()
+    }
+
+    fn line_height_control(&self, cx: &App) -> AnyElement {
+        let font = self.dashboard.read(cx).view().editor_font;
+        let selected = LineHeight::ALL
+            .iter()
+            .position(|choice| *choice == font.line_height)
+            .unwrap_or(0);
+        let dashboard = self.dashboard.clone();
+        segment(
+            "settings-editor-line-height",
+            &self.line_height_focus,
+            LineHeight::ALL.map(LineHeight::label),
+            selected,
+            move |index, _, cx| {
+                let Some(line_height) = LineHeight::ALL.get(index).copied() else {
+                    return;
+                };
+                dashboard.update(cx, |dashboard, cx| {
+                    let font = EditorFont {
+                        line_height,
+                        ..dashboard.view().editor_font
+                    };
+                    dashboard.set_editor_font(font, cx)
+                })
             },
         )
         .into_any_element()

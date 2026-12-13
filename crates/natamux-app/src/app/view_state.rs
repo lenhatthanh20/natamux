@@ -8,6 +8,7 @@ use natamux_proto::tasks::task::TaskState;
 use serde_json::{Map, Value, json};
 
 use crate::app::appearance_rules::clamp_zoom_level;
+use crate::app::editor_font::EditorFont;
 use crate::app::layout_mode::{DETAILS_WIDTH, SIDEBAR_WIDTH};
 use crate::app::theme_catalog::ThemeNames;
 use crate::app::view_rules::{
@@ -97,6 +98,8 @@ pub struct ViewState {
     /// `natamux.terminal-font`: `{ family?, size? }` as the user saved it, read by
     /// `terminals/terminal_font.rs`.
     pub terminal_font: Option<Value>,
+    /// `editorFontSize`, `editorLineHeight`: the font of the code views and the diff (T-0445).
+    pub editor_font: EditorFont,
     /// Task ids of the workspaces opened, newest first (`natamux.recent`).
     pub recent: Vec<String>,
     /// The version whose release notes the app last showed or skipped (`whatsNewSeen`, T-0301).
@@ -146,6 +149,7 @@ impl Default for ViewState {
             ui_size: "default".to_owned(),
             zoom_level: 0,
             terminal_font: None,
+            editor_font: EditorFont::default(),
             recent: Vec::new(),
             whats_new_seen: None,
             clean_on_save: false,
@@ -298,6 +302,7 @@ impl ViewState {
                 .get("terminalFont")
                 .filter(|font| font.is_object())
                 .cloned(),
+            editor_font: EditorFont::parse(&map),
             recent: strings(map.get("recent"))
                 .into_iter()
                 .take(MAX_RECENT)
@@ -379,6 +384,8 @@ impl ViewState {
             "uiSize": self.ui_size,
             "zoomLevel": self.zoom_level,
             "terminalFont": self.terminal_font,
+            "editorFontSize": self.editor_font.size,
+            "editorLineHeight": self.editor_font.line_height.name(),
             "recent": self.recent,
             "whatsNewSeen": self.whats_new_seen,
             "cleanOnSave": self.clean_on_save,

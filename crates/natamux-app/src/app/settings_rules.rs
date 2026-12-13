@@ -128,7 +128,7 @@ pub fn page_summary(page: &SettingsPage) -> &'static str {
         SettingsPage::Appearance => {
             "Theme, UI size, sidebar and terminal font \u{b7} changes apply at once"
         }
-        SettingsPage::Editor => "Explorer, saving and languages \u{b7} changes apply at once",
+        SettingsPage::Editor => "Font, explorer, saving and languages \u{b7} changes apply at once",
         SettingsPage::Agents => AGENTS_SUMMARY,
         SettingsPage::Security => SECURITY_SUMMARY,
         SettingsPage::Project(_) => "",
@@ -147,6 +147,9 @@ pub enum SettingRow {
     /// The version, the updater's state and Check now (or Restart to Update).
     UpdatesVersion,
     UpdatesAuto,
+    /// The font size of the code views and the diff (T-0445).
+    EditorFontSize,
+    EditorLineHeight,
     /// The Files tab's root folder row (T-0433).
     ShowRootFolder,
     CleanOnSave,
@@ -165,13 +168,15 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 18] = [
+    pub const ALL: [SettingRow; 20] = [
         SettingRow::Notify,
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
         SettingRow::FlagBackground,
         SettingRow::UpdatesVersion,
         SettingRow::UpdatesAuto,
+        SettingRow::EditorFontSize,
+        SettingRow::EditorLineHeight,
         SettingRow::ShowRootFolder,
         SettingRow::CleanOnSave,
         SettingRow::Language,
@@ -194,7 +199,9 @@ impl SettingRow {
             | SettingRow::FlagBackground
             | SettingRow::UpdatesVersion
             | SettingRow::UpdatesAuto => SettingsPage::General,
-            SettingRow::ShowRootFolder
+            SettingRow::EditorFontSize
+            | SettingRow::EditorLineHeight
+            | SettingRow::ShowRootFolder
             | SettingRow::CleanOnSave
             | SettingRow::Language
             | SettingRow::Extensions => SettingsPage::Editor,
@@ -211,6 +218,7 @@ impl SettingRow {
             | SettingRow::NotifyBackground
             | SettingRow::FlagBackground => "Notifications",
             SettingRow::UpdatesVersion | SettingRow::UpdatesAuto => "Updates",
+            SettingRow::EditorFontSize | SettingRow::EditorLineHeight => "Font",
             SettingRow::ShowRootFolder => "Explorer",
             SettingRow::CleanOnSave => "Saving",
             SettingRow::Language | SettingRow::Extensions => "Languages",
@@ -232,6 +240,8 @@ impl SettingRow {
             SettingRow::FlagBackground => "Flag background work older than",
             SettingRow::UpdatesVersion => "Version",
             SettingRow::UpdatesAuto => "Check for updates automatically",
+            SettingRow::EditorFontSize => "Font size",
+            SettingRow::EditorLineHeight => "Line height",
             SettingRow::ShowRootFolder => "Show root folder",
             SettingRow::CleanOnSave => "Clean on save",
             SettingRow::Language => "Language",
@@ -261,6 +271,10 @@ impl SettingRow {
             SettingRow::UpdatesAuto => {
                 "Look up new versions 30 seconds after start, then every 6 hours."
             }
+            SettingRow::EditorFontSize => {
+                "The size of code in the editor and the diff, from 8 to 32."
+            }
+            SettingRow::EditorLineHeight => "The space between the lines of code.",
             SettingRow::ShowRootFolder => {
                 "Show the task's folder as the first row of the Files tab."
             }
@@ -289,6 +303,10 @@ impl SettingRow {
             SettingRow::FlagBackground => "hung stuck subagent loop cron needs you quiet",
             SettingRow::UpdatesVersion => "update version release check now",
             SettingRow::UpdatesAuto => "update version release automatically",
+            SettingRow::EditorFontSize => "editor font size code diff text bigger smaller",
+            SettingRow::EditorLineHeight => {
+                "editor font line height spacing code diff comfortable standard"
+            }
             SettingRow::ShowRootFolder => {
                 "editor explorer files tree root folder workspace worktree project"
             }

@@ -17,6 +17,7 @@ use super::super::appearance;
 use super::super::appearance_rules::clamp_zoom_level;
 use super::super::dashboard_changes::latest_list_only;
 use super::super::dashboard_data::{DashboardData, Link, Part, Seen};
+use super::super::editor_font::EditorFont;
 use super::super::flow_bench;
 use super::super::settings_rules::{SettingsFocus, SettingsPage, page_to_open};
 use super::super::source::{Feed, Rows, Source};
@@ -67,6 +68,12 @@ impl Dashboard {
     /// None: the terminals use the built-in font (Zed's buffer font).
     pub fn set_terminal_font(&mut self, font: Option<Value>, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.terminal_font = font);
+        appearance::apply(&self.view, cx);
+    }
+
+    /// The font size and line height of the code views and the diff (Settings > Editor > Font).
+    pub fn set_editor_font(&mut self, font: EditorFont, cx: &mut Context<Self>) {
+        self.update_view(cx, |view| view.editor_font = font);
         appearance::apply(&self.view, cx);
     }
 

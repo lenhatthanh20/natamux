@@ -129,7 +129,7 @@ fn rows_are_one_line_and_the_bar_is_as_high_as_the_editor_header(cx: &mut TestAp
     let list = cx.debug_bounds("docs-list").expect("no list column");
     assert_eq!(list.size.width, gpui::px(208.));
     let row = cx.debug_bounds("doc-notes.txt").expect("no row");
-    assert_eq!(row.size.height, gpui::px(28.));
+    assert_eq!(row.size.height, gpui::px(24.));
     let bar = cx.debug_bounds("docs-header").expect("no file bar");
     assert_eq!(bar.size.height, gpui::px(34.));
 }

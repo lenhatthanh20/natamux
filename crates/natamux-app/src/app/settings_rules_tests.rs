@@ -62,6 +62,8 @@ fn rows_sit_on_their_pages() {
         assert_eq!(row.page(), SettingsPage::General);
     }
     for row in [
+        SettingRow::EditorFontSize,
+        SettingRow::EditorLineHeight,
         SettingRow::ShowRootFolder,
         SettingRow::CleanOnSave,
         SettingRow::Language,
@@ -105,10 +107,35 @@ fn finds_the_font_rows_by_their_words() {
     assert_eq!(
         found,
         Some(SearchResults {
-            rows: vec![SettingRow::FontFamily, SettingRow::FontSize],
+            rows: vec![
+                SettingRow::EditorFontSize,
+                SettingRow::EditorLineHeight,
+                SettingRow::FontFamily,
+                SettingRow::FontSize,
+            ],
             projects: Vec::new(),
         })
     );
+}
+
+/// T-0445 P4: the editor's Font group, and the words that find its rows.
+#[test]
+fn finds_the_editor_font_rows_by_their_words() {
+    for query in ["editor font", "font size"] {
+        let found = search(query, &[]).unwrap_or_default();
+        assert!(found.rows.contains(&SettingRow::EditorFontSize), "{query}");
+    }
+    for query in ["editor font", "line height"] {
+        let found = search(query, &[]).unwrap_or_default();
+        assert!(
+            found.rows.contains(&SettingRow::EditorLineHeight),
+            "{query}"
+        );
+    }
+    assert_eq!(SettingRow::ALL.len(), 20);
+    assert_eq!(SettingRow::EditorFontSize.group(), "Font");
+    assert_eq!(SettingRow::EditorFontSize.label(), "Font size");
+    assert_eq!(SettingRow::EditorLineHeight.label(), "Line height");
 }
 
 #[test]
@@ -243,6 +270,10 @@ fn app_pages_draw_their_rows_in_groups() {
     assert_eq!(
         page_groups(&SettingsPage::Editor),
         vec![
+            (
+                "Font",
+                vec![SettingRow::EditorFontSize, SettingRow::EditorLineHeight]
+            ),
             ("Explorer", vec![SettingRow::ShowRootFolder]),
             ("Saving", vec![SettingRow::CleanOnSave]),
             (
@@ -325,7 +356,7 @@ fn app_pages_have_a_tile_and_a_summary() {
     assert_eq!(page_title(&SettingsPage::Editor, &[]), "Editor");
     assert_eq!(
         page_summary(&SettingsPage::Editor),
-        "Explorer, saving and languages \u{b7} changes apply at once"
+        "Font, explorer, saving and languages \u{b7} changes apply at once"
     );
     assert_eq!(
         page_summary(&SettingsPage::Appearance),

@@ -6,7 +6,8 @@ use gpui::{App, Font, Global, Pixels, SharedString};
 use theme::ThemeSettings;
 
 use super::appearance_rules::{
-    ThemeChoice, parse_theme, parse_ui_size, shows_scrollbars, theme_settings, zoom_factor,
+    ThemeChoice, parse_theme, parse_ui_size, shows_scrollbars, theme_settings, with_editor_font,
+    zoom_factor,
 };
 use super::options::ThemeMode;
 use super::theme_catalog::ThemeKind;
@@ -38,8 +39,12 @@ pub struct Appearance {
     pub buffer_font_size: Pixels,
     /// A factor of the font size.
     pub buffer_line_height: f32,
-    /// The font the user picked for terminals, else None: they use the buffer font and size.
+    /// The font the user picked for terminals, else None: they use the buffer font at
+    /// `built_in_size`.
     pub terminal_font: Option<(SharedString, Pixels)>,
+    /// The size of code before the editor's Font size setting (T-0445): a terminal with no font
+    /// of its own keeps it.
+    pub built_in_size: Pixels,
     pub hide_scrollbars: bool,
     /// A `-scrollbar` shot: the code views show their scrollbar all the time.
     pub always_scrollbars: bool,
@@ -68,6 +73,7 @@ fn appearance(
                 theme::zoomed(terminal.size, zoom),
             )
         }),
+        built_in_size: settings.buffer_font_size,
         hide_scrollbars: shot.is_some_and(|state| !shows_scrollbars(state)),
         always_scrollbars: shot.is_some_and(shows_scrollbars),
         show_whitespace: false,
@@ -97,8 +103,12 @@ pub fn apply(view: &ViewState, cx: &mut App) {
     let custom = view.terminal_font.as_ref().and_then(parse_terminal_font);
     let font = terminal_font(custom.as_ref());
     let zoom = zoom_factor(view.zoom_level);
-    let settings = theme_settings(choice, names, parse_ui_size(&view.ui_size).zoom() * zoom);
-    let mut look = appearance(&settings, &font, zoom, shot);
+    let ui_zoom = parse_ui_size(&view.ui_size).zoom() * zoom;
+    let built_in = theme_settings(choice, names, ui_zoom);
+    let mut look = appearance(&built_in, &font, zoom, shot);
+    let settings = with_editor_font(built_in, view.editor_font, ui_zoom);
+    look.buffer_font_size = settings.buffer_font_size;
+    look.buffer_line_height = settings.line_height();
     look.show_whitespace = view.diff.show_whitespace;
     theme::set_appearance(cx, |shown| *shown = settings);
     cx.set_global(look);

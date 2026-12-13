@@ -26,6 +26,7 @@ use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Part, Seen};
 use crate::components::menu::MenuLayer;
 use crate::components::skeleton::SkeletonList;
+use crate::components::text_size::TREE_ROW_HEIGHT;
 use crate::sidebar::sidebar_text::{type_ahead_target, typed_word};
 
 /// Items past the view that the list has measured too (its overdraw is about 7 rows).
@@ -220,7 +221,7 @@ impl FileTree {
     /// measured, so an item far below the view is put at the bottom with `scroll_to`.
     fn reveal(&self, item: usize) {
         let top = self.list.logical_scroll_top().item_ix;
-        let row = f32::from(self.rem) * 28. / 16.;
+        let row = f32::from(self.rem) * TREE_ROW_HEIGHT / 16.;
         let view = f32::from(self.list.viewport_bounds().size.height);
         let fit = if row > 0. { (view / row) as usize } else { 0 };
         if item <= top + fit + NEAR_ITEMS {
@@ -370,7 +371,7 @@ impl FileTree {
         if !self.reads.folders.contains_key("") {
             return div()
                 .p_1()
-                .child(SkeletonList::new(8, 28.))
+                .child(SkeletonList::new(8, TREE_ROW_HEIGHT))
                 .into_any_element();
         }
         let rows = self.rows();

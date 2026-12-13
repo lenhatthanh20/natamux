@@ -28,6 +28,7 @@ mod app {
     pub mod dashboard_changes;
     pub mod dashboard_data;
     pub mod dock_badge;
+    pub mod editor_font;
     pub mod fake_daemon;
     pub mod flow_bench;
     pub mod flow_smoke;
@@ -44,6 +45,7 @@ mod app {
     pub mod read_pace;
     pub mod security_rules;
     pub mod settings_agents;
+    pub mod settings_editor_font;
     pub mod settings_file_types;
     pub mod settings_font;
     pub mod settings_reads;
@@ -469,6 +471,7 @@ mod text_view {
     mod code_menu;
     #[cfg(test)]
     mod code_mouse_tests;
+    mod code_occurrences;
     mod code_paint;
     #[cfg(test)]
     mod code_parse_tests;

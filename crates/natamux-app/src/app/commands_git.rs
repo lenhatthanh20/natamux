@@ -68,7 +68,7 @@ pub const GIT_COMMANDS: &[Command] = &[
             ),
             SheetGroup::Diff,
         ),
-        &["Alt+F5"],
+        &["Alt+F5", "F7"],
         &[CHANGES_ANY],
     )),
     in_workspace(keys(
@@ -80,7 +80,7 @@ pub const GIT_COMMANDS: &[Command] = &[
             ),
             SheetGroup::Diff,
         ),
-        &["Shift+Alt+F5"],
+        &["Shift+Alt+F5", "Shift+F7"],
         &[CHANGES_ANY],
     )),
     in_workspace(keys(

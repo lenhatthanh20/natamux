@@ -8,3 +8,7 @@ use ui::prelude::*;
 pub fn row_text() -> LabelSize {
     LabelSize::Custom(rems_from_px(13.0_f32))
 }
+
+/// The height of one row of a tree or a flat file list (Files, Changes, Docs), as PhpStorm's
+/// 24 pt rows (T-0445). Pickers, popups and the sidebar keep their own heights.
+pub const TREE_ROW_HEIGHT: f32 = 24.;

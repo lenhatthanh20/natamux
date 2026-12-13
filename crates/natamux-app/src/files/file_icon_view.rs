@@ -24,6 +24,14 @@ pub fn file_icon(path: &str, cx: &App) -> Img {
     .size(rems_from_px(12.0_f32))
 }
 
+/// The icon after a folder's chevron in a tree (T-0445). One icon for open and closed: the
+/// chevron shows the state.
+pub fn folder_icon() -> Icon {
+    Icon::new(IconName::Folder)
+        .size(IconSize::Small)
+        .color(Color::Muted)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

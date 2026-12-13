@@ -26,6 +26,11 @@ fn class(c: char, extra: &str) -> Class {
     }
 }
 
+/// Whether `c` is part of a word, with the chars of `extra` as word chars.
+pub fn is_word_char(c: char, extra: &str) -> bool {
+    class(c, extra) == Class::Word
+}
+
 /// The start of the grapheme before `offset`, so a letter and its combining marks go together.
 pub fn previous_grapheme(text: &str, offset: usize) -> usize {
     let mut cursor = GraphemeCursor::new(offset.min(text.len()), text.len(), true);

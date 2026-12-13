@@ -29,7 +29,8 @@ use super::code_gutter::Caches;
 use super::code_hint::Hover;
 use super::code_langs::typing_for;
 use super::code_marks::LineMark;
-use super::code_rules::{Typing, find_all};
+use super::code_occurrences::{Query, find_query, query_at};
+use super::code_rules::Typing;
 use super::code_runs::RunCache;
 use super::code_typing::Region;
 use super::diff_side::DiffDecor;
@@ -242,7 +243,7 @@ pub struct Code {
     /// The places of the selected text (the selection among them), the selected text and the
     /// text version they are of.
     pub(super) occurrences: Vec<Range<usize>>,
-    occurrences_of: Option<String>,
+    occurrences_of: Option<Query>,
     occurrences_version: u64,
     _occurrences: Option<Task<()>>,
     /// The matching brackets, found at the last change of the selection, and the text version
@@ -332,7 +333,15 @@ impl Code {
         typing_for(self.lang?.name)
     }
 
-    /// The places of the selected text other than `selected` itself.
+    /// Whether the places are those of a selection, not of the word at the caret.
+    pub(super) fn occurrences_of_selection(&self) -> bool {
+        self.occurrences_of
+            .as_ref()
+            .is_some_and(|query| !query.word)
+    }
+
+    /// The places of the selected text other than `selected` itself. The places of the word at
+    /// the caret all show: an empty selection is none of them.
     pub(super) fn other_occurrences(
         &self,
         selected: Range<usize>,
@@ -401,10 +410,8 @@ impl TextInput {
         }
         code.labels
             .follow(text, edits.as_deref(), self.model.version());
-        let selection = self.model.selection().range();
-        let selected = &text[selection];
-        let query =
-            (!selected.trim().is_empty() && !selected.contains('\n')).then(|| selected.to_owned());
+        let extra = code.typing().map_or("", |typing| typing.word_chars);
+        let query = query_at(text, self.model.selection().range(), extra);
         let version = self.model.version();
         if query != code.occurrences_of || version != code.occurrences_version {
             code.occurrences.clear();
@@ -415,10 +422,10 @@ impl TextInput {
                     cx.background_executor().timer(OCCURRENCE_DELAY).await;
                     input
                         .update(cx, |input, cx| {
-                            let found = find_all(input.model.text(), &query);
+                            let found = find_query(input.model.text(), &query, extra);
                             let version = input.model.version();
                             if let Some(code) = input.code.as_mut()
-                                && code.occurrences_of.as_deref() == Some(query.as_str())
+                                && code.occurrences_of.as_ref() == Some(&query)
                                 && code.occurrences_version == version
                             {
                                 code.occurrences = found;

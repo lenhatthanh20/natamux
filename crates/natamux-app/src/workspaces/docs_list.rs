@@ -17,7 +17,7 @@ use crate::app::source::reason;
 use crate::app::view_rules::WorkspaceTab;
 use crate::components::colors::signal;
 use crate::components::icons::icon_path;
-use crate::components::text_size::row_text;
+use crate::components::text_size::{TREE_ROW_HEIGHT, row_text};
 use crate::files::file_editor_header::divider;
 use crate::files::file_icon_view::file_icon;
 use crate::tasks::task_time::{AgeStyle, format_age};
@@ -129,7 +129,7 @@ impl DocsTab {
             .w_full()
             .gap_px()
             .child(
-                h_flex().h(rems_from_px(ROW_HEIGHT)).px_2().child(
+                h_flex().h(rems_from_px(TREE_ROW_HEIGHT)).px_2().child(
                     Label::new("ATTACHMENTS")
                         .size(LabelSize::Custom(rems_from_px(11_f32)))
                         .weight(FontWeight::SEMIBOLD)
@@ -254,8 +254,6 @@ impl DocsTab {
     }
 }
 
-const ROW_HEIGHT: f32 = 28.;
-
 /// What one row of the list shows.
 struct DocRow {
     id: SharedString,
@@ -277,7 +275,7 @@ fn doc_row(row: DocRow, cx: &App) -> Stateful<Div> {
         .id(row.id)
         .debug_selector(move || selector.to_string())
         .w_full()
-        .h(rems_from_px(ROW_HEIGHT))
+        .h(rems_from_px(TREE_ROW_HEIGHT))
         .flex_none()
         .pl_1()
         .pr_2()

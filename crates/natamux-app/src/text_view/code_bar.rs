@@ -79,8 +79,10 @@ impl TextInput {
             .is_some_and(|at| self.now(cx).saturating_duration_since(at) < BAR_SHOWS_FOR);
         let always = look.is_some_and(|look| look.always_scrollbars);
         // The sides of a diff are not single-file buffers in Zed's editor: other places of the
-        // selected text do not keep the bar there (plan 6.5).
+        // selected text do not keep the bar there (plan 6.5). The places of the word at the
+        // caret do not either (T-0445): the bar would nearly always show.
         let occurrences = code.diff.is_none()
+            && code.occurrences_of_selection()
             && code
                 .other_occurrences(self.model.selection().range())
                 .next()
