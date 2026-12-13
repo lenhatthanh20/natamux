@@ -186,13 +186,18 @@ fn glyph(key: &str, glyph: Option<Option<TaskState>>) -> AnyElement {
 fn title(key: &str, title: PaneTitle, color: Color, cx: &App) -> AnyElement {
     let hover = cx.theme().colors().ghost_element_hover;
     match title {
-        PaneTitle::Terminal(text) => Label::new(text)
-            .size(LabelSize::Small)
-            .weight(FontWeight::MEDIUM)
-            .color(color)
-            .single_line()
+        PaneTitle::Terminal(text) => div()
+            .debug_selector(|| format!("{key}-pane-title"))
+            .child(
+                Label::new(text)
+                    .size(LabelSize::Small)
+                    .weight(FontWeight::MEDIUM)
+                    .color(color)
+                    .single_line(),
+            )
             .into_any_element(),
         PaneTitle::Task { id, title, open } => h_flex()
+            .debug_selector(|| format!("{key}-pane-title"))
             .min_w_0()
             .gap_1p5()
             .child(
@@ -291,7 +296,7 @@ impl RenderOnce for PaneHeader {
         let state = self
             .state_text
             // The title shrinks first: the state keeps its full text.
-            .map(|(text, needs_you)| note(text, needs_you).flex_none());
+            .map(|(text, needs_you)| note(text, needs_you).flex_none().debug_selector(|| "pane-state".into()));
         let hint = self.hint.map(|hint| note(hint.text, hint.needs_you));
         h_flex()
             .h(px(32.))
@@ -311,6 +316,15 @@ impl RenderOnce for PaneHeader {
             .children(state)
             .children(hint)
             .child(div().flex_1())
-            .children(buttons)
+            .child(
+                h_flex()
+                    .debug_selector(|| "pane-buttons".into())
+                    .gap_1p5()
+                    .children(buttons),
+            )
     }
 }
+
+#[cfg(test)]
+#[path = "pane_header_tests.rs"]
+mod tests;
