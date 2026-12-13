@@ -8,6 +8,9 @@ mod cold;
 #[cfg(test)]
 mod cold_tests;
 pub mod frames;
+mod repaint;
+#[cfg(test)]
+mod repaint_tests;
 mod rows;
 mod screen;
 mod scroll_bound;

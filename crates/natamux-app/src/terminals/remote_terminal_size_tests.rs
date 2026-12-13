@@ -136,6 +136,36 @@ fn a_swapped_screen_confirms_no_size_from_before_the_hide(cx: &mut TestAppContex
     assert!(told[0].0 > old.0, "{told:?} after {old:?}");
 }
 
+// T-0446: the daemon sends a snapshot to a shown, live terminal when its screen took out rows
+// that a repaint repeated. A size told after it would make Claude Code paint once more.
+#[gpui::test]
+fn a_snapshot_at_the_panes_size_swaps_the_screen_and_tells_no_size(cx: &mut TestAppContext) {
+    let (_, terminal, cx) = open(cx, PANE, false);
+    let size = terminal.read_with(cx, |terminal, _| terminal.size);
+    terminal.update(cx, |terminal, _| terminal.drawn = true);
+    let view = terminal.read_with(cx, |terminal, _| terminal.view.entity_id());
+    sent::sizes();
+
+    let snapshot = vec![
+        TerminalEvent::Reset {
+            cols: size.0,
+            rows: size.1,
+        },
+        TerminalEvent::Output {
+            bytes: b"clean".to_vec(),
+            end: None,
+        },
+        TerminalEvent::CaughtUp { offset: 5 },
+    ];
+    apply(&terminal, snapshot, cx);
+    let swapped = terminal.read_with(cx, |terminal, _| terminal.view.entity_id());
+    assert_ne!(swapped, view, "no swap");
+    settle(cx);
+    settle(cx);
+    assert!(sent::sizes().is_empty(), "the swap told a size");
+    assert_eq!(terminal.read_with(cx, |terminal, _| terminal.size), size);
+}
+
 #[gpui::test]
 fn a_shell_left_at_another_size_heals_at_the_next_frame(cx: &mut TestAppContext) {
     let (_, terminal, cx) = open(cx, PANE, false);

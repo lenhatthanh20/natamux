@@ -7,4 +7,5 @@ mod catching_up;
 mod comes_back;
 mod flood_screen;
 mod hidden;
+mod repaint;
 mod util;

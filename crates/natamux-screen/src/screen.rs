@@ -9,6 +9,7 @@ use alacritty_terminal::vte::ansi::{Processor, Timeout};
 use natamux_proto::terminals::history::{DAEMON_HOT_HISTORY_ROWS, scrollback_lines};
 
 use crate::cold::{ColdRows, type_lines};
+use crate::repaint::Repaint;
 use crate::scroll_bound::ScrollBound;
 use crate::serialize::{normal_bytes, serialize, with_normal};
 use crate::settle::{history_config, set_history, settle};
@@ -33,6 +34,8 @@ pub struct Screen {
     history_cap: usize,
     /// History rows of the normal buffer after the last piece of output.
     normal_history: usize,
+    /// Finds the rows that a repaint after a width change repeats.
+    repaint: Repaint,
 }
 
 impl Screen {
@@ -54,11 +57,13 @@ impl Screen {
             hot_rows,
             history_cap,
             normal_history: 0,
+            repaint: Repaint::default(),
         }
     }
 
     pub fn write(&mut self, data: &[u8]) {
         self.sync.scan(data);
+        self.repaint.scan(data);
         // alacritty ignores a soft reset (DECSTR); xterm.js shows the cursor again and resets the
         // modes. The parts of it that keep the cursor where it is go in at the same point.
         let mut rest = data;
@@ -69,6 +74,20 @@ impl Screen {
             rest = after;
         }
         self.advance(rest);
+        // Under the limit the oldest rows go cold before alacritty would drop them.
+        let full = self.history_cap >= self.cold.limit()
+            && self.term.grid().history_size() >= self.history_cap;
+        if self.repaint.check(&mut self.term, self.cold.pushed(), full) {
+            set_history(&mut self.term, self.history_cap);
+            self.normal_history = self.term.grid().history_size();
+        }
+    }
+
+    /// The history rows removed or cut since the last call, because a repaint after a width
+    /// change wrote their text again (T-0446). A client that holds those rows needs a new
+    /// snapshot.
+    pub fn take_removed(&mut self) -> usize {
+        self.repaint.take_removed()
     }
 
     /// Parses output in pieces that each push fewer rows into the history than alacritty has
@@ -147,16 +166,17 @@ impl Screen {
         let limit = scrollback_lines(cols);
         let cap = history_cap(limit, size.lines, self.hot_rows);
         let all_hot = limit <= self.hot_rows && self.cold.limit() <= self.hot_rows;
+        let (old_columns, new_columns) = (self.term.columns(), size.columns);
         if all_hot && self.cold.is_empty() {
             self.term.resize(size);
             set_history(&mut self.term, cap);
             self.cold.set_limit(limit);
             self.history_cap = cap;
+            self.arm_repaint(old_columns != new_columns);
             return;
         }
         // The rows that the limits before and after both keep.
         let keep = self.cold.limit().min(limit);
-        let (old_columns, new_columns) = (self.term.columns(), size.columns);
         // Room for every row the reflow makes, so none is dropped before it goes cold.
         let growth = old_columns.div_ceil(new_columns) + 1;
         let room = (self.history_cap + self.term.screen_lines()) * growth + size.lines;
@@ -172,6 +192,17 @@ impl Screen {
         });
         self.normal_history = hot;
         self.history_cap = live;
+        self.arm_repaint(old_columns != new_columns);
+    }
+
+    /// A program paints again after a width change. A change of rows only repeats nothing, and
+    /// moves rows between the history and the screen: the count of rows is off.
+    fn arm_repaint(&mut self, width_changed: bool) {
+        if width_changed {
+            self.repaint.arm(&self.term, self.cold.pushed());
+        } else {
+            self.repaint.disarm();
+        }
     }
 
     pub fn size(&self) -> (u16, u16) {

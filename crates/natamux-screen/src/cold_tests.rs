@@ -3,6 +3,7 @@
 //! colours (T-0438 C-T1).
 
 use crate::Screen;
+use crate::repaint_tests::{printed, repaint};
 
 /// Few hot rows, so a short output has cold rows.
 const HOT: usize = 20;
@@ -187,6 +188,26 @@ fn a_width_change_gives_the_same_screen() {
     pair.resize(16, 6);
     pair.same_screen(None);
     pair.same_screen(Some(50));
+}
+
+// T-0446: the rows a repaint repeats leave the hot rows, with cold rows above them.
+#[test]
+fn a_repaint_after_a_width_change_gives_the_same_screen() {
+    for chunk in [7, 4096] {
+        let mut pair = Pair::new(20, 6);
+        let output = format!("{}{}", numbered(0, 300), printed(0, 40, 20));
+        pair.write(output.as_bytes(), chunk);
+        assert!(pair.cold.cold_rows() > 0);
+        for cols in [30, 20, 30, 20] {
+            pair.resize(cols, 6);
+            pair.write(repaint(34, 40, usize::from(cols)).as_bytes(), chunk);
+            let removed = pair.cold.take_removed();
+            assert!(removed >= 6, "{removed}");
+            assert_eq!(removed, pair.all.take_removed());
+            pair.same_screen(None);
+            assert_eq!(pair.cold.last_lines(200), pair.all.last_lines(200));
+        }
+    }
 }
 
 /// One line of about 400 rows at 16 columns: longer than the hot rows.

@@ -33,6 +33,14 @@ pub fn ring_since(session: &Session, offset: u64) -> Option<Vec<Bytes>> {
     (at == offset).then(Vec::new)
 }
 
+/// Forgets the frames sent so far. A client that comes back, or one that is behind, then gets
+/// a snapshot: the frames no longer lead to the screen the daemon holds.
+pub fn clear_ring(session: &mut Session) {
+    session.ring.clear();
+    session.ring_bytes = 0;
+    session.ring_start = session.offset;
+}
+
 pub fn drop_old_output(session: &mut Session, now: u64) {
     while let Some(&(at, bytes)) = session.recent.front() {
         if at + RESYNC_QUIET_WINDOW_MS > now {

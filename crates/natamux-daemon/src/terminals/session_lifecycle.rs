@@ -17,7 +17,9 @@ use super::limits::{EXIT_WAIT_MS, KILL_GRACE_MS, PARSE_TURN_BYTES};
 use super::screen_files::RESTORED_LINE;
 use super::session_input::set_paused;
 use super::session_output::{flush_output, queue_output};
-use super::session_snapshot::{catch_up_at_exit, end_snapshots, frame_parsed};
+use super::session_snapshot::{
+    catch_up_at_exit, end_snapshots, frame_parsed, snapshot_after_removal,
+};
 use super::types::{Frame, Session, SessionRef, Size, TerminalError};
 use crate::shared::scheduler::Scheduler;
 use crate::shared::turns::Turns;
@@ -186,6 +188,10 @@ pub fn take_output<'a>(session: &mut Session, read: &'a [u8]) -> Cow<'a, [u8]> {
     session.screen.write(&all);
     session.kept_snapshot = None;
     queue_output(session, &all);
+    let removed = session.screen.take_removed();
+    if removed > 0 {
+        snapshot_after_removal(session, removed);
+    }
     frame_parsed(session);
     all
 }
