@@ -45,7 +45,7 @@ impl TableLayout {
 /// The width of a column in px. When the main area is narrower than the sum, the table scrolls.
 fn width(column: ColumnKey) -> Option<f32> {
     match column {
-        ColumnKey::Id => Some(72.0),
+        ColumnKey::Id => Some(96.0),
         ColumnKey::Task => None,
         ColumnKey::State => Some(128.0),
         ColumnKey::Agent => Some(120.0),
@@ -164,7 +164,7 @@ mod tests {
 
     #[test]
     fn a_keyboard_menu_opens_at_the_task_column() {
-        assert_eq!(table_layout(Some(1200.0), EVERY).task_column_x(), 72.0);
+        assert_eq!(table_layout(Some(1200.0), EVERY).task_column_x(), 96.0);
         assert_eq!(table_layout(Some(400.0), EVERY).task_column_x(), 0.0);
     }
 
@@ -207,7 +207,7 @@ mod tests {
     fn gives_the_task_column_no_width_of_its_own_and_a_minimum_for_the_whole_table() {
         let layout = table_layout(Some(1200.0), EVERY);
         assert_eq!(layout.width_of(Task), None);
-        assert_eq!(layout.width_of(Id), Some(72.0));
+        assert_eq!(layout.width_of(Id), Some(96.0));
         assert_eq!(layout.width_of(State), Some(128.0));
         assert_eq!(layout.width_of(Cost), Some(88.0));
         let TableLayout::Table { min_width, .. } = layout else {
@@ -215,7 +215,7 @@ mod tests {
         };
         assert_eq!(
             min_width,
-            72.0 + 128.0 + 120.0 + 200.0 + 88.0 + 120.0 + 88.0 + 104.0 + 240.0
+            96.0 + 128.0 + 120.0 + 200.0 + 88.0 + 120.0 + 88.0 + 104.0 + 240.0
         );
     }
 

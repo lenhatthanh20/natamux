@@ -276,7 +276,8 @@ pub fn idle_pause_field(text: &str) -> Result<Option<u64>, &'static str> {
 
 /// The alert under the JSON editor.
 pub fn json_alert(error: &str) -> String {
-    format!("{error} Fix it to use the Stages tab.")
+    // The parser message has no full stop of its own.
+    format!("{}. Fix it to use the Stages tab.", error.trim_end_matches('.'))
 }
 
 /// A pipeline problem as the JSON tab lists it: "<stage>: <message>".

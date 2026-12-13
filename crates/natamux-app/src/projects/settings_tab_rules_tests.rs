@@ -155,7 +155,8 @@ fn shows_a_file_that_is_not_json_on_the_json_tab_and_blocks_save() {
     let error = parse_draft(r#"{ "stages": ["#).unwrap_err();
     assert_eq!(shown_tab(false, SettingsTab::Stages), SettingsTab::Json);
     assert!(json_alert(&error).starts_with("This is not JSON"));
-    assert!(json_alert(&error).ends_with(" Fix it to use the Stages tab."));
+    assert!(json_alert(&error).ends_with(". Fix it to use the Stages tab."));
+    assert!(!json_alert("Bad.").contains(".."));
     assert_eq!(
         crate::projects::settings_text::blocked_reason(false, error_count(false, 0), true, false),
         Some("Fix the JSON first")

@@ -76,7 +76,7 @@ impl ProgressBoard {
     pub(super) fn task_cell(&self, task: &Task, now: i64, cx: &Context<Self>) -> impl IntoElement {
         let id = task.id.clone();
         let open_id = task.id.clone();
-        let title = div().min_w_0().overflow_hidden().child(
+        let title = div().w_full().min_w_0().overflow_hidden().child(
             quiet_button(
                 SharedString::from(format!("progress-open-{id}")),
                 task.title.clone(),
@@ -112,6 +112,7 @@ impl ProgressBoard {
         self.row_part("task", &id, cx)
             .flex_none()
             .w(px(TASK_WIDTH))
+            .overflow_hidden()
             .px_4()
             .flex_col()
             .items_start()
@@ -217,9 +218,12 @@ impl ProgressBoard {
             .overflow_hidden()
             .when(column.in_group || column.in_path, |head| head.bg(raised))
             .child(
-                Label::new(column.name.clone())
-                    .size(LabelSize::XSmall)
-                    .weight(FontWeight::MEDIUM),
+                h_flex().w_full().min_w_0().justify_center().child(
+                    Label::new(column.name.clone())
+                        .size(LabelSize::XSmall)
+                        .weight(FontWeight::MEDIUM)
+                        .truncate(),
+                ),
             )
             .child(h_flex().gap_1().child(CountBadge::new(column.here)).when(
                 column.waiting > 0,

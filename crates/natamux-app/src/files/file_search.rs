@@ -340,6 +340,8 @@ impl FileSearch {
         push_history(&mut memory(cx).history, &query.term);
         let answer = source.search_files(&self.task_id, query.clone());
         self.searching = true;
+        self.preview
+            .update(cx, |preview, cx| preview.set_searching(true, true, cx));
         self._slow = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SLOW).await;
             this.update(cx, |this, cx| {
@@ -404,8 +406,12 @@ impl FileSearch {
                 self.searched.as_ref()?,
             )
         });
-        self.preview
-            .update(cx, |preview, cx| preview.show(target, cx));
+        let searching = self.searching;
+        let has_query = self.last_query.as_ref().is_some_and(|q| !q.term.is_empty());
+        self.preview.update(cx, |preview, cx| {
+            preview.set_searching(searching, has_query, cx);
+            preview.show(target, cx);
+        });
         self.changed(cx);
     }
 }

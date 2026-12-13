@@ -22,6 +22,7 @@ fn puts_a_lane_in_the_middle_of_its_column() {
     assert_eq!(lane_x(2), 35.);
     assert_eq!(lanes_width(0), 14.);
     assert_eq!(lanes_width(3), 42.);
+    assert_eq!(lanes_width(30), MAX_LANES as f32 * 14.);
 }
 
 #[test]

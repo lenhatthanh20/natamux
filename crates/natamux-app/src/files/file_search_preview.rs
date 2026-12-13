@@ -24,7 +24,18 @@ const SETTLE: Duration = Duration::from_millis(100);
 const KEPT: usize = 8;
 
 pub const EMPTY: &str = "Type to search in files.";
+const SEARCHING: &str = "Searching…";
+const NO_RESULTS: &str = "No results.";
 pub const UNREADABLE: &str = "Could not read the file.";
+
+/// The hint of an empty preview: only an empty query gets the typing hint.
+pub fn idle_text(searching: bool, has_query: bool) -> &'static str {
+    match (searching, has_query) {
+        (true, _) => SEARCHING,
+        (false, true) => NO_RESULTS,
+        (false, false) => EMPTY,
+    }
+}
 
 /// The file to show, the match to make active, and the term that finds the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,6 +82,10 @@ pub struct SearchPreview {
     ready: Option<Rc<str>>,
     shown: Option<(PreviewTarget, CodeView)>,
     note: Option<&'static str>,
+    /// A search runs and has no answer yet: the idle hint would be wrong.
+    searching: bool,
+    /// The query has a term, so an empty preview means no result, not "type something".
+    has_query: bool,
     request: u64,
     _read: Option<Task<()>>,
 }
@@ -85,6 +100,8 @@ impl SearchPreview {
             ready: None,
             shown: None,
             note: None,
+            searching: false,
+            has_query: false,
             request: 0,
             _read: None,
         }
@@ -95,6 +112,14 @@ impl SearchPreview {
             .iter()
             .find(|(path, version, _)| *path == target.path && *version == target.version)
             .map(|(_, _, text)| text.clone())
+    }
+
+    pub fn set_searching(&mut self, searching: bool, has_query: bool, cx: &mut Context<Self>) {
+        if self.searching != searching || self.has_query != has_query {
+            self.searching = searching;
+            self.has_query = has_query;
+            cx.notify();
+        }
     }
 
     /// Shows `target`, from the cache at once or after a read.
@@ -192,7 +217,8 @@ impl Render for SearchPreview {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.take_ready(window, cx);
         let Some((target, view)) = &self.shown else {
-            let empty = self.target.is_none().then_some(EMPTY);
+            let idle = idle_text(self.searching, self.has_query);
+            let empty = self.target.is_none().then_some(idle);
             let text = self.note.or(empty).unwrap_or("");
             return v_flex()
                 .size_full()
