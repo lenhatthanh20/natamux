@@ -229,10 +229,14 @@ fn a_gap_row_has_a_line_half_a_row_down(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_hunk_with_no_lines_on_the_side_has_a_marker(cx: &mut TestAppContext) {
+fn a_closed_hunk_with_no_lines_on_the_side_has_a_marker(cx: &mut TestAppContext) {
     let (_, right, cx) = open(cx);
     let diff = diff(Some("a\nb\nc"), "a\nc", &[]);
-    let rows = model::side_rows(&diff.hunk_rows(), Side::New, 3, 2, false);
+    // Inline with the change closed: its deleted line is left out.
+    let rows: Vec<Row> = inline_rows(&diff.hunk_rows(), 2, false)
+        .into_iter()
+        .filter(|row| !matches!(row, Row::Deleted { .. }))
+        .collect();
     show(&right, "x.txt", &diff, &rows, true, cx);
     let drawn = drawn(right.input(), cx);
     let lh = drawn.line_height;
@@ -241,12 +245,23 @@ fn a_hunk_with_no_lines_on_the_side_has_a_marker(cx: &mut TestAppContext) {
     let (bounds, color) = drawn.paint.strips[0];
     assert_eq!(color, colors(cx).version_control_deleted);
     assert_eq!(bounds.size, gpui::size(size, size));
-    // Line `c` is below the empty row of the deleted line.
-    assert_eq!(bounds.top(), drawn.origin.y + lh * 2. - (size / 2.).floor());
+    // Centred on the top of line `c`, where the deleted line was.
+    assert_eq!(bounds.top(), drawn.origin.y + lh - (size / 2.).floor());
     assert!(
         drawn.paint.backs.is_empty(),
         "no box: the side has no line of it"
     );
+}
+
+/// T-0453: side by side, the spacer row stands where the deleted line was: no square under it.
+#[gpui::test]
+fn side_by_side_has_no_marker_under_the_spacer_rows(cx: &mut TestAppContext) {
+    let (_, right, cx) = open(cx);
+    let diff = diff(Some("a\nb\nc"), "a\nc", &[]);
+    let rows = model::side_rows(&diff.hunk_rows(), Side::New, 3, 2, false);
+    show(&right, "x.txt", &diff, &rows, true, cx);
+    let drawn = drawn(right.input(), cx);
+    assert!(drawn.paint.strips.is_empty());
 }
 
 /// The colour of each byte of a side's text, as its runs give it, and the plain colour.

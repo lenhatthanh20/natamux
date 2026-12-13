@@ -84,7 +84,7 @@ pub struct SideRows {
     /// The kind of each hunk of the diff.
     pub kinds: Vec<Kind>,
     /// A marker at the top of a line (or below the last line) for each hunk with no rows on this
-    /// side, with the hunk: only on the working tree's side of side by side.
+    /// side, with the hunk: only inline, for a closed hunk.
     pub markers: Vec<(usize, usize)>,
     /// The changed words, as ranges of `text`, deleted or added.
     pub words: Vec<(Range<usize>, Status)>,
@@ -337,7 +337,7 @@ pub fn side_work(diff: &FileDiff, rows: &[Row], new_side: bool) -> RowsWork {
     };
     let shown = add_lines(&mut side, diff, &sources, rows, new_side);
     // The working tree's side marks where a hunk's deleted lines were when none of them shows:
-    // always side by side, and inline when the hunk is closed.
+    // inline, when the hunk is closed. Side by side has spacer rows there, so no marker (T-0453).
     if new_side {
         // The hunks and the side's own lines both go down the rows, so one running index finds
         // each marker's line: O(lines + hunks), not a search from the top for each hunk.
@@ -355,7 +355,13 @@ pub fn side_work(diff: &FileDiff, rows: &[Row], new_side: bool) -> RowsWork {
                 {
                     line += 1;
                 }
-                side.markers.push((line, index));
+                let spacer = side
+                    .blocks
+                    .iter()
+                    .any(|block| block.line == line && block.kind == BlockKind::Spacer);
+                if !spacer {
+                    side.markers.push((line, index));
+                }
             }
         }
     }
