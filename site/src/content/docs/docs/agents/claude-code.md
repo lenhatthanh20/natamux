@@ -135,3 +135,7 @@ Real Claude Code sessions. The permission path (`PermissionRequest` and the perm
 - Because `Stop` fires after every answer, a task shows "idle" at the end of each turn, even when the agent asked a question in plain text. Idle does not count as needing you, so check the terminal when you expect a reply.
 - `--settings` adds to your own hooks. It does not replace them.
 - In its default TUI, Claude Code may leave empty rows under its footer after a turn: when its live area gets shorter, the rows it freed stay empty. Natamux sizes the terminal right; this is how Claude Code draws. `/tui fullscreen` avoids it, and a wider pane makes the footer shorter.
+- In its default TUI, Claude Code paints the newest part of its transcript again each time the pane changes width (maximise, restore, a moved divider). The rows it painted before are already in the scrollback, where a program cannot erase them, so the same text would show two or three times. Natamux takes the repeated rows out of the scrollback after such a repaint, so each block shows once. What stays:
+  - Text that Claude Code wrapped for a narrow pane stays narrow after the pane gets wider. Claude Code wraps the lines itself.
+  - The pane jumps to the newest row when the repeated rows are removed.
+  - `/tui fullscreen` has no scrollback, so nothing repeats there.

@@ -1,0 +1,1279 @@
+[?25l[2D[5B[2C[5AUse no tools. Print exactly 300[35Glines,[42Gone[1B  per line, in the form 'Line 001: blue sky'[K[2C[1Bwith the number padded to 3 digits (001 to[K[2C[1B300) and a 2-word phrase of at[34Gmost[39G10[2C[1Bletters.[12GNo[15Gblank[21Glines,[28Gno list markup.[K
+[3GThen[8Gwrite[14G4[16Glong[21Gparagraphs[32Gof[35Gprose
+[3G(about[10G120[14Gwords[20Geach)[26Gabout[32Gthe[36Gsea.
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[39m
+[28G[37m[2m◐[30Gmedium[37G·[39G/effort[22m[39m
+[39C[5A[?25h[?25l[39D[5B[12A[100m[37m❯ [97mUse no tools. Print exactly 300 lines, one [39m  [1B  [97mper line, in the form 'Line 001: blue sky' [39m  [1B  [97mwith the number padded to 3 digits (001 to [39m  [1B  [97m300) and a 2-word phrase of at most 10 [39m      [1B  [97mletters. No blank lines, no list markup. [39m    [1B  [97mThen write 4 long paragraphs of prose (about[39m [1B  [97m120 words each) about the sea.[39m               [2C[1B[49m[K[1B[91m✢[39m [91mF[93mina[91mgling… [39m[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [28G[22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[28G[37m[2m◐[30Gmedium[37G·[39G/effort[22m[39m
+[2C[5A[?25h]0;◐ Claude Code[?25l[2D[5B[13C[8A[37m[2m(running UserPromptSubmit hook · [1B0s)[1B[22m[39m[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt[39G· ← 3 …[22m[39m
+[28G[37m[2m◐[30Gmedium[37G·[39G/effort[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2K[G[1A[13C[8A[K[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[1B[39m  [37m[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m[K[2C[1B[37m⏸ manual mode on[2m ·[22Gesc to interrupt · ← 3 …[2C[1B[22m[39m                         [37m[2m◐ medium ·[39G/effort[1B[22m[39m[K[2C[5A[?25h[?25l[2D[5B[8A[91m·[3G[93mF[6G[91ma[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[4C[8A[91mn[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[4Gi[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[3GF[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✶[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◑ Claude Code[?25l[2D[5B[8A[91m✻[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✽[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[8A[91m✻[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✶[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[8A[91m✢[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m·[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[13C[8A[37m[2m(2s · thinking)[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[19C[8A[37m[2m↓[22m[39m [37m[2m18 tokens · thinking)[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[22G[37m[2m2[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[22G[37m[2m34[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m6[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✶[23G[37m[2m8[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[8A[91m✻[15G[37m[2m3[23G9[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✽[22G[37m[2m41[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m2[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m5[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m6[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[22G[37m[2m71[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✶[22G[37m[2m96[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[22G[37m[2m134 tokens · thinking)[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[22C[8A[37m[2m59[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[15G[37m[2m4[23G84[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m·[22G[37m[2m209[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m46[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[11C[8A[93m…[23G[37m[2m65[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m7[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[11G[93mg[23G[37m[2m82[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[10G[93mn[22G[37m[2m320[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✶[23G[37m[2m45[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[8C[8A[93mi[12G[91m…[23G[37m[2m70[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[15G[37m[2m5[23G95[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✽[8G[93ml[11G[91mg[22G[37m[2m432[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m57[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[6C[8A[93mg[10G[91mn[23G[37m[2m69[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m78[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[6G[93ma[9G[91mi[23G[37m[2m85[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✶[5G[93mn[8G[91ml[24G[37m[2m7[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[8A[91m✳[24G[37m[2m8[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[4G[93mi[7G[91mg[23G[37m[2m90[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[14C[8A[37m[2m6[24G1[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m·[3G[93mF[6G[91ma[24G[37m[2m3[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[21C[8A[37m[2m518[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[2C[1A[93mYour login expires in 1 day[37m[2m · r[35Gn[37G/login t…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[4C[8A[91mn[23G[37m[2m43[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m68[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[4Gi[22G[37m[2m606[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[3GF[23G[37m[2m31[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[8A[91m✶[23G[37m[2m56[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[23G[37m[2m81[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[14C[8A[37m[2m7[22G718[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✽[23G[37m[2m43[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m68[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[22C[8A[37m[2m93[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[21C[8A[37m[2m831[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[23G[37m[2m56[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[8A[91m✶[23G[37m[2m81[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[22G[37m[2m906[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[23G[37m[2m43[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[14C[8A[37m[2m8[23G68[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m·[23G[37m[2m93[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[21C[8A[37m[2m1.0k tokens · thinking)[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[23C[8A[37m[2m1[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[24G[37m[2m6[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[8A[91m✳[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✶[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[14C[8A[37m[2m9[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✽[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[23C[8A[37m[2m7[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[8A[91m✶[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[24G[37m[2m8[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[14C[8A[37m[2m10s · thin[26Ging)[22m[39m[K
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m·[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[11C[8A[93m…[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[11G[93mg[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[8A[91m✳[10G[93mn[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✶[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[9G[93mi[12G[91m…[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[15C[8A[37m[2m1[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✽[8G[93ml[11G[91mg[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[6C[8A[93mg[10G[91mn[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[6G[93ma[9G[91mi[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[8A[91m✶[5G[93mn[8G[91ml[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✢[4G[93mi[7G[91mg[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[15C[8A[37m[2m2[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m·[3G[93mF[6G[91ma[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[2C[8A[91mFin[21G[37m[2mst[24Gll thinking)[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[8A[91m✢[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✳[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✶[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✻[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[91m✽[16G[37m[2m3[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[20C[8A[37m[2mthough[28G for 11s)[22m[39m
+
+
+
+
+
+
+
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[8A[91m✻[39m
+
+
+
+
+
+
+
+[2C[5A[?25h[?25l[2D[5B[8A[97m⏺[3G[39mLine 001: blue sky[K[2C[1BLine[8G002:[13Gwarm[18Gsun[1B  Line 003: cool rain[K[1B  Line[8G004:[13Ggreen[19Gtree[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G005:[13Ggold[18Gmoon[1B  Line 006: red leaf[K[1B  Line[8G007:[13Ggrey[18Gwind[1B  Line 008: soft snow[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G009:[13Gquick[19Gbird[1B  Line 010: dark lake[K[1B  Line[8G011:[13Gbright[20Gstar[1B  Line 012: calm sea[K[2C[1BLine 013: wild hill[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G014:[13Gtall[18Grock[1B  Line 015: small road[K[1B  Line[8G016:[13Gpale[18Gcloud[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G017:[13Gdeep[18Gwell[1B  Line 018: clear dawn[K[1B  Line[8G019:[13Glight[19Gfog[1B  Line 020: fresh air[K[2C[1BLine 021: blue lake[K[2C[1BLine 022: warm wind[K[2C[1BLine 023: cool moss[K
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G024:[13Ggreen[19Ghill[1B  Line 025: gold leaf[K[1B  Line[8G026:[13Gred[17Gsun[1B  Line 027: grey stone[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G028:[13Gsoft[18Grain[1B  Line 029: quick stream[K[1B  Line[8G030:[13Gdark[18Gcloud[1B  Line 031: bright dew[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G032:[13Gcalm[18Gbay[1B  Line 033: wild fox[K[1B  Line[8G034:[13Gtall[18Gpine[1B  Line 035: small bird[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[2C[7ALine[8G036:[13Gpale[18Gmoon[1B  Line 037: deep sea[K[1B  Line[8G038:[13Gclear[19Gsky[1B  Line 039: light rain[K[2C[1BLine 040: fresh grass[K[2C[1BLine 041: blue wave[K[2C[1BLine 042: warm dust[K
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G043:[13Gcool[18Gshade[1B  Line 044: green field[K[1B  Line[8G045:[13Ggold[18Gsand[1B  Line 046: red clay[K[2C[1BLine 047: grey sea[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G048:[13Gsoft[18Gmoss[1B  Line 049: quick fox[K[1B  Line[8G050:[13Gdark[18Gpond[1B  Line 051: bright sun[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G052:[13Gcalm[18Glake[1B  Line 053: wild grass[K[1B  Line[8G054:[13Gtall[18Gtree[1B  Line 055: small stone[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G056:[13Gpale[18Gsky[1B  Line 057: deep pool[K[1B  Line[8G058:[13Gclear[19Gstream[1B  Line 059: light mist[K[2C[1BLine 060: fresh snow[K[2C[1BLine 061: blue fog[K[2C[1BLine 062: warm rock[K
+[3GLine[8G063:[13Gcool[18Gdew
+[3GLine[8G064:[13Ggreen[19Gleaf
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G065:[13Ggold[18Gdust[1B  Line 066: red hill[K[1B  Line[8G067:[13Ggrey[18Gsky[1B  Line 068: soft wind[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G069:[13Gquick[19Griver[1B  Line 070: dark road[K[1B  Line[8G071:[13Gbright[20Gmoon[1B  Line 072: calm wave[K[2C[1BLine 073: wild snow[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[2C[7ALine[8G074:[13Gtall[18Ggrass[1B  Line 075: small fire[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G076:[13Gpale[18Gsun[1B  Line 077: deep cave[K[1B  Line[8G078:[13Gclear[19Grain[1B  Line 079: light wind[K[2C[1BLine 080: fresh moss[K[2C[1BLine 081: blue shore[K[2C[1BLine 082: warm clay[K
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G083:[13Gcool[18Gstone[1B  Line 084: green moss[K[1B  Line[8G085:[13Ggold[18Grain[1B  Line 086: red fox[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G087:[13Ggrey[18Grock[1B  Line 088: soft sand[K[1B  Line[8G089:[13Gquick[19Gbrook[1B  Line 090: dark sea[K[2C[1BLine 091: bright star[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G092:[13Gcalm[18Gsky[1B  Line 093: wild moon[K[1B  Line[8G094:[13Gtall[18Ghill[1B  Line 095: small lake[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G096:[13Gpale[18Ggrass[1B  Line 097: deep moss[K[1B  Line[8G098:[13Gclear[19Gdew[1B  Line 099: light snow[K[2C[1BLine 100: fresh rain[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G101:[13Gblue[18Gbird[1B  Line 102: warm mist[K[1B  Line[8G103:[13Gcool[18Gfog[1B  Line 104: green pond[K[2C[1BLine 105: gold stone[K[2C[1BLine 106: red wind[K[2C[1B[K
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[2C[7ALine[8G107:[13Ggrey[18Ghill[1B  Line 108: soft dew[K[1B  Line[8G109:[13Gquick[19Gsun[1B  Line 110: dark tree[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G111:[13Gbright[20Glake[1B  Line 112: calm moon[K[1B  Line[8G113:[13Gwild[18Gsea[1B  Line 114: tall cloud[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G115:[13Gsmall[19Gbay[1B  Line 116: pale rock[K[1B  Line[8G117:[13Gdeep[18Gstream[1B  Line 118: clear fog[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G119:[13Glight[19Gsand[1B  Line 120: fresh dust[K[1B  Line[8G121:[13Gblue[18Gpine[1B  Line 122: warm grass[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G123:[13Gcool[18Gclay[1B  Line 124: green sky[K[1B  Line[8G125:[13Ggold[18Gmoss[1B  Line 126: red stone[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G127:[13Ggrey[18Grain[1B  Line 128: soft fog[K[1B  Line[8G129:[13Gquick[19Ghill[1B  Line 130: dark wind[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G131:[13Gbright[20Gcloud[1B  Line 132: calm river[K[1B  Line[8G133:[13Gwild[18Grock[1B  Line 134: tall moon[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G135:[13Gsmall[19Gsun[1B  Line 136: pale wave[K[1B  Line[8G137:[13Gdeep[18Gpond[1B  Line 138: clear lake[K[2C[1BLine 139: light dew[K[2C[1BLine 140: fresh sea[K[2C[1BLine 141: blue snow[K
+[3GLine[8G142:[13Gwarm[18Gfire
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[2C[7ALine[8G143:[13Gcool[18Gwind[1B  Line 144: green rain[K[1B  Line[8G145:[13Ggold[18Gfog[1B  Line 146: red moon[K[2C[1BLine 147: grey tree[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G148:[13Gsoft[18Gclay[1B  Line 149: quick star[K[1B  Line[8G150:[13Gdark[18Ghill[1B  Line 151: bright sea[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G152:[13Gcalm[18Gstone[1B  Line 153: wild bird[K[1B  Line[8G154:[13Gtall[18Groad[1B  Line 155: small cloud[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G156:[13Gpale[18Gfire[1B  Line 157: deep rock[K[1B  Line[8G158:[13Gclear[19Gmoss[1B  Line 159: light haze[K[2C[1BLine 160: fresh clay[K[2C[1BLine 161: blue stone[K[2C[1B[K
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G162:[13Gwarm[18Glake[1B  Line 163: cool road[K[1B  Line[8G164:[13Ggreen[19Gsand[1B  Line 165: gold wind[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G166:[13Gred[17Grain[1B  Line 167: grey moon[K[1B  Line[8G168:[13Gsoft[18Gtree[1B  Line 169: quick snow[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G170:[13Gdark[18Gmoss[1B  Line 171: bright grass[K[1B  Line[8G172:[13Gcalm[18Gcloud[1B  Line 173: wild river[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G174:[13Gtall[18Gsea[1B  Line 175: small hill[K[1B  Line[8G176:[13Gpale[18Glake[1B  Line 177: deep wind[K[2C[1BLine 178: clear sand[K[2C[1BLine 179: light stone[K[2C[1BLine 180: fresh fire[K
+[3GLine[8G181:[13Gblue[18Ghill
+[3GLine[8G182:[13Gwarm[18Gmoss
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[2C[7ALine[8G183:[13Gcool[18Gsun[1B  Line 184: green dust[K[1B  Line[8G185:[13Ggold[18Glake[1B  Line 186: red sea[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G187:[13Ggrey[18Gwave[1B  Line 188: soft stone[K[1B  Line[8G189:[13Gquick[19Gtide[1B  Line 190: dark bird[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G191:[13Gbright[20Grain[1B  Line 192: calm fire[K[1B  Line[8G193:[13Gwild[18Gpond[1B  Line 194: tall stone[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G195:[13Gsmall[19Gmoss[1B  Line 196: pale tree[K[1B  Line[8G197:[13Gdeep[18Ggrass[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G198:[13Gclear[19Gwind[1B  Line 199: light clay[K[1B  Line[8G200:[13Gfresh[19Groad[1B  Line 201: blue rain[K[2C[1BLine 202: warm stone[K[2C[1BLine 203: cool moon[K[2C[1BLine 204: green cloud[K
+[3GLine[8G205:[13Ggold[18Gsun
+[3GLine[8G206:[13Gred[17Gtree
+[3GLine[8G207:[13Ggrey[18Glake
+[3GLine[8G208:[13Gsoft[18Gsun
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G209:[13Gquick[19Gwave[1B  Line 210: dark sand[K[1B  Line[8G211:[13Gbright[20Gfog[1B  Line 212: calm hill[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G213:[13Gwild[18Gtree[1B  Line 214: tall wind[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[2C[7ALine[8G215:[13Gsmall[19Grain[1B  Line 216: pale stone[K[1B  Line[8G217:[13Gdeep[18Gsand[1B  Line 218: clear clay[K[2C[1BLine 219: light moss[K[2C[1BLine 220: fresh tide[K[2C[1BLine 221: blue wind[K
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G222:[13Gwarm[18Gsea[1B  Line 223: cool grass[K[1B  Line[8G224:[13Ggreen[19Gstone[1B  Line 225: gold bird[K[2C[1BLine 226: red hill[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G227:[13Ggrey[18Gsand[1B  Line 228: soft lake[K[1B  Line[8G229:[13Gquick[19Gmoon[1B  Line 230: dark dew[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G231:[13Gbright[20Gbird[1B  Line 232: calm rain[K[1B  Line[8G233:[13Gwild[18Gclay[1B  Line 234: tall fog[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G235:[13Gsmall[19Gsand[1B  Line 236: pale moss[K[1B  Line[8G237:[13Gdeep[18Gfire[1B  Line 238: clear tree[K[2C[1BLine 239: light tide[K[2C[1BLine 240: fresh stone[K[2C[1BLine 241: blue dust[K
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G242:[13Gwarm[18Ghill[1B  Line 243: cool rock[K[1B  Line[8G244:[13Ggreen[19Gwave[1B  Line 245: gold tree[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G246:[13Gred[17Gcloud[1B  Line 247: grey fog[K[1B  Line[8G248:[13Gsoft[18Groad[1B  Line 249: quick pond[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G250:[13Gdark[18Grain[1B  Line 251: bright hill[K[1B  Line[8G252:[13Gcalm[18Gtide[1B  Line 253: wild stone[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[2C[7ALine[8G254:[13Gtall[18Gtree[1B  Line 255: small wave[K[1B  Line[8G256:[13Gpale[18Gsand[1B  Line 257: deep tide[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G258:[13Gclear[19Ghill[1B  Line 259: light rain[K[1B  Line[8G260:[13Gfresh[19Gmoon[1B  Line 261: blue road[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G262:[13Gwarm[18Gwave[1B  Line 263: cool lake[K[1B  Line[8G264:[13Ggreen[19Gfire[1B  Line 265: gold cloud[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G266:[13Gred[17Grock[1B  Line 267: grey grass[K[1B  Line[8G268:[13Gsoft[18Ghill[1B  Line 269: quick rock[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G270:[13Gdark[18Gmoon[1B  Line 271: bright road[K[1B  Line[8G272:[13Gcalm[18Ggrass[1B  Line 273: wild wave[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G274:[13Gtall[18Grain[1B  Line 275: small tree[K[1B  Line[8G276:[13Gpale[18Grain[1B  Line 277: deep moon[K[2C[1BLine 278: clear rock[K[2C[1BLine 279: light sea[K[2C[1BLine 280: fresh wave[K
+[3GLine[8G281:[13Gblue[18Gtide
+
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G282:[13Gwarm[18Grain[1B  Line 283: cool tide[K[1B  Line[8G284:[13Ggreen[19Gmoon[1B  Line 285: gold hill[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G286:[13Gred[17Glake[1B  Line 287: grey wave[K[1B  Line[8G288:[13Gsoft[18Grock[1B  Line 289: quick cloud[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[2C[7ALine[8G290:[13Gdark[18Gtide[1B  Line 291: bright moss[K[1B  Line[8G292:[13Gcalm[18Gsun[1B  Line 293: wild lake[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYour[8Glogin[14Gexpires[22Gin[25G1[27Gday[37m[2m ·[33Grun[37G/login[44Gt…[22m[39m
+[2C[5A[?25h[?25l[2D[5B[5C[1A[93m've used 84% of[22Gyour[27Gweekly limit · res…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G294:[13Gtall[18Gsand[1B  Line 295: small sea[K[1B  Line[8G296:[13Gpale[18Ghill[1B  Line 297: deep road[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7ALine[8G298:[13Gclear[19Gsun[1B  Line 299: light tree[K[1B  Line[8G300:[13Gfresh[19Ghill[1B[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7AThe[7Gsea[11Ghas[15Galways[22Gbeen[27Gthe[31Glargest[39Gthing[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Amost[8Gpeople[15Gwill[20Gnever[26Gfully[32Gsee.[37GIt[40Gcovers[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Amore[8Gthan[13Gseventy[21Gpercent[29Gof[32Gthe[36Gplanet,[44Gand[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Aits[7Gdeepest[15Gtrenches[24Greach[30Gfarther[38Gdown[43Gthan[1B  any mountain rises. Sailors learned to read[K[1B  its[7Gmoods[13Glong[18Gbefore[25Gthey[30Ghad[34Ginstruments[46Gto[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Ameasure[11Gthem.[17GA[19Gchange[26Gin[29Gswell,[36Gthe[40Gcolor[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[2C[7Aof[6Gthe[10Gwater,[17Gor[20Gthe[24Gway[28Ggulls[34Gfly[38Glow[42Gover[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Athe[7Gwaves[13Gcould[19Gwarn[24Gof[27Ga[29Gstorm[35Ghours[41Gbefore[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Athe[7Gsky[11Gdarkened.[21GEven[26Gnow,[31Gwith[36Gsatellites[1B  and forecasts, the open ocean keeps a certain[1B  independence[16Gthat[21Greminds[29Gpeople[36Ghow[40Gsmall[1B  their plans really are.[K[2C[1B[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7AThe[7Gsea[11Galso[16Gworks[22Gas[25Ga[27Ggreat[33Gengine[40Gfor[44Gthe[1B  rest of the world. Its currents carry heat[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[2C[7Afrom[8Gthe[12Gequator[20Gtoward[27Gthe[31Gpoles,[38Gshaping[1B  weather on distant coasts. Tiny plankton[K[1B  drifting[12Gnear[17Gthe[21Gsurface[29Gproduce[37Ga[39Glarge[1B  share of the oxygen in the air we breathe.[K[2C[1BCoral reefs, kelp forests, and deep-sea vents[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Asupport[11Gecosystems[22Gthat[27Gscientists[38Gare[42Gstill[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Amapping.[12GEach[17Gwave,[23Gtide,[29Gand[33Gupwelling[43Gof[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Acold[8Gwater[14Gis[17Gpart[22Gof[25Ga[27Gbalance[35Gthat[40Gconnects[1B  fishing villages, cities, and farms far[K[1B  inland,[11Goften[17Gwithout[25Ganyone[32Gnoticing[41Gthe[1B  link.[K[2C[1B[K[2C[1B[K[1B[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7APeople[10Ghave[15Galways[22Gfelt[27Gsomething[37Gpersonal[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Atoward[10Gthe[14Gsea.[19GCoastal[27Gtowns[33Gbuild[39Gtheir[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h]0;◑ Numbered sea prose output[?25l[2D[5B[2C[7Afestivals,[14Gfood,[20Gand[24Gfamily[31Gstories[39Garound[1B  tides and seasons. Poets have used the waves[K[1B  to[6Gdescribe[15Gmemory,[23Gloss,[29Gand[33Gpatience,[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Abecause[11Gthe[15Gwater[21Gkeeps[27Greturning[37Gno[40Gmatter[1B  how often it is pushed back. Children run[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Atoward[10Gthe[14Gsurf[19Gand[23Gthen[28Gretreat,[37Glearning[1B  courage in small steps. Many adults carry a[K[1B  memory[10Gof[13Ga[15Gparticular[26Gbeach,[33Ga[35Gharbor[42Gat[1B  dusk, or a boat ride that changed how they[K[2C[1Bsaw the world.[K[2C[1B[K[2C[1B[K
+[37m───────────────────────────────────────────────[39m
+[37m[2m❯ [22m[39m
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7AProtecting[14Gthe[18Gsea[22Gnow[26Gdepends[34Gon[37Gchoices[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Amade[8Gon[11Gland.[17GPlastic[25Gwaste,[32Goverfishing,[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h]0;◐ Numbered sea prose output[?25l[2D[5B[2C[7Arising[10Gtemperatures,[24Gand[28Grunoff[35Gfrom[40Gfarms[1B  all reach the water in ways that are hard to[K[1B  reverse.[12GYet[16Gthere[22Gare[26Greasons[34Gfor[38Ghope.[1B  Marine protected areas let fish stocks and[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Areefs[9Grecover,[18Gand[22Gmany[27Gcommunities[39Gare[1B  restoring mangroves and seagrass that shield[K[1B  coasts[10Gand[14Gstore[20Gcarbon.[28GUnderstanding[42Gthe[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Asea[7Gmore[12Gfully,[19Gand[23Gtreating[32Git[35Gas[38Ga[40Gshared[1B  inheritance rather than an endless resource,[K[1B[K[2B[37m[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2C[7Ais[6Gthe[10Gmost[15Gpractical[25Gway[29Gto[32Gkeep[37Gits[41Gwonder[1B  alive for the generations that follow.[K[1B[K[1B[91m✶[39m [91mFinagling… [37m[2m(25s · ↓[22m[39m [37m[2m4.9k tokens)[22m[39m[K[2C[1B[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K
+[37m───────────────────────────────────────────────[39m
+[3G[37m[2museraddressexample[23G[22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m
+[3G[37m⏸[5Gmanual[12Gmode[17Gon[2m ·[22Gesc[26Gto[29Ginterrupt[39G·[41G←[43G3[45G…[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[14C[8A[37m[2mrunning Stop[28Gh[30Gok · 25s · [1B↓[3G6.6k tokens)[1B[22m[39m[K[1B[37m───────────────────────────────────────────────[1B[2m❯ [22m[39m[K[1B[37m───────────────────────────────────────────────[2C[1B[2museraddressexample[22G [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[2C[1B[37m⏸ manual mode on[2m · esc to interrupt · ← 3 …[22m[39m
+[3G[93mYou've[10Gused[15G84%[19Gof[22Gyour[27Gweekly[34Glimit[40G·[42Gres…[39m
+[2C[5A[?25h[?25l[2D[5B[2K[G[1A[8A[37m[2m✻[3GCrunched for 25s · done 2:16 PM[22m[39m[K[1B[K[1B[37m───────────────────────────────────────────────[1B[39m❯ [K[1B[37m───────────────────────────────────────────────[1B[39m  [37m[2museraddressexample  [22m[32m➜[37m[2m [22m[36m[1mT-0446[22m[37m[2m [22m[33m(somebranchna…[39m[K[2C[1B[37m⏸ manual mode on[2m ·[22G← 3 agents[22m[39m[K[2C[1B[93mYou've used 84% of your weekly limit · res…[1B[39m[K[2C[5A[?25h]0;✳ Numbered sea prose output[?25l[2D[5B[2K[G[1A[K[2C[4A[?25h
