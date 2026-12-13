@@ -7,6 +7,15 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.2.2 (2026-12-13)
+
+- Diff view, side by side: a gutter between the two sides has a `>>` button on every change that reverts it, and `F7` at the last change goes on into the next file.
+- The editor marks every other place of the word at the cursor, and **Settings → Editor → Font** has **Font size** and **Line height**.
+- Rows in the Files tree, the Changes list and the Docs list are tighter, folders have an icon, and text in popup menus is one size smaller.
+- Fix: a terminal that runs Claude Code no longer shows the same output two or three times after its pane is resized.
+- Fix: the History tab shows the commit text again in a repository with many branches.
+- Fix: a tooltip no longer comes up over the menu or dialog its button opened, and long text no longer runs under other parts in the Flow view, the diff header, the Changes list, the task table and the Agents grid.
+
 ## v1.2.1 (2026-12-13)
 
 - Fix: a file that was open before its extension was set in **Settings → Editor → Languages** gets its colours and Go to Definition at once. See [Custom file extensions](/docs/guides/desktop-app/#custom-file-extensions).
