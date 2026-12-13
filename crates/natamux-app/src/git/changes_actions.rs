@@ -20,9 +20,13 @@ use crate::git::diff_cursor::Walk;
 impl ChangesView {
     /// Refresh: the list past the daemon's cache, and the shown file again.
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.workspace
-            .update(cx, |workspace, cx| workspace.read_git_fresh(cx))
-            .ok();
+        // The workspace view updates this view back, so it runs after this update ends.
+        let workspace = self.workspace.clone();
+        cx.defer(move |cx| {
+            workspace
+                .update(cx, |workspace, cx| workspace.read_git_fresh(cx))
+                .ok();
+        });
     }
 
     /// `[` and `]`: files in the panel's order; they stop at the ends.
