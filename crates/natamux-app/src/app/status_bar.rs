@@ -179,7 +179,12 @@ fn open_jobs_menu(
                     .w_full()
                     .gap(row_icon_gap())
                     .child(row_icon("clock"))
-                    .child(div().flex_1().min_w_0().child(Label::new(text.0.clone())))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Label::new(text.0.clone()).size(ContextMenu::label_size())),
+                    )
                     .children(bar.map(|percent| index_bar(percent, 64.0, 4.0, cx)))
                     .child(item_label(text.1.clone(), Color::Muted))
                     .into_any_element()

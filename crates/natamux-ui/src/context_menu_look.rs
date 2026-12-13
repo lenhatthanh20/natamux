@@ -28,8 +28,20 @@ pub(super) fn icon_gap() -> Rems {
     rems_from_px(10_f32)
 }
 
+/// Text of every menu row, kit and app rows alike: 13 px, as `docs/ui-spec.md` 4.13 says.
+pub(super) fn label_size() -> LabelSize {
+    LabelSize::Custom(rems_from_px(13_f32))
+}
+
 pub(super) fn key_size() -> Rems {
-    rems_from_px(13_f32)
+    rems_from_px(12_f32)
+}
+
+impl super::ContextMenu {
+    /// The label size of a menu row, for rows the app draws with `custom_entry` / `custom_row`.
+    pub fn label_size() -> LabelSize {
+        label_size()
+    }
 }
 
 pub(super) fn key_gap() -> Rems {

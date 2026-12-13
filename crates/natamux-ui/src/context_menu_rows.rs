@@ -205,6 +205,7 @@ impl ContextMenu {
         let shortcut = keys.as_ref().map(KeyBinding::text);
 
         let text = Label::new(entry.label.clone())
+            .size(look::label_size())
             .color(tones.label)
             .truncate();
         let icon = entry.side_icon(tones.icon);
@@ -352,10 +353,12 @@ impl ContextMenu {
             .justify_between()
             .children(icon)
             .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .child(Label::new(label.clone()).color(label_tone).truncate()),
+                h_flex().flex_1().min_w_0().child(
+                    Label::new(label.clone())
+                        .size(look::label_size())
+                        .color(label_tone)
+                        .truncate(),
+                ),
             )
             .child(
                 Icon::new(IconName::ChevronRight)
