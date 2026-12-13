@@ -55,7 +55,7 @@ pub use toggle_group::{
     ToggleButton, ToggleButtonCell, ToggleButtonGroup, ToggleButtonGroupStyle, ToggleButtonSimple,
     ToggleButtonWithIcon,
 };
-pub use tooltip::{Tooltip, tooltip_container};
+pub use tooltip::{Tooltip, note_press, pressed_just_now, tooltip_container};
 pub use traits::{
     Clickable, Disableable, FixedWidth, StyledExt, ToggleState, Toggleable, VisibleOnHover,
 };

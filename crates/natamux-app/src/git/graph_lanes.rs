@@ -13,9 +13,13 @@ pub fn lane_x(lane: usize) -> f32 {
     lane as f32 * LANE_WIDTH + LANE_WIDTH / 2.
 }
 
-/// The width of the lane drawing; one lane wide at least, so the text stays in line.
+/// More lanes than this are clipped: a wide graph would push the commit text out of the panel.
+pub const MAX_LANES: usize = 8;
+
+/// The width of the lane drawing; one lane wide at least, so the text stays in line, and at most
+/// `MAX_LANES`.
 pub fn lanes_width(width: usize) -> f32 {
-    width.max(1) as f32 * LANE_WIDTH
+    width.clamp(1, MAX_LANES) as f32 * LANE_WIDTH
 }
 
 /// The newest commit is HEAD of a task's graph; `head` names it too.

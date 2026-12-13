@@ -290,7 +290,8 @@ impl RenderOnce for PaneHeader {
         let buttons = self.buttons();
         let state = self
             .state_text
-            .map(|(text, needs_you)| note(text, needs_you));
+            // The title shrinks first: the state keeps its full text.
+            .map(|(text, needs_you)| note(text, needs_you).flex_none());
         let hint = self.hint.map(|hint| note(hint.text, hint.needs_you));
         h_flex()
             .h(px(32.))

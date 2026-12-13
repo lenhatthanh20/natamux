@@ -269,6 +269,8 @@ impl Render for Root {
             .text_color(colors.text)
             .key_context(context)
             .track_focus(&self.focus)
+            // A tooltip must not come up over the menu or dialog this press opens.
+            .capture_any_mouse_down(|_, _, cx| ui::note_press(cx))
             .on_action(cx.listener(Self::back))
             .on_action(cx.listener(Self::show_all))
             .on_action(cx.listener(Self::show_agents))

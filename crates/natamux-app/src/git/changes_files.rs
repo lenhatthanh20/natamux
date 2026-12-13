@@ -421,15 +421,23 @@ impl ChangesView {
                     .filter(|_| counts_shown)
                     .map(|(added, removed)| counts_label(added, removed, cx));
                 h_flex()
+                    .w_full()
                     .gap_1()
                     .min_w_0()
                     .child(Disclosure::new(("folder", index), row.expanded))
                     .child(folder_icon())
-                    .child(Label::new(folder.name.clone()).size(row_text()).truncate())
                     .child(
-                        Label::new(folder.file_count.to_string())
-                            .size(LabelSize::XSmall)
-                            .color(Color::Muted),
+                        div()
+                            .min_w_0()
+                            .flex_shrink(1.)
+                            .child(Label::new(folder.name.clone()).size(row_text()).truncate()),
+                    )
+                    .child(
+                        div().flex_none().child(
+                            Label::new(folder.file_count.to_string())
+                                .size(LabelSize::XSmall)
+                                .color(Color::Muted),
+                        ),
                     )
                     .child(div().flex_1())
                     .children(counts)

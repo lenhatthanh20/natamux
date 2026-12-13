@@ -1,8 +1,9 @@
 //! Import issues: what went wrong with GitHub and the button text (`features/projects/issues.ts`).
 
-const NOT_INSTALLED: &str = "The GitHub CLI is not installed. Install `gh`, run `gh auth login` in a terminal, then try again.";
+const NOT_INSTALLED: &str =
+    "The GitHub CLI is not installed. Install gh, run gh auth login in a terminal, then try again.";
 const NOT_SIGNED_IN: &str =
-    "GitHub CLI is not signed in. Run `gh auth login` in a terminal, then try again.";
+    "GitHub CLI is not signed in. Run gh auth login in a terminal, then try again.";
 const OTHER: &str =
     "Natamux could not read the issues from GitHub. Check the connection and try again.";
 
@@ -52,7 +53,7 @@ mod tests {
     fn says_how_to_sign_in_to_the_github_cli() {
         assert_eq!(
             issue_problem("gh: To get started with GitHub CLI, please run: gh auth login"),
-            "GitHub CLI is not signed in. Run `gh auth login` in a terminal, then try again."
+            "GitHub CLI is not signed in. Run gh auth login in a terminal, then try again."
         );
     }
 

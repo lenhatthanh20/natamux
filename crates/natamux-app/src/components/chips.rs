@@ -1,7 +1,7 @@
 //! Chips and badges (docs/ui-spec.md 4.11): the state chip, the count badge, the label chip, the
 //! Kbd key chip, and a tooltip that shows a command's keys (4.16).
 
-use gpui::{AnyView, FontWeight};
+use gpui::{AnyView, FontWeight, InteractiveElement, MouseDownEvent};
 use natamux_proto::tasks::task::TaskState;
 use ui::{Chip, prelude::*, tooltip_container};
 
@@ -182,6 +182,8 @@ pub fn tip_with_keys(
         cx.new(|_| KeysTip {
             title: title.clone(),
             keys: keys.clone(),
+            hidden: false,
+            drawn: false,
         })
         .into()
     }
@@ -190,10 +192,24 @@ pub fn tip_with_keys(
 struct KeysTip {
     title: SharedString,
     keys: SharedString,
+    hidden: bool,
+    drawn: bool,
 }
 
 impl Render for KeysTip {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.drawn {
+            self.drawn = true;
+            self.hidden = ui::pressed_just_now(cx);
+        }
+        // A press hides it for good: the click may open a menu or a dialog it would cover.
+        if self.hidden {
+            return div().into_any_element();
+        }
+        let hide = cx.listener(|this, _: &MouseDownEvent, _, cx| {
+            this.hidden = true;
+            cx.notify();
+        });
         let title = self.title.clone();
         let keys = self.keys.clone();
         tooltip_container(cx, move |el, _| {
@@ -204,6 +220,8 @@ impl Render for KeysTip {
                     .child(Kbd::new(&keys)),
             )
         })
+        .on_mouse_down_out(hide)
+        .into_any_element()
     }
 }
 

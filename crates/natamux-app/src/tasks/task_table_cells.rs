@@ -187,7 +187,10 @@ fn pr_cell(row: &RowData) -> AnyElement {
 pub fn cell(column: ColumnKey, row: &RowData, cx: &App) -> AnyElement {
     let task = &row.task;
     match column {
-        ColumnKey::Id => muted(task.id.clone()).buffer_font(cx).into_any_element(),
+        ColumnKey::Id => muted(task.id.clone())
+            .buffer_font(cx)
+            .truncate()
+            .into_any_element(),
         ColumnKey::Task => task_cell(row, cx),
         ColumnKey::State => {
             let tip = match lane_summary(task) {

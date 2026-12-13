@@ -161,7 +161,7 @@ impl Render for ShortcutSheet {
                 .sheet()
                 .lead(tile)
                 .body_max_h(520.)
-                .footer_note("Read only. Two columns from a 1024 px wide window.")
+                .footer_note("Shortcuts cannot be changed yet.")
                 .footer(done)
                 .child(
                     div()

@@ -140,12 +140,13 @@ impl Render for ConfirmDialog {
                     h_flex()
                         .min_w_0()
                         .gap_2()
-                        .child(
+                        // An empty id is a row without an id column (the CI dialog).
+                        .children((!id.is_empty()).then(|| {
                             Label::new(id.clone())
                                 .size(LabelSize::Small)
                                 .color(Color::Muted)
-                                .buffer_font(cx),
-                        )
+                                .buffer_font(cx)
+                        }))
                         .child(Label::new(title.clone()).size(LabelSize::Small).truncate())
                 }))
         });
