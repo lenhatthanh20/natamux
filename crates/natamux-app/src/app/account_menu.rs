@@ -34,7 +34,11 @@ fn keyed_entry(
                 .w_full()
                 .gap(row_icon_gap())
                 .child(row_icon(icon))
-                .child(div().flex_1().child(Label::new(label)))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(Label::new(label).size(ContextMenu::label_size())),
+                )
                 .children(keys.as_deref().map(Kbd::new))
                 .into_any_element()
         },

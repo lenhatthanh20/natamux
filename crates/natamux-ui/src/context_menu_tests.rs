@@ -158,3 +158,13 @@ fn the_pointer_on_a_row_takes_the_pick_of_the_keys() {
     assert_eq!(look::pick_after_hover(Some(2), false), Some(2));
     assert_eq!(look::pick_after_hover(None, true), None);
 }
+
+/// T-0447: menu text is 13 px and keys 12 px (ui-spec 4.13), and app rows get the same size.
+#[test]
+fn menu_rows_use_13_px_text_and_12_px_keys() {
+    use crate::label::LabelSize;
+    use crate::spacing::rems_from_px;
+    assert_eq!(look::label_size(), LabelSize::Custom(rems_from_px(13_f32)));
+    assert_eq!(ContextMenu::label_size(), look::label_size());
+    assert_eq!(look::key_size(), rems_from_px(12_f32));
+}
