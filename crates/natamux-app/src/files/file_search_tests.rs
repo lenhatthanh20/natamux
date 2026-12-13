@@ -191,3 +191,11 @@ fn only_a_change_of_its_own_workspace_searches_again(cx: &mut TestAppContext) {
         "its own change searches again after the pause"
     );
 }
+
+#[test]
+fn the_empty_preview_hint_follows_the_query() {
+    use super::super::file_search_preview::idle_text;
+    assert_eq!(idle_text(false, false), "Type to search in files.");
+    assert_eq!(idle_text(false, true), "No results.");
+    assert_eq!(idle_text(true, true), "Searching…");
+}

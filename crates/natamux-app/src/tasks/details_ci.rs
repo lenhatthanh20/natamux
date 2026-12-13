@@ -35,7 +35,7 @@ impl DetailsPanel {
         };
         let rows = ask_rows(&ask, SHOWN_FILES)
             .into_iter()
-            .map(|(id, file)| (id.into(), file.into()))
+            .map(|(_, file)| ("".into(), file.into()))
             .collect();
         let panel = cx.weak_entity();
         let (id, stage, tree) = (task.id.clone(), ask.stage.clone(), ask.tree.clone());

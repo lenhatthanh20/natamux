@@ -358,7 +358,17 @@ impl TerminalPane {
         let find = self
             .find
             .clone()
-            .map(|find| div().absolute().top_1().right_3().child(find));
+            // As wide as the pane at most: in a narrow pane the bar shrinks, it does not leave it.
+            .map(|find| {
+                div()
+                    .absolute()
+                    .top_1()
+                    .left_3()
+                    .right_3()
+                    .flex()
+                    .justify_end()
+                    .child(find)
+            });
         div()
             .relative()
             .flex_1()

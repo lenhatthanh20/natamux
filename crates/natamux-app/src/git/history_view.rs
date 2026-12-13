@@ -148,6 +148,7 @@ fn lane_drawing(row: &GraphRow, width: f32, head: bool, on_branch: bool, cx: &Ap
     div()
         .relative()
         .flex_none()
+        .overflow_hidden()
         .ml_2()
         .w(px(width))
         .h(px(ROW_HEIGHT))

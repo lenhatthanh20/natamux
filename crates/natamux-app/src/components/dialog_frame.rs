@@ -256,8 +256,14 @@ impl DialogFrame {
         } else {
             LabelSize::Custom(rems_from_px(11_f32))
         };
-        // The note sits left of the buttons and wraps, so a long one never pushes them out.
-        let note = note.map(|note| Label::new(note).size(note_size).color(Color::Muted));
+        // The note sits left of the buttons and truncates, so a long one never touches them.
+        let note = note.map(|note| {
+            let label = Label::new(note)
+                .size(note_size)
+                .color(Color::Muted)
+                .truncate();
+            div().min_w_0().child(label)
+        });
         let left = h_flex().min_w_0().flex_1().gap_2().children(start);
         let left = if fill {
             left.child(div().flex_1()).children(note)

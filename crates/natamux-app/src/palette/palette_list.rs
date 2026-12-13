@@ -58,6 +58,28 @@ pub fn content_height(items: &[Item], rows: &[PaletteRow]) -> f32 {
         .sum()
 }
 
+/// The box height in px for at most `max`: whole items only, so no row is cut by the footer
+/// while the list is on top. The 6 px padding at each end of the list is counted.
+pub fn fit_height(items: &[Item], rows: &[PaletteRow], max: f32) -> f32 {
+    let all = content_height(items, rows) + 12.;
+    if all <= max {
+        return all;
+    }
+    let mut sum = 0.;
+    for item in items {
+        let height = match item {
+            Item::Title(_) => TITLE_HEIGHT,
+            Item::Row(index) => rows.get(*index).map_or(0., row_height),
+        };
+        // Always one item, even in a tiny window.
+        if sum > 0. && sum + height + 6. > max {
+            break;
+        }
+        sum += height;
+    }
+    sum + 6.
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,6 +96,17 @@ mod tests {
         assert_eq!(item_of(&items, 1), Some(3));
         assert_eq!(item_of(&items, 2), None);
         assert_eq!(content_height(&items, &[]), 48.);
+    }
+
+    #[test]
+    fn the_box_holds_whole_items_only() {
+        let items = [Item::Title("A"), Item::Row(0), Item::Row(1), Item::Row(2)];
+        let rows = rows();
+        // Titles 24, rows 44 each. All: 24 + 132 + 12 = 168.
+        assert_eq!(fit_height(&items, &rows, 200.), 168.);
+        // 24 + 44 + 44 + 6 = 118 fits in 130; a third row would need 162.
+        assert_eq!(fit_height(&items, &rows, 130.), 118.);
+        assert_eq!(fit_height(&items, &rows, 10.), 30.);
     }
 
     fn rows() -> Vec<PaletteRow> {

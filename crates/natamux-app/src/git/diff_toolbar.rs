@@ -105,6 +105,7 @@ impl ChangesView {
         let copied = entry.path.clone();
         let badge = self.whole_badge().map(|badge| {
             div()
+                .flex_none()
                 .px_1p5()
                 .rounded_sm()
                 .border_1()
@@ -121,36 +122,56 @@ impl ChangesView {
                 .buffer_font(cx)
                 .color(if muted { Color::Muted } else { Color::Default })
         };
+        // The folder gives way long before the name does; the icons and the badge keep their
+        // size. Both end with an ellipsis.
+        let shrink = |text: String| {
+            div()
+                .min_w_0()
+                .flex_shrink(1000.)
+                .child(part(text, true).truncate())
+        };
         h_flex()
             .min_w_0()
+            .flex_shrink(1.)
             .gap_1p5()
             .child(
                 h_flex()
                     .id("diff-path")
                     .min_w_0()
+                    .flex_shrink(1.)
+                    .overflow_hidden()
                     .tooltip(Tooltip::text(path_tip))
                     .children(
                         entry
                             .original_path
                             .clone()
-                            .map(|old| part(format!("{old} \u{2192} "), true)),
+                            .map(|old| shrink(format!("{old} \u{2192} "))),
                     )
-                    .child(part(folder.to_owned(), true))
-                    .child(part(name.to_owned(), false)),
+                    .child(shrink(folder.to_owned()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .flex_shrink(1.)
+                            .child(part(name.to_owned(), false).truncate()),
+                    ),
             )
             .child(
-                icon_button("diff-copy-path", "copy")
-                    .tooltip(Tooltip::text("Copy path"))
-                    .on_click(move |_: &ClickEvent, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-                        toast("Copied the path.", ToastTone::Success, cx);
-                    }),
+                div().flex_none().child(
+                    icon_button("diff-copy-path", "copy")
+                        .tooltip(Tooltip::text("Copy path"))
+                        .on_click(move |_: &ClickEvent, _, cx| {
+                            cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+                            toast("Copied the path.", ToastTone::Success, cx);
+                        }),
+                ),
             )
             .child(
-                icon_button("diff-open-in-editor", "pencil")
-                    .disabled(!can_open)
-                    .tooltip(tip_with_keys("Open in editor", "F4"))
-                    .on_click(open),
+                div().flex_none().child(
+                    icon_button("diff-open-in-editor", "pencil")
+                        .disabled(!can_open)
+                        .tooltip(tip_with_keys("Open in editor", "F4"))
+                        .on_click(open),
+                ),
             )
             .children(badge)
     }
