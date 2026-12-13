@@ -19,6 +19,12 @@ use crate::terminals::pane_rules::PaneHint;
 
 type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;
 
+// A narrow header gives room in this order: the Agents task title, the state text and hint, then
+// the terminal name or task id. Flex shrink is weighted, so the ratios are large: the next item
+// loses no visible width while the one before still has room.
+const SHRINK_FIRST: f32 = 1e6;
+const SHRINK_LAST: f32 = 1e-6;
+
 /// A 22 px square button with a Lucide icon, the size of a Zed `IconButton`, so both match in
 /// one toolbar.
 pub fn icon_button(id: impl Into<ElementId>, icon: &str) -> ButtonLike {
@@ -183,44 +189,63 @@ fn glyph(key: &str, glyph: Option<Option<TaskState>>) -> AnyElement {
     }
 }
 
-fn title(key: &str, title: PaneTitle, color: Color, cx: &App) -> AnyElement {
+/// One element, or for a task its id and its title: the id gives room last, as a terminal name
+/// does, so it is cut and never drawn under the agent badge.
+fn title(key: &str, title: PaneTitle, color: Color, cx: &App) -> Vec<AnyElement> {
     let hover = cx.theme().colors().ghost_element_hover;
     match title {
-        PaneTitle::Terminal(text) => Label::new(text)
-            .size(LabelSize::Small)
-            .weight(FontWeight::MEDIUM)
-            .color(color)
-            .single_line()
-            .into_any_element(),
-        PaneTitle::Task { id, title, open } => h_flex()
-            .min_w_0()
-            .gap_1p5()
-            .child(
-                Label::new(id.clone())
-                    .size(LabelSize::Small)
-                    .color(Color::Muted)
-                    .buffer_font(cx)
-                    .single_line(),
-            )
-            .child(
-                div()
-                    .id(SharedString::from(format!("{key}-title")))
-                    .min_w_0()
-                    .cursor_pointer()
-                    .rounded_sm()
-                    .px_1()
-                    .hover(move |style| style.bg(hover))
-                    .child(
-                        Label::new(title)
-                            .size(LabelSize::Small)
-                            .weight(FontWeight::NORMAL)
-                            .color(color)
-                            .truncate(),
-                    )
-                    .tooltip(Tooltip::text(format!("Open workspace {id}")))
-                    .on_click(click(open)),
-            )
-            .into_any_element(),
+        PaneTitle::Terminal(text) => vec![
+            div()
+                .debug_selector(|| format!("{key}-pane-title"))
+                .min_w_0()
+                .flex_shrink(SHRINK_LAST)
+                .child(
+                    Label::new(text)
+                        .size(LabelSize::Small)
+                        .weight(FontWeight::MEDIUM)
+                        .color(color)
+                        .truncate(),
+                )
+                .into_any_element(),
+        ],
+        PaneTitle::Task { id, title, open } => vec![
+            div()
+                .min_w_0()
+                .flex_shrink(SHRINK_LAST)
+                .child(
+                    Label::new(id.clone())
+                        .size(LabelSize::Small)
+                        .color(Color::Muted)
+                        .buffer_font(cx)
+                        .truncate(),
+                )
+                .into_any_element(),
+            // The link's padding cannot shrink: the outer box goes down to 0 and clips it.
+            h_flex()
+                .debug_selector(|| format!("{key}-pane-title"))
+                .min_w_0()
+                .flex_shrink(SHRINK_FIRST)
+                .overflow_hidden()
+                .child(
+                    div()
+                        .id(SharedString::from(format!("{key}-title")))
+                        .min_w_0()
+                        .cursor_pointer()
+                        .rounded_sm()
+                        .px_1()
+                        .hover(move |style| style.bg(hover))
+                        .child(
+                            Label::new(title)
+                                .size(LabelSize::Small)
+                                .weight(FontWeight::NORMAL)
+                                .color(color)
+                                .truncate(),
+                        )
+                        .tooltip(Tooltip::text(format!("Open workspace {id}")))
+                        .on_click(click(open)),
+                )
+                .into_any_element(),
+        ],
     }
 }
 
@@ -288,10 +313,13 @@ impl RenderOnce for PaneHeader {
             Color::Muted
         };
         let buttons = self.buttons();
-        let state = self
-            .state_text
-            // The title shrinks first: the state keeps its full text.
-            .map(|(text, needs_you)| note(text, needs_you).flex_none());
+        let key = self.key.clone();
+        let state = self.state_text.map(|(text, needs_you)| {
+            note(text.clone(), needs_you)
+                .id(SharedString::from(format!("{key}-state")))
+                .debug_selector(|| format!("{key}-state"))
+                .tooltip(Tooltip::text(text))
+        });
         let hint = self.hint.map(|hint| note(hint.text, hint.needs_you));
         h_flex()
             .h(px(32.))
@@ -302,15 +330,26 @@ impl RenderOnce for PaneHeader {
             .bg(colors.surface_background)
             .border_b_1()
             .border_color(colors.border)
-            .child(glyph(&self.key, self.glyph))
-            .child(title(&self.key, self.title, color, cx))
-            .children(
-                self.agent
-                    .map(|agent| AgentBadge::new(agent).icon_only(self.narrow)),
-            )
+            .child(div().flex_none().child(glyph(&key, self.glyph)))
+            .children(title(&key, self.title, color, cx))
+            .children(self.agent.map(|agent| {
+                div()
+                    .flex_none()
+                    .child(AgentBadge::new(agent).icon_only(self.narrow))
+            }))
             .children(state)
             .children(hint)
             .child(div().flex_1())
-            .children(buttons)
+            .child(
+                h_flex()
+                    .debug_selector(|| format!("{key}-buttons"))
+                    .flex_none()
+                    .gap_1p5()
+                    .children(buttons),
+            )
     }
 }
+
+#[cfg(test)]
+#[path = "pane_header_tests.rs"]
+mod tests;

@@ -166,7 +166,7 @@
   ],
   "activity": {
     "T-0146": {
-      "1": { "text": "Writing crates/natamux-app/src/app/dashboard.rs", "at": "2026-10-22T09:30:00.000Z" },
+      "1": { "text": "Bash: cd \"/Users/someone/Library/Application Support/Natamux/data/worktrees/T-0146\" && cargo test -p natamux-app --locked", "at": "2026-10-22T09:30:00.000Z" },
       "12": { "text": "Editing docs/rust-phase3.md", "at": "2026-10-22T09:30:00.000Z" }
     },
     "T-0147": { "1": { "text": "Running cargo test -p natamux-app", "at": "2026-10-22T09:28:00.000Z" } },
