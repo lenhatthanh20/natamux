@@ -7,6 +7,10 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.2.3 (2026-12-13)
+
+- Fix: the app no longer quits on `>>` (revert a change), its **Undo**, **Refresh** or **Commit all** in the Changes tab.
+
 ## v1.2.2 (2026-12-13)
 
 - Diff view, side by side: a gutter between the two sides has a `>>` button on every change that reverts it, and `F7` at the last change goes on into the next file.
