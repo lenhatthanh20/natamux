@@ -9,7 +9,7 @@ export default defineConfig({
     starlight({
       title: 'Natamux',
       description:
-        'Run many coding agents in parallel. Every task gets its own worktree, terminal and stages, on one dashboard.',
+        'An agent development environment (ADE). Run many coding agents in parallel. Every task gets its own worktree, terminal and stages, on one dashboard.',
       logo: { src: './src/assets/icon.svg', alt: 'Natamux' },
       favicon: '/icon.svg',
       social: [
