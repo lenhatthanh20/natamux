@@ -94,7 +94,7 @@ Time Machine, Windows File History or another backup tool copies the app folder 
 
 ## Install notes (F7)
 
-- **Check the download**: each release has `SHA256SUMS.txt` and a Minisign signature `SHA256SUMS.txt.minisig`. Check with `minisign -Vm SHA256SUMS.txt -P RWSgtwsXHppEP5n4kgg1Q3yNIYODQNGsMQBKF93tjSRwzL1BrjeGoBpo` (the release key, also in the [install guide](https://natamux.github.io/docs/getting-started/install/)), then compare the file's SHA-256. The app's own updater checks both before it installs.
+- **Check the download**: each release has `SHA256SUMS.txt` and a Minisign signature `SHA256SUMS.txt.minisig`. Check with `minisign -Vm SHA256SUMS.txt -P RWSgtwsXHppEP5n4kgg1Q3yNIYODQNGsMQBKF93tjSRwzL1BrjeGoBpo` (the release key, also in the [install guide](https://natamux.dev/docs/getting-started/install/)), then compare the file's SHA-256. The app's own updater checks both before it installs.
 - **Signing**: the macOS app is signed with a self-made certificate, not an Apple Developer ID, and is not notarized; the Windows installer has no Authenticode signature; the Linux packages are not signed. macOS asks you to allow the app once and Windows SmartScreen warns. Your IT team may need to allow the app by its hash.
 - **Pin a version**: keep the release file you checked and install that one; turn off **Check for Updates Automatically** so the app does not offer newer ones.
 - **Updates off**: leave the update check off (the default), or set `network.updater: false` in `security.json`, or turn on offline mode. Then the app never contacts GitHub for updates.

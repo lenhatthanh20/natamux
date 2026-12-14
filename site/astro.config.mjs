@@ -1,9 +1,9 @@
 import starlight from '@astrojs/starlight'
 import { defineConfig } from 'astro/config'
 
-// The GitHub Pages site of the natamux organization: https://natamux.github.io/
+// The site, served by GitHub Pages of the natamux organization: https://natamux.dev/
 export default defineConfig({
-  site: 'https://natamux.github.io',
+  site: 'https://natamux.dev',
   trailingSlash: 'always',
   integrations: [
     starlight({
@@ -28,11 +28,11 @@ export default defineConfig({
       },
       lastUpdated: true,
       head: [
-        { tag: 'meta', attrs: { property: 'og:image', content: 'https://natamux.github.io/media/native/og.jpg' } },
+        { tag: 'meta', attrs: { property: 'og:image', content: 'https://natamux.dev/media/native/og.jpg' } },
         { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
         { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
         { tag: 'meta', attrs: { name: 'twitter:card', content: 'summary_large_image' } },
-        { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://natamux.github.io/media/native/og.jpg' } },
+        { tag: 'meta', attrs: { name: 'twitter:image', content: 'https://natamux.dev/media/native/og.jpg' } },
       ],
       sidebar: [
         {

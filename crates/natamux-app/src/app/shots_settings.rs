@@ -47,7 +47,7 @@ const DOWNLOADED: u64 = 42 * 1024 * 1024;
 const SHOT_NOTES: &str = "This version adds a What's new dialog. If you have v0.1.2 or later, \
 the app updates itself to this version.
 
-Guide: https://natamux.github.io/docs/
+Guide: https://natamux.dev/docs/
 
 ## Desktop app
 

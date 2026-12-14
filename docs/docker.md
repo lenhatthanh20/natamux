@@ -1,6 +1,6 @@
 # Docker
 
-`compose.prod.yaml` runs the Rust daemon alone. It is a test stack for CI and codespaces, not a supported self-host. The images hold no coding agent and there is no browser UI. The [desktop app](https://natamux.github.io/docs/guides/desktop-app/) is the product.
+`compose.prod.yaml` runs the Rust daemon alone. It is a test stack for CI and codespaces, not a supported self-host. The images hold no coding agent and there is no browser UI. The [desktop app](https://natamux.dev/docs/guides/desktop-app/) is the product.
 
 The daemon answers `/api/*` itself. Docker keeps tasks, the index and worktrees in the `natamux-data` volume.
 

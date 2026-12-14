@@ -30,6 +30,7 @@ check "deploy job runs no repo or package code" \
   "! job deploy | grep -Eq 'actions/checkout|setup-node|pnpm|cache'"
 check "deploy job waits for build, skips pull requests and runs only on main" \
   "job deploy | grep -q 'needs: build' && job deploy | grep -q \"if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'\""
+check "build job checks dist/CNAME is natamux.dev" "job build | grep -qF 'cat dist/CNAME)\" = natamux.dev'"
 
 # The repo root has no package.json, so pnpm/action-setup reads the pnpm version from site/.
 check "site/package.json pins pnpm" \

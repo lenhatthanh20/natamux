@@ -12,7 +12,7 @@ pub const NOTES_FILE: &str = include_str!(concat!(
     env!("CARGO_PKG_VERSION"),
     ".md"
 ));
-pub const CHANGELOG_URL: &str = "https://natamux.github.io/docs/help/changelog/";
+pub const CHANGELOG_URL: &str = "https://natamux.dev/docs/help/changelog/";
 /// The notes end here for someone who updated: the rest is for a fresh download.
 const DOWNLOAD_HEADING: &str = "## Download";
 
