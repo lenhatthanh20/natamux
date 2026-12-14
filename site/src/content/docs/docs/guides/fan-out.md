@@ -11,7 +11,7 @@ Agents do not give the same answer twice. **Fan out** copies a task so that seve
 
 1. Select the task in the table, or open its workspace, so that its details show.
 2. Open the **More actions** menu in the details panel and click **Run more tries...**.
-3. In **Run [N] more tries**, pick how many, from 1 to 5.
+3. In the **Run more tries** dialog, pick how many, from 1 to 5. The default is 2.
 4. Keep **Start Claude Code in each** ticked to start the agents now. Clear it to make the tries as drafts and start them later.
 5. Click **Run tries**, or press `Mod+Enter`.
 
@@ -24,7 +24,7 @@ A toast says **Made N tries.** The dashboard then filters the list with the labe
 For a task `T-0007`, Natamux:
 
 1. Adds the label `tries-t-0007` to `T-0007`. The details panel shows it as **Tries of T-0007**.
-2. Makes N copies. Each copy is a new task titled `<title> (try 2)`, `(try 3)` and so on. A copy keeps the notes, priority, labels, dependencies and repository of the original, and gets the same `tries-…` label.
+2. Makes N copies. Each copy is a new task titled `<title> (try 2)`, `(try 3)` and so on. A copy keeps the notes, priority, labels, dependencies, repository, model and attachments of the original, and gets the same `tries-…` label.
 3. With **Start Claude Code in each**, makes a workspace for each copy, with its own worktree and branch, and starts Claude Code in it.
 
 The tries do not meet: each has its own folder, branch and [dev ports](/docs/guides/terminal/#ports).
@@ -34,7 +34,7 @@ Fan out starts Claude Code only. The other agents are not offered here. To use a
 :::
 
 :::caution
-Try numbers always start at 2. Run fan out twice on the same task and you get two tasks titled `(try 2)`. They still have different ids. They also share the label, so all of them are listed as tries.
+The original is try 1, so the first copy is `(try 2)`. Run fan out again and the numbers go on from the tries that exist, for example `(try 4)` and `(try 5)`. All copies share the `tries-…` label, so they are listed together.
 :::
 
 ## Compare the tries
@@ -62,4 +62,4 @@ The kept try goes on as a normal task. Commit, push and open the pull request fr
 ## Limits
 
 - At most 5 copies in one run, so up to 6 tries in a group with the original.
-- Each try with a workspace is a worktree on your disk. A task can have at most 6 terminals and Natamux runs at most 64 terminals in all.
+- Each try with a workspace is a worktree on your disk. A task can have at most 64 terminals and Natamux runs at most 512 terminals in all.

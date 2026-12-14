@@ -31,7 +31,7 @@ No. You log in to your agents (and `gh`) as you do today. The dashboard uses a l
 
 ## Can two agents work on one task?
 
-Yes. A task has one worktree, and its agent runs in Terminal 1. In the default pipeline, **Review** starts a second agent in Terminal 5 that can send the work back. If you add **Test spec** from the catalog, it starts another agent in Terminal 2 while Implement runs. Each of them can be another agent or model. See [The review loop](/docs/concepts/review-loop/).
+Yes. A task has one workspace, and its agent runs in Terminal 1. In the default pipeline, **Review** starts a second agent in Terminal 5 that can send the work back. If you add **Test spec** from the catalog, it starts another agent in Terminal 2 while Implement runs. Each of them can be another agent or model. See [The review loop](/docs/concepts/review-loop/).
 
 To compare several approaches to the same job, use **fan out**: it copies a task up to five times, each copy with its own worktree, so you can keep the best try. See [Fan out](/docs/guides/fan-out/).
 
@@ -39,7 +39,7 @@ You can also open more terminals in a task for your own shells.
 
 ## How is this different from tmux, or from one agent alone?
 
-tmux gives you panes. Natamux adds what sits around them: a git worktree and branch per task, the state of every agent on one dashboard, and a workflow that each task follows. One agent alone does one job at a time, in one checkout, and you are the process. With Natamux the process is a file: stages, approvals, reviews and checks. See [What is Natamux](/docs/).
+tmux gives you panes. Natamux adds what sits around them: a git worktree and branch per task by default, the state of every agent on one dashboard, and a workflow that each task follows. One agent alone does one job at a time, in one checkout, and you are the process. With Natamux the process is a file: stages, approvals, reviews and checks. See [What is Natamux](/docs/).
 
 ## Can I share a workflow with my team?
 
@@ -72,7 +72,7 @@ Worktrees are in `worktrees/` inside the data folder, unless you set `NATAMUX_WO
 
 ## Does it change my main checkout?
 
-No. Each task works in its own git worktree and branch. Natamux pushes, merges or deletes a branch only when you click the button or run the command. The exception is the CI snapshot push of a task with **Check on CI** ticked.
+Not by default. Each task works in its own git worktree and branch. If you turn off **Create a worktree** in **Start a task**, that task works in the project folder itself, on the branch checked out there, and its agent changes your files there. Removing its workspace only detaches it; the folder, its changes and its branch stay. See [Workspaces](/docs/concepts/workspaces/#worktree-or-project-folder). Natamux pushes, merges or deletes a branch only when you click the button or run the command. The exception is the CI snapshot push of a task with **Check on CI** ticked.
 
 ## What happens when I quit the app?
 

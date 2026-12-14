@@ -1,11 +1,11 @@
 ---
 title: Workspaces
-description: How Natamux gives each task its own git worktree, branch, ports and terminals.
+description: How Natamux gives each task its own git worktree, branch, ports and terminals, or lets it work in the project folder.
 sidebar:
   order: 2
 ---
 
-A workspace is where a task's work happens. Natamux makes a git worktree and a branch for each task. Agents that run side by side never touch the same files.
+A workspace is where a task's work happens. By default, Natamux makes a git worktree and a branch for each task, so tasks that run side by side never touch the same files. Stages of one task that run side by side share that task's workspace.
 
 A workspace has four parts:
 
@@ -13,6 +13,15 @@ A workspace has four parts:
 - a **branch** for the task
 - a block of **ports** for dev servers
 - one or more **terminals**, where agents and your commands run
+
+## Worktree or project folder
+
+| **Create a worktree** in **Start a task** | Where the task works |
+|---|---|
+| On (the default) | A new git worktree on a new branch. Other tasks cannot touch its files. |
+| Off | The project folder itself (the main checkout), on the branch checked out there. Natamux checks nothing out and makes no branch. |
+
+A task in the project folder shares its files with you and with anything else you run there. Only one open task of a project can work in its project folder at a time; Natamux refuses a second one until the first is finished, or you pick a worktree. With the API, send `worktree: false` to `POST /workspaces` (see [HTTP API](/docs/reference/http-api/)).
 
 ## Create a workspace
 
@@ -153,7 +162,7 @@ Each task has its own terminals, started in the worktree. The first terminal is 
 
 - A terminal keeps running when you close the dashboard.
 - Stages that run side by side use more terminals, one each. A testing stage with a command runs it in a terminal of its own.
-- Natamux allows at most 64 terminals at once, across all tasks.
+- Natamux allows at most 64 terminals for one task, and 512 in all.
 - When a task is `done` or `cancelled`, Natamux closes its terminals.
 
 See [Terminal](/docs/guides/terminal/).
@@ -164,19 +173,20 @@ Agents read and write stage files, such as `spec.md`, in a `.natamux-task/` fold
 
 ## Remove a workspace
 
-Removing a workspace deletes the worktree folder. The task stays.
+Removing a workspace deletes the worktree folder. The task stays. For a task in the project folder, see [Detach from the project folder](#detach-from-the-project-folder).
 
 ```bash
 natamux workspace remove T-0001 --yes
 natamux workspace remove T-0001 --yes --delete-branch
 ```
 
-You can also remove it in the dashboard.
+You can also remove it in the dashboard, with **Remove workspace**.
 
 Rules:
 
 - `--yes` is required. It confirms that the folder is deleted.
-- Natamux refuses when the worktree has changes that are not committed. Commit or discard them first.
+- The CLI refuses when the worktree has changes that are not committed: "T-0001 has 2 changes that are not committed. Commit or discard them first". It has no flag to discard them.
+- In the dashboard, the dialog lists the files that are not committed. **Remove anyway** discards them with the folder; the button then reads **Discard and remove**.
 - Natamux closes the terminals of the task, then removes the worktree.
 - With `--delete-branch`, Natamux deletes the branch only when it is fully merged. Otherwise the branch stays, and the task keeps its branch name. The command output says whether the branch was deleted.
 
@@ -185,3 +195,7 @@ Removing a workspace also deletes the files that git ignores, such as `node_modu
 :::
 
 After you remove a workspace, you can create a new one. If the branch stayed, the new workspace continues on it.
+
+### Detach from the project folder
+
+A task that works in the project folder has **Detach from checkout** in place of **Remove workspace**. Detaching ends the task's terminals and archives its stage files. The project folder, its changes and its branch stay. Natamux never deletes them. `natamux workspace remove` detaches such a task too.

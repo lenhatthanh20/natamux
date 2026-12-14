@@ -21,7 +21,7 @@ These features need `gh` signed in:
 
 | Feature | Where |
 |---|---|
-| Import issues as tasks | **Import issues** |
+| Import issues as tasks | **Import GitHub issues** |
 | Read an issue as task context | Context source `github-issue` |
 | Open an issue for a task | **Create issue**, or automatically |
 | Create a pull request | **Create PR** |
@@ -35,17 +35,17 @@ If `gh` is missing or signed out, Natamux says so. The import dialog shows one o
 - **GitHub CLI is not signed in. Run `gh auth login` in a terminal, then try again.**
 - **Natamux could not read the issues from GitHub. Check the connection and try again.**
 
-Click **Retry** after you fix it. **Show details** has the raw error.
+The dialog shows **Could not load the issues** with the raw error. Click **Retry** after you fix it.
 
 ## Import issues as tasks
 
-1. Click **Import issues** in the status bar. You can also run **Import GitHub issues** from the command palette.
+1. Run **Import GitHub issues** from the command palette. It reads the project of the open task. With no task open, it reads the project you picked last in **Start a task**, or the first project.
 2. Tick the issues you want. The dialog lists up to 100 open issues of the repository, with their labels.
 3. Click **Import N issues**, or press `Mod+Enter`.
 
 Natamux makes one draft task for each issue and says **Imported N issues.** The task has the issue title as its title, the issue text as its notes, and the issue labels as its labels. The notes end with a line such as `Imported from https://github.com/owner/repo/issues/42`.
 
-An issue becomes a task once. Issues that were imported already are ticked and greyed out, with the id of their task. With more than one repository, the import uses the repository selected in the **Repository** list of the task field. See [Dashboard](/docs/guides/dashboard/).
+An issue becomes a task once. Issues that were imported already are ticked and greyed out, with the id of their task.
 
 ## Use a GitHub issue as task context
 
@@ -63,7 +63,7 @@ The reference can be `42`, `#42`, `owner/name#42` or the full issue address. An 
 
 When the task has no linked issue yet, Natamux links it to the issue it reads. If it cannot find an issue number, the stage fails with **Give the issue number, such as #42, to read the context from**.
 
-The **Progress** view of the details panel shows the context source and the issue in **Context and issue**.
+The **Details** tab of the details panel shows the context source and the issue in **Context and issue**.
 
 ## Open an issue for a task
 
@@ -88,7 +88,7 @@ Natamux opens no issue on its own until you turn it on. Choose when in the **Gen
 }
 ```
 
-To open an issue by hand, open the **Progress** view in the details of the task and click **Create issue** in **Context and issue**. A toast says **Opened issue #N.** The button shows only when the task has no issue yet, the tracker is `github`, and `createIssue` is not `never`. Set `tracker.type` to `none` to turn issues off.
+To open an issue by hand, open the **Details** tab of the task and click **Create issue** in **Context and issue**. A toast says **Opened issue #N.** The button shows only when the task is not finished and has no issue yet, the tracker is `github`, and `createIssue` is not `never`. Set `tracker.type` to `none` to turn issues off.
 
 If opening an issue fails in the background, the task stays without an issue and the daemon logs the error. Click **Create issue** to try again.
 
@@ -122,4 +122,4 @@ natamux task link T-0001 --issue ABC-123 --url https://jira.example.com/browse/A
 
 `--issue` is the key and `--url` is its address. Add `--provider jira` to name the tracker. Without `--provider`, the provider is `github` when the address contains `github.com`, and `tracker` otherwise.
 
-The link shows in **Context and issue** in the **Progress** view of the details panel. With `tracker.linkInPr` on, the pull request body ends with `Tracked in ABC-123: https://…`. Natamux does not read from or write to the other tracker. Jira is not used for context unless you add a `skill` or `mcp` context source. See [CLI reference](/docs/reference/cli/).
+The link shows in **Context and issue** in the **Details** tab of the details panel. With `tracker.linkInPr` on, the pull request body ends with `Tracked in ABC-123: https://…`. Natamux does not read from or write to the other tracker. Jira is not used for context unless you add a `skill` or `mcp` context source. See [CLI reference](/docs/reference/cli/).

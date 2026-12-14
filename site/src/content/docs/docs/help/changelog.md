@@ -190,7 +190,7 @@ All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/r
 
 - After an update, the desktop app shows the notes of the new version once in a **What's new** dialog.
 - A turn that ends on a question, also one followed by a list of options, keeps the task in **Needs input** until you answer. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
-- A turn that ends with a report notifies **Finished its turn**; the task is **Idle** and the Dock counts it until you open the task. See [Notifications in the desktop app](/docs/guides/dashboard/#notifications-in-the-desktop-app).
+- A turn that ends with a report notifies **Finished its turn**; the task is **Idle** and the Dock counts it until you open the task. See [Notifications](/docs/guides/dashboard/#notifications).
 - `natamux ask` keeps the task waiting for your answer, also when the agent goes on with other tools or the ask first needed a permission.
 - A maximized task opens on the terminal you looked at last.
 - **Idle** shows as a speech bubble.
@@ -344,7 +344,7 @@ All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/r
 - The daemon starts on port 4317, or on another free port when 4317 is taken. The `natamux` command in a task terminal finds it.
 - The app checks the signature of a release with the same release key as before, and installs nothing that fails the check. See [Updates](/docs/guides/desktop-app/#updates).
 - The Docs tab uses the app's text sizes for markdown and for its file list.
-- The Docker image `natamux-daemon` runs the Rust daemon. See [Self-host with Docker](/docs/guides/self-host-docker/).
+- The Docker image `natamux-daemon` runs the Rust daemon.
 - On Debian and Ubuntu the package is still `natamux`, so `apt install` replaces the old version. The app is `/opt/Natamux/natamux-app`; the `natamux-desktop` command is gone. If the AppImage does not start, start it with `--appimage-extract-and-run`. See [The AppImage does not start](/docs/help/troubleshooting/#the-appimage-does-not-start).
 - Each task shows how many tokens its agents used and an estimated cost in USD: a **Usage** section in the task's **Details** tab, a line such as `$0.42 est. · 610K tokens` under each stage card, and a **Cost** column in the task table. The cost is an estimate at API list prices. Cursor does not report usage. See [Usage](/docs/guides/dashboard/#usage).
 - Output in one terminal draws only that terminal. The sidebar, the task list, the details panel and the other panes draw again only when their own data changes.
@@ -511,7 +511,7 @@ All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/r
 
 - Mark a stage **Skip** in **Progress** before the task gets there, and the task skips it when it reaches it. See [Skip a stage](/docs/concepts/stages/#skip-a-stage).
 - Fix: when **Check on CI** found a failed run, the fix prompt could stay in the agent's input without being sent. Now it is sent at once, and the card says **Sent back by CI N×**. See [Check a stage on CI](/docs/concepts/stages/#check-a-stage-on-ci).
-- Natamux no longer opens a GitHub issue for each task by itself; click **Create issue** in **Progress**. Choose another way in the new **Issues** tab of **Project settings**. Projects that set `tracker.createIssue` keep their choice. See [The Issues tab](/docs/guides/project-settings/#the-issues-tab).
+- Natamux no longer opens a GitHub issue for each task by itself; click **Create issue** in **Progress**. Choose another way in the new **Issues** tab of **Project settings**. Projects that set `tracker.createIssue` keep their choice. See [GitHub issues](/docs/guides/project-settings/#github-issues).
 - The desktop window opens at once, agent hooks and the task list answer faster, and the dashboard gets changes as they happen. Pull requests are checked only while a dashboard is open.
 - Fix: every terminal pane showed a thin white line on the left of the scrollbar. It is gone.
 - New guide pages: [The review loop](/docs/concepts/review-loop/), [Project settings](/docs/guides/project-settings/) and [Use the command line](/docs/guides/command-line/).

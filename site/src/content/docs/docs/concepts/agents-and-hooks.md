@@ -77,8 +77,8 @@ Natamux adds the hooks for one run of the agent. It does not change your own age
 | Agent | How the hooks are added | Where | In git? |
 |---|---|---|---|
 | Claude Code | A hook file in the worktree. If that file is your own: `--settings <file>` on the command line, with hooks that post to the daemon over HTTP | `.claude/settings.local.json`, or `claude-code-settings.json` in the data folder | Kept out of git |
-| Codex | `-c hooks.<Event>=...` for each hook event, and `--dangerously-bypass-hook-trust` | The command line | No |
-| Gemini CLI | The variable `GEMINI_CLI_SYSTEM_SETTINGS_PATH` points to a settings file | `gemini-settings.json` in the data folder | No |
+| Codex | `-c hooks.<Event>=...` for each hook event, and `--dangerously-bypass-hook-trust`. The same hooks are also in a project file, for a Codex you start by hand | The command line, and `.codex/config.toml` | Kept out of git |
+| Gemini CLI | A settings file in the worktree. If that file is your own: the variable `GEMINI_CLI_SYSTEM_SETTINGS_PATH` points to a settings file | `.gemini/settings.json`, or `gemini-settings.json` in the data folder | Kept out of git |
 | Copilot CLI | A hook file in the worktree | `.github/hooks/natamux.json` | Kept out of git |
 | Cursor CLI | A hook file in the worktree | `.cursor/hooks.json` | Kept out of git |
 | OpenCode | A plugin file in the worktree | `.opencode/plugins/natamux.js` | Kept out of git |
@@ -90,8 +90,8 @@ Notes:
 - With `--settings`, Claude Code reads the token and the task id from its environment when it sends a hook.
 - Every other hook runs `natamux hook <agent>` as a command. It reads the hook JSON from stdin and sends it to the daemon. It prints nothing, and it never makes the agent fail. If the daemon is down, it exits quietly. Outside a Natamux terminal it does nothing.
 - Codex asks you to trust every hook it has not seen, and Natamux hooks change with the daemon. `--dangerously-bypass-hook-trust` skips that question for runs that Natamux starts.
-- For Claude Code, Copilot, Cursor, OpenCode, Qwen Code and Droid, Natamux writes the hook file in the worktree and adds its path to the ignore list of your repository (`.git/info/exclude`). The file never reaches a commit.
-- If the worktree already has a hook file at that path with any hook of your own, Natamux leaves it alone. The agent then runs without Natamux hooks. The terminal still works. Natamux updates the file only when every hook in it runs `natamux hook`.
+- For each of the eight agents with hooks, Natamux writes the hook file in the worktree and adds its path to the ignore list of your repository (`.git/info/exclude`). The file never reaches a commit.
+- If the worktree already has a hook file at that path with any hook of your own, Natamux leaves it alone. The agent then runs without Natamux hooks. The terminal still works. Natamux updates the file only when every hook in it runs `natamux hook`. A file that git tracks is never changed.
 - Copilot CLI also runs the hooks in `.claude/settings.local.json`. `natamux hook claude-code` does nothing unless Claude Code runs it (Claude Code sets `CLAUDECODE=1`), so a Copilot session never reports as Claude Code.
 
 `natamux hooks claude-code` prints the Claude Code settings, for use in a setup that Natamux did not prepare. Do not add them in a task terminal: the worktree already has the hooks, and Claude Code would send each event twice.
@@ -115,7 +115,7 @@ If a file cannot be written, the agent starts and asks as before. Natamux sets t
 
 ## Launch failures
 
-Natamux reads the terminal for 15 seconds after it types the launch line. If the shell prints that it cannot find the agent program (`command not found`, `not found`, `unknown command` or `is not recognized`), the task moves to `failed` with a message such as:
+Natamux reads the terminal for 30 seconds after it types the launch line. If the shell prints that it cannot find the agent program (`command not found`, `not found`, `unknown command` or `is not recognized`), the task moves to `failed` with a message such as:
 
 > The agent did not start: "zsh: command not found: claude". Install claude, or set NATAMUX_CLAUDE_COMMAND to its command, then start the agent again.
 

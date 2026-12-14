@@ -28,8 +28,8 @@ The tab shows each terminal in its own pane. Terminal 1 is always there. The age
 | To do this | Do this |
 |---|---|
 | Add a terminal | Click **New terminal**, or press ``Ctrl+Shift+` `` |
-| Maximize the task's terminals | Click **Maximize Terminal N**, or press `Mod+Shift+Enter` in the pane |
-| Restore the split | Click **Restore Terminal N**, or press `Mod+Shift+Enter` again |
+| Maximize the task's terminals | Click **Maximize** in the pane header, or press `Mod+Shift+Enter` in the pane |
+| Restore the split | Click **Restore** in the pane header, or press `Mod+Shift+Enter` again |
 | Close a terminal | Click **Close terminal (ends the process)** in the pane header |
 | Find text | Press `Cmd+F` on macOS, or `Ctrl+Shift+F` on Windows and Linux |
 
@@ -48,13 +48,13 @@ Things to know:
 - On a phone, one terminal fills the screen. Chips named **Terminal 1**, **Terminal 2** switch between them.
 - Closing a terminal ends its process and everything that runs in it.
 - A terminal keeps running when you close the dashboard. Open it later and the pane shows the last screen again, drawn for the pane's size.
-- When the connection to a terminal drops, for example after your computer sleeps or the network changes, the pane shows **Reconnecting.** and connects again by itself. The screen stays as it was, and the output you missed follows.
+- When the connection to a terminal drops, for example after your computer sleeps or the network changes, the pane shows **Reconnecting…** and connects again by itself. The screen stays as it was, and the output you missed follows.
 - When a task is done or cancelled, Natamux keeps the last screen of each terminal, then ends the terminals with the agent. A terminal where another program runs, such as a dev server, keeps running until the program stops. The **Terminal** tab then shows the [wrap-up](/docs/guides/dashboard/#when-a-task-is-finished): click **Show last screen** to read what a terminal printed last. Click **Open a new terminal** to open a plain terminal in the workspace; it does not start the agent, and **Back to wrap-up** returns. To ask the agent something more, click **Reopen agent**: the agent starts again in Terminal 1 and goes on with its last conversation, with no new prompt. The task stays done or cancelled. When no pane shows that terminal for a minute, it ends too, unless a program runs in it.
 - An ended terminal keeps its screen, dimmed, with no cursor, and takes no keys. You can still scroll, select, copy and find in it. A bar at the bottom says **The terminal ended.** and offers **Open a new terminal**.
 - When the same terminal is open in two places, for example in **Agents** and in its workspace, the pane you type in or click in sets the terminal's size. Programs such as agents draw for that size.
-- Natamux runs at most 64 terminals in all.
+- Natamux runs at most 512 terminals in all, and at most 64 for one task.
 
-To jump to an extra terminal of any workspace, press `Mod+J` outside a terminal, or use **Search or run a command**. The palette lists the extra terminals under their workspace.
+To jump to an extra terminal of any workspace, press `Mod+J` outside a terminal, or open the command palette (`Mod+K`). The palette lists the extra terminals under their workspace.
 
 ### Find in the terminal
 
@@ -76,11 +76,9 @@ A pane keeps at most 10,000 lines and at least 1,000. When a pane gets wider, it
 
 Terminals draw with the GPU, as native terminals do. When you switch tasks, the terminals fade in at their final size, so the programs in them do not redraw. When a pane changes size, for example after **New terminal** or closing a terminal, the pane keeps its frame, and the screen fades in once the program has drawn for the new size. A change of the task state never changes the size of the panes, so the terminals stay as they are. Programs that draw a whole screen at once, such as Claude Code, do not flicker: Natamux waits for the end of each screen update (synchronized output). Emoji and other wide signs take two columns.
 
-To change the font, open the **Account** menu at the bottom right and click **Terminal font…**. Type a font family that is installed on your machine and a size in pixels. Leave a field empty to use the default.
+To change the font, open the **Account** menu at the right end of the title bar and click **Terminal font…**. This opens **Settings → Appearance**. Type a font family that is installed on your machine in **Font family**, and a size in pixels from 8 to 32 in **Font size**. Leave a field empty to use the default. A font that is not installed falls back to the default. Click **Use built-in font** to clear your choice.
 
-In the desktop app, the default is your [Ghostty](https://ghostty.org) font: Natamux reads `font-family` and `font-size` from Ghostty's config file each time the dashboard loads. Without a Ghostty config, the default is JetBrains Mono at 13px.
-
-Natamux bundles the [Nerd Font](https://www.nerdfonts.com) icons, as Ghostty does. Prompt themes such as Starship or Powerlevel10k and `eza --icons` show their icons with any font, without installing a Nerd Font.
+The default is the built-in Lilex at 13px. Natamux does not read a Ghostty config.
 
 When several panes show, the pane that has the focus has an outline. Click a pane to type in it.
 
@@ -160,7 +158,7 @@ The programs that ran in a terminal, such as a dev server, are gone; only their 
 
 When a pane changes size, for example when a panel opens or a new terminal is added, Natamux hides it while the size changes and fades it in after the terminal has redrawn.
 
-While the daemon is down, the pane shows **Reconnecting.** If a pane shows **The terminal ended.** and an **Open a new terminal** link at the bottom, click it. If it shows **The terminal could not start.** at the top, click **Start a new terminal** instead. Natamux opens a fresh terminal in the same workspace folder.
+While the daemon is down, the pane shows **Reconnecting…** If a pane shows **The terminal ended.** and an **Open a new terminal** link at the bottom, click it. If it shows **The terminal could not start.** at the top, click **Start a new terminal** instead. Natamux opens a fresh terminal in the same workspace folder.
 
 For a task whose agent does not start again on its own, use **Start agent**.
 

@@ -62,7 +62,7 @@ The **JSON** tab shows the same file as text.
 | `output` | An agent decides, and a person can read and fix the answer. Triage in the team example. |
 | `command` | The repository decides, for example `test -f .no-review` or a `git` check. No agent has to write a file. |
 
-**Limit a loop.** An agent can send a task back 2 times. The third time the stage waits for the person. To stop earlier, say it in the prompt: "After 3 rounds, stop and tell me what is left."
+**Limit a loop.** By default an agent can send a task back any number of times. Set **Agent send backs** (`agents.maxSendBacks`) in [Project settings](/docs/guides/project-settings/#limit-the-send-backs). The next send back past the limit makes the stage wait for the person. You can also say it in the prompt: "After 3 rounds, stop and tell me what is left."
 
 ## Two example workflows
 
@@ -172,7 +172,7 @@ See [Mix agents in one task](/docs/guides/mix-agents/) for why.
 | Watch CI and merge | Implement | A conflict in the pull request | Implement fixes it. Review and Watch CI and merge run again. |
 | Watch CI and merge | Implement | A CI job fails | Same, with the failed jobs as the reason. |
 
-An agent may send the task back from its stage 2 times. The third time the stage waits for you. See [Review by an agent](/docs/concepts/stages/#review-by-an-agent).
+An agent may send the task back from its stage any number of times, unless you set **Agent send backs** in project settings. See [Review by an agent](/docs/concepts/stages/#review-by-an-agent).
 
 ### Solo: two rules in the prompts
 
@@ -377,7 +377,7 @@ The agent does not run `natamux done` after it. After the fix, Natamux runs the 
 
 - One committed file. Everyone's task runs the same steps, with the same checks.
 - Each person's task takes the path that fits its state. Triage writes the marker, a person reads it and approves the stage, and Natamux checks the condition when the approval comes. A person can fix `status.md` first.
-- In **Progress**, the branch says **Took Develop** or **Took Review a teammate's PR** and the reason. The other path is one folded row marked **Not taken**.
+- In **Progress**, the branch says **Taken: Develop** or **Taken: Review a teammate's PR**, and the lane shows its condition. The other path is one folded row marked **Not taken**.
 - A person steps in at the manual gates: Triage, Spec and Final check.
 
 </TabItem>

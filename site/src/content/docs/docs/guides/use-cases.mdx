@@ -66,7 +66,7 @@ Before you start:
 - For a Release stage, configure a GitHub remote and sign in to `gh`. Release waits until you push the branch and open the pull request. It does not deploy your service. See [GitHub](/docs/guides/github/).
 - Commit the settings file to share the process. Each developer still has local tasks and workspaces. The file shares the sequence; it does not synchronize live task state or assign reviewer roles.
 
-Parallel stages of one task share its worktree. Let one stage edit code while the other writes a separate report. Separate tasks and fan-out attempts have separate worktrees when you create their workspaces. More agents also need more memory and agent capacity.
+Parallel stages of one task share its workspace, so they see the same files. Let one stage edit code while the other writes a separate report. Separate tasks and fan-out attempts each get their own worktree and branch by default. Only one open task of a project can work in the project folder (with **Create a worktree** off). See [Workspaces](/docs/concepts/workspaces/#worktree-or-project-folder). More agents also need more memory and agent capacity.
 
 ## Simple projects
 

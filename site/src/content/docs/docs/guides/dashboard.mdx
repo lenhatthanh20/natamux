@@ -17,13 +17,13 @@ The window has five parts.
 
 | Part | What it holds |
 |---|---|
-| Title bar | The sidebar toggle, where you are, **Search or run a command**, the "N need you" chip, **Start a task** and the details toggle |
-| Sidebar | A filter field, **All tasks**, **Agents** and **Workspaces** grouped by project |
+| Title bar | Where you are, the **+** menu (**Add a task**, **Start a task**) and the account menu. On Windows and Linux the menus are at its left end |
+| Sidebar | A **Filter tasks** field, **All tasks**, **Agents** and **Workspaces** grouped by project |
 | Main area | The task list as a table, board or progress view, or the open workspace |
 | Details panel | The selected task, in three views: **Progress** (its stages, with Approve), **Files** (the files of its worktree) and **Details** (notes, workspace, pull request, subtasks, tries) |
-| Status bar | The connection state, running count, background jobs, **Projects**, **Import issues**, **Notify me**, shortcuts and the account menu |
+| Status bar | The sidebar and agents toggles, the update state, the "N need you" and running counts, background jobs, plan limits, the connection dot and the details toggle |
 
-The details panel is open by default beside a workspace, so the stages stay in sight next to the terminal. In a narrow window, where the panel would cover the terminal, and for a task with no workspace, it starts closed. Open or close it with the title bar button (**Show details** / **Hide details**) or `Mod+Alt+B`. Natamux remembers your choice for each task. The palette command **Show the task progress** opens the details on **Progress** and shows the terminals. The old link `/w/<id>/progress` does the same.
+The details panel is open by default beside a workspace, so the stages stay in sight next to the terminal. In a narrow window, where the panel would cover the terminal, and for a task with no workspace, it starts closed. Open or close it with the status bar button (**Show details** / **Hide details**, at the right end of the status bar) or `Mod+Alt+B`. Natamux remembers your choice for each task. The palette command **Show the task progress** opens the details on **Progress** and shows the terminals. The old link `/w/<id>/progress` does the same.
 
 <Figure src="/screens/native/task-details" width={1600} height={900} alt="The native Details panel beside three task terminals. It shows task notes, approval and restart actions, context, usage and the Activity list. Workspace and Subtasks are collapsed; no development ports are shown." caption="Task notes, actions and activity stay beside the native task terminals. Terminal output is scripted." />
 
@@ -39,7 +39,7 @@ The desktop app lays out an open task in its own way:
 - To add a terminal, click the split button in a terminal's header (or press ``Ctrl+Shift+` ``).
 - Over **All tasks** there is no rail: the panel's header has the views and **...**.
 
-Press `Mod+B` to hide or show the sidebar. Press `Mod+Alt+B` to hide or show the details. `Mod` is ⌘ on macOS and Ctrl elsewhere. Press `F6` to move between the parts. Drag the edge of the sidebar or the details panel to resize it. In the desktop app the details panel starts at 280 px, so the panel plus the rail matches the sidebar. Each edge resizes only its own side.
+Press `Mod+B` to hide or show the sidebar. Press `Mod+Alt+B` to hide or show the details. `Mod` is ⌘ on macOS and Ctrl elsewhere. Press `Mod+K` to open the command palette. Drag the edge of the sidebar or the details panel to resize it. In the desktop app the details panel starts at 280 px, so the panel plus the rail matches the sidebar. Each edge resizes only its own side.
 
 ## Files of the worktree
 
@@ -58,8 +58,9 @@ The **Files** view of the details panel lists the files and folders of the task'
 - `Mod+P` opens a file of the workspace by name: type some letters of the name, pick a row, press `Enter`. `name:120` or `name:120:5` also puts the cursor on that line and column. With nothing typed the list shows the open files and the ones you closed last. Files that git ignores are not listed. The letters can be word starts (`fpr` finds `file_picker_rules.rs`), several words in any order, or a pattern with `*` and `?`; `files/pick` matches folder and name.
 - `Mod+Shift+F` opens **Find in Files** and `Mod+Shift+H` opens **Replace in Files**. Type the text; the hits show grouped by file, with a preview of the file below. **Match case**, **Words** and **Regex** work as in the editor's Find. **File mask** takes patterns such as `*.php, !*Test.php`; **Directory** limits the search to a folder (also **Find in Folder…** in the right-click menu of a folder in the Files tab). `Enter` or a double click opens the hit in an editor tab. `Alt+↓` shows your last searches. Files that git ignores, binary files, files over 1 MB and files that are not UTF-8 are skipped. At most 1000 lines are listed; narrow the search when it says so.
 - In **Replace in Files**, type the new text (with **Regex** on, `$1` to `$9` work). **Preserve case** keeps an upper-case or capitalized match in that shape. Press `Delete` on a row to leave it out, **Replace** (`Mod+Shift+1`) for one row, **Replace All in File** on a file, or **Replace All** (`Mod+Alt+Enter`) after the confirm. A file you changed on disk since the search, or a file with unsaved edits in a tab (marked **Unsaved**), is skipped and the message says so. There is no undo; the Changes tab shows every changed line and can roll it back.
-- In the desktop app the editor has Find (`Mod+F`) with **Match case**, **Match whole word** and **Use regular expression**, Replace (`Mod+Alt+F`, or the arrow at the left of the find bar) with **Replace** and **Replace all**, Go to line (`Ctrl+G`), Go to symbol (`Mod+Shift+O`) and line commands; see [Shortcuts](/docs/reference/shortcuts/#editor). With **Use regular expression** on, the replace text can use `$1` to `$9` for the groups.
+- In the desktop app the editor has Find (`Mod+F`) with **Match case**, **Match whole word** and **Use regular expression**, Replace (`Mod+Alt+F`, or the arrow at the left of the find bar) with **Replace** and **Replace all**, Go to line (`Ctrl+G`), Go to symbol (`Mod+Shift+O`), Go to symbol in workspace (`Mod+T`) and line commands; see [Shortcuts](/docs/reference/shortcuts/#editor). With **Use regular expression** on, the replace text can use `$1` to `$9` for the groups.
 - A coloured mark left of the line numbers shows the lines that differ from the last commit: a bar for added and changed lines, a small triangle where lines were deleted. The marks follow your typing and also show on the scrollbar.
+- On a name, `F12` (or `Mod+click`, or **Go to Declaration or Usages** in the right-click menu) goes to its declaration. On the name of a declaration it shows its usages instead. One answer jumps at once; several open **Choose Declaration**. `Shift+F12` (**Show Usages**) lists the usages of the name. Unsaved edits count. After a jump, **Go back** (`Ctrl+-` on macOS, `Alt+←` elsewhere) returns to where you were.
 - With the cursor in a word of two or more characters, the editor and the diff mark every place of that word in the file. Only the whole word in the same case counts, so `foo` does not mark `foobar`. Select some text to mark every other place of that text instead.
 - **Settings → Editor → Font** sets the **Font size** of code in the editor and the diff (8 to 32, default 13) and the **Line height**: **Comfortable** (default) or **Standard**, which puts the lines closer. Open editors and diffs follow at once. The terminals keep their own font.
 - The bar under the editor shows the line and column of the cursor (click it for Go to line), the size of the selection, the indent, the line ends (`LF` or `CRLF`) and the language. **Wrap long lines** in the header wraps or unwraps the file until you close it. A Markdown file (`.md`) also has **Source | Rendered** in the header: pick **Rendered** to read it formatted, with your unsaved edits; it opens on Source again after you close it. Turn on **Clean on save** in **Settings → Editor** to trim trailing whitespace and end the file with one line break each time you save. It is off by default, so agent files keep their diffs small.
@@ -157,18 +158,18 @@ Gemini CLI, Copilot CLI and Cursor tell no limits on your machine, so Natamux do
 
 ## Add a task
 
-1. Press `n`, or click the field **Add a task to the backlog (n)**.
-2. Type a title.
-3. Press `Enter`, or click **Add task**.
+1. Press `n`, or click **+** in the title bar and pick **Add a task**.
+2. Type a **Title**.
+3. Press `Enter`, or click **Add**.
 
-The task is created as a draft and selected. The field empties at once, so you can type the next title.
+The task is created as a draft in the backlog.
 
-Two lists appear next to the field when they have something to choose:
+Two lists appear in the dialog when they have something to choose:
 
 - **Project**, when you have more than one project.
 - **Template**, when you saved a template. Choose **No template** to skip it. Save a template from the **More actions** menu of a task: **Save as template**.
 
-To start work right away, click **Start a task** next to **Add task**, or press `c`. It uses the title you typed, makes a git worktree and a task, and can start an agent in it. See [Workspaces](/docs/concepts/workspaces/).
+To start work right away, click **Start a task** next to **Add** in that dialog, or press `c`. It uses the title you typed, makes a task with its own git worktree by default (turn off **Create a worktree** to work in the project folder), and can start an agent in it. See [Workspaces](/docs/concepts/workspaces/).
 
 In **Start a task**, **Task flow** starts at **Full flow**. Choose **One agent** for a task with only Context and Agent. This choice needs an agent; **No agent, a plain terminal** works with **Full flow**. See [One agent for a task](/docs/concepts/stages/#one-agent-for-a-task).
 
@@ -182,7 +183,7 @@ In the details panel you can edit a task (**Edit**, or `e`), add subtasks, and u
 
 ## Command palette
 
-Press `Mod+K` or `F1`, or click **Search or run a command**. Type to search tasks, commands and projects.
+Press `Mod+K` or `F1`. Type to search tasks, commands and projects.
 
 | You type | Result |
 |---|---|
@@ -221,7 +222,7 @@ See [Status icons](/docs/guides/status-icons/) for every icon and what to do abo
 
 A task needs you when it is in Needs input, In review, Failed or Blocked state, or when it is running but has shown no sign of life for 10 minutes (it shows as quiet).
 
-- In the title bar, a chip such as "2 need you" counts them. The status bar shows it too. Click either one to open a palette of those tasks, tasks without a workspace too. The chip ignores the filter.
+- In the status bar, a count ("2 need you" in its tooltip) shows them. Click it to open a palette of those tasks, tasks without a workspace too. It ignores the filter.
 - In the sidebar, a task that waits on you, failed or is blocked is a tinted card with the agent's question. See [Sidebar](#sidebar).
 
 <Figure src="/screens/native/task-needs-you" width={1600} height={900} alt="A native task waiting at Spec. Its terminal asks: Should a negative coupon be rejected or treated as zero? The sidebar repeats the question with an Answer button, and Progress marks Spec as needing input." caption="The native workspace keeps the question in its sidebar and terminal. Progress marks the waiting stage. Terminal output is scripted." />
@@ -256,7 +257,7 @@ The app icon in the Dock shows how many tasks need you, plus idle tasks whose fi
 
 ## Repositories
 
-Click **Projects** in the status bar, or **Add a project** in the sidebar, to see the projects (git repositories) the daemon manages. To add one:
+Click **Add a project** in the sidebar, or run **Add a project** in the command palette, to open the projects dialog. It lists the projects (git repositories) the daemon manages. To add one:
 
 1. Enter the **Folder**, a full path on the machine that runs the daemon. In the desktop app, **Browse…** picks it in a folder dialog.
 2. Optionally enter a **Name**. The folder name is used otherwise.
@@ -271,28 +272,29 @@ To remove a project, choose **Remove project** in the menu of its group in the s
 
 ## Project settings
 
-Click the gear next to a project, or **Settings** in its menu, to open **Project settings of &lt;repo&gt;**. The **Stages** tab edits the pipeline of the project: add stages from the catalog, run stages side by side, choose which ones wait for you, and pick the agent of a stage such as **Review**. The **Issues** tab sets when Natamux opens a GitHub issue for a task. The **JSON** tab edits the whole `.natamux.json` file. See [Project settings](/docs/guides/project-settings/).
+Click the gear next to a project, or **Settings** in its menu, to open **Project settings of &lt;repo&gt;**. The **General** tab sets the agent limits, the branch name and when Natamux opens a GitHub issue for a task. The **Stages** tab edits the pipeline of the project: add stages from the catalog, run stages side by side, choose which ones wait for you, and pick the agent of a stage such as **Review**. The **JSON** tab edits the whole `.natamux.json` file. See [Project settings](/docs/guides/project-settings/).
 
 ## Import issues
 
-Click **Import issues** in the status bar to turn open GitHub issues into draft tasks. See [GitHub](/docs/guides/github/).
+Run **Import GitHub issues** in the command palette to turn open GitHub issues into draft tasks. See [GitHub](/docs/guides/github/).
 
 ## Settings
 
-**Settings** gathers the app-wide settings in one dialog. Open it with **Settings…** in the Account menu, `Mod+,`, or **Settings…** in the OS menu of the desktop app. Changes apply at once.
+**Settings** gathers the app-wide settings in one dialog. Open it with **Settings…** in the Account menu or `Mod+,`. Changes apply at once.
 
-- **Appearance**: **Theme**, **UI size** and **Terminal font…**, the same as in the Account menu. In the desktop app, **Light theme** and **Dark theme** pick the theme of each look, and **Theme** picks which look shows:
+- **General**: **Notify me**, **Always notify** and other notification switches, and **Updates** (the running version and **Check for updates automatically**, the same as the tick in the app menu). See [Desktop app](/docs/guides/desktop-app/#menu).
+- **Appearance**: **Theme**, **UI size** and **Terminal font**, the same as in the Account menu, and **Task ids in the sidebar**. **Light theme** and **Dark theme** pick the theme of each look, and **Theme** picks which look shows:
 
   | Look | Themes |
   |---|---|
   | Light | Natamux Light (default), Ayu Light, Catppuccin Latte, GitHub Light, Gruvbox Light, Rosé Pine Dawn, Solarized Light |
   | Dark | Natamux Dark (default), Ayu Dark, Catppuccin Mocha, Dracula, GitHub Dark, Gruvbox Dark, Nord, Rosé Pine, Solarized Dark, Tokyo Night |
-- **Desktop app**, in the desktop app only: **Keep computer awake while agents run** and **Check for updates automatically**, the same as the ticks in its menu. See [Desktop app](/docs/guides/desktop-app/#menu).
+- **Editor**, **Agents** and **Security**: the editor font and file types, custom agents, and the security mode.
 - **Projects**: a **Settings** button per project opens its [Project settings](#project-settings).
 
 ## Account menu
 
-The account icon at the right of the status bar opens a menu.
+The account icon at the right end of the title bar opens a menu.
 
 - **Settings…**, also on `Mod+,`: opens [Settings](#settings).
 - **Theme**: System, Light or Dark.

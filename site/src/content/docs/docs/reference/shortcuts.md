@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-Press `?` in the dashboard, or click the keyboard icon in the status bar, to see this list inside the app. It has a **Search the shortcuts** field.
+Press `?` in the dashboard, or pick **Keyboard shortcuts** in the account menu, to see this list inside the app. It has a **Search the shortcuts** field.
 
 ## Modifier keys
 
@@ -39,8 +39,6 @@ The dashboard shows shortcuts in tooltips and menus with the keys of your platfo
 | Next or previous file tab (focus in the editor tab) | `Ctrl+Tab`, `Ctrl+Shift+Tab` |
 | Show or hide the sidebar | `Mod+B` |
 | Show or hide the details | `Mod+Alt+B` |
-| Move to the next part of the window | `F6` |
-| Move to the previous part of the window | `Shift+F6` |
 | Submit the current form | `Mod+Enter` |
 | Close the top layer, clear a field, or go back to All tasks | `Esc` |
 | Zoom in | `Mod+=` or `Mod++` |
@@ -175,8 +173,9 @@ These work in the desktop app, in the diff and in the editor tab of an open file
 | Replace in the file (editor tab) | `Mod+Alt+F`, also `Ctrl+H` on Windows and Linux |
 | Go to line | `Ctrl+G` |
 | Go to symbol | `Mod+Shift+O` |
-| Go to definition (editor tab; also `Mod+click` on a name) | `F12` |
-| Go to symbol in the project (editor tab) | `Mod+T` |
+| Go to declaration or usages (also `Mod+click` on a name) | `F12` |
+| Show usages | `Shift+F12` |
+| Go to symbol in workspace (editor tab) | `Mod+T` |
 | Go back, after a jump (editor tab) | macOS `Ctrl+-`, other systems `Alt+←` |
 | Go forward (editor tab) | macOS `Ctrl+Shift+-`, other systems `Alt+→` |
 | Select the word at the cursor | `Mod+D` |
@@ -188,6 +187,8 @@ These work in the desktop app, in the diff and in the editor tab of an open file
 | Delete the line | `Mod+Shift+K` |
 | Comment or uncomment the lines | `Mod+/` |
 | Collapse or expand the change (inline diff) | `Mod+'` |
+
+In the diff, **Go to declaration or usages** and **Show usages** work on the working tree's side, not on the last commit's side. Both are also in the right-click menu of a name, as **Go to Declaration or Usages** and **Show Usages**.
 
 `Ctrl+G` and `Ctrl+Shift+J` are `Ctrl` on macOS too. In the find bar, `Enter` goes to the next match, `Shift+Enter` to the previous one and `Esc` closes the bar. In its **Replace** field, `Enter` replaces the match and goes to the next one, and `Mod+Enter` replaces every match.
 

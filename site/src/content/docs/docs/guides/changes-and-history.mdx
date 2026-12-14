@@ -78,7 +78,8 @@ In the desktop app the toolbar has **Ignore whitespace** (on by default) and **S
 - `Mod+F` opens a find bar under the toolbar. It searches the side that has the focus. `Enter` and `Shift+Enter` go to the next and previous match, `Esc` closes it.
 - `Ctrl+G` goes to a line of the working tree: type `120`, or `120:5` for a column.
 - `Mod+Shift+O` lists the functions and types of the file. Pick one to go there.
-- The change the cursor is in has a **Comment** button at its right. It quotes the change's lines in the comment box.
+- On a name of the working tree's side, `F12` or `Mod+click` (**Go to Declaration or Usages**) and `Shift+F12` (**Show Usages**) work as in the [editor](/docs/guides/dashboard/#files-of-the-worktree). The answer opens in the editor tab. The last commit's side has no such actions.
+- The change the cursor is in has a chat icon (**Comment on this change**) at its right. It quotes the change's lines in the comment box.
 - In the inline layout, `Mod+'` folds or opens the change at the cursor.
 - Right-click the text and pick **Annotate with Git Blame**. The date and the author of the last commit that changed each line show before the line. Side by side, both sides show them. Right-click again for the commit of that line, **Copy Commit Hash** and **Close Annotations**. The editor tab of a file has the same menu; save your edits first, as blame reads the file on disk.
 
@@ -124,8 +125,8 @@ The box then says **Sent to the agent.**
 
 #### Ask about selected lines
 
-1. Select lines in the diff. An **Ask agent** button shows next to them.
-2. Click **Ask agent**, press `Mod+Shift+A`, or pick **Ask agent about the selection** in the right-click menu. The box shows the lines, for example **Lines 12–14**, and the cursor moves into it.
+1. Select lines in the diff with the mouse or the keyboard.
+2. Press `Mod+Shift+A`. The box shows the lines, for example **Lines 12–14**, and the cursor moves into it.
 3. Write your question and click **Add comment** to keep it as a draft, or **Send now** to ask at once.
 
 The agent gets the lines with the comment:
