@@ -1,7 +1,7 @@
 //! The row menu of a workspace and its commands (docs/ui-spec.md 4.9): Answer (needs input), Rename,
-//! Add subtask…, Pin to the top / Unpin, Copy branch name, Copy folder path, Remove workspace,
-//! Delete task. The items are `sidebar_text::row_menu`; the dialogs of other screens open through
-//! their `open`.
+//! Add subtask…, Pin to the top / Unpin, Copy branch name, Copy folder path, Cancel task (not for
+//! a finished task), Remove workspace, Delete task. The items are `sidebar_text::row_menu`; the
+//! dialogs of other screens open through their `open`.
 //! The project menu opens here too; `project_header` runs its commands.
 
 use std::rc::Rc;
@@ -20,7 +20,7 @@ use crate::sidebar::sidebar_text::{
     MenuItem, ProjectCommand, ProjectMenuInput, RowCommand, project_menu, row_menu,
 };
 use crate::tasks::add_subtask_dialog;
-use crate::tasks::task_confirms::confirm_delete_task;
+use crate::tasks::task_confirms::{confirm_cancel_task, confirm_delete_task};
 use crate::workspaces::remove_workspace_dialog;
 
 /// Runs the command of a picked menu item.
@@ -177,6 +177,7 @@ impl WorkspaceTree {
             RowCommand::CopyFolder => {
                 self.copy(task.workspace.unwrap_or_default(), "folder path", cx);
             }
+            RowCommand::CancelTask => confirm_cancel_task(&self.dashboard, &task, window, cx),
             RowCommand::RemoveWorkspace => self.remove_workspace(task_id, window, cx),
             RowCommand::DeleteTask => confirm_delete_task(&self.dashboard, &task, window, cx),
         }

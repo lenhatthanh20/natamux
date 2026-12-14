@@ -169,6 +169,26 @@ fn row_menu_puts_the_destructive_items_last() {
 }
 
 #[test]
+fn offers_cancel_task_before_remove_workspace_only_while_the_task_is_not_finished() {
+    let menu = labels_of(&row_menu(&task(TaskState::Running), false));
+    let cancel = menu.iter().position(|label| *label == "Cancel task");
+    assert_eq!(
+        cancel,
+        menu.iter().position(|label| *label == "-").map(|i| i + 1)
+    );
+    assert_eq!(menu[cancel.unwrap() + 1], "Remove workspace");
+    let bare = Task {
+        workspace: None,
+        parent_id: Some("T-0002".into()),
+        ..task(TaskState::Draft)
+    };
+    assert!(labels_of(&row_menu(&bare, false)).contains(&"Cancel task"));
+    for state in [TaskState::Done, TaskState::Cancelled] {
+        assert!(!labels_of(&row_menu(&task(state), false)).contains(&"Cancel task"));
+    }
+}
+
+#[test]
 fn offers_view_changes_only_with_a_workspace() {
     let no_workspace = Task {
         workspace: None,

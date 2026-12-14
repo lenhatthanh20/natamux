@@ -5,6 +5,7 @@
 use natamux_proto::events::task_event::{StoredEvent, WaitReason, wait_reason};
 use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 
+use crate::tasks::task_rules::actions_for;
 use crate::workspaces::remove_dialog_rules::remove_label;
 
 /// Letters typed within this time make one word for type-ahead (`useRovingFocus`).
@@ -86,6 +87,7 @@ pub enum RowCommand {
     TogglePin,
     CopyBranch,
     CopyFolder,
+    CancelTask,
     RemoveWorkspace,
     DeleteTask,
 }
@@ -143,6 +145,15 @@ pub fn row_menu(task: &Task, pinned: bool) -> Vec<MenuItem<RowCommand>> {
         RowCommand::CopyFolder,
     ));
     items.push(MenuItem::Separator);
+    // Same rule as the table and details menus: only a state that offers Cancel.
+    if actions_for(task.state).iter().any(|action| action.confirm) {
+        items.push(danger(
+            "task.cancel",
+            "Cancel task",
+            "ban",
+            RowCommand::CancelTask,
+        ));
+    }
     items.push(danger(
         "row.remove",
         remove_label(task),
