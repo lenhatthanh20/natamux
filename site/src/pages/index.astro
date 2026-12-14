@@ -11,9 +11,9 @@ const docs = `${base}docs/`
 const site = 'https://natamux.dev'
 const installSh = `curl -fsSL ${site}/install.sh | sh`
 const installPs1 = `irm ${site}/install.ps1 | iex`
-const title = 'Natamux: from task to shipped change'
+const title = 'Natamux: the agent development environment for your workflow'
 const description =
-  'Run coding agents in parallel, each task in its own worktree by default. Shape the stages, checks and approvals in one visible workflow. Open source, local first, for macOS, Windows and Linux.'
+  'Natamux is an agent development environment (ADE). Run coding agents in parallel, each task in its own worktree, on the workflow your project defines. Open source, local first, for macOS, Windows and Linux.'
 
 const workflow = [
   { step: '01 / Start', title: 'Give the task context', text: 'Add notes, a GitHub issue, a skill or files. By default, Natamux creates a worktree and a branch for the task.' },
@@ -121,9 +121,9 @@ const agents = [
       <section class="hero" aria-labelledby="hero-title">
         <div class="wrap hero-grid">
           <div class="hero-copy">
-            <p class="eyebrow">A system you can read at a glance.</p>
-            <h1 id="hero-title">From task to shipped change. <em>One visible system.</em></h1>
-            <p class="lede">Set the path once. Agents run the stages, checks and reviews. See every handoff, question and decision as the work happens.</p>
+            <p class="eyebrow">Agent development environment</p>
+            <h1 id="hero-title">An ADE that runs your workflow. <em>From task to shipped change.</em></h1>
+            <p class="lede">Natamux is an agent development environment (ADE). Each project defines its own workflow, from a personal project to a team or a company, and agents run the stages while you see every handoff, question and decision.</p>
             <div class="ctas">
               <a class="btn primary big" href="#download" data-hero-download><span data-hero-label>Install on macOS</span><span aria-hidden="true">↗</span></a>
               <a class="btn big" href={docs}>Read the docs</a>
@@ -177,7 +177,7 @@ const agents = [
         <div class="wrap">
           <div class="section-head">
             <div><p class="section-kicker">03 / Make it yours</p><h2 id="workflows-title">Shape the path around the work.</h2></div>
-            <p>Start with a short solo flow. Add review rules as you need them. Arrange these building blocks in the app, or edit the same project file.</p>
+            <p>Each project has its own workflow. Start with a short solo flow for a personal project. Add review rules and approvals as a team or company needs them. Arrange these building blocks in the app, or edit the same project file.</p>
           </div>
           <div class="workflow-detail">
             <div class="blocks-grid">{buildingBlocks.map((block) => <a class="building-block" href={`${docs}${block.link}`}><span>{block.number}</span><div><h3>{block.title}</h3><p>{block.text}</p></div><span aria-hidden="true">↗</span></a>)}</div>
