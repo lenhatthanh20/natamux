@@ -1,7 +1,7 @@
 # Installs or updates the Natamux desktop app on Windows.
-# Usage, in PowerShell: irm https://natamux.github.io/install.ps1 | iex
+# Usage, in PowerShell: irm https://natamux.dev/install.ps1 | iex
 # A fixed version: $env:NATAMUX_VERSION = 'v1.1.0' first, then the same command.
-# macOS, Debian and Ubuntu: curl -fsSL https://natamux.github.io/install.sh | sh
+# macOS, Debian and Ubuntu: curl -fsSL https://natamux.dev/install.sh | sh
 # Source: https://github.com/lenhatthanh20/natamux/blob/main/site/public/install.ps1
 
 # Get-Sum <file name> <SHA256SUMS.txt>: the expected hash, $null when the file has no line.
@@ -35,7 +35,7 @@ function Get-SmartAppControl {
 
 $SmartAppControlHelp = 'Natamux is not code signed yet, and Smart App Control blocks unsigned apps. ' +
   'Turn it off in Windows Security > App & browser control > Smart App Control, then run the command again. ' +
-  'See https://natamux.github.io/docs/help/troubleshooting/#smart-app-control-blocks-natamux'
+  'See https://natamux.dev/docs/help/troubleshooting/#smart-app-control-blocks-natamux'
 
 function Install-Natamux {
   $ErrorActionPreference = 'Stop'

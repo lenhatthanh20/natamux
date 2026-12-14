@@ -1,13 +1,13 @@
 #!/bin/sh
 # Installs or updates the Natamux desktop app on macOS, Debian and Ubuntu.
-# Usage: curl -fsSL https://natamux.github.io/install.sh | sh
-# A fixed version: curl -fsSL https://natamux.github.io/install.sh | NATAMUX_VERSION=v1.1.0 sh
-# Windows: irm https://natamux.github.io/install.ps1 | iex
+# Usage: curl -fsSL https://natamux.dev/install.sh | sh
+# A fixed version: curl -fsSL https://natamux.dev/install.sh | NATAMUX_VERSION=v1.1.0 sh
+# Windows: irm https://natamux.dev/install.ps1 | iex
 # Source: https://github.com/lenhatthanh20/natamux/blob/main/site/public/install.sh
 set -eu
 
 REPO=https://github.com/lenhatthanh20/natamux
-GUIDE=https://natamux.github.io/docs/getting-started/install/
+GUIDE=https://natamux.dev/docs/getting-started/install/
 # The same key as RELEASE_SIGNER in crates/natamux-update/src/signature.rs.
 SIGNER=RWSgtwsXHppEP5n4kgg1Q3yNIYODQNGsMQBKF93tjSRwzL1BrjeGoBpo
 
@@ -178,7 +178,7 @@ main() {
   case $(uname -s) in
     Darwin) os=mac ;;
     Linux) os=linux ;;
-    MINGW* | MSYS* | CYGWIN*) fail "on Windows, run this in PowerShell: irm https://natamux.github.io/install.ps1 | iex" ;;
+    MINGW* | MSYS* | CYGWIN*) fail "on Windows, run this in PowerShell: irm https://natamux.dev/install.ps1 | iex" ;;
     *) fail "this system is not supported. See $GUIDE" ;;
   esac
   if app_running; then fail "quit Natamux, then run the command again."; fi

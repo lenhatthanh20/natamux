@@ -9,7 +9,7 @@ description: Which Natamux documents to update for a change, and how to write th
 
 | Place | Audience | Notes |
 |---|---|---|
-| `site/src/content/docs/docs/**` | Users | The Starlight site at https://natamux.github.io/docs/. Links look like `/docs/guides/terminal/` |
+| `site/src/content/docs/docs/**` | Users | The Starlight site at https://natamux.dev/docs/. Links look like `/docs/guides/terminal/` |
 | `site/src/content/docs/docs/help/changelog.md` | Users | The top `## vX.Y.Z (date)` section is the next release, even before it is tagged. Check the `version` in `crates/natamux-app/Cargo.toml` |
 | `docs/releases/vX.Y.Z.md` | Users | The body of the GitHub release. Sections: intro line, `## Fixes` / `## Terminal` / `## Dashboard`…, `## Download`, `## Before you open it`. The release workflow fails without it |
 | `site/src/pages/index.astro` | Visitors | The homepage. It holds the download version string |

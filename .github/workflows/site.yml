@@ -1,7 +1,7 @@
 name: Site
 
 # Builds the landing page and the docs in site/ and publishes them to the
-# natamux/natamux.github.io repository: https://natamux.github.io/
+# natamux/natamux.github.io repository, served at https://natamux.dev/
 # The Pages site of this repository only redirects the old address there.
 on:
   push:
@@ -45,6 +45,9 @@ jobs:
       - run: pnpm install --ignore-workspace --frozen-lockfile --ignore-scripts
         working-directory: site
       - run: pnpm build
+        working-directory: site
+      # The deploy force-pushes dist/, so Pages drops the custom domain without this file.
+      - run: '[ "$(cat dist/CNAME)" = natamux.dev ]'
         working-directory: site
       # The hero button scrolls to the install command; it never downloads a file.
       - run: |

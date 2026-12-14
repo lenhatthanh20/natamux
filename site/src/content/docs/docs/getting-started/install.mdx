@@ -26,7 +26,7 @@ The fastest way to install or update. Quit Natamux first.
 In Terminal:
 
 ```sh frame="terminal"
-curl -fsSL https://natamux.github.io/install.sh | sh
+curl -fsSL https://natamux.dev/install.sh | sh
 ```
 
 It needs macOS 11 or later. It installs `Natamux.app` in `/Applications`, or in `~/Applications` when you cannot write to `/Applications`, and removes the quarantine flag, so macOS does not block the first start.
@@ -37,7 +37,7 @@ It needs macOS 11 or later. It installs `Natamux.app` in `/Applications`, or in 
 In PowerShell:
 
 ```powershell
-irm https://natamux.github.io/install.ps1 | iex
+irm https://natamux.dev/install.ps1 | iex
 ```
 
 It needs Windows 10 version 1809 or later. It runs the installer without questions, for your user only, with no administrator rights.
@@ -48,7 +48,7 @@ It needs Windows 10 version 1809 or later. It runs the installer without questio
 On Debian, Ubuntu and their derivatives, on x86_64:
 
 ```sh frame="terminal"
-curl -fsSL https://natamux.github.io/install.sh | sh
+curl -fsSL https://natamux.dev/install.sh | sh
 ```
 
 It installs the `.deb` with `apt-get` and asks for your `sudo` password. It stops with a message when the system's glibc is older than the package needs. On other distributions, use the AppImage below.
@@ -69,11 +69,11 @@ The script:
 Set `NATAMUX_VERSION` to a release tag such as `v1.1.0` to install that release and not the newest one. The script checks the tag (`v`, then three numbers, no pre-release) and refuses any other value. Every other check stays the same.
 
 ```sh frame="terminal"
-curl -fsSL https://natamux.github.io/install.sh | NATAMUX_VERSION=v1.1.0 sh
+curl -fsSL https://natamux.dev/install.sh | NATAMUX_VERSION=v1.1.0 sh
 ```
 
 ```powershell
-$env:NATAMUX_VERSION = 'v1.1.0'; irm https://natamux.github.io/install.ps1 | iex
+$env:NATAMUX_VERSION = 'v1.1.0'; irm https://natamux.dev/install.ps1 | iex
 ```
 
 Read the scripts before you run them: [`install.sh`](https://github.com/lenhatthanh20/natamux/blob/main/site/public/install.sh) and [`install.ps1`](https://github.com/lenhatthanh20/natamux/blob/main/site/public/install.ps1).

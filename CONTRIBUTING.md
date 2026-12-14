@@ -11,7 +11,7 @@ Thank you for helping. Read [docs/dev-setup.md](docs/dev-setup.md) for the setup
 
 ## Dependencies
 
-Ask before you add a crate or a package. A new source must be allowed in `deny.toml`, and its licence must be one of the ids in `deny.toml`. See [For a security review](https://natamux.github.io/docs/help/security-review/#how-the-dependencies-are-controlled).
+Ask before you add a crate or a package. A new source must be allowed in `deny.toml`, and its licence must be one of the ids in `deny.toml`. See [For a security review](https://natamux.dev/docs/help/security-review/#how-the-dependencies-are-controlled).
 
 ## Security problems
 

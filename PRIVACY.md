@@ -98,7 +98,7 @@ An administrator can set three keys for every user in the settings file of the m
 | Linux | `/etc/natamux/settings.json` |
 | Windows | `C:\ProgramData\Natamux\settings.json`, and `%ProgramData%\Natamux\settings.json` when that variable names another folder |
 
-On Windows a key is on when either file turns it on, so a user who changes the `ProgramData` variable for one process cannot turn a key off. The full list is in [For a security review](https://natamux.github.io/docs/help/security-review/).
+On Windows a key is on when either file turns it on, so a user who changes the `ProgramData` variable for one process cannot turn a key off. The full list is in [For a security review](https://natamux.dev/docs/help/security-review/).
 
 ## Network settings
 

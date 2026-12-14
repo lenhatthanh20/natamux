@@ -113,8 +113,14 @@ link_ok() {
 }
 
 # Prints the /docs/ links in the given text. Links to the site use its full address in the notes.
+# Notes before natamux.dev use the old host, which still redirects.
 links_in() {
-  grep -oE '\]\((https://natamux\.github\.io)?/docs/[^)]*\)' | sed -E 's#^\]\((https://natamux\.github\.io)?##; s#\)$##'
+  grep -oE '\]\((https://natamux\.(dev|github\.io))?/docs/[^)]*\)' | sed -E 's#^\]\((https://natamux\.(dev|github\.io))?##; s#\)$##'
+}
+
+# The previous notes with the old site host as natamux.dev, so the next notes compare equal.
+prev_notes() {
+  sed 's#https://natamux\.github\.io/#https://natamux.dev/#g' "docs/releases/$prev.md"
 }
 
 # Case 1: the version in the Rust crates.
@@ -189,7 +195,7 @@ check "$notes starts with an intro line" '[ -n "$(head -n 1 "$notes")" ] && ! he
 check "$notes intro says the app updates itself from v0.1.2" \
   'head -n 1 "$notes" | grep -qF "If you have v0.1.2 or later, the app updates itself to this version."'
 check "$notes has the Guide: line as in $prev" \
-  '[ -z "$prev" ] || [ "$(grep "^Guide: " "$notes")" = "$(grep "^Guide: " "docs/releases/$prev.md")" ]'
+  '[ -z "$prev" ] || [ "$(grep "^Guide: " "$notes")" = "$(prev_notes | grep "^Guide: ")" ]'
 check "$notes ends with a newline" '[ -z "$(tail -c 1 "$notes")" ]'
 check "$notes ends without a blank line" '[ -n "$(tail -n 1 "$notes")" ]'
 check "$notes has no trailing spaces" '! grep -q "[[:space:]]$" "$notes"'
@@ -207,7 +213,7 @@ if [ -n "$prev" ] && [ "${prev%%.*}" != "${tag%%.*}" ]; then
   skip "$notes has Download and Before you open it as in $prev (new major version)"
 elif [ -n "$prev" ] && grep -qF "Natamux-win-x64.exe" "docs/releases/$prev.md"; then
   check "$notes has Download and Before you open it as in $prev" \
-    'diff -q <(sed -n "/^## Download$/,\$p" "$notes") <(sed -n "/^## Download$/,\$p" "docs/releases/$prev.md") >/dev/null'
+    'diff -q <(sed -n "/^## Download$/,\$p" "$notes") <(prev_notes | sed -n "/^## Download$/,\$p") >/dev/null'
 else
   skip "$notes has Download and Before you open it as in $prev ($prev has not every system)"
 fi

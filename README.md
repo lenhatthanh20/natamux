@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://natamux.github.io/"><img src="site/public/icon.svg" width="72" height="72" alt="Natamux"></a>
+  <a href="https://natamux.dev/"><img src="site/public/icon.svg" width="72" height="72" alt="Natamux"></a>
 </p>
 
 <h1 align="center">Natamux</h1>
@@ -12,9 +12,9 @@
 
 <p align="center">
   <a href="https://github.com/lenhatthanh20/natamux/releases/latest">Download</a> ·
-  <a href="https://natamux.github.io/docs/getting-started/quick-start/">Quick start</a> ·
-  <a href="https://natamux.github.io/docs/">Documentation</a> ·
-  <a href="https://natamux.github.io/#film">See it in action</a>
+  <a href="https://natamux.dev/docs/getting-started/quick-start/">Quick start</a> ·
+  <a href="https://natamux.dev/docs/">Documentation</a> ·
+  <a href="https://natamux.dev/#film">See it in action</a>
 </p>
 
 <p align="center">
@@ -68,16 +68,16 @@ Natamux gives each task its own git worktree, branch, and terminal. A shared wor
 Install the latest release:
 
 ```sh
-curl -fsSL https://natamux.github.io/install.sh | sh
+curl -fsSL https://natamux.dev/install.sh | sh
 ```
 
 On Windows, use PowerShell:
 
 ```powershell
-irm https://natamux.github.io/install.ps1 | iex
+irm https://natamux.dev/install.ps1 | iex
 ```
 
-Then add a git project, create a task, and choose an agent. Natamux creates its worktree and starts the task workflow. You need git and an installed, signed-in coding agent. The apps are not signed with an Apple Developer ID or a Windows certificate; see [SECURITY.md](SECURITY.md). See the [install guide](https://natamux.github.io/docs/getting-started/install/) for supported systems and setup details.
+Then add a git project, create a task, and choose an agent. Natamux creates its worktree and starts the task workflow. You need git and an installed, signed-in coding agent. The apps are not signed with an Apple Developer ID or a Windows certificate; see [SECURITY.md](SECURITY.md). See the [install guide](https://natamux.dev/docs/getting-started/install/) for supported systems and setup details.
 
 ## Workflow
 
@@ -87,7 +87,7 @@ Start with the default stages or define your own in `.natamux.json`. A workflow 
 Context → Spec → Implement → Review → Release
 ```
 
-Learn how to [build a workflow](https://natamux.github.io/docs/guides/workflows/) or [start a task](https://natamux.github.io/docs/getting-started/quick-start/).
+Learn how to [build a workflow](https://natamux.dev/docs/guides/workflows/) or [start a task](https://natamux.dev/docs/getting-started/quick-start/).
 
 ## Privacy
 
@@ -95,11 +95,11 @@ Natamux has no account or telemetry. Task data stays in the app's user data fold
 
 ## Project
 
-- [Documentation](https://natamux.github.io/docs/)
+- [Documentation](https://natamux.dev/docs/)
 - [Contributing](CONTRIBUTING.md) (the build setup is in [docs/dev-setup.md](docs/dev-setup.md))
-- [Licensing](https://natamux.github.io/docs/help/licensing/)
-- [For a security review](https://natamux.github.io/docs/help/security-review/)
+- [Licensing](https://natamux.dev/docs/help/licensing/)
+- [For a security review](https://natamux.dev/docs/help/security-review/)
 - [Security](SECURITY.md)
-- [Code signing policy](https://natamux.github.io/docs/help/code-signing/)
+- [Code signing policy](https://natamux.dev/docs/help/code-signing/)
 - [License](LICENSE) · MIT
 - Releases `native-beta.1` and `v1.0.0` to the last `v1.0.x` were released under GPL-3.0-or-later and stay under it. The first release after the move to MIT is MIT.

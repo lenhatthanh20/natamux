@@ -10,7 +10,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 README = Path(os.environ.get("README", ROOT / "README.md"))
 HEADINGS = ["What it does", "Get started", "Workflow", "Privacy", "Project"]
-LINK_HOSTS = {"github.com", "natamux.github.io", "codespaces.new"}
+LINK_HOSTS = {"github.com", "natamux.dev", "codespaces.new"}
 IMAGE_HOSTS = {"img.shields.io"}
 STAND_IN = "Recorded in the app. The agents' terminal output is scripted for the demo."
 
@@ -96,13 +96,13 @@ class ReadmeAcceptance(unittest.TestCase):
 
         destinations = [target for kind, _, target in links(opening) if kind == "link"]
         self.assertIn("https://github.com/lenhatthanh20/natamux/releases/latest", destinations)
-        self.assertIn("https://natamux.github.io/docs/getting-started/quick-start/", destinations)
-        self.assertIn("https://natamux.github.io/docs/", destinations)
+        self.assertIn("https://natamux.dev/docs/getting-started/quick-start/", destinations)
+        self.assertIn("https://natamux.dev/docs/", destinations)
 
     def test_case_2_install_paths(self):
-        self.assertIn("curl -fsSL https://natamux.github.io/install.sh | sh", self.readme)
-        self.assertIn("irm https://natamux.github.io/install.ps1 | iex", self.readme)
-        self.assertIn("https://natamux.github.io/docs/getting-started/install/", [t for _, _, t in self.links])
+        self.assertIn("curl -fsSL https://natamux.dev/install.sh | sh", self.readme)
+        self.assertIn("irm https://natamux.dev/install.ps1 | iex", self.readme)
+        self.assertIn("https://natamux.dev/docs/getting-started/install/", [t for _, _, t in self.links])
 
     def test_case_3_scannable_workflow_and_repository_map(self):
         headings = re.findall(r"^## (.+)$", self.readme, re.MULTILINE)
@@ -162,7 +162,7 @@ class ReadmeAcceptance(unittest.TestCase):
                     self.assertEqual(urlsplit(target).scheme, "https")
                     hosts = LINK_HOSTS | IMAGE_HOSTS if kind == "image" else LINK_HOSTS
                     self.assertIn(urlsplit(target).hostname, hosts)
-                    if urlsplit(target).hostname == "natamux.github.io":
+                    if urlsplit(target).hostname == "natamux.dev":
                         route = urlsplit(target).path.removeprefix("/docs/").strip("/")
                         page = ROOT / "site/src/content/docs/docs" / (route or "index")
                         self.assertTrue(page.with_suffix(".md").is_file() or page.with_suffix(".mdx").is_file())
