@@ -17,7 +17,7 @@ Every field is optional. A repository without the file uses the defaults on this
 - Unknown fields are ignored.
 - Each repository that Natamux manages has its own file.
 
-To edit the file in the dashboard, open **Settings** in the menu of the project. The **Stages** tab edits the stages without JSON, the **Issues** tab sets when an issue opens, and the **JSON** tab edits the whole file. **Save** writes `.natamux.json` in the repository. Commit it to share it with your team. **Reset to default** puts the default pipeline in the editor. See [Project settings](/docs/guides/project-settings/).
+To edit the file in the dashboard, open **Settings** in the menu of the project. The **General** tab sets the agent limits, the branch name and when an issue opens, the **Stages** tab edits the stages without JSON, and the **JSON** tab edits the whole file. **Save** writes `.natamux.json` in the repository. Commit it to share it with your team. **Reset to default** puts the default pipeline in the editor. See [Project settings](/docs/guides/project-settings/).
 
 - The editor changes only `stages`. Other fields and keys it does not know stay in the file as they are.
 - When the stages equal the default pipeline, the editor leaves `stages` out of the file, so the project follows later changes of the default.
@@ -259,7 +259,7 @@ A new project, or one without `stages` in the file, uses these five stages. Add 
 | Wait for a CI run to start | 3 minutes. |
 | Wait for a CI run to finish | 30 minutes. |
 | A `check` command, and a `command` of a condition | 10 minutes each. |
-| Terminals per task | 6. Natamux runs 64 terminals in all. |
+| Terminals per task | 6 panes in the app; it offers no new terminal past that. The daemon runs at most 64 terminals for one task and 512 in all. |
 | Shell for commands | `sh -c`, or `cmd.exe` on Windows. |
 | Attachments per task | 20 files, 20 MB each, 50 MB in all. |
 
@@ -421,6 +421,10 @@ Strict mode is not part of `.natamux.json`: it is a setting of the app, kept in 
 - A project can tighten Strict mode with a `security` object in its `.natamux.json`, with the same keys. It never loosens it.
 - A file that cannot be read turns Strict mode on with its defaults, with a warning.
 - `natamux security` prints the state. See [SECURITY.md](https://github.com/lenhatthanh20/natamux/blob/main/SECURITY.md#strict-mode) for what Strict mode does not stop.
+
+### Network (`network` in `security.json`)
+
+Where Natamux's own git, `gh` and updater calls may go (`egress`: `open`, `allowlist` or `loopback`), a proxy, and `credentials.agentEnv: strip`. Egress is not set by Strict mode; `strip` is. See [Network settings](/docs/help/security-review/#network-settings). `GET /security` shows the state in `network`.
 
 ### Isolation (`isolation` in `security.json`)
 

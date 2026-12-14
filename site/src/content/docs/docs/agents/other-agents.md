@@ -52,7 +52,7 @@ The list is in `custom-agents.json` in the data folder, readable only by you. A 
 | `natamux ask` | Moves a running task to needs input, with your question. |
 | `natamux done` | Says the stage is done, so the daemon runs its checks. |
 
-The bell counts only for agents without hooks, or whose hooks do not report a wait (Copilot, Cursor and Droid). A bell in the first 15 seconds after an agent launch is ignored.
+The bell counts only for agents without hooks, or whose hooks do not report a wait (Copilot, Cursor, Qwen Code and Droid). A bell in the first 15 seconds after an agent launch is ignored.
 
 ## Skills
 
@@ -85,7 +85,7 @@ natamux hook <agent> [event]
 - It reads the hook's JSON from stdin and posts it to `POST /hooks/<agent>` on the daemon.
 - It prints nothing, and always exits 0, so it never breaks the agent. It prints `{}` for `cursor` and `gemini`.
 - Without `NATAMUX_TOKEN`, it does nothing.
-- `event` names the event when the JSON does not (Copilot needs it).
+- `event` names the event when the JSON does not (Copilot and OpenCode need it).
 - Set `NATAMUX_DEBUG` to any value to see problems on stderr.
 
 :::caution

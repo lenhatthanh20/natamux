@@ -101,7 +101,7 @@ The dashboard shows "The daemon rejected that token. Paste the token it printed 
 
 ## The daemon stopped
 
-The desktop app shows "The Natamux daemon stopped" with the last lines of the log, or "Natamux could not start its daemon". Read those lines and the [log](#where-the-logs-are). If a repository was moved, remove its project and add the new folder with **File → Add Project…**.
+The desktop app shows "The Natamux daemon stopped" with the last lines of the log, or "Natamux could not start its daemon". Read those lines and the [log](#where-the-logs-are). If a repository was moved, remove its project and add the new folder with **Add project** in the sidebar.
 
 ## A task does not change state while the agent works
 
@@ -164,5 +164,5 @@ The second command lists refs that still point to lost commits. Delete each one 
 
 | What | Where |
 |---|---|
-| Desktop app, daemon | `logs/daemon.log` in the user data folder, or **File → Show Daemon Log**. macOS: `~/Library/Application Support/Natamux`. Windows: `%LOCALAPPDATA%\Natamux` (`%APPDATA%\Natamux` on an older install). Linux: `~/.config/Natamux` |
+| Desktop app, daemon | `logs/daemon.log` in the user data folder. macOS: `~/Library/Application Support/Natamux`. Windows: `%LOCALAPPDATA%\Natamux` (`%APPDATA%\Natamux` on an older install). Linux: `~/.config/Natamux` |
 | A task's history | The **Activity** section in the **Details** view of the task, or `natamux events T-0001` |

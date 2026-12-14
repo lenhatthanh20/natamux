@@ -14,7 +14,7 @@ nmx <command> [options]
 
 Run `natamux help`, `natamux --help` or `natamux -h` to print the usage text.
 
-Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon address and the task are already set. There the token is the task's own: it reaches only that task, so the gate commands (`stage approve`, `stage skip`, `stage pass`) and commands on another task get 403. Run them in the app, or in a terminal outside a task. Outside one, the Rust CLI reads the running desktop app's saved token and port when available. Set `NATAMUX_TOKEN` and `NATAMUX_URL` for a different daemon (see [Environment](#environment)).
+Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon address and the task are already set. There the token is the task's own: it reaches only that task, so the gate commands (`stage approve`, `stage skip`, `stage pass`) and commands on another task get 403. Run them in the app, or in a terminal outside a task. Outside one, the command needs `NATAMUX_TOKEN` (and `NATAMUX_URL` when the daemon is not on port 4317). It does not read the desktop app's saved token or port. See [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell) and [Environment](#environment).
 
 ## Commands
 
@@ -37,6 +37,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `workspace create <id>` | Create a git worktree and a branch for a task |
 | `workspace remove <id>` | Remove the worktree of a task (needs `--yes`) |
 | `repo trust <repo>` | Show the commands a project runs, or approve them (`--approve`) |
+| `repo verify-launch` | For a Strict launch script: check the worktree is still the approved one (needs `--task` and `--digest`) |
 | `security` | Show whether Strict mode is on and what each of its keys blocks |
 | `support-bundle` | Save a support bundle for a bug report, with no task text |
 | `purge-data` | Remove task data, logs and the token from this machine; worktrees stay |
@@ -61,6 +62,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--attach <path>` | `task create` | A file for the agents to read, such as a document or a screenshot. Repeat for more. At most 20 files, 20 MB each and 50 MB together |
 | `--prompt <text>` | `agent start` | First prompt. Default: the task title and notes |
 | `--task <id>` | `ask`, `done` | The task. Default: `NATAMUX_TASK_ID` |
+| `--task <id>` | `repo trust`, `repo verify-launch`, `stage ci-approve` | The task whose worktree is read (`repo trust`: optional; the other two: required) |
 | `--stage <id>` | `stage`, `done`, `ask` | The stage, when two run side by side. For `stage workflow` and `stage ci`: the stage to change |
 | `--tree <id>` | `stage ci-approve` | The tree id shown in the approval |
 | `--to <id>` | `stage back` | The stage to go back to. Default: the last agent stage |
@@ -73,9 +75,11 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--payload <json>` | `event` | A JSON object sent with the event |
 | `--base <branch>` | `workspace create`, `agent start` | Start the new workspace from this local branch. Default: the default branch of the repository, such as `main`. Natamux fetches the base first (see [Base branch](/docs/concepts/workspaces/#base-branch)) |
 | `--branch <name>` | `workspace create`, `agent start` | Name the branch of the new workspace. A local branch of that name is checked out, `--base` is ignored. A branch only on `origin` becomes a local branch that tracks it. See [Branch name](/docs/concepts/workspaces/#branch-name) |
-| `--yes` | `workspace remove` | Confirm that the worktree folder is deleted |
+| `--yes` | `workspace remove`, `purge-data` | Confirm the removal. `workspace remove` deletes the worktree folder; `purge-data` deletes the data |
 | `--delete-branch` | `workspace remove` | Also delete the branch, when it is merged |
 | `--approve <hash>` | `repo trust` | Approve the commands with this hash, as the list printed it |
+| `--digest <hash>` | `repo verify-launch` | The digest the launch was approved with |
+| `--out <file>` | `support-bundle` | Where to save the bundle. Default: `natamux-support-bundle.json` |
 | `--json` | most commands | Print JSON instead of text |
 | `-h`, `--help` | all | Show the help |
 
@@ -163,7 +167,7 @@ natamux events T-42
 
 Event types you can send:
 
-`task.readied`, `task.blocked`, `task.unblocked`, `task.retried`, `task.cancelled`, `agent.started`, `agent.asked`, `agent.resumed`, `agent.finished`, `agent.failed`, `agent.waiting`, `review.approved`, `review.changes-requested`, `state.overridden`, `pr.merged`, `stage.started`, `stage.reported`, `stage.check-failed`, `stage.checked`, `stage.approved`, `stage.passed`, `stage.failed`, `stage.reopened`, `stage.skipped`.
+`task.readied`, `task.blocked`, `task.unblocked`, `task.retried`, `task.cancelled`, `agent.started`, `agent.asked`, `agent.resumed`, `agent.finished`, `agent.failed`, `review.approved`, `review.changes-requested`, `state.overridden`, `pr.merged`, `stage.started`, `stage.reported`, `stage.check-failed`, `stage.checked`, `stage.approved`, `stage.passed`, `stage.failed`, `stage.reopened`, `stage.skipped`, `agent.waiting`, `agent.stopped`.
 
 With the agent token in a task terminal, `stage.started`, `stage.checked`, `stage.reopened` and `pr.merged` are refused: only the daemon sends them. The daemon records the other event types itself. An event that does not fit the task's state is logged as not accepted, and the task does not change.
 
@@ -174,7 +178,7 @@ natamux workspace create T-42 --base main
 natamux workspace remove T-42 --yes --delete-branch
 ```
 
-`workspace remove` deletes the worktree folder, so it needs `--yes`. Git refuses when the worktree has uncommitted files.
+`workspace remove` deletes the worktree folder, so it needs `--yes`. The daemon refuses with a conflict error, such as `T-42 has 3 changes that are not committed. Commit or discard them first`, when the worktree has changes that are not committed. The command has no option to discard them: commit or discard the changes, or use `DELETE /tasks/:id/workspace?force=true` (see the [HTTP API](/docs/reference/http-api/#main-endpoints)). `--delete-branch` deletes the branch only when it is merged. A task that works in the project folder (main checkout) is only detached: its terminals end, and the folder, its changes and its branch stay.
 
 ## repo trust
 
@@ -187,7 +191,10 @@ A project's commands (stage checks, command stages, path conditions, stage `args
 
 - Without `--approve`, it prints each command with where it comes from, the setup scripts, and the hash. A project you never approved gets the line `my-app is not trusted yet: Natamux asks once per project.` In Personal mode the approval also covers later changes of the project; Strict mode asks again.
 - With `--approve <hash>`, it approves them. The daemon refuses a hash that is no longer current: the commands changed since you read them, so read them again.
+- `--task <id>` reads that task's worktree instead of the project folder.
 - It needs the daemon's own token. The token of a task terminal gets 403.
+
+`repo verify-launch --task T-42 --digest <hash>` is for the launch script of a Strict task, right before the agent starts. It exits 0 when the worktree still has the approved digest and 1 when anything changed. It prints nothing on success.
 
 ## security
 
@@ -248,8 +255,8 @@ natamux task list --json
 
 | Variable | Meaning |
 |---|---|
-| `NATAMUX_TOKEN` | The daemon's token. The CLI reads the app's saved token when it is available. Required for a separate daemon, except for `hooks claude-code`. In a task terminal it is the task's own token, and the saved token is never read there |
-| `NATAMUX_URL` | The daemon's address. The CLI reads the app's saved `daemon-port` when it is available, then falls back to `http://127.0.0.1:4317` |
+| `NATAMUX_TOKEN` | The daemon's token. Required, except for `hooks`, `hook` (which then does nothing), `purge-data` and `help`. Without it the command exits with code 2. For the desktop app's daemon, read it from the app's `daemon-token` file. In a task terminal it is the task's own token |
+| `NATAMUX_URL` | The daemon's address. Default: `http://127.0.0.1:4317`. The desktop app picks another port when 4317 is taken: set this to its address. It must start with `http://`, else the command exits with code 1 |
 | `NATAMUX_TASK_ID` | The task of this terminal. Used by `ask`, `done`, `task show`, `task create` (for its project) and hooks. Natamux terminals set it |
 | `NATAMUX_TERMINAL` | The terminal of the task. Tells the daemon which stage `done` is about. Natamux terminals set it |
 | `NATAMUX_STAGE_TICKET` | Set by the script of a command stage, so its `stage pass` gets through once. `stage pass` and `stage fail` send it in the `X-Natamux-Stage-Ticket` header |

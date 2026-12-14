@@ -19,12 +19,12 @@ Open them from the sidebar: click the gear next to the project. Or right-click t
 The tab has three groups: **Agents** (the first two fields), **Git** (the branch name) and the issue choices. Each field shows a dot (outline: the default, filled: changed) and, when changed, a reset icon that clears it.
 
 - **Agent send backs.** The most times an agent, or a CI failure, may send the task back from one stage before it waits for you (`agents.maxSendBacks`). Empty means no limit, the default. See [Limit the send backs](#limit-the-send-backs).
-- **Pause idle agents after (minutes).** After how many minutes an agent that ended its turn, in a terminal nobody looks at, is paused (`agents.pauseIdleAfterMinutes`). Empty means 30. `0` turns the pause off. See [An idle agent pauses](/docs/guides/terminal/#an-idle-agent-pauses).
+- **Pause idle agents after (minutes).** After how many minutes an agent that ended its turn, in a terminal nobody looks at, is paused (`agents.pauseIdleAfterMinutes`). Empty means 30. `0` turns the pause off. Other values are 5 to 1440. See [An idle agent pauses](/docs/guides/terminal/#an-idle-agent-pauses).
 - **Branch name.** The name of the branch of a new task (`git.branchName`). It can use `{project}`, `{id}` and `{slug}`. Empty means `{project}/{id}-{slug}`.
 
 ### GitHub issues
 
-**Open a GitHub issue for a task** sets when Natamux opens a GitHub issue for a task (`tracker.createIssue`). By default it opens none: **Manual** opens one only when you click **Create issue** in the task's Progress view. **On Spec approved** opens it when you approve the Spec stage (without a Spec stage, when the pull request opens), and **Just before PR opens** just before the pull request opens. **Never** also hides the **Create issue** button.
+**Open a GitHub issue for a task** sets when Natamux opens a GitHub issue for a task (`tracker.createIssue`). By default it opens none: **Manual** opens one only when you click **Create issue** in the **Details** tab of the task. **On Spec approved** opens it when you approve the Spec stage (without a Spec stage, when the pull request opens), and **Just before PR opens** just before the pull request opens. **Never** also hides the **Create issue** button.
 
 Under the choices, the tab says what the issue is made of. With `tracker.type` set to `none`, the choices are turned off. See [Open an issue for a task](/docs/guides/github/#open-an-issue-for-a-task).
 
@@ -36,7 +36,7 @@ Under the choices, the tab says what the issue is made of. With `tracker.type` s
 - **+ Add.** One button above the list opens a menu: **Built-in stage…**, **Custom stage…**, **Branch…** and **Side by side…**. Each opens a dialog. A new stage goes before Release; a new branch goes after the selected step.
   - **Built-in stage…** shows the catalog of 28 stages, grouped by phase: Understand, Design, Build, Check and Ship. Type to search, move with `ArrowUp` and `ArrowDown`, and press `Enter` or click a stage to add it. The dialog closes and the new stage opens. The [catalog](/docs/reference/configuration/#stage-catalog) lists every stage.
   - **Custom stage…** makes a stage of your own: **Name**, **Id** (made from the name until you type one), **Kind** and, for an agent stage, **Output file**.
-  - **Side by side…** opens **Run stages side by side**: pick 2 to 4 agent or manual stages that are not in a group yet, with an optional **Group name**. Stages of one group must share a place: the top level, or one path of a branch. They move next to the first of them and start together.
+  - **Side by side…** opens **Run stages side by side**: pick 2 to 4 agent or manual stages that are not in a group yet, with an optional **Group name (optional)**. Stages of one group must share a place: the top level, or one path of a branch. They move next to the first of them and start together.
 - **Edit a group.** Open a group's **...** menu: **Edit group…**, **Move up**, **Move down** and **Remove**. **Edit group…** opens the same dialog with the group's stages checked. **Split group** runs each of them on its own, in order.
 - **Built-in or custom.** A stage of your own has a **Custom** tag and a cyan tile in the list, and a solid ring in the flow chart. Its stage dialog says "A stage of your own".
 - **Edit a stage.** Clicking a stage opens its sheet, nearly as large as Settings. The prompt fills the left side, with the placeholder buttons and **Insert skill** above it. A testing stage shows its command above the prompt. A stage with no prompt to edit, such as a manual stage, shows its check command and finished when there instead. The right column holds the name, the agent, approval and ending the agent, then three groups you can fold: **Done check** (check command, finished when; open), **Files and arguments** (arguments, output file, required sections) and **Options** (workflow, CI, a terminal of its own). A folded group says "N changed" or "all default", and a group with a problem opens by itself. The arrows at the top right move to the stage before or after without closing the sheet. Edits go to the draft at once; **Done** (`Mod+Enter`) closes the sheet, **Remove** removes the stage after a question; the **Context** sheet has none. Nothing is saved until you click **Save** on the page.
@@ -44,7 +44,7 @@ Under the choices, the tab says what the issue is made of. With `tracker.type` s
 | Field | Shown for | Meaning |
 |---|---|---|
 | **Name** | Every stage | The name in the dashboard. |
-| **Wait for my approval** | Every stage | A dot shows whether it is the default (outline) or changed (filled). When changed, the reset icon (**Use default**) goes back. A `review` or `manual` stage is always on, with "Always on for this kind of stage." For `release` the label is **Open the pull request when I click**, and it is always on. |
+| **Wait for my approval** | Every stage | A dot shows whether it is the default (outline) or changed (filled). When changed, the reset icon (**Reset to default**) goes back. A `review` or `manual` stage is always on, with "Always on for this kind of stage." For `release` the label is **Open the pull request when I click**, and it is always on. |
 | **Tasks can run it as a workflow** | Agent stages | Gives each task a **Run with a workflow** checkbox on this stage. On by default for Plan and Implement. See [Run a stage as a workflow](/docs/concepts/stages/#run-a-stage-as-a-workflow). |
 | **Tasks can check it on CI** | Testing stages and agent stages without an output file | Gives each task a **Check on CI** checkbox on this stage. On by default for Implement and Automated tests. See [Check a stage on CI](/docs/concepts/stages/#check-a-stage-on-ci). |
 | **End the agent when done** | Context, agent and testing stages outside Terminal 1 | Off by default. When the stage is done, Natamux ends its agent or command and closes its terminal. A stage in Terminal 1 shows "This stage runs in Terminal 1, which cannot be closed." instead. See [End a stage's terminal](/docs/concepts/stages/#end-a-stages-terminal). |
@@ -80,7 +80,7 @@ Long lines wrap at the width of the box. In the app, the **Copy** button next to
 
 Use these to copy settings from one project to another, or to keep a copy.
 
-- **Export** downloads what the screen shows, edits included, as `<project>.natamux.json`. It is turned off while the **JSON** tab holds JSON that is not valid.
+- **Export** saves what the screen shows, edits included, to a file you choose. The suggested name is `<project>.natamux.json`. It is turned off while the **JSON** tab holds JSON that is not valid.
 - **Import…** opens a `.json` file (up to 1 MiB) in the screen, in place of the current settings. When the file has a **Check command**, **Command** or **Arguments** on any stage, it asks first and lists each one, with its stage, in full: they run on this computer. With edits not saved, it asks too, in the same question. It does not save: check the settings, then click **Save**. A file with a problem opens on the **JSON** tab with the error.
 
 To use an exported file in another project, import it there, or copy it into the repository as `.natamux.json`.
@@ -115,7 +115,7 @@ Review runs in its own terminal, Terminal 5, so it can use another agent than th
 <Steps>
 
 1. Click **+ Add**, then **Branch…**, and give it a **Branch name**.
-2. Give each path a **Path name** and a condition, such as **File has text** (a section of `plan.md`) or **Command succeeds**. **Add path** adds one, up to 4.
+2. Give each path a **Name** and a condition, such as **File has text** (a section of `plan.md`) or **Command succeeds**. **Add path** adds one, up to 4.
 3. Click **Add branch**. Nothing changes in the pipeline until then; **Cancel** drops the branch.
 4. In the list, each path of the branch shows "No stage yet" and **Add**. Click **Add** to give it stages.
 5. Click **Save**.

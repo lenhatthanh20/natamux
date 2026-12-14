@@ -23,7 +23,7 @@ Open Natamux. The app starts its daemon and opens the dashboard, already signed 
 
 </Steps>
 
-You can also click **Type a path…** to open the projects dialog, where you type the folder or pick it with **Browse…**. **File → Add Project…** (`Cmd+Shift+O` on macOS, `Ctrl+Shift+O` on Linux) opens the same dialog.
+You can also click **Type a path…** to open the projects dialog, where you type the folder or pick it with **Browse…**. Later, **Add project** in the sidebar, or **Add a project** in the command palette (`Mod+K`), opens the same dialog.
 
 Add more projects the same way, at any time.
 
@@ -31,7 +31,7 @@ Add more projects the same way, at any time.
 
 You have two ways to start.
 
-- **Add a task** puts an idea in the backlog. Type a title in the field "Add a task to the backlog" (press `n`) and press Enter.
+- **Add a task** puts an idea in the backlog. Press `n` to open the **Add a task** dialog, type a title in **Title** and press Enter.
 - **Start a task** starts work right away. Click the **+** button in the title bar, or press `c`.
 
 For this guide, use **Start a task**.
@@ -136,7 +136,7 @@ Natamux pushes or merges only when you click the button or run the command. The 
 
 Merge the pull request on GitHub. While a dashboard or the app is connected, Natamux checks pull requests of open tasks every 60 seconds while checks are pending or a pushed branch has no pull request, and every 5 minutes otherwise, and when one is merged it moves a task in review to done.
 
-To clean up, open the task and remove its workspace. Natamux asks first. If the worktree has changes that are not committed, it lists them, and in the app you can still remove it anyway, which discards them.
+To clean up, open the task and pick **Remove workspace**. Natamux asks first. If the worktree has changes that are not committed, the dialog lists them; **Remove anyway** discards them with the folder. The CLI (`natamux workspace remove`) refuses until you commit or discard them. A task that works in the project folder has **Detach from checkout** instead: it keeps the folder, its changes and its branch. See [Remove a workspace](/docs/concepts/workspaces/#remove-a-workspace).
 
 <Aside type="tip" title="You did it">
 One task went from a title to a pull request, with an agent and your approvals. Next, shape the process to your team.

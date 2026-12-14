@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Natamux starts Gemini CLI with hooks for that session only.
+Natamux starts Gemini CLI with a hook file in the task's worktree.
 
 ## Before you start
 
@@ -14,7 +14,7 @@ Install Gemini CLI and sign in. Follow the [Gemini CLI documentation](https://ge
 If you are not logged in, the task waits and asks you to sign in in its terminal. See [The agent asks me to sign in](/docs/help/troubleshooting/#the-agent-asks-me-to-sign-in).
 
 :::note
-Per `docs/agent-adapters.md`, the Gemini CLI free tier was replaced by the Antigravity CLI on 2026-06-18. Paid accounts keep `gemini`.
+The Gemini CLI free tier was replaced by the Antigravity CLI on 2026-06-18. Paid accounts keep `gemini`.
 :::
 
 ## What Natamux runs
@@ -22,8 +22,8 @@ Per `docs/agent-adapters.md`, the Gemini CLI free tier was replaced by the Antig
 | | |
 |---|---|
 | Program | `gemini` |
-| Command line | `GEMINI_CLI_TRUST_WORKSPACE=true GEMINI_CLI_SYSTEM_SETTINGS_PATH=<file> gemini --approval-mode yolo [extra args] -i '<prompt>'` |
-| Full screen | Off: the settings file sets `ui.useAlternateBuffer` to `false`, so Gemini runs inline and its output goes into the terminal history |
+| Command line | `GEMINI_CLI_TRUST_WORKSPACE=true gemini --approval-mode yolo [extra args] -i '<prompt>'` |
+| Full screen | Off: the hook settings file sets `ui.useAlternateBuffer` to `false`, so Gemini runs inline and its output goes into the terminal history |
 | Permission flag | `--approval-mode yolo`, left out with `"agents": { "permissionMode": "ask" }` in [`.natamux.json`](/docs/reference/configuration/#agents) |
 | Change the program | `NATAMUX_GEMINI_COMMAND` |
 | Add arguments | `NATAMUX_GEMINI_ARGS` |
@@ -36,7 +36,9 @@ natamux agent start T-42 --agent gemini
 
 ## How hooks are added
 
-The daemon writes `gemini-settings.json` into its data folder. Gemini CLI reads it as its system settings. It holds only the hooks and `ui.useAlternateBuffer`, so your other settings stay as they are. Each hook runs `natamux hook gemini`, which prints `{}` because Gemini reads the answer as JSON.
+Natamux writes `.gemini/settings.json` in the task's worktree and adds it to the repository's `.git/info/exclude`. It holds only the hooks and `ui.useAlternateBuffer`, so Gemini CLI still reads your own settings. Each hook runs `natamux hook gemini`, which prints `{}` because Gemini reads the answer as JSON.
+
+If a file of your own with that name exists, Natamux leaves it alone. It then writes `gemini-settings.json` into its data folder, and the variable `GEMINI_CLI_SYSTEM_SETTINGS_PATH` in the command line points Gemini CLI to it as its system settings.
 
 ## Events and states
 

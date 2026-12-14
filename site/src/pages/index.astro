@@ -13,10 +13,10 @@ const installSh = `curl -fsSL ${site}/install.sh | sh`
 const installPs1 = `irm ${site}/install.ps1 | iex`
 const title = 'Natamux: from task to shipped change'
 const description =
-  'Run coding agents in parallel, with a worktree for every task. Shape the stages, checks and approvals in one visible workflow. Open source, local first, for macOS, Windows and Linux.'
+  'Run coding agents in parallel, each task in its own worktree by default. Shape the stages, checks and approvals in one visible workflow. Open source, local first, for macOS, Windows and Linux.'
 
 const workflow = [
-  { step: '01 / Start', title: 'Give the task context', text: 'Add notes, a GitHub issue, a skill or files. Natamux creates a worktree and a branch for the task.' },
+  { step: '01 / Start', title: 'Give the task context', text: 'Add notes, a GitHub issue, a skill or files. By default, Natamux creates a worktree and a branch for the task.' },
   { step: '02 / Run', title: 'Agents work in stages', text: 'Choose the agent for each stage. Test spec and Implement can run side by side, each in its own terminal.' },
   { step: '03 / Decide', title: 'Review at the gate', text: 'Read the result, answer a question, approve the stage or send it back with the reason.' },
   { step: '04 / Ship', title: 'Read the change', text: 'Inspect the diff, commit, push and open a pull request. Follow its checks from the task.' },
@@ -141,7 +141,7 @@ const agents = [
       </section>
 
       <div class="trust-line">
-        <div class="wrap trust-inner"><strong>One place for the whole task</strong><span>Worktree per task</span><span>Status from hooks</span><span>Approvals and review</span><span>Git and pull requests</span></div>
+        <div class="wrap trust-inner"><strong>One place for the whole task</strong><span>Worktree per task by default</span><span>Status from hooks</span><span>Approvals and review</span><span>Git and pull requests</span></div>
       </div>
 
       <section class="section" id="workflow" aria-labelledby="workflow-title">
@@ -198,7 +198,7 @@ const agents = [
 
       <section class="section" id="project" aria-labelledby="project-title">
         <div class="wrap project-row">
-          <div><p class="section-kicker">05 / Your project</p><h2 id="project-title">Fits the project you already have.</h2><p class="sub">Your repository, your tools, your agent logins.</p><ul class="ticks"><li>A separate worktree and branch for every task.</li><li><code>.natamux-setup</code> prepares each new workspace. On Windows, use <code>.natamux-setup.ps1</code>.</li><li>Ten ports per task, with the first in <code>$PORT</code>.</li><li>Checks and conditions can run any shell command.</li><li><b>Export</b> a workflow and <b>Import...</b> it into another project. Import lists its commands first.</li></ul><p class="more"><a href={`${docs}concepts/workspaces/`}>Workspaces <span aria-hidden="true">↗</span></a></p></div>
+          <div><p class="section-kicker">05 / Your project</p><h2 id="project-title">Fits the project you already have.</h2><p class="sub">Your repository, your tools, your agent logins.</p><ul class="ticks"><li>A separate worktree and branch for every task by default. Turn off <b>Create a worktree</b> to work in the project folder.</li><li><code>.natamux-setup</code> prepares each new workspace. On Windows, use <code>.natamux-setup.ps1</code>.</li><li>Ten ports per task, with the first in <code>$PORT</code>.</li><li>Checks and conditions can run any shell command.</li><li><b>Export</b> a workflow and <b>Import...</b> it into another project. Import lists its commands first.</li></ul><p class="more"><a href={`${docs}concepts/workspaces/`}>Workspaces <span aria-hidden="true">↗</span></a></p></div>
           <div class="project-tools">
             <NativeClip name="editor" description="A task file opened and edited in the native file editor" caption="Open a file from the task's worktree and edit it beside the agent's work." />
             <div class="cli-card"><div class="code-title"><span>YOU + YOUR AGENTS</span><code>natamux / nmx</code></div><pre><span class="code-comment"># Start a task</span>

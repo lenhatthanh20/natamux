@@ -48,7 +48,7 @@ To get the prompts back, set `"agents": { "permissionMode": "ask" }` in [`.natam
 
 Nothing changes in your own `~/.claude` files.
 
-- **In the task's worktree.** Each Natamux terminal writes `.claude/settings.local.json` with one hook for each event below, and adds it to the repository's `.git/info/exclude`, so git ignores it. Each hook runs `natamux hook claude-code`, which sends the event to the daemon. So `claude` started by hand in a task terminal reports too. Other keys in that file, such as the permissions Claude Code saves there, stay.
+- **In the task's worktree.** Each Natamux terminal writes `.claude/settings.local.json` with one hook for each event below, and adds it to the repository's `.git/info/exclude`, so git ignores it. The file also sets a status line that runs `natamux statusline`. Each hook runs `natamux hook claude-code`, which sends the event to the daemon. So `claude` started by hand in a task terminal reports too. Other keys in that file, such as the permissions Claude Code saves there, stay.
 - **With `--settings`.** If that file has hooks of your own, Natamux leaves it alone. It then starts Claude Code with `--settings <data dir>/claude-code-settings.json`, which holds one `http` hook for each event. These post to the daemon on loopback.
 
 The hooks read `NATAMUX_TOKEN`, `NATAMUX_TASK_ID` and `NATAMUX_TERMINAL` from the environment of the Claude Code process. Natamux terminals set them. The token is never written into a settings file.

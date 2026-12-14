@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Natamux starts Codex with hooks for that session only.
+Natamux starts Codex with hooks on its command line.
 
 ## Before you start
 
@@ -34,6 +34,8 @@ natamux agent start T-42 --agent codex
 ## How hooks are added
 
 Natamux passes one `-c hooks.<Event>=…` override for each event. Each hook runs `natamux hook codex`. Your own Codex settings do not change.
+
+Natamux also writes the same hooks to `.codex/config.toml` in the task's worktree and adds it to the repository's `.git/info/exclude`, so a Codex that you start by hand in a task terminal reports too. Codex reads this file only in a folder it trusts. A Codex that Natamux starts gets the hooks from the command line, so each hook runs once. If a file of your own with that name exists, Natamux leaves it alone.
 
 The `-c 'projects={…}'` override trusts the task's worktree for this run, so Codex does not ask. See [Folder trust](/docs/concepts/agents-and-hooks/#folder-trust).
 
@@ -77,4 +79,4 @@ Not run against a real Codex session. The hooks follow Codex's source code and a
 ## Limits
 
 - No failed state.
-- If `codex` is not found, the task fails in the first 15 seconds with a message that names `NATAMUX_CODEX_COMMAND`.
+- If `codex` is not found, the task fails in the first 30 seconds with a message that names `NATAMUX_CODEX_COMMAND`.

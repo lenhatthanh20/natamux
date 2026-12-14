@@ -10,7 +10,7 @@ sidebar:
 ## Where it works
 
 - **In a task terminal** of the desktop app or the dashboard, the command is ready. Natamux sets `NATAMUX_TOKEN`, `NATAMUX_URL`, `NATAMUX_TASK_ID` and `NATAMUX_TERMINAL`, so you can type `natamux done` with no options.
-- **In your own shell**, add the app's `bin` folder to your `PATH` and set the token. See [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell).
+- **In your own shell**, add the app's folder (where `natamux-app` is) to your `PATH` and set the token. See [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell).
 
 ## Plan work from your shell
 

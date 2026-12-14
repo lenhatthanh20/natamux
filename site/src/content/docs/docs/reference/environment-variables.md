@@ -21,6 +21,7 @@ Set these in the environment where the daemon starts.
 | `NATAMUX_REPO_DIR` | none | A git repository to add once as the first project, with the id `default`. Without it the daemon starts with no project. A project removed later does not come back |
 | `NATAMUX_WORKTREES_DIR` | `<data dir>/worktrees` | Where worktrees go, one folder per task |
 | `NATAMUX_INPUT_TRACE` | none | `1` writes every key sent to a terminal to the daemon log, for finding typing problems such as lost Vietnamese letters. It logs passwords too: turn it off after use. Blocked in Strict mode |
+| `NATAMUX_BIN_DIR` | none | A folder with the `natamux` command. It is put first on the `PATH` of task terminals and agents. The desktop app sets it |
 | `NATAMUX_CLAUDE_COMMAND` | `claude` | Program that starts Claude Code |
 | `NATAMUX_CODEX_COMMAND` | `codex` | Program that starts Codex |
 | `NATAMUX_GEMINI_COMMAND` | `gemini` | Program that starts Gemini CLI |
@@ -45,10 +46,11 @@ See [Agents](/docs/agents/claude-code/) for how each agent is started. **Generat
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NATAMUX_TOKEN` | The desktop app's saved token, if present | The daemon's token. Set it for another daemon; `hooks claude-code` does not need one |
-| `NATAMUX_URL` | The desktop app's saved daemon port, then `http://127.0.0.1:4317` | The daemon's address. It must start with `http://` (`https://` is refused). It can name any host, and the token then goes there in clear text |
-| `NATAMUX_TASK_ID` | none | The task for `ask`, `done`, `task show` and `hook` |
+| `NATAMUX_TOKEN` | none | The daemon's token. Required, except for `hooks`, `hook`, `purge-data` and `help`. The CLI does not read the desktop app's saved token: for the app's daemon, read it from the app's `daemon-token` file (see [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell)) |
+| `NATAMUX_URL` | `http://127.0.0.1:4317` | The daemon's address. The CLI does not read the app's saved port: when the app uses another port, set this. It must start with `http://` (`https://` is refused). It can name any host, and the token then goes there in clear text |
+| `NATAMUX_TASK_ID` | none | The task for `ask`, `done`, `task show` and `hook`, and the project of `task create` |
 | `NATAMUX_TERMINAL` | none | The terminal of the task |
+| `NATAMUX_STAGE_TICKET` | none | Set by the script of a command stage, so its `stage pass` gets through once |
 | `NATAMUX_DEBUG` | none | `natamux hook` prints problems to stderr when set |
 
 ## Task terminals
@@ -83,6 +85,9 @@ The desktop app starts the daemon and sets these for it. It passes your other `N
 | `NATAMUX_PORT` | 4317 when free, else a free port |
 | `NATAMUX_TOKEN` | A token kept in the app's user data folder |
 | `NATAMUX_DATA_DIR` | `<user data>/data` |
+| `NATAMUX_BIN_DIR` | The folder of the app's own binaries, with the `natamux` command |
+| `NATAMUX_OFFLINE` | `1` when offline mode is on |
+| `NATAMUX_PARENT_PIPE` | `1`: the daemon ends when the app ends. Read once and not passed on |
 | `NATAMUX_REPO_DIR` | The repository an older version asked for, if any. Not set on a new install |
 | `NATAMUX_PATH_PENDING` | `1` on macOS and Linux: the PATH of your login shell comes after the start. The daemon serves at once and waits for it only before it runs a program, and does not pass the variable on |
 

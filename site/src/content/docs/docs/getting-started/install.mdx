@@ -11,7 +11,7 @@ Natamux is a desktop app for macOS (Apple silicon and Intel), Windows and Linux,
 
 ## Requirements
 
-- **git.** Natamux makes a git worktree for each task. On Windows, install [Git for Windows](https://git-scm.com/download/win).
+- **git.** By default, Natamux makes a git worktree and a branch for each task. On Windows, install [Git for Windows](https://git-scm.com/download/win).
 - **Windows only:** Windows 10 version 1809 or later, or Windows 11, on x64. Windows on Arm may run the x64 app, but it is not tested.
 - **At least one coding agent**, installed and logged in: `claude`, `codex`, `gemini`, `copilot`, `cursor-agent`, `opencode`, `qwen`, `droid`, `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro-cli` or `muse`. See [Agents](/docs/agents/claude-code/).
 - **`gh` (GitHub CLI)**, optional. Needed for opening pull requests, pull request status, importing issues and CI status. Run `gh auth login` once.
@@ -100,7 +100,7 @@ Every file:
 | Debian, Ubuntu | [`Natamux-linux-amd64.deb`](https://github.com/lenhatthanh20/natamux/releases/latest/download/Natamux-linux-amd64.deb) |
 | Linux, no install | [`Natamux-linux-x64.tar.gz`](https://github.com/lenhatthanh20/natamux/releases/latest/download/Natamux-linux-x64.tar.gz) |
 
-Not sure which Mac you have? Open **Apple menu → About This Mac**. **Chip: Apple M…** means Apple silicon; **Processor: Intel** means Intel. Rust app builds run in CI.
+Not sure which Mac you have? Open **Apple menu → About This Mac**. **Chip: Apple M…** means Apple silicon; **Processor: Intel** means Intel.
 
 ## Install
 
@@ -221,28 +221,22 @@ The development containers have no real coding agent. Use the desktop app to wor
 
 ## Use the natamux command in your own shell
 
-The desktop app puts the `natamux` and `nmx` commands in its own terminals, so agents can run `natamux done` and `natamux ask`. To use them in your own shell, add the app's `bin` folder to your `PATH`. The app rewrites the files in it each time it starts.
-
-The folder is `bin` inside the app's user data folder:
+The `natamux` and `nmx` commands ship in the app's folder, beside `natamux-app` and `natamux-daemon`. Task terminals already find them, so agents can run `natamux done` and `natamux ask`. To use them in your own shell, add that folder to your `PATH`. The `.deb` package already puts `natamux` in `/usr/bin`.
 
 | System | Folder |
 |---|---|
-| macOS | `~/Library/Application Support/Natamux/bin` |
-| Windows | `%LOCALAPPDATA%\Natamux\bin` (an older install: `%APPDATA%\Natamux\bin`, see [Where things are](/docs/guides/desktop-app/#where-things-are)) |
-| Linux | `~/.config/Natamux/bin` |
+| macOS | `/Applications/Natamux.app/Contents/MacOS` (`~/Applications/Natamux.app/Contents/MacOS` for a user install) |
+| Windows | `%LOCALAPPDATA%\Programs\Natamux` |
+| Linux, `.deb` | `/opt/Natamux` |
+| Linux, `.tar.gz` | The folder you unpacked it in |
+
+The command also needs the daemon's token and address, which live in the user data folder (see [Where things are](/docs/guides/desktop-app/#where-things-are)).
 
 <Tabs syncKey="os">
 <TabItem label="macOS">
 
-Add one line to `~/.zshrc` (zsh) or `~/.bashrc` (bash):
-
-```sh title="~/.zshrc"
-export PATH="$HOME/Library/Application Support/Natamux/bin:$PATH"
-```
-
-Open a new terminal. The command also needs the daemon's token and address:
-
 ```sh frame="terminal"
+export PATH="/Applications/Natamux.app/Contents/MacOS:$PATH"
 export NATAMUX_TOKEN="$(cat "$HOME/Library/Application Support/Natamux/daemon-token")"
 export NATAMUX_URL=http://127.0.0.1:4317
 natamux task list
@@ -251,17 +245,12 @@ natamux task list
 </TabItem>
 <TabItem label="Windows">
 
-In PowerShell, for your user, once:
+In PowerShell:
 
 ```powershell
 $dir = "$env:LOCALAPPDATA\Natamux"
 if (-not (Test-Path "$dir\data") -and (Test-Path "$env:APPDATA\Natamux")) { $dir = "$env:APPDATA\Natamux" }
-[Environment]::SetEnvironmentVariable('Path', "$dir\bin;" + [Environment]::GetEnvironmentVariable('Path', 'User'), 'User')
-```
-
-Open a new terminal. The command also needs the daemon's token and address:
-
-```powershell
+$env:Path = "$env:LOCALAPPDATA\Programs\Natamux;$env:Path"
 $env:NATAMUX_TOKEN = Get-Content "$dir\daemon-token"
 $env:NATAMUX_URL = 'http://127.0.0.1:4317'
 natamux task list
@@ -269,14 +258,6 @@ natamux task list
 
 </TabItem>
 <TabItem label="Linux">
-
-Add one line to `~/.zshrc` (zsh) or `~/.bashrc` (bash):
-
-```sh title="~/.bashrc"
-export PATH="$HOME/.config/Natamux/bin:$PATH"
-```
-
-Open a new terminal. The command also needs the daemon's token and address:
 
 ```sh frame="terminal"
 export NATAMUX_TOKEN="$(cat "$HOME/.config/Natamux/daemon-token")"

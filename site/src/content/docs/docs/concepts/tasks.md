@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-A task is one unit of work for one agent. It has a title, notes, a state, and a place in a pipeline of [stages](/docs/concepts/stages/). Most tasks also have a [workspace](/docs/concepts/workspaces/): a git worktree and branch of their own.
+A task is one unit of work for one agent. It has a title, notes, a state, and a place in a pipeline of [stages](/docs/concepts/stages/). Most tasks also have a [workspace](/docs/concepts/workspaces/): by default a git worktree and branch of their own, or the project folder itself when **Create a worktree** is off.
 
 Task ids look like `T-0001`. The number grows by one for each new task.
 
@@ -21,7 +21,7 @@ To choose the id yourself, start the title with it: `ABC-12: Fix the login bug` 
 | `priority` | `low`, `normal` (default), `high` or `urgent`. |
 | `labels` | Free text tags. |
 | `agent` | The agent that works on the task, such as `claude-code`. Empty until one is chosen. |
-| `branch`, `workspace` | The git branch and worktree folder of the task. Empty until a workspace exists. |
+| `branch`, `workspace` | The git branch and folder of the task: its worktree, or the project folder. Empty until a workspace exists. |
 | `pr`, `prStatus` | The pull request of the task, and the state of the pull request and its checks. |
 | `dependsOn` | Ids of tasks that must be done first. |
 | `parentId` | The task this one is a part of. |
