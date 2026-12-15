@@ -49,6 +49,7 @@ pub mod http {
         pub mod agents;
         pub mod github;
         pub mod launch_check;
+        pub mod mobile;
         pub mod projects;
         pub mod review_comments;
         pub mod security;
@@ -64,6 +65,15 @@ pub mod http {
     }
     pub mod server;
     pub mod terminal_socket;
+}
+pub mod mobile {
+    pub mod audit;
+    pub mod devices;
+    pub mod edge;
+    pub mod listener;
+    pub mod pairing;
+    pub mod routes;
+    pub mod settings;
 }
 pub mod projects {
     pub mod errors;

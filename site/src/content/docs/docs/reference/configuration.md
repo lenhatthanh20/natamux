@@ -447,6 +447,18 @@ Not set by Strict mode, except the audit log. Save it with `PUT /security` (a bo
 
 See the [data inventory](https://github.com/lenhatthanh20/natamux/blob/main/docs/data-inventory.md) for every file Natamux keeps.
 
+## Phone page (`mobile/settings.json`)
+
+The file is in the data folder and exists only after you turn mobile on. Change it with `natamux mobile` or `PUT /mobile`, not by hand.
+
+| Key | Values | Meaning |
+|---|---|---|
+| `on` | `true` or `false`, default `false` | The listener runs on `127.0.0.1` only. It stays down while Strict mode is on. |
+| `port` | 1024 to 65535, default `4318` | Port of the listener. |
+| `hosts` | list of host names, default empty | Names the page accepts in `Host`, besides `127.0.0.1`, `localhost` and `::1`, such as `mac.tail1234.ts.net`. |
+
+Paired phones are in `mobile/devices.json` (hash of the device token only), events in `mobile/audit.log`.
+
 ## Examples
 
 ### Drop the planning stages

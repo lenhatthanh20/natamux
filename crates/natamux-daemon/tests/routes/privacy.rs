@@ -293,10 +293,18 @@ async fn markers_appear_only_where_the_data_inventory_allows() {
         .await;
     d.daemon.state.terminals.save_screens();
 
+    // A paired phone: the raw device token and the pairing code are random, so read them back.
+    let mobile = &d.daemon.state.mobile;
+    let (code, _) = mobile.pairing.new_code();
+    let (_, device_token) = mobile.devices.add("Marker phone").unwrap();
+
     let places = allowed_places();
     let kinds: Vec<&str> = places.iter().map(|(kind, _)| kind.as_str()).collect();
-    assert_eq!(kinds, ["prompt", "typed-input", "remote-token"]);
-    let marks = [PROMPT_MARK, TYPED_MARK, TOKEN_MARK];
+    assert_eq!(
+        kinds,
+        ["prompt", "typed-input", "remote-token", "device-token", "pairing-code"]
+    );
+    let marks = [PROMPT_MARK, TYPED_MARK, TOKEN_MARK, device_token.as_str(), code.as_str()];
     let data = d.root.join("data");
     let mut files = Vec::new();
     data_files(&data, &data, &mut files);

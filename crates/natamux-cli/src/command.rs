@@ -144,6 +144,7 @@ pub enum Command {
     Security {
         json: bool,
     },
+    Mobile(crate::mobile_command::MobileCommand),
     SupportBundle(crate::support_command::SupportCommand),
     PurgeData(crate::purge_data_command::PurgeCommand),
 }
@@ -324,6 +325,9 @@ pub fn parse_command(argv: &[String]) -> Result<Command, UsageError> {
             .map_err(UsageError),
         "security" => crate::security_command::parse(line.words)
             .map(|()| Command::Security { json: line.json })
+            .map_err(UsageError),
+        "mobile" => crate::mobile_command::parse(line.words, line.values, line.json)
+            .map(Command::Mobile)
             .map_err(UsageError),
         "support-bundle" => crate::support_command::parse(line.words, line.values)
             .map(Command::SupportBundle)

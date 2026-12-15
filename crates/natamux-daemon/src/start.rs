@@ -412,6 +412,8 @@ pub async fn start(
     crate::agents::access_revoke::watch_tasks(&state);
     crate::start_privacy::after_start(&state);
     let server = tokio::spawn(serve(listener, Arc::clone(&state)));
+    state.mobile.start_saved(&state).await;
+    state.mobile.stop_on_strict(&state);
     // After the listen, so the hooks of the agents reach the daemon.
     stages.run.background(|run| run.resume_agents());
     idle_pause.start();
@@ -477,6 +479,7 @@ fn app_state(
         issues: built.issues,
         issue_linker: built.issue_linker,
         idle_pause: built.idle_pause,
+        mobile: Arc::new(crate::mobile::listener::MobileState::open(&config.data_dir)),
     })
 }
 
@@ -487,6 +490,7 @@ impl Daemon {
         self.state.pull_requests.stop();
         self.state.issue_linker.stop();
         self.state.idle_pause.stop();
+        self.state.mobile.stop();
         self.state.open_shells.stop();
         self.state.terminals.save_screens();
         let ended = self.state.terminals.close_all_and_wait();

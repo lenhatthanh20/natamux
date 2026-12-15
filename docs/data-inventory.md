@@ -21,6 +21,9 @@ Every place Natamux keeps data on your machine, how private it is, and how it go
 | `sandbox/<task>/` | Isolation only: launch scripts, git config with your name and email, `tmp` | Medium | 0700 | daemon | as the task | yes | yes |
 | `security.json`, `security-written.json` | Security settings and the daemon's copy of its last save | Low | 0600 | daemon (`PUT /security`) | Until you change it | no | no (settings) |
 | `repos.json`, `custom-agents.json`, templates | Projects (folder paths), your agents, saved templates | Low | 0600 | daemon | Until you change it | no | no (settings) |
+| `mobile/settings.json` | Phone page settings: `on`, `port`, `hosts`. The folder exists only after you turn mobile on | Low | 0600 | daemon (`PUT /mobile`) | Until you change it or purge it | no | yes |
+| `mobile/devices.json` | Paired phones: device id, name, SHA-256 hash of the device token, created time, last-seen time. No token or pairing code is stored in plain form | Medium: a list of your devices | 0600 | daemon | Until you revoke the phone | no | yes |
+| `mobile/audit.log` | One line per phone event (`pair`, `pair-failed`, `pair-locked`, `reply`, `revoke`, `logout`): time, device id, task id, reply length, result. Written whatever `data.auditLog` says. Never a reply text, a code or a token | Low | 0600 | daemon | Until you purge it | no | yes |
 | `claude-code-settings.json`, `gemini-settings.json` | Hook settings Natamux gives the agents | None | 0600 | daemon | Rewritten at each start | no | no |
 | `symbols/<repo>.2.jsonl`, `symbols/<repo>.types` | Code index of a project (T-0434, T-0443): names, kinds (`class`, `function`, `method`, `const`, `property`, `file`, `other`) and positions of the definitions in each git blob, and PHP class facts (parents, traits, return types and property types), no source text beyond the definition line; `.types` holds the custom file extensions the app sent last (`phpx:PHP`: when it connects, when the setting changes, and with each lookup) | Medium: names and paths of your code | 0600 | daemon | Deleted when the project is removed; the old `<repo>.jsonl` is deleted when the index is opened; the `.2.jsonl` is rewritten when it holds more than twice the live blobs | no (shared by the worktrees of the project) | no |
 | `worktrees/<task>/` | Git worktrees: your code | Your code | as git makes them | git | Until the worktree is removed | only clean ones | **never** |
@@ -42,12 +45,14 @@ The first prompt is also on the agent's command line while the agent runs. Mode 
 
 ## Where test markers may appear
 
-The privacy test (`crates/natamux-daemon/tests/routes/privacy.rs`) writes a prompt, typed terminal input and a fake token in a git remote URL, then scans the data folder (not the worktrees). Each marker may appear only under these paths; the test reads this list.
+The privacy test (`crates/natamux-daemon/tests/routes/privacy.rs`) writes a prompt, typed terminal input, a fake token in a git remote URL, and pairs a phone (the raw device token and the pairing code), then scans the data folder (not the worktrees). Each marker may appear only under these paths; the test reads this list.
 
 ```text
 marker prompt: tasks/ index.sqlite
 marker typed-input: tasks/
 marker remote-token:
+marker device-token:
+marker pairing-code:
 ```
 
 A remote URL with a token never reaches the data folder: git errors and log lines are masked first.

@@ -1,0 +1,16 @@
+• Explored
+  └ Read refresh.rs
+
+• I need the new crates before the tests can build.
+
+  Would you like to run the following command?
+
+  Reason: needs network access to fetch crates
+
+  $ cargo fetch --locked
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for this command (a)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

@@ -1,0 +1,9 @@
+{
+  "name": "Natamux",
+  "short_name": "Natamux",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ebebec",
+  "theme_color": "#ebebec",
+  "icons": [{ "src": "icon.png", "sizes": "256x256", "type": "image/png" }]
+}

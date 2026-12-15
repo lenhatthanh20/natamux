@@ -1,0 +1,20 @@
+● Should I keep the old API route for one more release?
+
+● No answer needed now. I keep it and add a note to the changelog.
+
+● Update(src/config/loader.rs)
+  ⎿  Updated src/config/loader.rs with 2 additions and 1 removal
+       - fn load() -> Config {
+       + fn load() -> Result<Config, Error> {
+       + let cfg = Config::load()?;
+
+● Bash(cargo test --locked)
+  ⎿  running 4 tests
+     test config::defaults ... ok
+     test config::bad_port ... ok
+     test config::env_wins ... ok
+     test config::reload ... FAILED
+     error: could not compile `shop-api` due to 1 previous error
+     test result: FAILED. 3 passed; 1 failed
+
+● Working on the reload test. Reading src/config/mod.rs next.

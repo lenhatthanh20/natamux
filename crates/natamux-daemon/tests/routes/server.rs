@@ -138,6 +138,7 @@ pub struct TestDaemon {
 impl Drop for TestDaemon {
     fn drop(&mut self) {
         self.daemon.server.abort();
+        self.daemon.state.mobile.stop();
         self.daemon.state.pull_requests.stop();
         self.daemon.state.issue_linker.stop();
         self.daemon.scheduler.stop();

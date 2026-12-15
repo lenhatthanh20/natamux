@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ebebec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1d1f23" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Natamux</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<svg class="nx-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+<symbol id="nx-logo" viewBox="80 80 864 880"><defs>
+<linearGradient id="nx-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22355E"/>
+<stop offset="1" stop-color="#0B1222"/></linearGradient>
+<linearGradient id="nx-rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+<stop offset="1" stop-color="#FFFFFF" stop-opacity="0.03"/></linearGradient>
+<filter id="nx-shadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="18"/></filter>
+</defs>
+<rect x="100" y="114" width="824" height="824" rx="186" fill="#000000" fill-opacity="0.35" filter="url(#nx-shadow)"/>
+<rect x="100" y="100" width="824" height="824" rx="186" fill="url(#nx-body)"/>
+<rect x="102" y="102" width="820" height="820" rx="184" fill="none" stroke="url(#nx-rim)" stroke-width="4"/>
+<g fill="none" stroke-linecap="round" stroke-width="72"><path d="M297 712 L 297 312" stroke="#F2B544"/>
+<path d="M297 312 L 629 712" stroke="#7FA8FF"/><path d="M629 712 L 629 312" stroke="#58D3A6"/></g>
+<rect x="705" y="640" width="58" height="108" rx="14" fill="#F4F7FB"/></symbol></svg>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 4.5L7.5 12l7.5 7.5" fill="none" stroke="currentColor"
+ stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor"
+ stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4.5H15" fill="none"
+ stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5.5M5.5 11.5L12 5l6.5 6.5" fill="none"
+ stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13.5M5.5 12.5L12 19l6.5-6.5" fill="none"
+ stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M5 12h13.5M12.5 5.5L19 12l-6.5 6.5" fill="none"
+ stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-spin" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" fill="none"
+ stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+<symbol id="i-tick" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor"
+ stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor"
+ stroke-width="2.6"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2.6"
+ stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M7 3.5h6.5l4.5 4.5v12.5H7zM13.5 3.5V8H18M9.5 13h5M9.5 16.5h5"
+ fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2H19a1.5 1.5 0 0 1 1.5 1.5v8.5
+A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"
+ fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4.5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 19.5h4
+M15 8l4 4-4 4M19 12H9.5"
+ fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-wifioff" viewBox="0 0 24 24"><path d="M3 9a14 14 0 0 1 18 0M6 13a9 9 0 0 1 12 0M9.5 16.5a4 4 0 0 1 5 0
+M4 4l16 16"
+ fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor"
+ stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor"
+ stroke-width="2"/><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2" fill="none" stroke="currentColor" stroke-width="2"
+ stroke-linecap="round"/></symbol>
+</defs></svg>
+<div class="screen boot" id="screen">
+
+<div class="v" data-view="pair" data-pos="front"><main class="pair">
+<div class="hero" id="hero" aria-hidden="true"><div class="aura"></div>
+<svg class="nx-logo" role="img" aria-label="Natamux"><use href="#nx-logo"/></svg></div>
+<h1 class="pair-h">Pair this phone</h1>
+<p class="pair-p">On your Mac, run <code>natamux mobile pair</code> and type the code here.
+It works once and ends in 5 minutes.</p>
+<form id="pair-form" novalidate>
+<label class="lbl" for="code">Pairing code</label>
+<div class="otp" id="otp" aria-invalid="false"><input id="code" class="otp-in" type="text" inputmode="text"
+ autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="10"
+ aria-describedby="code-h"></div>
+<p class="hint" id="code-h" role="status">10 letters and digits, no look-alikes</p>
+<label class="lbl" for="dev">Device name</label>
+<input id="dev" class="field" type="text" maxlength="40" value="My phone" autocomplete="off">
+<div class="pair-foot"><button class="btn btn-primary" id="pair-btn" type="submit">
+<span class="lab">Pair</span></button></div>
+</form></main></div>
+
+<div class="v" data-view="list" data-pos="off">
+<div class="sw"><div class="ptr" id="ptr" aria-hidden="true"><svg viewBox="0 0 28 28" id="ai">
+<line x1="14" y1="3" x2="14" y2="8"/><line x1="14" y1="3" x2="14" y2="8" transform="rotate(45 14 14)"/>
+<line x1="14" y1="3" x2="14" y2="8" transform="rotate(90 14 14)"/>
+<line x1="14" y1="3" x2="14" y2="8" transform="rotate(135 14 14)"/>
+<line x1="14" y1="3" x2="14" y2="8" transform="rotate(180 14 14)"/>
+<line x1="14" y1="3" x2="14" y2="8" transform="rotate(225 14 14)"/>
+<line x1="14" y1="3" x2="14" y2="8" transform="rotate(270 14 14)"/>
+<line x1="14" y1="3" x2="14" y2="8" transform="rotate(315 14 14)"/></svg></div>
+<div class="scroll" id="list-scroll"><div class="pull" id="pull">
+<header class="hd" id="hd">
+<p class="brand"><svg class="logo" viewBox="100 100 824 824" aria-hidden="true"><use href="#nx-logo" width="1024"
+ height="1024"/></svg>Natamux</p>
+<h1 class="hl" id="hl"><span class="roll" id="roll-needs" aria-hidden="true"></span><span id="hl-w">need you</span></h1>
+<p class="hl-sub" role="status"><span class="live" id="live" data-s="ok"><span class="dot" id="dot" data-s="ok"
+ aria-hidden="true"><i></i></span><span id="live-t">Live</span></span><span id="list-upd">Updated just now</span>
+<span aria-hidden="true">·</span><span id="list-sum"></span></p>
+<div class="meter" id="meter" role="img" aria-label="Open tasks"><span class="m-seg" data-k="needs"></span>
+<span class="m-seg" data-k="work"></span><span class="m-seg" data-k="idle"></span></div>
+</header>
+<div class="sk" id="skel" hidden role="status" aria-label="Loading tasks">
+<div class="sk-b sk-h"></div>
+<div class="rows"><div class="sk-row"><div class="sk-b"></div><div class="sk-b"></div></div>
+<div class="sk-row"><div class="sk-b"></div><div class="sk-b"></div></div>
+<div class="sk-row"><div class="sk-b"></div><div class="sk-b"></div></div></div>
+<div class="sk-b sk-h sk-h2"></div>
+<div class="rows"><div class="sk-row"><div class="sk-b"></div><div class="sk-b"></div></div>
+<div class="sk-row"><div class="sk-b"></div><div class="sk-b"></div></div></div>
+</div>
+<div id="list-main" hidden></div>
+<div class="cu cu-ok" id="st-empty" hidden><div class="cu-ic"><svg class="ic"><use href="#i-check"/></svg></div>
+<h2>Nothing is waiting</h2><p>No open tasks. Done and cancelled tasks are not listed here.</p></div>
+<div class="cu cu-bad" id="st-offline" hidden><div class="cu-ic"><svg class="ic"><use href="#i-wifioff"/></svg></div>
+<h2>Can't reach your Mac</h2>
+<p>Check that the Mac is awake, Natamux is open and the VPN is on. Trying again every 5 s.</p>
+<button class="btn" type="button" id="try-now">Try now</button></div>
+<div class="cu" id="st-401" hidden><div class="cu-ic"><svg class="ic"><use href="#i-key"/></svg></div>
+<h2>Pair this phone again</h2>
+<p>This phone was removed on the Mac, or never paired. Run <code>natamux mobile pair</code> there for a new code.</p>
+<button class="btn btn-primary" type="button" id="to-pair">Enter a code</button></div>
+</div></div></div>
+<header class="nav" id="nav-list"><div class="nav-bg glass"></div><div class="nav-row">
+<div class="nav-c"><span class="nav-t" id="nav-t">Tasks</span></div>
+<div class="nav-acts"><button class="icon-btn" type="button" id="refresh" aria-label="Refresh"><svg class="ic"><use
+ href="#i-refresh"/></svg></button><button class="icon-btn" type="button" id="logout"
+ aria-label="Sign out this phone"><svg class="ic"><use href="#i-logout"/></svg></button></div></div></header>
+</div>
+
+<div class="morph" id="morph" aria-hidden="true"></div>
+
+<div class="v" data-view="task" data-pos="off">
+<div class="edge" data-edge="task"></div>
+<div class="panes" id="panes">
+<section class="pane" data-pane="term" data-on="true" role="tabpanel" id="pane-term" aria-labelledby="tab-term">
+<div class="term" id="term" tabindex="0" role="region" aria-label="Terminal, last 80 lines">
+<p class="cap" id="cap">Last 80 lines</p><div class="lines" id="lines"></div></div>
+</section>
+<section class="pane pane-files" data-pane="files" data-on="false" role="tabpanel" id="pane-files"
+ aria-labelledby="tab-files"><h2 class="files-h">Stage files</h2><ul class="rows" id="files"></ul></section>
+</div>
+<header class="th glass" id="th"><div class="nav-row">
+<button class="icon-btn back" type="button" id="back-task" aria-label="Back to tasks"><svg class="ic"><use
+ href="#i-back"/></svg><span>Tasks</span></button>
+<div class="th-r"><span class="live" id="live-tk" data-s="ok" role="status"><span class="dot" id="dot-t" data-s="ok"
+ aria-hidden="true"><i></i></span><span id="live-tk-t">Live</span></span></div>
+</div>
+<div class="th-body" id="th-body"><h1 class="task-title" id="t-title"></h1><div class="th-meta" id="t-meta"></div></div>
+<div class="th-body"><div class="seg" role="tablist" aria-label="Task view"><span class="seg-ind" id="ind"
+ data-at="term"></span><button type="button" role="tab" id="tab-term" aria-controls="pane-term" data-seg="term"
+ aria-selected="true" tabindex="0">Terminal</button><button type="button" role="tab" id="tab-files"
+ aria-controls="pane-files" data-seg="files" aria-selected="false" tabindex="-1">Files</button></div></div>
+</header>
+<button class="pill glass" id="pill" type="button" data-on="false"><svg class="ic"><use href="#i-down"/></svg><b
+ id="pill-n">0</b> new lines</button>
+<form class="composer glass" id="composer"><div class="chips" id="chips" hidden></div>
+<div class="comp-row"><label class="sr" for="reply">Answer the agent</label>
+<textarea id="reply" class="field comp-input" rows="1" maxlength="4000" placeholder="Answer the agent"
+ autocapitalize="sentences" enterkeyhint="enter"></textarea>
+<button class="send" id="send" type="submit" aria-label="Send" data-state="idle" disabled><span
+ class="send-bg"></span><span class="send-okbg"></span><svg class="ic si-idle"><use href="#i-send"/></svg><svg
+ class="ic si-busy"><use href="#i-spin"/></svg><svg class="ic si-ok"><use href="#i-tick"/></svg></button></div>
+<p class="comp-note"><span id="note">Pasted into the terminal, then Enter</span><span id="cnt"></span></p></form>
+</div>
+
+<div class="v" data-view="file" data-pos="right">
+<div class="edge" data-edge="file"></div>
+<div class="sw"><div class="scroll" id="file-scroll"><header class="lt file"><h1 id="f-name"></h1>
+<p class="lt-sub"><span class="tid" id="f-id"></span><span id="f-title"></span></p></header>
+<div class="doc-card"><pre class="doc" id="doc"></pre></div></div></div>
+<header class="nav" id="nav-file"><div class="nav-bg glass"></div><div class="nav-row">
+<button class="icon-btn back" type="button" id="back-file" aria-label="Back to task"><svg class="ic"><use
+ href="#i-back"/></svg><span id="back-file-l">Task</span></button>
+<div class="nav-c"><span class="nav-t mono" id="f-name-s"></span></div></div></header>
+</div>
+
+<button class="toast glass" id="toast" type="button" data-on="false"><svg class="nx-logo" aria-hidden="true"><use
+ href="#nx-logo"/></svg><span class="toast-b"><span class="toast-1"><span>Natamux</span><span>now</span></span><span
+ class="toast-2" id="toast-t"></span><span class="toast-3" id="toast-d"></span></span></button>
+<div class="sr" role="status" id="toast-live"></div>
+<div class="scrim" id="scrim" data-on="false"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t">
+<div class="sh-grp glass"><div class="sh-msg"><h2 id="sh-t">Sign out this phone?</h2>
+<p id="sh-note">You will need a new pairing code to come back.</p></div>
+<button class="sh-btn sh-danger" type="button" id="sh-yes">Sign out</button></div>
+<div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="sh-no">Cancel</button></div>
+</div></div>
+</div>
+<script src="term.js"></script>
+<script src="motion.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

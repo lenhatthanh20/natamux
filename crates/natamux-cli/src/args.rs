@@ -63,6 +63,8 @@ const OPTIONS: &[Spec] = &[
     spec("approve", Kind::Text),
     spec("digest", Kind::Text),
     spec("tree", Kind::Text),
+    spec("port", Kind::Text),
+    spec("host", Kind::Texts),
 ];
 
 #[derive(Debug, Default, PartialEq, Eq)]

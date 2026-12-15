@@ -1,0 +1,8 @@
+{
+  "tasks": [
+    { "id": "T-0501", "title": "<img src=x onerror=alert(1)>", "project": "shop-api", "stage": "Implement",
+      "state": "needs-input", "group": "needs-you", "since": "-60s", "updatedAt": "-60s" },
+    { "id": "T-0454", "title": "Refactor settings loader", "project": "natamux", "stage": "Implement",
+      "state": "running", "group": "working", "since": "-5s", "updatedAt": "-5s" }
+  ]
+}

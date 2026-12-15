@@ -1,0 +1,7 @@
+{
+  "id": "T-0501", "title": "<img src=x onerror=alert(1)>", "project": "shop-api", "stage": "Implement",
+  "state": "needs-input", "group": "needs-you", "since": "-60s", "updatedAt": "-60s",
+  "files": [
+    { "name": "<img src=x onerror=alert(1)>", "size": 31, "modifiedAt": "2026-12-14T09:12:00Z" }
+  ]
+}

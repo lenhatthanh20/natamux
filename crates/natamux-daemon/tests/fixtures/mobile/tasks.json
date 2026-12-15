@@ -1,0 +1,20 @@
+{
+  "tasks": [
+    { "id": "T-0412", "title": "Fix login timeout", "project": "shop-api", "stage": "Implement",
+      "state": "needs-input", "group": "needs-you", "since": "-120s", "updatedAt": "-120s" },
+    { "id": "T-0431", "title": "Add rate limit to the public search endpoint", "project": "shop-api",
+      "stage": "Review", "state": "needs-input", "group": "needs-you", "since": "-840s", "updatedAt": "-840s" },
+    { "id": "T-0388",
+      "title": "Investigate why the nightly export job drops rows when a customer name holds an emoji or a very_long_unbroken_value_WithoutSpaces_1234567890_abcdefghijklmnop",
+      "project": "blog", "stage": "Plan", "state": "failed", "group": "needs-you",
+      "since": "-3600s", "updatedAt": "-3600s" },
+    { "id": "T-0454", "title": "Refactor settings loader", "project": "natamux", "stage": "Implement",
+      "state": "running", "group": "working", "since": "-5s", "updatedAt": "-5s" },
+    { "id": "T-0409", "title": "Retry failed webhook calls", "project": "shop-api", "stage": "Verify",
+      "state": "running", "group": "working", "since": "-1200s", "updatedAt": "-1200s" },
+    { "id": "T-0395", "title": "Dark mode for the post page", "project": "blog", "stage": "Review",
+      "state": "review", "group": "working", "since": "-2700s", "updatedAt": "-2700s" },
+    { "id": "T-0450", "title": "Write the setup guide", "project": "natamux", "stage": "Plan",
+      "state": "idle", "group": "idle", "since": "-10800s", "updatedAt": "-10800s" }
+  ]
+}

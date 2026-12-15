@@ -38,6 +38,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `workspace remove <id>` | Remove the worktree of a task (needs `--yes`) |
 | `repo trust <repo>` | Show the commands a project runs, or approve them (`--approve`) |
 | `security` | Show whether Strict mode is on and what each of its keys blocks |
+| `mobile` | Turn the phone page on or off, make a pairing code, list and revoke paired phones |
 | `support-bundle` | Save a support bundle for a bug report, with no task text |
 | `purge-data` | Remove task data, logs and the token from this machine; worktrees stay |
 | `hooks claude-code` | Print Claude Code settings that report a task's progress |
@@ -197,6 +198,19 @@ natamux security --json
 ```
 
 Prints the security mode (Personal or Strict), the warning when `security.json` changed outside Natamux, each Strict key with its value and what it blocks, and how task shells are isolated in this daemon run (`GET /security`). It only reads: change the settings in the app, Settings > Security. Any token may run it, also the token of a task terminal. See [Strict mode](/docs/reference/configuration/#strict-mode-securityjson).
+
+## mobile
+
+```sh
+natamux mobile
+natamux mobile on [--port 4318] [--host mac.tail1234.ts.net]...
+natamux mobile off
+natamux mobile pair
+natamux mobile devices
+natamux mobile revoke <id>
+```
+
+Controls the phone page the daemon serves on `127.0.0.1` (off by default). `natamux mobile` alone shows on or off, the port, the allowed host names and the number of paired phones. `on` starts the listener at once, `off` stops it. `pair` prints a one-use code and when it ends (5 minutes). `devices` lists the paired phones, `revoke` removes one. Add `--json` to any of them. In Strict mode `on` is refused. It needs the daemon's own token: the token of a task terminal gets 403. See the [phone setup guide](https://github.com/lenhatthanh20/natamux/blob/main/docs/mobile.md).
 
 ## support-bundle
 

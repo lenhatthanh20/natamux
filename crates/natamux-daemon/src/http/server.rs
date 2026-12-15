@@ -21,7 +21,7 @@ use super::errors::{Answer, json_answer, not_found, unauthorized};
 use super::health::health_body;
 use super::routes::stages::Mark;
 use super::routes::{
-    agent_views, agents, github, launch_check, projects, review_comments, security, stages,
+    agent_views, agents, github, launch_check, mobile, projects, review_comments, security, stages,
     support, tasks, terminals, workspace_files, workspace_rights, workspace_search,
     workspace_symbols, workspaces,
 };
@@ -77,6 +77,7 @@ pub struct AppState {
     pub issue_linker: Arc<IssueLinker>,
     pub idle_pause: Arc<IdlePause>,
     pub security: Arc<SecurityStore>,
+    pub mobile: Arc<crate::mobile::listener::MobileState>,
 }
 
 /// Serves until the listener fails. Each connection runs on its own task.
@@ -212,6 +213,9 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         (&Method::GET, ["limits"]) => agents::limits(&state),
         (&Method::GET, ["custom-agents"]) => agents::custom_agents(),
         (&Method::GET, ["security"]) => security::get_security(state).await,
+        (&Method::GET, ["mobile"]) => mobile::get_status(&state),
+        (&Method::GET, ["mobile", "devices"]) => mobile::list_devices(&state),
+        (&Method::DELETE, ["mobile", "devices", id]) => mobile::revoke_device(&state, id),
         (&Method::GET, ["support-bundle"]) => support::get_support_bundle(state, by_agent).await,
         (&Method::POST, ["hooks", agent]) => {
             agents::post_hook(request, state, who, agent.to_string(), query.to_string()).await
@@ -253,6 +257,8 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::POST, ["limits", _])
         | (&Method::PUT, ["custom-agents"])
         | (&Method::PUT, ["security"])
+        | (&Method::PUT, ["mobile"])
+        | (&Method::POST, ["mobile", "pairing"])
         | (&Method::POST, ["tasks", _, "workspace" | "commit" | "rollback" | "fan-out"])
         | (&Method::POST, ["tasks", _, "search" | "replace"])
         | (&Method::POST, ["workspaces"])
@@ -434,6 +440,8 @@ async fn with_body(
         (&Method::POST, ["limits", agent]) => agents::post_limits(&state, agent, body),
         (&Method::PUT, ["custom-agents"]) => agents::put_custom_agents(state, body).await,
         (&Method::PUT, ["security"]) => security::put_security(state, body, by_agent).await,
+        (&Method::PUT, ["mobile"]) => mobile::put_settings(state, body).await,
+        (&Method::POST, ["mobile", "pairing"]) => mobile::new_pairing(&state),
         (&Method::POST, ["tasks", id, "review-comments"]) => {
             review_comments::add(state, id.to_string(), body, by_agent).await
         }
