@@ -82,7 +82,14 @@ impl Dashboard {
     pub fn set_file_associations(&mut self, map: Associations, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.file_associations = map);
         appearance::apply(&self.view, cx);
-        self.send_file_types(cx);
+        self.send_index_settings(cx);
+    }
+
+    /// The switch of the code index (Settings > Editor, T-0468).
+    pub fn toggle_code_index(&mut self, cx: &mut Context<Self>) {
+        self.update_view(cx, |view| view.code_index = !view.code_index);
+        appearance::apply(&self.view, cx);
+        self.send_index_settings(cx);
     }
 
     /// The colour of a label on every task (T-0466); None goes back to its default. Views read the
@@ -97,15 +104,18 @@ impl Dashboard {
     }
 
     /// The daemon builds the code index with the user's file types before the first lookup, not
-    /// at it: sent when the daemon is there and when the setting changes. A failed send is
-    /// harmless, each lookup carries them too.
-    fn send_file_types(&self, cx: &mut Context<Self>) {
-        let Some(source) = self.source.as_ref() else {
+    /// at it: sent when the daemon is there and when a setting changes. The switch of the index
+    /// goes after the types, so a turn-on builds with them. A failed send is harmless: each
+    /// lookup carries the types, and the next connect sends both again.
+    fn send_index_settings(&self, cx: &mut Context<Self>) {
+        let Some(source) = self.source.clone() else {
             return;
         };
-        let sent = source.set_symbol_types(&types_text(&self.view.file_associations));
-        cx.background_spawn(async move {
-            let _ = sent.await;
+        let types = types_text(&self.view.file_associations);
+        let on = self.view.code_index;
+        cx.spawn(async move |_, _| {
+            let _ = source.set_symbol_types(&types).await;
+            let _ = source.set_symbol_index(on).await;
         })
         .detach();
     }
@@ -151,7 +161,7 @@ impl Dashboard {
         };
         self.read_custom_agents(&source, cx);
         self.read_security(cx);
-        self.send_file_types(cx);
+        self.send_index_settings(cx);
         let Feed { mut events, rows } = source.watch_dashboard();
         self.rows = Some(rows);
         self.data.link = Link::Loading;

@@ -111,6 +111,8 @@ pub(crate) async fn editor_jump(
         root.workspace_view().read(cx).file_editor(ONE_MB_FILE, cx)
     })?;
     let editor = editor.ok_or_else(|| anyhow!("the editor of {ONE_MB_FILE} is not open"))?;
+    // Off by default (T-0468): the jump is timed with the daemon's lookup, as before.
+    handle.update(cx, |_, _, cx| crate::files::code_index::set(true, cx))?;
     let mut whole = Vec::new();
     for run in 0..RUNS {
         let line = JUMP_FROM - run * JUMP_STEP;

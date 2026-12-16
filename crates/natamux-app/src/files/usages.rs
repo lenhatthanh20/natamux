@@ -14,6 +14,7 @@ use natamux_syntax::definitions::Definition;
 use natamux_syntax::lookup::{Lookup, Want};
 use ui::prelude::*;
 
+use super::code_index;
 use super::jumper::Jumper;
 use super::nav_history::{NavHistory, Place};
 use super::usages_popup::{Fetch, Head, Hooks, PageFuture, Shown, UsagesPopup, open_usages};
@@ -183,6 +184,10 @@ fn fetcher(source: &Arc<Source>, ask: &Ask) -> Fetch {
 
 /// Asks for the usages and shows them; the editor tab and the diff share it.
 pub fn ask_usages<T: 'static>(ask: Ask, window: &mut Window, cx: &mut Context<T>) {
+    if !code_index::is_on(cx) {
+        ask.jumper.toast(code_index::OFF, ToastTone::Info, cx);
+        return;
+    }
     let Some(source) = ask.jumper.dashboard.read(cx).source().cloned() else {
         return;
     };

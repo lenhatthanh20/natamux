@@ -226,3 +226,166 @@ fn the_old_index_file_goes_when_the_index_is_opened_and_when_the_project_is_remo
     ws.forget_repo_index("default");
     assert!(!folder.join("default.jsonl").exists());
 }
+
+/// A service whose index switch is off, as after an install: no marker file.
+fn switched_off(fx: &Fx, background: bool) -> Arc<WorkspaceService> {
+    fs::remove_file(fx.data.join("symbols/on")).unwrap();
+    fx.build(|options| options.index_in_background = background)
+}
+
+/// A function in a tracked file, so a build has a blob to keep.
+fn commit_target(fx: &Fx) {
+    fs::write(fx.repo.join("a.rs"), "fn target() {}\n").unwrap();
+    run_git(&fx.repo, &["add", "--all"]);
+    run_git(&fx.repo, &["commit", "-m", "target"]);
+}
+
+fn index_files(fx: &Fx) -> Vec<String> {
+    let mut names = contents_of(&fx.data.join("symbols"));
+    names.retain(|name| name != "on");
+    names
+}
+
+/// T-0468: the index is off until the user turns it on.
+#[test]
+fn off_is_the_default_and_builds_and_answers_nothing() {
+    let fx = Fx::new();
+    let ws = switched_off(&fx, true);
+    let task = fx.made_by(&ws, "One");
+    ws.index_repo_main(&fx.repos.get(None).unwrap());
+    ws.index_task(&task);
+    ws.index_all();
+
+    let off = (409, "conflict");
+    assert_eq!(status(ws.symbol_definitions(&task.id, &query())), off);
+    assert_eq!(status(ws.symbol_search(&task.id, "Foo", "")), off);
+    assert_eq!(status(ws.symbol_usages(&task.id, &usage_query())), off);
+    let text = error_text(ws.symbol_search(&task.id, "Foo", ""));
+    assert!(text.contains("The code index is off"), "{text}");
+    let state = ws.symbol_state(&task.id).unwrap();
+    assert_eq!(
+        (state.state.as_str(), state.files, state.total),
+        ("off", 0, 0)
+    );
+    // An unknown task is still not found.
+    assert_eq!(answers(&ws, "T-9999"), [(404, "not_found"); 4]);
+
+    assert_eq!(ws.indexed_worktrees(), 0);
+    assert_eq!(index_files(&fx), Vec::<String>::new());
+    assert!(!fx.data.join("symbols/on").exists());
+}
+
+#[test]
+fn off_frees_the_memory_and_keeps_the_files_and_on_builds_from_them() {
+    let fx = Fx::new();
+    commit_target(&fx);
+    let ws = fx.build(|_| {});
+    let task = fx.made_by(&ws, "One");
+    assert_eq!(
+        ws.symbol_search(&task.id, "target", "").unwrap().hits.len(),
+        1
+    );
+    let blobs = fx.data.join("symbols/default.2.jsonl");
+    let types = fx.data.join("symbols/default.2.types");
+    let kept = (fs::read(&blobs).unwrap(), fs::read(&types).ok());
+    assert!(!kept.0.is_empty());
+
+    ws.set_index_enabled(false);
+
+    assert!(!fx.data.join("symbols/on").exists());
+    assert_eq!(ws.indexed_worktrees(), 0);
+    assert_eq!((fs::read(&blobs).unwrap(), fs::read(&types).ok()), kept);
+    assert!(is_conflict(&ws.symbol_search(&task.id, "target", "")));
+    // A stale mark of a worktree that has no index now is harmless.
+    ws.touch(&task.id);
+    assert_eq!(ws.indexed_worktrees(), 0);
+
+    ws.set_index_enabled(true);
+
+    assert!(fx.data.join("symbols/on").is_file());
+    assert_eq!(
+        ws.symbol_search(&task.id, "target", "").unwrap().hits.len(),
+        1
+    );
+    // A blob that is parsed is added to the file: the same bytes mean no file was parsed again.
+    assert_eq!(fs::read(&blobs).unwrap(), kept.0);
+}
+
+#[test]
+fn the_switch_is_read_at_the_start_and_on_builds_in_the_background() {
+    let fx = Fx::new();
+    commit_target(&fx);
+    let ws = switched_off(&fx, true);
+    let task = fx.made_by(&ws, "One");
+    assert_eq!(ws.symbol_state(&task.id).unwrap().state, "off");
+
+    ws.set_index_enabled(true);
+
+    wait_for("the build after the turn-on", || {
+        ws.symbol_state(&task.id)
+            .is_ok_and(|state| state.state == "ready")
+    });
+    // A new daemon reads the marker.
+    let again = fx.build(|_| {});
+    assert_eq!(
+        again
+            .symbol_search(&task.id, "target", "")
+            .unwrap()
+            .hits
+            .len(),
+        1
+    );
+    again.set_index_enabled(false);
+    let last = fx.build(|_| {});
+    assert_eq!(last.symbol_state(&task.id).unwrap().state, "off");
+}
+
+#[test]
+fn the_same_value_twice_does_nothing() {
+    let fx = Fx::new();
+    let ws = fx.build(|_| {});
+    let task = fx.made_by(&ws, "One");
+    ws.symbol_search(&task.id, "Foo", "").unwrap();
+    let before = ws.indexed_worktrees();
+    let marker = fx.data.join("symbols/on");
+    // Deleted by hand: a second "on" must not write it again.
+    fs::remove_file(&marker).unwrap();
+
+    ws.set_index_enabled(true);
+    assert!(!marker.exists());
+    assert_eq!(ws.indexed_worktrees(), before);
+
+    ws.set_index_enabled(false);
+    fs::write(&marker, "").unwrap();
+    ws.set_index_enabled(false);
+    assert!(marker.exists());
+}
+
+#[test]
+fn a_removed_project_takes_its_index_files_with_it_while_the_index_is_off() {
+    let fx = Fx::new();
+    commit_target(&fx);
+    let ws = fx.build(|_| {});
+    let task = fx.made_by(&ws, "One");
+    ws.symbol_search(&task.id, "target", "phpx:PHP").unwrap();
+    assert_eq!(index_files(&fx).len(), 2);
+    ws.set_index_enabled(false);
+
+    ws.forget_repo_index("default");
+
+    assert_eq!(index_files(&fx), Vec::<String>::new());
+}
+
+#[test]
+fn the_extensions_are_remembered_while_off_but_start_no_build() {
+    let fx = Fx::new();
+    let ws = switched_off(&fx, true);
+    fx.made_by(&ws, "One");
+
+    ws.set_symbol_types("phpx:PHP");
+
+    let saved = fs::read_to_string(fx.data.join("symbols/default.2.types")).unwrap();
+    assert_eq!(saved, "phpx:PHP");
+    assert_eq!(ws.indexed_worktrees(), 0);
+    assert!(!fx.data.join("symbols/default.2.jsonl").exists());
+}

@@ -83,6 +83,9 @@ fn index_all_start() -> Rows {
         Scheduler::manual(),
     );
     options.index_in_background = true;
+    // The marker of the index switch (T-0468): without it `index_all` does nothing.
+    fs::create_dir(data.join("symbols")).unwrap();
+    fs::write(data.join("symbols/on"), "").unwrap();
     let service = WorkspaceService::new(options);
     let start = Instant::now();
     service.index_all();

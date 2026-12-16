@@ -145,6 +145,8 @@ pub fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut App) {
     if fixed.is_err() {
         return;
     }
+    // Off by default (T-0468); the editor shots show the lookups of the code index.
+    crate::files::code_index::set(true, cx);
     if matches!(
         shot,
         Shot::DiffFind | Shot::EditorWhitespace | Shot::SettingsEditor | Shot::Code(CodeLang::Phpx)

@@ -146,6 +146,9 @@ impl Fx {
         let data = root.path().join("data");
         fs::create_dir(&data).unwrap();
         let worktrees = root.path().join("worktrees");
+        // The code index is off without its marker (T-0468); most tests want it on.
+        fs::create_dir(data.join("symbols")).unwrap();
+        fs::write(data.join("symbols/on"), "").unwrap();
         fs::write(
             data.join("repos.json"),
             json!([{ "id": "default", "name": "default", "path": repo }]).to_string(),

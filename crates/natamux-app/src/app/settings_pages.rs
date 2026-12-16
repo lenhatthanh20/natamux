@@ -86,6 +86,7 @@ impl SettingsView {
                 Self::plain_row(row).control(self.line_height_control(cx))
             }
             SettingRow::ShowRootFolder => Self::plain_row(row).control(self.root_folder_switch(cx)),
+            SettingRow::CodeIndex => Self::plain_row(row).control(self.code_index_switch(cx)),
             SettingRow::CleanOnSave => Self::plain_row(row).control(self.clean_switch(cx)),
             SettingRow::Language => Self::plain_row(row).control(self.file_types.pick_control(cx)),
             SettingRow::Extensions => SettingsRow::new("settings-row-Extensions", row.label())
@@ -247,6 +248,16 @@ impl SettingsView {
             &self.root_folder_focus,
             on,
             Dashboard::toggle_show_root_folder,
+        )
+    }
+
+    fn code_index_switch(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.dashboard.read(cx).view().code_index;
+        self.view_switch(
+            "settings-code-index",
+            &self.code_index_focus,
+            on,
+            Dashboard::toggle_code_index,
         )
     }
 
