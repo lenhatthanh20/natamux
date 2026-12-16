@@ -55,6 +55,9 @@ TERMINAL_PATHS = [
     "crates/natamux-screen/",
     "crates/natamux-daemon/src/terminals/",
     "crates/natamux-daemon/tests/terminal_bench.rs",
+    # shell_env builds every terminal's env; daemon-os (windows) runs windows_path.rs.
+    "crates/natamux-daemon/src/config.rs",
+    "crates/natamux-daemon/tests/windows_path.rs",
     # daemon-bench builds the code index at the spec size and times the echo meanwhile.
     "crates/natamux-daemon/tests/daemon_bench*",
     "crates/natamux-daemon/src/workspaces/symbols/",

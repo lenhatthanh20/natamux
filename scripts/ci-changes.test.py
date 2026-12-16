@@ -54,6 +54,13 @@ class Flags(unittest.TestCase):
         ]:
             self.assertIn("terminal", true_flags([path]))
 
+    def test_shell_env_runs_the_windows_terminal_tests(self):
+        for path in [
+            "crates/natamux-daemon/src/config.rs",
+            "crates/natamux-daemon/tests/windows_path.rs",
+        ]:
+            self.assertIn("terminal", true_flags([path]))
+
     def test_daemon_source_is_not_terminal(self):
         self.assertEqual(true_flags(["crates/natamux-daemon/src/agents/errors.rs"]), ["daemon", "e2e"])
 

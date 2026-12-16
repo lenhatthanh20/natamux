@@ -155,6 +155,10 @@ pub fn home_of(env: &Env) -> PathBuf {
 /// an app started from the Dock) a shell reads non-ASCII input, such as Vietnamese, as Meta keys
 /// and garbles it.
 pub fn shell_env(env: &Env, daemon_url: &str) -> Env {
+    shell_env_on(env, daemon_url, cfg!(windows))
+}
+
+fn shell_env_on(env: &Env, daemon_url: &str, windows: bool) -> Env {
     let mut out = env.clone();
     let no_locale = ["LC_ALL", "LC_CTYPE", "LANG"]
         .iter()
@@ -165,11 +169,26 @@ pub fn shell_env(env: &Env, daemon_url: &str) -> Env {
     out.remove("NATAMUX_TOKEN");
     out.insert("NATAMUX_URL".into(), daemon_url.into());
     if let Some(bin_dir) = value(env, "NATAMUX_BIN_DIR") {
-        let path = env.get("PATH").map(String::as_str).unwrap_or("");
-        let separator = if cfg!(windows) { ';' } else { ':' };
-        out.insert("PATH".into(), format!("{bin_dir}{separator}{path}"));
+        let key = path_key(env, windows);
+        let path = env.get(&key).map(String::as_str).unwrap_or("");
+        let separator = if windows { ';' } else { ':' };
+        let joined = format!("{bin_dir}{separator}{path}");
+        // Windows names ignore case: a second `PATH` beside `Path` would make the shell pick one
+        // of the two at random.
+        if windows {
+            out.retain(|name, _| !name.eq_ignore_ascii_case("PATH"));
+        }
+        out.insert(key, joined);
     }
     out
+}
+
+/// The name of the PATH variable. On Windows it is usually `Path`.
+fn path_key(env: &Env, windows: bool) -> String {
+    env.keys()
+        .find(|name| windows && name.eq_ignore_ascii_case("PATH"))
+        .cloned()
+        .unwrap_or_else(|| "PATH".into())
 }
 
 #[cfg(test)]
@@ -330,5 +349,29 @@ mod tests {
         let out = shell_env(&set, "http://127.0.0.1:4317");
         let separator = if cfg!(windows) { ';' } else { ':' };
         assert_eq!(out["PATH"], format!("/app/bin{separator}/usr/bin"));
+    }
+
+    // Regression: the Windows key `Path` was missed, so the shell got `PATH` with only the bin
+    // folder beside the full `Path`, and found either no agent CLI or no `natamux`.
+    #[test]
+    fn task_shells_keep_the_windows_path_name_and_get_one_path() {
+        let bin = r"C:\Natamux\bin";
+        let set = env(&[("NATAMUX_BIN_DIR", bin), ("Path", r"C:\Windows;C:\tools")]);
+        let out = shell_env_on(&set, "u", true);
+        let paths: Vec<_> = out
+            .keys()
+            .filter(|name| name.eq_ignore_ascii_case("PATH"))
+            .collect();
+        assert_eq!(paths, ["Path"]);
+        assert_eq!(out["Path"], format!(r"{bin};C:\Windows;C:\tools"));
+
+        let none = shell_env_on(&env(&[("NATAMUX_BIN_DIR", bin)]), "u", true);
+        assert_eq!(none["PATH"], format!("{bin};"));
+
+        // Names are case-sensitive on macOS and Linux, so `Path` there is not the PATH.
+        let unix = env(&[("NATAMUX_BIN_DIR", "/app/bin"), ("Path", "/x")]);
+        let out = shell_env_on(&unix, "u", false);
+        assert_eq!(out["PATH"], "/app/bin:");
+        assert_eq!(out["Path"], "/x");
     }
 }

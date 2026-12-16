@@ -99,16 +99,24 @@ impl Phone {
     }
 }
 
+/// `PUT /mobile` with on and a free port; gives the port, status and body.
+/// Parallel tests can get the same free port, so a port another test bound first
+/// ("cannot be used") is retried with a new one.
+async fn put_on(d: &TestDaemon) -> (u16, u16, Value) {
+    for _ in 0..5 {
+        let port = free_port();
+        let on = json!({ "on": true, "port": port });
+        let (status, body) = d.send(Method::PUT, "/mobile", Some(TOKEN), &on).await;
+        let message = body["message"].as_str().unwrap_or_default();
+        if !message.contains("cannot be used") {
+            return (port, status, body);
+        }
+    }
+    panic!("every port was taken");
+}
+
 async fn turn_on(d: &TestDaemon) -> Phone {
-    let port = free_port();
-    let (status, body) = d
-        .send(
-            Method::PUT,
-            "/mobile",
-            Some(TOKEN),
-            &json!({ "on": true, "port": port }),
-        )
-        .await;
+    let (port, status, body) = put_on(d).await;
     assert_eq!(status, 200, "{body}");
     Phone { port }
 }
@@ -791,10 +799,8 @@ async fn a_failed_save_leaves_mobile_off_and_nothing_listening() {
     let d = daemon("mobile-save-fails", true).await;
     // A folder where the settings file belongs: the save cannot replace it.
     std::fs::create_dir_all(d.root.join("data/mobile/settings.json")).unwrap();
-    let port = free_port();
-    let on = json!({ "on": true, "port": port });
-    let (status, _) = d.send(Method::PUT, "/mobile", Some(TOKEN), &on).await;
-    assert!(status >= 400, "{status}");
+    let (port, status, body) = put_on(&d).await;
+    assert!(status >= 400, "{status} {body}");
     assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
     let (_, body) = d.call(Method::GET, "/mobile", Some(TOKEN)).await;
     assert_eq!(
