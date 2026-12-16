@@ -110,6 +110,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     file!("icons/lucide/history.svg"),
     file!("icons/lucide/book-open.svg"),
     file!("icons/lucide/folder-tree.svg"),
+    file!("icons/lucide/tag.svg"),
     file!("icons/motion/spin-dashes.svg"),
     file!("icons/motion/spin-dots.svg"),
     file!("icons/states/unknown-8.svg"),

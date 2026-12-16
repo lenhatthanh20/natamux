@@ -9,7 +9,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::workspaces::workspace::DiffStat;
 use ui::{Chip, Tooltip, prelude::*};
 
-use super::table_columns::ColumnKey;
+use super::table_columns::{CELL_PAD, ColumnKey, LABELS_WIDTH};
 use super::table_rules::{
     ChecksTone, diff_size, format_tokens, format_usd, pull_request_cell, pull_request_number,
 };
@@ -20,8 +20,10 @@ use crate::app::dashboard_data::DashboardData;
 use crate::app::links::open_link;
 use crate::components::agent_badge::agent_name;
 use crate::components::button_style::{button_icon, quiet_button};
-use crate::components::chips::{StateChip, label_chip};
+use crate::components::chips::{StateChip, label_chip, label_tag, more_tag};
 use crate::components::colors::signal;
+use crate::components::label_colors::label_key;
+use crate::components::label_fit::{LINE_GAP, label_row, scale_of};
 use crate::components::text_size::row_text;
 use crate::sidebar::workspace_groups::short_branch;
 
@@ -125,8 +127,44 @@ pub fn diff_label(stat: Option<&DiffStat>) -> Option<AnyElement> {
     )
 }
 
-fn task_cell(row: &RowData, cx: &App) -> AnyElement {
+/// The most label tags the narrow table and the card list show; the rest go into `+N`.
+const SHORT_LABELS: usize = 2;
+
+/// Up to two label tags, then `+N` with the hidden names in its tooltip. None without labels.
+pub fn short_labels(labels: &[String], cx: &App) -> Option<AnyElement> {
+    if labels.is_empty() {
+        return None;
+    }
+    let (shown, hidden) = labels.split_at(labels.len().min(SHORT_LABELS));
+    let row = h_flex()
+        .flex_none()
+        .gap(rems_from_px(LINE_GAP))
+        .children(shown.iter().map(|name| label_tag(name, false, cx)))
+        .when(!hidden.is_empty(), |row| {
+            let names = hidden.iter().map(|name| label_key(name)).collect();
+            row.child(more_tag(hidden.len(), names, cx))
+        });
+    Some(row.into_any_element())
+}
+
+/// The Labels column: one line of tags that fit its width, the rest as `+N`.
+fn labels_cell(task: &Task, window: &Window, cx: &App) -> AnyElement {
+    if task.labels.is_empty() {
+        return div().into_any_element();
+    }
+    // The column width is in px, its padding follows the UI size.
+    let available = LABELS_WIDTH - CELL_PAD * 2.0 * scale_of(window);
+    label_row(&task.labels, available, false, window, cx)
+}
+
+/// `labels_in_task`: the table has no Labels column, so the tags follow the title.
+fn task_cell(row: &RowData, labels_in_task: bool, cx: &App) -> AnyElement {
     let task = &row.task;
+    let labels = if labels_in_task {
+        short_labels(&task.labels, cx)
+    } else {
+        None
+    };
     h_flex()
         .min_w_0()
         .gap_2()
@@ -138,6 +176,7 @@ fn task_cell(row: &RowData, cx: &App) -> AnyElement {
                     .truncate(),
             ),
         )
+        .children(labels)
         .when(row.quiet, |cell| cell.child(quiet_chip(cx)))
         .when(!row.waits.is_empty(), |cell| {
             cell.child(label_chip(format!("waits for {}", row.waits)))
@@ -183,15 +222,21 @@ fn pr_cell(row: &RowData) -> AnyElement {
         .into_any_element()
 }
 
-/// What one column shows for a row.
-pub fn cell(column: ColumnKey, row: &RowData, cx: &App) -> AnyElement {
+/// What one column shows for a row. `labels_in_task`: as `task_cell`.
+pub fn cell(
+    column: ColumnKey,
+    row: &RowData,
+    labels_in_task: bool,
+    window: &Window,
+    cx: &App,
+) -> AnyElement {
     let task = &row.task;
     match column {
         ColumnKey::Id => muted(task.id.clone())
             .buffer_font(cx)
             .truncate()
             .into_any_element(),
-        ColumnKey::Task => task_cell(row, cx),
+        ColumnKey::Task => task_cell(row, labels_in_task, cx),
         ColumnKey::State => {
             let tip = match lane_summary(task) {
                 Some(lanes) => format!("{} \u{b7} {lanes}", stage_state_label(task)),
@@ -199,6 +244,7 @@ pub fn cell(column: ColumnKey, row: &RowData, cx: &App) -> AnyElement {
             };
             tipped("state", tip, StateChip::new(task.state))
         }
+        ColumnKey::Labels => labels_cell(task, window, cx),
         ColumnKey::Agent => match (&row.note, task.agent.as_deref()) {
             (Some(note), _) => tipped("note", note.clone(), muted(note.clone()).truncate()),
             (None, None) => dash(),

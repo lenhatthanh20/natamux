@@ -108,6 +108,15 @@ fn keeps_cancel_task_out_of_the_keys_and_the_palette_because_it_asks_first() {
     assert!(command_by_id("task.task.cancelled").is_none());
 }
 
+/// T-0466: the row menus' Labels… item; it has no key, so the palette leaves it out.
+#[test]
+fn has_the_labels_menu_item_with_no_key() {
+    let labels = command_by_id("task.labels");
+    assert_eq!(labels.map(|c| c.title), Some("Labels\u{2026}"));
+    assert_eq!(shortcut_of("task.labels"), None);
+    assert_eq!(title_of("task.labels"), "Labels\u{2026}");
+}
+
 // A menu's key works with no modifier on macOS: a single key there would fire while the
 // user types in a text box.
 #[test]

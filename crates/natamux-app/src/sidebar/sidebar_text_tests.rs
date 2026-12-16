@@ -158,6 +158,7 @@ fn row_menu_puts_the_destructive_items_last() {
             "View changes",
             "Rename",
             "Add subtask…",
+            "Labels…",
             "Unpin",
             "Copy branch name",
             "Copy folder path",
@@ -199,6 +200,27 @@ fn offers_view_changes_only_with_a_workspace() {
         labels_of(&row_menu(&task(TaskState::Running), false))[0],
         "View changes"
     );
+}
+
+/// T-0466: every task, a subtask and a finished one too, can change its labels.
+#[test]
+fn offers_labels_with_the_tag_icon_to_every_task() {
+    let child = Task {
+        parent_id: Some("T-0009".into()),
+        ..task(TaskState::Done)
+    };
+    let item = MenuItem::Item {
+        id: "task.labels",
+        label: "Labels…",
+        icon: "tag",
+        command: RowCommand::Labels,
+        danger: false,
+        disabled: false,
+        hint: None,
+    };
+    for task in [task(TaskState::Running), child] {
+        assert!(row_menu(&task, false).contains(&item), "{}", task.id);
+    }
 }
 
 #[test]

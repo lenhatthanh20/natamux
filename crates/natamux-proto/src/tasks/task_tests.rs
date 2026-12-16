@@ -121,10 +121,20 @@ fn inputs_send_only_what_is_set_in_the_routes_names() {
         title: "Add subtask".into(),
         parent_id: Some("T-1".into()),
         repo: Some("natamux".into()),
+        labels: Vec::new(),
     };
     assert_eq!(
         serde_json::to_string(&task).unwrap(),
         r#"{"title":"Add subtask","parentId":"T-1","repo":"natamux"}"#
+    );
+    let labelled = NewTaskInput {
+        title: "x".into(),
+        labels: vec!["bug".into(), "ui".into()],
+        ..Default::default()
+    };
+    assert_eq!(
+        serde_json::to_string(&labelled).unwrap(),
+        r#"{"title":"x","labels":["bug","ui"]}"#
     );
     let plain = NewTaskInput {
         title: "x".into(),
@@ -134,10 +144,19 @@ fn inputs_send_only_what_is_set_in_the_routes_names() {
     let template = TemplateTaskInput {
         title: "x".into(),
         repo: Some("a".into()),
+        labels: vec![],
     };
     assert_eq!(
         serde_json::to_string(&template).unwrap(),
         r#"{"title":"x","repo":"a"}"#
+    );
+    let labelled = TemplateTaskInput {
+        labels: vec!["ui".into()],
+        ..template
+    };
+    assert_eq!(
+        serde_json::to_string(&labelled).unwrap(),
+        r#"{"title":"x","repo":"a","labels":["ui"]}"#
     );
     let patch = TaskChanges {
         title: Some("New".into()),

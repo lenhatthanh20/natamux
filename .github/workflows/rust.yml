@@ -632,7 +632,7 @@ jobs:
             code-bash code-c code-cpp code-css code-diff code-env code-gitcommit code-go
             code-gomod code-gowork code-javascript code-jsdoc code-json code-jsonc code-markdown
             code-markdown-inline code-python code-regex code-rust code-tsx code-typescript
-            code-yaml code-phpx
+            code-yaml code-phpx tasks-label-filter add-task-labels label-picker
           DOCKED: >-
             tasks-table workspace-terminal-running terminal-find workspace-terminal-needs-input
             workspace-terminal-review no-workspace workspace-preparing finished-wrap-up agents-grid
@@ -685,7 +685,7 @@ jobs:
             code-bash code-c code-cpp code-css code-diff code-env code-gitcommit code-go
             code-gomod code-gowork code-javascript code-jsdoc code-json code-jsonc code-markdown
             code-markdown-inline code-python code-regex code-rust code-tsx code-typescript
-            code-yaml code-phpx
+            code-yaml code-phpx tasks-label-filter add-task-labels label-picker
         run: |
           mkdir -p shots
           only=$ONLY

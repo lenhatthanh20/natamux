@@ -255,6 +255,8 @@ pub struct NewTaskInput {
     pub parent_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repo: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
 }
 
 /// The body of `POST /templates/:id/tasks`.
@@ -263,6 +265,9 @@ pub struct TemplateTaskInput {
     pub title: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repo: Option<String>,
+    /// Added to the template's labels.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
 }
 
 /// `EDITABLE_FIELDS`: what a person may change after a task is created.

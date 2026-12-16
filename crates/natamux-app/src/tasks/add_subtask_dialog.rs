@@ -116,6 +116,7 @@ impl DialogView for AddSubtaskDialog {
             title,
             parent_id: Some(parent.clone()),
             repo: None,
+            labels: Vec::new(),
         };
         let dashboard = self.dashboard.clone();
         // The web merges the subtask and keeps the selection; `create_task` selects the new

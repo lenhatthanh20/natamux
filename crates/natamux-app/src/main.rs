@@ -60,6 +60,7 @@ mod app {
     pub mod shots;
     pub mod shots_files;
     pub mod shots_input;
+    pub mod shots_labels;
     pub mod shots_search;
     pub mod shots_settings;
     pub mod shots_stages;
@@ -123,6 +124,8 @@ mod components {
     pub mod input_rules;
     #[cfg(test)]
     pub mod kit_metrics;
+    pub mod label_colors;
+    pub mod label_fit;
     pub mod menu;
     #[cfg(test)]
     mod menu_tests;
@@ -283,6 +286,7 @@ mod projects {
 mod sidebar {
     pub mod blur_bar;
     pub mod blur_image;
+    pub mod card_labels;
     pub mod card_rules;
     pub mod comet;
     pub mod project_buttons;
@@ -381,6 +385,11 @@ mod tasks {
     pub mod edit_rules;
     pub mod fan_out_dialog;
     pub mod frozen_order;
+    pub mod label_filter;
+    pub mod label_filter_rules;
+    pub mod label_picker;
+    pub mod label_picker_parts;
+    pub mod label_picker_rules;
     pub mod state_filter;
     pub mod state_filter_rules;
     pub mod summary_rules;

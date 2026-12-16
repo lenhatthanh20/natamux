@@ -9,6 +9,7 @@
       "id": "T-0146", "title": "Rust migration phase 3", "state": "running", "stage": "implement",
       "lanes": { "implement": "running", "test-spec": "done", "docs": "running" },
       "repo": "natamux", "agent": "claude-code", "branch": "natamux/t-0146-rust-migration-phase-3",
+      "labels": ["implement", "ui"],
       "workspace": "/work/.natamux/worktrees/T-0146",
       "stages": ["spec", "plan", "implement", "agent-review", "review"],
       "stageSince": "2026-10-22T09:05:00.000Z",
@@ -42,6 +43,7 @@
     {
       "id": "T-0141", "title": "Count tokens and cost of each task", "state": "needs-input",
       "stage": "spec", "repo": "natamux", "agent": "claude-code",
+      "labels": ["implement", "review", "performance", "ui", "docs"],
       "branch": "natamux/t-0141-task-usage", "workspace": "/work/.natamux/worktrees/T-0141",
       "stages": ["context","spec",{"id":"kind","paths":[{"id":"bug","stages":["reproduce"]},{"id":"feature","stages":["plan"]}]},{"id":"build","parallel":["test-spec","implement"]},"agent-review","security","review","release"],
       "stageSince": "2026-10-22T08:56:00.000Z",
@@ -49,13 +51,13 @@
     },
     {
       "id": "T-0137", "title": "Stable terminals for stage agents", "state": "failed",
-      "stage": "check", "repo": "natamux", "agent": "copilot",
+      "stage": "check", "repo": "natamux", "agent": "copilot", "labels": ["bug", "terminal"],
       "branch": "natamux/t-0137-stable-terminals", "workspace": "/work/.natamux/worktrees/T-0137",
       "createdAt": "2026-10-21T08:00:00.000Z", "updatedAt": "2026-10-22T09:20:00.000Z"
     },
     {
       "id": "T-0136", "title": "Sign the macOS build", "state": "blocked", "stage": "spec",
-      "repo": "natamux", "agent": "muse",
+      "repo": "natamux", "agent": "muse", "labels": ["review", "release"],
       "createdAt": "2026-10-20T08:00:00.000Z", "updatedAt": "2026-10-21T16:00:00.000Z"
     },
     {
@@ -70,7 +72,7 @@
     },
     {
       "id": "T-0139", "title": "Own terminal toggle on the Stages tab", "state": "done",
-      "stage": "release", "repo": "natamux", "agent": "claude-code",
+      "stage": "release", "repo": "natamux", "agent": "claude-code", "labels": ["ui"],
       "branch": "natamux/t-0139-own-terminal-toggle", "workspace": "/work/.natamux/worktrees/T-0139",
       "pr": "https://github.com/lenhatthanh20/natamux/pull/419",
       "prStatus": { "state": "merged", "checks": "passing" },
@@ -83,7 +85,7 @@
     },
     {
       "id": "T-0144", "title": "Install page for the native beta", "state": "running",
-      "stage": "implement", "repo": "natamux-site", "agent": "cursor",
+      "stage": "implement", "repo": "natamux-site", "agent": "cursor", "labels": ["docs"],
       "branch": "natamux/t-0144-install-page", "workspace": "/work/.natamux/worktrees/T-0144",
       "createdAt": "2026-10-22T08:30:00.000Z", "updatedAt": "2026-10-22T09:15:00.000Z"
     },

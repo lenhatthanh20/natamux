@@ -10,6 +10,7 @@ use gpui::{
 };
 use ui::prelude::*;
 
+use super::menu::MenuLayer;
 use crate::text_view::code_jump::NameAnchor;
 
 /// The gap between the popup and the line of the name.
@@ -112,10 +113,11 @@ impl PopupLayer {
             Side::Below => point(anchor.below.x, anchor.below.y + px(GAP)),
             Side::Above => point(anchor.above.x, anchor.above.y - px(GAP)),
         };
-        // A second popup over the first keeps the first one's opener.
+        // A second popup over the first keeps the first one's opener. From a menu item (Labels…)
+        // focus goes back to where the menu came from, not to the menu that is gone by then.
         let opener = match self.open.take() {
             Some(open) => open.opener,
-            None => window.focused(cx),
+            None => MenuLayer::opener(cx).or_else(|| window.focused(cx)),
         };
         let dismiss = cx.subscribe_in(&view, window, |layer, _, _: &DismissEvent, window, cx| {
             layer.hide(true, window, cx);

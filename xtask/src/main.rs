@@ -121,13 +121,15 @@ fn ci_cargo_args(options: CiOptions) -> Vec<Vec<&'static str>> {
 
 /// Views read colours from the theme, never as literals (docs/ui-spec.md, 2.3). The folders
 /// checked, each with the only files in it that may hold colour literals: in the app the colour
-/// module, the contrast test's hex data and the theme value dump test (the theme itself is JSON in `assets/`); in the UI kit
+/// module, the label palette (themes have no label colours), the contrast test's hex data and the
+/// theme value dump test (the theme itself is JSON in `assets/`); in the UI kit
 /// none yet; in the theme crate its file loader, which makes colours of the theme files (plan D24).
 const COLOUR_ROOTS: &[(&str, &[&str])] = &[
     (
         "crates/natamux-app/src",
         &[
             "components/colors.rs",
+            "components/label_colors.rs",
             "components/theme_contrast.rs",
             "app/theme_golden_tests.rs",
         ],
@@ -428,6 +430,7 @@ let f = hsla(0.1, 0.2, 0.3, 1.0);
             |file: &str| colour_literals_allowed(&Path::new(COLOUR_ROOTS[0].0).join(file));
         assert!(allowed("components/colors.rs"));
         assert!(allowed("components/theme_contrast.rs"));
+        assert!(allowed("components/label_colors.rs"));
         // A view named after the theme gets no pass.
         assert!(!allowed("theme/palette.rs"));
         assert!(!allowed("app/theme_mode.rs"));

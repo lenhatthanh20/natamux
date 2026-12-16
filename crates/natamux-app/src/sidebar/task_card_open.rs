@@ -10,11 +10,13 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use ui::{Tooltip, prelude::*};
 
 use super::blur_bar::{BlurBar, private_text};
+use super::card_labels::CARD_SIDES;
 use super::sidebar::{lucide, mono, small};
 use super::task_card::{CONTENT_INSET, inset};
 use super::workspace_row::{task_title_size, title_color};
 use super::workspace_tree::{Snapshot, WorkspaceTree};
 use crate::components::button_style::action_button;
+use crate::components::chips::label_tag;
 use crate::components::colors::{project_color, state_colors};
 use crate::sidebar::card_rules::{WaitButton, Waiting, pr_chip, stage_chip};
 use crate::sidebar::project_color::project_color as project_color_index;
@@ -34,6 +36,7 @@ impl WorkspaceTree {
         model: &TreeModel,
         snap: &Snapshot,
         pinned_row: bool,
+        outer: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let blurred = is_blurred(task, snap);
@@ -69,9 +72,10 @@ impl WorkspaceTree {
                 .into_any_element()
         });
         let subtasks = (!children.is_empty()).then(|| {
+            let inner = outer + CARD_SIDES;
             let cards: Vec<AnyElement> = children
                 .iter()
-                .map(|child| self.closed_card(child, model, snap, false, cx))
+                .map(|child| self.closed_card(child, model, snap, false, inner, cx))
                 .collect();
             div()
                 .w_full()
@@ -152,6 +156,10 @@ impl WorkspaceTree {
                 small(format!("{count} subtasks")).into_any_element(),
                 cx,
             ));
+        }
+        // The row wraps, so every label shows and no `+N` is needed.
+        for name in &task.labels {
+            chips.push(label_tag(name, blurred, cx));
         }
         inset(
             h_flex()

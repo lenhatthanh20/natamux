@@ -84,6 +84,7 @@ pub enum RowCommand {
     ViewChanges,
     Rename,
     AddSubtask,
+    Labels,
     TogglePin,
     CopyBranch,
     CopyFolder,
@@ -123,6 +124,7 @@ pub fn row_menu(task: &Task, pinned: bool) -> Vec<MenuItem<RowCommand>> {
             RowCommand::AddSubtask,
         ));
     }
+    items.push(item("task.labels", "Labels…", "tag", RowCommand::Labels));
     items.push(if pinned {
         item("row.unpin", "Unpin", "pin-off", RowCommand::TogglePin)
     } else {

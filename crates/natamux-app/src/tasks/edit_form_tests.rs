@@ -189,7 +189,7 @@ fn t19_the_priority_menu_picks_what_is_saved(cx: &mut TestAppContext) {
 
 /// Tab in each stop, and Esc in the title, as they are today (D34 keeps them): a box takes the
 /// Tab as text (the one-line boxes too, see "Bugs found"), the button keeps the focus, and Esc
-/// leaves the form open.
+/// leaves the form open. The labels box starts empty: the task's labels are chips (T-0466).
 #[gpui::test]
 fn t19_tab_and_esc_do_what_they_do_today(cx: &mut TestAppContext) {
     let (root, dashboard, cx) = root(cx);
@@ -227,11 +227,11 @@ fn t19_tab_and_esc_do_what_they_do_today(cx: &mut TestAppContext) {
     assert_eq!(
         seen,
         [
-            "title: focus title, texts [\"x\\t\", \"A coupon larger than the cart total gives a negative amount at checkout.\", \"bug\", \"\"]",
-            "notes: focus notes, texts [\"Rust migration phase 1\", \"x\\t\", \"bug\", \"\"]",
+            "title: focus title, texts [\"x\\t\", \"A coupon larger than the cart total gives a negative amount at checkout.\", \"\", \"\"]",
+            "notes: focus notes, texts [\"Rust migration phase 1\", \"x\\t\", \"\", \"\"]",
             "labels: focus labels, texts [\"Rust migration phase 1\", \"A coupon larger than the cart total gives a negative amount at checkout.\", \"x\\t\", \"\"]",
-            "depends on: focus depends on, texts [\"Rust migration phase 1\", \"A coupon larger than the cart total gives a negative amount at checkout.\", \"bug\", \"x\\t\"]",
-            "priority: focus priority, texts [\"Rust migration phase 1\", \"A coupon larger than the cart total gives a negative amount at checkout.\", \"bug\", \"\"]",
+            "depends on: focus depends on, texts [\"Rust migration phase 1\", \"A coupon larger than the cart total gives a negative amount at checkout.\", \"\", \"x\\t\"]",
+            "priority: focus priority, texts [\"Rust migration phase 1\", \"A coupon larger than the cart total gives a negative amount at checkout.\", \"\", \"\"]",
             "escape: form open true, focus title, title kept true",
         ]
     );

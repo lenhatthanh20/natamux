@@ -45,7 +45,8 @@ Options:
   --title <text>        task edit: new title
   --description <text>  task create, task edit: notes
   --priority <name>     task create, task edit: {priorities}
-  --label <name>        task create, task edit: label (repeat for more)
+  --label <name>        task create, task edit: label, stored in lower case (repeat for more);
+                        at most 10 labels of 24 characters
   --agent <name>        task create: agent that works on the task; agent start: which agent
   --depends-on <id>     task create, task edit: task that must finish first (repeat for more)
   --prompt <text>       agent start: first prompt (default: the task title and notes)

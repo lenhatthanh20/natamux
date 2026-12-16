@@ -1,6 +1,6 @@
 //! Workflow tests T7 and T17 (plan 7.5): a title an input method commits, then Enter, adds one
 //! task; Enter adds once; Mod+Enter and the Start a task button open Start a task with the title;
-//! the project and template menus pick what Enter adds.
+//! the project and template menus pick what Enter adds; the Labels field (T-0466) adds labels.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,6 +15,7 @@ use crate::app::fake_daemon;
 use crate::app::test_driver::{activate, click_on, press, text_of, type_text};
 use crate::app::test_views::{self, Counted};
 use crate::components::dialog::DialogLayer;
+use crate::tasks::label_picker_rules::Suggestion;
 use crate::workspaces::new_workspace_dialog::NewWorkspaceDialog;
 
 #[gpui::test]
@@ -118,9 +119,12 @@ fn t17_the_start_button_opens_start_a_task_with_the_title(cx: &mut TestAppContex
 fn t17_the_project_and_template_menus_pick_what_enter_adds(cx: &mut TestAppContext) {
     let (_, dashboard, cx) = test_views::init_opener(cx);
     let dialog = open_dialog(&dashboard, cx);
-    // Title, Project, Template, Start a task, Add: two projects and two templates.
-    assert_eq!(cx.update(|_, cx| DialogLayer::top_ring(cx).len()), 5);
+    // Title, Labels, Project, Template, Start a task, Add: two projects and two templates.
+    assert_eq!(cx.update(|_, cx| DialogLayer::top_ring(cx).len()), 6);
+    // Review T-0466 finding 1: a picked label is kept when a template is picked too.
     press(cx, "tab");
+    type_text(cx, "hotfix");
+    press(cx, "enter tab");
     activate(cx);
     click_on(cx, "MENU_ITEM-natamux-site");
     press(cx, "tab");
@@ -133,7 +137,7 @@ fn t17_the_project_and_template_menus_pick_what_enter_adds(cx: &mut TestAppConte
         picked,
         (Some("natamux-site".to_string()), Some("bug".to_string()))
     );
-    press(cx, "shift-tab shift-tab");
+    press(cx, "shift-tab shift-tab shift-tab");
     type_text(cx, "Crash");
     press(cx, "enter");
     let added = titled(&dashboard, "Crash", cx);
@@ -141,5 +145,42 @@ fn t17_the_project_and_template_menus_pick_what_enter_adds(cx: &mut TestAppConte
     assert_eq!(added[0].repo.as_deref(), Some("natamux-site"));
     let template = fake_daemon::shared().list_templates().unwrap();
     let bug = template.iter().find(|t| t.id == "bug").unwrap();
-    assert_eq!(added[0].labels, bug.labels);
+    let mut labels = bug.labels.clone();
+    labels.push("hotfix".into());
+    assert_eq!(added[0].labels, labels);
+}
+
+/// T-0466 acceptance 3 and 3a: the Labels field lists the labels of every task, "rev" + Enter
+/// adds `review`, a new name gets a Create row, Backspace in the empty box removes the last chip,
+/// and the task is made with the labels.
+#[gpui::test]
+fn the_labels_field_adds_known_and_new_labels(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    type_text(cx, "Labelled");
+    press(cx, "tab");
+    let picker = dialog.read_with(cx, |dialog, _| dialog.labels.clone());
+    let rows = |cx: &mut VisualTestContext| picker.read_with(cx, |view, cx| view.rows(cx));
+    let first = |cx: &mut VisualTestContext| rows(cx).first().cloned();
+    assert!(rows(cx).iter().any(|row| row.name() == "implement"));
+    type_text(cx, "rev");
+    assert_eq!(
+        first(cx),
+        Some(Suggestion::Known {
+            name: "review".into(),
+            count: 2,
+        })
+    );
+    press(cx, "enter");
+    type_text(cx, "hotfix");
+    assert_eq!(first(cx), Some(Suggestion::Create("hotfix".into())));
+    press(cx, "enter");
+    type_text(cx, "ui");
+    press(cx, "enter backspace");
+    // Added labels leave the list.
+    assert!(!rows(cx).iter().any(|row| row.name() == "review"));
+    press(cx, "shift-tab enter");
+    let added = titled(&dashboard, "Labelled", cx);
+    assert_eq!(added.len(), 1, "{added:?}");
+    assert_eq!(added[0].labels, ["review", "hotfix"]);
 }

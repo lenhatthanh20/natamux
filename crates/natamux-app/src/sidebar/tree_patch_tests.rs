@@ -12,6 +12,7 @@ use natamux_proto::terminals::list::TerminalList;
 use super::super::{TreeInput, TreeModel};
 use crate::sidebar::card_rules::opened_folds;
 use crate::sidebar::sidebar_tree::with_fold;
+use crate::sidebar::tree_lines::{LinesChange, changed_lines};
 use crate::sidebar::workspace_groups::{Hold, held_id, next_hold};
 
 const STATES: [TaskState; 10] = [
@@ -242,4 +243,28 @@ fn a_switch_and_a_new_state_are_patched_but_a_new_project_is_not() {
     let model = TreeModel::build(&world.input());
     world.change(at, |task| task.state = TaskState::Done);
     assert!(model.patch(&world.input()).is_none());
+}
+
+// T-0466: labels are not part of the grouping, but the card draws them, so its line must change.
+#[test]
+fn a_labels_only_change_is_patched_and_redraws_its_card() {
+    let mut dice = Dice(11);
+    let mut world = World::new(&mut dice);
+    let model = TreeModel::build(&world.input());
+    let at = world
+        .tasks
+        .iter()
+        .position(|task| model.line_of(&format!("task:{}", task.id)).is_some())
+        .unwrap();
+    let line = model
+        .line_of(&format!("task:{}", world.tasks[at].id))
+        .unwrap();
+    world.change(at, |task| task.labels = vec!["bug".into(), "ui".into()]);
+    let input = world.input();
+    let patched = model.patch(&input).expect("patched");
+    assert_same(&patched, &TreeModel::build(&input), 11, 0);
+    match changed_lines(&model.lines, &patched.lines) {
+        LinesChange::Range(range) => assert!(range.contains(&line), "{range:?}, line {line}"),
+        other => panic!("the card's line must be drawn again: {other:?}"),
+    }
 }

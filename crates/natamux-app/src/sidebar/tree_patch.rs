@@ -9,6 +9,7 @@ use natamux_proto::tasks::task::Task;
 
 use super::{TreeInput, TreeModel};
 use crate::sidebar::workspace_groups::WorkspaceGroups;
+use crate::tasks::label_filter_rules::LabelFilter;
 use crate::tasks::task_attention::filter_task_refs;
 
 impl TreeModel {
@@ -131,7 +132,8 @@ fn keeps_place(was: &Task, now: &Task, filter: &str) -> bool {
 }
 
 fn matches(task: &Task, filter: &str) -> bool {
-    let found = filter_task_refs(std::slice::from_ref(task), None, filter);
+    let no_labels = LabelFilter::default();
+    let found = filter_task_refs(std::slice::from_ref(task), None, filter, &no_labels);
     filter.trim().is_empty() || !found.is_empty()
 }
 

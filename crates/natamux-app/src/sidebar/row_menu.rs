@@ -1,7 +1,7 @@
 //! The row menu of a workspace and its commands (docs/ui-spec.md 4.9): Answer (needs input), Rename,
-//! Add subtask…, Pin to the top / Unpin, Copy branch name, Copy folder path, Cancel task (not for
-//! a finished task), Remove workspace, Delete task. The items are `sidebar_text::row_menu`; the
-//! dialogs of other screens open through their `open`.
+//! Add subtask…, Labels… (the label popover), Pin to the top / Unpin, Copy branch name, Copy folder
+//! path, Cancel task (not for a finished task), Remove workspace, Delete task. The items are
+//! `sidebar_text::row_menu`; the dialogs of other screens open through their `open`.
 //! The project menu opens here too; `project_header` runs its commands.
 
 use std::rc::Rc;
@@ -20,6 +20,7 @@ use crate::sidebar::sidebar_text::{
     MenuItem, ProjectCommand, ProjectMenuInput, RowCommand, project_menu, row_menu,
 };
 use crate::tasks::add_subtask_dialog;
+use crate::tasks::label_picker;
 use crate::tasks::task_confirms::{confirm_cancel_task, confirm_delete_task};
 use crate::workspaces::remove_workspace_dialog;
 
@@ -168,6 +169,7 @@ impl WorkspaceTree {
             }),
             RowCommand::Rename => self.start_rename(task_id, window, cx),
             RowCommand::AddSubtask => add_subtask_dialog::open(task, window, cx),
+            RowCommand::Labels => label_picker::open(&self.dashboard, &task, window, cx),
             RowCommand::TogglePin => self
                 .dashboard
                 .update(cx, |dashboard, cx| dashboard.toggle_pin(task_id, cx)),

@@ -77,7 +77,7 @@ Scope: tasks only. No sprints, no teams, no rosters, no diaries.
 
 | Feature | Tag |
 |---|---|
-| Task fields: id, title, description, state, priority, labels, agent, workspace, branch, PR link, created and updated time | MVP |
+| Task fields: id, title, description, state, priority, labels (done: normalised, up to 10 of 24 characters, coloured chips in the sidebar and the table, a label filter, a **Labels…** popover with type-ahead and colour override), agent, workspace, branch, PR link, created and updated time | MVP |
 | States: `draft`, `ready`, `running`, `needs-input`, `review`, `blocked`, `failed`, `done`, `cancelled` | MVP |
 | Create a task from the app, the CLI, or an agent | MVP |
 | Subtasks (one level). Done: add them in the details of a task (which counts how many are done), with **Add subtask…** in the row menu, or with `natamux task create --parent`; a subtask shows its parent, its context names the parent, it starts from the parent's branch, and its pull request goes into the parent's branch; the next stage of the parent waits for open subtasks and pulls their merged work | v1 |

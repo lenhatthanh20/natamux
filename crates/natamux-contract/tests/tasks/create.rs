@@ -118,3 +118,28 @@ async fn edit() {
     })
     .await;
 }
+
+/// Labels are our own rule (T-0466), so only the Rust daemon is asked.
+#[tokio::test]
+#[ignore = "needs the Rust daemon: the daemon-contract CI job"]
+async fn labels_are_normalised_and_limited() {
+    let (_, rust) = natamux_contract::daemon::daemons();
+    let body = json!({ "title": "CT-2301: Labels", "labels": ["  Implement ", "implement", "UI"] });
+    let made = post(&rust, "/tasks", body).await;
+    assert!(made.status < 300, "{}", made.body);
+    assert_eq!(made.body["task"]["labels"], json!(["implement", "ui"]));
+    let patch = |body: Value| call(&rust, Method::PATCH, "/tasks/CT-2301", Body::Json(body));
+    let changed = patch(json!({ "labels": [" Bug ", "BUG", "Ui "] })).await;
+    assert!(changed.status < 300, "{}", changed.body);
+    assert_eq!(changed.body["task"]["labels"], json!(["bug", "ui"]));
+    let eleven: Vec<String> = (0..11).map(|n| format!("l{n}")).collect();
+    let body = json!({ "title": "CT-2302: x", "labels": eleven });
+    let too_many = post(&rust, "/tasks", body).await;
+    assert_eq!(too_many.status, 400);
+    let long = "x".repeat(25);
+    let too_long = patch(json!({ "labels": [long] })).await;
+    assert_eq!(too_long.status, 400);
+    let stored = get(&rust, "/tasks/CT-2301").await;
+    assert_eq!(stored.body["task"]["labels"], json!(["bug", "ui"]));
+    assert_eq!(get(&rust, "/tasks/CT-2302").await.status, 404);
+}

@@ -71,6 +71,7 @@ fn a_saved_view_reads_back_the_same() {
         clean_on_save: true,
         show_root_folder: false,
         file_associations: vec![("inc".into(), "PHP".into()), ("phpx".into(), "PHP".into())],
+        label_colors: BTreeMap::from([("ui".into(), 4), ("bug".into(), 12)]),
     };
     state.remember_base("r1", "main");
     let folder = temp_folder("round");
@@ -655,4 +656,29 @@ fn show_root_folder_starts_on_and_reads_back() {
     assert!(!off.show_root_folder);
     let saved: Value = serde_json::from_str(&off.to_json()).unwrap();
     assert_eq!(saved["showRootFolder"], json!(false));
+}
+
+#[test]
+fn label_colours_are_read_back_and_a_bad_index_is_dropped() {
+    let state = ViewState::parse(
+        r#"{"labelColors": {"ui": 4, "bug": 12, "big": 13, "neg": -1, "text": "x", "": 2}}"#,
+    );
+    assert_eq!(
+        state.label_colors,
+        BTreeMap::from([("bug".to_owned(), 12), ("ui".to_owned(), 4)])
+    );
+    assert_eq!(ViewState::parse(&state.to_json()), state);
+    assert!(ViewState::parse("{}").label_colors.is_empty());
+}
+
+#[test]
+fn a_label_colour_is_set_by_normalised_name_and_reset() {
+    let mut state = ViewState::default();
+    state.set_label_color("  UI ", 4);
+    state.set_label_color("bug", 13);
+    assert_eq!(state.label_colors, BTreeMap::from([("ui".to_owned(), 4)]));
+    state.set_label_color("ui", 7);
+    assert_eq!(state.label_colors.get("ui"), Some(&7));
+    state.reset_label_color("Ui");
+    assert!(state.label_colors.is_empty());
 }

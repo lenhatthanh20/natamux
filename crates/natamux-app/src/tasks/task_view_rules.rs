@@ -6,9 +6,12 @@ use std::borrow::Borrow;
 use natamux_proto::projects::repo::Repo;
 use natamux_proto::tasks::task::{Task, TaskState};
 
+use super::label_filter_rules::LABEL_MISS;
 use super::task_changes::task_of;
 use super::task_rules::{state_label, uncommitted_sentence};
-use super::task_sort::STATE_ORDER;
+use super::task_sort::{STATE_ORDER, SortKey, TaskSort};
+use crate::app::dashboard_data::Part;
+use crate::app::view_state::Layout;
 
 /// Under this main width the state chips fold into one State button.
 pub const MENU_BELOW: f32 = 900.0;
@@ -62,9 +65,13 @@ pub fn main_content(
     }
     let search = search.trim();
     if search.is_empty() {
-        let state = state_label(state_filter.unwrap_or(TaskState::Draft)).to_lowercase();
+        // No search and no state: only the label filter can hide every task.
+        let title = match state_filter {
+            Some(state) => format!("No tasks are {}", state_label(state).to_lowercase()),
+            None => LABEL_MISS.into(),
+        };
         MainContent::FilterMiss {
-            title: format!("No tasks are {state}"),
+            title,
             body: "Clear the filter to see every task.",
         }
     } else {
@@ -72,6 +79,28 @@ pub fn main_content(
             title: format!("No tasks match \u{201c}{search}\u{201d}"),
             body: "Check the spelling or clear the filter.",
         }
+    }
+}
+
+/// What the order of the rows reads: the filter and the sort are in View; Repos for the
+/// progress, which reads the settings of each project.
+pub fn order_parts(sort: TaskSort) -> Vec<Part> {
+    let mut parts = vec![Part::Tasks, Part::View, Part::Repos];
+    match sort.map(|sort| sort.key) {
+        Some(SortKey::Changes) => parts.push(Part::DiffStats),
+        Some(SortKey::Cost) => parts.push(Part::Usage),
+        _ => {}
+    }
+    parts
+}
+
+/// What the rows of each layout show beside the task (`RowData::of`, the progress Next
+/// column). The board is cached, so it also follows the selection and the filter in View.
+pub fn row_parts(layout: Layout) -> &'static [Part] {
+    match layout {
+        Layout::Table => &[Part::Activity, Part::DiffStats, Part::Usage, Part::Repos],
+        Layout::Board => &[Part::Tasks, Part::View, Part::DiffStats],
+        Layout::Progress => &[Part::Repos, Part::Activity],
     }
 }
 
@@ -293,6 +322,13 @@ mod tests {
             main_content(true, None, 3, 0, "", Some(TaskState::Review)),
             MainContent::FilterMiss {
                 title: "No tasks are in review".into(),
+                body: "Clear the filter to see every task.",
+            }
+        );
+        assert_eq!(
+            main_content(true, None, 3, 0, "", None),
+            MainContent::FilterMiss {
+                title: LABEL_MISS.into(),
                 body: "Clear the filter to see every task.",
             }
         );

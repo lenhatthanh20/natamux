@@ -7,6 +7,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use natamux_client::{ClientError, DashboardEvent, LinkStatus, SendEventAnswer};
+use natamux_core::tasks::task::normalise_labels;
 use natamux_proto::agents::activity::{TaskActivity, TaskUsage};
 use natamux_proto::agents::custom::CustomAgent;
 use natamux_proto::agents::start::StartAgentInput;
@@ -409,6 +410,8 @@ impl FakeDaemon {
         data.hooks.failure("create_task")?;
         let mut task = data.new_task(&input.title, input.repo);
         task.parent_id = input.parent_id;
+        // As the daemon stores them; its limits are not checked here.
+        task.labels = normalise_labels(&input.labels);
         data.tasks.insert(0, task.clone());
         data.tasks_changed();
         Ok(task)
@@ -429,7 +432,9 @@ impl FakeDaemon {
         let mut task = data.new_task(&input.title, input.repo);
         task.description = template.description;
         task.priority = template.priority;
-        task.labels = template.labels;
+        let mut labels = template.labels;
+        labels.extend(input.labels);
+        task.labels = normalise_labels(&labels);
         data.tasks.insert(0, task.clone());
         data.tasks_changed();
         Ok(task)

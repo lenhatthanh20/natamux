@@ -16,6 +16,7 @@ use super::menu_bar::{force_menu_row, open_under};
 use super::options::{CodeLang, Shot};
 use super::shortcuts::{FindInTerminal, OpenRowMenu};
 use super::shots_files;
+use super::shots_labels;
 use super::shots_search;
 use super::shots_settings;
 use super::shots_stages;
@@ -29,7 +30,7 @@ use super::window::Root;
 use crate::projects::rename_project_dialog;
 use crate::sidebar::blur_bar;
 use crate::tasks::task_time::parse_iso_ms;
-use crate::tasks::{add_subtask_dialog, add_task_dialog, fan_out_dialog};
+use crate::tasks::{add_subtask_dialog, add_task_dialog, fan_out_dialog, label_picker};
 use crate::terminals::terminal_cache::{TerminalCache, terminal_key};
 use crate::workspaces::{new_workspace_dialog, remove_finished, remove_workspace_dialog};
 
@@ -355,6 +356,9 @@ fn enter(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::Contex
                 rename_project_dialog::open(&dashboard, repo, window, cx);
             }
         }
+        Shot::TasksLabelFilter => shots_labels::enter(&dashboard, window, cx),
+        Shot::AddTaskLabels => add_task_dialog::open_labels_shot(&dashboard, window, cx),
+        Shot::LabelPicker => label_picker::open_shot(&dashboard, window, cx),
         Shot::FilterMiss => {
             let filter = root.filter(cx);
             filter.set_text("zebra", window, cx);

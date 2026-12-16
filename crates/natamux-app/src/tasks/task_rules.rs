@@ -9,6 +9,10 @@ use super::task_time::{AgeStyle, format_age};
 /// `stageName`: one catalog table for the sidebar and the table.
 pub use crate::sidebar::sidebar_tree::stage_name;
 
+#[path = "task_labels.rs"]
+mod labels;
+pub use labels::all_labels;
+
 /// The name of a state in the dashboard. It is not `TaskState::label`: review reads "In review".
 pub fn state_label(state: TaskState) -> &'static str {
     match state {

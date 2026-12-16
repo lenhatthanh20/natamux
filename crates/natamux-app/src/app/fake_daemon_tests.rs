@@ -101,6 +101,7 @@ fn a_feed_gets_everything_then_each_change() {
             title: "Add a subtask".into(),
             parent_id: Some("T-0146".into()),
             repo: None,
+            labels: Vec::new(),
         })
         .unwrap();
     assert_eq!(task.id, "T-0201");
@@ -279,10 +280,12 @@ fn removes_a_project_and_creates_from_a_template() {
             TemplateTaskInput {
                 title: "Fix: the toast".into(),
                 repo: None,
+                labels: vec!["UI".into(), "bug".into()],
             },
         )
         .unwrap();
-    assert_eq!(task.labels, ["bug"]);
+    // The picker's labels come after the template's, normalised, repeats once.
+    assert_eq!(task.labels, ["bug", "ui"]);
     assert_eq!(task.priority, "high");
 }
 
@@ -471,4 +474,17 @@ fn takes_the_branch_of_the_input() {
         })
         .unwrap();
     assert_eq!(task.branch.as_deref(), Some("ABC-12"));
+}
+
+#[test]
+fn a_new_task_keeps_its_labels_normalised() {
+    let fake = FakeDaemon::default();
+    let task = fake
+        .create_task(NewTaskInput {
+            title: "Labelled".into(),
+            labels: vec!["  Implement ".into(), "implement".into(), "UI".into()],
+            ..NewTaskInput::default()
+        })
+        .unwrap();
+    assert_eq!(task.labels, ["implement", "ui"]);
 }

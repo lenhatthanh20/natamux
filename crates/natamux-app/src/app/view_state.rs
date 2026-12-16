@@ -2,12 +2,12 @@
 //! in the app's data folder. The rules of each part are `app/view_rules.rs` and
 //! `sidebar/sidebar_tree.rs`; this file reads and writes them.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use natamux_proto::tasks::task::TaskState;
 use serde_json::{Map, Value, json};
 
-use crate::app::appearance_rules::clamp_zoom_level;
 use crate::app::editor_font::EditorFont;
 use crate::app::layout_mode::{DETAILS_WIDTH, SIDEBAR_WIDTH};
 use crate::app::theme_catalog::ThemeNames;
@@ -22,8 +22,8 @@ use crate::terminals::pane_rules::{PaneLayout, parse_pane_layout};
 
 #[path = "view_parts.rs"]
 mod parts;
-use parts::flag;
 pub use parts::{DiffFlags, Layout};
+use parts::{flag, label_colors_json, label_colors_of, text_or, zoom_level_of};
 
 pub const FILE_NAME: &str = "view.json";
 /// The sidebar (`sidebarWidth`); the default is `SIDEBAR_WIDTH`.
@@ -111,6 +111,8 @@ pub struct ViewState {
     /// `fileAssociations`: the user's extra extensions, extension to language name
     /// (`files/file_types.rs`).
     pub file_associations: Associations,
+    /// `labelColors`: a label's palette index chosen by the user, by normalised name (T-0466).
+    pub label_colors: BTreeMap<String, usize>,
 }
 
 impl Default for ViewState {
@@ -155,6 +157,7 @@ impl Default for ViewState {
             clean_on_save: false,
             show_root_folder: true,
             file_associations: Vec::new(),
+            label_colors: BTreeMap::new(),
         }
     }
 }
@@ -314,6 +317,7 @@ impl ViewState {
             clean_on_save: flag(map.get("cleanOnSave"), default.clean_on_save),
             show_root_folder: flag(map.get("showRootFolder"), default.show_root_folder),
             file_associations: associations_of(map.get("fileAssociations")),
+            label_colors: label_colors_of(map.get("labelColors")),
         }
     }
 
@@ -333,7 +337,7 @@ impl ViewState {
             .iter()
             .map(|(repo, base)| (repo.clone(), Value::from(base.as_str())))
             .collect();
-        let value = json!({
+        let mut value = json!({
             "folds": folds,
             "blurred": self.blurred,
             "pinned": self.pinned,
@@ -396,6 +400,10 @@ impl ViewState {
                 .map(|(from, to)| (from.clone(), Value::from(to.as_str())))
                 .collect::<Map<String, Value>>(),
         });
+        // Added after: one more key in `json!` may pass the macro recursion limit.
+        if let Some(map) = value.as_object_mut() {
+            map.insert("labelColors".into(), label_colors_json(&self.label_colors));
+        }
         format!("{value:#}\n")
     }
 }
@@ -427,16 +435,6 @@ fn associations_of(value: Option<&Value>) -> Associations {
         .filter_map(|(from, to)| Some((clean(from), lang_named(to.as_str()?)?.name.to_owned())))
         .filter(|(from, _)| !from.is_empty())
         .collect()
-}
-
-fn text_or(value: Option<&Value>, fallback: &str) -> String {
-    value.and_then(Value::as_str).unwrap_or(fallback).to_owned()
-}
-
-/// Not a number: 0. A number out of range: the nearest level.
-fn zoom_level_of(value: Option<&Value>) -> i32 {
-    // `as` saturates, so a huge number still lands on a limit.
-    clamp_zoom_level(value.and_then(Value::as_f64).unwrap_or(0.).round() as i32)
 }
 
 /// A missing or broken file is the default view: it never stops the app, and the next save

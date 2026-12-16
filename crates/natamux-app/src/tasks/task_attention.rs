@@ -334,7 +334,8 @@ mod tests {
             with("T-0002", TaskState::Review, ""),
             with("T-0012", TaskState::Running, ""),
         ];
-        let borrowed = count_by_state(filter_task_refs(&tasks, None, "T-000"));
+        let no_labels = crate::tasks::label_filter_rules::LabelFilter::default();
+        let borrowed = count_by_state(filter_task_refs(&tasks, None, "T-000", &no_labels));
         assert_eq!(
             borrowed,
             count_by_state(&filter_tasks(&tasks, None, "T-000"))

@@ -220,9 +220,9 @@ pub const COMMANDS: &[Command] = &[
         &["Delete"],
         &[TREE],
     ),
-    // Menu items with no key of their own: the row, project and table menus run them; the key
-    // of an item that has one comes from its command above.
+    // Menu items with no key of their own, run by the row, project and table menus.
     command("task.add-subtask", "Add subtask\u{2026}", Task),
+    command("task.labels", "Labels\u{2026}", Task),
     command("task.show-details", "Show details", Task),
     command("task.view-changes", "View changes", Task),
     command("row.pin", "Pin to the top", Task),

@@ -172,6 +172,25 @@ fn puts_a_task_from_a_template_in_the_repository_it_is_given() {
 }
 
 #[test]
+fn adds_the_labels_it_is_given_after_the_template_labels() {
+    let f = fixture("labels");
+    f.templates
+        .save(Some(
+            &json!({ "name": "Bug fix", "title": "Fix", "labels": ["bug"] }),
+        ))
+        .unwrap();
+
+    let body = json!({ "title": "Fix it", "labels": [" UI ", "BUG", "  "] });
+    let task = f.templates.create_task("bug-fix", Some(&body)).unwrap();
+    assert_eq!(task.labels, ["bug", "ui"]);
+
+    // The sum keeps the task limit.
+    let many: Vec<String> = (0..10).map(|n| format!("l{n}")).collect();
+    let body = json!({ "title": "Fix more", "labels": many });
+    assert!(f.templates.create_task("bug-fix", Some(&body)).is_err());
+}
+
+#[test]
 fn refuses_an_unknown_template_and_an_empty_title() {
     let f = fixture("refuse");
     let unknown = f

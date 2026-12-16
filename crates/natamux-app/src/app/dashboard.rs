@@ -27,6 +27,7 @@ use crate::components::toast_rules::{ToastTone, Toasts, toast_duration};
 use crate::sidebar::card_rules::opened_folds;
 use crate::sidebar::sidebar_tree::with_fold;
 use crate::tasks::delete_finished::DeleteQueue;
+use crate::tasks::label_filter_rules::LabelFilter;
 use crate::tasks::task_sort::{SortKey, TaskSort, next_sort};
 use crate::terminals::pane_rules::PaneLayout;
 use crate::terminals::terminal_cache::TerminalCache;
@@ -106,6 +107,7 @@ pub struct Dashboard {
     /// The sidebar filter text.
     pub filter: String,
     pub state_filter: Option<TaskState>,
+    pub label_filter: LabelFilter,
     pub sort: TaskSort,
     pub bulk: BulkRuns,
     pub deletes: DeleteQueue,
@@ -155,6 +157,7 @@ impl Dashboard {
             terminal_readers: RefCell::new(BTreeMap::new()),
             filter: String::new(),
             state_filter: None,
+            label_filter: LabelFilter::default(),
             sort: None,
             bulk: BulkRuns::default(),
             deletes: DeleteQueue::default(),
@@ -485,16 +488,13 @@ mod whats_new_state;
 
 #[path = "details_writes.rs"]
 mod details_writes;
-
 #[path = "git_writes.rs"]
 mod git_writes;
-
 #[path = "tab_state.rs"]
 pub mod tabs;
 
 #[path = "dashboard_saves.rs"]
 mod saves;
-
 #[path = "dashboard_session.rs"]
 mod session;
 pub use session::SavedView;

@@ -76,6 +76,7 @@ impl Dashboard {
                 TemplateTaskInput {
                     title: input.title,
                     repo: input.repo,
+                    labels: input.labels,
                 },
             ),
             _ => source.create_task(input),
