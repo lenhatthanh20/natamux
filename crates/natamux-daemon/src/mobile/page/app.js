@@ -272,21 +272,21 @@ async function loadFiles(t) {
 }
 const pressChips = () => $$("[data-q]", chipsEl)
   .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.q === ta.value)));
+// Keep focus off the chip: a focused chip shows the hint, the composer grows and moves the row before release.
+chipsEl.addEventListener("mousedown", (e) => e.target.closest("[data-q],[data-next]") && e.preventDefault());
 chipsEl.addEventListener("click", (e) => {
   const nx = e.target.closest("[data-next]"), b = e.target.closest("[data-q]");
   if (nx) { const n = needsList().find((x) => x !== S.cur); if (n) switchTask(n.id); return; }
   if (!b || sendB.dataset.state !== "idle") return;
-  ta.value = b.dataset.q; S.chip = { k: chipsEl._g, v: b.dataset.q };
-  counter(); pressChips(); $("#composer").removeAttribute("data-err");
-  $("#note").textContent = `Send answers ${b.dataset.q}`;
+  ta.value = b.dataset.q; S.chip = { k: chipsEl._g, v: b.dataset.q }; counter(); pressChips();
+  $("#composer").removeAttribute("data-err"); $("#note").textContent = `Send answers ${b.dataset.q}`;
   sendB.focus({ preventScroll: true }); // not the field: no keyboard over the terminal
 });
 // A chip's answer fits only the question it came from; typed drafts stay.
 function dropChip() {
   const c = S.chip;
   if (!c || c.k === chipsEl._g || sendB.dataset.state !== "idle") return; // a send in flight keeps it
-  S.chip = null;
-  if (ta.value === c.v) { ta.value = ""; counter(); pressChips(); $("#note").textContent = NOTE(); }
+  S.chip = null; if (ta.value === c.v) { ta.value = ""; counter(); pressChips(); $("#note").textContent = NOTE(); }
 }
 chipsEl.addEventListener("chipschange", dropChip);
 // Header and composer float over the terminal; keep its padding in step with their height.

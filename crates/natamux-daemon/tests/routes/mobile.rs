@@ -396,7 +396,10 @@ async fn a_failed_logout_or_revoke_write_leaves_an_error_audit_line() {
             .lines()
             .find(|l| l.contains(&format!(" {name} ")))
             .unwrap_or_else(|| panic!("no {name} line: {audit}"));
-        assert!(line.contains("result=error") && line.contains(&id), "{line}");
+        assert!(
+            line.contains("result=error") && line.contains(&id),
+            "{line}"
+        );
     }
 }
 

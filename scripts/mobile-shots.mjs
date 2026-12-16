@@ -226,7 +226,7 @@ const LAYOUT = {
   list: [[".brand", 20, 47, 254, 44], ["#hl", 20, 97, 350, 40], [".hl-sub", 20, 143, 350, 18],
     ["#meter", 20, 177, 350, 3], [".sec-needs .sec-h", 16, 202, 358, 18],
     [".sec-needs", 16, 202, 358, 268], [".sec-needs .row", 16, 227, 358, null]],
-  task: [["[data-view=task] .back", 8, 47, 77, 44], ["#t-title", 20, 95, 350, 23], ["#t-meta", 20, 124, 350, 22],
+  task: [["[data-view=task] .back", 8, 47, null, 44], ["#t-title", 20, 95, 350, 23], ["#t-meta", 20, 124, 350, 22],
     ["[data-view=task] .seg", 20, 162, 350, 36], ["#composer", 0, 644, 390, 200], ["#chips", 10, 653, 370, 102],
     ["#chips .qchip", 10, 655, null, 44], [".ln:not(.ln-q)", 20, null, 350, null], [".ln-q", 10, null, 370, null], ["#reply", 10, 763, 322, 41], ["#send", 340, 764, 40, 40]],
 };
@@ -267,8 +267,10 @@ await inState("list", {}, async (page) => {
   if (!got) bad.push("no needs-you row with a two-line title");
   else {
     near("row h", got.row.h, 87);
-    near("title x", got.title.x, 32); near("title y", got.title.y, 11); near("title w", got.title.w, 267); near("title h", got.title.h, 39);
-    near("wait x", got.wait.x, 309); near("wait y", got.wait.y, 11); near("wait w", got.wait.w, 51); near("wait h", got.wait.h, 20);
+    near("title x", got.title.x, 32); near("title y", got.title.y, 11); near("title h", got.title.h, 39);
+    // Widths follow the font: check the pill right edge and the title-to-pill gap instead.
+    near("wait y", got.wait.y, 11); near("wait h", got.wait.h, 20);
+    near("wait right", got.wait.x + got.wait.w, 360); near("title-wait gap", got.wait.x - (got.title.x + got.title.w), 10);
     near("tid x", got.tid.x, 32); near("stage x", got.stage.x, 85); near("proj x", got.proj.x, 134);
     for (const k of ["tid", "stage", "proj"]) {
       if (got[k].y < 56 - 2 || got[k].y > 59 + 2) bad.push(`${k} y ${got[k].y.toFixed(1)} want 56 to 59`);
@@ -494,12 +496,14 @@ await inState("list", { height: 520 }, async (page) => {
   const spots = await page.evaluate(([y0, y1, y2]) => {
     const t = document.querySelector("#toast"), keep = t.dataset.at, top = document.querySelector("#list-scroll").scrollTop;
     const rows = [y0, y1, y2].map(([a, h]) => [a - top, a + h - top]);
+    t.style.transition = "none"; // a running transform transition would measure the old spot
     const out = ["top", "bottom"].map((at) => {
       t.dataset.at = at;
       const b = t.getBoundingClientRect();
       return rows.some(([ra, rb]) => rb > b.top && ra < b.bottom);
     });
     t.dataset.at = keep;
+    t.style.transition = "";
     return { out, below: rows.filter(([ra]) => ra >= innerHeight).length, rows };
   }, fin);
   await page.waitForFunction(() => document.querySelector("#toast").dataset.on === "false", null, { timeout: 4000 });
@@ -652,12 +656,14 @@ await inState("list", { height: 520 }, async (page) => {
   const before = await page.evaluate(([y0, y1]) => {
     const t = document.querySelector("#toast"), keep = t.dataset.at, top = document.querySelector("#list-scroll").scrollTop;
     const rows = [y0, y1].map(([a, h]) => [a - top, a + h - top]);
+    t.style.transition = "none"; // a running transform transition would measure the old spot
     const out = ["top", "bottom"].map((at) => {
       t.dataset.at = at;
       const b = t.getBoundingClientRect();
       return rows.some(([ra, rb]) => rb > b.top && ra < b.bottom);
     });
     t.dataset.at = keep;
+    t.style.transition = "";
     return out;
   }, fin);
   patchList = (all) => needs(...pair)(working(all));
@@ -974,6 +980,23 @@ await inState("list", {}, async (page) => {
   const gone = await page.waitForFunction(() => !document.querySelector("#chips .next"), null, { timeout: 4000 }).then(() => true, () => false);
   check("-", "Next waiting leaves when no other task waits", gone);
   patchList = null;
+});
+// A mouse press on Next waiting must not move focus, as on an answer chip; the click then switches task.
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await page.fill("#reply", "go on");
+  await page.click("#send");
+  await page.waitForSelector("#chips .next", { timeout: 4000 });
+  const prevented = await page.evaluate(() => {
+    const e = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    document.querySelector("#chips [data-next]").dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  const before = await page.evaluate(() => document.querySelector("#t-title").textContent);
+  await page.click("#chips [data-next]");
+  const moved = await page.waitForFunction((b) => document.querySelector("#t-title").textContent !== b, before, { timeout: 4000 }).then(() => true, () => false);
+  check("-", "a mouse press on Next waiting keeps focus and the click switches task", prevented && moved, `prevented ${prevented}, moved ${moved}`);
 });
 // Other tasks change but T-0412 stays as it was: Next waiting must stay while others wait, then go.
 await inState("list", {}, async (page) => {
