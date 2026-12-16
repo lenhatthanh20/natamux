@@ -51,7 +51,11 @@ function parse(lines) {
     options.push({ send: m[1], num: m[1], text: m[2].trim() });
     end = Math.max(end, i); // a blank line may sit between the question and its options
   }
-  return { qi, end, options, yn: !options.length && YES_NO.test(askText(lines[qi])) };
+  // ctx: all screen text up to the menu (the screen holds at most 80 lines), so any changed line counts.
+  const ctx = [];
+  for (let i = end; i >= 0; i--) if (!isBlank(lines[i])) ctx.unshift(lines[i].trim());
+  const ask = askText(lines[qi]);
+  return { qi, end, options, ctx, ask, yn: !options.length && YES_NO.test(ask) };
 }
 // Chips for a parsed question: numbered options (label "1 · main"), or Yes and No.
 function chips(q) {
@@ -141,7 +145,7 @@ const age = (t) => {
 const stateEl = (t) => h("span", `state st-${t.state}`, t.state === "needs" ? "Waiting" : t.label);
 const projEl = (t) => { const p = h("span", "proj"); p.append(ic("folder"), t.project || "No project"); return p; };
 // One list item per stage file; a button each, or a note when there is none.
-const fileRows = (files) => {
+const fileRows = (files, err) => {
   const li = (c) => { const e = h("li"); e.append(c); return e; };
   return files.length ? files.map((f) => {
     const b = h("button", "frow"), i = h("span", "f-ic");
@@ -150,7 +154,7 @@ const fileRows = (files) => {
     i.append(ic("file"));
     b.append(i, h("span", "fname", f.name), ic("chev", "chev"));
     return li(b);
-  }) : [li(h("p", "nofiles", "No stage files yet"))];
+  }) : [li(h("p", "nofiles", err ? "Could not load the files. Retrying." : "No stage files yet"))];
 };
 const waitEl = (word) => {
   const w = h("span", "wait");
@@ -160,18 +164,19 @@ const waitEl = (word) => {
 
 // The terminal pane: lines, the question card and the answer chips. Chips only fill the reply
 // field; Send sends. After a reply, a chip leads to the next waiting task.
-function pane({ term, lines, chipsEl, fol, fx, task, others, sent }) {
+function pane({ term, lines, chipsEl, fol, fx, task, others, sent, fresh }) {
   const p = { q: null };
   const lineNode = (x, play) => { const d = lineEl(x); if (play) fx.anim(d, "ln-in"); return d; };
   function renderChips() {
     const t = task();
     let items = [], key = "", next = 0;
     if (t.state === "needs") {
-      items = chips(p.q);
-      key = "o" + items.map((x) => x.send + x.text).join("|");
+      items = fresh() ? chips(p.q) : []; // an old screen may show an old question
+      key = "o" + JSON.stringify([p.q ? p.q.ctx : "", items.map((x) => [x.send, x.text])]); // structured: no fake join
     } else if (sent() && (next = others())) key = "n" + next;
     if (chipsEl._k === key) return;
-    chipsEl._k = key;
+    chipsEl._k = key; chipsEl._g = (chipsEl._g || 0) + 1; // the same text on a later wait is a new generation
+    chipsEl.dispatchEvent(new Event("chipschange"));
     const els = items.map(chipEl);
     if (next) {
       const b = h("button", "qchip next", `Next waiting (${next})`);
@@ -300,12 +305,14 @@ function listView({ main, tasks, depth, open, fx }) {
     ["needs", ...projects.map(pkey)].forEach((k, i) => {
       if (main.children[i] !== secs[k].el) main.insertBefore(secs[k].el, main.children[i] || null);
     });
+    const fresh = [];
     for (const k in secs) {
       const s = secs[k], arr = want[k] || [], was = s.el.hidden;
       s.el.hidden = !arr.length;
       if (was && arr.length && !first && shown) anim(s.el, "enter");
       arr.forEach((t, i) => {
-        const li = rows[t.id] || (rows[t.id] = makeRow(t));
+        if (!rows[t.id]) { rows[t.id] = makeRow(t); fresh.push(rows[t.id]); }
+        const li = rows[t.id];
         if (s.ul.children[i] !== li) s.ul.insertBefore(li, s.ul.children[i] || null);
         if (li._sec && li._sec !== k && k === "needs" && shown) anim($(".glow", li), "go");
         li._sec = k;
@@ -329,7 +336,9 @@ function listView({ main, tasks, depth, open, fx }) {
       const b0 = before.get(li.dataset.id), dy = b0 == null ? 0 : b0 - li.getBoundingClientRect().top;
       if (Math.abs(dy) >= 2) flip(li, dy);
     });
+    // First load staggers every row; a later poll plays the entrance for the new rows only.
     if (first) playIn($$(".row-li"));
+    else if (shown) playIn(fresh);
   }
   const tick = () => {
     for (const id in rows) if (rows[id]._t && rows[id].offsetParent) setAge(rows[id], rows[id]._t);
@@ -347,8 +356,45 @@ function arrivals(shown, arr, visible) {
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 
+const KIND = { "needs-you": "needs", working: "working", idle: "idle" };
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ");
+// Merge a list answer into the task objects, one per id. Returns the tasks that just started to need you.
+function applyTasks(byMap, j, first) {
+  const arrivals = [], seen = new Set();
+  (j.tasks || []).forEach((a) => {
+    seen.add(a.id);
+    const st = KIND[a.group] || "idle", at = Date.parse(a.since || a.updatedAt) || Date.now();
+    let t = byMap.get(a.id);
+    if (!t) {
+      t = { id: a.id, term: [], files: [], state: st };
+      byMap.set(a.id, t);
+      if (st === "needs" && !first) arrivals.push(t);
+    }
+    // After a reply the agent may still look like it waits; that unchanged wait stays "Working" until the hold ends.
+    // The hold fits only that wait (same state and update time), so a new wait or failure shows at once.
+    const key = a.state + "|" + a.updatedAt;
+    const held = t.hold > Date.now() && st === "needs" && t.holdKey === key;
+    if (!held) {
+      t.hold = 0;
+      // A new wait, or a wait that changed: its choices come only from a screen read that started after it (t.wn).
+      const arrive = t.state !== "needs" && st === "needs";
+      if (arrive) arrivals.push(t);
+      if (arrive || (t.key !== undefined && t.key !== key && (t.state === "needs" || st === "needs"))) {
+        t.wn = (t.wn || 0) + 1; t.fresh = false;
+      }
+      t.state = st;
+    }
+    t.key = key;
+    const label = t.state === "working" ? "Working" : cap1(String(a.state || "idle"));
+    Object.assign(t, { title: a.title, project: a.project || "", stage: a.stage || "", label, at });
+  });
+  for (const id of [...byMap.keys()]) if (!seen.has(id)) byMap.delete(id);
+  return arrivals;
+}
+
 const api = {
-  arrivals, kind, splitNumber, parse, chips, screenLines, merge, lastText, questionLast, lineEl, markCard, chipEl,
+  applyTasks, arrivals, kind, splitNumber, parse, chips, screenLines, merge, lastText, questionLast, lineEl,
+  markCard, chipEl,
   h, ic, age, stateEl, projEl, waitEl, fileRows, pane, listView,
 };
 if (typeof module !== "undefined") module.exports = api;

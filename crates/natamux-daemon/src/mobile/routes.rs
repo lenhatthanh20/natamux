@@ -51,15 +51,26 @@ fn page(kind: &'static str, body: Bytes) -> Answer {
 
 fn static_file(path: &str) -> Option<Answer> {
     Some(match path {
-        "/" => page("text/html; charset=utf-8", Bytes::from_static(INDEX.as_bytes())),
-        "/app.js" => page("text/javascript; charset=utf-8", Bytes::from_static(APP_JS.as_bytes())),
-        "/term.js" => {
-            page("text/javascript; charset=utf-8", Bytes::from_static(TERM_JS.as_bytes()))
-        }
-        "/motion.js" => {
-            page("text/javascript; charset=utf-8", Bytes::from_static(MOTION_JS.as_bytes()))
-        }
-        "/app.css" => page("text/css; charset=utf-8", Bytes::from_static(APP_CSS.as_bytes())),
+        "/" => page(
+            "text/html; charset=utf-8",
+            Bytes::from_static(INDEX.as_bytes()),
+        ),
+        "/app.js" => page(
+            "text/javascript; charset=utf-8",
+            Bytes::from_static(APP_JS.as_bytes()),
+        ),
+        "/term.js" => page(
+            "text/javascript; charset=utf-8",
+            Bytes::from_static(TERM_JS.as_bytes()),
+        ),
+        "/motion.js" => page(
+            "text/javascript; charset=utf-8",
+            Bytes::from_static(MOTION_JS.as_bytes()),
+        ),
+        "/app.css" => page(
+            "text/css; charset=utf-8",
+            Bytes::from_static(APP_CSS.as_bytes()),
+        ),
         "/manifest.webmanifest" => page(
             "application/manifest+json",
             Bytes::from_static(MANIFEST.as_bytes()),
@@ -172,6 +183,11 @@ fn pair(state: &AppState, body: Option<Value>) -> Answer {
 
 fn logout(state: &AppState, device: &str) -> Answer {
     if state.mobile.devices.revoke(device).is_err() {
+        let failed = Event {
+            device: Some(device),
+            ..event("logout", "error")
+        };
+        audit::write(&state.data_dir, &failed);
         return internal_error();
     }
     let done = Event {
@@ -243,10 +259,13 @@ fn known_task(state: &AppState, id: &str) -> Result<Task, Box<Answer>> {
     if !is_task_id(id) {
         return Err(Box::new(not_found("GET", id)));
     }
-    state
-        .tasks
-        .get_task(id)
-        .map_err(|_| Box::new(error_answer(StatusCode::NOT_FOUND, "not_found", "No such task.")))
+    state.tasks.get_task(id).map_err(|_| {
+        Box::new(error_answer(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "No such task.",
+        ))
+    })
 }
 
 async fn task(state: Arc<AppState>, id: String) -> Answer {

@@ -32,14 +32,17 @@ const replies = [];
 // Test hooks: a logout that never answers, and a change of the task list.
 let logoutFails = false, patchList = null, replyFail = null, replyDelay = 0, screenTail = "";
 // More hooks: a slow list answer, a revoked screen route, and a list request the Mac never answers.
-let listGate = null, screen401 = false, hangList = false, listHits = 0;
+let logoutGate = null, listUnauth = false, screenFails = 0, screenText = null, screenGate = null;
+let replyGate = null, fileGate = null, fileText = null, listGate = null, screen401 = false, hangList = false, listHits = 0, detailFails = 0;
+let detailGate = null, extraFile = null; // hold one detail answer made now; add a file to later answers
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), "utf8");
 // "-120s" in since and updatedAt means 120 s ago, so wait ages stay the same on every run.
+let clock = Date.now(); // one clock per scenario, so an unchanged task keeps its updatedAt between polls
 const fresh = (v) => {
   if (Array.isArray(v)) return v.map(fresh);
   if (v && typeof v === "object") {
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k,
-      /^(since|updatedAt)$/.test(k) && /^-\d+s$/.test(x) ? new Date(Date.now() + 1000 * parseInt(x)).toISOString() : fresh(x)]));
+      /^(since|updatedAt)$/.test(k) && /^-\d+s$/.test(x) ? new Date(clock + 1000 * parseInt(x)).toISOString() : fresh(x)]));
   }
   return v;
 };
@@ -73,9 +76,11 @@ const server = http.createServer(async (req, res) => {
   if (mode === "offline") return req.socket.destroy();
   if (req.method === "POST" && url.pathname === "/logout") {
     if (logoutFails) return req.socket.destroy();
+    if (logoutGate) await logoutGate; // the answer, headers included, comes late
     return json(200, { ok: true }, { "Set-Cookie": "nx_dev=; Max-Age=0; Path=/" });
   }
   if (req.method === "POST" && parts[2] === "reply") {
+    if (replyGate) await replyGate;
     if (replyDelay) await new Promise((done) => setTimeout(done, replyDelay));
     if (replyFail === "net") return req.socket.destroy();
     if (replyFail) return json(replyFail, { error: { code: "conflict", message: "No agent." } });
@@ -88,22 +93,41 @@ const server = http.createServer(async (req, res) => {
   };
   if (parts[0] === "tasks" && parts.length === 1) {
     listHits++;
+    if (listUnauth) return json(401, { error: { code: "unauthorized", message: "This phone is not paired." } });
     if (hangList) return new Promise(() => {}); // never answers; the page must time out
-    if (listGate) await listGate.p;
-    return json(200, list());
+    // The answer is made when the request comes in, then held: it stays old, as on a slow network.
+    const snap = list(), gate = listGate; listGate = null;
+    if (gate) await gate.p;
+    return json(200, snap);
   }
   const id = parts[1];
   if (parts[0] === "tasks" && parts.length === 2) {
+    if (detailFails > 0) { detailFails--; return json(500, { error: { code: "internal", message: "Failed." } }); }
     const own = path.join(FIX, `task-${id}.json`);
     const task = fs.existsSync(own) ? JSON.parse(fs.readFileSync(own, "utf8"))
       : { ...list().tasks.find((t) => t.id === id), files: [] };
     if (mode === "manyfiles") {
       task.files = Array.from({ length: 40 }, (_, i) => ({ name: `file-${i + 1}.md`, size: 100, modifiedAt: "2026-12-14T09:12:00Z" }));
     }
+    if (extraFile) task.files = [...(task.files || []), { name: extraFile, size: 10, modifiedAt: "2026-12-14T09:12:00Z" }];
+    const gate = detailGate; detailGate = null;
+    if (gate) { gate.hit = true; await gate.p; } // the answer stays as made when the request came in
     return json(200, task);
   }
+  if (parts[2] === "screen" && screenGate) { // hold one read; it answers with the screen of its own time
+    const gate = screenGate, text = screenText ?? fixture(`screen-${SCREENS[id] || "none"}.txt`) + screenTail;
+    screenGate = null; await gate;
+    return json(200, { text });
+  }
   if (parts[2] === "screen" && screen401) return json(401, { error: { code: "unauthorized", message: "Revoked." } });
+  if (parts[2] === "screen" && screenFails > 0) return json(500, { error: { code: "internal", message: "Failed." } });
+  if (parts[2] === "screen" && screenText !== null) return json(200, { text: screenText });
   if (parts[2] === "screen") return json(200, { text: fixture(`screen-${SCREENS[id] || "none"}.txt`) + screenTail });
+  if (parts[2] === "files" && fileText !== null) { // answers with the text of its own time, maybe held
+    const text = fileText, gate = fileGate; fileGate = null;
+    if (gate) await gate;
+    return json(200, { text });
+  }
   if (parts[2] === "files") return json(200, JSON.parse(fixture(parts[3] === XSS ? "file-xss.json" : "file-spec.md.json")));
   return json(404, { error: { code: "not_found", message: "No such route." } });
 });
@@ -173,7 +197,7 @@ const STATES = {
   },
 };
 async function inState(name, opts, fn) {
-  mode = "list";
+  mode = "list"; clock = Date.now();
   await withPage({ ...opts, paired: name !== "pairing" }, async (page) => {
     await STATES[name](page);
     await settle(page, opts.settle ?? 900);
@@ -287,8 +311,16 @@ for (const name of Object.keys(STATES)) {
 /* ---------- 19: terminal and chip rows never scroll sideways ---------- */
 for (const width of [360, 390]) {
   await inState("task", { width, height: 800 }, async (page) => {
-    const wide = await page.evaluate(() => [...document.querySelectorAll("#term, #lines, #chips, .ln")]
-      .filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.id || e.textContent.slice(0, 20)));
+    // The question card sticks out of #lines on purpose, so check #lines against the terminal's box.
+    const wide = await page.evaluate(() => {
+      const t = document.querySelector("#term").getBoundingClientRect();
+      const bad = [...document.querySelectorAll("#term, #chips")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.id);
+      for (const e of document.querySelectorAll(".ln")) {
+        const b = e.getBoundingClientRect();
+        if (b.left < t.left - 1 || b.right > t.right + 1) bad.push(e.textContent.slice(0, 20));
+      }
+      return bad;
+    });
     check(19, `terminal and chip rows at ${width} px`, !wide.length, wide.join(", "));
   });
 }
@@ -361,8 +393,12 @@ const needs = (...ids) => (all) => {
   }
   return all;
 };
-const bannerShows = (page, id) => page.waitForFunction((want) => document.querySelector("#toast").dataset.id === want
-  && document.querySelector("#toast-t").textContent.length > 0, id, { timeout: 4000 }).then(() => true, () => false);
+// Visible means on, with the id as its target and every id in `named` in its text (a hidden banner keeps its text).
+const bannerShows = (page, id, named = [id]) => page.waitForFunction(([want, ids]) => {
+  const t = document.querySelector("#toast");
+  return t.dataset.on === "true" && t.dataset.id === want && document.querySelector("#toast-t").textContent.length > 0
+    && ids.every((x) => document.querySelector("#toast-d").textContent.includes(x) || document.querySelector("#toast-t").textContent.includes(x));
+}, [id, named], { timeout: 4000 }).then(() => true, () => false);
 const repoll = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 await inState("list", {}, async (page) => {
   patchList = needs("T-0409", "T-0454");
@@ -386,6 +422,471 @@ await inState("list", {}, async (page) => {
   check("-", "after Back, the same task needing you again gets a banner", await bannerShows(page, "T-0412"));
   patchList = null;
 });
+
+/* ---------- a reopened task that went back to Working drops its chips and digit ---------- */
+await inState("list", {}, async (page) => {
+  // Only the polls this test asks for may run: the 5 s timer must not touch the pane key.
+  await page.evaluate(() => Object.defineProperty(document, "hidden", { get: () => !window.__go, configurable: true }));
+  const poll = async () => {
+    const got = page.waitForResponse((r) => /\/tasks(\?|$)/.test(r.url()));
+    await page.evaluate(() => { window.__go = true; document.dispatchEvent(new Event("visibilitychange")); window.__go = false; });
+    await got; await settle(page, 400);
+  };
+  const open = async () => { await page.click('li[data-id="T-0412"] .row'); };
+  patchList = needs("-T-0412");
+  await poll();
+  await open(); // opened while Working
+  await settle(page, 600);
+  await poll(); // a completed list poll at task depth records the pane key
+  await page.click("[data-view=task] .back");
+  await settle(page, 700);
+  patchList = null; // Needs you again
+  await poll();
+  await open();
+  await page.waitForSelector("#chips [data-q]");
+  await page.click("#chips [data-q] >> nth=0");
+  const picked = await page.evaluate(() => document.querySelector("#reply").value);
+  patchList = needs("-T-0412"); // Working again, same screen text
+  await poll();
+  await page.waitForFunction(() => !document.querySelector("#chips .qchip"), null, { timeout: 4000 }).catch(() => {});
+  const got = await page.evaluate(() => ({
+    chips: document.querySelectorAll("#chips .qchip").length,
+    v: document.querySelector("#reply").value, off: document.querySelector("#send").disabled,
+  }));
+  check("-", "a reopened task back to Working drops the chips, clears the digit and disables Send",
+    picked !== "" && got.chips === 0 && got.v === "" && got.off, JSON.stringify({ picked, got }));
+  patchList = null;
+});
+
+/* ---------- a batch banner never covers an announced row, also one a scroll brings into view ---------- */
+// Three rows arrive together. The viewport is cut so the first sits in the top banner spot, the second in the
+// bottom spot and the third just below the view; clearing the second then brings the third under the banner.
+const trio = ["T-0409", "T-0454", "T-0412"];
+await inState("list", { height: 520 }, async (page) => {
+  const rel = () => page.evaluate((ids) => {
+    const sc = document.querySelector("#list-scroll"), s0 = sc.getBoundingClientRect().top;
+    return ids.map((id) => {
+      const r = document.querySelector(`li[data-id="${id}"]`).getBoundingClientRect();
+      return [r.top - s0 + sc.scrollTop, r.height];
+    }).sort((x, y) => x[0] - y[0]);
+  }, trio);
+  // T-0412 already needs input in tasks.json: start all three in Working so each one is announced.
+  const working = (all) => {
+    for (const t of all.tasks) if (trio.includes(t.id)) Object.assign(t, { state: "running", group: "working" });
+    return all;
+  };
+  patchList = working;
+  await repoll(page);
+  await page.waitForFunction((ids) => ids.every((id) => document.querySelector(`li[data-id="${id}"] .row`)?.dataset.s === "working"), trio, { timeout: 4000 });
+  patchList = needs(...trio);
+  await repoll(page);
+  await bannerShows(page, "T-0454");
+  await settle(page, 900);
+  const fin = await rel(), [[o0], [o1, h1]] = fin; // final places once sorted into Needs you
+  patchList = working;
+  await repoll(page);
+  await page.waitForFunction((ids) => ids.every((id) => document.querySelector(`li[data-id="${id}"] .row`)?.dataset.s === "working"), trio, { timeout: 4000 });
+  await page.evaluate(() => document.querySelector("#list-scroll").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  await page.setViewportSize({ width: 390, height: Math.round(o1 + h1 - (o0 - 8)) });
+  await settle(page, 300);
+  await page.evaluate((y) => { document.querySelector("#list-scroll").scrollTop = y; }, o0 - 8);
+  // Rows move to their sorted places on the poll, so check against those: offset minus the scroll position.
+  const spots = await page.evaluate(([y0, y1, y2]) => {
+    const t = document.querySelector("#toast"), keep = t.dataset.at, top = document.querySelector("#list-scroll").scrollTop;
+    const rows = [y0, y1, y2].map(([a, h]) => [a - top, a + h - top]);
+    const out = ["top", "bottom"].map((at) => {
+      t.dataset.at = at;
+      const b = t.getBoundingClientRect();
+      return rows.some(([ra, rb]) => rb > b.top && ra < b.bottom);
+    });
+    t.dataset.at = keep;
+    return { out, below: rows.filter(([ra]) => ra >= innerHeight).length, rows };
+  }, fin);
+  await page.waitForFunction(() => document.querySelector("#toast").dataset.on === "false", null, { timeout: 4000 });
+  // Measured before the second poll: placing the banner scrolls the list at once.
+  const top0 = await page.evaluate(() => document.querySelector("#list-scroll").scrollTop);
+  patchList = needs(...trio);
+  await repoll(page);
+  // A banner that is on again and names all three tasks: the first one was hidden, so it cannot be mistaken for this.
+  await page.waitForFunction((ids) => {
+    const t = document.querySelector("#toast");
+    return t.dataset.on === "true" && ids.every((id) => document.querySelector("#toast-d").textContent.includes(id));
+  }, trio, { timeout: 4000 });
+  const probe = () => page.evaluate((ids) => {
+    const b = document.querySelector("#toast").getBoundingClientRect();
+    return ids.map((id) => {
+      const r = document.querySelector(`li[data-id="${id}"]`).getBoundingClientRect();
+      return r.bottom > 0 && r.top < innerHeight && r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right;
+    });
+  }, trio);
+  const banner = await page.evaluate(() => document.querySelector("#toast-d").textContent);
+  const marks = [];
+  for (const ms of [200, 700]) { await settle(page, ms); marks.push(await probe()); }
+  const top1 = await page.evaluate(() => document.querySelector("#list-scroll").scrollTop);
+  const newest = await page.evaluate(() => document.querySelector("#toast").dataset.id);
+  await page.click("#toast");
+  await front(page, "task");
+  const opened = await page.evaluate(() => document.querySelector("#f-id").textContent);
+  check("-", "a batch banner stays clear of all three announced rows after the list scrolls, and a tap opens the newest task",
+    trio.every((id) => banner.includes(id)) && top1 > top0 && spots.out.every(Boolean) && spots.below >= 1 && marks.every((m) => m.every((hit) => !hit)) && opened === newest && opened === "T-0454",
+    JSON.stringify({ spots, marks, banner, top0, top1, newest, opened }));
+  patchList = null;
+});
+
+/* ---------- a poll that renames or reorders announced tasks updates the visible banner ---------- */
+const bannerText = (page) => page.evaluate(() => ({
+  on: document.querySelector("#toast").dataset.on, t: document.querySelector("#toast-t").textContent,
+  d: document.querySelector("#toast-d").textContent, live: document.querySelector("#toast-live").textContent,
+}));
+await inState("list", {}, async (page) => {
+  patchList = needs("T-0454");
+  await repoll(page);
+  await bannerShows(page, "T-0454");
+  const before = (await bannerText(page)).d;
+  patchList = (all) => {
+    needs("T-0454")(all);
+    Object.assign(all.tasks.find((t) => t.id === "T-0454"), { title: "Renamed while shown" });
+    return all;
+  };
+  await repoll(page);
+  await page.waitForFunction(() => document.querySelector("#toast-d").textContent === "Renamed while shown", null, { timeout: 4000 }).catch(() => {});
+  const got = await bannerText(page);
+  check("-", "a rename while the single-task banner is visible updates its title and live region, and the banner stays on",
+    before !== got.d && got.on === "true" && got.d === "Renamed while shown" && got.live === "T-0454 needs you: Renamed while shown", JSON.stringify({ before, got }));
+  patchList = null;
+});
+await inState("list", {}, async (page) => {
+  const ago = (s) => new Date(Date.now() - 1000 * s).toISOString();
+  const order = (since) => (all) => {
+    needs("T-0409", "T-0454", "T-0412")(all);
+    for (const t of all.tasks) if (since[t.id]) t.since = ago(since[t.id]);
+    return all;
+  };
+  patchList = (all) => {
+    for (const t of all.tasks) if (trio.includes(t.id)) Object.assign(t, { state: "running", group: "working" });
+    return all;
+  };
+  await repoll(page);
+  await page.waitForFunction((ids) => ids.every((id) => document.querySelector(`li[data-id="${id}"] .row`)?.dataset.s === "working"), trio, { timeout: 4000 });
+  patchList = order({ "T-0454": 1, "T-0412": 20, "T-0409": 40 });
+  await repoll(page);
+  await bannerShows(page, "T-0454", trio);
+  const first = await bannerText(page);
+  patchList = order({ "T-0454": 1, "T-0412": 40, "T-0409": 20 });
+  await repoll(page);
+  await page.waitForFunction(() => document.querySelector("#toast-d").textContent === "T-0454, T-0409, T-0412", null, { timeout: 4000 }).catch(() => {});
+  const got = await bannerText(page);
+  const rowsOrder = await page.evaluate(() => [...document.querySelectorAll("#list-scroll li[data-id]")].map((li) => li.dataset.id).filter((id) => ["T-0409", "T-0454", "T-0412"].includes(id)));
+  check("-", "a refresh that moves T-0409 ahead of T-0412 keeps T-0454 first and shows that order in the banner and live region, and the longest wait first in the rows",
+    first.d === "T-0454, T-0412, T-0409" && got.d === "T-0454, T-0409, T-0412" && got.live === "3 tasks need you: T-0454, T-0409, T-0412"
+      && got.on === "true" && rowsOrder.join() === "T-0412,T-0409,T-0454", JSON.stringify({ first, got, rowsOrder }));
+  patchList = null;
+});
+
+/* ---------- a task added to an existing project plays the row entrance, with normal and reduced motion ---------- */
+for (const reduced of [false, true]) {
+  await inState("list", { reduced }, async (page) => {
+    const project = await page.evaluate(() => document.querySelector('li[data-id="T-0454"]').closest("section, .sec").querySelector(".sec-h span").textContent);
+    patchList = (all) => {
+      const base = all.tasks.find((t) => t.id === "T-0454");
+      all.tasks.push({ ...base, id: "T-0999", title: "Brand new task", state: "running", group: "working" });
+      return all;
+    };
+    await page.evaluate(() => {
+      window.__in = [];
+      new MutationObserver((ms) => ms.forEach((m) => {
+        const li = m.target;
+        if (li.dataset && li.dataset.id === "T-0999") window.__in.push(li.className);
+      })).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"] });
+    });
+    await repoll(page);
+    await page.waitForSelector('li[data-id="T-0999"]', { timeout: 4000 });
+    await settle(page, 100);
+    const seen = await page.evaluate(() => window.__in);
+    const played = seen.some((c) => /\bin\b/.test(c));
+    check("-", `a new task in the existing project ${project} plays Row in with ${reduced ? "reduced" : "normal"} motion`,
+      played === !reduced, JSON.stringify({ seen }));
+    patchList = null;
+  });
+}
+
+/* ---------- the last arrival at the scroll limit: nothing follows it, the banner still clears it ---------- */
+// Same set-up as the trio: the first arrival sits in the top banner spot and the last in the bottom spot, so both
+// spots are blocked before placement. The page then has to take the bottom spot, scroll and reserve the padding.
+await inState("list", { height: 520 }, async (page) => {
+  const pair = ["T-0409", "T-0454"];
+  const ends = (all) => {
+    all.tasks = all.tasks.filter((t) => t.id !== "T-0395" && t.id !== "T-0450"); // no project section after T-0454
+    return all;
+  };
+  const working = (all) => {
+    for (const t of ends(all).tasks) if (pair.includes(t.id)) Object.assign(t, { state: "running", group: "working" });
+    return all;
+  };
+  const rel = () => page.evaluate((ids) => {
+    const sc = document.querySelector("#list-scroll"), s0 = sc.getBoundingClientRect().top;
+    return ids.map((id) => {
+      const r = document.querySelector(`li[data-id="${id}"]`).getBoundingClientRect();
+      return [r.top - s0 + sc.scrollTop, r.height];
+    }).sort((x, y) => x[0] - y[0]);
+  }, pair);
+  const allWorking = (ids) => page.waitForFunction((want) => want.every((id) => document.querySelector(`li[data-id="${id}"] .row`)?.dataset.s === "working"), ids, { timeout: 4000 });
+  // Straight from the fixture to the filtered Needs you list: both removed rows gone, both announced rows waiting, banner up.
+  const removedGone = () => page.waitForFunction(() => !document.querySelector('li[data-id="T-0395"]') && !document.querySelector('li[data-id="T-0450"]'), null, { timeout: 4000 });
+  const inNeeds = () => page.waitForFunction((ids) => ids.every((id) => document.querySelector(`li[data-id="${id}"] .row`)?.dataset.s === "needs"), pair, { timeout: 4000 });
+  patchList = (all) => needs(...pair)(working(all));
+  await repoll(page);
+  await removedGone();
+  await inNeeds();
+  if (!await bannerShows(page, "T-0454", pair)) throw new Error("no visible banner naming both rows");
+  await settle(page, 900);
+  const fin = await rel(), [[o0], [o1, h1]] = fin; // final places once sorted into Needs you
+  patchList = working;
+  await repoll(page);
+  await allWorking(pair);
+  await page.evaluate(() => document.querySelector("#list-scroll").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  await page.setViewportSize({ width: 390, height: Math.round(o1 + h1 - (o0 - 8)) });
+  await settle(page, 300);
+  await page.evaluate((y) => { document.querySelector("#list-scroll").scrollTop = y; }, o0 - 8);
+  await page.waitForFunction(() => document.querySelector("#toast").dataset.on === "false", null, { timeout: 4000 });
+  const before = await page.evaluate(([y0, y1]) => {
+    const t = document.querySelector("#toast"), keep = t.dataset.at, top = document.querySelector("#list-scroll").scrollTop;
+    const rows = [y0, y1].map(([a, h]) => [a - top, a + h - top]);
+    const out = ["top", "bottom"].map((at) => {
+      t.dataset.at = at;
+      const b = t.getBoundingClientRect();
+      return rows.some(([ra, rb]) => rb > b.top && ra < b.bottom);
+    });
+    t.dataset.at = keep;
+    return out;
+  }, fin);
+  patchList = (all) => needs(...pair)(working(all));
+  await repoll(page);
+  await page.waitForFunction((ids) => {
+    const t = document.querySelector("#toast");
+    return t.dataset.on === "true" && ids.every((id) => document.querySelector("#toast-d").textContent.includes(id));
+  }, pair, { timeout: 4000 });
+  await settle(page, 700);
+  const got = await page.evaluate(() => {
+    const sc = document.querySelector("#list-scroll"), t = document.querySelector("#toast");
+    const lis = [...sc.querySelectorAll("li[data-id]")], last = lis[lis.length - 1], r = last.getBoundingClientRect();
+    const b = t.getBoundingClientRect();
+    return {
+      id: last.dataset.id, at: t.dataset.at, limit: sc.scrollHeight - sc.clientHeight - sc.scrollTop,
+      inset: innerHeight - r.bottom, cover: r.bottom > b.top && r.top < b.bottom,
+    };
+  });
+  check("-", "the last arrival at the scroll limit: both spots blocked, the banner goes to the bottom, the list scrolls to its limit and clears T-0454 and the home inset",
+    before.every(Boolean) && got.id === "T-0454" && got.at === "bottom" && got.limit <= 2 && got.inset >= 34 && !got.cover,
+    JSON.stringify({ before, ...got }));
+  patchList = null;
+});
+
+/* ---------- a poll that only moves the announced row: the banner leaves its old place ---------- */
+// One announced row. Only its wait time changes, so it sorts into the old banner rectangle. Without placement
+// the banner would stay there, so the final check fails when the placement call is removed.
+await inState("list", { height: 520 }, async (page) => {
+  const id = "T-0454";
+  const since = (secs) => (all) => {
+    for (const t of needs(id)(all).tasks) if (t.id === id) t.since = new Date(Date.now() - 1000 * secs).toISOString();
+    return all;
+  };
+  const rowState = (s) => page.waitForFunction(([i, want]) => document.querySelector(`li[data-id="${i}"] .row`)?.dataset.s === want, [id, s], { timeout: 4000 });
+  // Row top in list content, without a FLIP transform that may still run.
+  const offset = () => page.evaluate((i) => {
+    const sc = document.querySelector("#list-scroll"), li = document.querySelector(`li[data-id="${i}"]`);
+    const dy = new DOMMatrix(getComputedStyle(li).transform).m42, r = li.getBoundingClientRect();
+    return [r.top - dy - sc.getBoundingClientRect().top + sc.scrollTop, r.height];
+  }, id);
+  const spots = [];
+  for (const secs of [1, 3600]) {
+    patchList = since(secs);
+    await repoll(page);
+    await rowState("needs");
+    await settle(page, 700);
+    spots.push({ secs, off: (await offset())[0] });
+  }
+  spots.sort((a, b) => a.off - b.off);
+  const [from, to] = spots;
+  if (to.off - from.off < 40) throw new Error("the wait time does not move the row: " + JSON.stringify(spots));
+  patchList = (all) => { for (const t of all.tasks) if (t.id === id) Object.assign(t, { state: "running", group: "working" }); return all; };
+  await repoll(page);
+  await rowState("working");
+  patchList = since(from.secs);
+  await repoll(page);
+  if (!await bannerShows(page, id)) throw new Error("no banner for the announced row");
+  await settle(page, 300);
+  const old = await page.evaluate((y) => {
+    const sc = document.querySelector("#list-scroll"), b = document.querySelector("#toast").getBoundingClientRect();
+    sc.scrollTop = sc.getBoundingClientRect().top + y - b.top - 4; // the row's later place is under the banner
+    return { at: document.querySelector("#toast").dataset.at, top: b.top, bottom: b.bottom, scroll: sc.scrollTop, lt: sc.getBoundingClientRect().top };
+  }, to.off);
+  const [, h] = await offset();
+  const rowTop = old.lt + to.off - old.scroll;
+  const overlapped = rowTop + h > old.top && rowTop < old.bottom;
+  patchList = since(to.secs);
+  await repoll(page);
+  await page.waitForFunction(([want]) => {
+    const sc = document.querySelector("#list-scroll"), li = document.querySelector('li[data-id="T-0454"]');
+    const dy = new DOMMatrix(getComputedStyle(li).transform).m42;
+    return Math.abs(li.getBoundingClientRect().top - dy - sc.getBoundingClientRect().top + sc.scrollTop - want) < 2;
+  }, [to.off], { timeout: 4000 });
+  await settle(page, 300);
+  const now = await page.evaluate((i) => {
+    const t = document.querySelector("#toast"), b = t.getBoundingClientRect();
+    const r = document.querySelector(`li[data-id="${i}"]`).getBoundingClientRect();
+    return { on: t.dataset.on, at: t.dataset.at, cover: r.bottom > b.top && r.top < b.bottom };
+  }, id);
+  check("-", "a poll that only moves the announced row puts the banner where it does not cover it",
+    overlapped && now.on === "true" && !now.cover, JSON.stringify({ from, to, old, overlapped, now }));
+  patchList = null;
+});
+
+/* ---------- a scroll or a resize with no poll: the banner leaves a row that moved under it ---------- */
+// One visible banner, no repoll after it. Scroll (momentum has no pointerdown) puts the row under the banner;
+// then a shorter viewport lifts a bottom banner onto the row. Both must clear, and the 4 s expiry must not restart.
+await inState("list", { height: 700 }, async (page) => {
+  const id = "T-0454";
+  // Eight Working rows after it, so the list can scroll far enough to put the row under the top banner.
+  patchList = (all) => {
+    needs(id)(all);
+    const base = all.tasks.find((t) => t.id === "T-0409");
+    for (let n = 0; n < 8; n++) all.tasks.push({ ...base, id: `T-09${n}0`, title: `Filler ${n}` });
+    return all;
+  };
+  // The page clock times the banner: on at the first "true", off at the next "false".
+  await page.evaluate(() => {
+    const t = document.querySelector("#toast");
+    window.__toast = {};
+    new MutationObserver(() => {
+      const w = window.__toast, now = performance.now();
+      if (t.dataset.on === "true" && w.on === undefined) w.on = now;
+      if (t.dataset.on === "false" && w.on !== undefined && w.off === undefined) w.off = now;
+    }).observe(t, { attributes: true, attributeFilter: ["data-on"] });
+  });
+  await repoll(page);
+  if (!await bannerShows(page, id)) throw new Error("no banner for the announced row");
+  await settle(page, 300);
+  const rects = () => page.evaluate((i) => {
+    const t = document.querySelector("#toast"), b = t.getBoundingClientRect();
+    const li = document.querySelector(`li[data-id="${i}"]`), r = li.getBoundingClientRect();
+    return { on: t.dataset.on, at: t.dataset.at, bt: b.top, bb: b.bottom, rt: r.top, rb: r.bottom, cover: r.bottom > b.top && r.top < b.bottom };
+  }, id);
+  const clear = () => page.waitForFunction((i) => {
+    const b = document.querySelector("#toast").getBoundingClientRect(), r = document.querySelector(`li[data-id="${i}"]`).getBoundingClientRect();
+    return !(r.bottom > b.top && r.top < b.bottom);
+  }, id, { timeout: 3000 });
+  // Scroll: the row slides under the banner, as in a fling that goes on after the arrival.
+  const before = await rects();
+  const range = await page.evaluate(() => { const sc = document.querySelector("#list-scroll"); return sc.scrollHeight - sc.clientHeight - sc.scrollTop; });
+  if (range < 200) throw new Error("the list cannot scroll far enough for the row to reach the banner: " + range);
+  const forced = await page.evaluate(([i, y]) => {
+    const sc = document.querySelector("#list-scroll"), li = document.querySelector(`li[data-id="${i}"]`);
+    sc.scrollTop += li.getBoundingClientRect().top - y;
+    const b = document.querySelector("#toast").getBoundingClientRect(), r = li.getBoundingClientRect();
+    return r.bottom > b.top && r.top < b.bottom;
+  }, [id, before.bt + 4]);
+  await clear().catch(() => {});
+  const afterScroll = await rects();
+  check("-", "a scroll with no poll moves the visible banner off the row that slid under it",
+    forced && afterScroll.on === "true" && !afterScroll.cover, JSON.stringify({ before, forced, afterScroll }));
+  // Resize: a bottom banner rises with the shorter viewport; put the row just above it first.
+  if (afterScroll.at !== "bottom") throw new Error("the resize case needs a bottom banner: " + JSON.stringify(afterScroll));
+  await page.evaluate(([i, y]) => {
+    const sc = document.querySelector("#list-scroll");
+    sc.scrollTop += document.querySelector(`li[data-id="${i}"]`).getBoundingClientRect().bottom - y;
+  }, [id, afterScroll.bt - 4]);
+  await settle(page, 100);
+  const pre = await rects();
+  const shorter = 700 - Math.round(pre.bb - pre.bt) - 60;
+  // Without a move, the lifted banner would sit on the row: prove the resize is a real overlap case.
+  const liftedTop = pre.bt - (700 - shorter);
+  if (!(pre.rb > liftedTop && pre.rt < liftedTop + (pre.bb - pre.bt))) throw new Error("the resize would not overlap: " + JSON.stringify({ pre, liftedTop }));
+  await page.setViewportSize({ width: 390, height: shorter });
+  await clear().catch(() => {});
+  const afterResize = await rects();
+  await page.waitForFunction(() => window.__toast.off !== undefined, null, { timeout: 6000 });
+  const ended = await page.evaluate(() => window.__toast.off - window.__toast.on);
+  check("-", "a resize with no poll moves the visible banner off the row, and the expiry does not restart",
+    !pre.cover && afterResize.on === "true" && !afterResize.cover && ended > 3800 && ended < 4000 + 250,
+    JSON.stringify({ pre, afterResize, ended }));
+  patchList = null;
+});
+
+/* ---------- a switch that is pending when the user leaves task depth or the destination ends ---------- */
+// The 160 ms swap callback is held here, so the leave always happens before it runs, whatever the network speed.
+for (const [name, act, took] of [
+  ["a file opens during the fade", (page) => page.evaluate(() => document.querySelector("[data-file]").click()),
+    (page) => page.waitForFunction(() => document.querySelector("#doc").textContent !== "Loading...", null, { timeout: 4000 })],
+  ["the destination ends during the fade", async (page) => {
+    patchList = (all) => { all.tasks = all.tasks.filter((t) => t.id !== "T-0454"); return all; };
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  }, (page) => page.waitForFunction(() => !document.querySelector('li[data-id="T-0454"]'), null, { timeout: 4000 })],
+]) {
+  await inState("list", {}, async (page) => {
+    await page.click('li[data-id="T-0412"] .row');
+    await page.waitForSelector("[data-seg=files]");
+    await page.click("[data-seg=files]");
+    await page.waitForSelector("#files [data-file]");
+    patchList = needs("T-0454");
+    await repoll(page);
+    const shown = await bannerShows(page, "T-0454");
+    await page.evaluate(() => {
+      const real = window.setTimeout;
+      window.__held = [];
+      window.__real = real;
+      window.setTimeout = (fn, ms, ...a) => (ms === 160 ? window.__held.push(() => fn(...a)) : real(fn, ms, ...a));
+    });
+    await page.evaluate(() => document.querySelector("#toast").click());
+    const started = await page.waitForFunction(() => window.__held.length === 1 && document.querySelectorAll(".swap-out").length > 0, null, { timeout: 4000 }).then(() => true, () => false);
+    await act(page);
+    const applied = await took(page).then(() => true, () => false);
+    await page.evaluate(() => { window.setTimeout = window.__real; window.__held.forEach((f) => f()); });
+    await settle(page, 600);
+    const seen = await page.evaluate(() => ({
+      id: document.querySelector("#f-id").textContent, parts: document.querySelectorAll(".swap-out").length,
+      doc: document.querySelector("#doc").textContent,
+    }));
+    check("-", `a pending switch never puts the destination's name on the open task: ${name}`,
+      shown && started && applied && seen.id === "T-0412" && seen.parts === 0 && seen.doc !== "Loading...",
+      JSON.stringify({ shown, started, applied, ...seen }));
+    patchList = null;
+  });
+}
+
+/* ---------- the announced task leaves before the tap, with a file open ---------- */
+for (const [name, waiting, left] of [["the only announced task", ["T-0454"], ["T-0454"]], ["the newest of two", ["T-0409", "T-0454"], null]]) {
+  await inState("list", {}, async (page) => {
+    await page.click('li[data-id="T-0412"] .row');
+    await page.waitForSelector("[data-seg=files]");
+    await page.click("[data-seg=files]");
+    await page.click("#files [data-file] >> nth=0");
+    await page.waitForFunction(() => document.querySelector("#doc").textContent !== "Loading...", null, { timeout: 4000 });
+    patchList = needs(...waiting);
+    await repoll(page);
+    await page.waitForFunction(() => document.querySelector("#toast").dataset.on === "true", null, { timeout: 4000 });
+    const first = await page.evaluate(() => document.querySelector("#toast").dataset.id);
+    const other = left ? null : waiting.find((id) => id !== first);
+    const gone = left || [first];
+    patchList = (all) => { all.tasks = all.tasks.filter((t) => !gone.includes(t.id)); return needs(...waiting)(all); };
+    await repoll(page);
+    await page.waitForFunction((id) => !document.querySelector(`li[data-id="${id}"]`), first, { timeout: 4000 });
+    const after = await page.evaluate(() => ({ on: document.querySelector("#toast").dataset.on, id: document.querySelector("#toast").dataset.id }));
+    if (after.on === "true") await page.evaluate(() => document.querySelector("#toast").click());
+    await settle(page, 600);
+    const seen = await page.evaluate(() => ({
+      id: document.querySelector("#f-id").textContent,
+      file: document.querySelector("[data-view=file]").dataset.pos,
+      task: document.querySelector("[data-view=task]").dataset.pos,
+    }));
+    const ok = other
+      ? after.on === "true" && after.id === other && seen.id === other && seen.task === "front"
+      : after.on === "false" && seen.id === "T-0412" && seen.file === "front"
+        && await page.evaluate(() => document.querySelector("#doc").textContent !== "Loading...");
+    check("-", `a banner whose task left before the tap never closes the open file: ${name}`, ok, JSON.stringify({ first, after, seen }));
+    patchList = null;
+  });
+}
 
 /* ---------- a failed reply keeps its error and draft without focus ---------- */
 for (const fail of [409, "net"]) {
@@ -427,6 +928,24 @@ for (const fail of [null, 409]) {
   });
 }
 
+/* ---------- a failure reported while the reply is in flight stays in Needs you ---------- */
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await page.fill("#reply", "go on");
+  replyDelay = 1500;
+  await page.click("#send");
+  patchList = (all) => {
+    for (const t of all.tasks) if (t.id === "T-0412") Object.assign(t, { state: "failed", group: "needs-you", updatedAt: new Date(Date.now() + 1000).toISOString() });
+    return all;
+  };
+  await repoll(page);
+  await settle(page, 2200);
+  const meta = await page.evaluate(() => document.querySelector("#t-meta").textContent);
+  check("-", "a reply that lands after a poll reported a failure keeps the task in Needs you", /waiting/i.test(meta), meta);
+  replyDelay = 0; patchList = null;
+});
+
 /* ---------- a poll refreshes the open task's stage and the Next waiting chip ---------- */
 await inState("list", {}, async (page) => {
   await page.click('li[data-id="T-0454"] .row');
@@ -454,6 +973,27 @@ await inState("list", {}, async (page) => {
   await repoll(page);
   const gone = await page.waitForFunction(() => !document.querySelector("#chips .next"), null, { timeout: 4000 }).then(() => true, () => false);
   check("-", "Next waiting leaves when no other task waits", gone);
+  patchList = null;
+});
+// Other tasks change but T-0412 stays as it was: Next waiting must stay while others wait, then go.
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await page.fill("#reply", "go on");
+  await page.click("#send");
+  await page.waitForSelector("#chips .next", { timeout: 4000 });
+  await repoll(page);
+  await settle(page, 600);
+  const kept = await page.evaluate(() => !!document.querySelector("#chips .next"));
+  const working = () => page.evaluate(() => /working/i.test(document.querySelector("#t-meta").textContent));
+  check("-", "Next waiting stays on an unchanged poll with other waits present", kept && await working());
+  patchList = (all) => {
+    for (const t of all.tasks) if (t.id !== "T-0412") Object.assign(t, { state: "running", group: "working" });
+    return all;
+  };
+  await repoll(page);
+  const gone2 = await page.waitForFunction(() => !document.querySelector("#chips .next"), null, { timeout: 4000 }).then(() => true, () => false);
+  check("-", "Next waiting goes when only the other tasks changed and T-0412 stays held", gone2 && await working());
   patchList = null;
 });
 
@@ -562,6 +1102,396 @@ await inState("list", {}, async (page) => {
   check("-", "a stalled list request times out and the page is Live again", during === 1 && listHits >= 2 && seen.s === "ok" && seen.shown,
     JSON.stringify({ during, listHits, ...seen }));
 });
+
+/* ---------- an old list and an old 401 never reach a new pairing, with no reload between ---------- */
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await page.fill("#reply", "hello");
+  replyDelay = 3500; replyFail = 401;
+  await page.click("#send");
+  await page.click("#back-task");
+  await front(page, "list");
+  let release;
+  listGate = { p: new Promise((ok) => { release = ok; }) };
+  patchList = (all) => ({ tasks: all.tasks.slice(0, 1).map((t) => ({ ...t, title: "OLD LIST" })) });
+  await repoll(page);
+  await settle(page, 300);
+  patchList = null;
+  await page.click("#logout");
+  await page.click("#sh-yes");
+  await front(page, "pair");
+  await page.fill("#code", CODE);
+  await page.click("#pair-btn");
+  await page.waitForSelector("#list-main:not([hidden]) .row-li");
+  release();
+  await settle(page, 4000); // the old list and the old reply 401 have answered by now
+  replyDelay = 0; replyFail = null;
+  const seen = await page.evaluate(() => ({
+    list: !document.querySelector("#list-main").hidden, card: !document.querySelector("#st-401").hidden,
+    old: document.querySelector("#list-main").textContent.includes("OLD LIST"),
+    rows: document.querySelectorAll("#list-main .row-li").length,
+    pair: document.querySelector("[data-view=pair]").dataset.pos,
+  }));
+  check("-", "an old list and an old 401 do not touch a session paired again without a reload",
+    seen.list && !seen.card && !seen.old && seen.rows > 1 && seen.pair === "off", JSON.stringify(seen));
+});
+patchList = null; replyDelay = 0; replyFail = null; listGate = null;
+
+/* ---------- a late logout answer cannot end a session paired again ---------- */
+await inState("list", {}, async (page) => {
+  let release;
+  logoutGate = new Promise((ok) => { release = ok; });
+  await page.click("#logout");
+  await page.click("#sh-yes");
+  listUnauth = true; // the Mac already dropped the device: a list poll gets 401
+  await repoll(page);
+  await settle(page, 400);
+  await page.evaluate(() => { document.querySelector("#to-pair").click(); document.querySelector("#logout").click(); });
+  await settle(page, 300);
+  const held = await page.evaluate(() => ({
+    pair: document.querySelector("[data-view=pair]").dataset.pos, sheet: document.querySelector("#scrim").dataset.on,
+  }));
+  release(); logoutGate = null; listUnauth = false;
+  await front(page, "pair");
+  await page.fill("#code", CODE);
+  await page.click("#pair-btn");
+  await page.waitForSelector("#list-main:not([hidden]) .row-li");
+  await repoll(page);
+  await settle(page, 600);
+  const ok1 = await page.evaluate(() => !document.querySelector("#list-main").hidden && document.querySelector("#st-401").hidden);
+  await page.reload();
+  await page.waitForSelector("#list-main:not([hidden]) .row-li");
+  check("-", "a delayed logout keeps pairing closed, and the new pairing survives a poll and a reload",
+    held.pair === "off" && held.sheet !== "true" && ok1, JSON.stringify(held));
+});
+logoutGate = null; listUnauth = false;
+
+/* ---------- a reopened task offers no choices from an old screen ---------- */
+await inState("list", {}, async (page) => {
+  const chips = () => page.evaluate(() => document.querySelectorAll("#chips .qchip").length);
+  const live = () => page.evaluate(() => document.querySelector("#live-tk").dataset.s);
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector("#chips .qchip");
+  await page.click("#back-task");
+  await front(page, "list");
+  screenFails = 1000;
+  await page.click('li[data-id="T-0412"] .row');
+  await settle(page, 600);
+  const c1 = await chips();
+  await repoll(page); // a good list poll must not turn the screen status back to Live
+  await settle(page, 500);
+  const l1 = await live(), c2 = await chips();
+  screenFails = 0;
+  screenText = "Done with the last step.\n\nWhich branch should I use?\n\n  1. alpha\n  2. beta\n";
+  await repoll(page);
+  await page.waitForFunction(() => document.querySelector("#chips .qchip b")?.nextSibling?.textContent.includes("alpha"));
+  const l2 = await live();
+  check("-", "a failed reopen shows no old choices and Retrying; the changed menu then shows its own",
+    c1 === 0 && c2 === 0 && l1 === "retry" && l2 === "ok", JSON.stringify({ c1, c2, l1, l2 }));
+  // The first good answer equals the cache: the choices return at once.
+  await page.click("#back-task");
+  await front(page, "list");
+  screenFails = 1000;
+  await page.click('li[data-id="T-0412"] .row');
+  await settle(page, 400);
+  const c3 = await chips();
+  screenFails = 0;
+  await repoll(page);
+  await page.waitForSelector("#chips .qchip");
+  check("-", "choices wait for a screen read even when it matches the cached screen", c3 === 0);
+});
+screenFails = 0; screenText = null;
+
+/* ---------- a screen read held across Back and reopen must not confirm the new visit ---------- */
+await inState("list", {}, async (page) => {
+  const chips = () => page.evaluate(() => document.querySelectorAll("#chips .qchip").length);
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector("#chips .qchip");
+  await page.click("#back-task");
+  await front(page, "list");
+  let release;
+  screenGate = new Promise((ok) => { release = ok; });
+  await page.click('li[data-id="T-0412"] .row'); // this visit's read is held with the old menu
+  await settle(page, 300);
+  await page.click("#back-task");
+  await front(page, "list");
+  screenFails = 1000; // the new visit's own reads fail
+  await page.click('li[data-id="T-0412"] .row');
+  await settle(page, 500);
+  release(); // the old answer arrives after the reopen
+  await settle(page, 800);
+  const c = await chips(), l = await page.evaluate(() => document.querySelector("#live-tk").dataset.s);
+  check("-", "an old screen read that returns after reopen does not enable choices", c === 0 && l === "retry",
+    JSON.stringify({ c, l }));
+});
+screenFails = 0; screenGate = null;
+
+/* ---------- a read held across a new wait in the same visit must not offer the old menu ---------- */
+await inState("list", {}, async (page) => {
+  await page.evaluate(() => Object.defineProperty(document, "hidden", { get: () => !window.__go, configurable: true }));
+  const chips = () => page.evaluate(() => [...document.querySelectorAll("#chips .qchip")].map((c) => c.textContent).join("|"));
+  const poll = async () => {
+    const got = page.waitForResponse((r) => /\/tasks(\?|$)/.test(r.url()));
+    await page.evaluate(() => { window.__go = true; document.dispatchEvent(new Event("visibilitychange")); window.__go = false; });
+    await got; await settle(page, 400);
+  };
+  patchList = needs("-T-0412"); // Working
+  await poll();
+  let release;
+  screenGate = new Promise((ok) => { release = ok; });
+  await page.click('li[data-id="T-0412"] .row'); // the read is held and will carry the old menu
+  await settle(page, 400);
+  patchList = null; // Needs you again, same visit
+  await poll();
+  const early = await chips();
+  screenText = "Done.\n\nWhich file should I use?\n\n  1. one\n  2. two\n";
+  release(); // the old answer arrives after the new wait began
+  await settle(page, 600);
+  const late = await chips();
+  await page.evaluate(() => { window.__go = true; }); // the screen poll reads for the new wait
+  await page.waitForFunction(() => document.querySelector("#chips .qchip"), null, { timeout: 5000 }).catch(() => {});
+  const now = await chips();
+  check("-", "a read from before a new wait never offers its menu; the new wait's read does",
+    early === "" && late === "" && /one/.test(now) && !/alpha/.test(now), JSON.stringify({ early, late, now }));
+});
+screenFails = 0; screenGate = null; screenText = null; patchList = null;
+
+/* ---------- a chip answer is dropped when its question changes or the screen read fails ---------- */
+await inState("list", {}, async (page) => {
+  const val = () => page.evaluate(() => document.querySelector("#reply").value);
+  const off = () => page.evaluate(() => document.querySelector("#send").disabled);
+  const pick = async () => { await page.click("#chips [data-q] >> nth=1"); return val(); };
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector("#chips [data-q]");
+  const v1 = await pick();
+  await repoll(page); await settle(page, 600); // the same screen again: the choice stays
+  const kept = (await val()) === v1;
+  screenText = "Done.\n\nWhich branch should I use?\n\n  1. alpha\n  2. beta\n  3. gamma\n";
+  await repoll(page);
+  await page.waitForFunction(() => document.querySelector("#chips .qchip b")?.nextSibling?.textContent.includes("alpha"));
+  const v2 = await val(), d2 = await off();
+  // A draft the user typed is not a chip choice: it stays when the question changes.
+  await page.fill("#reply", "my own words");
+  screenText = "Done.\n\nWhich file should I use?\n\n  1. one\n  2. two\n";
+  await repoll(page);
+  await page.waitForFunction(() => document.querySelector("#chips .qchip b")?.nextSibling?.textContent.includes("one"));
+  const draft = await val();
+  await page.fill("#reply", "");
+  const v3 = await pick();
+  screenFails = 1000; // the next read fails: the chips go and so does the choice
+  await repoll(page);
+  await page.waitForFunction(() => !document.querySelector("#chips .qchip"));
+  const v4 = await val(), d4 = await off();
+  check("-", "a chip choice is dropped when its question changes or the read fails; an unchanged poll and a typed draft stay",
+    kept && v1 !== "" && v2 === "" && d2 && draft === "my own words" && v3 !== "" && v4 === "" && d4,
+    JSON.stringify({ kept, v1, v2, d2, draft, v3, v4, d4 }));
+});
+screenFails = 0; screenText = null;
+
+/* ---------- a chip choice follows its question text, also across a failed send ---------- */
+await inState("list", {}, async (page) => {
+  const val = () => page.evaluate(() => document.querySelector("#reply").value);
+  const off = () => page.evaluate(() => document.querySelector("#send").disabled);
+  const ask = (q) => `Done.\n\n${q}\n\n  1. yes\n  2. no\n`;
+  const shows = (q) => page.waitForFunction((x) => [...document.querySelectorAll(".ln-q")].some((e) => e.textContent.includes(x)), q);
+  screenText = ask("Keep the file?");
+  await page.click('li[data-id="T-0412"] .row');
+  await shows("Keep the file?");
+  await page.click("#chips [data-q] >> nth=0");
+  screenText = ask("Delete the file?"); // same options, new question
+  await repoll(page); await shows("Delete the file?");
+  const same = { v: await val(), d: await off() };
+  await page.click("#chips [data-q] >> nth=1");
+  replyDelay = 800; replyFail = 409;
+  await page.click("#send");
+  screenText = "Done.\n"; // the choices go while the reply is in flight
+  await repoll(page);
+  await page.waitForFunction(() => !document.querySelector("#chips .qchip"));
+  await page.waitForFunction(() => document.querySelector("#send").dataset.state === "idle", null, { timeout: 4000 });
+  const failed = { v: await val(), d: await off() };
+  await page.fill("#reply", "my own words");
+  screenText = ask("Keep the file?");
+  await repoll(page); await shows("Keep the file?");
+  replyDelay = 0; replyFail = null;
+  const draft = await val();
+  check("-", "a new question with the same options drops the old answer; a failed send keeps no stale choice; a draft stays",
+    same.v === "" && same.d && failed.v === "" && failed.d && draft === "my own words", JSON.stringify({ same, failed, draft }));
+});
+replyDelay = 0; replyFail = null; screenText = null;
+
+/* ---------- a late failed reply never re-enables a choice from an older wait ---------- */
+await inState("list", {}, async (page) => {
+  const val = () => page.evaluate(() => document.querySelector("#reply").value);
+  const off = () => page.evaluate(() => document.querySelector("#send").disabled);
+  screenText = "Done.\n\nKeep the file?\n\n  1. yes\n  2. no\n"; // the same text on both waits
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForFunction(() => document.querySelectorAll("#chips [data-q]").length === 2);
+  await page.click("#chips [data-q] >> nth=1");
+  const picked = await val(); // option 2 filled the field
+  let release; replyGate = new Promise((ok) => { release = ok; }); replyFail = 409;
+  const sending = () => page.evaluate(() => document.querySelector("#send").dataset.state !== "idle");
+  await page.click("#send");
+  const step = (fn, arg, what) => page.waitForFunction(fn, arg, { timeout: 4000 }).catch(() => { throw new Error("missing step: " + what); });
+  const later = new Date(Date.now() + 60000).toISOString(); // still NeedsInput, but a newer wait
+  patchList = (all) => { for (const t of all.tasks) if (t.id === "T-0412") Object.assign(t, { updatedAt: later, since: later }); return all; };
+  await repoll(page);
+  await step(() => !document.querySelector("#chips .qchip"), null, "chips gone");
+  await repoll(page); // a fresh screen read shows the same menu
+
+  await step(() => document.querySelectorAll("#chips [data-q]").length === 2, null, "menu back");
+  const held = await sending(); // the 409 is still held
+  release(); replyGate = null;
+  await page.waitForFunction(() => document.querySelector("#send").dataset.state === "idle", null, { timeout: 6000 });
+  const got = { picked, v: await val(), d: await off(), held };
+  const errShown = await page.evaluate(() => document.querySelector("#composer").hasAttribute("data-err")
+    && document.querySelector("#note").textContent === "No agent is running in this task");
+  check("-", "a delayed failed reply on an older wait shows the error, leaves the field empty and Send disabled",
+    got.picked !== "" && got.v === "" && got.d && got.held && errShown, JSON.stringify({ ...got, errShown }));
+  patchList = null; replyDelay = 0; replyFail = null; screenText = null;
+});
+
+/* ---------- a chip choice is dropped when only the command in the prompt changes ---------- */
+await inState("list", {}, async (page) => {
+  const val = () => page.evaluate(() => document.querySelector("#reply").value);
+  const off = () => page.evaluate(() => document.querySelector("#send").disabled);
+  const menu = (cmd) => `Reason: needs network\n\n$ ${cmd}\n\nRun it?\n\n  1. Yes (y)\n  2. No (esc)\n`;
+  const shows = (x) => page.waitForFunction((c) => document.querySelector("#term").textContent.includes(c), x);
+  screenText = menu("cargo fetch");
+  await page.click('li[data-id="T-0412"] .row');
+  await shows("cargo fetch");
+  await page.waitForSelector("#chips [data-q]");
+  await page.click("#chips [data-q] >> nth=0");
+  const before = await val();
+  screenText = menu("rm -rf target");
+  await repoll(page); await shows("rm -rf target");
+  const after = { v: await val(), d: await off() };
+  check("-", "a chip choice is dropped when only the command changes",
+    before !== "" && after.v === "" && after.d, JSON.stringify({ before, after }));
+});
+screenText = null;
+
+/* ---------- same, when the command is far above the end: 8 notes, 36 notes (line 41 from the end), 80-line screen, command on line 1 ---------- */
+for (const notes of [8, 36, 75]) await inState("list", {}, async (page) => {
+  const val = () => page.evaluate(() => document.querySelector("#reply").value);
+  const off = () => page.evaluate(() => document.querySelector("#send").disabled);
+  const why = Array.from({ length: notes }, (_, i) => `note ${i + 1}`).join("\n");
+  const menu = (cmd) => `$ ${cmd}\n${why}\nDo you want to proceed?\n  1. Yes (y)\n  2. No (esc)\n  3. Other\n`;
+  const shows = (x) => page.waitForFunction((c) => document.querySelector("#term").textContent.includes(c), x);
+  screenText = menu("cargo fetch");
+  await page.click('li[data-id="T-0412"] .row');
+  await shows("cargo fetch");
+  await page.waitForSelector("#chips [data-q]");
+  await page.click("#chips [data-q] >> nth=0");
+  const before = await val();
+  await repoll(page);
+  const same = await val();
+  screenText = menu("rm -rf target");
+  await repoll(page); await shows("rm -rf target");
+  const after = { v: await val(), d: await off() };
+  check("-", `a long prompt (${notes} notes) drops the choice when the command changes, and keeps it when unchanged`,
+    before !== "" && same === before && after.v === "" && after.d, JSON.stringify({ before, same, after }));
+});
+screenText = null;
+
+/* ---------- a file read held across Back and reopen must not replace the newer text ---------- */
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await page.click("[data-seg=files]");
+  await page.waitForSelector("#files [data-file]");
+  let release;
+  fileText = "old version"; fileGate = new Promise((ok) => { release = ok; });
+  await page.click("#files [data-file] >> nth=0"); // held with the old text
+  await settle(page, 300);
+  await page.click("#back-file");
+  fileText = "new version";
+  await page.click("#files [data-file] >> nth=0");
+  await page.waitForFunction(() => document.querySelector("#doc").textContent === "new version");
+  release(); // the old answer arrives after the new text is shown
+  await settle(page, 600);
+  const doc = await page.evaluate(() => document.querySelector("#doc").textContent);
+  check("-", "an older read of the same file does not overwrite its newer text", doc === "new version", doc);
+});
+fileText = null; fileGate = null;
+
+/* ---------- Files: a failed first detail request is shown and retried while the task stays open ---------- */
+await inState("list", {}, async (page) => {
+  detailFails = 1;
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await page.click("[data-seg=files]");
+  await page.waitForFunction(() => /Could not load the files/.test(document.querySelector("#files").textContent));
+  await page.waitForSelector("#files [data-file]", { timeout: 6000 });
+  check("-", "a failed detail request shows an error and Files fills in by itself", true);
+});
+detailFails = 0;
+
+/* ---------- Files: a failed refresh on a second visit shows the error, not the old list; the retry replaces it ---------- */
+await inState("list", {}, async (page) => {
+  extraFile = "old-note.md";
+  await page.click('li[data-id="T-0412"] .row');
+  await page.click("[data-seg=files]");
+  await page.waitForSelector('#files [data-file="old-note.md"]');
+  await page.click("#back-task");
+  await settle(page, 600);
+  extraFile = "new-note.md"; detailFails = 1; // the files changed on the Mac; the next read fails once
+  await page.click('li[data-id="T-0412"] .row');
+  await page.click("[data-seg=files]");
+  await page.waitForFunction(() => /Could not load the files/.test(document.querySelector("#files").textContent), null, { timeout: 4000 });
+  const stale = await page.evaluate(() => !!document.querySelector('#files [data-file="old-note.md"]'));
+  await page.waitForSelector('#files [data-file="new-note.md"]', { timeout: 6000 });
+  const left = await page.evaluate(() => ({ old: !!document.querySelector('#files [data-file="old-note.md"]'),
+    warn: /Could not load/.test(document.querySelector("#files").textContent) }));
+  check("-", "a failed Files refresh on a second visit hides the old list; the retry replaces it and clears the warning",
+    !stale && !left.old && !left.warn, JSON.stringify({ stale, left }));
+});
+detailFails = 0; extraFile = null;
+
+/* ---------- a question key is structured: a pipe in an option label cannot fake another menu ---------- */
+await inState("list", {}, async (page) => {
+  const val = () => page.evaluate(() => document.querySelector("#reply").value);
+  const off = () => page.evaluate(() => document.querySelector("#send").disabled);
+  screenText = "Done.\n\nWhich branch should I use?\n\n  1. A\n  2. B\n";
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector("#chips [data-q]");
+  await page.click("#chips [data-q] >> nth=1");
+  const picked = await val();
+  screenText = "Done.\n\nWhich branch should I use?\n\n  1. A|2B\n"; // same joined text as the two lines before
+  await repoll(page);
+  await page.waitForFunction(() => document.querySelectorAll("#chips [data-q]").length === 1);
+  const seen = { picked, v: await val(), d: await off() };
+  check("-", "removing the chosen option behind a pipe in the next label clears the field and Send",
+    picked !== "" && seen.v === "" && seen.d, JSON.stringify(seen));
+});
+screenText = null;
+
+/* ---------- Files: a detail answer held across Back and reopen must not hide the newer list ---------- */
+await inState("list", {}, async (page) => {
+  const NEW = "unique-after.md";
+  const shown = () => page.evaluate((n) => document.querySelector("#files").textContent.includes(n), NEW);
+  await page.click('li[data-id="T-0412"] .row');
+  await page.click("[data-seg=files]");
+  await page.waitForFunction(() => /spec\.md/.test(document.querySelector("#files").textContent));
+  const absent = !(await shown());
+  await page.click("#back-task");
+  let release;
+  const held = detailGate = { p: new Promise((ok) => { release = ok; }) };
+  await page.click('li[data-id="T-0412"] .row'); // this detail answer is held with the old list
+  for (let n = 0; n < 50 && !held.hit; n++) await settle(page, 100); // until the server has the request
+  await page.click("#back-task");
+  extraFile = NEW;
+  await page.click('li[data-id="T-0412"] .row');
+  await page.click("[data-seg=files]");
+  await page.waitForFunction((n) => document.querySelector("#files").textContent.includes(n), NEW);
+  const before = await shown();
+  release(); // the old answer arrives after the new list is shown
+  await settle(page, 800);
+  const after = await shown();
+  check("-", "an earlier detail answer does not replace the Files list of the next visit",
+    absent && held.hit && before && after, JSON.stringify({ absent, hit: held.hit, before, after }));
+});
+detailGate = null; extraFile = null;
 
 check("-", "no script errors, CSP violations or outside requests", !problems.length, [...new Set(problems)].join(" | "));
 await browser.close();

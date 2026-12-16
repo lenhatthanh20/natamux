@@ -25,12 +25,11 @@ const down = (r) => r.status === 0 || r.status >= 500;
 // One object per task id, updated in place, so S.cur and the toast can compare by identity.
 let T = [];
 const byMap = new Map();
-const KIND = { "needs-you": "needs", working: "working", idle: "idle" };
-const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ");
 const needsList = () => T.filter((t) => t.state === "needs").sort((a, b) => a.at - b.at);
 const S = {
-  arr: [], shown: [], paired: true, depth: 0, list: "loading", conn: "ok", cur: null, tab: "term",
-  listAt: Date.now(), capAt: Date.now(), hide: "sink", ep: 0, everOk: false, noShell: false, justSent: false,
+  arr: [], shown: [], keys: [], paired: true, depth: 0, list: "loading", conn: "ok", cur: null, tab: "term",
+  listAt: Date.now(), capAt: 0, hide: "sink", ep: 0, sub: 0, vis: 0, fq: 0, chip: null, everOk: false,
+  noShell: false, justSent: false,
 };
 const view = (k) => $(`[data-view=${k}]`);
 // Views are layers; the depth says which is in front (0 list, 1 task, 2 file).
@@ -72,18 +71,15 @@ function setList(s) {
 }
 const CONN = {
   ok: ["Live", "Live: connected to your Mac"], off: ["Signed out", "Not paired"],
-  retry: ["Retrying", "Retrying, cannot reach your Mac"],
-};
-function setConn(s) {
-  S.conn = s;
+  retry: ["Retrying", "Retrying, cannot reach your Mac"] };
+const setConn = (s) => { S.conn = s; paintLive("#dot", "#live", "#live-t", s); };
+function paintLive(dot, live, txt, s) {
   const [lab, say] = CONN[s];
-  ["#dot", "#dot-t"].forEach((q) => { $(q).dataset.s = s; });
-  [["#live", "#live-t"], ["#live-tk", "#live-tk-t"]].forEach(([a, b]) => {
-    $(a).dataset.s = s;
-    $(b).textContent = lab;
-    $(a).setAttribute("aria-label", say);
-  });
+  $(dot).dataset.s = $(live).dataset.s = s; $(txt).textContent = lab;
+  $(live).setAttribute("aria-label", say);
 }
+// The task header shows whether the screen reads work, whatever the list does.
+const paintScreen = () => paintLive("#dot-t", "#live-tk", "#live-tk-t", S.cur && S.cur.scrErr ? "retry" : "ok");
 const blip = (q = "#dot") => { if (S.conn === "ok") anim($(q + " i"), "ring"); };
 const secsAgo = (at) => Math.floor((Date.now() - at) / 1000);
 // One tick a second keeps the status lines and the wait ages true between polls.
@@ -93,63 +89,46 @@ setInterval(() => {
     : S.conn === "off" ? "This phone is signed out"
       : "Last update " + (s < 60 ? s + " s" : Math.floor(s / 60) + " m") + " ago";
   $("#cap").textContent = S.noShell ? "The terminal is not open on the Mac"
-    : "Last 80 lines, updated " + (c < 2 ? "just now" : c + " s ago");
+    : !S.capAt ? "Loading the screen" : "Last 80 lines, updated " + (c < 2 ? "just now" : c + " s ago");
+  // Choices read from an old screen go away when no read has confirmed the screen for 10 s.
+  if (S.cur && S.cur.fresh && S.capAt && c > 10) { S.cur.fresh = false; refresh(); }
   if (S.cur && S.cur.state === "needs" && a && a.textContent !== age(S.cur)) {
-    a.textContent = age(S.cur);
-    anim(a, "tick");
+    a.textContent = age(S.cur); anim(a, "tick");
   }
   list.tick();
 }, 1000);
 
 /* ---------- task list poll ---------- */
-// Merge the answer into the task objects. Returns the tasks that just started to need you.
-function applyTasks(j) {
-  const arrivals = [], seen = new Set(), first = !S.everOk;
-  (j.tasks || []).forEach((a) => {
-    seen.add(a.id);
-    const st = KIND[a.group] || "idle", at = Date.parse(a.since || a.updatedAt) || Date.now();
-    const label = st === "working" ? "Working" : cap1(String(a.state || "idle"));
-    let t = byMap.get(a.id);
-    if (!t) {
-      t = { id: a.id, term: [], files: [], state: st };
-      byMap.set(a.id, t);
-      if (st === "needs" && !first) arrivals.push(t);
-    } else if (!(t.hold > Date.now() && st === "needs")) {
-      // After a reply the agent may still look like it waits for a moment; keep "working" until the hold ends.
-      if (t.state !== "needs" && st === "needs") arrivals.push(t);
-      t.state = st;
-    }
-    Object.assign(t, { title: a.title, project: a.project || "", stage: a.stage || "", label, at });
-  });
-  for (const id of [...byMap.keys()]) if (!seen.has(id)) byMap.delete(id);
-  T = [...byMap.values()];
-  return arrivals;
-}
 // The open task left the list (done or cancelled on the Mac): clear it and its reply, back to the list.
+function resetReply() { S.sub++; ta.readOnly = false; ta.value = ""; counter(); setSend("idle"); }
 function dropCur() {
-  S.cur = null; S.sub++; ta.readOnly = false; ta.value = ""; counter(); setSend("idle");
-  fol.reset(); // an unseen-lines pill must not outlive its task: cardUnderPill reads S.cur
+  S.cur = null; resetReply(); fol.reset();
   if (S.depth) { Object.assign(S, { depth: 0, hide: "sink" }); layout(); }
 }
-let polling = false;
+let loggingOut = false; // set until the logout answer (headers included) is in; pairing waits for it
+let polling = null; // the session (S.ep) that has a poll in flight; an old one never blocks a new pairing
 async function pollList() {
-  if (polling || !S.paired || S.list === "unpaired") return;
-  const ep = S.ep; polling = true; const r = await api("/tasks"); polling = false;
-  if (!S.paired || ep !== S.ep) return; // a 401 came in meanwhile: this answer is old
+  if (polling === S.ep || !S.paired || S.list === "unpaired") return;
+  const ep = polling = S.ep; const r = await api("/tasks");
+  if (polling === ep) polling = null;
+  if (!S.paired || ep !== S.ep) return; // sign-out, a 401 or a new pairing came in meanwhile: this answer is old
   if (r.status === 401) return unauth();
   if (down(r) || !r.ok || !r.j) { setList("offline"); return; }
-  const arrivals = applyTasks(r.j), wasOk = S.list === "ok";
+  const arrivals = NxTerm.applyTasks(byMap, r.j, !S.everOk), wasOk = S.list === "ok";
+  T = [...byMap.values()];
   if (S.cur && !byMap.has(S.cur.id)) dropCur();
   const cur = S.cur;
   Object.assign(S, { everOk: true, listAt: Date.now() });
-  if (!T.length) { list.clear(); setList("empty"); } else if (!wasOk) setList("ok"); else { renderList(); setConn("ok"); }
+  if (!T.length) { list.clear(); setList("empty"); }
+  else if (!wasOk) setList("ok"); else { renderList(); setConn("ok"); }
   if (S.depth === 0) blip();
   // Metadata follows any shown field; the chips also follow how many tasks wait.
   if (cur && S.depth >= 1) {
-    const key = metaKey(cur) + needsList().length;
+    const key = metaKey(cur) + needsList().length + "/" + (cur.wn || 0); // a changed wait refreshes the chips
     if (cur._k !== metaKey(cur)) fillMeta();
     if (S.pk !== key) { S.pk = key; refresh(); }
   }
+  reconcileToast();
   arrivals.forEach(arrive);
 }
 // A task started to need you: the count has rolled; the banner follows 120 ms later, batched.
@@ -162,47 +141,54 @@ function arrive(t) {
 }
 // A 401 after a good session leaves the "pair again" card; a first-load 401 goes straight to the pairing form.
 function unauth() {
-  if (!S.paired) return;
-  S.ep++;
-  if (!S.everOk) { showPairing(); return; }
-  Object.assign(S, { hide: "sink", depth: 0 });
-  setList("unpaired");
-  layout();
+  // A logout in flight ends this session itself; its answer shows the pairing form, after its cookie is set.
+  if (!S.paired || loggingOut) return;
+  S.ep++; if (!S.everOk) { showPairing(); return; }
+  Object.assign(S, { hide: "sink", depth: 0 }); setList("unpaired"); layout();
 }
 setInterval(() => { if (!document.hidden) pollList(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { pollList(); loadScreen(); } });
-
 /* ---------- toast ---------- */
 const toast = NxMotion.toast($("#toast"), scr, () => {
   const id = $("#toast").dataset.id;
   toast.hide();
+  // The destination may be gone: leave the open file only when there is a task to go to.
+  if (!byMap.has(id)) return;
   if (S.depth === 2) { S.depth = 1; layout(); }
-  if (!byMap.has(id) || (S.cur && S.cur.id === id && S.depth)) return;
+  if (S.cur && S.cur.id === id && S.depth) return;
   if (S.depth) switchTask(id); else openTask(id);
-});
+}, $("#list-scroll"));
+// An announced task that left the list, or no longer waits, is not announced any more.
+const bannerKey = (x) => `${x.id}|${x.title}`;
+const stillWaits =(x) => byMap.get(x.id) === x && x.state === "needs";
+function reconcileToast() {
+  S.arr = S.arr.filter(stillWaits);
+  if (!toast.on()) { S.shown = []; return; }
+  const all = NxTerm.arrivals(S.shown.filter(stillWaits), [], S.depth > 0 ? S.cur : null);
+  if (!all.length) { S.shown = []; toast.hide(); return; }
+  const same = (x, i) => x === S.shown[i] && bannerKey(x) === S.keys[i]; // in-place rename: key differs
+  if (all.length !== S.shown.length || !all.every(same)) fillToast(all);
+  if (S.depth === 0) placeToast(); // rows may have moved with no new arrival; the expiry stays
+}
 function showToast(arr) {
   // Only when paired and online. A banner still on screen adds its tasks, so the count stays true.
   if (!S.paired || S.list !== "ok") return;
-  const all = NxTerm.arrivals(toast.on() ? S.shown : [], arr, S.depth > 0 ? S.cur : null);
+  const shown = toast.on() ? S.shown.filter(stillWaits) : [];
+  const all = NxTerm.arrivals(shown, arr.filter(stillWaits), S.depth > 0 ? S.cur : null);
   if (!all.length) return;
-  S.shown = all;
+  fillToast(all);
+  toast.show(placeToast());
+}
+// List: the end of the screen that no visible announced row touches. Task and file: under the nav row.
+const placeToast = () => (S.depth === 0 ? toast.place(S.shown.map((x) => rows[x.id])) : "nav");
+function fillToast(all) {
+  S.shown = all; S.keys = all.map(bannerKey);
   const t = all[0], many = all.length > 1, ids = all.map((x) => x.id).join(", ");
   $("#toast-t").textContent = many ? `${all.length} tasks need you` : `${t.id} needs you`;
   $("#toast-d").textContent = many ? ids : t.title;
   $("#toast-live").textContent = many ? `${all.length} tasks need you: ${ids}` : `${t.id} needs you: ${t.title}`;
-  // List: at the bottom, at the top only when the announced row is down there. Task and file: under the nav row.
-  let at = S.depth === 0 ? "bottom" : "nav";
-  const li = rows[t.id];
-  if (S.depth === 0 && li && li.offsetParent) {
-    // Use the row's final place: a FLIP move may still hold it at its old place.
-    const r = li.getBoundingClientRect(), s = scr.getBoundingClientRect();
-    const f = /translateY\((-?[\d.]+)px\)/.exec(li.style.transform);
-    if (r.top - s.top - (f ? +f[1] : 0) + r.height > s.height - 170) at = "top";
-  }
   $("#toast").dataset.id = t.id;
-  toast.show(at);
 }
-
 /* ---------- task view ---------- */
 const term = $("#term"), linesEl = $("#lines"), ta = $("#reply"), sendB = $("#send"), chipsEl = $("#chips");
 const fol = NxMotion.follower({
@@ -219,7 +205,8 @@ function cardUnderPill() {
     return r.bottom > Math.max(b.top - 4, t.top) && r.top < Math.min(b.bottom + 4, t.bottom);
   });
 }
-window.addEventListener("resize", () => fol.sync());
+window.addEventListener("resize", fol.sync);
+toast.watch(() => (S.depth === 0 ? S.shown.map((x) => rows[x.id]) : []), placeToast);
 const metaKey = (t) => [t.state, t.label, t.title, t.stage, t.project].join("\u0001");
 function fillMeta() {
   const t = S.cur, m = $("#t-meta");
@@ -242,33 +229,45 @@ function setTab(k) {
 }
 const pane = NxTerm.pane({
   term, lines: linesEl, chipsEl, fol, fx: NxMotion, task: () => S.cur, sent: () => S.justSent,
-  others: () => needsList().filter((x) => x !== S.cur).length,
+  others: () => needsList().filter((x) => x !== S.cur).length, fresh: () => !!S.cur.fresh,
 });
 const refresh = pane.refresh;
+// A task's screen is "fresh" only after a read answered since it was opened; until then its cached
+// question must not offer answer chips. busy and the check in loadScreen are per opening and per wait.
+function screenBad(t) {
+  t.scrErr = true; paintScreen();
+  if (t.fresh) { t.fresh = false; refresh(); }
+}
 async function loadScreen() {
   const t = S.cur;
-  if (!t || t.busy || S.depth < 1 || !S.paired) return;
-  const ep = S.ep;
-  t.busy = true; const r = await api(`/tasks/${enc(t.id)}/screen`); t.busy = false;
-  if (S.cur !== t || ep !== S.ep) return;
+  const wn = t && t.wn || 0, bk = `${S.vis}/${wn}`;
+  if (!t || t.busy === bk || S.depth < 1 || !S.paired) return;
+  const ep = S.ep, vis = S.vis; t.busy = bk; const r = await api(`/tasks/${enc(t.id)}/screen`);
+  if (t.busy === bk) t.busy = 0;
+  if (S.cur !== t || ep !== S.ep || vis !== S.vis || (t.wn || 0) !== wn) return;
   if (r.status === 401) return unauth();
-  if (down(r)) { setConn("retry"); return; }
-  if (S.conn === "retry" && S.list === "ok") setConn("ok");
   S.noShell = r.status === 404;
-  if (S.noShell) { S.capAt = Date.now(); if (t.term.length) pane.rebuild([]); return; }
-  if (!r.ok || !r.j || typeof r.j.text !== "string") return;
-  S.capAt = Date.now();
-  blip("#dot-t");
+  if (!S.noShell && (down(r) || !r.ok || !r.j || typeof r.j.text !== "string")) return screenBad(t);
+  t.scrErr = false; paintScreen();
+  const was = t.fresh; t.fresh = true; S.capAt = Date.now(); blip("#dot-t");
+  if (S.noShell) { if (t.term.length) pane.rebuild([]); else if (!was) refresh(); return; }
   const next = NxTerm.screenLines(r.j.text), m = NxTerm.merge(t.term, next);
   if (m.mode === "append") pane.append(m.added); else if (m.mode === "rebuild") pane.rebuild(next);
+  else if (!was) refresh(); // same text as the cache: the choices come back now
 }
-setInterval(() => { if (!document.hidden) loadScreen(); }, 3000);
-const renderFiles = (t) => $("#files").replaceChildren(...fileRows(t.files));
+setInterval(() => {
+  if (!document.hidden) { loadScreen(); if (S.cur && S.cur.filesErr && S.depth && S.paired) loadFiles(S.cur); }
+}, 3000);
+const renderFiles = (t) => $("#files").replaceChildren(...fileRows(t.files, t.filesErr));
+// A failed load is shown and retried by the screen poll; busy and the result are per opening.
 async function loadFiles(t) {
-  const r = await api(`/tasks/${enc(t.id)}`);
+  if (t.fbusy === S.vis) return; const ep = S.ep, vis = S.vis; t.fbusy = vis;
+  const r = await api(`/tasks/${enc(t.id)}`); if (t.fbusy === vis) t.fbusy = 0;
+  if (ep !== S.ep || vis !== S.vis) return;
   if (r.status === 401) return unauth();
-  if (!r.ok || !r.j) return;
-  t.files = Array.isArray(r.j.files) ? r.j.files : [];
+  t.filesErr = !r.ok || !r.j;
+  // A failed read drops the cached rows: an old list must not look current.
+  t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : [];
   if (S.cur === t) renderFiles(t);
 }
 const pressChips = () => $$("[data-q]", chipsEl)
@@ -277,13 +276,19 @@ chipsEl.addEventListener("click", (e) => {
   const nx = e.target.closest("[data-next]"), b = e.target.closest("[data-q]");
   if (nx) { const n = needsList().find((x) => x !== S.cur); if (n) switchTask(n.id); return; }
   if (!b || sendB.dataset.state !== "idle") return;
-  ta.value = b.dataset.q;
-  counter(); pressChips();
-  $("#composer").removeAttribute("data-err");
+  ta.value = b.dataset.q; S.chip = { k: chipsEl._g, v: b.dataset.q };
+  counter(); pressChips(); $("#composer").removeAttribute("data-err");
   $("#note").textContent = `Send answers ${b.dataset.q}`;
-  // Focus Send, not the field: no keyboard pops up over the terminal.
-  sendB.focus({ preventScroll: true });
+  sendB.focus({ preventScroll: true }); // not the field: no keyboard over the terminal
 });
+// A chip's answer fits only the question it came from; typed drafts stay.
+function dropChip() {
+  const c = S.chip;
+  if (!c || c.k === chipsEl._g || sendB.dataset.state !== "idle") return; // a send in flight keeps it
+  S.chip = null;
+  if (ta.value === c.v) { ta.value = ""; counter(); pressChips(); $("#note").textContent = NOTE(); }
+}
+chipsEl.addEventListener("chipschange", dropChip);
 // Header and composer float over the terminal; keep its padding in step with their height.
 const dock = new ResizeObserver(() => {
   const v = view("task");
@@ -293,20 +298,16 @@ const dock = new ResizeObserver(() => {
   if (fol.follow && S.depth >= 1) fol.end(true);
   fol.sync(); // the pill moved with --ch: it must not sit over a question line
 });
-dock.observe($("#th"));
-dock.observe($("#composer"));
+[$("#th"), $("#composer")].forEach((e) => dock.observe(e));
 function fillTask(t) {
-  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: Date.now() });
+  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1 });
+  t.fresh = false; t.scrErr = false; paintScreen();
+  S.pk = null; // every opening re-checks the pane against the next list poll
   $("#f-id").textContent = $("#back-file-l").textContent = t.id;
-  $("#t-meta")._k = t.state; fillMeta();
-  fol.reset(); pane.show(t); renderFiles(t);
-  S.sub = (S.sub || 0) + 1; // a reply still on its way belongs to the old open
-  ta.readOnly = false;
-  ta.value = ""; counter(); setSend("idle");
-  requestAnimationFrame(() => { fol.end(true); fol.fades(); });
-  loadScreen(); loadFiles(t);
+  $("#t-meta")._k = t.state; fillMeta(); fol.reset(); pane.show(t); renderFiles(t);
+  resetReply(); // a reply still on its way belongs to the old open
+  requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadFiles(t);
 }
-
 /* ---------- open and close: the row grows into the task page; with no row on screen the page rises ---------- */
 const mo = $("#morph"), boxOf = (li) => (S.list === "ok" ? NxMotion.rowBox(li, scr) : null);
 function openTask(id, li) {
@@ -314,35 +315,34 @@ function openTask(id, li) {
   if (!t) return;
   const b = M() && S.depth === 0 && S.paired ? boxOf(row) : null;
   quiet([$("#panes"), $(".seg"), v], () => {
-    setTab("term");
-    fillTask(t);
+    setTab("term"); fillTask(t);
     v.classList.remove("mo-in", "mo-out");
     S.hide = b ? "off" : "sink";
     layout();
   });
   // The reply field is not focused: the iOS keyboard would cover the terminal.
   if (b) NxMotion.grow(mo, row, b, v);
-  S.paired = true;
-  S.depth = 1;
-  layout();
+  S.paired = true; S.depth = 1; layout();
   loadScreen(); // fillTask ran at depth 0, where the screen is not loaded
 }
 function closeTask() {
-  const v = view("task"), li = S.cur && rows[S.cur.id], lv = view("list");
-  let b = null;
+  const v = view("task"), li = S.cur && rows[S.cur.id], lv = view("list"); let b = null;
   // Measure the row where it will be once the list is back at full size.
   if (M() && li) quiet([lv], () => { lv.dataset.pos = "front"; b = boxOf(li); lv.dataset.pos = "under"; });
   S.hide = b ? "off" : "sink";
   if (b) NxMotion.shrink(mo, li, b, v);
-  S.depth = 0;
-  layout();
+  S.depth = 0; layout();
 }
 function switchTask(id) {
   const t = byMap.get(id), parts = [$("#th-body"), $("#panes")];
   if (!t) return;
   if (!M()) { setTab("term"); fillTask(t); return; }
   parts.forEach((p) => anim(p, "swap-out"));
+  const from = S.cur, vis = S.vis;
   later(() => {
+    // Cancelled: the visit ended, the user left task depth, or the destination left the list.
+    const stale = S.cur !== from || S.vis !== vis || S.depth !== 1 || !byMap.has(id);
+    if (stale) { parts.forEach((p) => p.classList.remove("swap-out")); return; }
     quiet([$("#panes"), $(".seg")], () => setTab("term"));
     fillTask(t);
     parts.forEach((p) => { p.classList.remove("swap-out"); anim(p, "swap-in"); });
@@ -354,10 +354,9 @@ async function openFile(n) {
   $("#doc").textContent = "Loading...";
   $("#file-scroll").scrollTop = 0;
   foldFile();
-  S.depth = 2;
-  layout();
-  const r = await api(`/tasks/${enc(t.id)}/files/${enc(n)}`);
-  if (S.cur !== t || $("#f-name").textContent !== n) return;
+  S.depth = 2; layout();
+  const ep = S.ep, q = ++S.fq, r = await api(`/tasks/${enc(t.id)}/files/${enc(n)}`);
+  if (S.cur !== t || ep !== S.ep || q !== S.fq) return;
   if (r.status === 401) return unauth();
   // textContent only: file text is never parsed as HTML.
   $("#doc").textContent = r.ok && r.j && typeof r.j.text === "string" ? r.j.text
@@ -416,35 +415,41 @@ function setSend(s, msg) {
   $("#note").textContent = msg || (s === "sent" ? "Sent to the terminal" : s === "sending" ? "Sending" : NOTE());
 }
 ta.addEventListener("input", () => {
+  if (S.chip && ta.value !== S.chip.v) S.chip = null;
   counter(); pressChips();
   if (sendB.dataset.state === "idle") { $("#composer").removeAttribute("data-err"); $("#note").textContent = NOTE(); }
 });
 // On touch, Return adds a line and only the Send button sends.
 ta.addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.shiftKey || e.isComposing || !fine.matches) return;
-  e.preventDefault();
-  $("#composer").requestSubmit();
+  e.preventDefault(); $("#composer").requestSubmit();
 });
 const REPLY_ERR = { 409: "No agent is running in this task", 400: "The reply was not accepted" };
 $("#composer").addEventListener("submit", async (e) => {
-  e.preventDefault();
+  e.preventDefault(); dropChip();
   const txt = ta.value.trim();
   if (!txt || sendB.dataset.state !== "idle") return;
   setSend("sending");
   ta.readOnly = true;
-  const t = S.cur, sub = S.sub, r = await api(`/tasks/${enc(t.id)}/reply`, { text: txt });
-  if (r.status === 401) { ta.readOnly = false; setSend("idle"); return unauth(); }
+  const t = S.cur, sub = S.sub, ep = S.ep, key = t.key, r = await api(`/tasks/${enc(t.id)}/reply`, { text: txt });
+  if (ep !== S.ep) return; // signed out or paired again: showPairing reset the composer
+  const same = S.cur === t && S.sub === sub;
+  if (r.status === 401) { if (same) { ta.readOnly = false; setSend("idle"); } return unauth(); }
   // Another open reset the composer already; this answer must not touch it.
-  if (S.cur !== t || S.sub !== sub) return;
+  if (!same) return;
   ta.readOnly = false;
   if (!r.ok) {
-    setSend("idle", down(r) ? "Could not reach your Mac, try again" : REPLY_ERR[r.status] || REPLY_ERR[400]);
+    const msg = down(r) ? "Could not reach your Mac, try again" : REPLY_ERR[r.status] || REPLY_ERR[400];
+    setSend("idle", msg);
+    dropChip(); // the screen may have changed while sending: do not retry an old choice
+    $("#note").textContent = msg;
     if (down(r)) setConn("retry");
     return;
   }
-  ta.value = ""; setSend("sent"); counter();
-  if (t.state === "needs") {
-    Object.assign(t, { state: "working", label: "Working", hold: Date.now() + 8000 });
+  ta.value = ""; S.chip = null; setSend("sent"); counter();
+  // Hold only the wait that was answered: a poll may already show a newer wait or failure.
+  if (t.state === "needs" && t.key === key) {
+    Object.assign(t, { state: "working", label: "Working", hold: Date.now() + 8000, holdKey: key });
     fillMeta(); renderList();
   }
   S.justSent = true; refresh();
@@ -463,39 +468,33 @@ $("#pair-form").addEventListener("submit", async (e) => {
   const v = code.value.trim().toUpperCase();
   if (pairing) return;
   if (v.length < 10) { pairUi.hint("Enter all 10 characters of the code", true); return; }
-  pairing = true;
-  pairUi.label(ic("spin", "loop-spin"), "Pairing");
+  pairing = true; pairUi.label(ic("spin", "loop-spin"), "Pairing");
   const r = await api("/pair", { code: v, name: $("#dev").value.trim().slice(0, 40) || "My phone" });
   if (!r.ok) { pairing = false; pairUi.label(null, "Pair"); pairUi.hint(PAIR_ERR(r), true); return; }
   pairUi.label(ic("tick"), "Paired"); anim($("#hero"), "done");
   later(() => {
-    Object.assign(S, { paired: true, depth: 0, everOk: false });
+    Object.assign(S, { paired: true, depth: 0, everOk: false, ep: S.ep + 1 });
     setList("loading");
-    layout();
-    pairing = false;
-    pollList();
+    layout(); pairing = false; pollList();
   }, 500);
 });
 function showPairing() {
-  Object.assign(S, { paired: false, depth: 0, hide: "sink", everOk: false, cur: null });
-  pairing = false;
-  byMap.clear(); T = []; list.clear(); code.value = "";
-  pairUi.paint(false); pairUi.hint(HINT, false); pairUi.label(null, "Pair");
-  layout();
+  Object.assign(S, { paired: false, depth: 0, hide: "sink", everOk: false, cur: null, ep: S.ep + 1 });
+  resetReply(); pairing = false; fol.reset(); byMap.clear(); T = []; list.clear(); code.value = "";
+  pairUi.paint(false); pairUi.hint(HINT, false); pairUi.label(null, "Pair"); layout();
 }
-$("#to-pair").addEventListener("click", showPairing);
+$("#to-pair").addEventListener("click", () => { if (!loggingOut) showPairing(); });
 /* ---------- sign out ---------- */
 const shNote = $("#sh-note"), SH_NOTE = shNote.textContent;
 const sheet = NxMotion.sheet($("#scrim"), $("#sh-no"), $("#sh-yes"), async () => {
-  const r = await api("/logout", {});
+  if (loggingOut) return;
+  loggingOut = true; const r = await api("/logout", {}); loggingOut = false;
   // Only a confirmed logout or a 401 ends the session; else the cookie may still work.
-  if (r.ok || r.status === 401) { later(showPairing, 160); return; }
+  if (r.ok || r.status === 401) { showPairing(); return; }
   const why = down(r) ? "The Mac cannot be reached. You are still signed in." : "Sign out failed.";
   shNote.textContent = why + " Try again."; sheet.open();
 });
-$("#logout").addEventListener("click", () => { shNote.textContent = SH_NOTE; sheet.open(); });
-/* ---------- start ---------- */
+$("#logout").addEventListener("click", () => { if (loggingOut) return; shNote.textContent = SH_NOTE; sheet.open(); });
 layout(); pairUi.paint(false); setSend("idle"); setList("loading");
-requestAnimationFrame(() => requestAnimationFrame(() => scr.classList.remove("boot")));
-pollList();
+requestAnimationFrame(() => requestAnimationFrame(() => scr.classList.remove("boot"))); pollList();
 })();

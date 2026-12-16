@@ -149,3 +149,71 @@ test("questionLast: true only when no text follows the card", () => {
   assert.equal(term.questionLast([...lines, "", "esc to cancel"], q), false);
   assert.equal(term.questionLast([], null), false);
 });
+
+test("applyTasks: the reply hold hides only the old wait, not a new wait or failure after Running", () => {
+  const poll = (group, state, updatedAt = "2026-12-15T10:00:00Z") => ({ tasks: [{ id: "T-1", title: "t", group, state, updatedAt, since: "2026-12-15T10:00:00Z" }] });
+  const real = Date.now;
+  let now = 1_000_000;
+  Date.now = () => now;
+  try {
+    for (const [group, state] of [["needs-you", "needs-input"], ["needs-you", "failed"]]) {
+      const m = new Map();
+      term.applyTasks(m, poll("needs-you", "needs-input"), true);
+      const t = m.get("T-1");
+      // A reply was sent: eight-second hold, shown as Working.
+      Object.assign(t, { state: "working", label: "Working", hold: now + 8000, holdKey: t.key, fresh: true });
+      // The old wait still shows: hidden, no arrival, label stays Working.
+      now += 500;
+      assert.deepEqual(term.applyTasks(m, poll("needs-you", "needs-input"), false), []);
+      assert.equal(t.state, "working");
+      assert.equal(t.label, "Working");
+      // The daemon confirms Running: the hold ends.
+      now += 500;
+      assert.deepEqual(term.applyTasks(m, poll("working", "running"), false), []);
+      assert.equal(t.state, "working");
+      // A new wait or failure within the old eight seconds shows at once, with its own label and a stale screen.
+      now += 4000;
+      const wn = t.wn || 0;
+      assert.deepEqual(term.applyTasks(m, poll(group, state), false).map((x) => x.id), ["T-1"]);
+      assert.equal(t.state, "needs");
+      assert.notEqual(t.label, "Working");
+      assert.equal(t.wn, wn + 1);
+      assert.equal(t.fresh, false);
+    }
+  } finally { Date.now = real; }
+});
+
+test("applyTasks: a failure or newer wait between polls ends the hold at once", () => {
+  const poll = (state, updatedAt) => ({ tasks: [{ id: "T-1", title: "t", group: "needs-you", state, updatedAt, since: "2026-12-15T10:00:00Z" }] });
+  for (const [state, upd] of [["failed", "2026-12-15T10:00:05Z"], ["needs-input", "2026-12-15T10:00:05Z"]]) {
+    const m = new Map();
+    term.applyTasks(m, poll("needs-input", "2026-12-15T10:00:00Z"), true);
+    const t = m.get("T-1");
+    Object.assign(t, { state: "working", label: "Working", hold: Date.now() + 8000, holdKey: t.key, fresh: true });
+    const wn = t.wn || 0;
+    assert.deepEqual(term.applyTasks(m, poll(state, upd), false).map((x) => x.id), ["T-1"]);
+    assert.equal(t.state, "needs");
+    assert.equal(t.label, state === "failed" ? "Failed" : "Needs input");
+    assert.equal(t.wn, wn + 1);
+    assert.equal(t.fresh, false);
+  }
+});
+
+test("applyTasks: a wait that changes with no hold drops the old screen and starts a new read", () => {
+  const poll = (state, updatedAt) => ({ tasks: [{ id: "T-1", title: "t", group: "needs-you", state, updatedAt, since: "2026-12-15T10:00:00Z" }] });
+  for (const state of ["needs-input", "failed"]) {
+    const m = new Map();
+    term.applyTasks(m, poll("needs-input", "2026-12-15T10:00:00Z"), true);
+    const t = m.get("T-1");
+    t.fresh = true;
+    const wn = t.wn || 0;
+    // Same wait again: nothing changes.
+    assert.deepEqual(term.applyTasks(m, poll("needs-input", "2026-12-15T10:00:00Z"), false), []);
+    assert.equal(t.wn || 0, wn);
+    assert.equal(t.fresh, true);
+    // A newer wait, or a failure, replaces it.
+    term.applyTasks(m, poll(state, "2026-12-15T10:00:05Z"), false);
+    assert.equal(t.wn, wn + 1);
+    assert.equal(t.fresh, false);
+  }
+});

@@ -302,9 +302,21 @@ async fn markers_appear_only_where_the_data_inventory_allows() {
     let kinds: Vec<&str> = places.iter().map(|(kind, _)| kind.as_str()).collect();
     assert_eq!(
         kinds,
-        ["prompt", "typed-input", "remote-token", "device-token", "pairing-code"]
+        [
+            "prompt",
+            "typed-input",
+            "remote-token",
+            "device-token",
+            "pairing-code"
+        ]
     );
-    let marks = [PROMPT_MARK, TYPED_MARK, TOKEN_MARK, device_token.as_str(), code.as_str()];
+    let marks = [
+        PROMPT_MARK,
+        TYPED_MARK,
+        TOKEN_MARK,
+        device_token.as_str(),
+        code.as_str(),
+    ];
     let data = d.root.join("data");
     let mut files = Vec::new();
     data_files(&data, &data, &mut files);

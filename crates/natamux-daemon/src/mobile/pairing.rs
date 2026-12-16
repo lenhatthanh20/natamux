@@ -142,9 +142,15 @@ mod tests {
         let start = Instant::now();
         let (code, _) = pairing.new_code_at(start);
         for _ in 0..4 {
-            assert_eq!(pairing.redeem_at("WRONGWRONG", start), Err(PairError::Wrong));
+            assert_eq!(
+                pairing.redeem_at("WRONGWRONG", start),
+                Err(PairError::Wrong)
+            );
         }
-        assert_eq!(pairing.redeem_at("WRONGWRONG", start), Err(PairError::Locked));
+        assert_eq!(
+            pairing.redeem_at("WRONGWRONG", start),
+            Err(PairError::Locked)
+        );
         assert_eq!(pairing.redeem_at(&code, start), Err(PairError::Locked));
         let later = start + Duration::from_secs(61);
         assert_eq!(pairing.redeem_at(&code, later), Err(PairError::Wrong));

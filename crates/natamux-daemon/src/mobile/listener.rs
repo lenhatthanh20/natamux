@@ -10,7 +10,7 @@ use hyper::StatusCode;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
 use super::devices::Devices;
@@ -74,6 +74,15 @@ fn serve(bound: Bound, state: &Arc<AppState>) -> Running {
         }
         // Close the socket first, then report done: a waiter may bind the port at once.
         drop(listener);
+        // Windows frees a listening socket a moment after the drop (a pending accept is
+        // cancelled later), so wait until the port refuses connections. Bounded: 2 s.
+        let address = bind_address(port);
+        for _ in 0..40 {
+            if TcpStream::connect(address).await.is_err() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
         drop(done_tx);
     });
     Running { port, stop, done }
@@ -157,7 +166,8 @@ impl MobileState {
     pub async fn shutdown(&self) {
         let _turn = self.turn.lock().await;
         self.stop();
-        let ending = std::mem::take(&mut *self.ending.lock().unwrap_or_else(PoisonError::into_inner));
+        let ending =
+            std::mem::take(&mut *self.ending.lock().unwrap_or_else(PoisonError::into_inner));
         for done in ending {
             closed(done).await;
         }

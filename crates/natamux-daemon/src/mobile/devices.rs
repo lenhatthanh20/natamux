@@ -84,13 +84,23 @@ impl Devices {
         // One line only: the CLI lists one device per line.
         let name: String = name
             .chars()
-            .map(|c| if c.is_control() || c.is_whitespace() { ' ' } else { c })
+            .map(|c| {
+                if c.is_control() || c.is_whitespace() {
+                    ' '
+                } else {
+                    c
+                }
+            })
             .collect::<String>()
             .trim()
             .chars()
             .take(MAX_NAME)
             .collect();
-        let name = if name.is_empty() { "Phone".into() } else { name };
+        let name = if name.is_empty() {
+            "Phone".into()
+        } else {
+            name
+        };
         let now = iso_now();
         let mut list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
         // Save a candidate first: a failed write must not change the live list.
@@ -245,7 +255,10 @@ mod tests {
         let devices = Devices::open(&dir);
         devices.add("Mine\nd2  x\u{1b}[31m\r\u{2028}end").unwrap();
         let name = devices.list()[0]["name"].as_str().unwrap().to_string();
-        assert!(!name.chars().any(|c| c.is_control() || c == '\u{2028}'), "{name:?}");
+        assert!(
+            !name.chars().any(|c| c.is_control() || c == '\u{2028}'),
+            "{name:?}"
+        );
         assert!(name.starts_with("Mine d2") && name.ends_with("end"));
         let _ = std::fs::remove_dir_all(&dir);
     }

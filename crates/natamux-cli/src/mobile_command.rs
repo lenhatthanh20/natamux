@@ -10,7 +10,10 @@ use crate::daemon::{DaemonClient, Transport};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MobileAction {
     Status,
-    On { port: Option<u16>, hosts: Vec<String> },
+    On {
+        port: Option<u16>,
+        hosts: Vec<String>,
+    },
     Off,
     Pair,
     Devices,
@@ -40,7 +43,10 @@ pub fn parse(words: &[String], values: &Parsed, json: bool) -> Result<MobileComm
                         .map_err(|_| format!("\"{text}\" is not a port number"))?,
                 ),
             };
-            let hosts = values.texts("host").map(<[String]>::to_vec).unwrap_or_default();
+            let hosts = values
+                .texts("host")
+                .map(<[String]>::to_vec)
+                .unwrap_or_default();
             MobileAction::On { port, hosts }
         }
         Some("off") => {
@@ -100,7 +106,10 @@ pub async fn run<T: Transport>(
         MobileAction::Pair => client.call(Method::POST, "/mobile/pairing", none).await?,
         MobileAction::Devices => client.call(Method::GET, "/mobile/devices", none).await?,
         MobileAction::Revoke(id) => {
-            let path = format!("/mobile/devices/{}", natamux_proto::terminals::query::encode(id));
+            let path = format!(
+                "/mobile/devices/{}",
+                natamux_proto::terminals::query::encode(id)
+            );
             client.call(Method::DELETE, &path, none).await?
         }
     };
@@ -120,7 +129,10 @@ pub fn text_of(action: &MobileAction, body: &Value) -> String {
             body["endsAt"].as_str().unwrap_or_default()
         ),
         MobileAction::Devices => {
-            let list = body["devices"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let list = body["devices"]
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             if list.is_empty() {
                 return "No phone is paired.\n".into();
             }
@@ -162,7 +174,11 @@ fn status_text(body: &Value) -> String {
         "Mobile: {}\nPort: {}\nHosts: {}\nPaired phones: {}\n",
         if body["on"] == true { "on" } else { "off" },
         body["port"],
-        if hosts.is_empty() { "none".into() } else { hosts.join(", ") },
+        if hosts.is_empty() {
+            "none".into()
+        } else {
+            hosts.join(", ")
+        },
         body["devices"]
     )
 }
@@ -183,15 +199,20 @@ mod tests {
     fn reads_the_words() {
         assert_eq!(parsed(&["mobile"]).unwrap().action, MobileAction::Status);
         assert_eq!(
-            parsed(&["mobile", "on", "--port", "4400", "--host", "a.ts.net", "--host", "b"])
-                .unwrap()
-                .action,
+            parsed(&[
+                "mobile", "on", "--port", "4400", "--host", "a.ts.net", "--host", "b"
+            ])
+            .unwrap()
+            .action,
             MobileAction::On {
                 port: Some(4400),
                 hosts: vec!["a.ts.net".into(), "b".into()]
             }
         );
-        assert_eq!(parsed(&["mobile", "off"]).unwrap().action, MobileAction::Off);
+        assert_eq!(
+            parsed(&["mobile", "off"]).unwrap().action,
+            MobileAction::Off
+        );
         assert_eq!(
             parsed(&["mobile", "revoke", "abc"]).unwrap().action,
             MobileAction::Revoke("abc".into())
@@ -202,7 +223,9 @@ mod tests {
     #[test]
     fn revokes_an_id_that_starts_with_a_dash_after_two_dashes() {
         assert_eq!(
-            parsed(&["mobile", "revoke", "--", "-a_b-c"]).unwrap().action,
+            parsed(&["mobile", "revoke", "--", "-a_b-c"])
+                .unwrap()
+                .action,
             MobileAction::Revoke("-a_b-c".into())
         );
         // New ids never start with a dash, so the plain form always works for them.

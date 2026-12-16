@@ -39,14 +39,19 @@ fn merged(current: MobileSettings, body: &Value) -> Result<MobileSettings, Strin
     }
     if let Some(port) = body.get("port") {
         let port = port.as_u64().and_then(|port| u16::try_from(port).ok());
-        next.port = port.filter(|port| *port >= 1024).ok_or("port must be 1024 to 65535")?;
+        next.port = port
+            .filter(|port| *port >= 1024)
+            .ok_or("port must be 1024 to 65535")?;
     }
     if let Some(hosts) = body.get("hosts") {
         let list = hosts.as_array().ok_or("hosts must be a list of names")?;
         let mut names = Vec::new();
         for host in list {
             let name = host.as_str().filter(|name| host_ok(name));
-            names.push(name.ok_or("a host is not a plain name")?.to_ascii_lowercase());
+            names.push(
+                name.ok_or("a host is not a plain name")?
+                    .to_ascii_lowercase(),
+            );
         }
         next.hosts = names;
     }
@@ -64,7 +69,11 @@ pub async fn put_settings(state: Arc<AppState>, body: Option<Value>) -> Answer {
         if turn_on && strict(&state) {
             let message =
                 "Strict mode keeps task data on the Mac: the phone page cannot be turned on.";
-            return Err(Box::new(error_answer(StatusCode::FORBIDDEN, "forbidden", message)));
+            return Err(Box::new(error_answer(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                message,
+            )));
         }
         Ok(next)
     };
@@ -88,7 +97,10 @@ pub fn new_pairing(state: &AppState) -> Answer {
 }
 
 pub fn list_devices(state: &AppState) -> Answer {
-    json_answer(StatusCode::OK, &json!({ "devices": state.mobile.devices.list() }))
+    json_answer(
+        StatusCode::OK,
+        &json!({ "devices": state.mobile.devices.list() }),
+    )
 }
 
 pub fn revoke_device(state: &AppState, id: &str) -> Answer {
@@ -107,6 +119,18 @@ pub fn revoke_device(state: &AppState, id: &str) -> Answer {
             json_answer(StatusCode::OK, &json!({ "ok": true }))
         }
         Ok(false) => error_answer(StatusCode::NOT_FOUND, "not_found", "No such device."),
-        Err(_) => internal_error(),
+        Err(_) => {
+            audit::write(
+                &state.data_dir,
+                &Event {
+                    name: "revoke",
+                    device: Some(id),
+                    task: None,
+                    len: None,
+                    result: "error",
+                },
+            );
+            internal_error()
+        }
     }
 }

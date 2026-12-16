@@ -242,10 +242,10 @@ function shrink(mo, row, b, v) {
 }
 
 // Notification banner at a place ("bottom", "top" or "nav"): stays 4 s, paused while touched.
-function toast(el, scr, onTap) {
+function toast(el, scr, onTap, sc) {
   let t;
   const on = () => el.dataset.on === "true";
-  const hide = () => { clearTimeout(t); el.dataset.on = "false"; };
+  const hide = () => { clearTimeout(t); el.dataset.on = "false"; sc.style.paddingBottom = ""; };
   const arm = () => { clearTimeout(t); t = setTimeout(hide, 4000); };
   ["pointerdown", "mouseenter", "focusin"].forEach((e) => el.addEventListener(e, () => clearTimeout(t)));
   ["mouseleave", "focusout"].forEach((e) => el.addEventListener(e, arm));
@@ -253,11 +253,61 @@ function toast(el, scr, onTap) {
   scr.addEventListener("pointerdown", (e) => { if (!el.contains(e.target)) hide(); }, true);
   el.addEventListener("click", onTap);
   const show = (at) => {
-    if (!on()) quiet([el], () => { el.dataset.at = at; });
+    if (el.dataset.at !== at) quiet([el], () => { el.dataset.at = at; });
     el.dataset.on = "true";
     arm();
   };
-  return { on, hide, show };
+  // Bottom, else top, whichever touches no visible row (rows at their final places: a FLIP move may still run).
+  // Neither: bottom, and the list scrolls up past the banner.
+  const place = (lis) => {
+    const op = el.offsetParent.getBoundingClientRect(), gap = 8;
+    sc.style.paddingBottom = ""; // a recheck starts from the plain list
+    const measure = () => lis.filter((li) => li && li.offsetParent).map((li) => {
+      const r = li.getBoundingClientRect(), dy = new DOMMatrix(getComputedStyle(li).transform).m42;
+      return [r.top - op.top - dy, r.bottom - op.top - dy];
+    }).filter(([a, b]) => b > 0 && a < op.height);
+    const box = measure();
+    const spot = (at) => {
+      quiet([el], () => { el.dataset.at = at; });
+      return [el.offsetTop - gap, el.offsetTop + el.offsetHeight + gap];
+    };
+    const clear = ([a, b]) => box.every(([ra, rb]) => rb <= a || ra >= b);
+    // An arrival in the last 170 px prefers the clear top spot.
+    const low = box.some(([, rb]) => rb > op.height - 170);
+    if (low && clear(spot("top"))) return "top";
+    const bottom = spot("bottom");
+    if (clear(bottom)) return "bottom";
+    if (clear(spot("top"))) return "top";
+    spot("bottom");
+    // Reserve the whole way from the list's bottom edge up to the banner top, home inset included.
+    sc.style.paddingBottom = sc.getBoundingClientRect().bottom - (op.top + el.offsetTop) + gap + "px";
+    // Each scroll may bring another announced row into view, so measure again until none is below the banner top.
+    for (let i = 0; i <= lis.length; i++) {
+      const d = Math.max(...measure().map(([, rb]) => rb)) - bottom[0], was = sc.scrollTop;
+      if (!(d > 0)) break;
+      sc.scrollTop += d;
+      if (sc.scrollTop === was) break;
+    }
+    return "bottom";
+  };
+  // True when the shown banner covers any of these rows right now (resize, scroll).
+  const hits = (lis) => {
+    if (!on()) return false;
+    const b = el.getBoundingClientRect();
+    return lis.some((li) => {
+      if (!li || !li.offsetParent) return false;
+      const r = li.getBoundingClientRect();
+      return r.bottom > b.top && r.top < b.bottom;
+    });
+  };
+  // The viewport or the scroll can move a row under its banner between polls: place again, the expiry stays.
+  // Only on overlap, so the scroll adjustments of place() are not fought.
+  const watch = (rowsOf, again) => {
+    const check = () => { if (hits(rowsOf())) again(); };
+    window.addEventListener("resize", check);
+    sc.addEventListener("scroll", check, { passive: true });
+  };
+  return { on, hide, show, place, hits, watch };
 }
 
 // Terminal follow: stays at the end while lines arrive, a "n new lines" pill when scrolled up, edge fades.

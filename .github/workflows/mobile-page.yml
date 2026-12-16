@@ -40,7 +40,7 @@ jobs:
         with:
           node-version: 22
       - name: Test term.js
-        run: node --test crates/natamux-daemon/tests/mobile-page/
+        run: node --test crates/natamux-daemon/tests/mobile-page/*.test.mjs
       # playwright lives in a temp dir, so the repo gets no dependency.
       - name: Install playwright and Chromium
         run: |
