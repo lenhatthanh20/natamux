@@ -6,6 +6,7 @@ use natamux_proto::tasks::task::Task;
 use ui::{Tooltip, prelude::*};
 
 use super::blur_bar::{BlurBar, private_text};
+use super::card_labels::GUIDE;
 use super::sidebar::{mono, small};
 use super::task_card_open::{is_blurred, open_title};
 use super::workspace_row::{age_label, right_slot, title_label};
@@ -68,6 +69,7 @@ impl WorkspaceTree {
     ) -> AnyElement {
         let Line::Task {
             task,
+            nested,
             pinned_row,
             look,
             ..
@@ -75,10 +77,11 @@ impl WorkspaceTree {
         else {
             return div().into_any_element();
         };
+        let outer = if *nested { GUIDE } else { 0.0 };
         let card = match look {
-            TaskLook::Closed => self.closed_card(task, model, snap, *pinned_row, cx),
+            TaskLook::Closed => self.closed_card(task, model, snap, *pinned_row, outer, cx),
             TaskLook::Open { rows, children } => {
-                self.open_card(task, rows, children, model, snap, *pinned_row, cx)
+                self.open_card(task, rows, children, model, snap, *pinned_row, outer, cx)
             }
             TaskLook::Finished => return self.finished_task_row(task, model, snap, cx),
         };
@@ -89,21 +92,25 @@ impl WorkspaceTree {
             .into_any_element()
     }
 
+    /// `outer`: what the card's parents take beside it, for the label line (`label_space`).
     pub(super) fn closed_card(
         &self,
         task: &Task,
         model: &TreeModel,
         snap: &Snapshot,
         pinned_row: bool,
+        outer: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let blurred = is_blurred(task, snap);
         let head = self.card_head(task, model, snap, false, cx);
         let meta = self.closed_meta(task, model, snap, pinned_row, blurred, cx);
+        let labels = self.label_line(task, blurred, outer, cx);
         let waiting = self.waiting_box(task, snap, blurred, false, cx);
         self.card_frame(task, snap, [7.0, 8.0, 8.0, 9.0], 4.0, false, cx)
             .child(head)
             .child(meta)
+            .children(labels)
             .children(waiting)
             .into_any_element()
     }

@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::formats::{MODEL, REPO_ID, TASK_ID, TEMPLATE_ID};
 use crate::js::js_trim;
-use crate::tasks::task::{defaulted, labels, nullable, task_context, task_ids, title};
+use crate::tasks::task::{defaulted, input_labels, nullable, task_context, task_ids, title};
 use crate::zod::{
     Issue, Issues, Length, Rule, ZodError, array, at, object, one_of, strict, string,
 };
@@ -48,7 +48,7 @@ pub fn create_task_input(value: Option<&Value>) -> Result<Map<String, Value>, Zo
         });
         put(out, "priority", priority);
         let labels_value = defaulted(map.get("labels"), json!([]), |v| {
-            labels(v, &path("labels"), &[Rule::Min(1)], issues)
+            input_labels(v, &path("labels"), issues)
         });
         put(out, "labels", labels_value);
         let agent = nullable(map.get("agent"), |v| {
@@ -120,11 +120,7 @@ pub fn update_task_input(value: Option<&Value>) -> Result<Map<String, Value>, Zo
             );
         }
         if let Some(each) = map.get("labels") {
-            put(
-                out,
-                "labels",
-                labels(each, &path("labels"), &[Rule::Trim, Rule::Min(1)], issues),
-            );
+            put(out, "labels", input_labels(each, &path("labels"), issues));
         }
         if let Some(each) = map.get("dependsOn") {
             put(out, "dependsOn", task_ids(each, &path("dependsOn"), issues));
@@ -325,7 +321,7 @@ pub fn template_fields(
     });
     put(out, "priority", priority);
     let labels_value = defaulted(map.get("labels"), json!([]), |v| {
-        labels(v, &path("labels"), &[Rule::Trim, Rule::Min(1)], issues)
+        input_labels(v, &path("labels"), issues)
     });
     put(out, "labels", labels_value);
 }
@@ -344,8 +340,12 @@ pub fn template(value: &Value) -> Result<Map<String, Value>, ZodError> {
     })
 }
 
-/// `fromTemplateInputSchema`: the title of the new task, and maybe its repository.
-pub fn from_template_input(value: Option<&Value>) -> Result<(String, Option<String>), ZodError> {
+/// The title, maybe the repository, and the normalised extra labels of a task from a template.
+pub type FromTemplate = (String, Option<String>, Vec<String>);
+
+/// `fromTemplateInputSchema`: the title of the new task, maybe its repository, and labels to
+/// add to the template's (the Add task dialog's picker).
+pub fn from_template_input(value: Option<&Value>) -> Result<FromTemplate, ZodError> {
     let mut issues = Issues::default();
     let parsed = object(value, &[], &mut issues).and_then(|map| {
         let title = string(
@@ -358,7 +358,21 @@ pub fn from_template_input(value: Option<&Value>) -> Result<(String, Option<Stri
             None | Some(Value::Null) => Some(None),
             Some(each) => string(Some(each), &[json!("repo")], &REPO_ID, &mut issues).map(Some),
         };
-        Some((title?, repo?))
+        let labels = defaulted(map.get("labels"), json!([]), |v| {
+            input_labels(v, &[json!("labels")], &mut issues)
+        });
+        let labels = labels.map(|list| {
+            list.as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        Some((title?, repo?, labels?))
     });
     issues.into_result(parsed)
 }

@@ -328,6 +328,7 @@ impl DetailsPanel {
             title,
             parent_id: Some(task.id.clone()),
             repo: None,
+            labels: Vec::new(),
         };
         // `create_task` selects the new task; the web keeps the selection.
         let selected = self.dashboard.read(cx).selected.clone();

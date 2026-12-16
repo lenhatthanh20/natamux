@@ -115,9 +115,13 @@ impl TemplateService {
     }
 
     /// A new draft task with the template's notes, priority and labels, and the given title.
+    /// Labels in the body are added after the template's; the task rules normalise and limit
+    /// the sum.
     pub fn create_task(&self, id: &str, raw: Option<&Value>) -> TaskResult<Task> {
         let template = self.get(id)?;
-        let (title, repo) = from_template_input(raw)?;
+        let (title, repo, extra) = from_template_input(raw)?;
+        let mut labels = template.labels;
+        labels.extend(extra);
         let mut input = json!({ "title": title });
         if let (Some(repo), Some(map)) = (repo, input.as_object_mut()) {
             map.insert("repo".into(), json!(repo));
@@ -125,7 +129,7 @@ impl TemplateService {
         if let Some(map) = input.as_object_mut() {
             map.insert("description".into(), json!(template.description));
             map.insert("priority".into(), json!(template.priority));
-            map.insert("labels".into(), json!(template.labels));
+            map.insert("labels".into(), json!(labels));
         }
         self.tasks.create_task(Some(&input), &[], true)
     }

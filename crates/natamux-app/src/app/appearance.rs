@@ -12,6 +12,7 @@ use super::appearance_rules::{
 use super::options::ThemeMode;
 use super::theme_catalog::ThemeKind;
 use super::view_state::ViewState;
+use crate::components::label_colors;
 use crate::files::file_types;
 use crate::terminals::terminal_font::{
     FontSource, ResolvedFont, parse_terminal_font, terminal_font,
@@ -113,6 +114,7 @@ pub fn apply(view: &ViewState, cx: &mut App) {
     theme::set_appearance(cx, |shown| *shown = settings);
     cx.set_global(look);
     file_types::set(&view.file_associations, cx);
+    label_colors::set_overrides(&view.label_colors, cx);
 }
 
 #[cfg(test)]

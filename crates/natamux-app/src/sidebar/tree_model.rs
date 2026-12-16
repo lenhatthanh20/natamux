@@ -15,6 +15,7 @@ use crate::sidebar::tree_entries::{Entry, TreeSource, tree_entries};
 use crate::sidebar::workspace_groups::{
     DEFAULT_REPO_ID, RepoGroup, RepoRef, WorkspaceGroups, next_hint_change_ms, workspace_groups_of,
 };
+use crate::tasks::label_filter_rules::LabelFilter;
 use crate::tasks::task_attention::{Attention, filter_task_refs, next_row_change_ms};
 use crate::tasks::task_changes::task_of;
 
@@ -179,7 +180,7 @@ impl TreeModel {
         let filtered = !input.filter.trim().is_empty();
         // Borrowed: the tasks that end up in a group are shared, not copied.
         let searched: Vec<&Arc<Task>> = if filtered {
-            filter_task_refs(input.tasks, None, input.filter)
+            filter_task_refs(input.tasks, None, input.filter, &LabelFilter::default())
         } else {
             input.tasks.iter().collect()
         };

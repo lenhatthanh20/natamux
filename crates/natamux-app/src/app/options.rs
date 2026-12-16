@@ -258,6 +258,12 @@ pub enum Shot {
     ButtonFocus,
     ButtonDisabledTooltip,
     CheckboxStates,
+    /// T-0466: All tasks filtered by labels, with the label filter's menu open.
+    TasksLabelFilter,
+    /// T-0466: the Add task dialog with the label type-ahead open.
+    AddTaskLabels,
+    /// T-0466: the label popover of a task with its colour row.
+    LabelPicker,
     /// Another state with the bars of its scroll areas shown (`-scrollbar`).
     Bars(Bars),
     /// One code sample in the editor tab, per language of `git/languages.rs`.
@@ -265,7 +271,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 202] = [
+    pub const ALL: [Shot; 205] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -468,6 +474,9 @@ impl Shot {
         Shot::Code(CodeLang::TypeScript),
         Shot::Code(CodeLang::Yaml),
         Shot::Code(CodeLang::Phpx),
+        Shot::TasksLabelFilter,
+        Shot::AddTaskLabels,
+        Shot::LabelPicker,
     ];
 
     pub fn name(self) -> &'static str {
@@ -645,6 +654,9 @@ impl Shot {
             Shot::ButtonFocus => "button-focus",
             Shot::ButtonDisabledTooltip => "button-disabled-tooltip",
             Shot::CheckboxStates => "checkbox-states",
+            Shot::TasksLabelFilter => "tasks-label-filter",
+            Shot::AddTaskLabels => "add-task-labels",
+            Shot::LabelPicker => "label-picker",
             Shot::Bars(bars) => bars.state(),
             Shot::Code(lang) => lang.state(),
         }

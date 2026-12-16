@@ -1,0 +1,78 @@
+//! The label popover (T-0466 acceptance 4 and 6) on the fake daemon: each change saves at once, a
+//! comma adds what was typed, a swatch sets the colour of a label on every task, and Reset clears
+//! it.
+
+use gpui::{Entity, TestAppContext, VisualTestContext};
+use natamux_proto::tasks::task::Task;
+
+use crate::app::dashboard::Dashboard;
+use crate::app::test_driver::{click_on, press, type_text};
+use crate::app::test_views;
+use crate::components::label_colors::label_index;
+use crate::components::popup_layer::PopupLayer;
+
+/// A task of the fake with the labels `implement` and `ui`.
+const TASK: &str = "T-0146";
+
+fn task(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) -> Task {
+    dashboard.read_with(cx, |dashboard, _| {
+        dashboard.data.task(TASK).cloned().expect("the task")
+    })
+}
+
+fn open_popover(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) {
+    let task = task(dashboard, cx);
+    cx.update(|window, cx| super::open(dashboard, &task, window, cx));
+    cx.run_until_parked();
+    assert!(cx.update(|_, cx| PopupLayer::is_open(cx)));
+}
+
+#[gpui::test]
+fn each_change_in_the_popover_saves_at_once(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    open_popover(&dashboard, cx);
+    type_text(cx, "Hotfix");
+    press(cx, "enter");
+    assert_eq!(task(&dashboard, cx).labels, ["implement", "ui", "hotfix"]);
+    press(cx, "backspace");
+    assert_eq!(task(&dashboard, cx).labels, ["implement", "ui"]);
+    type_text(cx, "perf, Docs,");
+    cx.run_until_parked();
+    assert_eq!(
+        task(&dashboard, cx).labels,
+        ["implement", "ui", "perf", "docs"]
+    );
+    click_on(cx, "LABEL_REMOVE-ui");
+    cx.run_until_parked();
+    assert_eq!(task(&dashboard, cx).labels, ["implement", "perf", "docs"]);
+}
+
+#[gpui::test]
+fn a_swatch_colours_the_label_everywhere_and_reset_clears_it(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let index =
+        |name: &'static str, cx: &mut VisualTestContext| cx.update(|_, cx| label_index(name, cx));
+    let stored = |cx: &mut VisualTestContext| {
+        dashboard.read_with(cx, |dashboard, _| dashboard.view().label_colors.clone())
+    };
+    let default = index("ui", cx);
+    let other = if default == 3 { 4 } else { 3 };
+    let swatch = if other == 3 {
+        "LABEL_SWATCH-3"
+    } else {
+        "LABEL_SWATCH-4"
+    };
+    open_popover(&dashboard, cx);
+    // `implement` is the first chip, so the colour row starts on it; a click picks `ui`.
+    click_on(cx, "LABEL_CHIP-ui");
+    cx.run_until_parked();
+    click_on(cx, swatch);
+    cx.run_until_parked();
+    assert_eq!(index("ui", cx), other);
+    assert_eq!(stored(cx).get("ui").copied(), Some(other));
+    assert_eq!(index("implement", cx), 0);
+    click_on(cx, "LABEL_COLOUR_RESET");
+    cx.run_until_parked();
+    assert_eq!(index("ui", cx), default);
+    assert!(stored(cx).is_empty());
+}

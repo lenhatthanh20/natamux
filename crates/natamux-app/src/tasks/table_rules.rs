@@ -158,6 +158,8 @@ pub enum RowItem {
     Details,
     /// Only a task with no parent.
     AddSubtask,
+    /// The label popover (T-0466).
+    Labels,
     Separator,
     /// A state action that does not ask first, such as Mark ready.
     Action(TaskAction),
@@ -191,6 +193,7 @@ pub fn row_menu<T: Borrow<Task>>(task: &Task, tasks: &[T]) -> Vec<RowItem> {
     if task.parent_id.is_none() {
         items.push(RowItem::AddSubtask);
     }
+    items.push(RowItem::Labels);
     items.push(RowItem::Separator);
     let actions = actions_for(task.state);
     let mut middle: Vec<RowItem> = actions
@@ -399,6 +402,7 @@ mod tests {
                 "Open",
                 "Details",
                 "AddSubtask",
+                "Labels",
                 "Separator",
                 "Mark ready",
                 "Agent { restart: false, waits: [] }",
@@ -422,6 +426,7 @@ mod tests {
             vec![
                 "Open",
                 "Details",
+                "Labels",
                 "Separator",
                 "CopyId",
                 "CopyBranch { enabled: true }",

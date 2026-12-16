@@ -1,7 +1,7 @@
 //! The row menu of the task table (`menuFor` in `TaskTable.tsx`): Open workspace, Add subtask…,
-//! the state actions, Start or Restart agent, the copy items, Cancel task and Delete task. Which
-//! items show is `table_rules::row_menu`; this file gives them icons and handlers. Titles and keys
-//! come from the command registry (`app/commands.rs`).
+//! Labels… (T-0466), the state actions, Start or Restart agent, the copy items, Cancel task and
+//! Delete task. Which items show is `table_rules::row_menu`; this file gives them icons and
+//! handlers. Titles and keys come from the command registry (`app/commands.rs`).
 
 use std::sync::Arc;
 
@@ -10,6 +10,7 @@ use natamux_proto::tasks::task::Task;
 use ui::{ContextMenu, ContextMenuEntry, prelude::*};
 
 use super::add_subtask_dialog;
+use super::label_picker;
 use super::table_rules::{RowItem, row_menu};
 use super::task_confirms::{confirm_cancel_task, confirm_delete_task};
 use super::task_rules::TaskAction;
@@ -104,6 +105,12 @@ fn entry(task: &Task, item: RowItem, dashboard: &Entity<Dashboard>) -> Option<Co
             let id = "task.add-subtask";
             command_entry(id, title_of(id), "list-plus")
                 .handler(move |window, cx| add_subtask_dialog::open(task.clone(), window, cx))
+        }
+        RowItem::Labels => {
+            let task = task.clone();
+            let id = "task.labels";
+            command_entry(id, title_of(id), "tag")
+                .handler(move |window, cx| label_picker::open(&dashboard, &task, window, cx))
         }
         RowItem::Action(action) => state_action(task, action, &dashboard),
         RowItem::Agent { restart, waits } => {

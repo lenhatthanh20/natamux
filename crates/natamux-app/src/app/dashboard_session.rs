@@ -28,6 +28,7 @@ use super::super::view_state::ViewState;
 use super::saves::Wait;
 use super::{Dashboard, DashboardChange};
 use crate::agents::agent_choices::{custom_agents_set_count, set_custom_agents};
+use crate::components::label_colors;
 use crate::files::file_types::{Associations, types_text};
 use crate::tasks::task_attention::Attention;
 
@@ -82,6 +83,17 @@ impl Dashboard {
         self.update_view(cx, |view| view.file_associations = map);
         appearance::apply(&self.view, cx);
         self.send_file_types(cx);
+    }
+
+    /// The colour of a label on every task (T-0466); None goes back to its default. Views read the
+    /// colours from a global, so it is set again and every window draws.
+    pub fn set_label_color(&mut self, name: &str, index: Option<usize>, cx: &mut Context<Self>) {
+        self.update_view(cx, |view| match index {
+            Some(index) => view.set_label_color(name, index),
+            None => view.reset_label_color(name),
+        });
+        label_colors::set_overrides(&self.view.label_colors, cx);
+        cx.refresh_windows();
     }
 
     /// The daemon builds the code index with the user's file types before the first lookup, not

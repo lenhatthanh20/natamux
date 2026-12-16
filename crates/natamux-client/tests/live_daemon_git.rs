@@ -46,6 +46,7 @@ async fn screen_4(client: &Client, made: &Made) {
             title: "Rust screen 4 test".into(),
             parent_id: None,
             repo,
+            labels: Vec::new(),
         })
         .await
         .unwrap();

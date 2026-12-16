@@ -5,6 +5,7 @@ use super::{
     with_section,
 };
 use crate::app::view_rules::{DetailsView, WorkspaceTab, with_maximized, with_tab, with_terminal};
+use crate::components::label_colors::{PALETTE_LEN, label_key};
 
 impl ViewState {
     /// The branch a workspace of this repo started from the last time (`lastBase`).
@@ -27,6 +28,20 @@ impl ViewState {
         } else {
             self.blurred.push(repo.to_owned());
         }
+    }
+
+    /// The user's colour for a label on every task; an index the palette does not have is
+    /// ignored.
+    pub fn set_label_color(&mut self, name: &str, index: usize) {
+        let key = label_key(name);
+        if !key.is_empty() && index < PALETTE_LEN {
+            self.label_colors.insert(key, index);
+        }
+    }
+
+    /// Back to the label's default colour.
+    pub fn reset_label_color(&mut self, name: &str) {
+        self.label_colors.remove(&label_key(name));
     }
 
     pub fn set_sidebar_width(&mut self, width: f32) {

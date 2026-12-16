@@ -1,6 +1,6 @@
-//! The view header of All tasks: the title with the count, the state filter, Show finished (on
-//! Board only) and the layout switch: three icon toggle buttons, in one 32 px toolbar. A child of `task_view.rs`, so it
-//! reads the view's fields.
+//! The view header of All tasks: the title with the count, the state filter, the label filter,
+//! Show finished (on Board only) and the layout switch: three icon toggle buttons, in one 32 px
+//! toolbar. A child of `task_view.rs`, so it reads the view's fields.
 
 use gpui::FontWeight;
 use ui::{Checkbox, Tooltip, prelude::*};
@@ -9,6 +9,7 @@ use super::TaskView;
 use crate::app::commands::shortcut_of;
 use crate::app::view_state::Layout;
 use crate::components::chips::{CountBadge, tip_with_keys};
+use crate::tasks::label_filter::{LabelFilterButton, LabelMenu};
 use crate::tasks::state_filter::{StateFilter, width_probe};
 use crate::tasks::task_attention::{count_by_state, filter_task_refs};
 use crate::tasks::task_changes::task_of;
@@ -22,9 +23,12 @@ impl TaskView {
         let dashboard = self.dashboard.read(cx);
         let layout = dashboard.view().layout;
         let show_finished = dashboard.view().show_finished;
-        let searched = filter_task_refs(&dashboard.data.tasks, None, &dashboard.filter);
+        let (search, labels) = (&dashboard.filter, &dashboard.label_filter);
+        // Each count is the rows its chip shows: the other filters apply, its own not.
+        let searched = filter_task_refs(&dashboard.data.tasks, None, search, labels);
         let searched = searched.into_iter().map(task_of);
         let states = filter_states(&count_by_state(searched), dashboard.state_filter);
+        let label_filter = LabelFilterButton::new(self.dashboard.clone(), LabelMenu::of(dashboard));
         let filter = StateFilter::new(
             self.dashboard.clone(),
             states,
@@ -45,6 +49,7 @@ impl TaskView {
             .child(Label::new("All tasks").weight(FontWeight::SEMIBOLD))
             .child(CountBadge::new(count))
             .child(filter)
+            .child(label_filter)
             .child(
                 h_flex()
                     .ml_auto()

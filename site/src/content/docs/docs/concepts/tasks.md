@@ -19,7 +19,7 @@ To choose the id yourself, start the title with it: `ABC-12: Fix the login bug` 
 | `description` | Notes, in Markdown. They become the first prompt and the task context. |
 | `state` | Where the task is now. See [States](#states). |
 | `priority` | `low`, `normal` (default), `high` or `urgent`. |
-| `labels` | Free text tags. |
+| `labels` | Short tags. Up to 10, each up to 24 characters. |
 | `agent` | The agent that works on the task, such as `claude-code`. Empty until one is chosen. |
 | `branch`, `workspace` | The git branch and folder of the task: its worktree, or the project folder. Empty until a workspace exists. |
 | `pr`, `prStatus` | The pull request of the task, and the state of the pull request and its checks. |
@@ -96,7 +96,22 @@ natamux task edit T-0001 --priority urgent
 
 ## Labels
 
-Labels are free text tags. Repeat `--label` for more than one.
+Labels are short tags. Repeat `--label` for more than one.
+
+- Natamux trims a label, turns it to lower case and joins inner spaces into one. `  Bug Fix ` becomes `bug fix`.
+- It drops empty and repeated labels and keeps the order you gave.
+- A label has at most 24 characters. A task has at most 10 labels. Over a limit, the request fails with a validation error (400) and nothing is saved.
+- Labels that are already stored are not changed. They show in the normal form.
+
+You can also add labels in the **Add task** dialog (the **Labels** field) and change them on a task with **Labels…** in its right-click menu. See [Labels in the dashboard](/docs/guides/dashboard/#labels).
+
+Each label has a colour. The colour comes from, in this order:
+
+1. The colour you picked for that label.
+2. A fixed colour for `implement` (gold) and `review` (silver).
+3. One of 13 colours chosen from the name. The same name always gets the same colour.
+
+Fan-out labels (`tries-…`) are always grey.
 
 ```bash
 natamux task create "Fix login redirect" --label bug --label auth

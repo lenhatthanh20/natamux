@@ -50,13 +50,14 @@ fn a_new_task_accepts_only_the_one_agent_mode() {
 #[test]
 fn a_new_task_names_each_field_that_is_wrong() {
     let error = failed(create_task_input(Some(&json!({
-        "title": "  ", "priority": "asap", "labels": [""], "dependsOn": ["x"]
+        "title": "  ", "priority": "asap", "labels": ["x".repeat(25)], "dependsOn": ["x"]
     }))));
     assert_eq!(
         error.describe(),
         format!(
             "title: {EMPTY}; priority: Invalid option: expected one of \
-             \"low\"|\"normal\"|\"high\"|\"urgent\"; labels.0: {EMPTY}; \
+             \"low\"|\"normal\"|\"high\"|\"urgent\"; \
+             labels.0: Too big: expected string to have <=24 characters; \
              dependsOn.0: Task id looks like T-42 or ABC-42"
         )
     );
@@ -196,10 +197,13 @@ fn a_task_from_a_template_has_a_title_and_maybe_a_repository() {
     let both = from_template_input(Some(&json!({"title": " T ", "repo": "my-repo"})));
     assert_eq!(
         both.unwrap(),
-        ("T".to_string(), Some("my-repo".to_string()))
+        ("T".to_string(), Some("my-repo".to_string()), vec![])
     );
     let none = from_template_input(Some(&json!({"title": "T", "repo": null})));
-    assert_eq!(none.unwrap(), ("T".to_string(), None));
+    assert_eq!(none.unwrap(), ("T".to_string(), None, vec![]));
+    // Labels from the Add task picker: normalised, blank ones dropped.
+    let labels = from_template_input(Some(&json!({"title": "T", "labels": [" UI ", "", "ui"]})));
+    assert_eq!(labels.unwrap().2, ["ui"]);
     let error = failed(from_template_input(Some(
         &json!({"title": "T", "repo": "Bad Repo"}),
     )));
@@ -246,4 +250,41 @@ fn a_task_takes_at_most_20_attachments() {
         error.describe(),
         "attachments: Too big: expected array to have <=20 items"
     );
+}
+
+#[test]
+fn labels_are_normalised_on_create_update_and_template() {
+    let names = json!(["  Implement ", "implement", "UI", "a   b", "  ", ""]);
+    let body = json!({"title": "x", "labels": names});
+    let map = create_task_input(Some(&body)).unwrap();
+    assert_eq!(map["labels"], json!(["implement", "ui", "a b"]));
+    let body = json!({"labels": [" Bug ", "BUG", "", "  "]});
+    let map = update_task_input(Some(&body)).unwrap();
+    assert_eq!(map["labels"], json!(["bug"]));
+    let body = json!({"name": "N", "title": "T", "labels": ["X", "x", "", "  "]});
+    let map = template_input(Some(&body)).unwrap();
+    assert_eq!(map["labels"], json!(["x"]));
+    // Only blank names: an empty list, not a 400.
+    let body = json!({"labels": ["", "  "]});
+    let map = update_task_input(Some(&body)).unwrap();
+    assert_eq!(map["labels"], json!([]));
+}
+
+#[test]
+fn labels_over_the_limits_are_refused() {
+    let many: Vec<String> = (0..11).map(|n| format!("l{n}")).collect();
+    let body = json!({"title": "x", "labels": many});
+    let text = failed(create_task_input(Some(&body))).describe();
+    assert!(text.contains("labels: Too big: expected array to have <=10 items"));
+    let body = json!({"labels": ["x".repeat(25)]});
+    let text = failed(update_task_input(Some(&body))).describe();
+    assert!(text.contains("labels.0: Too big: expected string to have <=24 characters"));
+    // Characters count, not bytes: 24 multi-byte characters are fine.
+    let body = json!({"labels": ["\u{e9}".repeat(24)]});
+    assert!(update_task_input(Some(&body)).is_ok());
+    // Repeats count once; 10 distinct labels are fine.
+    let mut ten: Vec<String> = (0..10).map(|n| format!("L{n}")).collect();
+    ten.push("l0".into());
+    let body = json!({"title": "x", "labels": ten});
+    assert!(create_task_input(Some(&body)).is_ok());
 }

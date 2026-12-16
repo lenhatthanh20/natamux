@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::formats::{MODEL, REPO_ID, STAGE_ID, TASK_ID};
 use crate::tasks::task_parts::{lanes, step_refs, string_record};
 use crate::zod::{
-    Issue, Issues, Length, Rule, ZodError, array, at, object, one_of, quietly, string,
+    Issue, Issues, Length, Rule, ZodError, array, at, object, one_of, quietly, string, too_big,
 };
 
 /// `LEGACY_STEP_REFS`: the steps of a task made before stages existed.
@@ -269,6 +269,49 @@ pub fn labels(value: &Value, path: &[Value], rules: &[Rule], issues: &mut Issues
         |each, at_path, issues| string(Some(each), at_path, rules, issues).map(Value::from),
     )
     .map(Value::Array)
+}
+
+/// Most labels a task may carry, and the most characters of one label.
+pub const MAX_LABELS: usize = 10;
+pub const MAX_LABEL_CHARS: usize = 24;
+
+/// Trim, lowercase, collapse spaces, drop empty and repeated labels; the first of a repeat stays.
+pub fn normalise_labels<S: AsRef<str>>(raw: &[S]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for each in raw {
+        let name = each
+            .as_ref()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase();
+        if !name.is_empty() && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// Labels of a request body: the usual checks, then the shared normal form and its limits.
+/// Stored labels do not go through here, so old tasks are never rewritten.
+/// No per-item rules: empty and blank names are dropped by `normalise_labels`, not refused.
+pub fn input_labels(value: &Value, path: &[Value], issues: &mut Issues) -> Option<Value> {
+    let parsed = labels(value, path, &[], issues)?;
+    let raw: Vec<&str> = parsed
+        .as_array()
+        .map(|items| items.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let names = normalise_labels(&raw);
+    let before = issues.len();
+    for (index, name) in names.iter().enumerate() {
+        if name.chars().count() > MAX_LABEL_CHARS {
+            issues.push(too_big("string", MAX_LABEL_CHARS, &at(path, index)));
+        }
+    }
+    if names.len() > MAX_LABELS {
+        issues.push(too_big("array", MAX_LABELS, path));
+    }
+    (issues.len() == before).then(|| json!(names))
 }
 
 pub fn task_ids(value: &Value, path: &[Value], issues: &mut Issues) -> Option<Value> {

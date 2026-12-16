@@ -18,7 +18,7 @@ use super::table_menu::build_row_menu;
 use super::table_rules::{Step, TYPE_AHEAD_MS, step, type_ahead_target};
 use super::task_rules::{lane_summary, stage_state_label};
 use super::task_sort::SortDirection;
-use super::task_table_cells::{RowData, cell, header_align_end};
+use super::task_table_cells::{RowData, cell, header_align_end, short_labels};
 use super::task_time::{AgeStyle, format_age};
 use super::task_view::now_ms;
 use crate::app::dashboard::Dashboard;
@@ -62,11 +62,7 @@ impl TaskTable {
             dashboard,
             rows: Vec::new(),
             main_width: None,
-            has: HasValue {
-                changes: false,
-                pr: false,
-                cost: false,
-            },
+            has: HasValue::default(),
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             typed: String::new(),
@@ -104,6 +100,7 @@ impl TaskTable {
                 .rows
                 .iter()
                 .any(|task| data.usage.contains_key(&task.id)),
+            labels: self.rows.iter().any(|task| !task.labels.is_empty()),
         };
         cx.notify();
     }
@@ -351,6 +348,7 @@ impl TaskTable {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let focused = self.focus.contains_focused(window, cx);
+        let window: &Window = window;
         let selected = self.selected_index(cx);
         let now = now_ms();
         let layout = self.layout();
@@ -374,9 +372,12 @@ impl TaskTable {
                         .h(px(CARD_ROW))
                         .child(card(&row, cx))
                         .into_any_element(),
-                    TableLayout::Table { widths, .. } => frame
+                    TableLayout::Table {
+                        columns, widths, ..
+                    } => frame
                         .h(px(ROW))
                         .children(widths.iter().map(|(column, width)| {
+                            let in_task = !columns.contains(&ColumnKey::Labels);
                             div()
                                 .h_full()
                                 .px(rems_from_px(12.0_f32))
@@ -389,7 +390,7 @@ impl TaskTable {
                                     cell.flex_1().min_w(rems_from_px(240.0_f32))
                                 })
                                 .when(header_align_end(*column), |cell| cell.justify_end())
-                                .child(cell(*column, &row, cx))
+                                .child(cell(*column, &row, in_task, window, cx))
                         }))
                         .into_any_element(),
                 }
@@ -450,7 +451,8 @@ fn card(row: &RowData, cx: &App) -> impl IntoElement {
                             Label::new(format_age(&task.updated_at, row.now, AgeStyle::Short, 0))
                                 .size(LabelSize::Small)
                                 .color(Color::Muted),
-                        ),
+                        )
+                        .children(short_labels(&task.labels, cx)),
                 ),
         )
 }

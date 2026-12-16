@@ -4,19 +4,13 @@
 // Ported with their tests (spec D14); the details panel calls them.
 #![cfg_attr(not(test), allow(dead_code))]
 
-/// "ui, parser , ,api" becomes ["ui", "parser", "api"]; a label stays once.
+use natamux_core::tasks::task::normalise_labels;
+
+/// "UI, parser , ,api,ui" becomes ["ui", "parser", "api"]: each label once, in the normal form
+/// the daemon stores (T-0466).
 pub fn parse_labels(text: &str) -> Vec<String> {
-    let mut labels: Vec<String> = Vec::new();
-    for label in text
-        .split(',')
-        .map(str::trim)
-        .filter(|label| !label.is_empty())
-    {
-        if !labels.iter().any(|known| known == label) {
-            labels.push(label.to_string());
-        }
-    }
-    labels
+    let names: Vec<&str> = text.split(',').collect();
+    normalise_labels(&names)
 }
 
 /// `LETTERS-DIGITS`, as `^[A-Z]+-\d+$` reads it.
@@ -74,6 +68,7 @@ mod tests {
             ["ui", "parser", "api"]
         );
         assert!(parse_labels("  ").is_empty());
+        assert_eq!(parse_labels(" Big  UI, big ui,Bug"), ["big ui", "bug"]);
     }
 
     #[test]

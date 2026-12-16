@@ -42,12 +42,17 @@ impl TableLayout {
     }
 }
 
+pub const LABELS_WIDTH: f32 = 200.0;
+/// The padding on each side of a cell, in px.
+pub const CELL_PAD: f32 = 12.0;
+
 /// The width of a column in px. When the main area is narrower than the sum, the table scrolls.
 fn width(column: ColumnKey) -> Option<f32> {
     match column {
         ColumnKey::Id => Some(96.0),
         ColumnKey::Task => None,
         ColumnKey::State => Some(128.0),
+        ColumnKey::Labels => Some(LABELS_WIDTH),
         ColumnKey::Agent => Some(120.0),
         ColumnKey::Branch => Some(200.0),
         ColumnKey::Changes => Some(88.0),
@@ -68,6 +73,7 @@ pub fn column_label(column: ColumnKey) -> &'static str {
         ColumnKey::Id => "Id",
         ColumnKey::Task => "Task",
         ColumnKey::State => "State",
+        ColumnKey::Labels => "Labels",
         ColumnKey::Agent => "Agent",
         ColumnKey::Branch => "Branch",
         ColumnKey::Changes => "Changes",
@@ -77,22 +83,25 @@ pub fn column_label(column: ColumnKey) -> &'static str {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HasValue {
     pub changes: bool,
     pub pr: bool,
     pub cost: bool,
+    pub labels: bool,
 }
 
-/// Changes, PR and Cost are left out when no row has a value. None width: not measured, so the
-/// widest set.
+/// Changes, PR, Cost and Labels are left out when no row has a value. None width: not measured,
+/// so the widest set.
 pub fn table_layout(main_width: Option<f32>, has: HasValue) -> TableLayout {
-    use SortKey::{Activity, Agent, Branch, Changes, Cost, Id, Pr, State, Task};
+    use SortKey::{Activity, Agent, Branch, Changes, Cost, Id, Labels, Pr, State, Task};
     let main_width = main_width.unwrap_or(f32::INFINITY);
     let columns: &[ColumnKey] = if main_width < 560.0 {
         return TableLayout::Cards;
     } else if main_width >= FULL_FROM {
-        &[Id, Task, State, Agent, Branch, Changes, Pr, Cost, Activity]
+        &[
+            Id, Task, State, Labels, Agent, Branch, Changes, Pr, Cost, Activity,
+        ]
     } else if main_width >= 760.0 {
         &[Id, Task, State, Changes, Activity]
     } else {
@@ -105,6 +114,7 @@ pub fn table_layout(main_width: Option<f32>, has: HasValue) -> TableLayout {
             Changes => has.changes,
             Pr => has.pr,
             Cost => has.cost,
+            Labels => has.labels,
             _ => true,
         })
         .collect();
@@ -130,6 +140,7 @@ mod tests {
         changes: true,
         pr: true,
         cost: true,
+        labels: true,
     };
 
     fn columns(main_width: Option<f32>, has: HasValue) -> Option<Vec<ColumnKey>> {
@@ -139,13 +150,33 @@ mod tests {
         }
     }
 
-    use SortKey::{Activity, Agent, Branch, Changes, Cost, Id, Pr, State, Task};
+    use SortKey::{Activity, Agent, Branch, Changes, Cost, Id, Labels, Pr, State, Task};
 
     #[test]
     fn has_every_column_from_1160() {
-        let all = vec![Id, Task, State, Agent, Branch, Changes, Pr, Cost, Activity];
+        let all = vec![
+            Id, Task, State, Labels, Agent, Branch, Changes, Pr, Cost, Activity,
+        ];
         assert_eq!(columns(Some(1160.0), EVERY), Some(all));
-        assert_eq!(columns(Some(1920.0), EVERY).map(|c| c.len()), Some(9));
+        assert_eq!(columns(Some(1920.0), EVERY).map(|c| c.len()), Some(10));
+    }
+
+    #[test]
+    fn puts_labels_after_state_only_in_the_wide_set_and_hides_it_when_no_row_has_labels() {
+        let wide = columns(Some(1200.0), EVERY).unwrap_or_default();
+        assert_eq!(wide[2..4], [State, Labels]);
+        let layout = table_layout(Some(1200.0), EVERY);
+        assert_eq!(layout.width_of(Labels), Some(200.0));
+        let shows = |width: f32, has: HasValue| {
+            let set = columns(Some(width), has).unwrap_or_default();
+            set.contains(&Labels)
+        };
+        let none = HasValue {
+            labels: false,
+            ..EVERY
+        };
+        assert!(!shows(1159.0, EVERY));
+        assert!(!shows(1200.0, none));
     }
 
     #[test]
@@ -181,17 +212,14 @@ mod tests {
                 changes: column != Changes,
                 pr: column != Pr,
                 cost: column != Cost,
+                labels: true,
             };
             !columns(Some(1200.0), has)
                 .unwrap_or_default()
                 .contains(&column)
         };
         assert!(has_no(Changes) && has_no(Pr) && has_no(Cost));
-        let none = HasValue {
-            changes: false,
-            pr: false,
-            cost: false,
-        };
+        let none = HasValue::default();
         assert_eq!(
             columns(Some(900.0), none),
             Some(vec![Id, Task, State, Activity])
@@ -200,7 +228,7 @@ mod tests {
 
     #[test]
     fn uses_the_widest_set_when_the_width_is_unknown() {
-        assert_eq!(columns(None, EVERY).map(|c| c.len()), Some(9));
+        assert_eq!(columns(None, EVERY).map(|c| c.len()), Some(10));
     }
 
     #[test]
@@ -215,7 +243,7 @@ mod tests {
         };
         assert_eq!(
             min_width,
-            96.0 + 128.0 + 120.0 + 200.0 + 88.0 + 120.0 + 88.0 + 104.0 + 240.0
+            96.0 + 128.0 + 200.0 + 120.0 + 200.0 + 88.0 + 120.0 + 88.0 + 104.0 + 240.0
         );
     }
 

@@ -1,12 +1,13 @@
 //! The edit form of the details panel (`features/tasks/TaskEditForm.tsx`): title, notes, priority,
-//! labels, the tasks it waits for and the model. Save (Mod+Enter from any field) makes
-//! `PATCH /tasks/:id`; Cancel and a save close it.
+//! labels (the label picker, T-0466), the tasks it waits for and the model. Save (Mod+Enter from
+//! any field) makes `PATCH /tasks/:id`; Cancel and a save close it.
 
 use gpui::{ClickEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent};
 use natamux_proto::tasks::task::{TASK_PRIORITIES, Task, TaskChanges};
 use ui::{ContextMenu, prelude::*};
 
-use super::edit_rules::{parse_labels, parse_task_ids};
+use super::edit_rules::parse_task_ids;
+use super::label_picker::LabelPicker;
 use crate::app::dashboard::Dashboard;
 use crate::components::button_style::{action_button, busy, key_hint, quiet_button};
 use crate::components::form::{field, input_box, text_editor};
@@ -23,7 +24,10 @@ pub struct EditForm {
     dashboard: Entity<Dashboard>,
     title: TextBox,
     notes: TextBox,
-    labels: TextBox,
+    labels: Entity<LabelPicker>,
+    /// The picker's text box, for the flow tests.
+    #[cfg(test)]
+    labels_box: TextBox,
     depends_on: TextBox,
     model: TextBox,
     priority: String,
@@ -54,7 +58,10 @@ impl EditForm {
     ) -> Self {
         let title = filled(&task.title, "", None, window, cx);
         let notes = filled(&task.description, "", Some((8, 20)), window, cx);
-        let labels = filled(&task.labels.join(", "), "", None, window, cx);
+        let picker = dashboard.clone();
+        let labels = cx.new(|cx| LabelPicker::new(picker, &task.labels, None, window, cx));
+        #[cfg(test)]
+        let labels_box = labels.read(cx).input_box().clone();
         let depends_on = filled(
             &task.depends_on.join(", "),
             "T-0001, T-0002",
@@ -76,6 +83,8 @@ impl EditForm {
             title,
             notes,
             labels,
+            #[cfg(test)]
+            labels_box,
             depends_on,
             model,
             busy: false,
@@ -90,13 +99,13 @@ impl EditForm {
         self.title.select_all(window, cx);
     }
 
-    /// Title, notes, labels and the tasks it waits for, for the flow tests.
+    /// Title, notes, the labels' box and the tasks it waits for, for the flow tests.
     #[cfg(test)]
     pub fn boxes(&self) -> Vec<TextBox> {
         vec![
             self.title.clone(),
             self.notes.clone(),
-            self.labels.clone(),
+            self.labels_box.clone(),
             self.depends_on.clone(),
         ]
     }
@@ -116,7 +125,7 @@ impl EditForm {
             title: Some(title),
             description: Some(Self::text(&self.notes, cx)),
             priority: Some(self.priority.clone()),
-            labels: Some(parse_labels(&Self::text(&self.labels, cx))),
+            labels: Some(self.labels.read(cx).labels(cx)),
             depends_on: Some(parse_task_ids(&Self::text(&self.depends_on, cx))),
             // Empty clears it.
             model: Some(model),
@@ -200,10 +209,7 @@ impl Render for EditForm {
                     .child(field("Title", input_box(&self.title, cx)))
                     .child(field("Notes (markdown)", input_box(&self.notes, cx)))
                     .child(field("Priority", priority))
-                    .child(field(
-                        "Labels, comma separated",
-                        input_box(&self.labels, cx),
-                    ))
+                    .child(field("Labels", self.labels.clone()))
                     .child(field(
                         "Waits for tasks (ids, comma separated)",
                         input_box(&self.depends_on, cx),

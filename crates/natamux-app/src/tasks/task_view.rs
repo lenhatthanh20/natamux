@@ -14,11 +14,12 @@ use ui::prelude::*;
 
 use super::add_subtask_dialog;
 use super::frozen_order::{HOLD_MS, freeze_order, is_frozen};
+use super::label_filter_rules::LabelFilter;
 use super::task_attention::{filter_task_refs, next_row_change_ms};
 use super::task_board::TaskBoard;
-use super::task_sort::{SortKey, TaskSort, sort_task_refs};
+use super::task_sort::{TaskSort, sort_task_refs};
 use super::task_table::{KeyMoved, TaskTable};
-use super::task_view_rules::{MainContent, main_content};
+use super::task_view_rules::{MainContent, main_content, order_parts, row_parts};
 use crate::app::clock::follow_labels;
 use crate::app::commands::shortcut_of;
 use crate::app::commands_stages::ShowTasksProgress;
@@ -59,7 +60,7 @@ pub struct TaskView {
     held_at: Option<i64>,
     /// The order last shown, and what it was sorted and filtered by.
     shown_ids: Vec<String>,
-    shown_key: (TaskSort, Option<TaskState>, String),
+    shown_key: (TaskSort, Option<TaskState>, String, LabelFilter),
     /// When a row shown next changes a time label, in Unix ms, and the timer that draws it.
     next_change: Option<i64>,
     clock: Option<gpui::Task<()>>,
@@ -108,7 +109,7 @@ impl TaskView {
             pointer_inside: false,
             held_at: None,
             shown_ids: Vec::new(),
-            shown_key: (None, None, String::new()),
+            shown_key: (None, None, String::new(), LabelFilter::default()),
             next_change: None,
             clock: None,
             seen: Seen::default(),
@@ -181,11 +182,12 @@ impl TaskView {
         let (ordered, same_key) = {
             let dashboard = self.dashboard.read(cx);
             let data = &dashboard.data;
-            let visible = filter_task_refs(&data.tasks, dashboard.state_filter, &dashboard.filter);
+            let (state, labels) = (dashboard.state_filter, &dashboard.label_filter);
+            let visible = filter_task_refs(&data.tasks, state, &dashboard.filter, labels);
             let sorted = sort_task_refs(visible, dashboard.sort, &data.diff_stats, &data.usage);
-            let (sort, state, filter) = &self.shown_key;
-            let same = *sort == dashboard.sort && *state == dashboard.state_filter;
-            let same = same && *filter == dashboard.filter;
+            let (sort, shown_state, filter, shown_labels) = &self.shown_key;
+            let same = *sort == dashboard.sort && *shown_state == state;
+            let same = same && *filter == dashboard.filter && shown_labels == labels;
             let frozen = is_frozen(self.pointer_inside, self.held_at, now, same);
             let shown = if frozen {
                 freeze_order(&self.shown_ids, &sorted, |task| task.id.as_str())
@@ -201,8 +203,8 @@ impl TaskView {
         }
         if !same_key {
             let dashboard = self.dashboard.read(cx);
-            let filter = dashboard.filter.clone();
-            self.shown_key = (dashboard.sort, dashboard.state_filter, filter);
+            let (filter, labels) = (dashboard.filter.clone(), dashboard.label_filter.clone());
+            self.shown_key = (dashboard.sort, dashboard.state_filter, filter, labels);
         }
         let rows = ordered.iter().map(|task| &**task);
         let attention = self.dashboard.read(cx).attention(now);
@@ -400,6 +402,7 @@ impl TaskView {
                                 this.dashboard.update(cx, |dashboard, cx| {
                                     dashboard.set_filter(String::new(), cx);
                                     dashboard.set_state_filter(None, cx);
+                                    dashboard.set_label_filter(LabelFilter::default(), cx);
                                 })
                             },
                         )),
@@ -421,28 +424,6 @@ impl TaskView {
                     .into_any_element(),
             },
         }
-    }
-}
-
-/// What the order of the rows reads: the filter and the sort are in View; Repos for the
-/// progress, which reads the settings of each project.
-fn order_parts(sort: TaskSort) -> Vec<Part> {
-    let mut parts = vec![Part::Tasks, Part::View, Part::Repos];
-    match sort.map(|sort| sort.key) {
-        Some(SortKey::Changes) => parts.push(Part::DiffStats),
-        Some(SortKey::Cost) => parts.push(Part::Usage),
-        _ => {}
-    }
-    parts
-}
-
-/// What the rows of each layout show beside the task (`RowData::of`, the progress Next
-/// column). The board is cached, so it also follows the selection and the filter in View.
-fn row_parts(layout: Layout) -> &'static [Part] {
-    match layout {
-        Layout::Table => &[Part::Activity, Part::DiffStats, Part::Usage, Part::Repos],
-        Layout::Board => &[Part::Tasks, Part::View, Part::DiffStats],
-        Layout::Progress => &[Part::Repos, Part::Activity],
     }
 }
 

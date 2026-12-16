@@ -1,7 +1,13 @@
-//! Parts of `view.json` with rules of their own: the layout of main and the switches of the diff.
+//! Parts of `view.json` with rules of their own: the layout of main, the switches of the diff,
+//! the user's label colours.
 //! `app/view_state.rs` reads and writes the whole file.
 
-use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value, json};
+
+use crate::app::appearance_rules::clamp_zoom_level;
+use crate::components::label_colors::PALETTE_LEN;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Layout {
@@ -78,4 +84,33 @@ impl DiffFlags {
 
 pub(crate) fn flag(value: Option<&Value>, fallback: bool) -> bool {
     value.and_then(Value::as_bool).unwrap_or(fallback)
+}
+
+pub(crate) fn text_or(value: Option<&Value>, fallback: &str) -> String {
+    value.and_then(Value::as_str).unwrap_or(fallback).to_owned()
+}
+
+/// Not a number: 0. A number out of range: the nearest level.
+pub(crate) fn zoom_level_of(value: Option<&Value>) -> i32 {
+    // `as` saturates, so a huge number still lands on a limit.
+    clamp_zoom_level(value.and_then(Value::as_f64).unwrap_or(0.).round() as i32)
+}
+
+/// `labelColors`; an index the palette does not have is dropped, so the label gets its default.
+pub(crate) fn label_colors_of(value: Option<&Value>) -> BTreeMap<String, usize> {
+    let Some(map) = value.and_then(Value::as_object) else {
+        return BTreeMap::new();
+    };
+    map.iter()
+        .filter_map(|(key, index)| Some((key.clone(), usize::try_from(index.as_u64()?).ok()?)))
+        .filter(|(key, index)| !key.is_empty() && *index < PALETTE_LEN)
+        .collect()
+}
+
+pub(crate) fn label_colors_json(colors: &BTreeMap<String, usize>) -> Value {
+    let map: Map<String, Value> = colors
+        .iter()
+        .map(|(key, index)| (key.clone(), Value::from(*index)))
+        .collect();
+    Value::Object(map)
 }

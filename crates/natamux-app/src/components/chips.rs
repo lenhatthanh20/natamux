@@ -1,12 +1,13 @@
 //! Chips and badges (docs/ui-spec.md 4.11): the state chip, the count badge, the label chip, the
-//! Kbd key chip, and a tooltip that shows a command's keys (4.16).
+//! task label tag and its `+N`, the Kbd key chip, and a tooltip that shows a command's keys (4.16).
 
-use gpui::{AnyView, FontWeight, InteractiveElement, MouseDownEvent};
+use gpui::{AnyElement, AnyView, FontWeight, InteractiveElement, MouseDownEvent};
 use natamux_proto::tasks::task::TaskState;
-use ui::{Chip, prelude::*, tooltip_container};
+use ui::{Chip, Tooltip, prelude::*, tooltip_container};
 
 use super::colors::{project_color, signal, state_colors};
 use super::input_rules::kbd_text;
+use super::label_colors::{label_colors, label_key};
 use crate::tasks::task_rules::state_label;
 
 const MAC: bool = cfg!(target_os = "macos");
@@ -131,6 +132,58 @@ pub fn label_chip(text: impl Into<SharedString>) -> Chip {
         .height(px(20.))
         .label_size(LabelSize::Small)
         .label_color(Color::Muted)
+}
+
+/// Sizes of a task label tag and its `+N`, in px at the base rem (spec T-0466, layout table).
+pub const TAG_HEIGHT: f32 = 18.0;
+pub const TAG_MAX_WIDTH: f32 = 112.0;
+pub const TAG_TEXT: f32 = 11.0;
+pub const TAG_PAD: f32 = 7.0;
+pub const MORE_PAD: f32 = 6.0;
+
+/// A task label as a filled pill with no border and no dot; the normalised name ends in `…` past
+/// the max width. Blurred: an empty pill, so the colour still tells labels apart.
+pub fn label_tag(name: &str, blurred: bool, cx: &App) -> AnyElement {
+    let colors = label_colors(name, cx);
+    let tag = h_flex()
+        .flex_none()
+        .h(rems_from_px(TAG_HEIGHT))
+        .max_w(rems_from_px(TAG_MAX_WIDTH))
+        .rounded(rems_from_px(TAG_HEIGHT / 2.0))
+        .bg(colors.bg);
+    if blurred {
+        return tag.w(rems_from_px(TAG_HEIGHT)).into_any_element();
+    }
+    tag.px(rems_from_px(TAG_PAD))
+        .child(
+            Label::new(SharedString::from(label_key(name)))
+                .size(LabelSize::Custom(rems_from_px(TAG_TEXT)))
+                .color(Color::Custom(colors.fg))
+                .truncate(),
+        )
+        .into_any_element()
+}
+
+/// `+N` for the labels a line has no room for: an outline, never filled, so it does not look like
+/// the silver tag. Its tooltip lists the hidden names.
+pub fn more_tag(count: usize, hidden: Vec<String>, cx: &App) -> AnyElement {
+    let colors = cx.theme().colors();
+    let tip = hidden.join(", ");
+    h_flex()
+        .id(SharedString::from(format!("label-more-{tip}")))
+        .flex_none()
+        .h(rems_from_px(TAG_HEIGHT))
+        .px(rems_from_px(MORE_PAD))
+        .rounded(rems_from_px(TAG_HEIGHT / 2.0))
+        .border_1()
+        .border_color(colors.border)
+        .child(
+            Label::new(format!("+{count}"))
+                .size(LabelSize::Custom(rems_from_px(TAG_TEXT)))
+                .color(Color::Muted),
+        )
+        .when(!tip.is_empty(), |this| this.tooltip(Tooltip::text(tip)))
+        .into_any_element()
 }
 
 /// A key chip for a command's keys from the command registry ("mod-k"), in this system's form:

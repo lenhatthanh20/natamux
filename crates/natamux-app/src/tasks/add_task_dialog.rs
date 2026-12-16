@@ -1,6 +1,6 @@
-//! The Add task dialog (F4): a backlog task with a title, a project when there are several, and a
-//! template when templates exist. Enter adds it. Mod+Enter (or the Start a task button) closes and
-//! opens the Start a task dialog with the typed title.
+//! The Add task dialog (F4): a backlog task with a title, its labels (T-0466), a project when there
+//! are several, and a template when templates exist. Enter adds it. Mod+Enter (or the Start a task
+//! button) closes and opens the Start a task dialog with the typed title.
 
 use gpui::{
     ClickEvent, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
@@ -10,6 +10,7 @@ use natamux_proto::tasks::task::NewTaskInput;
 use natamux_proto::tasks::template::TaskTemplate;
 use ui::{ContextMenu, Tooltip, prelude::*};
 
+use super::label_picker::LabelPicker;
 use super::task_view_rules::{add_blocked_reason, task_repo};
 use crate::app::dashboard::Dashboard;
 use crate::components::button_style::{action_button, busy, key_hint};
@@ -33,9 +34,22 @@ pub fn open(
     window.focus(&field, cx);
 }
 
+/// The `add-task-labels` shot: a title, one label, and "re" typed, so the type-ahead shows.
+pub fn open_labels_shot(dashboard: &Entity<Dashboard>, window: &mut Window, cx: &mut App) {
+    let dashboard = dashboard.clone();
+    let title = Some("Add label support".to_string());
+    let dialog = cx.new(|cx| AddTaskDialog::new(dashboard, title, window, cx));
+    let labels = dialog.read(cx).labels.clone();
+    DialogLayer::open(dialog, window, cx);
+    labels.update(cx, |labels, cx| {
+        labels.fill_for_shot(&["bug"], "re", window, cx)
+    });
+}
+
 pub struct AddTaskDialog {
     dashboard: Entity<Dashboard>,
     title: TextBox,
+    labels: Entity<LabelPicker>,
     /// The project picked in the select; `task_repo` falls back to the first.
     repo: Option<String>,
     template: Option<String>,
@@ -66,9 +80,12 @@ impl AddTaskDialog {
             }
         });
         let repo = dashboard.read(cx).last_add_repo.clone();
+        let picker = dashboard.clone();
+        let labels = cx.new(|cx| LabelPicker::new(picker, &[], None, window, cx));
         let dialog = AddTaskDialog {
             dashboard,
             title: field,
+            labels,
             repo,
             template: None,
             templates: Vec::new(),
@@ -125,6 +142,7 @@ impl AddTaskDialog {
             title,
             parent_id: None,
             repo: repo.clone(),
+            labels: self.labels.read(cx).labels(cx),
         };
         let template = self.template.clone();
         self.busy = true;
@@ -260,7 +278,10 @@ impl DialogView for AddTaskDialog {
 
     fn tab_ring(&self, cx: &App) -> Vec<FocusHandle> {
         let data = &self.dashboard.read(cx).data;
-        let mut ring = vec![self.title.focus_handle(cx)];
+        let mut ring = vec![
+            self.title.focus_handle(cx),
+            self.labels.read(cx).focus_handle(cx),
+        ];
         if data.repos.len() > 1 {
             ring.push(self.project_focus.clone());
         }
@@ -336,6 +357,7 @@ impl Render for AddTaskDialog {
             .footer(start)
             .footer(add)
             .child(field)
+            .child(self.labels.clone())
             .children(selects);
         div()
             .key_context("Dialog")
