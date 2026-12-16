@@ -9,6 +9,7 @@ mod execute;
 pub mod format;
 mod hook;
 mod hooks;
+pub mod mobile_command;
 pub mod purge_data_command;
 pub mod repo_trust;
 pub mod run;

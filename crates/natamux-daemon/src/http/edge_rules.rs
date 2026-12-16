@@ -9,7 +9,7 @@ use super::errors::{Answer, error_answer};
 pub const DEFAULT_ALLOWED_HOSTS: [&str; 3] = ["127.0.0.1", "localhost", "::1"];
 
 /// The hostname of a `Host` value or of the authority of a URL: no port, no IPv6 brackets.
-fn hostname(authority: &str) -> String {
+pub(crate) fn hostname(authority: &str) -> String {
     let name = if let Some(rest) = authority.strip_prefix('[') {
         rest.split(']').next().unwrap_or(rest)
     } else if authority.matches(':').count() == 1 {

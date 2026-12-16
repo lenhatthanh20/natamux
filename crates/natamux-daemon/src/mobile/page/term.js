@@ -1,0 +1,402 @@
+"use strict";
+// Pure functions for the terminal text of a task: no DOM, so Node tests can load this file too.
+// The API sends plain text; everything the phone shows beyond that is derived here.
+(() => {
+const BOX = /[│╭╮╰╯─]/g;
+const KINDS = [
+  ["add", /^\s*\+\s/],
+  ["del", /^\s*-\s/],
+  ["fail", /\bFAILED\b|\berror(\[|:)/i],
+  ["pass", /\.\.\.\s+ok$/],
+  ["cmd", /^\$ /],
+  ["me", /^>\s/],
+];
+// Claude Code marks the cursor row with ❯, Codex with ›.
+const OPTION = /^\s*(?:[❯›]\s*)?(\d)[.)]\s+(.+)$/;
+const NUMBER = /^(\s*(?:[❯›]\s*)?)(\d[.)])(\s.*)$/;
+const YES_NO = /\(y\/n\)|\(yes\/no\)|\[y\/n\]/i;
+const WINDOW = 12;
+
+const unbox = (line) => line.replace(BOX, "");
+const isBlank = (line) => unbox(line).trim() === "";
+const askText = (line) => unbox(line).replace(/^\s*[❯›]\s*/, "").trim();
+
+// The tint class of one line, or null. First match wins.
+function kind(line) {
+  const hit = KINDS.find(([, re]) => re.test(line));
+  return hit ? hit[0] : null;
+}
+// "  1. main" -> ["  ", "1.", " main"], so the number can be drawn on its own; null for other lines.
+function splitNumber(line) {
+  const m = NUMBER.exec(line);
+  return m ? [m[1], m[2], m[3]] : null;
+}
+
+// The agent's last question among the last 12 non-empty lines, with the numbered options after it.
+// qi..end are the lines of the card: the question and the lines after it up to the next blank line.
+function parse(lines) {
+  const recent = [];
+  for (let i = lines.length - 1; i >= 0 && recent.length < WINDOW; i--) if (!isBlank(lines[i])) recent.unshift(i);
+  const qi = [...recent].reverse().find((i) => {
+    const t = askText(lines[i]);
+    return t.endsWith("?") || YES_NO.test(t);
+  });
+  if (qi === undefined) return null;
+  let end = qi;
+  while (end + 1 < lines.length && !isBlank(lines[end + 1])) end++;
+  const options = [];
+  for (let i = qi + 1; i < lines.length && options.length < 4; i++) {
+    const m = OPTION.exec(unbox(lines[i]).trimEnd());
+    if (!m) continue;
+    options.push({ send: m[1], num: m[1], text: m[2].trim() });
+    end = Math.max(end, i); // a blank line may sit between the question and its options
+  }
+  // ctx: all screen text up to the menu (the screen holds at most 80 lines), so any changed line counts.
+  const ctx = [];
+  for (let i = end; i >= 0; i--) if (!isBlank(lines[i])) ctx.unshift(lines[i].trim());
+  const ask = askText(lines[qi]);
+  return { qi, end, options, ctx, ask, yn: !options.length && YES_NO.test(ask) };
+}
+// Chips for a parsed question: numbered options (label "1 · main"), or Yes and No.
+function chips(q) {
+  if (!q) return [];
+  if (q.options.length) return q.options;
+  return q.yn ? [{ send: "y", num: null, text: "Yes" }, { send: "n", num: null, text: "No" }] : [];
+}
+
+// The last 80 lines of the screen text.
+function screenLines(text) {
+  const lines = String(text).replace(/\r/g, "").replace(/\s+$/, "").split("\n").slice(-80);
+  return !lines[0] && lines.length === 1 ? [] : lines;
+}
+// How the new screen differs from the shown one: nothing, new lines at the end, or a redraw.
+function merge(old, next) {
+  if (old.length === next.length && next.every((x, i) => x === old[i])) return { mode: "same", added: [] };
+  let k = 0;
+  while (k < old.length && !old.slice(k).every((x, i) => x === next[i])) k++;
+  const added = next.slice(old.length - k);
+  // Append only when the old text is a prefix, or the 80-line window slid; anything else is a redraw.
+  const append = old.length && k < old.length && added.length && (k === 0 || next.length >= 80);
+  return append ? { mode: "append", added } : { mode: "rebuild", added: [] };
+}
+
+// Index of the last line with text (box borders count as empty), or -1.
+function lastText(lines) {
+  let i = lines.length - 1;
+  while (i >= 0 && isBlank(lines[i])) i--;
+  return i;
+}
+
+// True when the question card is the last block of the screen (no footer text after it).
+const questionLast = (lines, q) => !!q && q.end >= lastText(lines);
+
+// DOM builders for the terminal pane. Text only ever goes through textContent.
+function lineEl(txt) {
+  const d = document.createElement("div"), k = kind(txt), n = k === "me" ? null : splitNumber(txt);
+  d.className = "ln" + (k ? " ln-" + k : "");
+  if (!n) { d.textContent = txt; return d; }
+  const num = document.createElement("span");
+  num.className = "ln-n";
+  num.textContent = n[1];
+  d.append(n[0], num, n[2]);
+  return d;
+}
+// While the agent waits, its question and options become one card; older lines step back.
+function markCard(els, q) {
+  els.forEach((e) => e.classList.remove("ln-q", "q-first", "q-last", "ln-dim"));
+  if (!q) return;
+  els.forEach((e, i) => { if (i < q.qi) e.classList.add("ln-dim"); else if (i <= q.end) e.classList.add("ln-q"); });
+  els[q.qi].classList.add("q-first");
+  els[q.end].classList.add("q-last");
+}
+function chipEl(c) {
+  const b = document.createElement("button");
+  b.className = "qchip";
+  b.type = "button";
+  b.dataset.q = c.send;
+  b.setAttribute("aria-pressed", "false");
+  if (c.num) {
+    const n = document.createElement("b");
+    n.textContent = c.num;
+    b.append(n, " · " + c.text);
+  } else b.textContent = c.text;
+  return b;
+}
+
+// ---- Views built from the task data. They run in the browser only; Node tests never call them. ----
+const h = (tag, cls, txt) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt !== undefined) e.textContent = txt;
+  return e;
+};
+const ic = (id, cls = "") => {
+  const t = document.createElement("template");
+  t.innerHTML = `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+  return t.content.firstChild;
+};
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const age = (t) => {
+  const s = Math.max(0, (Date.now() - t.at) / 1000);
+  return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + " m" : s < 86400 ? Math.floor(s / 3600) + " h"
+    : Math.floor(s / 86400) + " d";
+};
+const stateEl = (t) => h("span", `state st-${t.state}`, t.state === "needs" ? "Waiting" : t.label);
+const projEl = (t) => { const p = h("span", "proj"); p.append(ic("folder"), t.project || "No project"); return p; };
+// One list item per stage file; a button each, or a note when there is none.
+const fileRows = (files, err) => {
+  const li = (c) => { const e = h("li"); e.append(c); return e; };
+  return files.length ? files.map((f) => {
+    const b = h("button", "frow"), i = h("span", "f-ic");
+    b.type = "button";
+    b.dataset.file = f.name;
+    i.append(ic("file"));
+    b.append(i, h("span", "fname", f.name), ic("chev", "chev"));
+    return li(b);
+  }) : [li(h("p", "nofiles", err ? "Could not load the files. Retrying." : "No stage files yet"))];
+};
+const waitEl = (word) => {
+  const w = h("span", "wait");
+  w.append(ic("clock"), word ? word + " " : "", h("span", "age"));
+  return w;
+};
+
+// The terminal pane: lines, the question card and the answer chips. Chips only fill the reply
+// field; Send sends. After a reply, a chip leads to the next waiting task.
+function pane({ term, lines, chipsEl, fol, fx, task, others, sent, fresh }) {
+  const p = { q: null };
+  const lineNode = (x, play) => { const d = lineEl(x); if (play) fx.anim(d, "ln-in"); return d; };
+  function renderChips() {
+    const t = task();
+    let items = [], key = "", next = 0;
+    if (t.state === "needs") {
+      items = fresh() ? chips(p.q) : []; // an old screen may show an old question
+      key = "o" + JSON.stringify([p.q ? p.q.ctx : "", items.map((x) => [x.send, x.text])]); // structured: no fake join
+    } else if (sent() && (next = others())) key = "n" + next;
+    if (chipsEl._k === key) return;
+    chipsEl._k = key; chipsEl._g = (chipsEl._g || 0) + 1; // the same text on a later wait is a new generation
+    chipsEl.dispatchEvent(new Event("chipschange"));
+    const els = items.map(chipEl);
+    if (next) {
+      const b = h("button", "qchip next", `Next waiting (${next})`);
+      b.type = "button";
+      b.dataset.next = "1";
+      b.append(ic("next"));
+      els.push(b);
+    }
+    chipsEl.replaceChildren(...els);
+    chipsEl.hidden = !els.length;
+    els.forEach((b, i) => { b.style.animationDelay = i * 30 * fx.M() + "ms"; fx.anim(b, "pop"); });
+  }
+  p.refresh = () => {
+    p.q = task().state === "needs" ? parse(task().term) : null;
+    markCard([...lines.children], p.q);
+    renderChips();
+    fol.sync();
+  };
+  p.show = (t) => {
+    lines.replaceChildren(...t.term.map((x) => lineNode(x, false)));
+    chipsEl._k = null;
+    p.refresh();
+  };
+  p.append = (arr) => {
+    const t = task(), follow = fol.follow || fol.atEnd();
+    arr.forEach((x) => { t.term.push(x); lines.appendChild(lineNode(x, true)); });
+    while (lines.children.length > 80) {
+      const f = lines.firstChild, px = f.offsetHeight;
+      f.remove();
+      t.term.shift();
+      if (!follow) term.scrollBy({ top: -px, behavior: "instant" });
+    }
+    p.refresh();
+    if (follow) fol.end(); else fol.note(arr.length);
+  };
+  // The screen was redrawn or edited in place: show it as it is, with no per-line motion.
+  p.rebuild = (next) => {
+    const follow = fol.follow || fol.atEnd();
+    task().term = next;
+    p.show(task());
+    if (follow) fol.end(true);
+  };
+  return p;
+}
+
+// The task list: a block for Needs you, then one per project, a row per task, and the head
+// (headline, status line, meter) from the same counts. Rows keep their elements between polls.
+function listView({ main, tasks, depth, open, fx }) {
+  const { M, anim, roll, flip, playIn } = fx, rows = {}, secs = {};
+  const pkey = (p) => "p:" + p;
+  function makeSec(k, label) {
+    const s = h("section", "sec" + (k === "needs" ? " sec-needs" : "")), n = h("span", "grp-n"), hd = h("h2", "sec-h");
+    s.hidden = true;
+    n.setAttribute("aria-hidden", "true");
+    n.append(h("span", "mk"), h("span", "roll"), h("span", "grp-w"));
+    hd.append(h("span", "", label), n);
+    s.append(hd, h("ul", "rows"));
+    main.appendChild(s);
+    secs[k] = { el: s, ul: $("ul", s), cnt: $(".roll", s) };
+  }
+  function makeRow(t) {
+    const li = h("li", "row-li"), b = h("button", "row"), top = h("span", "row-top");
+    li.dataset.id = t.id;
+    b.type = "button";
+    top.append(h("span", "row-title"), h("span", "rt"));
+    b.append(h("span", "glow"), top, h("span", "row-meta"));
+    b.addEventListener("click", () => open(t.id, li));
+    li.append(b);
+    return li;
+  }
+  function setAge(li, t) {
+    const a = $(".age", li), txt = age(t), had = li._a;
+    if (had !== txt) { a.textContent = txt; li._a = txt; if (had) anim(a, "tick"); }
+    $(".row", li).setAttribute("aria-label",
+      `${t.title}, ${t.id}, ${t.stage}, ` + (t.state === "needs" ? `waiting ${txt}` : t.label));
+  }
+  function updateRow(li, t, k) {
+    const key = [t.state, t.label, t.stage, t.title, t.project, k].join("|"), needs = t.state === "needs";
+    li._t = t;
+    if (li._key !== key) {
+      const rt = $(".rt", li);
+      $(".row-title", li).textContent = t.title;
+      // Needs-you rows show their wait age as the badge; the section already says "Needs you".
+      rt.replaceChildren(needs ? waitEl() : h("span", "when age"));
+      $(".row-meta", li).replaceChildren(h("span", "tid", t.id), h("span", "stage", t.stage),
+        needs ? projEl(t) : stateEl(t));
+      $(".row", li).dataset.s = t.state;
+      if (li._key && li._key.split("|")[0] !== t.state) anim(rt.firstElementChild, "pop");
+      li._key = key;
+      li._a = null;
+    }
+    setAge(li, t);
+  }
+  // The head sentence, its status line, the nav title and the meter, all from the same counts.
+  function hero(n) {
+    const T = tasks(), work = T.filter((t) => t.state === "working").length, idle = T.length - n - work;
+    const w = n ? (n === 1 ? "needs you" : "need you") : "Nothing needs you";
+    roll($("#roll-needs"), n);
+    $("#roll-needs").hidden = !n;
+    if ($("#hl-w").textContent !== w) $("#hl-w").textContent = w;
+    $("#hl").setAttribute("aria-label", n ? `${n} ${w}` : w);
+    $("#nav-t").textContent = n ? `${n} ${w}` : "Tasks";
+    $("#list-sum").textContent = `${work} working, ${idle} idle`;
+    const segs = { needs: n, work, idle }, all = T.length || 1;
+    let x = 0;
+    $$(".m-seg").forEach((e) => {
+      const f = segs[e.dataset.k] / all;
+      e.style.transform = `translateX(${x * 100}%) scaleX(${f})`;
+      x += f;
+    });
+    $("#meter").setAttribute("aria-label", `${n} need you, ${work} working, ${idle} idle`);
+  }
+  function render(first) {
+    const T = tasks(), shown = main.offsetParent !== null && depth() === 0, before = new Map();
+    if (shown) $$(".row-li").forEach((li) => {
+      if (li.offsetParent) before.set(li.dataset.id, li.getBoundingClientRect().top);
+    });
+    const projects = [...new Set(T.map((t) => t.project))].sort((a, b) => a.localeCompare(b));
+    const needs = T.filter((t) => t.state === "needs").sort((a, b) => a.at - b.at), want = { needs };
+    if (!secs.needs) makeSec("needs", "Needs you");
+    projects.forEach((p) => {
+      if (!secs[pkey(p)]) makeSec(pkey(p), p || "No project");
+      want[pkey(p)] = T.filter((t) => t.project === p && t.state !== "needs").sort((a, b) => b.at - a.at);
+    });
+    // Project groups stay in name order after the Needs-you block; nodes move only when the order changed.
+    ["needs", ...projects.map(pkey)].forEach((k, i) => {
+      if (main.children[i] !== secs[k].el) main.insertBefore(secs[k].el, main.children[i] || null);
+    });
+    const fresh = [];
+    for (const k in secs) {
+      const s = secs[k], arr = want[k] || [], was = s.el.hidden;
+      s.el.hidden = !arr.length;
+      if (was && arr.length && !first && shown) anim(s.el, "enter");
+      arr.forEach((t, i) => {
+        if (!rows[t.id]) { rows[t.id] = makeRow(t); fresh.push(rows[t.id]); }
+        const li = rows[t.id];
+        if (s.ul.children[i] !== li) s.ul.insertBefore(li, s.ul.children[i] || null);
+        if (li._sec && li._sec !== k && k === "needs" && shown) anim($(".glow", li), "go");
+        li._sec = k;
+        updateRow(li, t, k);
+      });
+      // Header: needs-you count; for a project the working count, or the idle count when nothing works.
+      const work = arr.filter((t) => t.state === "working").length;
+      const n = k === "needs" ? arr.length : work || arr.length;
+      const w = k === "needs" ? "waiting" : work ? "working" : "idle";
+      if (arr.length) {
+        roll(s.cnt, n);
+        if ($(".grp-w", s.el).textContent !== w) $(".grp-w", s.el).textContent = w;
+      }
+      $(".mk", s.el).className = "mk mk-" + (k === "needs" ? "needs" : work ? "working" : "idle");
+      $(".sec-h", s.el).setAttribute("aria-label", `${$("span", s.el).textContent}, ${n} ${w}`);
+    }
+    const live = new Set(T.map((t) => t.id));
+    for (const id in rows) if (!live.has(id)) { rows[id].remove(); delete rows[id]; }
+    hero(needs.length);
+    if (shown && M()) $$(".row-li").forEach((li) => {
+      const b0 = before.get(li.dataset.id), dy = b0 == null ? 0 : b0 - li.getBoundingClientRect().top;
+      if (Math.abs(dy) >= 2) flip(li, dy);
+    });
+    // First load staggers every row; a later poll plays the entrance for the new rows only.
+    if (first) playIn($$(".row-li"));
+    else if (shown) playIn(fresh);
+  }
+  const tick = () => {
+    for (const id in rows) if (rows[id]._t && rows[id].offsetParent) setAge(rows[id], rows[id]._t);
+  };
+  const clear = () => { for (const id in rows) { rows[id].remove(); delete rows[id]; } };
+  return { rows, render, tick, clear };
+}
+
+// Tasks that need you, newest update first, each id once (a later copy wins). The task on screen is left out.
+function arrivals(shown, arr, visible) {
+  const byId = new Map();
+  for (const x of shown.concat(arr)) byId.set(x.id, x);
+  return [...byId.values()]
+    .filter((x) => x.state === "needs" && !(visible && x.id === visible.id))
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}
+
+const KIND = { "needs-you": "needs", working: "working", idle: "idle" };
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ");
+// Merge a list answer into the task objects, one per id. Returns the tasks that just started to need you.
+function applyTasks(byMap, j, first) {
+  const arrivals = [], seen = new Set();
+  (j.tasks || []).forEach((a) => {
+    seen.add(a.id);
+    const st = KIND[a.group] || "idle", at = Date.parse(a.since || a.updatedAt) || Date.now();
+    let t = byMap.get(a.id);
+    if (!t) {
+      t = { id: a.id, term: [], files: [], state: st };
+      byMap.set(a.id, t);
+      if (st === "needs" && !first) arrivals.push(t);
+    }
+    // After a reply the agent may still look like it waits; that unchanged wait stays "Working" until the hold ends.
+    // The hold fits only that wait (same state and update time), so a new wait or failure shows at once.
+    const key = a.state + "|" + a.updatedAt;
+    const held = t.hold > Date.now() && st === "needs" && t.holdKey === key;
+    if (!held) {
+      t.hold = 0;
+      // A new wait, or a wait that changed: its choices come only from a screen read that started after it (t.wn).
+      const arrive = t.state !== "needs" && st === "needs";
+      if (arrive) arrivals.push(t);
+      if (arrive || (t.key !== undefined && t.key !== key && (t.state === "needs" || st === "needs"))) {
+        t.wn = (t.wn || 0) + 1; t.fresh = false;
+      }
+      t.state = st;
+    }
+    t.key = key;
+    const label = t.state === "working" ? "Working" : cap1(String(a.state || "idle"));
+    Object.assign(t, { title: a.title, project: a.project || "", stage: a.stage || "", label, at });
+  });
+  for (const id of [...byMap.keys()]) if (!seen.has(id)) byMap.delete(id);
+  return arrivals;
+}
+
+const api = {
+  applyTasks, arrivals, kind, splitNumber, parse, chips, screenLines, merge, lastText, questionLast, lineEl,
+  markCard, chipEl,
+  h, ic, age, stateEl, projEl, waitEl, fileRows, pane, listView,
+};
+if (typeof module !== "undefined") module.exports = api;
+else window.NxTerm = api;
+})();

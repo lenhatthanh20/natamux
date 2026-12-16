@@ -1,0 +1,7 @@
+● Bash(node scripts/export.js --customers --since 2026-11-01)
+  ⎿  Exported 4812 rows
+     warning: 17 rows have a customer name with an emoji
+
+● The export dropped 17 rows because the name column is not valid UTF-8.
+
+Drop the rows with bad names and log them? (y/n)

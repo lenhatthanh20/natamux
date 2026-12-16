@@ -33,6 +33,7 @@ Commands:
   repo trust <repo>          Show the commands a project runs; approve them with --approve
   repo verify-launch         For a launch script: check the worktree is still the approved one
   security                   Show the security mode and what each rule blocks
+  mobile                     Phone page: on, off, pair, devices, revoke <id> (--port, --host)
   support-bundle             Save a support bundle with no task text to a private file (--out)
   purge-data                 Remove task data, logs and the token; worktrees stay (needs --yes)
   hooks claude-code          Print Claude Code settings that report a task's progress

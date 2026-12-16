@@ -171,6 +171,11 @@ pub async fn execute<T: Transport>(
             cx.io.stdout(&text);
             Ok(())
         }
+        Command::Mobile(mobile) => {
+            let text = crate::mobile_command::run(mobile, cx.client).await?;
+            cx.io.stdout(&text);
+            Ok(())
+        }
         Command::CiApprove(approve) => {
             let text = crate::ci_approve::run(approve, cx.client).await?;
             cx.io.stdout(&text);

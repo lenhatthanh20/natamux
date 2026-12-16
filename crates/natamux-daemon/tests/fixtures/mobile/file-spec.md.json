@@ -1,0 +1,4 @@
+{
+  "name": "spec.md",
+  "text": "# Spec: Fix login timeout\n\n## Goal\n\nUsers stay signed in for 5 minutes of idle time, not 30 seconds.\n\n## Scope\n\n- Change SESSION_TIMEOUT_SECS in src/auth/session.rs.\n- Refresh the token once before it ends.\n- Show a message in the page: <script>alert(1)</script> (the phone shows this as plain text, never runs it).\n\n## Out of scope\n\n- Single sign-on.\n- A path that is long and has no spaces: /srv/shop-api/src/auth/refresh/token_store/very_long_file_name_for_the_example.rs\n\n## Acceptance criteria\n\n1. A session lasts 300 seconds when idle.\n2. A refresh after expiry answers 200.\n3. Logout clears the cookie.\n"
+}

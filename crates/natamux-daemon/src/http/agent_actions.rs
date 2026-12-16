@@ -124,6 +124,12 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("POST", "repos/*/trust"),
     ("GET", "github/issues"),
     ("POST", "github/issues/import"),
+    // The phone page is the person's: an agent never pairs a phone or reads its devices.
+    ("GET", "mobile"),
+    ("PUT", "mobile"),
+    ("POST", "mobile/pairing"),
+    ("GET", "mobile/devices"),
+    ("DELETE", "mobile/devices/*"),
 ];
 
 pub fn is_denied(method: &Method, parts: &[&str]) -> bool {

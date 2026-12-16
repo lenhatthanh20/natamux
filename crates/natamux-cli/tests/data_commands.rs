@@ -26,13 +26,16 @@ fn git(dir: &Path, args: &[&str]) {
 /// A data folder with every kind of task data, and one clean worktree.
 fn data_folder(name: &str) -> (PathBuf, PathBuf) {
     let data = temp(name);
-    for folder in ["tasks", "logs", "sandbox/T-1"] {
+    for folder in ["tasks", "logs", "mobile", "sandbox/T-1"] {
         fs::create_dir_all(data.join(folder)).unwrap();
     }
     for file in [
         "tasks/T-1.md",
         "logs/audit.log",
         "logs/audit.log.1",
+        "mobile/devices.json",
+        "mobile/settings.json",
+        "mobile/audit.log",
         "index.sqlite",
         "index.sqlite-wal",
         "agent-launch-T-1.sh",

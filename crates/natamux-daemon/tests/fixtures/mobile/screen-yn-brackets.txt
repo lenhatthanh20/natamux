@@ -1,0 +1,4 @@
+$ ./migrate.sh --dry-run
+  would add column orders.refunded_at
+  would add index orders_refunded_at_idx
+Apply the migration to the shop database now? [Y/n]

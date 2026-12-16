@@ -33,7 +33,7 @@ pub struct DataPaths {
 
 // The daemon's own default (natamux-daemon config); the CLI does not depend on that crate.
 const DEFAULT_PORT: u16 = 4317;
-const DATA_FOLDERS: [&str; 3] = ["tasks", "logs", "sandbox"];
+const DATA_FOLDERS: [&str; 4] = ["tasks", "logs", "sandbox", "mobile"];
 const INDEX: &str = "index.sqlite";
 const DATA_FILES: [&str; 3] = [INDEX, "index.sqlite-wal", "index.sqlite-shm"];
 const APP_PATHS: [&str; 3] = ["logs", "daemon-token", "daemon-port"];

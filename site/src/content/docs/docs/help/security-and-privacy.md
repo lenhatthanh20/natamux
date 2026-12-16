@@ -40,6 +40,16 @@ For work with strict security rules, turn on **Settings > Security > Strict mode
 - If `security.json` changes outside Natamux, Natamux keeps the stricter settings and shows a warning until you save them again. This holds while the daemon runs, also when its saved copy is changed or deleted with it; at a restart the saved copy on disk is trusted.
 - Strict mode stops mistakes and repo content. It does not stop an agent that looks for the daemon token on purpose: see the [configuration reference](/docs/reference/configuration/#strict-mode-securityjson) and `SECURITY.md`.
 
+## Phone access
+
+`natamux mobile on` serves a small page on `127.0.0.1` only, for a phone on your private network (Tailscale, Headscale or WireGuard). It is off by default.
+
+- A phone pairs with a one-use code that ends after 5 minutes, then holds a device token in an `HttpOnly; Secure; SameSite=Strict` cookie. Natamux keeps only its hash. `natamux mobile revoke <id>` ends a phone at once.
+- The page reads open tasks and sends a reply to the agent. It cannot create or delete tasks, edit files or use git.
+- Strict mode turns the listener off, and `natamux mobile on` is refused.
+- A request through `tailscale funnel` is refused, so the page never reaches the public internet. Events go to `mobile/audit.log`, with no reply text.
+- A work computer needs IT approval before you install a VPN such as Tailscale. See the [phone guide](https://github.com/lenhatthanh20/natamux/blob/main/docs/mobile.md).
+
 ## The daemon
 
 - It listens on `127.0.0.1` (loopback) by default. The daemon refuses to start when `NATAMUX_HOST` is not loopback, unless `NATAMUX_ALLOW_REMOTE_BIND` is exactly `1`. The Docker image sets both inside its container, and `compose.prod.yaml` publishes the port on `${NATAMUX_BIND:-127.0.0.1}`, which is loopback unless you change it.

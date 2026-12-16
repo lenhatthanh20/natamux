@@ -70,6 +70,7 @@ pub async fn put_security(state: Arc<AppState>, body: Option<Value>, by_agent: b
     if strict_off && state.security.source.machine_strict() {
         return error_answer(StatusCode::FORBIDDEN, "forbidden", MACHINE_STRICT);
     }
+    let for_stop = Arc::clone(&state);
     let saved = tokio::task::spawn_blocking(move || {
         let saved = state.security.save(&body);
         if let Ok(now) = &saved {
@@ -84,6 +85,10 @@ pub async fn put_security(state: Arc<AppState>, body: Option<Value>, by_agent: b
         saved.map(|now| (now, isolation_value(&state)))
     })
     .await;
+    if matches!(&saved, Ok(Ok((now, _))) if now.mode.is_strict()) {
+        // The PUT answers only when the phone port is free.
+        for_stop.mobile.shutdown().await;
+    }
     match saved {
         Ok(Ok((now, isolation))) => json_answer(StatusCode::OK, &with_isolation(&now, isolation)),
         Ok(Err(message)) => error_answer(StatusCode::BAD_REQUEST, "invalid_request", &message),
