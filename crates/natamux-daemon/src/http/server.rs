@@ -340,7 +340,9 @@ async fn workspace_route(
         (&Method::GET, ["tasks", id, "symbols", "state"]) => {
             workspace_symbols::state(state, id.to_string()).await
         }
-        (&Method::PUT, ["symbols", "types"]) => workspace_symbols::set_types(state, query).await,
+        (&Method::PUT, ["symbols", what @ ("types" | "enabled")]) => {
+            workspace_symbols::put(state, what, query).await
+        }
         (&Method::GET, ["tasks", id, "graph"]) => {
             workspace_files::graph(state, id.to_string(), query).await
         }

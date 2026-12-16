@@ -30,7 +30,7 @@ pub struct RepoIndex {
     /// The custom extensions of the last request, so background builds use them too.
     types: Mutex<String>,
     types_file: Option<PathBuf>,
-    /// The project was removed: nothing is written to disk any more.
+    /// The project was removed or the index turned off: nothing is written to disk any more.
     removed: AtomicBool,
 }
 
@@ -85,8 +85,8 @@ impl RepoIndex {
         }
     }
 
-    /// The project is removed. A build that still runs keeps its blobs in memory only, so the
-    /// files the caller deletes are not made again.
+    /// The project is removed, or the index is turned off. A build that still runs keeps its
+    /// blobs in memory only, so the files the caller deletes are not made again.
     pub fn detach(&self) {
         let _types = self
             .types
@@ -98,6 +98,10 @@ impl RepoIndex {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .drop_file();
+    }
+
+    pub fn is_detached(&self) -> bool {
+        self.removed.load(Ordering::SeqCst)
     }
 
     /// The store, its file read on the first call.

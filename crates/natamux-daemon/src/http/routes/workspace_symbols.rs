@@ -167,7 +167,7 @@ pub async fn search(state: Arc<AppState>, id: String, query: &str) -> Answer {
 
 /// The app's custom extensions, sent when it connects and when the setting changes: the index
 /// is built with them at once, not at the first lookup.
-pub async fn set_types(state: Arc<AppState>, query: &str) -> Answer {
+async fn set_types(state: Arc<AppState>, query: &str) -> Answer {
     let types = match parsed(|issues| text(query, "types", MAX_TYPES, issues)) {
         Ok(types) => types,
         Err(answer) => return *answer,
@@ -177,6 +177,38 @@ pub async fn set_types(state: Arc<AppState>, query: &str) -> Answer {
         Ok(json!({}))
     })
     .await
+}
+
+/// The switch of the code index, sent when the app connects and when the setting changes.
+async fn set_enabled(state: Arc<AppState>, query: &str) -> Answer {
+    let on = match parsed(|issues| {
+        let on = match query_value(query, "on").as_ref().and_then(Value::as_str) {
+            Some("true") => Some(true),
+            Some("false") => Some(false),
+            _ => None,
+        };
+        if on.is_none() {
+            issues.push(Issue::custom(&[json!("on")], "on: Expected true or false"));
+        }
+        on
+    }) {
+        Ok(on) => on,
+        Err(answer) => return *answer,
+    };
+    answer(StatusCode::OK, move || {
+        state.workspaces.set_index_enabled(on);
+        Ok(json!({}))
+    })
+    .await
+}
+
+/// `PUT /symbols/types` and `PUT /symbols/enabled`: one arm of the router for both.
+pub async fn put(state: Arc<AppState>, what: &str, query: &str) -> Answer {
+    if what == "enabled" {
+        set_enabled(state, query).await
+    } else {
+        set_types(state, query).await
+    }
 }
 
 pub async fn state(state: Arc<AppState>, id: String) -> Answer {

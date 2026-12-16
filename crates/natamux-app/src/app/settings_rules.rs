@@ -152,6 +152,8 @@ pub enum SettingRow {
     EditorLineHeight,
     /// The Files tab's root folder row (T-0433).
     ShowRootFolder,
+    /// The daemon's code index, off until switched on (T-0468).
+    CodeIndex,
     CleanOnSave,
     /// The language whose extra extensions the next row edits (T-0428).
     Language,
@@ -168,7 +170,7 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 20] = [
+    pub const ALL: [SettingRow; 21] = [
         SettingRow::Notify,
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
@@ -178,6 +180,7 @@ impl SettingRow {
         SettingRow::EditorFontSize,
         SettingRow::EditorLineHeight,
         SettingRow::ShowRootFolder,
+        SettingRow::CodeIndex,
         SettingRow::CleanOnSave,
         SettingRow::Language,
         SettingRow::Extensions,
@@ -202,6 +205,7 @@ impl SettingRow {
             SettingRow::EditorFontSize
             | SettingRow::EditorLineHeight
             | SettingRow::ShowRootFolder
+            | SettingRow::CodeIndex
             | SettingRow::CleanOnSave
             | SettingRow::Language
             | SettingRow::Extensions => SettingsPage::Editor,
@@ -220,6 +224,7 @@ impl SettingRow {
             SettingRow::UpdatesVersion | SettingRow::UpdatesAuto => "Updates",
             SettingRow::EditorFontSize | SettingRow::EditorLineHeight => "Font",
             SettingRow::ShowRootFolder => "Explorer",
+            SettingRow::CodeIndex => "Code index",
             SettingRow::CleanOnSave => "Saving",
             SettingRow::Language | SettingRow::Extensions => "Languages",
             SettingRow::Theme
@@ -243,6 +248,7 @@ impl SettingRow {
             SettingRow::EditorFontSize => "Font size",
             SettingRow::EditorLineHeight => "Line height",
             SettingRow::ShowRootFolder => "Show root folder",
+            SettingRow::CodeIndex => "Code index",
             SettingRow::CleanOnSave => "Clean on save",
             SettingRow::Language => "Language",
             SettingRow::Extensions => "Extensions",
@@ -278,6 +284,10 @@ impl SettingRow {
             SettingRow::ShowRootFolder => {
                 "Show the task's folder as the first row of the Files tab."
             }
+            SettingRow::CodeIndex => {
+                "Index the code of each project for Go to Definition, usages and symbol search. \
+                 It uses memory and CPU. Off: lookups stay inside the open file."
+            }
             SettingRow::CleanOnSave => {
                 "Trim trailing whitespace and end the file with one line break when you save."
             }
@@ -310,6 +320,7 @@ impl SettingRow {
             SettingRow::ShowRootFolder => {
                 "editor explorer files tree root folder workspace worktree project"
             }
+            SettingRow::CodeIndex => "editor symbols declaration jump ram performance",
             SettingRow::CleanOnSave => "editor file trailing whitespace newline line break format",
             SettingRow::Language => "editor type association syntax highlight icon custom php",
             SettingRow::Extensions => "editor extension association custom phpx php",

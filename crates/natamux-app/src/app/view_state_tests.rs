@@ -70,6 +70,7 @@ fn a_saved_view_reads_back_the_same() {
         whats_new_seen: Some("1.0.19".into()),
         clean_on_save: true,
         show_root_folder: false,
+        code_index: true,
         file_associations: vec![("inc".into(), "PHP".into()), ("phpx".into(), "PHP".into())],
         label_colors: BTreeMap::from([("ui".into(), 4), ("bug".into(), 12)]),
     };
@@ -656,6 +657,21 @@ fn show_root_folder_starts_on_and_reads_back() {
     assert!(!off.show_root_folder);
     let saved: Value = serde_json::from_str(&off.to_json()).unwrap();
     assert_eq!(saved["showRootFolder"], json!(false));
+}
+
+/// T-0468: a `view.json` of an older version has no `codeIndex`, so the index is off.
+#[test]
+fn the_code_index_starts_off_and_reads_back() {
+    assert!(!ViewState::default().code_index);
+    assert!(!ViewState::parse("{}").code_index);
+    assert!(!ViewState::parse(r#"{"codeIndex": "yes"}"#).code_index);
+    let off: Value = serde_json::from_str(&ViewState::default().to_json()).unwrap();
+    assert_eq!(off["codeIndex"], json!(false));
+    let on = ViewState::parse(r#"{"codeIndex": true}"#);
+    assert!(on.code_index);
+    let saved: Value = serde_json::from_str(&on.to_json()).unwrap();
+    assert_eq!(saved["codeIndex"], json!(true));
+    assert_eq!(ViewState::parse(&on.to_json()), on);
 }
 
 #[test]

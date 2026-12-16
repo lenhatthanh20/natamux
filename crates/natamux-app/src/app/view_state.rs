@@ -15,7 +15,7 @@ use crate::app::view_rules::{
     DetailsView, Entries, MAX_RECENT, WorkspaceTab, parse_pinned, with_maximized, with_seen,
     with_tab, with_terminal,
 };
-use crate::files::file_types::{Associations, clean, lang_named};
+use crate::files::file_types::Associations;
 use crate::git::change_tree::FileViewMode;
 use crate::sidebar::sidebar_tree::{Folds, with_fold};
 use crate::terminals::pane_rules::{PaneLayout, parse_pane_layout};
@@ -23,7 +23,7 @@ use crate::terminals::pane_rules::{PaneLayout, parse_pane_layout};
 #[path = "view_parts.rs"]
 mod parts;
 pub use parts::{DiffFlags, Layout};
-use parts::{flag, label_colors_json, label_colors_of, text_or, zoom_level_of};
+use parts::{associations_of, flag, label_colors_json, label_colors_of, text_or, zoom_level_of};
 
 pub const FILE_NAME: &str = "view.json";
 /// The sidebar (`sidebarWidth`); the default is `SIDEBAR_WIDTH`.
@@ -108,6 +108,8 @@ pub struct ViewState {
     pub clean_on_save: bool,
     /// `showRootFolder`: the Files tab shows the task's folder as its first row (T-0433).
     pub show_root_folder: bool,
+    /// `codeIndex`: the daemon builds the code index (off until switched on, T-0468).
+    pub code_index: bool,
     /// `fileAssociations`: the user's extra extensions, extension to language name
     /// (`files/file_types.rs`).
     pub file_associations: Associations,
@@ -156,6 +158,7 @@ impl Default for ViewState {
             whats_new_seen: None,
             clean_on_save: false,
             show_root_folder: true,
+            code_index: false,
             file_associations: Vec::new(),
             label_colors: BTreeMap::new(),
         }
@@ -316,6 +319,7 @@ impl ViewState {
                 .map(str::to_owned),
             clean_on_save: flag(map.get("cleanOnSave"), default.clean_on_save),
             show_root_folder: flag(map.get("showRootFolder"), default.show_root_folder),
+            code_index: flag(map.get("codeIndex"), default.code_index),
             file_associations: associations_of(map.get("fileAssociations")),
             label_colors: label_colors_of(map.get("labelColors")),
         }
@@ -403,6 +407,7 @@ impl ViewState {
         // Added after: one more key in `json!` may pass the macro recursion limit.
         if let Some(map) = value.as_object_mut() {
             map.insert("labelColors".into(), label_colors_json(&self.label_colors));
+            map.insert("codeIndex".into(), self.code_index.into());
         }
         format!("{value:#}\n")
     }
@@ -423,18 +428,6 @@ fn with_section(current: &[(String, bool)], id: &str, open: bool) -> Vec<(String
 
 fn strings(value: Option<&Value>) -> Vec<String> {
     parse_pinned(value.map(Value::to_string).as_deref())
-}
-
-/// The extra extensions of `fileAssociations`; an entry whose language the app does not have is
-/// dropped.
-fn associations_of(value: Option<&Value>) -> Associations {
-    let Some(map) = value.and_then(Value::as_object) else {
-        return Vec::new();
-    };
-    map.iter()
-        .filter_map(|(from, to)| Some((clean(from), lang_named(to.as_str()?)?.name.to_owned())))
-        .filter(|(from, _)| !from.is_empty())
-        .collect()
 }
 
 /// A missing or broken file is the default view: it never stops the app, and the next save

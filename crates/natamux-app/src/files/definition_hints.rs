@@ -7,6 +7,7 @@ use natamux_proto::workspaces::symbols::SymbolHit;
 use natamux_syntax::definitions::signature_line;
 use ui::prelude::*;
 
+use super::code_index;
 use super::definitions::{Decision, Site, decide, definition_query, find_definitions};
 use super::file_editor::FileEditor;
 use super::file_types::types_param;
@@ -59,7 +60,9 @@ pub fn ask_hint<T: 'static>(
         return;
     }
     let local = site.local_hits(&jump);
-    let Some(source) = site.source(cx) else {
+    // Index off (T-0468): the hint of the buffer's own definitions, and no request.
+    let on = code_index::is_on(cx);
+    let Some(source) = site.source(cx).filter(|_| on) else {
         show(hint_text(&local, &site.path, &jump.text), cx);
         return;
     };

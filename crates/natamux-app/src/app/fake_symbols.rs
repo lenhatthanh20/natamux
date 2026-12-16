@@ -8,6 +8,21 @@ use natamux_proto::workspaces::symbols::{
 
 use super::{Answer, FakeDaemon};
 
+thread_local! {
+    /// The index requests this thread has sent. A flow test runs on one thread, so it can check
+    /// that a lookup asked for nothing while the code index is off (T-0468).
+    static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn count_ask() {
+    ASKED.with(|asked| asked.set(asked.get() + 1));
+}
+
+#[cfg(test)]
+pub fn asked() -> usize {
+    ASKED.with(std::cell::Cell::get)
+}
+
 /// Hits the daemon's route would cap at.
 const MAX_HITS: usize = 200;
 /// A usages page ends after the file that brings it to this many.
@@ -135,6 +150,7 @@ impl FakeDaemon {
     }
 
     pub fn definitions(&self, task_id: &str, query: &DefinitionQuery) -> Answer<SymbolList> {
+        count_ask();
         let mut list = self.hits(task_id, |name| name == query.name)?;
         let one = list.hits.len() == 1;
         list.hits.iter_mut().for_each(|hit| hit.exact = one);
@@ -143,6 +159,7 @@ impl FakeDaemon {
 
     /// The usages of a name in the code files, a page of about 100 after `query.after`.
     pub fn usages(&self, task_id: &str, query: &UsageQuery) -> Answer<UsageList> {
+        count_ask();
         let data = self.data();
         let mut files: Vec<(&String, &str)> = Vec::new();
         for (path, file) in data.worktree(task_id)? {
@@ -166,6 +183,7 @@ impl FakeDaemon {
     }
 
     pub fn symbols(&self, task_id: &str, query: &str) -> Answer<SymbolList> {
+        count_ask();
         if query.is_empty() {
             return Ok(SymbolList::default());
         }
@@ -173,6 +191,7 @@ impl FakeDaemon {
     }
 
     pub fn symbol_state(&self, task_id: &str) -> Answer<IndexState> {
+        count_ask();
         let files = self.data().worktree(task_id)?.len() as u64;
         Ok(IndexState {
             state: "ready".into(),

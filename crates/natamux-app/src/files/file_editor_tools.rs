@@ -116,7 +116,9 @@ impl FileEditor {
     pub fn shot_symbols(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
         let picker =
             open_workspace_symbols(&self.dashboard, &self.task_id, |_, _, _| {}, window, cx);
-        picker.update(cx, |picker, cx| picker.shot_query(query, window, cx));
+        if let Some(picker) = picker {
+            picker.update(cx, |picker, cx| picker.shot_query(query, window, cx));
+        }
     }
 
     /// The Mod+hover underline on `word`: the `editor-link-hover` shot.

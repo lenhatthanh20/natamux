@@ -80,6 +80,11 @@ impl Source {
         self.ask(|c| c.set_symbol_types(types), |_| Ok(()))
     }
 
+    /// Sends the switch of the code index (Settings > Editor).
+    pub fn set_symbol_index(&self, on: bool) -> Answer<()> {
+        self.ask(|c| c.set_symbol_index(on), |_| Ok(()))
+    }
+
     pub fn read_workspace_file(&self, task_id: &str, path: &str) -> Answer<WorkspaceFile> {
         self.ask(
             |c| c.read_workspace_file(task_id, path),

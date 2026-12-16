@@ -31,7 +31,7 @@ pub struct SymbolList {
     pub truncated: bool,
 }
 
-/// `state`: "none", "building" or "ready".
+/// `state`: "none", "building" or "ready"; "off" while the code index is turned off.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IndexState {

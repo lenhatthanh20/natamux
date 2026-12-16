@@ -340,6 +340,15 @@ pub async fn set_symbol_types(config: &Config, types: &str) -> Result<(), Client
         .map(|_| ())
 }
 
+/// Sends the switch of the code index (Settings > Editor). Off: the daemon drops its indexes
+/// from memory and builds none.
+pub async fn set_symbol_index(config: &Config, on: bool) -> Result<(), ClientError> {
+    let path = format!("/symbols/enabled?on={on}");
+    call::<serde_json::Value>(config, Method::PUT, &path)
+        .await
+        .map(|_| ())
+}
+
 /// A file of the worktree. 409: the path leaves the worktree (`OutsideWorkspaceError`), 404: no
 /// such file.
 pub async fn read_workspace_file(

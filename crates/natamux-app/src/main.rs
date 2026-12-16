@@ -161,6 +161,7 @@ mod daemon {
     mod start_async_tests;
 }
 mod files {
+    pub mod code_index;
     pub mod definition_hints;
     pub mod definitions;
     pub mod draft_store;

@@ -14,12 +14,14 @@ use gpui::{
 use natamux_proto::workspaces::symbols::SymbolHit;
 use ui::{ListItem, ListItemSpacing, prelude::*};
 
+use super::code_index;
 use super::file_icon_view::file_icon;
 use super::file_types::types_param;
 use crate::app::dashboard::Dashboard;
 use crate::app::jobs::percent;
 use crate::components::dialog::{DialogFrame, DialogLayer, DialogSize, DialogView};
 use crate::components::form::{input_box, text_editor};
+use crate::components::toast_rules::ToastTone;
 use crate::text_view::text_box::{TextBox, TextEvent};
 
 type OnPick = Rc<dyn Fn(SymbolHit, &mut Window, &mut App)>;
@@ -50,14 +52,20 @@ pub fn indexing_text(percent: u32) -> String {
     format!("Indexing\u{2026} {percent} %")
 }
 
-/// Opens Go to symbol in workspace for `task_id`.
+/// Opens Go to symbol in workspace for `task_id`. None: the code index is off, a toast says so.
 pub fn open_workspace_symbols(
     dashboard: &Entity<Dashboard>,
     task_id: &str,
     on_pick: impl Fn(SymbolHit, &mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
-) -> Entity<SymbolPicker> {
+) -> Option<Entity<SymbolPicker>> {
+    if !code_index::is_on(cx) {
+        dashboard.update(cx, |dashboard, cx| {
+            dashboard.toast(code_index::OFF, ToastTone::Info, None, cx)
+        });
+        return None;
+    }
     let work = Workspace {
         dashboard: dashboard.clone(),
         task_id: task_id.to_owned(),
@@ -73,7 +81,7 @@ pub fn open_workspace_symbols(
     let first = picker.read(cx).first_focus(cx);
     DialogLayer::open(picker.clone(), window, cx);
     window.focus(&first, cx);
-    picker
+    Some(picker)
 }
 
 pub struct SymbolPicker {

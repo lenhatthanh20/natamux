@@ -621,7 +621,7 @@ mod settings;
 mod files;
 
 #[path = "fake_symbols.rs"]
-mod symbols;
+pub mod symbols;
 
 #[path = "fake_projects.rs"]
 mod projects;

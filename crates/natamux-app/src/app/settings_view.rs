@@ -53,6 +53,7 @@ pub struct SettingsView {
     sidebar_ids_focus: FocusHandle,
     clean_focus: FocusHandle,
     root_folder_focus: FocusHandle,
+    code_index_focus: FocusHandle,
     line_height_focus: FocusHandle,
     update_focus: FocusHandle,
     check_focus: FocusHandle,
@@ -122,6 +123,7 @@ impl SettingsView {
             sidebar_ids_focus: cx.focus_handle(),
             clean_focus: cx.focus_handle(),
             root_folder_focus: cx.focus_handle(),
+            code_index_focus: cx.focus_handle(),
             line_height_focus: cx.focus_handle().tab_stop(true),
             update_focus: cx.focus_handle(),
             check_focus: cx.focus_handle(),
@@ -299,7 +301,8 @@ impl SettingsView {
             SettingsPage::Editor => {
                 ring.extend(self.editor_size.stops(cx));
                 ring.push(self.line_height_focus.clone());
-                ring.extend([self.root_folder_focus.clone(), self.clean_focus.clone()]);
+                ring.push(self.root_folder_focus.clone());
+                ring.extend([self.code_index_focus.clone(), self.clean_focus.clone()]);
                 ring.extend(self.file_types.stops(cx));
             }
             SettingsPage::Appearance => {
@@ -339,6 +342,7 @@ impl SettingsView {
             SettingRow::EditorFontSize => self.editor_size.stops(cx),
             SettingRow::EditorLineHeight => vec![self.line_height_focus.clone()],
             SettingRow::ShowRootFolder => vec![self.root_folder_focus.clone()],
+            SettingRow::CodeIndex => vec![self.code_index_focus.clone()],
             SettingRow::CleanOnSave => vec![self.clean_focus.clone()],
             SettingRow::Language => vec![self.file_types.pick_stop()],
             SettingRow::Extensions => vec![self.file_types.field_stop(cx)],

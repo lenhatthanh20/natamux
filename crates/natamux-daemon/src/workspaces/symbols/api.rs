@@ -3,8 +3,10 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use natamux_core::workspaces::private_dir::{private_dir, write_private};
 use natamux_proto::projects::repo::Repo;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::workspaces::symbols::{
@@ -25,6 +27,8 @@ use crate::workspaces::symbols::worktree::WorktreeIndex;
 pub struct Symbols {
     /// Whether adds, new workspaces and the start build in the background. Off in tests.
     background: bool,
+    /// The user's switch (T-0468). Shared with the build threads, which stop when it goes off.
+    enabled: Arc<AtomicBool>,
     repos: Mutex<HashMap<String, Arc<RepoIndex>>>,
     worktrees: Mutex<HashMap<PathBuf, Arc<WorktreeIndex>>>,
     by_task: Mutex<HashMap<String, Arc<WorktreeIndex>>>,
@@ -39,14 +43,55 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Symbols {
-    pub fn new(background: bool) -> Symbols {
+    /// The switch is on while the marker file `<data>/symbols/on` is there.
+    pub fn new(background: bool, data_dir: &Path) -> Symbols {
         Symbols {
             background,
+            enabled: Arc::new(AtomicBool::new(marker(data_dir).is_file())),
             repos: Mutex::default(),
             worktrees: Mutex::default(),
             by_task: Mutex::default(),
             usage_runs: Mutex::default(),
         }
+    }
+
+    pub fn is_on(&self) -> bool {
+        self.enabled.load(Ordering::SeqCst)
+    }
+
+    /// Keeps the new value, in memory and as the marker file. False: it was the value already.
+    /// A marker that cannot be written or deleted only means the next daemon start has the old
+    /// value, until the app sends the switch again.
+    fn switch(&self, data_dir: &Path, on: bool) -> Result<bool, String> {
+        if self.enabled.swap(on, Ordering::SeqCst) == on {
+            return Ok(false);
+        }
+        let file = marker(data_dir);
+        let done = if on {
+            file.parent()
+                .map_or(Ok(()), private_dir)
+                .and_then(|()| write_private(&file, b""))
+        } else {
+            std::fs::remove_file(&file)
+        };
+        match done {
+            Err(error) if on || file.exists() => {
+                Err(format!("Could not keep the code index switch: {error}"))
+            }
+            _ => Ok(true),
+        }
+    }
+
+    /// The index is turned off: every project and worktree leaves the memory. The files stay;
+    /// a build that still runs is detached, so it writes nothing more.
+    fn unload_all(&self) {
+        let gone = std::mem::take(&mut *locked(&self.repos));
+        for repo in gone.values() {
+            repo.detach();
+        }
+        locked(&self.worktrees).clear();
+        locked(&self.by_task).clear();
+        locked(&self.usage_runs).clear();
     }
 
     /// The index of a project; its blobs are read from `<data>/symbols/<id>.2.jsonl` on first use.
@@ -120,6 +165,10 @@ impl Symbols {
     }
 }
 
+fn marker(data_dir: &Path) -> PathBuf {
+    data_dir.join("symbols").join("on")
+}
+
 /// The index before T-0443 (`<id>.jsonl`): its blobs lack the new kinds, so it is never read.
 fn remove_old_files(data_dir: &Path, id: &str) {
     let old = data_dir.join("symbols").join(format!("{id}.jsonl"));
@@ -161,6 +210,11 @@ impl WorkspaceService {
     }
 
     fn fresh_index(&self, task_id: &str, types: &str) -> WorkspaceResult<Arc<WorktreeIndex>> {
+        if !self.symbols.is_on() {
+            // An unknown task is still not found.
+            self.tasks.get_task(task_id)?;
+            return Err(WorkspaceError::Conflict("The code index is off".into()));
+        }
         let worktree = self.index_for(task_id)?;
         worktree
             .ensure_fresh(&self.jobs, Some(types))
@@ -214,6 +268,13 @@ impl WorkspaceService {
 
     /// How far the index is. Never waits and never starts a build.
     pub fn symbol_state(&self, task_id: &str) -> WorkspaceResult<IndexState> {
+        if !self.symbols.is_on() {
+            self.tasks.get_task(task_id)?;
+            return Ok(IndexState {
+                state: "off".into(),
+                ..IndexState::default()
+            });
+        }
         Ok(self.index_for(task_id)?.state())
     }
 
@@ -228,10 +289,15 @@ impl WorkspaceService {
             Arc::clone(&self.log),
             Arc::clone(&self.bus),
         );
+        let enabled = Arc::clone(&self.symbols.enabled);
         let spawned = std::thread::Builder::new()
             .name("symbols-build".into())
             .spawn(move || {
                 for worktree in targets {
+                    // Turned off, or off and on again: this list is of the old indexes.
+                    if !enabled.load(Ordering::SeqCst) || worktree.repo.is_detached() {
+                        return;
+                    }
                     if let Err(error) = worktree.ensure_fresh(&jobs, None) {
                         log(&format!(
                             "Could not index {}: {error}",
@@ -246,7 +312,7 @@ impl WorkspaceService {
 
     /// A project is added: its main checkout is indexed, so its first task is ready at once.
     pub fn index_repo_main(&self, repo: &Repo) {
-        if !self.symbols.background {
+        if !self.symbols.background || !self.symbols.is_on() {
             return;
         }
         let index = self.symbols.repo(&self.data_dir, repo);
@@ -259,7 +325,7 @@ impl WorkspaceService {
         let Some(path) = task.workspace.as_deref().map(PathBuf::from) else {
             return;
         };
-        if !self.symbols.background {
+        if !self.symbols.background || !self.symbols.is_on() {
             return;
         }
         if let Ok(worktree) = self.index_of(task, &path) {
@@ -271,7 +337,7 @@ impl WorkspaceService {
     /// made on a thread of its own, so the daemon listens without waiting for the project and
     /// task lists (T-0438 B-E2).
     pub fn index_all(self: &Arc<Self>) {
-        if !self.symbols.background {
+        if !self.symbols.background || !self.symbols.is_on() {
             return;
         }
         let service = Arc::clone(self);
@@ -281,8 +347,24 @@ impl WorkspaceService {
         drop(spawned);
     }
 
+    /// The switch of Settings > Editor (T-0468). Off: the indexes leave the memory and their
+    /// files stay. On: everything is built again, from the kept files. Same value: nothing.
+    pub fn set_index_enabled(self: &Arc<Self>, on: bool) {
+        match self.symbols.switch(&self.data_dir, on) {
+            Ok(false) => return,
+            Ok(true) => {}
+            Err(error) => (self.log)(&error),
+        }
+        if on {
+            self.index_all();
+        } else {
+            self.symbols.unload_all();
+        }
+    }
+
     /// The app's custom extensions: every project remembers them. When a project had others,
     /// its worktrees are built again in the background, so the first lookup does not wait.
+    /// While the index is off they are only remembered.
     pub fn set_symbol_types(self: &Arc<Self>, types: &str) {
         let mut changed = false;
         for repo in self.repos.list().unwrap_or_default() {

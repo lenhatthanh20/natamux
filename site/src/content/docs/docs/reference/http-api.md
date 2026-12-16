@@ -109,8 +109,9 @@ To do these from a script, use the daemon's own token, not the one in a task ter
 | `GET /tasks/:id/symbols?query=<text>` | Go to Symbol in Workspace: search the code index of the worktree. Optional `types` (the file types the app adds) |
 | `GET /tasks/:id/symbols/definitions?name=<name>` | Where a name is defined. More query fields (`want`, `class`, `selfClass`, `callClass`, `callName`, `from`, `types`, `propClass`, `propName`, `withLine`) narrow the lookup |
 | `GET /tasks/:id/symbols/usages?name=<name>&kind=<kind>` | Where a name is used. `kind` is `class`, `function`, `method`, `const`, `property` or `other`. Optional `class`, `path`, `row`, `column`, `after`, `types` |
-| `GET /tasks/:id/symbols/state` | How far the code index of the worktree is |
+| `GET /tasks/:id/symbols/state` | How far the code index of the worktree is: `state` is `none`, `building` or `ready`, or `off` while the code index is turned off |
 | `PUT /symbols/types?types=<list>` | The app sends its custom file types, so the index is built with them at once. Answers `{}` |
+| `PUT /symbols/enabled?on=true\|false` | Turns the code index on or off (**Settings → Editor → Code index** in the app; off after an install). Off: the daemon builds no index and drops the ones in memory; the index files stay. On: every project and live worktree is indexed again, from the kept files. Another `on`, or none: 400. Answers `{}`. Not for agents. While it is off, the three lookup routes above (`/symbols`, `/symbols/definitions`, `/symbols/usages`) answer 409 with `The code index is off` and build nothing |
 
 The task is named in a hook by the `X-Natamux-Task` header. The `X-Natamux-Terminal` header names the terminal.
 

@@ -88,6 +88,13 @@ impl Client {
         })
     }
 
+    /// The switch of the code index.
+    pub fn set_symbol_index(&self, on: bool) -> Answer<()> {
+        self.with_config(move |config| async move {
+            workspaces::api::set_symbol_index(&config, on).await
+        })
+    }
+
     pub fn read_workspace_file(&self, task_id: &str, path: &str) -> Answer<WorkspaceFile> {
         let (task_id, path) = (task_id.to_string(), path.to_string());
         self.with_config(move |config| async move {

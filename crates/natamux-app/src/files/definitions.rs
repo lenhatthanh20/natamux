@@ -11,6 +11,7 @@ use natamux_syntax::definitions::Definition;
 use natamux_syntax::lookup::Lookup;
 use ui::prelude::*;
 
+use super::code_index;
 use super::file_editor::FileEditor;
 use super::file_types::types_param;
 use super::jumper::Jumper;
@@ -262,17 +263,30 @@ pub fn ask_definition<T: 'static>(
     let local = site.local_hits(&jump);
     let query = definition_query(&jump.lookup, &site.path, types_param(cx));
     let (name, anchor) = (jump.lookup.name, jump.anchor);
+    let on = code_index::is_on(cx);
     let request = NavHistory::next_request(cx);
     cx.spawn_in(window, async move |_, cx| {
         let jumper = site.jumper();
-        jumper.say_if_indexing(&source, cx).await;
-        let found = find_definitions(&source, &site, query, local).await;
+        // Off (T-0468): the definitions of the buffer only, and no request.
+        let found = if on {
+            jumper.say_if_indexing(&source, cx).await;
+            find_definitions(&source, &site, query, local).await
+        } else {
+            Found {
+                hits: local,
+                cut: false,
+                failed: None,
+            }
+        };
         cx.update(|window, cx| {
             if !NavHistory::is_newest(cx, request) {
                 return;
             }
             match found.failure() {
                 Some(message) => jumper.toast(message, ToastTone::Error, cx),
+                None if !on && found.hits.is_empty() => {
+                    jumper.toast(code_index::OFF, ToastTone::Info, cx)
+                }
                 None => answered(&jumper, &name, found, anchor, window, cx),
             }
         })
@@ -320,6 +334,10 @@ fn ask_usages_of_usage<T: 'static>(
     window: &mut Window,
     cx: &mut Context<T>,
 ) {
+    if !code_index::is_on(cx) {
+        site.jumper().toast(code_index::OFF, ToastTone::Info, cx);
+        return;
+    }
     let Some(source) = site.source(cx) else {
         return;
     };

@@ -37,6 +37,8 @@ pub fn init_with(mode: ThemeMode, view: &ViewState, cx: &mut App) {
     };
     appearance::init(inputs, cx);
     appearance::apply(view, cx);
+    // Off by default (T-0468); the flow tests of the lookups want the code index.
+    crate::files::code_index::set(true, cx);
     theme::init(NatamuxAssets, cx).expect("the bundled themes load");
     crate::components::motion::init(false, cx);
     crate::perf::overlay::init(cx);

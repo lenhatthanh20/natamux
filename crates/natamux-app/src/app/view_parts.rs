@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::app::appearance_rules::clamp_zoom_level;
 use crate::components::label_colors::PALETTE_LEN;
+use crate::files::file_types::{Associations, clean, lang_named};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Layout {
@@ -113,4 +114,16 @@ pub(crate) fn label_colors_json(colors: &BTreeMap<String, usize>) -> Value {
         .map(|(key, index)| (key.clone(), Value::from(*index)))
         .collect();
     Value::Object(map)
+}
+
+/// The extra extensions of `fileAssociations`; an entry whose language the app does not have is
+/// dropped.
+pub(crate) fn associations_of(value: Option<&Value>) -> Associations {
+    let Some(map) = value.and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    map.iter()
+        .filter_map(|(from, to)| Some((clean(from), lang_named(to.as_str()?)?.name.to_owned())))
+        .filter(|(from, _)| !from.is_empty())
+        .collect()
 }

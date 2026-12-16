@@ -65,6 +65,7 @@ fn rows_sit_on_their_pages() {
         SettingRow::EditorFontSize,
         SettingRow::EditorLineHeight,
         SettingRow::ShowRootFolder,
+        SettingRow::CodeIndex,
         SettingRow::CleanOnSave,
         SettingRow::Language,
         SettingRow::Extensions,
@@ -132,7 +133,7 @@ fn finds_the_editor_font_rows_by_their_words() {
             "{query}"
         );
     }
-    assert_eq!(SettingRow::ALL.len(), 20);
+    assert_eq!(SettingRow::ALL.len(), 21);
     assert_eq!(SettingRow::EditorFontSize.group(), "Font");
     assert_eq!(SettingRow::EditorFontSize.label(), "Font size");
     assert_eq!(SettingRow::EditorLineHeight.label(), "Line height");
@@ -275,6 +276,7 @@ fn app_pages_draw_their_rows_in_groups() {
                 vec![SettingRow::EditorFontSize, SettingRow::EditorLineHeight]
             ),
             ("Explorer", vec![SettingRow::ShowRootFolder]),
+            ("Code index", vec![SettingRow::CodeIndex]),
             ("Saving", vec![SettingRow::CleanOnSave]),
             (
                 "Languages",
@@ -447,4 +449,26 @@ fn root_finds_show_root_folder_on_the_editor_page() {
     let found = search("root folder", &[]).expect("a query");
     assert!(found.rows.contains(&SettingRow::ShowRootFolder));
     assert_eq!(SettingRow::ShowRootFolder.page(), SettingsPage::Editor);
+}
+
+/// T-0468: the switch of the code index sits after Show root folder, in a group of its own.
+#[test]
+fn the_code_index_row_is_on_the_editor_page_after_show_root_folder() {
+    let at = |row| SettingRow::ALL.iter().position(|each| *each == row);
+    assert_eq!(
+        at(SettingRow::CodeIndex),
+        at(SettingRow::ShowRootFolder).map(|index| index + 1)
+    );
+    let row = SettingRow::CodeIndex;
+    assert_eq!(row.page(), SettingsPage::Editor);
+    assert_eq!((row.group(), row.label()), ("Code index", "Code index"));
+    assert_eq!(
+        row.description(),
+        "Index the code of each project for Go to Definition, usages and symbol search. It uses \
+         memory and CPU. Off: lookups stay inside the open file."
+    );
+    for query in ["index", "go to definition", "memory"] {
+        let found = search(query, &[]).unwrap_or_default();
+        assert!(found.rows.contains(&SettingRow::CodeIndex), "{query}");
+    }
 }
