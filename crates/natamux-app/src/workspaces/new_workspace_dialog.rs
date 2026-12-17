@@ -524,6 +524,12 @@ impl DialogView for NewWorkspaceDialog {
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.start_checked(window, cx);
     }
+
+    /// Esc with the label list open closes only the list.
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.labels
+            .update(cx, |labels, cx| labels.close_list(window, cx))
+    }
 }
 
 #[cfg(test)]

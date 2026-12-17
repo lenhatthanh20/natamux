@@ -379,3 +379,25 @@ fn t20_opens_with_the_labels_it_is_given(cx: &mut TestAppContext) {
     let picked = dialog.read_with(cx, |dialog, cx| dialog.labels.read(cx).labels(cx));
     assert_eq!(picked, ["bug"]);
 }
+
+/// T-0473 manual test M1.3: Esc with the label list open closes only the list; the next Esc
+/// closes the dialog.
+#[gpui::test]
+fn t20_esc_in_the_labels_field_closes_the_list_first(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    press(cx, "tab");
+    type_text(cx, "b");
+    let picker = dialog.read_with(cx, |dialog, _| dialog.labels.clone());
+    let shown = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| picker.read(cx).list_visible(window, cx))
+    };
+    assert!(shown(cx));
+    press(cx, "escape");
+    cx.run_until_parked();
+    assert!(!shown(cx));
+    assert!(is_open(cx));
+    press(cx, "escape");
+    cx.run_until_parked();
+    assert!(!is_open(cx));
+}

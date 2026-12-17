@@ -283,6 +283,22 @@ impl LabelPicker {
         self.list_open && self.input.is_focused(window, cx)
     }
 
+    /// The list is on screen: open, focused and with rows.
+    pub fn list_visible(&self, window: &Window, cx: &App) -> bool {
+        self.list_shown(window, cx) && !self.rows(cx).is_empty()
+    }
+
+    /// Esc. A dialog's key layer takes Esc before the key listener below, so a dialog asks here
+    /// first (`DialogView::cancel`). True: the list was on screen and is now closed.
+    pub fn close_list(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        if !self.list_visible(window, cx) {
+            return false;
+        }
+        self.list_open = false;
+        cx.notify();
+        true
+    }
+
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
         // Mod+Enter belongs to the dialog or the form; an input method keeps its own keys.
@@ -307,12 +323,9 @@ impl LabelPicker {
                 self.scroll.scroll_to_item(self.highlight);
                 cx.notify();
             }
-            // The popover and the dialogs close on Esc before this; inline it closes the list.
-            "escape" if self.list_shown(window, cx) => {
-                cx.stop_propagation();
-                self.list_open = false;
-                cx.notify();
-            }
+            // The popover closes on Esc before this, a dialog calls `close_list`; inline (the edit
+            // form) it closes the list here.
+            "escape" if self.close_list(window, cx) => cx.stop_propagation(),
             _ => {}
         }
     }
