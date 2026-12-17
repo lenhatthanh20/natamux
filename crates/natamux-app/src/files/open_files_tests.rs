@@ -218,7 +218,7 @@ fn the_editor_of_the_file_takes_its_match_once() {
 /// workspace changes.
 #[test]
 fn a_file_list_is_kept_until_the_workspace_changes() {
-    let list = || Rc::new(paths(&["a.ts"]));
+    let list = || Arc::new(paths(&["a.ts"]));
     let mut files = FileViews::default();
     assert_eq!(files.file_list("T-0004"), None);
     files.keep_file_list("T-0004", list(), files.list_mark());
@@ -235,6 +235,6 @@ fn a_list_read_before_a_change_of_the_workspace_is_not_kept() {
     let mut files = FileViews::default();
     let mark = files.list_mark();
     files.forget_file_list("T-0004");
-    files.keep_file_list("T-0004", Rc::new(paths(&["a.ts"])), mark);
+    files.keep_file_list("T-0004", Arc::new(paths(&["a.ts"])), mark);
     assert_eq!(files.file_list("T-0004"), None);
 }

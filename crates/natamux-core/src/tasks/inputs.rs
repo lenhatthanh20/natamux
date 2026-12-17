@@ -7,7 +7,9 @@ use serde_json::{Map, Value, json};
 
 use crate::formats::{MODEL, REPO_ID, TASK_ID, TEMPLATE_ID};
 use crate::js::js_trim;
-use crate::tasks::task::{defaulted, input_labels, nullable, task_context, task_ids, title};
+use crate::tasks::task::{
+    defaulted, input_labels, input_labels_keeping, nullable, task_context, task_ids, title,
+};
 use crate::zod::{
     Issue, Issues, Length, Rule, ZodError, array, at, object, one_of, strict, string,
 };
@@ -92,6 +94,14 @@ pub fn create_task_input(value: Option<&Value>) -> Result<Map<String, Value>, Zo
 
 /// `updateTaskInputSchema`: partial and strict; only the keys sent.
 pub fn update_task_input(value: Option<&Value>) -> Result<Map<String, Value>, ZodError> {
+    update_task_input_for(value, &[])
+}
+
+/// `update_task_input` for a task that already has `stored` labels: see `input_labels_keeping`.
+pub fn update_task_input_for(
+    value: Option<&Value>,
+    stored: &[String],
+) -> Result<Map<String, Value>, ZodError> {
     const SHAPE: [&str; 6] = [
         "title",
         "description",
@@ -120,7 +130,8 @@ pub fn update_task_input(value: Option<&Value>) -> Result<Map<String, Value>, Zo
             );
         }
         if let Some(each) = map.get("labels") {
-            put(out, "labels", input_labels(each, &path("labels"), issues));
+            let labels = input_labels_keeping(each, &path("labels"), stored, issues);
+            put(out, "labels", labels);
         }
         if let Some(each) = map.get("dependsOn") {
             put(out, "dependsOn", task_ids(each, &path("dependsOn"), issues));

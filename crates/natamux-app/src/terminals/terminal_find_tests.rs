@@ -171,3 +171,89 @@ fn more_than_ten_thousand_matches_show_a_plus() {
     assert_eq!(count_label("x", third, false), "3 of 10000");
     assert_eq!(count_label("", third, true), "");
 }
+
+// B12: the matches were of one scan; new output left the count and the marks stale.
+#[gpui::test]
+fn new_output_scans_again_and_keeps_the_active_match(cx: &mut TestAppContext) {
+    let (terminal, find, cx) = bar_on("needle one\nneedle two\n", cx);
+    find.update_in(cx, |find, window, cx| find.set_term("needle", window, cx));
+    cx.executor().advance_clock(FIND_WAIT);
+    cx.run_until_parked();
+    assert_eq!(
+        find.update_in(cx, |find, _, cx| {
+            find.step(true, cx);
+            find.results
+        }),
+        Some((Some(1), 2))
+    );
+
+    let model = terminal.read_with(cx, |terminal, _| terminal.terminal().clone());
+    let lines = "filler\n".repeat(300);
+    model.update(cx, |model, cx| {
+        model.write_output(lines.as_bytes(), cx);
+        model.write_output(b"needle three\n", cx);
+    });
+    cx.executor().advance_clock(FIND_WAIT);
+    cx.run_until_parked();
+    assert_eq!(
+        find.read_with(cx, |find, _| find.results),
+        Some((Some(1), 3))
+    );
+    assert_eq!(
+        terminal.read_with(cx, |terminal, cx| terminal.match_count(cx)),
+        3
+    );
+    let lines: Vec<i32> = model.read_with(cx, |model, _| {
+        let lines = model.matches.iter().map(|found| found.start().line.0);
+        lines.collect()
+    });
+    // The grid scrolled: the old matches went up into the history, the new one is on screen.
+    assert!(lines[0] < 0 && lines[1] < 0, "{lines:?}");
+    assert!(lines[2] >= 0, "{lines:?}");
+}
+
+#[gpui::test]
+fn replaced_output_gives_the_count_of_the_new_screen(cx: &mut TestAppContext) {
+    let (terminal, find, cx) = bar_on("needle\n", cx);
+    find.update_in(cx, |find, window, cx| find.set_term("needle", window, cx));
+    cx.executor().advance_clock(FIND_WAIT);
+    cx.run_until_parked();
+    assert_eq!(
+        find.read_with(cx, |find, _| find.results),
+        Some((Some(0), 1))
+    );
+
+    let model = terminal.read_with(cx, |terminal, _| terminal.terminal().clone());
+    model
+        .update(cx, |model, cx| {
+            model.replace_display_output(b"needle needle needle", cx)
+        })
+        .unwrap();
+    cx.executor().advance_clock(FIND_WAIT);
+    cx.run_until_parked();
+    assert_eq!(
+        find.read_with(cx, |find, _| find.results),
+        Some((Some(0), 3))
+    );
+    assert_eq!(
+        terminal.read_with(cx, |terminal, cx| terminal.match_count(cx)),
+        3
+    );
+}
+
+#[gpui::test]
+fn a_burst_of_output_scans_once(cx: &mut TestAppContext) {
+    let (terminal, find, cx) = bar_on("needle\n", cx);
+    find.update_in(cx, |find, window, cx| find.set_term("needle", window, cx));
+    cx.executor().advance_clock(FIND_WAIT);
+    cx.run_until_parked();
+    let before = find.read_with(cx, |find, _| find.scans);
+
+    let model = terminal.read_with(cx, |terminal, _| terminal.terminal().clone());
+    for _ in 0..50 {
+        model.update(cx, |model, cx| model.write_output(b"chunk\n", cx));
+    }
+    cx.executor().advance_clock(FIND_WAIT);
+    cx.run_until_parked();
+    assert_eq!(find.read_with(cx, |find, _| find.scans), before + 1);
+}

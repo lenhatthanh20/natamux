@@ -20,3 +20,8 @@ fn published_use_case_settings_pass_the_daemon_parser() {
         assert!(issues.is_empty(), "Example {}: {issues:?}", index + 1);
     }
 }
+
+#[test]
+fn a_settings_file_with_a_byte_order_mark_parses() {
+    assert!(parse_text("\u{feff}{}").is_ok());
+}

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use natamux_core::tasks::task::fit_labels;
 use natamux_proto::tasks::task::Task;
 use natamux_store::attachments::read_attachments;
 use serde_json::json;
@@ -68,6 +69,7 @@ pub fn fan_out(
     if !source.labels.contains(&label) {
         let mut labels = source.labels.clone();
         labels.push(label.clone());
+        let labels = fit_labels(&labels, std::slice::from_ref(&label));
         parts
             .tasks
             .update_task(&source.id, Some(&json!({ "labels": labels })))?;
@@ -84,6 +86,7 @@ pub fn fan_out(
     let mut labels = source.labels.clone();
     labels.retain(|each| *each != label);
     labels.push(label.clone());
+    let labels = fit_labels(&labels, std::slice::from_ref(&label));
     let mut created = Vec::new();
     for number in first..count + first {
         let mut task = parts.tasks.create_task(

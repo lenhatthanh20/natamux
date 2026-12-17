@@ -1,0 +1,69 @@
+use super::*;
+
+#[test]
+fn reply_text_rules() {
+    let ok = |text: &str| reply_text(Some(json!({ "text": text }))).is_some();
+    assert!(ok("1"));
+    assert!(ok("a\nb"));
+    assert!(!ok(""));
+    assert!(!ok("   "));
+    assert!(!ok("a\u{1b}[31m"));
+    assert!(!ok("tab\there"));
+    assert!(!ok(&"x".repeat(4001)));
+    assert!(ok(&"x".repeat(4000)));
+    assert!(reply_text(None).is_none());
+}
+
+fn task(id: &str, state: TaskState, repo: Option<&str>, at: &str) -> Task {
+    Task {
+        id: id.into(),
+        title: format!("Title {id}"),
+        repo: repo.map(Into::into),
+        stage: "implement".into(),
+        state,
+        updated_at: at.into(),
+        ..Task::default()
+    }
+}
+
+/// The phone list is the same as before C7: names, groups, order and keys.
+#[test]
+fn the_task_list_keeps_its_shape_and_order() {
+    let names = HashMap::from([
+        ("default".to_string(), "Main".to_string()),
+        ("other".to_string(), "Other".to_string()),
+    ]);
+    let rows = [
+        task("T-0001", TaskState::Running, None, "t10"),
+        task("T-0002", TaskState::NeedsInput, Some("other"), "t09"),
+        task("T-0003", TaskState::Running, Some("gone"), "t11"),
+    ]
+    .iter()
+    .map(row_of)
+    .collect();
+    let body = list_body(rows, &names);
+    let want = json!({ "tasks": [
+        {
+            "id": "T-0002", "title": "Title T-0002", "project": "Other",
+            "stage": "implement", "state": "needs-input", "group": "needs-you",
+            "since": "t09", "updatedAt": "t09",
+        },
+        {
+            "id": "T-0003", "title": "Title T-0003", "project": "",
+            "stage": "implement", "state": "running", "group": "working",
+            "since": "t11", "updatedAt": "t11",
+        },
+        {
+            "id": "T-0001", "title": "Title T-0001", "project": "Main",
+            "stage": "implement", "state": "running", "group": "working",
+            "since": "t10", "updatedAt": "t10",
+        },
+    ] });
+    assert_eq!(body, want);
+}
+
+#[test]
+fn cuts_at_a_character_border() {
+    assert_eq!(cut("aéb".into(), 2), "a");
+    assert_eq!(cut("abc".into(), 10), "abc");
+}

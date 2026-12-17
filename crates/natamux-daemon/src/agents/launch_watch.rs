@@ -63,6 +63,7 @@ impl LaunchWatch {
             return Some(Some(Job::Failed {
                 task_id: task_id(),
                 launch: launch.clone(),
+                at: self.at,
                 line,
             }));
         }

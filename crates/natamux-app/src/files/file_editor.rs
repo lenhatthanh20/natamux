@@ -47,6 +47,8 @@ pub struct FileEditor {
     /// The lines that differ from the last commit, in the gutter (T-0402).
     pub(super) marks: Entity<GutterMarks>,
     pub(super) saving: bool,
+    /// Numbers the reads and the writes: an answer that is not of the newest read is dropped.
+    pub(super) reads: u64,
     /// A Markdown file shows rendered instead of the editor. Per open file, not stored.
     pub(super) rendered: bool,
     /// Made on the first Rendered pick.
@@ -104,6 +106,7 @@ impl FileEditor {
             blame,
             marks: cx.new(|_| GutterMarks::default()),
             saving: false,
+            reads: 0,
             rendered: false,
             markdown: None,
             go_to: None,
@@ -176,10 +179,13 @@ impl FileEditor {
             return;
         };
         let answer = source.read_workspace_file(&self.task_id, &self.path);
+        self.reads += 1;
+        let read = self.reads;
         cx.spawn(async move |this, cx| {
             let answer = answer.await;
             this.update(cx, |this, cx| match answer {
-                Ok(file) => this.got(file, cx),
+                Ok(file) => this.got(file, read, cx),
+                Err(_) if this.reads != read => {}
                 Err(error) if this.disk.is_none() => {
                     this.error = Some(reason(&error));
                     cx.notify();
@@ -191,7 +197,11 @@ impl FileEditor {
         .detach();
     }
 
-    fn got(&mut self, mut file: WorkspaceFile, cx: &mut Context<Self>) {
+    fn got(&mut self, mut file: WorkspaceFile, read: u64, cx: &mut Context<Self>) {
+        // A newer read or a save is out: this answer shows the file as it was.
+        if read != self.reads {
+            return;
+        }
         self.error = None;
         self.crlf = file.text.as_deref().is_some_and(is_crlf);
         // Kept as the editor holds it, so each edit compares with it as it is.

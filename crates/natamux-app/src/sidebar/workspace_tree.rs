@@ -359,6 +359,10 @@ impl WorkspaceTree {
 
     /// Draws the tree again when the soonest time label changes (`follow_labels`).
     fn follow_clock(&mut self, now: i64, cx: &mut Context<Self>) {
+        // A running clock needs no new wait, and the wait walks every task line: skip it.
+        if self.clock.is_some() && crate::components::motion::window_active(cx) {
+            return;
+        }
         let attention = self.dashboard.read(cx).attention(now);
         let wait = self
             .model

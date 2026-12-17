@@ -10,6 +10,7 @@ use natamux_proto::tasks::task::Task;
 
 use super::EditForm;
 use crate::app::dashboard::Dashboard;
+use crate::app::fake_daemon;
 use crate::app::test_driver::{activate, click_on, is_focused, press, selection_of, text_of};
 use crate::app::window::flow_tests::{REVIEWED, not_editing, parts, root};
 use crate::components::menu::MenuLayer;
@@ -235,4 +236,27 @@ fn t19_tab_and_esc_do_what_they_do_today(cx: &mut TestAppContext) {
             "escape: form open true, focus title, title kept true",
         ]
     );
+}
+
+/// The daemon limits the labels of a task, so a save that did not touch them must not send them.
+#[gpui::test]
+fn a_save_sends_the_labels_only_when_they_changed(cx: &mut TestAppContext) {
+    let (root, _, cx) = root(cx);
+    let details = parts(&root, cx).details;
+    let form = open_form(&details, cx);
+    retitle(&form, "Renamed once", cx);
+    press(cx, "mod-enter");
+    let patches = fake_daemon::shared().patches();
+    assert_eq!(patches.len(), 1);
+    assert_eq!(patches[0].labels, None);
+
+    let form = open_form(&details, cx);
+    let labels_box = form.read_with(cx, |form, _| form.labels_box.clone());
+    cx.update(|window, cx| labels_box.set_text("fresh,", window, cx));
+    cx.run_until_parked();
+    form.update(cx, |form, cx| form.save(cx));
+    cx.run_until_parked();
+    let patches = fake_daemon::shared().patches();
+    let sent = patches[1].labels.clone().expect("labels were sent");
+    assert!(sent.contains(&"fresh".to_string()));
 }

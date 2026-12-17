@@ -80,11 +80,22 @@ class Check(unittest.TestCase):
         self.assertEqual(failed(rows), [])
         self.assertEqual(result(rows, "shown_ms"), "over target (not gated yet)")
 
-    def test_more_than_20_percent_worse_than_the_baseline_fails(self):
+    def test_more_than_20_percent_worse_than_the_baseline_only_warns(self):
         rows = perf.check({"gated_ms": [61], "shown_ms": [5], "other": [13]}, {"gated_ms": 50, "other": 10})
-        self.assertEqual(failed(rows), ["gated_ms", "other"])
-        rows = perf.check({"gated_ms": [60], "shown_ms": [5], "other": [12]}, {"gated_ms": 50, "other": 10})
         self.assertEqual(failed(rows), [])
+        self.assertEqual(result(rows, "gated_ms"), "slower than baseline (warning)")
+        self.assertEqual(result(rows, "other"), "slower than baseline (warning)")
+        rows = perf.check({"gated_ms": [60], "shown_ms": [5], "other": [12]}, {"gated_ms": 50, "other": 10})
+        self.assertEqual(result(rows, "gated_ms"), "ok")
+        self.assertEqual(result(rows, "other"), "ok")
+
+    def test_50_percent_worse_than_the_baseline_passes_and_a_gated_target_still_fails(self):
+        rows = perf.check({"gated_ms": [75], "shown_ms": [5]}, {"gated_ms": 50})
+        self.assertEqual(failed(rows), [])
+        self.assertEqual(result(rows, "gated_ms"), "slower than baseline (warning)")
+        rows = perf.check({"gated_ms": [150], "shown_ms": [5]}, {"gated_ms": 50})
+        self.assertEqual(failed(rows), ["gated_ms"])
+        self.assertEqual(result(rows, "gated_ms"), "over target, slower than baseline (warning)")
 
     def test_a_null_baseline_checks_nothing(self):
         rows = perf.check({"gated_ms": [99], "shown_ms": [9]}, {"gated_ms": None})
@@ -94,7 +105,7 @@ class Check(unittest.TestCase):
         perf.HIGHER_IS_BETTER.add("gated_ms")
         try:
             rows = perf.check({"gated_ms": [79], "shown_ms": [1]}, {"gated_ms": 120})
-            self.assertEqual(result(rows, "gated_ms"), "over target, worse than baseline")
+            self.assertEqual(result(rows, "gated_ms"), "over target, slower than baseline (warning)")
             rows = perf.check({"gated_ms": [150], "shown_ms": [1]}, {"gated_ms": 120})
             self.assertEqual(failed(rows), [])
         finally:
@@ -127,7 +138,8 @@ class Check(unittest.TestCase):
         self.assertEqual(failed(rows), [])
         self.assertEqual(result(rows, "tui_wire_over_raw"), "no data")
         rows = perf.check({"gated_ms": [1], "shown_ms": [1], "parse_sgr_mb_s": [70]}, {"parse_sgr_mb_s": 100})
-        self.assertEqual(failed(rows), ["parse_sgr_mb_s"])
+        self.assertEqual(failed(rows), [])
+        self.assertEqual(result(rows, "parse_sgr_mb_s"), "slower than baseline (warning)")
         rows = perf.check({"gated_ms": [1], "shown_ms": [1], "parse_sgr_mb_s": [130]}, {"parse_sgr_mb_s": 100})
         self.assertEqual(failed(rows), [])
 
@@ -208,7 +220,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(perf.parse_line('{"index_build_100k_ok": true, "flag": true}'), {"index_build_100k_ok": 1.0})
         self.assertIn("index_build_100k_ok", perf.HIGHER_IS_BETTER)
         rows = perf.check({"index_build_100k_ok": [0]}, {"index_build_100k_ok": 1})
-        self.assertIn("index_build_100k_ok", failed(rows))
+        self.assertEqual(result(rows, "index_build_100k_ok"), "slower than baseline (warning)")
 
 
 class Main(unittest.TestCase):
@@ -228,6 +240,37 @@ class Main(unittest.TestCase):
             self.assertIn("| hook_p95_ms | 2 | 1 | 5 | - | ok |", text.getvalue())
             self.assertIn("| echo_agents_p95_ms | - | 0 | 5 | - | **FAIL** missing |", text.getvalue())
             self.assertEqual(json.loads(medians.read_text())["echo_flood_p95_ms"], 3)
+
+    def run_main(self, baseline, line):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = pathlib.Path(folder)
+            (folder / "baseline.json").write_text(json.dumps(baseline))
+            (folder / "out.txt").write_text(line + "\n")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = perf.main(["--baseline", str(folder / "baseline.json"), str(folder / "out.txt")])
+            return code, out.getvalue(), err.getvalue()
+
+    def test_a_slower_row_is_a_warning_and_the_summary_line_counts_both(self):
+        targets, required = perf.TARGETS, perf.REQUIRED
+        perf.TARGETS, perf.REQUIRED = {"gated_ms": (100, True)}, {"need_ms"}
+        try:
+            # 50% worse than the baseline: exit 0.
+            code, out, err = self.run_main({"x_ms": 10}, 'b: {"x_ms": 15, "gated_ms": 1, "need_ms": 1}')
+            self.assertEqual(code, 0)
+            self.assertEqual(out.splitlines()[0], "perf-check: 0 failed, 1 warnings")
+            self.assertIn("| x_ms | 15 | 1 | - | 10 | slower than baseline (warning) |", out)
+            self.assertEqual(err, "")
+            # A gated row over its target, and a missing REQUIRED row: exit 1, only they are named.
+            code, out, err = self.run_main({"x_ms": 10}, 'b: {"x_ms": 15, "gated_ms": 101}')
+            self.assertEqual(code, 1)
+            self.assertEqual(out.splitlines()[0], "perf-check: 2 failed, 1 warnings")
+            self.assertEqual(err.strip(), "perf-check: failed: gated_ms, need_ms")
+            code, _, err = self.run_main({}, 'b: {"gated_ms": 1}')
+            self.assertEqual(code, 1)
+            self.assertEqual(err.strip(), "perf-check: failed: need_ms")
+        finally:
+            perf.TARGETS, perf.REQUIRED = targets, required
 
     def test_the_baseline_file_names_only_known_numbers(self):
         baseline = json.loads(pathlib.Path(perf.ROOT / "scripts" / "perf-baseline.json").read_text())

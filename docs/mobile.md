@@ -78,7 +78,7 @@ Strict security mode keeps all task data on the Mac. `natamux mobile on` is refu
 | Reply: text of 1 to 4000 characters, sent to the agent in the main terminal (wakes a paused agent; refused when only a shell runs) | Use git, GitHub or settings |
 | Sign out | Get push notifications |
 
-Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `revoke`, `logout`) are written to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a code or a token is never logged.
+Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `revoke`, `logout`) are written to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a code or a token is never logged. The log is capped at 1 MiB: past that it moves to `mobile/audit.log.1` (one old file, the older one is replaced). A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
 
 ## CLI
 

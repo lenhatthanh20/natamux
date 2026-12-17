@@ -2,6 +2,7 @@
 //! inside the call that set it, so it may take any lock. Tests use a manual clock and move it on.
 
 use std::collections::{BTreeMap, HashMap};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -167,7 +168,10 @@ impl Scheduler {
                     let job = jobs.by_time.remove(&(at, id));
                     drop(jobs);
                     if let Some(job) = job {
-                        job();
+                        // A panicking job must not end the runner: no timer would ever fire.
+                        if catch_unwind(AssertUnwindSafe(job)).is_err() {
+                            eprintln!("A timer job panicked");
+                        }
                     }
                 }
                 Some((at, _)) => {
@@ -298,6 +302,16 @@ mod tests {
         scheduler.after(5, move || done.send("early").unwrap());
         assert_eq!(wait.recv_timeout(Duration::from_secs(5)).unwrap(), "early");
         assert!(start.elapsed() < Duration::from_secs(2));
+        scheduler.stop();
+    }
+
+    #[test]
+    fn a_panicking_job_does_not_stop_the_next_one() {
+        let scheduler = Scheduler::real();
+        let (done, wait) = std::sync::mpsc::channel();
+        scheduler.after(1, || panic!("a job bug"));
+        scheduler.after(20, move || done.send(()).unwrap());
+        wait.recv_timeout(Duration::from_secs(5)).unwrap();
         scheduler.stop();
     }
 

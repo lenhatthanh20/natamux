@@ -220,16 +220,21 @@ impl LabelPicker {
 
     fn set_labels(&mut self, labels: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         if labels != self.labels {
-            self.labels = labels;
-            let hint = placeholder(&self.labels);
-            self.input.set_placeholder(hint, window, cx);
-            self.save(cx);
+            self.show_labels(labels, window, cx);
+            self.save(window, cx);
         }
         cx.notify();
     }
 
-    /// The popover saves each change (`PATCH /tasks/:id`); the dashboard toasts a failure.
-    fn save(&self, cx: &mut Context<Self>) {
+    fn show_labels(&mut self, labels: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.labels = labels;
+        let hint = placeholder(&self.labels);
+        self.input.set_placeholder(hint, window, cx);
+    }
+
+    /// The popover saves each change (`PATCH /tasks/:id`); the dashboard toasts a failure, and
+    /// the chips go back to what the task holds, so they never show labels that were not saved.
+    fn save(&self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.task_id.clone() else {
             return;
         };
@@ -237,9 +242,28 @@ impl LabelPicker {
             labels: Some(self.labels.clone()),
             ..TaskChanges::default()
         };
-        self.dashboard
-            .update(cx, |dashboard, cx| dashboard.update_task(&id, changes, cx))
-            .detach();
+        let written = self
+            .dashboard
+            .update(cx, |dashboard, cx| dashboard.update_task(&id, changes, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            if written.await.is_ok() {
+                return;
+            }
+            this.update_in(cx, |this, window, cx| {
+                let stored = this
+                    .dashboard
+                    .read(cx)
+                    .data
+                    .task(&id)
+                    .map(|task| task.labels.clone());
+                if let Some(stored) = stored {
+                    this.show_labels(normalise_labels(&stored), window, cx);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn pick(&mut self, name: &str, cx: &mut Context<Self>) {

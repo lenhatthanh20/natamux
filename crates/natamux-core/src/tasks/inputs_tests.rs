@@ -288,3 +288,31 @@ fn labels_over_the_limits_are_refused() {
     let body = json!({"title": "x", "labels": ten});
     assert!(create_task_input(Some(&body)).is_ok());
 }
+
+#[test]
+fn more_than_a_thousand_label_items_are_refused_before_the_dedupe() {
+    let body = json!({"labels": vec!["a"; 1001]});
+    let text = failed(update_task_input(Some(&body))).describe();
+    assert!(text.contains("labels: Too big: expected array to have <=1000 items"));
+    let body = json!({"labels": vec!["a"; 1000]});
+    assert!(update_task_input(Some(&body)).is_ok());
+}
+
+#[test]
+fn an_update_keeps_stored_labels_over_the_limits_but_not_new_ones() {
+    let long = "x".repeat(30);
+    let stored = vec![long.clone()];
+    let body = json!({"labels": [&long, "ui"]});
+    assert!(update_task_input_for(Some(&body), &stored).is_ok());
+    assert!(update_task_input(Some(&body)).is_err());
+    let body = json!({"labels": [&long, "y".repeat(30)]});
+    assert!(update_task_input_for(Some(&body), &stored).is_err());
+    // Count: 12 stored allow 11 or 12, not 13.
+    let twelve: Vec<String> = (0..12).map(|n| format!("l{n}")).collect();
+    let body = json!({"labels": &twelve[..11]});
+    assert!(update_task_input_for(Some(&body), &twelve).is_ok());
+    let mut more = twelve.clone();
+    more.push("l12".into());
+    let body = json!({"labels": more});
+    assert!(update_task_input_for(Some(&body), &twelve).is_err());
+}

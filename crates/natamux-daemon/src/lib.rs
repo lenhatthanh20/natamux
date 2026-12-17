@@ -96,6 +96,7 @@ pub mod security {
     pub mod store;
 }
 pub mod shared {
+    pub mod accept;
     pub mod event_bus;
     pub mod jobs;
     pub mod map_limit;

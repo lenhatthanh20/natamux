@@ -7,6 +7,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use natamux_core::tasks::inputs::{from_template_input, template, template_input};
+use natamux_core::tasks::task::fit_labels;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::tasks::template::TaskTemplate;
 use natamux_store::front_matter;
@@ -115,13 +116,13 @@ impl TemplateService {
     }
 
     /// A new draft task with the template's notes, priority and labels, and the given title.
-    /// Labels in the body are added after the template's; the task rules normalise and limit
-    /// the sum.
+    /// Labels in the body are added after the template's; the sum is fitted to the label limits
+    /// and the picked labels are never dropped.
     pub fn create_task(&self, id: &str, raw: Option<&Value>) -> TaskResult<Task> {
         let template = self.get(id)?;
         let (title, repo, extra) = from_template_input(raw)?;
-        let mut labels = template.labels;
-        labels.extend(extra);
+        let all: Vec<String> = template.labels.iter().chain(&extra).cloned().collect();
+        let labels = fit_labels(&all, &extra);
         let mut input = json!({ "title": title });
         if let (Some(repo), Some(map)) = (repo, input.as_object_mut()) {
             map.insert("repo".into(), json!(repo));

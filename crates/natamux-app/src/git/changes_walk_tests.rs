@@ -200,3 +200,17 @@ fn a_whole_file_is_left_at_once(cx: &mut TestAppContext) {
     check(&changes, "a.txt", Some(10), cx);
     assert_eq!(toasts(cx), vec![NEXT_HINT.to_owned(), PREV_HINT.to_owned()]);
 }
+
+/// B13: a press while the picked file's diff is not drawn yet did nothing to it, but jumped on
+/// to the next file.
+#[gpui::test]
+fn a_step_while_the_body_is_pending_keeps_the_picked_file(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    changes.update(cx, |changes, cx| changes.step_file(Step::Next, cx));
+    // No settle: the read of b.txt did not land.
+    changes.update_in(cx, |changes, window, cx| {
+        changes.step_change(Step::Prev, window, cx)
+    });
+    settle(cx);
+    check(&changes, "b.txt", None, cx);
+}

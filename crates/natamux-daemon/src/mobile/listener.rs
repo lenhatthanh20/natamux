@@ -18,6 +18,7 @@ use super::pairing::Pairing;
 use super::settings::{self, MobileSettings};
 use crate::http::errors::{Answer, error_answer};
 use crate::http::server::AppState;
+use crate::shared::accept::after_accept_error;
 
 /// The only address the listener binds. There is no option for another one.
 pub fn bind_address(port: u16) -> SocketAddr {
@@ -56,7 +57,14 @@ fn serve(bound: Bound, state: &Arc<AppState>) -> Running {
                 accepted = listener.accept() => accepted,
                 _ = accept_stop.changed() => break,
             };
-            let Ok((stream, _)) = accepted else { break };
+            let (stream, _) = match accepted {
+                Ok(accepted) => accepted,
+                Err(error) => {
+                    // One failed accept must not take the phone listener down.
+                    tokio::time::sleep(after_accept_error(&error)).await;
+                    continue;
+                }
+            };
             let state = Arc::clone(&state);
             let mut stopped = stopped.clone();
             tokio::spawn(async move {

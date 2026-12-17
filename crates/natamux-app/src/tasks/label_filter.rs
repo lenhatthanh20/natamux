@@ -36,8 +36,16 @@ pub struct LabelMenu {
     pub active: LabelFilter,
 }
 
+// How often a menu was built on this thread: a header draw must not build one.
+#[cfg(test)]
+thread_local! {
+    pub static MENUS_BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl LabelMenu {
     pub fn of(dashboard: &Dashboard) -> Self {
+        #[cfg(test)]
+        MENUS_BUILT.with(|built| built.set(built.get() + 1));
         let active = dashboard.label_filter.clone();
         let (state, search) = (dashboard.state_filter, &dashboard.filter);
         let tasks = &dashboard.data.tasks;
@@ -54,12 +62,11 @@ impl LabelMenu {
 #[derive(IntoElement)]
 pub struct LabelFilterButton {
     dashboard: Entity<Dashboard>,
-    menu: LabelMenu,
 }
 
 impl LabelFilterButton {
-    pub fn new(dashboard: Entity<Dashboard>, menu: LabelMenu) -> Self {
-        Self { dashboard, menu }
+    pub fn new(dashboard: Entity<Dashboard>) -> Self {
+        Self { dashboard }
     }
 }
 
@@ -187,10 +194,9 @@ fn active_chip(dashboard: &Entity<Dashboard>, text: String, cx: &App) -> AnyElem
 impl RenderOnce for LabelFilterButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let hover = cx.theme().colors().ghost_element_hover;
-        let text = chip_text(&self.menu.active);
+        let text = chip_text(&self.dashboard.read(cx).label_filter);
         let chip = text.map(|text| active_chip(&self.dashboard, text, cx));
         let dashboard = self.dashboard;
-        let menu = self.menu;
         let button = h_flex()
             .id("label-filter")
             .flex_none()
@@ -212,7 +218,9 @@ impl RenderOnce for LabelFilterButton {
                     .color(Color::Muted),
             )
             .on_click(move |event: &ClickEvent, window, cx| {
-                open_menu(&dashboard, menu.clone(), event.position(), window, cx)
+                // Built here, not in the header draw: it counts every task.
+                let menu = LabelMenu::of(dashboard.read(cx));
+                open_menu(&dashboard, menu, event.position(), window, cx)
             });
         h_flex()
             .flex_none()

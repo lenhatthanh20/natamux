@@ -6,6 +6,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use natamux_proto::tasks::task::Task;
 
 use crate::app::dashboard::Dashboard;
+use crate::app::fake_daemon;
 use crate::app::test_driver::{click_on, press, type_text};
 use crate::app::test_views;
 use crate::components::label_colors::label_index;
@@ -75,4 +76,24 @@ fn a_swatch_colours_the_label_everywhere_and_reset_clears_it(cx: &mut TestAppCon
     cx.run_until_parked();
     assert_eq!(index("ui", cx), default);
     assert!(stored(cx).is_empty());
+}
+
+#[gpui::test]
+fn a_failed_save_puts_the_chips_back_to_the_stored_labels(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    open_popover(&dashboard, cx);
+    let stored = task(&dashboard, cx).labels;
+    fake_daemon::shared().fail_next("update_task");
+    type_text(cx, "Hotfix");
+    press(cx, "enter");
+    cx.run_until_parked();
+    let picker = cx
+        .update(|_, cx| PopupLayer::top_view(cx))
+        .and_then(|view| view.downcast::<super::LabelPicker>().ok())
+        .expect("the popover is open");
+    assert_eq!(
+        picker.read_with(cx, |picker, _| picker.labels.clone()),
+        stored
+    );
+    assert_eq!(task(&dashboard, cx).labels, stored);
 }

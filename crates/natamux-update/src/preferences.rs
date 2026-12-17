@@ -6,6 +6,7 @@ use std::io::{self, Write};
 use std::path::Path;
 
 pub fn auto_update(text: &str) -> bool {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     serde_json::from_str::<Value>(text)
         .ok()
         .and_then(|value| value.get("autoUpdate").and_then(Value::as_bool))

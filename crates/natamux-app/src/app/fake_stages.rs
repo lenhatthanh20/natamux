@@ -380,6 +380,11 @@ impl FakeDaemon {
 
     pub fn update_task(&self, task_id: &str, changes: TaskChanges) -> Answer<Task> {
         let mut data = self.data();
+        #[cfg(test)]
+        {
+            data.hooks.patches.push(changes.clone());
+            data.hooks.failure("update_task")?;
+        }
         let task = data.task_mut(task_id)?;
         if let Some(title) = changes.title {
             task.title = title;

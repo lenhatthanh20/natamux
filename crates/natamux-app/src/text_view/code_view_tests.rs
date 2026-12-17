@@ -513,7 +513,16 @@ fn a_mouse_move_outside_a_code_view_does_not_lay_it_out(cx: &mut TestAppContext)
 /// the same rects as when every place was measured.
 #[gpui::test]
 fn the_other_places_in_view_paint_as_before_in_a_long_text(cx: &mut TestAppContext) {
-    let (input, _, cx) = open("x.txt", &lines(5000), cx);
+    // The selected word is in line 0 and in 1,000 lines around line 2,000: under the cap of marks.
+    let word = |n: usize| {
+        if n == 0 || (1500..2500).contains(&n) {
+            "mark"
+        } else {
+            "line"
+        }
+    };
+    let text: String = (0..5000).map(|n| format!("{} {n}\n", word(n))).collect();
+    let (input, _, cx) = open("x.txt", &text, cx);
     select(&input, 0, 4, cx);
     wait(cx);
     let (got, want) = input.update_in(cx, |input, window, cx| {
@@ -564,4 +573,48 @@ fn the_word_at_the_caret_is_marked_in_every_place(cx: &mut TestAppContext) {
     select(&input, 0, 3, cx);
     wait(cx);
     assert_eq!(places(cx), vec![4..7, 11..14], "a selection: as before");
+}
+
+/// The marks of the word `foo` at the caret in a text with `count` of them.
+fn marks_of_foo(count: usize, cx: &mut TestAppContext) -> usize {
+    let (input, _, cx) = open("x.txt", &"foo ".repeat(count), cx);
+    select(&input, 1, 1, cx);
+    wait(cx);
+    input.read_with(cx, |input, _| {
+        input.code.as_ref().unwrap().occurrences.len()
+    })
+}
+
+/// T-0469 C4: the scan runs off the UI thread; 2,000 places show.
+#[gpui::test]
+fn two_thousand_places_of_the_word_are_marked(cx: &mut TestAppContext) {
+    assert_eq!(marks_of_foo(2_000, cx), 2_000);
+}
+
+/// T-0469 C4: more than 2,000 places show none.
+#[gpui::test]
+fn more_than_two_thousand_places_show_no_marks(cx: &mut TestAppContext) {
+    assert_eq!(marks_of_foo(2_001, cx), 0);
+}
+
+/// T-0469 C4: the answer of an older caret word is dropped.
+#[gpui::test]
+fn a_newer_caret_word_drops_an_older_answer(cx: &mut TestAppContext) {
+    let (input, _, cx) = open("x.txt", "foo bar foo bar", cx);
+    select(&input, 1, 1, cx);
+    let (old, version) = input.read_with(cx, |input, _| {
+        let code = input.code.as_ref().unwrap();
+        (code.occurrences_gen, input.model.version())
+    });
+    select(&input, 5, 5, cx);
+    let kept = input.update(cx, |input, _| {
+        let code = input.code.as_mut().unwrap();
+        code.keep_occurrences(old, version, vec![0..3, 8..11])
+    });
+    assert!(!kept);
+    wait(cx);
+    let places = input.read_with(cx, |input, _| {
+        input.code.as_ref().unwrap().occurrences.clone()
+    });
+    assert_eq!(places, vec![4..7, 12..15]);
 }

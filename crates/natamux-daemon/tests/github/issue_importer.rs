@@ -148,6 +148,25 @@ fn makes_a_draft_task_from_an_issue_once() {
 }
 
 #[test]
+fn fits_the_labels_of_an_issue_to_the_task_limits() {
+    let fx = Fx::new();
+    let mut labels: Vec<Value> = (0..11)
+        .map(|n| json!({ "name": format!("label {n}") }))
+        .collect();
+    labels.insert(0, json!({ "name": "y".repeat(40) }));
+    let answer = json!([{
+        "number": 8, "title": "Many", "body": "",
+        "url": "https://github.com/o/r/issues/8", "labels": labels,
+    }]);
+    let (importer, _) = importer_with(&fx, answer);
+
+    let made = importer.import(&[8], None).unwrap();
+
+    assert_eq!(made[0].labels.len(), 10);
+    assert_eq!(made[0].labels[0], "y".repeat(24));
+}
+
+#[test]
 fn names_an_issue_without_a_title_and_skips_numbers_that_are_not_open_issues() {
     let fx = Fx::new();
     let (importer, _) = importer(&fx);

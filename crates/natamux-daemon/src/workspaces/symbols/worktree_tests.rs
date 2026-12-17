@@ -16,8 +16,15 @@ thread_local! {
     static STOP_AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
+thread_local! {
+    static DETACH_AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
 /// Whether the build on this thread stops after `chunk`, as a quit would.
-pub fn stops_after(chunk: usize) -> bool {
+pub fn stops_after(repo: &RepoIndex, chunk: usize) -> bool {
+    if DETACH_AFTER.with(|detach| detach.get() == Some(chunk)) {
+        repo.detach();
+    }
     STOP_AFTER.with(|stop| stop.get() == Some(chunk))
 }
 
@@ -309,6 +316,22 @@ fn a_build_stopped_after_a_chunk_goes_on_at_the_next_start() {
     assert_eq!(found(&worktree, "load0", "any").len(), 1);
     let last = format!("load{}", CHUNK + 19);
     assert_eq!(found(&worktree, &last, "any").len(), 1);
+}
+
+/// T-0469 B3: the index is turned off during a build: it ends before the last chunk.
+#[test]
+fn a_build_ends_when_the_index_is_detached_between_chunks() {
+    let (_root, dir) = test_repo();
+    many_files(&dir, CHUNK * 3);
+    let repo = RepoIndex::new("demo", None);
+    let worktree = WorktreeIndex::new(dir, &repo);
+    DETACH_AFTER.with(|detach| detach.set(Some(0)));
+    let ended = worktree.ensure_fresh(&jobs(), None);
+    DETACH_AFTER.with(|detach| detach.set(None));
+    assert!(ended.is_err());
+    assert!(repo.is_detached());
+    assert_eq!(repo.parsed.load(Ordering::SeqCst), CHUNK as u64);
+    assert_eq!(worktree.state().state, "none");
 }
 
 /// T-0438 B-E5: a refresh works out no live set of all worktrees while the store did not grow.

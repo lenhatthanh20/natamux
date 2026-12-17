@@ -128,7 +128,9 @@ pub fn page_summary(page: &SettingsPage) -> &'static str {
         SettingsPage::Appearance => {
             "Theme, UI size, sidebar and terminal font \u{b7} changes apply at once"
         }
-        SettingsPage::Editor => "Font, explorer, saving and languages \u{b7} changes apply at once",
+        SettingsPage::Editor => {
+            "Font, explorer, code index, saving and languages \u{b7} changes apply at once"
+        }
         SettingsPage::Agents => AGENTS_SUMMARY,
         SettingsPage::Security => SECURITY_SUMMARY,
         SettingsPage::Project(_) => "",

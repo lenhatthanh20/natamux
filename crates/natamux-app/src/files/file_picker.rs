@@ -4,7 +4,6 @@
 //! comes from the daemon once per task and is kept until the workspace changes
 //! (`workspace.dirty`); the open and the closed files show at once.
 
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
@@ -115,10 +114,8 @@ pub fn open_file_picker(
         let read = kept.is_none();
         // The kept list has no flag: a full list is taken as cut.
         let truncated = kept.as_ref().is_some_and(|files| files.len() >= LISTED_MAX);
-        // shortcut: the dashboard keeps the list in an `Rc`, so each open copies it (up to
-        // LISTED_MAX names) on the UI thread; an `Arc` there would remove the copy.
         let files = match kept {
-            Some(kept) => Listed::Ready(Arc::new(Vec::clone(&kept))),
+            Some(kept) => Listed::Ready(kept),
             None => Listed::Loading,
         };
         let mut picker = FilePicker {
@@ -134,6 +131,8 @@ pub fn open_file_picker(
             scroll: ScrollHandle::new(),
             focus: cx.focus_handle(),
             newest: Newest::default(),
+            shown: 0,
+            enter_waits: false,
             ranking: None,
             _edits: edits,
         };
@@ -166,6 +165,10 @@ pub struct FilePicker {
     scroll: ScrollHandle,
     focus: FocusHandle,
     newest: Newest,
+    /// The ranking whose rows are on screen.
+    shown: u64,
+    /// Enter came while a ranking ran: the first row of its rows opens when they show.
+    enter_waits: bool,
     /// The ranking that runs now; a newer one drops it.
     ranking: Option<Task<()>>,
     _edits: Subscription,
@@ -198,7 +201,7 @@ impl FilePicker {
 
     /// The task keeps the list for the next Mod+P, until its workspace changes.
     fn keep(&self, list: Arc<Vec<String>>, mark: u64, cx: &mut Context<Self>) -> Listed {
-        let (task, kept) = (self.task_id.clone(), Rc::new(Vec::clone(&list)));
+        let (task, kept) = (self.task_id.clone(), Arc::clone(&list));
         self.dashboard.update(cx, |dashboard, _| {
             dashboard.files.keep_file_list(&task, kept, mark)
         });
@@ -236,11 +239,24 @@ impl FilePicker {
         if !self.newest.is_newest(ranking) {
             return;
         }
+        self.shown = ranking;
         self.rows = rows;
         self.items = list_items(&self.rows, self.truncated);
         self.active = 0;
         self.scroll.scroll_to_item(0);
         cx.notify();
+        if std::mem::take(&mut self.enter_waits) {
+            self.pick_row(0, cx);
+        }
+    }
+
+    /// Enter: the selected row, or the first row of the ranking that runs.
+    fn submit_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.newest.is_newest(self.shown) {
+            self.pick(self.active, window, cx);
+        } else {
+            self.enter_waits = true;
+        }
     }
 
     /// What the dialog says under its rows, or in their place.
@@ -254,13 +270,17 @@ impl FilePicker {
         }
     }
 
-    fn pick(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn pick(&mut self, index: usize, _: &mut Window, cx: &mut Context<Self>) {
+        self.pick_row(index, cx);
+    }
+
+    fn pick_row(&mut self, index: usize, cx: &mut Context<Self>) {
         let Some(row) = self.rows.get(index).cloned() else {
             return;
         };
         cx.emit(DismissEvent);
         let (dashboard, task) = (self.dashboard.clone(), self.task_id.clone());
-        window.defer(cx, move |_, cx| {
+        cx.defer(move |cx| {
             dashboard.update(cx, |dashboard, cx| match row.line {
                 Some(line) => dashboard.open_file_at(&task, &row.path, line, cx),
                 None => dashboard.open_file(&task, &row.path, cx),
@@ -300,7 +320,7 @@ impl FilePicker {
         match keys.key.as_str() {
             "down" => self.step(true, cx),
             "up" => self.step(false, cx),
-            "enter" => self.pick(self.active, window, cx),
+            "enter" => self.submit_active(window, cx),
             _ => return,
         }
         cx.stop_propagation();
@@ -347,7 +367,7 @@ impl DialogView for FilePicker {
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.pick(self.active, window, cx);
+        self.submit_active(window, cx);
     }
 }
 

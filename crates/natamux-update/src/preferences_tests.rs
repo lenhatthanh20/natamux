@@ -26,6 +26,11 @@ fn automatic_checks_are_off_unless_the_saved_value_is_true() {
 }
 
 #[test]
+fn a_file_with_a_byte_order_mark_is_read() {
+    assert!(auto_update("\u{feff}{\"autoUpdate\":true}"));
+}
+
+#[test]
 fn saving_the_preference_keeps_other_settings() {
     let saved = set_auto_update("{\"theme\":\"dark\"}", true).expect("settings");
     let value: serde_json::Value = serde_json::from_str(&saved).expect("valid json");

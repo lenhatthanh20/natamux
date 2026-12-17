@@ -304,7 +304,7 @@ pub fn parse_pull_request_ref(url: &str) -> Option<PullRequestRef> {
 
 // The same as `gh pr view --json state,isDraft,statusCheckRollup` reads.
 const PULL_REQUEST_FIELDS: [&str; 3] = [
-    "state isDraft commits(last: 1) { nodes { commit { statusCheckRollup {",
+    "state isDraft commits(last: 1) { nodes { commit { statusCheckRollup { state",
     "contexts(first: 100) { nodes { ... on CheckRun { status conclusion }",
     "... on StatusContext { state } } } } } } }",
 ];
@@ -327,10 +327,23 @@ pub fn parse_pull_request_batch(
         else {
             continue;
         };
-        let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup/contexts/nodes");
+        let rollup = node.pointer("/commits/nodes/0/commit/statusCheckRollup");
+        let nodes = rollup.and_then(|rollup| rollup.get("contexts")?.get("nodes"));
+        let mut items = check_items(nodes)?;
+        // Only the first 100 checks are listed; GitHub's own state of all of them still counts.
+        let total = rollup.and_then(|rollup| text_field(rollup, "state"));
+        if matches!(
+            total.as_deref(),
+            Some("FAILURE" | "ERROR" | "PENDING" | "EXPECTED")
+        ) {
+            items.push(CheckItem {
+                state: total,
+                ..CheckItem::default()
+            });
+        }
         let is_draft = node.get("isDraft") == Some(&Value::Bool(true));
         let state = node.get("state").and_then(Value::as_str);
-        statuses.insert(*number, status_of(state, is_draft, &check_items(rollup)?));
+        statuses.insert(*number, status_of(state, is_draft, &items));
     }
     Ok(statuses)
 }

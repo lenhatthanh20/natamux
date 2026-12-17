@@ -50,8 +50,14 @@ impl ChangesView {
         let other = step_file(&order, Some(current.as_str()), by)
             .filter(|path| *path != current)
             .map(str::to_owned);
+        let kind = self.body_kind();
+        let drawn = self.diff.read(cx).shown(&current);
+        // Not read or not drawn yet: its changes are not known, so a press must not skip it.
+        if kind == BodyKind::Pending || (kind == BodyKind::Text && !drawn) {
+            return;
+        }
         // A whole file, an image, a notice: no change to step through.
-        let text = self.body_kind() == BodyKind::Text && self.diff.read(cx).shown(&current);
+        let text = kind == BodyKind::Text;
         let walk = if text {
             let has_more = other.is_some();
             self.diff

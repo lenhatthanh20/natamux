@@ -124,6 +124,8 @@ enum Job {
     Failed {
         task_id: String,
         launch: AgentLaunch,
+        /// When the launch was, so an agent that reported since is left alone.
+        at: i64,
         line: String,
     },
     SignIn {
@@ -265,8 +267,13 @@ impl Worker {
             Job::Failed {
                 task_id,
                 launch,
+                at,
                 line,
             } => {
+                // The words may come from a prompt that quotes them, not from the shell.
+                if self.reported_since(&task_id, at) {
+                    return;
+                }
                 let reason = format!(
                     "The agent did not start: \"{line}\". Install {}, or {}, then start the agent \
                      again.",
@@ -318,17 +325,22 @@ impl Worker {
         }
     }
 
+    /// An agent event exists at or after the launch: the agent works, so a failure line is
+    /// not about its start. An unreadable event list counts as reported.
+    fn reported_since(&self, task_id: &str, at: i64) -> bool {
+        let Ok(events) = self.tasks.list_events(task_id) else {
+            return true;
+        };
+        events.iter().any(|entry| {
+            entry.event.source == "agent"
+                && parse_iso_millis(&entry.event.at).is_some_and(|when| when >= at)
+        })
+    }
+
     /// Fails the task of an agent that ended with an error right after its start. One that
     /// reported since its launch was up, so a person or the agent ended it later: left alone.
     fn ended(&self, task_id: &str, launch: &AgentLaunch, at: i64, line: Option<&str>) {
-        let Ok(events) = self.tasks.list_events(task_id) else {
-            return;
-        };
-        let reported = events.iter().any(|entry| {
-            entry.event.source == "agent"
-                && parse_iso_millis(&entry.event.at).is_some_and(|when| when >= at)
-        });
-        if reported {
+        if self.reported_since(task_id, at) {
             return;
         }
         let said = line.map_or(String::new(), |line| format!(": \"{line}\""));

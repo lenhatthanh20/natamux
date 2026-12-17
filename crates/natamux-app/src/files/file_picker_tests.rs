@@ -72,3 +72,68 @@ fn a_long_list_ranks_as_before() {
     assert_eq!(rows.len(), super::super::file_picker_rules::MAX_ROWS);
     assert!(file_rows(&files, &[], "zzz").is_empty());
 }
+
+mod flow {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use gpui::{Entity, TestAppContext, VisualTestContext};
+
+    use super::*;
+    use crate::app::test_views;
+
+    const TASK: &str = "T-0143";
+
+    fn open_picker(
+        cx: &mut TestAppContext,
+    ) -> (
+        Entity<FilePicker>,
+        Entity<Dashboard>,
+        &mut VisualTestContext,
+    ) {
+        let (_, dashboard, cx) = test_views::init_opener(cx);
+        cx.update(|window, cx| open_file_picker(&dashboard, TASK, window, cx));
+        cx.run_until_parked();
+        let view = cx.update(|_, cx| DialogLayer::top_view(cx)).expect("open");
+        let picker = view.downcast::<FilePicker>().expect("picker");
+        (picker, dashboard, cx)
+    }
+
+    fn editor_file(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) -> Option<String> {
+        dashboard.read_with(cx, |dashboard, _| {
+            dashboard.files.editor_file(TASK).map(str::to_owned)
+        })
+    }
+
+    /// T-0469 B15: Enter while a ranking runs is kept; the first row of its rows opens.
+    #[gpui::test]
+    fn enter_during_a_ranking_opens_the_first_row_of_the_new_ranking(cx: &mut TestAppContext) {
+        let (picker, dashboard, cx) = open_picker(cx);
+        // A ranking that has started and not shown its rows yet.
+        let ranking = picker.update(cx, |picker, _| picker.newest.start());
+        picker.update_in(cx, |picker, window, cx| picker.submit_active(window, cx));
+        cx.run_until_parked();
+        assert_eq!(editor_file(&dashboard, cx), None);
+        picker.update(cx, |picker, cx| {
+            picker.show(ranking, vec![row(FileGroup::Results)], cx)
+        });
+        cx.run_until_parked();
+        assert_eq!(editor_file(&dashboard, cx).as_deref(), Some("a.rs"));
+    }
+
+    /// T-0469 C6: the picker shares the kept list, and a deleted task loses it.
+    #[gpui::test]
+    fn the_picker_shares_the_kept_list_and_forget_drops_it(cx: &mut TestAppContext) {
+        let (picker, dashboard, cx) = open_picker(cx);
+        let kept = dashboard
+            .read_with(cx, |dashboard, _| dashboard.files.file_list(TASK))
+            .expect("kept");
+        let held = picker.read_with(cx, |picker, _| match &picker.files {
+            Listed::Ready(files) => Some(Arc::clone(files)),
+            _ => None,
+        });
+        assert!(Arc::ptr_eq(&kept, &held.expect("ready")));
+        dashboard.update(cx, |dashboard, cx| dashboard.forget(TASK, cx));
+        let after = dashboard.read_with(cx, |dashboard, _| dashboard.files.file_list(TASK));
+        assert!(after.is_none());
+    }
+}

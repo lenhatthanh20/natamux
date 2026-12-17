@@ -29,8 +29,12 @@ use super::saves::Wait;
 use super::{Dashboard, DashboardChange};
 use crate::agents::agent_choices::{custom_agents_set_count, set_custom_agents};
 use crate::components::label_colors;
+use crate::components::toast_rules::ToastTone;
 use crate::files::file_types::{Associations, types_text};
 use crate::tasks::task_attention::Attention;
+
+/// The toast when the daemon did not get the code index switch.
+const INDEX_NOT_SAVED: &str = "The code index setting was not saved. Try again.";
 
 /// Events that came together apply in one update, at most this many.
 const BATCH_MAX: usize = 64;
@@ -82,14 +86,14 @@ impl Dashboard {
     pub fn set_file_associations(&mut self, map: Associations, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.file_associations = map);
         appearance::apply(&self.view, cx);
-        self.send_index_settings(cx);
+        self.send_index_settings(false, cx);
     }
 
     /// The switch of the code index (Settings > Editor, T-0468).
     pub fn toggle_code_index(&mut self, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.code_index = !view.code_index);
         appearance::apply(&self.view, cx);
-        self.send_index_settings(cx);
+        self.send_index_settings(true, cx);
     }
 
     /// The colour of a label on every task (T-0466); None goes back to its default. Views read the
@@ -106,16 +110,29 @@ impl Dashboard {
     /// The daemon builds the code index with the user's file types before the first lookup, not
     /// at it: sent when the daemon is there and when a setting changes. The switch of the index
     /// goes after the types, so a turn-on builds with them. A failed send is harmless: each
-    /// lookup carries the types, and the next connect sends both again.
-    fn send_index_settings(&self, cx: &mut Context<Self>) {
+    /// lookup carries the types, and the next connect sends both again. A switch the daemon did
+    /// not get (`back`) goes back, with a toast, so the page does not show on while it is off.
+    fn send_index_settings(&self, back: bool, cx: &mut Context<Self>) {
         let Some(source) = self.source.clone() else {
             return;
         };
         let types = types_text(&self.view.file_associations);
         let on = self.view.code_index;
-        cx.spawn(async move |_, _| {
+        cx.spawn(async move |this, cx| {
             let _ = source.set_symbol_types(&types).await;
-            let _ = source.set_symbol_index(on).await;
+            let sent = source.set_symbol_index(on).await;
+            if sent.is_ok() || !back {
+                return;
+            }
+            this.update(cx, |this, cx| {
+                // Another press changed the switch since: leave that one.
+                if this.view.code_index == on {
+                    this.update_view(cx, |view| view.code_index = !on);
+                    appearance::apply(&this.view, cx);
+                }
+                this.toast(INDEX_NOT_SAVED, ToastTone::Error, None, cx);
+            })
+            .ok();
         })
         .detach();
     }
@@ -161,7 +178,7 @@ impl Dashboard {
         };
         self.read_custom_agents(&source, cx);
         self.read_security(cx);
-        self.send_index_settings(cx);
+        self.send_index_settings(false, cx);
         let Feed { mut events, rows } = source.watch_dashboard();
         self.rows = Some(rows);
         self.data.link = Link::Loading;

@@ -368,6 +368,30 @@ async fn five_wrong_tries_lock_pairing() {
         )
         .await;
     assert_eq!(right.status, 429);
+    // Four wrong tries, one lock line: the tries while locked write nothing.
+    let audit = std::fs::read_to_string(d.root.join("data/mobile/audit.log")).unwrap();
+    assert_eq!(audit.matches(" pair-failed ").count(), 4, "{audit}");
+    assert_eq!(audit.matches(" pair-locked ").count(), 1, "{audit}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wrong_pair_with_no_active_pairing_writes_no_audit_line() {
+    let d = daemon("mobile-pair-idle", false).await;
+    let phone = turn_on(&d).await;
+    let origin = phone.origin();
+    for _ in 0..3 {
+        let answer = phone
+            .send(
+                Method::POST,
+                "/pair",
+                &[("origin", origin.as_str())],
+                Some(&json!({ "code": "AAAAAAAAAA", "name": "x" })),
+            )
+            .await;
+        assert_eq!(answer.status, 400);
+    }
+    let audit = std::fs::read_to_string(d.root.join("data/mobile/audit.log")).unwrap_or_default();
+    assert!(audit.is_empty(), "{audit}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

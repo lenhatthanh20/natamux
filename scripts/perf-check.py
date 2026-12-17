@@ -9,9 +9,10 @@ OUTPUT    text files with the numbers, one run per line. A line is a JSON object
 --baseline  the baseline numbers (default scripts/perf-baseline.json); null: no baseline yet.
 --medians   also write the medians as JSON, to fill the baseline from a run.
 
-Each number is the median of its runs. It fails when a gated number is over its target, when a
-number is worse than its baseline by more than max(20%, 0.5 ms; the 0.5 ms only for `_ms` rows), or
-when a gated or REQUIRED number is missing. Lower is better unless the name is in
+Each number is the median of its runs. It fails when a gated number is over its target, or when a
+gated or REQUIRED number is missing. A number that is worse than its baseline by more than
+max(20%, 0.5 ms; the 0.5 ms only for `_ms` rows) is a warning: runners differ by up to 2 times, so
+one run cannot prove a loss (docs/perf.md, "Paired runs"). Lower is better unless the name is in
 HIGHER_IS_BETTER. A `_ok` flag counts as 1 (true) or 0 (false). Prints a markdown table for the job
 summary.
 """
@@ -28,6 +29,7 @@ WORSE_SHARE = 0.20
 WORSE_FLOOR_MS = 0.5
 # One refresh of a 60 Hz display, as the CI runner's.
 REFRESH_MS = 16.7
+SLOWER = "slower than baseline (warning)"
 
 # name: (target, gated). Not gated: shown, never fails, as no CI run meets it yet (docs/perf.md).
 # Targets: T-0221 report "Targets" and docs/plan-rust-migration.md.
@@ -409,8 +411,7 @@ def check(runs, baseline):
             problems.append("over target" if gated else "over target (not gated yet)")
             failed = gated
         if base is not None and worse_than(median, base, higher, name):
-            problems.append("worse than baseline")
-            failed = True
+            problems.append(SLOWER)
         result = ", ".join(problems) or "ok"
         rows.append((name, median, len(values), target, base, result, failed))
     return rows
@@ -446,12 +447,14 @@ def main(argv):
     texts = [pathlib.Path(path).read_text(errors="replace") for path in args.outputs]
     runs = collect(texts)
     rows = check(runs, baseline)
+    failed = [row[0] for row in rows if row[6]]
+    warnings = sum(1 for row in rows if SLOWER in row[5])
+    print(f"perf-check: {len(failed)} failed, {warnings} warnings\n")
     print("### Perf check\n")
     print(table(rows))
     if args.medians:
         medians = {name: statistics.median(values) for name, values in sorted(runs.items())}
         pathlib.Path(args.medians).write_text(json.dumps(medians, indent=2) + "\n")
-    failed = [row[0] for row in rows if row[6]]
     if failed:
         print(f"\nperf-check: failed: {', '.join(failed)}", file=sys.stderr)
         return 1

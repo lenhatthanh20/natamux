@@ -79,6 +79,8 @@ struct TestHooks {
     broken_settings: BTreeMap<String, String>,
     /// The (task, title) of each `rename_task`.
     renamed: Vec<(String, String)>,
+    /// The changes of each `update_task`.
+    patches: Vec<natamux_proto::tasks::task::TaskChanges>,
 }
 
 #[cfg(test)]
@@ -291,6 +293,12 @@ impl FakeDaemon {
     #[cfg(test)]
     pub fn renamed(&self) -> Vec<(String, String)> {
         self.data().hooks.renamed.clone()
+    }
+
+    /// The body of every `update_task` so far.
+    #[cfg(test)]
+    pub fn patches(&self) -> Vec<natamux_proto::tasks::task::TaskChanges> {
+        self.data().hooks.patches.clone()
     }
 
     /// The settings file of `repo_id` cannot be read from now on, for `reason`.

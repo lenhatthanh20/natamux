@@ -158,6 +158,7 @@ pub(super) fn read_steps(value: Option<&Value>) -> Result<Vec<Step>, String> {
 /// Reads the draft text. Not JSON, not an object, or settings outside `stages` that break the
 /// rules: the person fixes it in the JSON tab.
 pub fn parse_draft(text: &str) -> Result<Draft, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let value: Value =
         serde_json::from_str(text).map_err(|error| format!("This is not JSON: {error}"))?;
     let Value::Object(raw) = value else {

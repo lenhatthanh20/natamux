@@ -31,6 +31,27 @@ fn ok(extra: Value) -> Task {
 }
 
 #[test]
+fn fit_labels_cuts_dedupes_limits_and_keeps_the_kept_names() {
+    let names: Vec<String> = (0..12).map(|n| format!("Label {n}")).collect();
+    let keep = vec!["label 11".to_string()];
+    let fitted = fit_labels(&names, &keep);
+    assert_eq!(fitted.len(), 10);
+    assert_eq!(fitted[0], "label 0");
+    assert_eq!(fitted[9], "label 11");
+    assert!(
+        fit_labels(&names, &[])
+            .iter()
+            .all(|name| name != "label 11")
+    );
+    // Cut at a character border; names equal after the cut count once.
+    let long = "\u{e9}".repeat(30);
+    let longer = format!("{long}x");
+    let both = [long.as_str(), longer.as_str()];
+    assert_eq!(fit_labels(&both, &[]), ["\u{e9}".repeat(24)]);
+    assert!(fit_labels::<&str>(&[], &[]).is_empty());
+}
+
+#[test]
 fn fills_defaults_for_a_minimal_task() {
     let mut expected = minimal();
     for (key, value) in json!({
