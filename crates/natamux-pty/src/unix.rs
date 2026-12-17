@@ -281,9 +281,18 @@ fn wait_loop(
     on_exit: Box<dyn FnOnce(Option<i32>) + Send>,
     drained: Receiver<()>,
 ) {
-    let code = child.wait().ok().map(|status| status.code().unwrap_or(0));
+    let code = child.wait().ok().map(exit_code);
     let _ = drained.recv_timeout(DRAIN_WAIT);
     on_exit(code);
+}
+
+/// A shell killed by a signal has no code; report `128 + signal` as a shell does.
+fn exit_code(status: std::process::ExitStatus) -> i32 {
+    use std::os::unix::process::ExitStatusExt;
+    status
+        .code()
+        .or_else(|| status.signal().map(|signal| 128 + signal))
+        .unwrap_or(0)
 }
 
 fn send(pid: i32, signal: Signal) {
@@ -345,7 +354,21 @@ fn process_name(pid: i32) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{READ_BYTES, take_read};
+    use super::{READ_BYTES, exit_code, take_read};
+
+    #[test]
+    fn a_shell_killed_by_a_signal_reports_128_plus_the_signal() {
+        let status = std::process::Command::new("sh")
+            .args(["-c", "kill -9 $$"])
+            .status()
+            .unwrap();
+        assert_eq!(exit_code(status), 137);
+        let status = std::process::Command::new("sh")
+            .args(["-c", "exit 3"])
+            .status()
+            .unwrap();
+        assert_eq!(exit_code(status), 3);
+    }
 
     #[test]
     fn a_full_read_goes_with_no_copy_and_a_small_one_is_copied() {

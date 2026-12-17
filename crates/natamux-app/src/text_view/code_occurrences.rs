@@ -10,6 +10,9 @@ use crate::text::motion::{is_word_char, word_around_in};
 /// The shortest word the caret marks: one letter is in too many places to help.
 const MIN_WORD_CHARS: usize = 2;
 
+/// More places than this show no marks: they are too many to help, and each one costs a frame.
+pub(super) const MAX_MARKS: usize = 2_000;
+
 /// What to search for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Query {
@@ -67,6 +70,15 @@ pub(super) fn find_query(text: &str, query: &Query, extra: &str) -> Vec<Range<us
                 && !before.is_some_and(|c| is_word_char(c, extra))
                 && !after.is_some_and(|c| is_word_char(c, extra))
         });
+    }
+    found
+}
+
+/// `find_query`, or nothing when the places pass `MAX_MARKS`.
+pub(super) fn find_marks(text: &str, query: &Query, extra: &str) -> Vec<Range<usize>> {
+    let found = find_query(text, query, extra);
+    if found.len() > MAX_MARKS {
+        return Vec::new();
     }
     found
 }

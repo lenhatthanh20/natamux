@@ -339,9 +339,9 @@ pub fn side_work(diff: &FileDiff, rows: &[Row], new_side: bool) -> RowsWork {
     // The working tree's side marks where a hunk's deleted lines were when none of them shows:
     // inline, when the hunk is closed. Side by side has spacer rows there, so no marker (T-0453).
     if new_side {
-        // The hunks and the side's own lines both go down the rows, so one running index finds
-        // each marker's line: O(lines + hunks), not a search from the top for each hunk.
-        let mut line = 0;
+        // The hunks, the side's lines and its blocks all go down the rows, so running indexes
+        // find each marker's line and spacer: O(lines + blocks + hunks), no search per hunk.
+        let (mut line, mut block) = (0, 0);
         for (index, hunk) in hunks.iter().enumerate() {
             let old_shows = hunk
                 .old
@@ -355,10 +355,14 @@ pub fn side_work(diff: &FileDiff, rows: &[Row], new_side: bool) -> RowsWork {
                 {
                     line += 1;
                 }
-                let spacer = side
-                    .blocks
+                // Blocks go down the lines too: the index only moves on.
+                while side.blocks.get(block).is_some_and(|at| at.line < line) {
+                    block += 1;
+                }
+                let spacer = side.blocks[block..]
                     .iter()
-                    .any(|block| block.line == line && block.kind == BlockKind::Spacer);
+                    .take_while(|at| at.line == line)
+                    .any(|at| at.kind == BlockKind::Spacer);
                 if !spacer {
                     side.markers.push((line, index));
                 }

@@ -47,6 +47,8 @@ impl FileEditor {
             draft.version.clone(),
         );
         self.saving = true;
+        // A read that started before this write must not bring the old text back.
+        self.reads += 1;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let answer = answer.await;

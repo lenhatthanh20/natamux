@@ -284,3 +284,9 @@ fn formats_with_two_spaces() {
     let raw = json!({ "a": 1 }).as_object().cloned().unwrap_or_default();
     assert_eq!(format_settings(&raw), "{\n  \"a\": 1\n}");
 }
+
+#[test]
+fn reads_text_that_starts_with_a_bom() {
+    let draft = parse_draft("\u{feff}{ \"tracker\": { \"type\": \"none\" } }").unwrap();
+    assert_eq!(draft.steps, default_pipeline());
+}

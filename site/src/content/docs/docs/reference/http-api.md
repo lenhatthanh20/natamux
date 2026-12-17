@@ -68,7 +68,7 @@ To do these from a script, use the daemon's own token, not the one in a task ter
 | `POST /tasks` | Create a task (`title` is required). Optional `labels` (a list of strings) are normalised: trimmed, lower case, inner spaces joined, empty and repeated names dropped. More than 10 labels, or a label over 24 characters, answers 400. An optional `model` is passed to the task's agent as `--model`; see [Models](#models) |
 | `GET /tasks/:id` | One task |
 | `DELETE /tasks/:id` | Delete the task, its notes and its history. A workspace and its branch are removed too, also when the branch has commits that are not merged. Answers 409 when that workspace has changes that are not committed, and the task, the worktree and the branch stay. `?force=true` discards those changes and deletes anyway |
-| `PATCH /tasks/:id` | Change `title`, `description`, `priority`, `labels` (same rules as on create), `dependsOn` or `model`. A `model` of `null` or `""` clears it |
+| `PATCH /tasks/:id` | Change `title`, `description`, `priority`, `labels` (same rules as on create, but labels the task already has are kept even when over the limits, and the 10 label limit applies only when the list grows), `dependsOn` or `model`. A `model` of `null` or `""` clears it |
 | `GET /tasks/:id/events` | The event log of a task |
 | `POST /tasks/:id/events` | Send an event `{ source, type, payload? }`. Answers `{ task, accepted }` |
 | `POST /tasks/:id/stage` | A stage action `{ action, stage?, terminal?, to?, reason? }`. Actions: `approve`, `reopen`, `skip`, `pass`, `fail`, `report`, `start` |
@@ -163,7 +163,7 @@ Files, git, GitHub, terminals and templates.
 | `POST /tasks/:id/terminal/ticket` | A one-time ticket for the terminal WebSocket |
 | `GET /templates` | The saved task templates: `{ templates }` |
 | `POST /templates` | Save a template |
-| `POST /templates/:id/tasks` | Make a task from a template: `{ title, repo?, labels? }`. `labels` are added to the template's, with the same rules and limits |
+| `POST /templates/:id/tasks` | Make a task from a template: `{ title, repo?, labels? }`. `labels` are added to the template's. Over 10 labels, the extra template labels are dropped, never the ones you send |
 | `GET /github/issues?repo=<id>` | The open issues of a project: `{ issues }` |
 | `POST /github/issues/import` | Import issues as draft tasks `{ numbers, repo? }`. Up to 100 numbers |
 | `GET /git/branches?repo=<id>` | The branches of a project, for **Branch from** |

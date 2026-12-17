@@ -358,7 +358,7 @@ fn app_pages_have_a_tile_and_a_summary() {
     assert_eq!(page_title(&SettingsPage::Editor, &[]), "Editor");
     assert_eq!(
         page_summary(&SettingsPage::Editor),
-        "Font, explorer, saving and languages \u{b7} changes apply at once"
+        "Font, explorer, code index, saving and languages \u{b7} changes apply at once"
     );
     assert_eq!(
         page_summary(&SettingsPage::Appearance),

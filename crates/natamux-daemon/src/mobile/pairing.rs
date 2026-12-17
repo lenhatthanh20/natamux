@@ -14,9 +14,14 @@ const LOCK_FOR: Duration = Duration::from_secs(60);
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum PairError {
+    /// A wrong try while a code is active.
     Wrong,
-    /// Too many wrong tries: closed for a minute.
+    /// No code is active (none made, used, or ended): nothing to guess, so no audit line.
+    Idle,
+    /// This try was the last wrong one: closed for a minute.
     Locked,
+    /// Tried while closed. The lock was already logged.
+    StillLocked,
 }
 
 struct Active {
@@ -74,15 +79,15 @@ impl Pairing {
         let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let state = &mut *guard;
         if state.locked_until.is_some_and(|until| now < until) {
-            return Err(PairError::Locked);
+            return Err(PairError::StillLocked);
         }
         state.locked_until = None;
         let Some(active) = state.active.as_mut() else {
-            return Err(PairError::Wrong);
+            return Err(PairError::Idle);
         };
         if now >= active.ends {
             state.active = None;
-            return Err(PairError::Wrong);
+            return Err(PairError::Idle);
         }
         let given = given.trim().to_ascii_uppercase();
         if bool::from(given.as_bytes().ct_eq(active.code.as_bytes())) {
@@ -111,11 +116,17 @@ mod tests {
     }
 
     #[test]
+    fn a_try_with_no_active_code_is_idle() {
+        let pairing = Pairing::default();
+        assert_eq!(pairing.redeem("AAAAAAAAAA"), Err(PairError::Idle));
+    }
+
+    #[test]
     fn works_once() {
         let pairing = Pairing::default();
         let (code, _) = pairing.new_code();
         assert_eq!(pairing.redeem(&code.to_lowercase()), Ok(()));
-        assert_eq!(pairing.redeem(&code), Err(PairError::Wrong));
+        assert_eq!(pairing.redeem(&code), Err(PairError::Idle));
     }
 
     #[test]
@@ -124,7 +135,7 @@ mod tests {
         let start = Instant::now();
         let (code, _) = pairing.new_code_at(start);
         let late = start + VALID_FOR + Duration::from_secs(1);
-        assert_eq!(pairing.redeem_at(&code, late), Err(PairError::Wrong));
+        assert_eq!(pairing.redeem_at(&code, late), Err(PairError::Idle));
     }
 
     #[test]
@@ -151,8 +162,12 @@ mod tests {
             pairing.redeem_at("WRONGWRONG", start),
             Err(PairError::Locked)
         );
-        assert_eq!(pairing.redeem_at(&code, start), Err(PairError::Locked));
+        assert_eq!(
+            pairing.redeem_at("WRONGWRONG", start),
+            Err(PairError::StillLocked)
+        );
+        assert_eq!(pairing.redeem_at(&code, start), Err(PairError::StillLocked));
         let later = start + Duration::from_secs(61);
-        assert_eq!(pairing.redeem_at(&code, later), Err(PairError::Wrong));
+        assert_eq!(pairing.redeem_at(&code, later), Err(PairError::Idle));
     }
 }

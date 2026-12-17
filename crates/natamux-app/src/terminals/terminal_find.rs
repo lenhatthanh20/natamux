@@ -7,12 +7,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use gpui::{ClickEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyContext, Subscription};
+use gpui::{
+    ClickEvent, Entity, EntityId, EventEmitter, FocusHandle, Focusable, KeyContext, Subscription,
+};
 use ui::{Tooltip, prelude::*};
 
 use super::find_rules::{FindResults, find_count_label, find_pattern};
 use super::pane_header::icon_button;
 use super::remote_terminal::RemoteTerminal;
+use super::term::model::TermEvent;
 use super::terminal_cache::TerminalCache;
 use crate::app::commands::TERMINAL_FIND;
 use crate::app::shortcuts::{Back, FindNext, FindPrevious};
@@ -70,6 +73,13 @@ pub struct TerminalFind {
     cancel: Arc<AtomicBool>,
     /// More than `MAX_MATCHES` were found; only those are shown.
     capped: bool,
+    /// The bar was closed: late events of the screen start no new scan.
+    shut: bool,
+    /// The screen the bar listens to, and its subscription. A snapshot swaps the screen.
+    watched: Option<(EntityId, Subscription)>,
+    /// How many scans started, for the tests.
+    #[cfg(test)]
+    scans: usize,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -87,7 +97,8 @@ impl TerminalFind {
                 find.run(cx);
             }
         });
-        TerminalFind {
+        let swaps = cx.observe(&terminal, |find, _, cx| find.follow_screen(cx));
+        let mut find = TerminalFind {
             terminal,
             field,
             match_case: false,
@@ -96,8 +107,46 @@ impl TerminalFind {
             search: 0,
             cancel: Arc::new(AtomicBool::new(false)),
             capped: false,
-            _subscriptions: vec![edits],
+            shut: false,
+            watched: None,
+            #[cfg(test)]
+            scans: 0,
+            _subscriptions: vec![edits, swaps],
+        };
+        find.follow_screen(cx);
+        find
+    }
+
+    /// Listens to the shown screen. A new screen (snapshot) or new output scans again.
+    fn follow_screen(&mut self, cx: &mut Context<Self>) {
+        let model = self.terminal.read(cx).terminal().clone();
+        if self
+            .watched
+            .as_ref()
+            .is_some_and(|(id, _)| *id == model.entity_id())
+        {
+            return;
         }
+        let first = self.watched.is_none();
+        let listen = cx.subscribe(&model, |find, _, event: &TermEvent, cx| {
+            if matches!(event, TermEvent::Wakeup | TermEvent::OutputReplaced) {
+                find.scan_again(cx);
+            }
+        });
+        self.watched = Some((model.entity_id(), listen));
+        if !first {
+            self.scan_again(cx);
+        }
+    }
+
+    /// The text changed under the matches. Each event starts the wait again, so a burst of
+    /// output scans once. The active match stays when it still exists.
+    fn scan_again(&mut self, cx: &mut Context<Self>) {
+        if self.shut || self.term(cx).is_empty() {
+            return;
+        }
+        let keep = self.results.and_then(|(index, _)| index);
+        self.run_keeping(keep, cx);
     }
 
     /// Opening again keeps the term and selects it, as the web's bar does on Mod+F.
@@ -119,6 +168,10 @@ impl TerminalFind {
     /// A new search: the scan before stops at once, and this one starts after `FIND_WAIT`
     /// unless the term changes again.
     fn run(&mut self, cx: &mut Context<Self>) {
+        self.run_keeping(None, cx);
+    }
+
+    fn run_keeping(&mut self, keep: Option<usize>, cx: &mut Context<Self>) {
         let search = self.new_search();
         let cancel = self.cancel.clone();
         let pattern = find_pattern(&self.term(cx), self.match_case, self.regex);
@@ -131,6 +184,10 @@ impl TerminalFind {
             let scan = find.update(cx, |find, cx| {
                 if find.search != search {
                     return None;
+                }
+                #[cfg(test)]
+                {
+                    find.scans += 1;
                 }
                 let scan = find
                     .terminal
@@ -153,9 +210,13 @@ impl TerminalFind {
                     return;
                 }
                 let count = found.matches.len();
-                find.terminal
-                    .update(cx, |terminal, cx| terminal.set_matches(found.matches, cx));
-                find.results = Some(((count > 0).then_some(0), count));
+                // The kept one is not scrolled to again: new output must not pull the view.
+                let kept = keep.filter(|index| *index < count);
+                find.terminal.update(cx, |terminal, cx| match kept {
+                    Some(_) => terminal.replace_matches(found.matches, cx),
+                    None => terminal.set_matches(found.matches, cx),
+                });
+                find.results = Some((kept.or((count > 0).then_some(0)), count));
                 find.capped = found.capped;
                 cx.notify();
             })
@@ -213,6 +274,7 @@ impl TerminalFind {
     }
 
     fn shut(&mut self, cx: &mut Context<Self>) {
+        self.shut = true;
         self.new_search();
         self.terminal
             .update(cx, |terminal, cx| terminal.clear_matches(cx));

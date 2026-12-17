@@ -202,7 +202,10 @@ impl SymbolPicker {
         self._state = Some(cx.spawn(async move |this, cx| {
             loop {
                 let state = source.symbol_state(&work.task_id).await.ok();
-                let building = state.as_ref().is_some_and(|state| state.state != "ready");
+                // "off": the index is turned off, nothing builds.
+                let building = state
+                    .as_ref()
+                    .is_some_and(|state| !matches!(state.state.as_str(), "ready" | "off"));
                 let shown = state.map(|state| percent(state.done, state.total));
                 let alive = this.update(cx, |this, cx| {
                     let was_building = this.progress.is_some();

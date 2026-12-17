@@ -3,7 +3,7 @@
 //! Each task keeps its open files as tabs, in the order they opened, one of them active (T-0220).
 //! The files closed last are kept too, for Reopen (T-0402).
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::app::view_rules::WorkspaceTab;
 use crate::git::change_rules::split_path;
@@ -31,7 +31,7 @@ pub struct FileViews {
     line_request: Option<LineRequest>,
     /// The files of each task's worktree for Open a file by name, kept until the workspace
     /// changes.
-    file_lists: Vec<(String, Rc<Vec<String>>)>,
+    file_lists: Vec<(String, Arc<Vec<String>>)>,
     /// Goes up with each change of a workspace: a list read before it is not kept.
     list_changes: u64,
 }
@@ -158,7 +158,7 @@ impl FileViews {
     }
 
     /// The kept file list of the task's worktree.
-    pub fn file_list(&self, task_id: &str) -> Option<Rc<Vec<String>>> {
+    pub fn file_list(&self, task_id: &str) -> Option<Arc<Vec<String>>> {
         let kept = self.file_lists.iter().find(|(task, _)| task == task_id);
         kept.map(|(_, list)| list.clone())
     }
@@ -169,7 +169,7 @@ impl FileViews {
     }
 
     /// Keeps `list` for the task, unless a workspace changed since the read began at `mark`.
-    pub fn keep_file_list(&mut self, task_id: &str, list: Rc<Vec<String>>, mark: u64) {
+    pub fn keep_file_list(&mut self, task_id: &str, list: Arc<Vec<String>>, mark: u64) {
         if mark != self.list_changes {
             return;
         }

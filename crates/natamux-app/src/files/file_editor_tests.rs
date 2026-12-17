@@ -257,3 +257,28 @@ fn the_header_symbol_follows_the_caret(cx: &mut TestAppContext) {
         "{symbol:?}"
     );
 }
+
+/// T-0469 B16: a read that started before a save and answers after it shows the old file.
+#[gpui::test]
+fn a_read_answer_after_a_save_changes_neither_text_nor_version(cx: &mut TestAppContext) {
+    let (editor, cx) = open_text(cx, "late.txt", "one\n");
+    let old = editor.read_with(cx, |editor, _| editor.disk.clone().expect("read"));
+    let started = editor.read_with(cx, |editor, _| editor.reads);
+    type_text(&editor, "two\n", cx);
+    save(&editor, cx);
+    let (version, reads) = editor.read_with(cx, |editor, _| {
+        let disk = editor.disk.as_ref().expect("saved");
+        (disk.version.clone(), editor.reads)
+    });
+    assert_ne!(version, old.version);
+    assert!(reads > started, "the write bumps the counter");
+    editor.update(cx, |editor, cx| editor.got(old, started, cx));
+    cx.run_until_parked();
+    let (text, disk) = editor.read_with(cx, |editor, cx| {
+        let body = editor.body.as_ref().expect("body");
+        (body.read(cx).text(cx), editor.disk.clone().expect("disk"))
+    });
+    assert_eq!(text, "two\n");
+    assert_eq!(disk.version, version);
+    assert_eq!(disk.text.as_deref(), Some("two\n"));
+}

@@ -29,7 +29,7 @@ use super::code_gutter::Caches;
 use super::code_hint::Hover;
 use super::code_langs::typing_for;
 use super::code_marks::LineMark;
-use super::code_occurrences::{Query, find_query, query_at};
+use super::code_occurrences::Query;
 use super::code_rules::Typing;
 use super::code_runs::RunCache;
 use super::code_typing::Region;
@@ -48,6 +48,9 @@ use crate::text::model::{Splice, TextModel};
 #[path = "code_tree.rs"]
 mod tree;
 use tree::{no_edit, tree_edit};
+
+#[path = "code_occurrence_scan.rs"]
+mod occurrence_scan;
 
 /// The scroll margin of the editor, in lines.
 const SCROLL_MARGIN: f32 = 3.;
@@ -245,6 +248,8 @@ pub struct Code {
     pub(super) occurrences: Vec<Range<usize>>,
     occurrences_of: Option<Query>,
     occurrences_version: u64,
+    /// Numbers the searches for the places: only the newest one may show its answer.
+    pub(super) occurrences_gen: u64,
     _occurrences: Option<Task<()>>,
     /// The matching brackets, found at the last change of the selection, and the text version
     /// they are of.
@@ -303,6 +308,7 @@ impl Code {
             occurrences: Vec::new(),
             occurrences_of: None,
             occurrences_version: 0,
+            occurrences_gen: 0,
             _occurrences: None,
             brackets: Vec::new(),
             brackets_version: 0,
@@ -411,31 +417,7 @@ impl TextInput {
         code.labels
             .follow(text, edits.as_deref(), self.model.version());
         let extra = code.typing().map_or("", |typing| typing.word_chars);
-        let query = query_at(text, self.model.selection().range(), extra);
-        let version = self.model.version();
-        if query != code.occurrences_of || version != code.occurrences_version {
-            code.occurrences.clear();
-            code.occurrences_of = query.clone();
-            code.occurrences_version = version;
-            code._occurrences = query.map(|query| {
-                cx.spawn(async move |input, cx| {
-                    cx.background_executor().timer(OCCURRENCE_DELAY).await;
-                    input
-                        .update(cx, |input, cx| {
-                            let found = find_query(input.model.text(), &query, extra);
-                            let version = input.model.version();
-                            if let Some(code) = input.code.as_mut()
-                                && code.occurrences_of.as_ref() == Some(&query)
-                                && code.occurrences_version == version
-                            {
-                                code.occurrences = found;
-                                cx.notify();
-                            }
-                        })
-                        .ok();
-                })
-            });
-        }
+        self.refresh_occurrences(extra, cx);
     }
 
     /// The most a code view scrolls: until its last row is at the top.

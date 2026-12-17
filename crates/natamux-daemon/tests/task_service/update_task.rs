@@ -1,6 +1,7 @@
 //! The group 'updateTask'.
 
 use natamux_proto::tasks::task::TaskState;
+use natamux_store::task_files::{serialize_task, task_file_path};
 
 use super::*;
 
@@ -160,4 +161,75 @@ fn refuses_a_task_that_depends_on_itself() {
         ))
         .contains("itself")
     );
+}
+
+/// A task whose file holds labels the limits would refuse, as a task made before them does.
+fn with_old_labels(fx: &Fixture, labels: Vec<String>) -> (TaskService, String) {
+    let task = create(&fx.service, "First");
+    let old = Task {
+        labels,
+        ..task.clone()
+    };
+    fs::write(task_file_path(fx.data(), &task.id), serialize_task(&old)).unwrap();
+    (fx.started_on(fx.memory_index(), None), task.id)
+}
+
+#[test]
+fn a_title_edit_of_a_task_with_an_old_long_label_works_and_logs_only_the_title() {
+    let fx = Fixture::new();
+    let long = "x".repeat(30);
+    let (service, id) = with_old_labels(&fx, vec![long.clone()]);
+
+    let updated = update(&service, &id, json!({ "title": "Better" })).unwrap();
+
+    assert_eq!(updated.labels, [long.as_str()]);
+    assert_eq!(
+        last_event(&service, &id).event.payload["fields"],
+        json!(["title"])
+    );
+    let added = update(&service, &id, json!({ "labels": [long.clone(), "ui"] })).unwrap();
+    assert_eq!(added.labels, [long, "ui".to_string()]);
+}
+
+#[test]
+fn a_new_label_over_the_length_limit_is_still_refused_on_a_task_with_old_labels() {
+    let fx = Fixture::new();
+    let long = "x".repeat(30);
+    let (service, id) = with_old_labels(&fx, vec![long.clone()]);
+
+    let text = err_text(update(
+        &service,
+        &id,
+        json!({ "labels": [long, "y".repeat(30)] }),
+    ));
+
+    assert!(text.contains("<=24 characters"), "{text}");
+}
+
+#[test]
+fn a_task_with_twelve_old_labels_may_keep_or_lose_some_but_not_gain_any() {
+    let fx = Fixture::new();
+    let twelve: Vec<String> = (0..12).map(|number| format!("l{number}")).collect();
+    let (service, id) = with_old_labels(&fx, twelve.clone());
+
+    let fewer = update(&service, &id, json!({ "labels": &twelve[..11] })).unwrap();
+    assert_eq!(fewer.labels.len(), 11);
+
+    let other = Fixture::new();
+    let (service, id) = with_old_labels(&other, twelve.clone());
+    let mut more = twelve;
+    more.push("l12".into());
+    let text = err_text(update(&service, &id, json!({ "labels": more })));
+    assert!(text.contains("<=10 items"), "{text}");
+}
+
+#[test]
+fn more_than_a_thousand_labels_are_refused_before_any_dedupe() {
+    let fx = Fixture::new();
+    let task = create(&fx.service, "First");
+    let same = vec!["a"; 1001];
+
+    let text = err_text(update(&fx.service, &task.id, json!({ "labels": same })));
+
+    assert!(text.contains("<=1000 items"), "{text}");
 }

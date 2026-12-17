@@ -17,6 +17,7 @@ use super::settings_text::{
     MAX_IMPORT_BYTES, base_of, commands_only_in, import_question, overwrite_question,
 };
 use crate::app::settings_reads::SettingsReads;
+use crate::app::settings_rules::SettingsPage;
 use crate::app::source::reason;
 use crate::components::confirm::Confirm;
 use crate::components::motion;
@@ -232,7 +233,7 @@ impl ProjectSettingsPage {
             loop {
                 cx.background_executor().timer(FILE_POLL).await;
                 let tick = |this: &mut Self, cx: &mut Context<Self>| {
-                    if motion::window_active(cx) {
+                    if this.shown && motion::window_active(cx) {
                         this.check_file(cx);
                     }
                 };
@@ -241,6 +242,22 @@ impl ProjectSettingsPage {
                 }
             }
         })
+    }
+
+    /// Settings is open on this project's page.
+    pub(super) fn is_shown(&self, cx: &App) -> bool {
+        let settings = &self.dashboard.read(cx).settings;
+        matches!(settings, Some(SettingsPage::Project(id)) if *id == self.repo_id)
+    }
+
+    /// The page came on screen: the file may have changed while it was away, so it is read at
+    /// once. While it is away the poll stays quiet.
+    pub(super) fn follow_shown(&mut self, cx: &mut Context<Self>) {
+        let shown = self.is_shown(cx);
+        if shown && !self.shown {
+            self.check_file(cx);
+        }
+        self.shown = shown;
     }
 
     fn check_file(&mut self, cx: &mut Context<Self>) {

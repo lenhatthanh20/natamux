@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use natamux_core::js::js_trim;
+use natamux_core::tasks::task::fit_labels;
 use natamux_git::gh::{GitHubError, RunGh};
 use natamux_proto::projects::issues::GitHubIssue;
 use natamux_proto::tasks::task::Task;
@@ -190,7 +191,7 @@ impl IssueImporter {
             let input = json!({
                 "title": first_units(&title, TITLE_LIMIT),
                 "description": notes.join("\n\n"),
-                "labels": issue.labels,
+                "labels": fit_labels(&issue.labels, &[]),
                 "repo": repo,
             });
             made.push(self.tasks.create_task(Some(&input), &[], true)?);

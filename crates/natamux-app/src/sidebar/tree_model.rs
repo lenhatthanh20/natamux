@@ -19,6 +19,12 @@ use crate::tasks::label_filter_rules::LabelFilter;
 use crate::tasks::task_attention::{Attention, filter_task_refs, next_row_change_ms};
 use crate::tasks::task_changes::task_of;
 
+// How often `next_label_change_ms` ran on this thread, for the tests of the clock.
+#[cfg(test)]
+thread_local! {
+    pub static NEXT_LABEL_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// What the tree reads from the dashboard and the saved view.
 pub struct TreeInput<'a> {
     pub repos: &'a [Repo],
@@ -300,6 +306,8 @@ impl TreeModel {
     /// The wait until a label of the tree changes by the clock alone: the age or the quiet mark of
     /// a task row, or the hint of a folded group. None with nothing to follow.
     pub fn next_label_change_ms(&self, at: impl Into<Attention>) -> Option<i64> {
+        #[cfg(test)]
+        NEXT_LABEL_CALLS.with(|calls| calls.set(calls.get() + 1));
         let at = at.into();
         let rows = self.lines.iter().flat_map(|line| match line {
             Line::Task { task, look, .. } => {

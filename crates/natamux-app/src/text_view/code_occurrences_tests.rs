@@ -89,3 +89,12 @@ fn a_selection_matches_as_before() {
         vec![0..3, 4..7, 11..14]
     );
 }
+
+/// T-0469 C4: 2,000 places show, one more shows none.
+#[test]
+fn more_than_the_most_places_give_no_marks() {
+    let query = word("foo").unwrap();
+    let text = |count: usize| "foo ".repeat(count);
+    assert_eq!(find_marks(&text(MAX_MARKS), &query, "").len(), MAX_MARKS);
+    assert!(find_marks(&text(MAX_MARKS + 1), &query, "").is_empty());
+}

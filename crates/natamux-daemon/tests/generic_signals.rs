@@ -330,6 +330,27 @@ fn fails_the_task_with_what_the_shell_said() {
 }
 
 #[test]
+fn a_command_not_found_line_after_an_agent_event_fails_nothing() {
+    let f = Fixture::new();
+    let task = f.running_task(Some("claude-code"));
+    launch(&f, &task.id);
+    f.apply(
+        &task.id,
+        json!({ "source": "agent", "type": "agent.resumed" }),
+    );
+
+    f.output(&task.id, "1", "zsh: command not found: claude\r\n");
+
+    assert_eq!(f.task(&task.id).state, TaskState::Running);
+    let events = f.tasks.list_events(&task.id).unwrap();
+    assert!(
+        events
+            .iter()
+            .all(|entry| entry.event.kind != "agent.failed")
+    );
+}
+
+#[test]
 fn pays_no_heed_to_other_words_to_other_programs_or_after_the_first_seconds() {
     let f = Fixture::new();
     let task = f.running_task(Some("claude-code"));
@@ -704,6 +725,8 @@ fn reads_a_custom_agent_as_its_base_and_names_settings_when_its_command_is_missi
     assert_eq!(f.task(&other.id).state, TaskState::NeedsInput);
 
     let task = f.running_task(Some("claude-qwen"));
+    // A launch is after the task's own events, as in `launch_as`.
+    f.later(1);
     f.signals.watch_launch(&AgentLaunch {
         task_id: task.id.clone(),
         terminal: "1".to_string(),

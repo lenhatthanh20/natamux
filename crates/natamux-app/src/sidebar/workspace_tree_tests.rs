@@ -16,7 +16,7 @@ use crate::app::dashboard::Dashboard;
 use crate::app::source::Source;
 use crate::app::test_views;
 use crate::sidebar::task_card::{GLYPH_COLUMN, HEAD_GAP};
-use crate::sidebar::tree_model::Line;
+use crate::sidebar::tree_model::{Line, NEXT_LABEL_CALLS};
 
 /// The sidebar caches the tree as Root caches the sidebar.
 struct Host {
@@ -471,4 +471,19 @@ fn a_notification_scrolls_the_tree_to_the_opened_card(cx: &mut TestAppContext) {
         "the card at line {line} is above the top line {top}"
     );
     assert_eq!(active, Some(format!("task:{id}")));
+}
+
+#[gpui::test]
+fn a_running_clock_does_not_walk_the_lines_again(cx: &mut TestAppContext) {
+    let (_, tree, cx) = sidebar_tree(cx);
+    cx.update(|_, cx| crate::components::motion::set_active(true, cx));
+    cx.run_until_parked();
+    tree.update(cx, |tree, cx| {
+        tree.clock = Some(cx.spawn(async |_, _| std::future::pending::<()>().await));
+    });
+    NEXT_LABEL_CALLS.with(|calls| calls.set(0));
+    tree.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    let calls = NEXT_LABEL_CALLS.with(|calls| calls.get());
+    assert_eq!(calls, 0);
 }

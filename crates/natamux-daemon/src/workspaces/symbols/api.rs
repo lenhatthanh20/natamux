@@ -219,7 +219,9 @@ impl WorkspaceService {
         worktree
             .ensure_fresh(&self.jobs, Some(types))
             .map_err(|error| {
-                tell_index_failed(&self.bus, &worktree, &error);
+                if !worktree.repo.is_detached() {
+                    tell_index_failed(&self.bus, &worktree, &error);
+                }
                 WorkspaceError::Conflict(format!("Could not index: {error}"))
             })?;
         Ok(worktree)
@@ -299,6 +301,10 @@ impl WorkspaceService {
                         return;
                     }
                     if let Err(error) = worktree.ensure_fresh(&jobs, None) {
+                        // Turned off during the build: not a failure.
+                        if worktree.repo.is_detached() {
+                            return;
+                        }
                         log(&format!(
                             "Could not index {}: {error}",
                             worktree.path.display()

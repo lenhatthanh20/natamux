@@ -160,3 +160,30 @@ fn the_same_settings_in_other_bytes_show_no_alert(cx: &mut TestAppContext) {
     assert!(!open.page.read_with(cx, |page, _| page.conflict));
     assert_eq!(send_backs_of(&file().1), Some(3));
 }
+
+// C1: the poll read the file for the life of the window, also after Settings was closed.
+#[gpui::test]
+fn the_poll_reads_only_while_settings_is_open_on_the_project(cx: &mut TestAppContext) {
+    use crate::app::settings_rules::{SettingsFocus, SettingsPage};
+
+    let (open, cx) = open_settings(cx);
+    let first = base_version(&open, cx);
+    let dashboard = open.page.read_with(cx, |page, _| page.dashboard.clone());
+    dashboard.update(cx, |dashboard, cx| dashboard.close_settings(cx));
+    other_client_sets(4);
+    poll_once(cx);
+    assert_eq!(
+        base_version(&open, cx),
+        first,
+        "the closed page read the file"
+    );
+
+    // Opening the page reads once at once, with no tick.
+    dashboard.update(cx, |dashboard, cx| {
+        let page = SettingsPage::Project(PROJECT.to_owned());
+        dashboard.open_settings(Some(page), SettingsFocus::Page, cx)
+    });
+    cx.run_until_parked();
+    assert_eq!(base_version(&open, cx), file().0);
+    assert_ne!(base_version(&open, cx), first);
+}

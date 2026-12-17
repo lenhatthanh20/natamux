@@ -97,7 +97,13 @@ pub(crate) fn write_whole(file: &Path, text: &str) -> Result<(), RepoError> {
     }
     let mut temporary = file.as_os_str().to_owned();
     temporary.push(".tmp");
-    std::fs::write(&temporary, text)?;
+    {
+        use std::io::Write;
+        let mut handle = std::fs::File::create(&temporary)?;
+        handle.write_all(text.as_bytes())?;
+        // Without it a power cut after the rename can leave an empty repos.json.
+        handle.sync_all()?;
+    }
     std::fs::rename(&temporary, file)?;
     Ok(())
 }
@@ -174,5 +180,22 @@ impl Repos {
         };
         let added = js_trim(&text);
         !added.is_empty() && canonical(added) == canonical(folder)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_whole_leaves_the_whole_text_and_no_temporary_file() {
+        let name = format!("natamux-write-whole-{}", std::process::id());
+        let folder = std::env::temp_dir().join(name);
+        let file = folder.join("repos.json");
+        write_whole(&file, "[1]\n").unwrap();
+        write_whole(&file, "[1, 2]\n").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "[1, 2]\n");
+        assert!(!folder.join("repos.json.tmp").exists());
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

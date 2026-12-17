@@ -15,6 +15,7 @@ use crate::app::dashboard::Dashboard;
 use crate::app::source::Source;
 use crate::app::test_views;
 use crate::app::view_state::Layout;
+use crate::tasks::label_filter::MENUS_BUILT;
 use crate::tasks::task_sort::SortKey;
 
 fn all_tasks(
@@ -233,4 +234,12 @@ fn a_moved_selection_draws_the_board_but_measures_no_card_again(cx: &mut TestApp
     let measured = board_measures(&view, cx);
     send(&dashboard, diff_stats(&[("T-0146", 10)]), cx);
     assert!(board_measures(&view, cx) > measured);
+}
+
+#[gpui::test]
+fn the_header_builds_no_label_menu_until_it_opens(cx: &mut TestAppContext) {
+    let (dashboard, view, cx) = all_tasks(cx);
+    view.update(cx, |_, cx| cx.notify());
+    send(&dashboard, activity(&dashboard, cx), cx);
+    assert_eq!(MENUS_BUILT.with(|built| built.get()), 0);
 }

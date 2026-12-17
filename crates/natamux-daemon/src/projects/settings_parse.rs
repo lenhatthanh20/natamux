@@ -22,6 +22,8 @@ pub struct Parsed {
 
 /// `parseSettings(text)`: the error is the text of `SettingsInputError`.
 pub fn parse_text(text: &str) -> Result<Parsed, String> {
+    // Notepad saves "UTF-8 with BOM"; the JSON reader refuses the mark.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let raw: Value = serde_json::from_str(text)
         .map_err(|error| format!("{SETTINGS_FILE} is not JSON: {}", json_error(text, &error)))?;
     parse_settings(&raw)

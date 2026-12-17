@@ -10,7 +10,7 @@ The speed targets of the native app and the daemon, how CI measures them, and th
 
 The existing targets are in [plan-rust-migration.md, "Target numbers"](plan-rust-migration.md#target-numbers). The rows below add the targets of the T-0221 report and the CI name of each number.
 
-"Gated": `perf-check.py` fails the run when the median is over the target (`TARGETS` in `scripts/perf-check.py`). A target that no CI run meets yet only shows in the table. Any number with a baseline fails when it is worse than the baseline by more than max(20%, 0.5 ms) (`scripts/perf-baseline.json`; `null` means no baseline yet). The 0.5 ms floor is only for `_ms` rows: a row of 1 ms may move 0.5 ms before it counts. A row that is gated or in `REQUIRED` and has no value fails the run as "missing"; `REQUIRED` is the rows of `TARGETS`, the rows that existed before T-0438 and every row of "Rows of the owner's scale" below. A flag `_ok` is 1 for true and 0 for false.
+"Gated": `perf-check.py` fails the run when the median is over the target (`TARGETS` in `scripts/perf-check.py`). A target that no CI run meets yet only shows in the table. Any number with a baseline that is worse than the baseline by more than max(20%, 0.5 ms) shows as `slower than baseline (warning)` and does not fail the run (`scripts/perf-baseline.json`; `null` means no baseline yet): runners differ by up to 2 times, so only a paired run can prove a loss ("Paired runs"). The 0.5 ms floor is only for `_ms` rows: a row of 1 ms may move 0.5 ms before it counts. A row that is gated or in `REQUIRED` and has no value fails the run as "missing"; `REQUIRED` is the rows of `TARGETS`, the rows that existed before T-0438 and every row of "Rows of the owner's scale" below. A flag `_ok` is 1 for true and 0 for false.
 
 | Flow | Measure | CI name | Target | Gated |
 |---|---|---|---|---|
@@ -826,6 +826,91 @@ Left:
 - Daemon rows that read worse after: `changes_list_100k_ms` 200 to 244 ms is the runner (131 against 134 ms in the fast jobs, 271 against 244 ms in the slow ones); `daemon_idle_rss_mb` 14.7 to 19.2 MB has a cause by reading (see "Rows of the acceptance list"). `parse_scaling_8_mb_s` 128 to 97 MB/s (snapshot 18: 95) is worse than both before jobs (150 and 108 MB/s). Cause, by reading: since C-T1 each write goes through `Screen::advance`, which scans the bytes in pieces (`ScrollBound::piece`) before the parser reads them, one more pass over the output; not measured apart. `create_100k_ms` is 2,927 (1,143–3,610) before and 2,433 (2,389–5,052) after: no change.
 - Run counts: the paired runs give 10 a side for the flows and gate 2 and 25 a side for the daemon, by turns. Packages have 5 builds a side on macOS; the Windows and Linux package sizes have no build of `main` (the before tree has no size script for them).
 - Shots of the final tree (snapshot 20) against `main`: 752 the same, 64 with one-level pixel noise, 8 with a real difference. All 8 are the sidebar at 1024x720, with the current card at the top of the list or scrolled just into view: `code-yaml-light`, `editor-blame-light`, `editor-workspace-symbols-dark`, `send-back-long-light`, `terminal-selection-light`, `workspace-changes-comments-light`, `workspace-docs-rich-scrollbar-dark`, `workspace-terminal-review-light`. `main` differs from itself in the same way in 4 shots between two runs: `editor-blame-light`, `terminal-selection-light`, `workspace-changes-comments-light` (three of the 8) and `find-in-folder-menu-dark`. The 3 of the 8 are equal to the second `main` run pixel for pixel. So which shot shows which of the two states changes from run to run with the same code. The sidebar reveal code is the one of `main` again (`tree_lines.rs` has no change).
+
+## Sixth round: scan before the release (T-0469, 2026-12-17)
+
+A scan of `main` at `dc3c2531` before the release after v1.3.0. Three parts: the nightly check, one paired run, and the small fixes of Part C.
+
+### The nightly check
+
+The nightly Perf run was red every night. Runs read: 48861573952 (12-11), 49143528429 (12-13), 49373532526 (12-14), 49672751821 (12-15), 49820631501 (12-16).
+
+- 12-11: the app job gave no artifact. 12-14: the app job was cancelled.
+- The other nights: every row with a baseline failed when it was 20% worse than a baseline from one set of runs. The runners differ by up to 2 times: `task_init_2000_ms` was 167 / 135 / 314 / 133 over the four nights (baseline 164).
+- App draw rows: the median ratio to the baseline over 96 rows was 1.00 (12-13), 1.10 (12-15), 1.13 (12-16). Rows that rose night by night:
+
+| row | 12-13 | 12-15 | 12-16 | old baseline |
+| --- | --- | --- | --- | --- |
+| `gate2_key_to_echo_p95_ms` | 1.36 | 2.41 | 3.84 | 1.46 |
+| `board_select_frame_p50_ms` | 9.23 | 12.38 | 15.47 | 8.62 |
+| `progress_pulse_100_draw_p95_ms` | 20.2 | 26.2 | 29.2 | 21.6 |
+| `terminal_key_to_echo_p95_ms` | 5.95 | 6.66 | 7.57 | 5.67 |
+| `term_flood_draw_p95_ms` | 9.35 | 11.2 | 10.6 | 7.4 |
+| `file_tree_5000_frame_p50_ms` | 6.5 | 10.6 | 8.8 | 7.25 |
+
+What changed in the check:
+
+- A row slower than its baseline is a warning (`slower than baseline (warning)`), not a failure. The run fails only on a gated target or a missing gated or required row.
+- The summary starts with `perf-check: <n> failed, <m> warnings`.
+- `scripts/perf-baseline.json` holds, for each of its 287 rows, the median of the nightly runs 49143528429, 49672751821 and 49820631501.
+- The 12-16 data with the new check and baseline: 0 failed, 4 warnings.
+
+### Paired runs
+
+Five pairs of `perf.yml` runs. Before is `f5725e4f` (the tree of the 12-13 night); after is the final tree of this task (`main` at `dc3c2531` plus the fixes). The first three pairs were pushed together, then two more pairs together, because three pairs left the `diff_open_100000_*` rows open. Runs: before 49873007090, 49873045415, 49873076884, 49909707354, 49909719189; after 49873031832, 49873066536, 49873093692, 49909778269, 49909797026. Each value below is the median of one run's job; the last columns are the medians of the five.
+
+The two rows that tell the runner speed:
+
+| row | before, five runs | after, five runs | before | after |
+| --- | --- | --- | --- | --- |
+| `window_open_ms` (app) | 58.8 / 82.9 / 138.3 / 38.1 / 52.9 | 115.1 / 54.3 / 64.2 / 40.5 / 48.4 | 58.8 | 54.3 |
+| `task_init_2000_ms` (daemon) | 307 / 191 / 135 / 162 / 134 | 181 / 170 / 167 / 306 / 134 | 162 | 170 |
+
+So the two sides had runners of the same speed in the median, and each side had one slow app runner and one slow daemon runner.
+
+| row | before, five runs | after, five runs | before | after | after / before |
+| --- | --- | --- | --- | --- | --- |
+| `gate2_key_to_echo_p95_ms` | 1.51 / 1.57 / 1.34 / 2.41 / 2.53 | 1.85 / 1.50 / 2.54 / 2.31 / 1.48 | 1.57 | 1.85 | 1.18 |
+| `board_select_frame_p50_ms` | 11.4 / 11.6 / 11.0 / 14.2 / 11.9 | 12.0 / 12.8 / 11.6 / 11.5 / 11.8 | 11.6 | 11.8 | 1.02 |
+| `progress_pulse_100_draw_p95_ms` | 25.8 / 23.5 / 20.4 / 24.2 / 21.8 | 24.6 / 22.6 / 21.0 / 24.7 / 22.1 | 23.5 | 22.6 | 0.96 |
+| `terminal_key_to_echo_p95_ms` | 6.49 / 6.04 / 3.33 / 7.78 / 5.46 | 6.25 / 7.92 / 5.77 / 6.38 / 6.34 | 6.04 | 6.34 | 1.05 |
+| `term_flood_draw_p95_ms` | 8.37 / 9.45 / 9.09 / 9.91 / 9.19 | 8.32 / 7.80 / 9.14 / 10.5 / 8.20 | 9.19 | 8.32 | 0.91 |
+| `file_tree_5000_frame_p50_ms` | 7.97 / 8.05 / 6.42 / 8.53 / 7.81 | 7.85 / 8.78 / 6.51 / 9.26 / 6.60 | 7.97 | 7.85 | 0.98 |
+| `board_frame_p95_ms` | 18.3 / 22.3 / 17.7 / 20.6 / 18.6 | 16.3 / 19.6 / 18.6 / 18.8 / 17.9 | 18.6 | 18.6 | 1.00 |
+| `palette_key_draw_p95_ms` | 16.0 / 18.5 / 11.7 / 15.6 / 15.6 | 19.3 / 15.7 / 12.7 / 13.8 / 13.5 | 15.6 | 13.8 | 0.88 |
+| `task_switch_seen_1000_draw_p50_ms` | 15.3 / 14.0 / 6.88 / 15.8 / 12.4 | 13.8 / 11.5 / 12.0 / 13.3 / 10.1 | 14.0 | 12.0 | 0.86 |
+| `editor_type_50000_draw_p95_ms` | 18.7 / 19.8 / 16.1 / 16.8 / 20.0 | 19.7 / 19.3 / 18.0 / 17.0 / 15.7 | 18.7 | 18.0 | 0.96 |
+| `diff_open_100000_del_draw_p50_ms` | 3.26 / 4.13 / 5.56 / 2.56 / 3.93 | 5.43 / 4.26 / 4.52 / 2.90 / 3.09 | 3.93 | 4.26 | 1.08 |
+| `diff_open_100000_del_draw_p95_ms` | 5.84 / 6.96 / 7.06 / 4.55 / 7.40 | 12.7 / 7.16 / 11.2 / 4.68 / 5.29 | 6.96 | 7.16 | 1.03 |
+
+Verdict: no row of the list is over 1.2, so no real loss since 12-13 is proven. The night-by-night rise of the table above was the runners: the before tree itself gives 1.34 to 2.53 ms for `gate2_key_to_echo_p95_ms` and 11.0 to 14.2 ms for `board_select_frame_p50_ms` in five runs of one night.
+
+Rows outside the list whose five-run median is over 1.2. None is proven, each for the reason given; they stay on watch:
+
+| row | before, five runs | after, five runs | after / before | why not proven |
+| --- | --- | --- | --- | --- |
+| `diff_open_100000_draw_p50_ms` | 3.24 / 4.55 / 4.74 / 2.97 / 2.53 | 8.27 / 4.64 / 3.50 / 2.59 / 4.66 | 1.43 | One frame a run. Without the slow runner (8.27) the two ranges are the same (2.5 to 4.7). The `_del_` rows of the same code are 1.08 and 1.03 |
+| `diff_update_100000_main_ms` | 35.4 / 27.8 / 34.7 / 27.0 / 29.3 | 55.1 / 36.4 / 35.7 / 28.6 / 30.5 | 1.22 | 55.1 is the slow runner; the other four are 28.6 to 36.4 against 27.0 to 35.4 |
+| `diff_hover_100000_frame_p95_ms` | 4.84 / 9.24 / 4.78 / 4.47 / 9.03 | 8.24 / 9.15 / 8.51 / 4.92 / 8.12 | 1.70 | Two states on both sides (about 4.7 and about 9); the nights gave 4.16 / 8.71 / 3.60 |
+| `task_switch_unseen_3000x50_draw_p95_ms` | 44.8 / 51.5 / 44.0 / 49.0 / 46.7 | 74.8 / 50.4 / 56.8 / 65.7 / 60.3 | 1.29 | The slowest of a few frames. Its p50 is 26.2 before and 24.4 after, and the before tree gave 55.7 on the 12-13 night |
+| `slow_shell_first_frame_ms` | 203 / 236 / 189 / 127 / 175 | 294 / 247 / 235 / 317 / 159 | 1.31 | Follows the runner (317 is the slow daemon runner); the nights gave 272 / 111 / 207 |
+| `hook_p95_ms` and the other `hook_*` rows | 6.21 / 6.56 / 4.66 / 4.10 / 4.28 | 9.51 / 7.06 / 5.97 / 6.06 / 3.84 | 1.30 | Follow the daemon runner. The pair on equal runners (`task_init_2000_ms` 134 and 134) gives 4.28 and 3.84 |
+
+The first row is the weakest "no": `diff_open_100000_draw_*` needs a look if it stays over 5 ms on the nights that follow.
+
+Gated targets still fail from runner speed alone. Four of the ten runs were red for that reason only: before run 49873076884 (`first_frame_ms` 345, target 300), after run 49873031832 (`first_frame_ms` 317), after run 49873093692 (`table_background_cpu_pct` 1.1, target 1), after run 49909778269 (`slow_shell_first_frame_ms` 317 and `task_init_2000_ms` 306, target 300). So the nightly run is no longer red every night, but a slow runner can still turn it red. Not changed here: a looser target or a rerun rule is its own decision.
+
+### What Part C changed
+
+No bench row measures these paths, so they have tests and no number:
+
+- A project settings page reads `.natamux.json` every 2 s only while Settings shows that project (it read for the life of the window).
+- The sidebar skips the walk for the next label change time when its clock is already set (it walked every task line in each render).
+- The All tasks header builds the label menu when the menu opens (it built it in each render).
+- The marks of the word at the caret: the scan runs on the background executor on a shared copy of the text, the newest scan wins, and over 2,000 places show no marks.
+- The side rows of a diff find the spacer of a deleted-only hunk with a running index (it scanned all blocks for each hunk). `diff_open_100000_del_draw_*` is the row above: no change proven.
+- Go to File shares the task's file list (`Arc`) with the picker (it cloned up to 200,000 names at each open), and a deleted task drops its list.
+- The phone page's task list reads with `tasks.scan` and builds the project names once (it cloned every task under the store lock every 5 s).
 
 ## Rollback speed (T-0353, 2026-11-20)
 

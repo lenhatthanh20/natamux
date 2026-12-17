@@ -1,6 +1,7 @@
 //! The phone routes (Scope part 3). Nothing here creates, deletes or edits a task: a phone reads
 //! and answers.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use http_body_util::Full;
@@ -23,6 +24,7 @@ use crate::http::errors::{
 };
 use crate::http::routes::agents::paste_prompt;
 use crate::http::server::AppState;
+use crate::projects::repos::DEFAULT_REPO;
 
 const INDEX: &str = include_str!("page/index.html");
 const APP_JS: &str = include_str!("page/app.js");
@@ -156,8 +158,15 @@ fn pair(state: &AppState, body: Option<Value>) -> Answer {
             log("pair-failed", "refused");
             return error_answer(StatusCode::BAD_REQUEST, "wrong_code", "The code is wrong.");
         }
-        Err(PairError::Locked) => {
-            log("pair-locked", "refused");
+        // No active pairing: nothing to guess, and this route needs no cookie, so no line.
+        Err(PairError::Idle) => {
+            return error_answer(StatusCode::BAD_REQUEST, "wrong_code", "The code is wrong.");
+        }
+        Err(error @ (PairError::Locked | PairError::StillLocked)) => {
+            // One line per lock, not one per try while it holds.
+            if error == PairError::Locked {
+                log("pair-locked", "refused");
+            }
             return error_answer(
                 StatusCode::TOO_MANY_REQUESTS,
                 "locked",
@@ -211,42 +220,85 @@ fn group(state: TaskState) -> &'static str {
     }
 }
 
+/// The fields of a task the phone shows: a small copy, so the task store lock is short.
+struct Row {
+    id: String,
+    title: String,
+    repo: Option<String>,
+    stage: String,
+    state: TaskState,
+    updated_at: String,
+}
+
+fn row_of(task: &Task) -> Row {
+    Row {
+        id: task.id.clone(),
+        title: task.title.clone(),
+        repo: task.repo.clone(),
+        stage: task.stage.clone(),
+        state: task.state,
+        updated_at: task.updated_at.clone(),
+    }
+}
+
+fn row_json(project: &str, row: &Row) -> Value {
+    json!({
+        "id": row.id,
+        "title": row.title,
+        "project": project,
+        "stage": row.stage,
+        "state": row.state.name(),
+        "group": group(row.state),
+        // No "waiting since" field exists: the last change of the task is the wait age.
+        "since": row.updated_at,
+        "updatedAt": row.updated_at,
+    })
+}
+
 fn view(state: &AppState, task: &Task) -> Value {
     let project = state
         .repos
         .get(task.repo.as_deref())
         .map(|repo| repo.name)
         .unwrap_or_default();
-    json!({
-        "id": task.id,
-        "title": task.title,
-        "project": project,
-        "stage": task.stage,
-        "state": task.state.name(),
-        "group": group(task.state),
-        // No "waiting since" field exists: the last change of the task is the wait age.
-        "since": task.updated_at,
-        "updatedAt": task.updated_at,
-    })
+    row_json(&project, &row_of(task))
+}
+
+/// The open tasks as the phone list shows them: needs-you first, then the newest change.
+fn list_body(rows: Vec<Row>, names: &HashMap<String, String>) -> Value {
+    let mut open = rows;
+    open.sort_by(|a, b| {
+        (group(b.state) == "needs-you")
+            .cmp(&(group(a.state) == "needs-you"))
+            .then_with(|| b.updated_at.cmp(&a.updated_at))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+    let list: Vec<Value> = open
+        .iter()
+        .map(|row| {
+            let id = row.repo.as_deref().unwrap_or(DEFAULT_REPO);
+            row_json(names.get(id).map_or("", String::as_str), row)
+        })
+        .collect();
+    json!({ "tasks": list })
 }
 
 async fn tasks(state: Arc<AppState>) -> Answer {
     let read = tokio::task::spawn_blocking(move || {
-        let mut open: Vec<Task> = state
+        // `scan` copies only what the page shows, and only for open tasks.
+        let rows = state
             .tasks
-            .list_tasks(None)
-            .map_err(|error| error.to_string())?
+            .scan(|task| (!task.state.is_finished()).then(|| row_of(task)))
+            .map_err(|error| error.to_string())?;
+        // An unknown project gives an empty name, as `view` does.
+        let names: HashMap<String, String> = state
+            .repos
+            .list()
+            .unwrap_or_default()
             .into_iter()
-            .filter(|task| !task.state.is_finished())
+            .map(|repo| (repo.id, repo.name))
             .collect();
-        // Needs-you first, then the newest change.
-        open.sort_by(|a, b| {
-            (group(b.state) == "needs-you")
-                .cmp(&(group(a.state) == "needs-you"))
-                .then_with(|| b.updated_at.cmp(&a.updated_at))
-        });
-        let list: Vec<Value> = open.iter().map(|task| view(&state, task)).collect();
-        Ok::<_, String>(json!({ "tasks": list }))
+        Ok::<_, String>(list_body(rows, &names))
     })
     .await;
     match read {
@@ -406,26 +458,5 @@ async fn reply(state: Arc<AppState>, device: String, id: String, body: Option<Va
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn reply_text_rules() {
-        let ok = |text: &str| reply_text(Some(json!({ "text": text }))).is_some();
-        assert!(ok("1"));
-        assert!(ok("a\nb"));
-        assert!(!ok(""));
-        assert!(!ok("   "));
-        assert!(!ok("a\u{1b}[31m"));
-        assert!(!ok("tab\there"));
-        assert!(!ok(&"x".repeat(4001)));
-        assert!(ok(&"x".repeat(4000)));
-        assert!(reply_text(None).is_none());
-    }
-
-    #[test]
-    fn cuts_at_a_character_border() {
-        assert_eq!(cut("aéb".into(), 2), "a");
-        assert_eq!(cut("abc".into(), 10), "abc");
-    }
-}
+#[path = "routes_tests.rs"]
+mod tests;

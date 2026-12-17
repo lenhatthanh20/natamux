@@ -346,6 +346,18 @@ impl AgentPanes {
     }
 }
 
+/// The panes to draw. A maximised pane that left the shown ids (its task ended or was closed
+/// elsewhere) is let go, or the grid would stay empty with no way back.
+fn visible_ids<'a>(ids: &'a [String], maximized: &mut Option<String>) -> Vec<&'a String> {
+    if maximized.as_ref().is_some_and(|id| !ids.contains(id)) {
+        *maximized = None;
+    }
+    match maximized {
+        Some(id) => ids.iter().filter(|each| *each == id).collect(),
+        None => ids.iter().collect(),
+    }
+}
+
 impl Render for AgentPanes {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (ids, candidates, layout) = {
@@ -358,10 +370,7 @@ impl Render for AgentPanes {
         let width = *self.width.read(cx);
         let can_add = candidates > 0 && ids.len() < MAX_PANES;
         let header = self.header(ids.len(), can_add, width, cx);
-        let visible: Vec<&String> = match &self.maximized {
-            Some(id) => ids.iter().filter(|each| *each == id).collect(),
-            None => ids.iter().collect(),
-        };
+        let visible = visible_ids(&ids, &mut self.maximized);
         let keys: BTreeSet<String> = visible.iter().map(|id| terminal_key(id, "1")).collect();
         TerminalCache::claim(Owner::Agents, keys, cx);
         let body: AnyElement = if visible.is_empty() {
@@ -438,6 +447,17 @@ mod tests {
             .map(|task| task.id.as_str())
             .collect();
         assert_eq!(offered, ["T-2"]);
+    }
+
+    #[test]
+    fn a_maximised_pane_that_left_the_grid_is_let_go() {
+        let ids: Vec<String> = ["T-2", "T-3"].map(String::from).to_vec();
+        let mut maximized = Some("T-1".to_string());
+        assert_eq!(visible_ids(&ids, &mut maximized), ["T-2", "T-3"]);
+        assert_eq!(maximized, None);
+        let mut maximized = Some("T-3".to_string());
+        assert_eq!(visible_ids(&ids, &mut maximized), ["T-3"]);
+        assert_eq!(maximized.as_deref(), Some("T-3"));
     }
 
     #[test]

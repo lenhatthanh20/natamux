@@ -3,6 +3,7 @@
 //! any field) makes `PATCH /tasks/:id`; Cancel and a save close it.
 
 use gpui::{ClickEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent};
+use natamux_core::tasks::task::normalise_labels;
 use natamux_proto::tasks::task::{TASK_PRIORITIES, Task, TaskChanges};
 use ui::{ContextMenu, prelude::*};
 
@@ -114,6 +115,13 @@ impl EditForm {
         editor.text(cx)
     }
 
+    /// The labels to send, or None when they are the task's own: the daemon limits what a task
+    /// may hold, so an untouched list must not be sent back and rejected.
+    fn changed_labels(&self, cx: &App) -> Option<Vec<String>> {
+        let picked = normalise_labels(&self.labels.read(cx).labels(cx));
+        (picked != normalise_labels(&self.task.labels)).then_some(picked)
+    }
+
     fn save(&mut self, cx: &mut Context<Self>) {
         let title = Self::text(&self.title, cx).trim().to_owned();
         let model = Self::text(&self.model, cx).trim().to_owned();
@@ -125,7 +133,7 @@ impl EditForm {
             title: Some(title),
             description: Some(Self::text(&self.notes, cx)),
             priority: Some(self.priority.clone()),
-            labels: Some(self.labels.read(cx).labels(cx)),
+            labels: self.changed_labels(cx),
             depends_on: Some(parse_task_ids(&Self::text(&self.depends_on, cx))),
             // Empty clears it.
             model: Some(model),

@@ -172,7 +172,12 @@ fn shell_env_on(env: &Env, daemon_url: &str, windows: bool) -> Env {
         let key = path_key(env, windows);
         let path = env.get(&key).map(String::as_str).unwrap_or("");
         let separator = if windows { ';' } else { ':' };
-        let joined = format!("{bin_dir}{separator}{path}");
+        // An empty PATH would leave a trailing separator, which means the current folder.
+        let joined = if path.is_empty() {
+            bin_dir.to_string()
+        } else {
+            format!("{bin_dir}{separator}{path}")
+        };
         // Windows names ignore case: a second `PATH` beside `Path` would make the shell pick one
         // of the two at random.
         if windows {
@@ -366,12 +371,21 @@ mod tests {
         assert_eq!(out["Path"], format!(r"{bin};C:\Windows;C:\tools"));
 
         let none = shell_env_on(&env(&[("NATAMUX_BIN_DIR", bin)]), "u", true);
-        assert_eq!(none["PATH"], format!("{bin};"));
+        assert_eq!(none["PATH"], bin);
 
         // Names are case-sensitive on macOS and Linux, so `Path` there is not the PATH.
         let unix = env(&[("NATAMUX_BIN_DIR", "/app/bin"), ("Path", "/x")]);
         let out = shell_env_on(&unix, "u", false);
-        assert_eq!(out["PATH"], "/app/bin:");
+        assert_eq!(out["PATH"], "/app/bin");
         assert_eq!(out["Path"], "/x");
+    }
+
+    // Regression (T-0469 B6): an empty PATH left a trailing `:`, which means the current folder.
+    #[test]
+    fn an_empty_or_missing_path_becomes_the_bin_folder_alone() {
+        let none = shell_env_on(&env(&[("NATAMUX_BIN_DIR", "/x")]), "u", false);
+        assert_eq!(none["PATH"], "/x");
+        let empty = shell_env_on(&env(&[("NATAMUX_BIN_DIR", "/x"), ("PATH", "")]), "u", false);
+        assert_eq!(empty["PATH"], "/x");
     }
 }

@@ -76,7 +76,10 @@ pub struct ProjectSettingsPage {
     pub(super) checking: bool,
     /// Saves sent so far: a check sent before a save is out of date when it answers.
     pub(super) saves: u32,
+    /// Settings is open on this project: only then the poll reads the file.
+    pub(super) shown: bool,
     _poll: gpui::Task<()>,
+    _watch: Subscription,
     _reads: Vec<gpui::Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -101,6 +104,7 @@ impl ProjectSettingsPage {
         cx: &mut Context<Self>,
     ) -> Self {
         let trust = cx.new(|cx| RepoTrustRow::new(&dashboard, &repo_id, &repo_name, cx));
+        let watch = Dashboard::observe(&dashboard, cx, |page, _, cx| page.follow_shown(cx));
         cx.observe(&trust, |_, _, cx| cx.notify()).detach();
         let mut page = ProjectSettingsPage {
             dashboard,
@@ -121,10 +125,13 @@ impl ProjectSettingsPage {
             submit: cx.focus_handle(),
             checking: false,
             saves: 0,
+            shown: false,
             _poll: Self::poll_file(cx),
             _reads: Vec::new(),
+            _watch: watch,
             _subscriptions: Vec::new(),
         };
+        page.shown = page.is_shown(cx);
         page.read(window, cx);
         page
     }

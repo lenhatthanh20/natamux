@@ -132,12 +132,12 @@ fn stamp_of(meta: &std::fs::Metadata) -> (u128, u64) {
 
 /// A test stops a build after a chunk, as a quit would.
 #[cfg(test)]
-fn stopped(chunk: usize) -> bool {
-    tests::stops_after(chunk)
+fn stopped(repo: &RepoIndex, chunk: usize) -> bool {
+    tests::stops_after(repo, chunk)
 }
 
 #[cfg(not(test))]
-fn stopped(_: usize) -> bool {
+fn stopped(_: &RepoIndex, _: usize) -> bool {
     false
 }
 
@@ -323,9 +323,14 @@ impl WorktreeIndex {
             truncated,
         } = plan;
         for (number, chunk) in work.chunks(CHUNK).enumerate() {
+            // The index is turned off or the project is removed: stop. The callers tell no
+            // failure for a detached index.
+            if self.repo.is_detached() {
+                return Err("the index is off".into());
+            }
             let results = self.parse(chunk, job.as_ref(), planned);
             self.store_chunk(chunk, results, &mut entries, &mut overlay);
-            if stopped(number) {
+            if stopped(&self.repo, number) {
                 return Err("stopped by the test".into());
             }
         }

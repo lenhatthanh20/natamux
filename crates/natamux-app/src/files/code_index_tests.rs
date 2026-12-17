@@ -9,7 +9,7 @@ use natamux_syntax::lookup::{Lookup, Want};
 
 use super::*;
 use crate::app::dashboard::Dashboard;
-use crate::app::fake_daemon::symbols::asked;
+use crate::app::fake_daemon::symbols::{asked, fail_index_put, set_state};
 use crate::app::test_views::{self, Opener};
 use crate::components::dialog::DialogLayer;
 use crate::components::popup_layer::PopupLayer;
@@ -187,4 +187,35 @@ fn on_the_same_lookup_asks_the_daemon(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(asked() > before);
     assert_ne!(last_toast(&dashboard, cx).as_deref(), Some(OFF));
+}
+
+/// T-0469 B17: the daemon did not get the switch, so it shows off again, with a toast.
+#[gpui::test]
+fn a_failing_put_shows_the_toast_and_the_switch_goes_back(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    fail_index_put(true);
+    dashboard.update(cx, |dashboard, cx| dashboard.toggle_code_index(cx));
+    assert!(cx.update(|_, cx| is_on(cx)), "on until the answer comes");
+    cx.run_until_parked();
+    fail_index_put(false);
+    let text = "The code index setting was not saved. Try again.";
+    assert_eq!(last_toast(&dashboard, cx).as_deref(), Some(text));
+    assert!(!dashboard.read_with(cx, |dashboard, _| dashboard.view().code_index));
+    assert!(!cx.update(|_, cx| is_on(cx)));
+}
+
+/// T-0469 B17: state `off` is not a build, so the picker reads it once and stops polling.
+#[gpui::test]
+fn off_the_symbol_picker_reads_the_state_once(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    cx.update(|_, cx| set(true, cx));
+    set_state("off");
+    let before = asked();
+    cx.update(|window, cx| open_workspace_symbols(&dashboard, TASK, |_, _, _| {}, window, cx));
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    cx.run_until_parked();
+    set_state("ready");
+    assert_eq!(asked(), before + 1);
 }

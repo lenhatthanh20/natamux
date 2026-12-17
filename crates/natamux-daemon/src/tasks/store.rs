@@ -10,7 +10,7 @@ use natamux_core::events::schema::validate_task_event;
 use natamux_core::js::iso_from_millis;
 use natamux_core::stages::terminal_lane::pinned_terminals_of;
 use natamux_core::tasks::dependencies::makes_cycle;
-use natamux_core::tasks::inputs::{apply_event_input, update_task_input};
+use natamux_core::tasks::inputs::{apply_event_input, update_task_input_for};
 use natamux_core::tasks::task::validate_task;
 use natamux_proto::events::task_event::{StoredEvent, TaskEvent};
 use natamux_proto::stages::schema::Step;
@@ -228,7 +228,7 @@ impl Store {
     /// changed, and writes nothing when none did.
     pub fn update_task(&mut self, task_id: &str, raw: Option<&Value>) -> TaskResult<Task> {
         let task = self.get_task(task_id)?;
-        let input = update_task_input(raw)?;
+        let input = update_task_input_for(raw, &task.labels)?;
         if let Some(depends_on) = input.get("dependsOn") {
             let depends_on = ids(Some(depends_on));
             self.check_dependencies(task_id, &depends_on)?;

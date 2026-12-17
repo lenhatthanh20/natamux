@@ -41,6 +41,20 @@ fn labels_the_tries_of_a_task_with_a_chosen_id_and_gives_them_default_ids() {
 }
 
 #[test]
+fn a_task_with_ten_labels_still_fans_out_and_keeps_the_try_label() {
+    let fx = Fx::without_runner();
+    let own: Vec<String> = (0..10).map(|n| format!("l{n}")).collect();
+    let source = create(&fx, json!({ "title": "Full", "labels": own }));
+
+    let tries = fan_out(&fx.fan_parts(), &source.id, 1, false).unwrap();
+
+    let label = try_label(&source.id);
+    assert_eq!(tries[0].labels.len(), 10);
+    assert_eq!(tries[0].labels.last(), Some(&label));
+    assert_eq!(fx.task(&source.id).labels.last(), Some(&label));
+}
+
+#[test]
 fn copies_a_task_and_labels_it_and_its_tries_alike() {
     let fx = Fx::without_runner();
     let source = create(

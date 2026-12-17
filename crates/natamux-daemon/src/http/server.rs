@@ -35,6 +35,7 @@ use crate::github::issue_linker::IssueLinker;
 use crate::github::pull_request_watcher::PullRequestWatcher;
 use crate::projects::repos::Repos;
 use crate::security::store::SecurityStore;
+use crate::shared::accept::after_accept_error;
 use crate::shared::event_bus::EventBus;
 use crate::shared::jobs::Jobs;
 use crate::shared::scheduler::Scheduler;
@@ -80,10 +81,16 @@ pub struct AppState {
     pub mobile: Arc<crate::mobile::listener::MobileState>,
 }
 
-/// Serves until the listener fails. Each connection runs on its own task.
+/// Serves for ever; a failed accept is logged and waited out. Each connection runs on its own task.
 pub async fn serve(listener: TcpListener, state: Arc<AppState>) -> std::io::Result<()> {
     loop {
-        let (stream, _) = listener.accept().await?;
+        let (stream, _) = match listener.accept().await {
+            Ok(accepted) => accepted,
+            Err(error) => {
+                tokio::time::sleep(after_accept_error(&error)).await;
+                continue;
+            }
+        };
         // Terminal output and events are small frames: Nagle's algorithm would hold each one
         // until the frame before it is acked.
         let _ = stream.set_nodelay(true);

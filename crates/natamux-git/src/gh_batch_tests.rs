@@ -60,6 +60,27 @@ fn pull_request_node(
         "commits": { "nodes": [{ "commit": { "statusCheckRollup": rollup } }] } })
 }
 
+// Regression (T-0469 B4): only 100 checks are listed, a failure beyond them showed as passing.
+#[test]
+fn the_rollup_state_overrides_a_list_of_passing_checks() {
+    let passing: Vec<_> = (0..100)
+        .map(|_| json!({ "status": "COMPLETED", "conclusion": "SUCCESS" }))
+        .collect();
+    for (state, expected) in [
+        ("FAILURE", "failing"),
+        ("ERROR", "failing"),
+        ("PENDING", "pending"),
+        ("EXPECTED", "pending"),
+        ("SUCCESS", "passing"),
+    ] {
+        let mut node = pull_request_node("OPEN", false, Some(json!(passing)));
+        node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["state"] = json!(state);
+        let answer = batch_answer(json!({ "pr1": node }));
+        let statuses = parse_pull_request_batch(&answer, &[1]).unwrap();
+        assert_eq!(statuses[&1].checks, expected, "{state}");
+    }
+}
+
 #[test]
 fn reads_a_pull_request_address() {
     let github = PullRequestRef {

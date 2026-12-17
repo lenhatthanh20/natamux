@@ -44,6 +44,14 @@ impl RemoteTerminal {
         });
     }
 
+    /// Shows the matches of a new scan and keeps the selection where it is.
+    pub fn replace_matches(&self, matches: Vec<Range>, cx: &mut App) {
+        self.terminal.update(cx, |terminal, cx| {
+            terminal.matches = matches;
+            cx.notify();
+        });
+    }
+
     /// Selects match `index` and scrolls it into view.
     pub fn activate_match(&self, index: usize, cx: &mut App) {
         self.terminal.update(cx, |terminal, cx| {

@@ -53,5 +53,6 @@ pub mod tasks {
     pub mod inputs;
     pub mod state;
     pub mod task;
+    mod task_labels;
     mod task_parts;
 }

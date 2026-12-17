@@ -273,9 +273,10 @@ impl Dashboard {
         }
     }
 
-    /// `forgetTask`: a deleted task leaves the selection, main and the pinned list.
-    fn forget(&mut self, id: &str, cx: &mut Context<Self>) {
+    /// `forgetTask`: a deleted task leaves the selection, main, the pinned list and the file list.
+    pub(crate) fn forget(&mut self, id: &str, cx: &mut Context<Self>) {
         self.data.forget_task(id);
+        self.files.forget_file_list(id);
         self.leave(id, cx);
         if self.view.pinned.iter().any(|pinned| pinned == id) {
             self.toggle_pin(id, cx);

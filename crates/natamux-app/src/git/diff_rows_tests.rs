@@ -218,3 +218,54 @@ fn the_markers_equal_the_old_search_on_generated_diffs() {
     }
     assert!(found > 100, "{found}");
 }
+
+/// The markers as `side_work` found them before C5: a scan of all blocks for each hunk.
+fn scan_all_blocks(diff: &FileDiff, side: &SideRows) -> Vec<(usize, usize)> {
+    let mut markers = Vec::new();
+    let shown = &side.shown[0];
+    let mut line = 0;
+    for (index, hunk) in diff.hunk_rows().iter().enumerate() {
+        let old_shows = hunk
+            .old
+            .clone()
+            .any(|row| shown.get(row as usize).is_some_and(Option::is_some));
+        if hunk.new.is_empty() && !hunk.old.is_empty() && !old_shows {
+            while side
+                .lines
+                .get(line)
+                .is_some_and(|at| at.old || at.row < hunk.new.start)
+            {
+                line += 1;
+            }
+            let spacer = side
+                .blocks
+                .iter()
+                .any(|block| block.line == line && block.kind == BlockKind::Spacer);
+            if !spacer {
+                markers.push((line, index));
+            }
+        }
+    }
+    markers
+}
+
+#[test]
+fn the_markers_of_a_thousand_deleted_only_hunks_equal_the_scan_of_all_blocks() {
+    let old: String = (0..2000).map(|n| format!("line {n}\n")).collect();
+    let new: String = (0..2000)
+        .filter(|n| n % 2 == 0)
+        .map(|n| format!("line {n}\n"))
+        .collect();
+    let diff = diff(Some(&old), &new, &[]);
+    assert_eq!(diff.hunk_rows().len(), 1000);
+    for collapse in [false, true] {
+        let (old_rows, new_rows) = (diff.old_rows(), diff.new_rows());
+        let rows = model::side_rows(&diff.hunk_rows(), Side::New, old_rows, new_rows, collapse);
+        let beside = side_rows(&diff, &rows, true);
+        assert!(beside.blocks.len() >= 1000);
+        assert_eq!(beside.markers, scan_all_blocks(&diff, &beside));
+        let closed = side_rows(&diff, &closed_rows(&diff, collapse), true);
+        assert_eq!(closed.markers.len(), 1000);
+        assert_eq!(closed.markers, scan_all_blocks(&diff, &closed));
+    }
+}

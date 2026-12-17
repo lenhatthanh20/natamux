@@ -2,6 +2,7 @@
 //! the texts of a task's worktree. Enough for the shots and the flow tests; the daemon's index
 //! reads real syntax trees.
 
+use natamux_client::ClientError;
 use natamux_proto::workspaces::symbols::{
     DefinitionQuery, IndexState, SymbolHit, SymbolList, Usage, UsageList, UsageQuery,
 };
@@ -12,6 +13,19 @@ thread_local! {
     /// The index requests this thread has sent. A flow test runs on one thread, so it can check
     /// that a lookup asked for nothing while the code index is off (T-0468).
     static ASKED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// What `symbol_state` answers, and whether the switch's PUT fails; set by flow tests.
+    static STATE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("ready") };
+    static INDEX_PUT_FAILS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub fn set_state(state: &'static str) {
+    STATE.with(|cell| cell.set(state));
+}
+
+#[cfg(test)]
+pub fn fail_index_put(fails: bool) {
+    INDEX_PUT_FAILS.with(|cell| cell.set(fails));
 }
 
 fn count_ask() {
@@ -190,11 +204,22 @@ impl FakeDaemon {
         self.hits(task_id, |name| fuzzy(name, query))
     }
 
+    /// The PUT of the code index switch.
+    pub fn set_symbol_index(&self) -> Answer<()> {
+        if INDEX_PUT_FAILS.with(std::cell::Cell::get) {
+            return Err(ClientError::Status {
+                status: 500,
+                message: "The index switch failed.".to_owned(),
+            });
+        }
+        Ok(())
+    }
+
     pub fn symbol_state(&self, task_id: &str) -> Answer<IndexState> {
         count_ask();
         let files = self.data().worktree(task_id)?.len() as u64;
         Ok(IndexState {
-            state: "ready".into(),
+            state: STATE.with(std::cell::Cell::get).into(),
             files,
             ..IndexState::default()
         })

@@ -184,10 +184,30 @@ fn adds_the_labels_it_is_given_after_the_template_labels() {
     let task = f.templates.create_task("bug-fix", Some(&body)).unwrap();
     assert_eq!(task.labels, ["bug", "ui"]);
 
-    // The sum keeps the task limit.
+    // The sum is cut to the task limit, and the picked labels stay.
     let many: Vec<String> = (0..10).map(|n| format!("l{n}")).collect();
     let body = json!({ "title": "Fix more", "labels": many });
-    assert!(f.templates.create_task("bug-fix", Some(&body)).is_err());
+    let task = f.templates.create_task("bug-fix", Some(&body)).unwrap();
+    assert_eq!(task.labels, many);
+}
+
+#[test]
+fn a_template_with_eight_labels_and_five_picked_makes_ten_labels_with_all_picked() {
+    let f = fixture("fit");
+    let own: Vec<String> = (0..8).map(|n| format!("t{n}")).collect();
+    f.templates
+        .save(Some(
+            &json!({ "name": "Big", "title": "Fix", "labels": own }),
+        ))
+        .unwrap();
+    let picked: Vec<String> = (0..5).map(|n| format!("p{n}")).collect();
+
+    let body = json!({ "title": "Fix it", "labels": picked });
+    let task = f.templates.create_task("big", Some(&body)).unwrap();
+
+    assert_eq!(task.labels.len(), 10);
+    assert_eq!(task.labels[..5], own[..5]);
+    assert_eq!(task.labels[5..], picked);
 }
 
 #[test]
