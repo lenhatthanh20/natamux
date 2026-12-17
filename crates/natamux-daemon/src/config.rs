@@ -209,12 +209,12 @@ fn shell_env_with(env: &Env, daemon_url: &str, windows: bool, registry: Option<&
     out
 }
 
-/// The inherited folders first, then the registry ones that are missing. No empty entry and no
-/// duplicate folder (Windows ignores case).
+/// The registry folders first, in the order a fresh PowerShell has them, then the inherited ones
+/// that are missing. No empty entry and no duplicate folder (Windows ignores case).
 fn merge_paths(inherited: &str, registry: &str) -> String {
     let mut seen: Vec<String> = Vec::new();
     let mut out: Vec<&str> = Vec::new();
-    for folder in inherited.split(';').chain(registry.split(';')) {
+    for folder in registry.split(';').chain(inherited.split(';')) {
         let folder = folder.trim();
         if folder.is_empty() {
             continue;
@@ -490,7 +490,7 @@ mod tests {
     #[test]
     fn task_shells_add_the_registry_folders_once_with_the_bin_folder_first() {
         let bin = r"C:\Natamux\bin";
-        let set = env(&[("NATAMUX_BIN_DIR", bin), ("Path", r"C:\Windows;C:\tools\")]);
+        let set = env(&[("NATAMUX_BIN_DIR", bin), ("Path", r"C:\extra;C:\Windows;C:\tools\")]);
         let registry = r"c:\windows;C:\Program Files\Tailscale;;C:\tools;%SystemRoot%\x";
         let out = shell_env_with(&set, "u", true, Some(registry));
         let paths: Vec<_> = out
@@ -500,7 +500,7 @@ mod tests {
         assert_eq!(paths, ["Path"]);
         assert_eq!(
             out["Path"],
-            format!(r"{bin};C:\Windows;C:\tools\;C:\Program Files\Tailscale;%SystemRoot%\x")
+            format!(r"{bin};c:\windows;C:\Program Files\Tailscale;C:\tools;%SystemRoot%\x;C:\extra")
         );
     }
 
