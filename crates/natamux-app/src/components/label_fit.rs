@@ -5,8 +5,12 @@
 use gpui::AnyElement;
 use ui::prelude::*;
 
-use super::chips::{MORE_PAD, TAG_HEIGHT, TAG_MAX_WIDTH, TAG_PAD, TAG_TEXT, label_tag, more_tag};
+use super::chips::{
+    MORE_PAD, TAG_BORDER, TAG_HEIGHT, TAG_ICON, TAG_ICON_GAP, TAG_MAX_WIDTH, TAG_PAD, TAG_PAD_LEFT,
+    TAG_TEXT, label_tag, more_tag,
+};
 use super::label_colors::label_key;
+use crate::tasks::edit_rules::label_text;
 
 /// Space between two tags of a line, in px at the base rem.
 pub const LINE_GAP: f32 = 5.0;
@@ -45,7 +49,7 @@ pub fn tag_width(text_width: f32, scale: f32, blurred: bool) -> f32 {
     if blurred {
         return TAG_HEIGHT * scale;
     }
-    let frame = TAG_PAD * 2.0 * scale;
+    let frame = (TAG_PAD_LEFT + TAG_ICON + TAG_ICON_GAP + TAG_PAD) * scale + TAG_BORDER;
     (frame + text_width).min(TAG_MAX_WIDTH * scale)
 }
 
@@ -79,7 +83,7 @@ pub fn label_chip_width(name: &str, blurred: bool, window: &Window, cx: &App) ->
     let text = if blurred {
         0.0
     } else {
-        text_width(&label_key(name), scale, window, cx)
+        text_width(&label_text(&label_key(name)), scale, window, cx)
     };
     tag_width(text, scale, blurred)
 }

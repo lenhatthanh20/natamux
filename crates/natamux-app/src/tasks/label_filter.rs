@@ -1,9 +1,9 @@
 //! The label filter of the All tasks header (T-0466): a Label button that opens a menu of the
-//! labels in the list, each with its colour dot, count and a check mark when picked (OR between
+//! labels in the list, each as its label tag with its count and a check mark when picked (OR between
 //! them), then "No label" and "Clear filter". An active filter shows as a chip whose × clears
 //! it. Modelled on `state_filter.rs`.
 
-use gpui::{ClickEvent, Entity, FontWeight, Hsla, Point};
+use gpui::{ClickEvent, Entity, FontWeight, Point};
 use natamux_proto::tasks::task::Task;
 use ui::{ContextMenu, Tooltip, prelude::*};
 
@@ -12,8 +12,8 @@ use super::task_attention::filter_task_refs;
 use super::task_changes::task_of;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::Part;
+use crate::components::chips::label_tag;
 use crate::components::icons::icon_path;
-use crate::components::label_colors::label_colors;
 use crate::components::menu::{MenuLayer, icon_entry};
 
 /// The button's and the chip's text size, height, side padding, gap and radius, in px.
@@ -22,9 +22,8 @@ const HEIGHT: f32 = 24.0;
 const PAD: f32 = 9.0;
 const GAP: f32 = 6.0;
 const RADIUS: f32 = 6.0;
-/// The menu row's gap, dot and count size, in px.
+/// The menu row's gap and count size, in px.
 const ROW_GAP: f32 = 8.0;
-const ROW_DOT: f32 = 8.0;
 const COUNT_TEXT: f32 = 11.0;
 
 /// What the menu offers: from `menu_labels` and `no_label_count`, over the tasks the state filter
@@ -88,8 +87,8 @@ fn change(dashboard: &Entity<Dashboard>, cx: &mut App, edit: impl FnOnce(&mut La
     });
 }
 
-/// A menu row: the check slot, the dot (none for "No label"), the name and the count.
-fn menu_row(dot: Option<Hsla>, name: &str, count: usize, picked: bool) -> AnyElement {
+/// A menu row: the check slot, the label tag (plain muted "No label" for `None`) and the count.
+fn menu_row(name: Option<&str>, count: usize, picked: bool, cx: &App) -> AnyElement {
     let check = div()
         .flex_none()
         .w(rems_from_px(12.0_f32))
@@ -100,21 +99,15 @@ fn menu_row(dot: Option<Hsla>, name: &str, count: usize, picked: bool) -> AnyEle
         .w_full()
         .gap(rems_from_px(ROW_GAP))
         .child(check)
-        .when_some(dot, |row, dot| {
-            row.child(
-                div()
-                    .flex_none()
-                    .size(rems_from_px(ROW_DOT))
-                    .rounded_full()
-                    .bg(dot),
-            )
-        })
+        // A flex row, so the tag keeps its own width and does not stretch to its max.
         .child(
-            div().flex_1().min_w_0().child(
-                Label::new(name.to_string())
+            h_flex().flex_1().min_w_0().child(match name {
+                Some(name) => label_tag(name, false, cx),
+                None => Label::new("No label")
                     .size(ContextMenu::label_size())
-                    .truncate(),
-            ),
+                    .color(Color::Muted)
+                    .into_any_element(),
+            }),
         )
         .child(
             Label::new(count.to_string())
@@ -138,10 +131,8 @@ pub fn open_menu(
         for (name, count) in menu.labels {
             let picked = menu.active.labels.contains(&name);
             let shown = name.clone();
-            let draw = move |_: &mut Window, cx: &mut App| {
-                let dot = label_colors(&shown, cx).dot;
-                menu_row(Some(dot), &shown, count, picked)
-            };
+            let draw =
+                move |_: &mut Window, cx: &mut App| menu_row(Some(&shown), count, picked, cx);
             let pick = dashboard.clone();
             list = list.custom_entry(draw, move |_, cx| {
                 change(&pick, cx, |filter| filter.toggle(&name))
@@ -150,7 +141,7 @@ pub fn open_menu(
         let (no_label, picked) = (menu.no_label, menu.active.no_label);
         let pick = dashboard.clone();
         list = list.separator().custom_entry(
-            move |_, _| menu_row(None, "No label", no_label, picked),
+            move |_, cx| menu_row(None, no_label, picked, cx),
             move |_, cx| change(&pick, cx, LabelFilter::toggle_no_label),
         );
         let reset = icon_entry("Clear filter", "x")
@@ -165,11 +156,23 @@ fn clear(dashboard: &Entity<Dashboard>, cx: &mut App) {
     change(dashboard, cx, |filter| *filter = LabelFilter::default());
 }
 
-/// "Label: bug, ui ×": the active filter; × clears it.
-fn active_chip(dashboard: &Entity<Dashboard>, text: String, cx: &App) -> AnyElement {
+/// "Label: [bug] [ui] ×": the active filter, one tag per picked label; × clears it. `text` is its
+/// tooltip, with every name.
+fn active_chip(
+    dashboard: &Entity<Dashboard>,
+    filter: &LabelFilter,
+    text: String,
+    cx: &App,
+) -> AnyElement {
     let bg = cx.theme().colors().ghost_element_selected;
     let dashboard = dashboard.clone();
+    let muted = |text: &'static str| {
+        Label::new(text)
+            .size(LabelSize::Custom(rems_from_px(TEXT)))
+            .color(Color::Muted)
+    };
     h_flex()
+        .id("label-filter-active")
         .flex_none()
         .h(rems_from_px(HEIGHT))
         .pl(rems_from_px(PAD))
@@ -177,11 +180,10 @@ fn active_chip(dashboard: &Entity<Dashboard>, text: String, cx: &App) -> AnyElem
         .gap(rems_from_px(GAP))
         .rounded(rems_from_px(RADIUS))
         .bg(bg)
-        .child(
-            Label::new(text)
-                .size(LabelSize::Custom(rems_from_px(TEXT)))
-                .truncate(),
-        )
+        .tooltip(Tooltip::text(text))
+        .child(muted("Label:"))
+        .children(filter.labels.iter().map(|name| label_tag(name, false, cx)))
+        .when(filter.no_label, |chip| chip.child(muted("no label")))
         .child(
             IconButton::new("label-filter-clear", IconName::Close)
                 .icon_size(IconSize::XSmall)
@@ -194,8 +196,8 @@ fn active_chip(dashboard: &Entity<Dashboard>, text: String, cx: &App) -> AnyElem
 impl RenderOnce for LabelFilterButton {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let hover = cx.theme().colors().ghost_element_hover;
-        let text = chip_text(&self.dashboard.read(cx).label_filter);
-        let chip = text.map(|text| active_chip(&self.dashboard, text, cx));
+        let filter = &self.dashboard.read(cx).label_filter;
+        let chip = chip_text(filter).map(|text| active_chip(&self.dashboard, filter, text, cx));
         let dashboard = self.dashboard;
         let button = h_flex()
             .id("label-filter")

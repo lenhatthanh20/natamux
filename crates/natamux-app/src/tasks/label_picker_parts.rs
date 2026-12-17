@@ -7,6 +7,7 @@ use gpui::{AnyElement, MouseButton, MouseDownEvent};
 use ui::{Tooltip, prelude::*};
 
 use super::label_picker_rules::{Suggestion, VISIBLE_ROWS};
+use crate::components::chips::{TAG_ICON_GAP, TAG_PAD_LEFT, TAG_RADIUS, label_tag, tag_icon};
 use crate::components::label_colors::{
     PALETTE_LEN, PALETTE_NAMES, label_colors, label_index, label_key, palette_colors,
 };
@@ -19,21 +20,12 @@ pub(super) const LIST_MAX_HEIGHT: f32 = ROW_HEIGHT * VISIBLE_ROWS as f32 + 8.0;
 const CHIP_HEIGHT: f32 = 20.0;
 const CHIP_TEXT: f32 = 12.0;
 const CHIP_MAX_WIDTH: f32 = 200.0;
-const ROW_DOT: f32 = 8.0;
 const SWATCH: f32 = 18.0;
 const GAP: f32 = 5.0;
 const CAPTION: f32 = 11.0;
 
-fn dot(size: f32, color: gpui::Hsla) -> Div {
-    div()
-        .flex_none()
-        .size(rems_from_px(size))
-        .rounded_full()
-        .bg(color)
-}
-
-/// A label of the picker: its name on its colour, and × to remove it; no dot, as every tag.
-/// `ringed` marks the chip the colour row sets; a click on the chip picks it.
+/// A label of the picker: the label tag's look (`label_tag`) with × to remove it, a little taller.
+/// `ringed` marks the chip the colour row sets with an `fg` line; a click on the chip picks it.
 pub fn picker_chip(
     name: &str,
     ringed: bool,
@@ -57,15 +49,15 @@ pub fn picker_chip(
             on_remove(event, window, cx);
         })
         .child(cross);
-    let border = if ringed { colors.border } else { colors.bg };
+    let border = if ringed { colors.fg } else { colors.border };
     h_flex()
         .flex_none()
         .h(rems_from_px(CHIP_HEIGHT))
         .max_w(rems_from_px(CHIP_MAX_WIDTH))
-        .pl(rems_from_px(7.0_f32))
+        .pl(rems_from_px(TAG_PAD_LEFT))
         .pr(rems_from_px(4.0_f32))
-        .gap(rems_from_px(GAP))
-        .rounded(rems_from_px(CHIP_HEIGHT / 2.0))
+        .gap(rems_from_px(TAG_ICON_GAP))
+        .rounded(rems_from_px(TAG_RADIUS))
         .border_1()
         .border_color(border)
         .bg(colors.bg)
@@ -75,6 +67,7 @@ pub fn picker_chip(
             cx.stop_propagation();
             on_pick(event, window, cx);
         })
+        .child(tag_icon(colors.fg))
         .child(
             Label::new(SharedString::from(key))
                 .size(LabelSize::Custom(rems_from_px(CHIP_TEXT)))
@@ -85,8 +78,8 @@ pub fn picker_chip(
         .into_any_element()
 }
 
-/// A type-ahead row: the label's dot, its name and its task count, or the Create row of a new
-/// name with the colour it will get.
+/// A type-ahead row: the label's tag and its task count, or the Create row: "Create", the tag of
+/// the new name and the colour it will get.
 pub fn suggestion_row(
     row: &Suggestion,
     highlighted: bool,
@@ -95,18 +88,26 @@ pub fn suggestion_row(
 ) -> AnyElement {
     let hover = cx.theme().colors().ghost_element_hover;
     let name = row.name().to_string();
-    let (text, note) = match row {
+    let (create, note) = match row {
         Suggestion::Create(name) => {
             let palette = PALETTE_NAMES.get(label_index(name, cx)).copied();
-            let note = format!("new, {}", palette.unwrap_or_default());
-            (format!("Create \"{name}\""), note)
+            (true, format!("new, {}", palette.unwrap_or_default()))
         }
-        Suggestion::Known { name, count } => (name.clone(), count.to_string()),
+        Suggestion::Known { count, .. } => (false, count.to_string()),
     };
     let selector = name.clone();
-    let title = Label::new(text)
-        .size(LabelSize::Custom(rems_from_px(13.0_f32)))
-        .truncate();
+    let title = h_flex()
+        .flex_1()
+        .min_w_0()
+        .gap(rems_from_px(6.0_f32))
+        .when(create, |title| {
+            title.child(
+                Label::new("Create")
+                    .size(LabelSize::Custom(rems_from_px(13.0_f32)))
+                    .color(Color::Muted),
+            )
+        })
+        .child(label_tag(&name, false, cx));
     h_flex()
         .id(SharedString::from(format!("label-row-{name}")))
         .w_full()
@@ -124,8 +125,7 @@ pub fn suggestion_row(
             cx.stop_propagation();
             on_add(event, window, cx);
         })
-        .child(dot(ROW_DOT, label_colors(&name, cx).dot))
-        .child(div().flex_1().min_w_0().child(title))
+        .child(title)
         .child(caption(note))
         .into_any_element()
 }
