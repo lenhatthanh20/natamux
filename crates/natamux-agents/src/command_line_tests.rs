@@ -266,6 +266,22 @@ fn doubles_the_typographic_single_quotes_for_powershell_too() {
 }
 
 #[test]
+fn keeps_double_quotes_for_powershell_5_and_7() {
+    // Windows PowerShell 5.1 drops a `"` inside a native argument; 7.3+ escapes it on its own.
+    assert_eq!(
+        quote_argument("say \"hi\" \\\"x\\", WIN),
+        "$(if ($PSNativeCommandArgumentPassing) { 'say \"hi\" \\\"x\\' } \
+         else { 'say \\\"hi\\\" \\\\\\\"x\\\\' })"
+    );
+    assert_eq!(
+        quote_argument("it's \"x\"", WIN),
+        "$(if ($PSNativeCommandArgumentPassing) { 'it''s \"x\"' } else { 'it''s \\\"x\\\"' })"
+    );
+    assert_eq!(quote_argument("say \"hi\"", POSIX), "'say \"hi\"'");
+    assert_eq!(quote_argument("plain", WIN), "'plain'");
+}
+
+#[test]
 fn drafts_with_claude_code_for_agents_whose_one_run_may_change_files() {
     for agent in ["aider", "cline", "kimi", "crush", "amp", "opencode", "muse"] {
         assert!(!has_one_shot(agent), "{agent}");
