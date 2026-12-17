@@ -189,6 +189,7 @@ pub mod workspaces {
     pub mod symbols {
         pub mod api;
         pub mod blobs;
+        pub mod free_memory;
         pub mod maps;
         pub mod parse;
         pub mod queue;
