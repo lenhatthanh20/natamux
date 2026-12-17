@@ -1,6 +1,6 @@
 # The daemon image for CI and codespace tests (scripts/e2e.sh). Not a supported self-host.
 
-FROM rust@sha256:4cd829461bd5c4d511c32e269da9cb8929223b666519d8004e35fc8d1d771ab7 AS rust-build
+FROM rust@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2 AS rust-build
 RUN apt-get update \
   && apt-get install -y --no-install-recommends build-essential git pkg-config \
   && rm -rf /var/lib/apt/lists/*
