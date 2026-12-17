@@ -369,6 +369,27 @@ fn t20_the_labels_typed_reach_the_new_task(cx: &mut TestAppContext) {
     assert_eq!(seen, [want.clone(), want]);
 }
 
+/// Regression (T-0472 F10, M1): a typed label over the limit stops Mod+Enter; the text stays
+/// and the error shows.
+#[gpui::test]
+fn t20_a_typed_label_over_the_limit_blocks_the_start(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    type_text(cx, TITLE);
+    press(cx, "tab");
+    let long = "x".repeat(30);
+    type_text(cx, &long);
+    press(cx, "mod-enter");
+    cx.run_until_parked();
+    assert!(started(&dashboard, cx).is_empty());
+    assert!(trust_dialog(cx).is_none());
+    assert!(is_open(cx));
+    let picker = dialog.read_with(cx, |dialog, _| dialog.labels.clone());
+    let typed = picker.read_with(cx, |picker, cx| picker.input_box().text(cx));
+    assert_eq!(typed, long);
+    assert!(picker.read_with(cx, |picker, _| picker.error().is_some()));
+}
+
 #[gpui::test]
 fn t20_opens_with_the_labels_it_is_given(cx: &mut TestAppContext) {
     let (_, dashboard, cx) = test_views::init_opener(cx);

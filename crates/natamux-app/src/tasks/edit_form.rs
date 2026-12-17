@@ -117,23 +117,29 @@ impl EditForm {
 
     /// The labels to send, or None when they are the task's own: the daemon limits what a task
     /// may hold, so an untouched list must not be sent back and rejected.
-    fn changed_labels(&self, cx: &App) -> Option<Vec<String>> {
-        let picked = normalise_labels(&self.labels.read(cx).labels(cx));
+    fn changed_labels(&self, picked: &[String]) -> Option<Vec<String>> {
+        let picked = normalise_labels(picked);
         (picked != normalise_labels(&self.task.labels)).then_some(picked)
     }
 
-    fn save(&mut self, cx: &mut Context<Self>) {
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = Self::text(&self.title, cx).trim().to_owned();
         let model = Self::text(&self.model, cx).trim().to_owned();
         if title.is_empty() || model_error(&model).is_some() || self.busy {
             return;
         }
+        let picked = self
+            .labels
+            .update(cx, |labels, cx| labels.labels_to_save(window, cx));
+        let Some(picked) = picked else {
+            return;
+        };
         self.busy = true;
         let changes = TaskChanges {
             title: Some(title),
             description: Some(Self::text(&self.notes, cx)),
             priority: Some(self.priority.clone()),
-            labels: self.changed_labels(cx),
+            labels: self.changed_labels(&picked),
             depends_on: Some(parse_task_ids(&Self::text(&self.depends_on, cx))),
             // Empty clears it.
             model: Some(model),
@@ -198,16 +204,16 @@ impl Render for EditForm {
         let save = busy(action_button("edit-save", "Save"), self.busy)
             .key_binding(key_hint("mod-enter", off))
             .disabled(off)
-            .on_click(cx.listener(|this, _, _, cx| this.save(cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.save(window, cx)));
         v_flex()
             .id(SharedString::from(format!("edit-{}", self.task.id)))
             .key_context("NatamuxEdit")
             // Mod+Enter saves from any field.
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let held = &event.keystroke.modifiers;
                 if event.keystroke.key == "enter" && held.secondary() {
                     cx.stop_propagation();
-                    this.save(cx);
+                    this.save(window, cx);
                 }
             }))
             .child(

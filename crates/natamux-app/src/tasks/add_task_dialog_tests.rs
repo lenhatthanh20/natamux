@@ -12,7 +12,7 @@ use natamux_proto::tasks::task::Task;
 use super::AddTaskDialog;
 use crate::app::dashboard::Dashboard;
 use crate::app::fake_daemon;
-use crate::app::test_driver::{activate, click_on, press, text_of, type_text};
+use crate::app::test_driver::{activate, click_on, is_focused, press, text_of, type_text};
 use crate::app::test_views::{self, Counted};
 use crate::components::dialog::DialogLayer;
 use crate::tasks::label_picker_rules::Suggestion;
@@ -226,4 +226,29 @@ fn esc_in_the_labels_field_closes_the_list_first(cx: &mut TestAppContext) {
     press(cx, "escape");
     cx.run_until_parked();
     assert!(!cx.update(|_, cx| DialogLayer::is_open(cx)));
+}
+
+/// Regression (T-0472 F10, M1/M3): a typed label that cannot be saved stops Enter and Mod+Enter.
+/// The box keeps the text and shows the error, and no task or Start a task dialog appears.
+#[gpui::test]
+fn a_typed_label_over_the_limit_blocks_add_and_start(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    type_text(cx, "Fix it");
+    press(cx, "tab");
+    let long = "x".repeat(30);
+    type_text(cx, &long);
+    let picker = dialog.read_with(cx, |dialog, _| dialog.labels.clone());
+    press(cx, "mod-enter");
+    cx.run_until_parked();
+    assert!(start_title(cx).is_none());
+    press(cx, "shift-tab");
+    press(cx, "enter");
+    cx.run_until_parked();
+    assert!(titled(&dashboard, "Fix it", cx).is_empty());
+    let typed = picker.read_with(cx, |picker, cx| picker.input_box().text(cx));
+    assert_eq!(typed, long);
+    assert!(picker.read_with(cx, |picker, _| picker.error().is_some()));
+    let input = picker.read_with(cx, |picker, _| picker.input_box().clone());
+    assert!(is_focused(&input, cx));
 }

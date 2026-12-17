@@ -155,32 +155,11 @@ pub fn home_of(env: &Env) -> PathBuf {
 /// an app started from the Dock) a shell reads non-ASCII input, such as Vietnamese, as Meta keys
 /// and garbles it.
 pub fn shell_env(env: &Env, daemon_url: &str) -> Env {
-    let registry = if cfg!(windows) {
-        registry_path(env)
-    } else {
-        None
-    };
-    shell_env_with(env, daemon_url, cfg!(windows), registry.as_deref())
+    shell_env_on(env, daemon_url, cfg!(windows))
 }
 
-#[cfg(test)]
 fn shell_env_on(env: &Env, daemon_url: &str, windows: bool) -> Env {
-    shell_env_with(env, daemon_url, windows, None)
-}
-
-/// `registry` is the machine and user PATH from the Windows registry. A fresh PowerShell reads it,
-/// but the app or daemon may have started with an older or thinner PATH.
-fn shell_env_with(env: &Env, daemon_url: &str, windows: bool, registry: Option<&str>) -> Env {
-    let mut merged_env = env.clone();
-    if let Some(registry) = registry.filter(|_| windows) {
-        let key = path_key(env, windows);
-        let inherited = env.get(&key).map(String::as_str).unwrap_or("");
-        let merged = merge_paths(inherited, registry);
-        merged_env.retain(|name, _| !name.eq_ignore_ascii_case("PATH"));
-        merged_env.insert(key, merged);
-    }
-    let env = &merged_env;
-    let mut out = merged_env.clone();
+    let mut out = env.clone();
     let no_locale = ["LC_ALL", "LC_CTYPE", "LANG"]
         .iter()
         .all(|name| env.get(*name).is_none_or(|value| value.is_empty()));
@@ -268,8 +247,31 @@ fn parse_reg_path(output: &str) -> Option<&str> {
     })
 }
 
-/// Machine PATH, then user PATH, read when a shell starts so a program installed later is found
-/// without a restart. `reg` ships with Windows, so no registry crate is needed.
+/// Windows: adds the machine and user PATH from the registry, as a fresh PowerShell has them. The
+/// app or daemon may have started with an older or thinner PATH. Called at each shell start, so a
+/// program installed while the daemon runs is found without a restart. `bin_dir` stays first, so
+/// the app's `natamux` wins.
+pub fn with_registry_path(env: &mut Env, bin_dir: Option<&str>) {
+    if cfg!(windows)
+        && let Some(registry) = registry_path(env)
+    {
+        add_registry_path(env, &registry, bin_dir);
+    }
+}
+
+fn add_registry_path(env: &mut Env, registry: &str, bin_dir: Option<&str>) {
+    let key = path_key(env, true);
+    let inherited = env.get(&key).map(String::as_str).unwrap_or("");
+    let mut merged = merge_paths(inherited, registry);
+    if let Some(bin_dir) = bin_dir {
+        merged = merge_paths(&merged, bin_dir);
+    }
+    // A second `PATH` beside `Path` would make the shell pick one of the two at random.
+    env.retain(|name, _| !name.eq_ignore_ascii_case("PATH"));
+    env.insert(key, merged);
+}
+
+/// Machine PATH, then user PATH. `reg` ships with Windows, so no registry crate is needed.
 fn registry_path(env: &Env) -> Option<String> {
     let keys = [
         r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
@@ -455,8 +457,7 @@ mod tests {
     #[test]
     fn task_shells_find_the_sibling_rust_cli_first() {
         let set = env(&[("NATAMUX_BIN_DIR", "/app/bin"), ("PATH", "/usr/bin")]);
-        // Not `shell_env`: on Windows it would add the registry PATH of the machine.
-        let out = shell_env_on(&set, "http://127.0.0.1:4317", cfg!(windows));
+        let out = shell_env(&set, "http://127.0.0.1:4317");
         let separator = if cfg!(windows) { ';' } else { ':' };
         assert_eq!(out["PATH"], format!("/app/bin{separator}/usr/bin"));
     }
@@ -486,7 +487,8 @@ mod tests {
     }
 
     // Regression: a shell started with an old PATH did not find `tailscale`, which a fresh
-    // PowerShell finds through the registry PATH.
+    // PowerShell finds through the registry PATH. T-0472: the registry is read at each shell
+    // start, not once at daemon start, so the merge runs on the spawn env.
     #[test]
     fn task_shells_add_the_registry_folders_once_with_the_bin_folder_first() {
         let bin = r"C:\Natamux\bin";
@@ -495,7 +497,8 @@ mod tests {
             ("Path", r"C:\extra;C:\Windows;C:\tools\"),
         ]);
         let registry = r"c:\windows;C:\Program Files\Tailscale;;C:\tools;%SystemRoot%\x";
-        let out = shell_env_with(&set, "u", true, Some(registry));
+        let mut out = shell_env_on(&set, "u", true);
+        add_registry_path(&mut out, registry, Some(bin));
         let paths: Vec<_> = out
             .keys()
             .filter(|name| name.eq_ignore_ascii_case("PATH"))

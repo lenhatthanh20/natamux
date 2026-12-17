@@ -179,11 +179,21 @@ fn an_older_daemon_asks_for_an_update() {
 #[test]
 fn the_poll_stops_when_the_code_or_the_phone_page_is_gone() {
     use crate::app::settings_rules::SettingsPage;
-    assert!(poll_goes_on(true, Some(&SettingsPage::Phone)));
-    assert!(!poll_goes_on(false, Some(&SettingsPage::Phone)), "no code");
+    assert!(poll_goes_on(true, Some(&SettingsPage::Phone), false));
     assert!(
-        !poll_goes_on(true, Some(&SettingsPage::General)),
+        !poll_goes_on(false, Some(&SettingsPage::Phone), false),
+        "no code"
+    );
+    assert!(
+        !poll_goes_on(true, Some(&SettingsPage::General), false),
         "other page"
     );
-    assert!(!poll_goes_on(true, None), "Settings closed");
+    assert!(!poll_goes_on(true, None, false), "Settings closed");
+}
+
+// Regression (T-0472 F12): Strict hid the code, but the poll read the devices every 3 s on.
+#[test]
+fn the_poll_stops_in_strict_mode() {
+    use crate::app::settings_rules::SettingsPage;
+    assert!(!poll_goes_on(true, Some(&SettingsPage::Phone), true));
 }

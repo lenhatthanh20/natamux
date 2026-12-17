@@ -17,6 +17,13 @@ impl NewWorkspaceDialog {
         if self.busy || blocked_reason(&self.form(cx), &self.choice()).is_some() {
             return;
         }
+        // A typed label that cannot be saved stops the start, so the text is not lost.
+        let labels = self
+            .labels
+            .update(cx, |labels, cx| labels.labels_to_save(window, cx));
+        if labels.is_none() {
+            return;
+        }
         let Some(source) = self.dashboard.read(cx).source().cloned() else {
             return;
         };

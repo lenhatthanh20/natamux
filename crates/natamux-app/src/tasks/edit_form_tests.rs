@@ -254,9 +254,29 @@ fn a_save_sends_the_labels_only_when_they_changed(cx: &mut TestAppContext) {
     let labels_box = form.read_with(cx, |form, _| form.labels_box.clone());
     cx.update(|window, cx| labels_box.set_text("fresh,", window, cx));
     cx.run_until_parked();
-    form.update(cx, |form, cx| form.save(cx));
+    form.update_in(cx, |form, window, cx| form.save(window, cx));
     cx.run_until_parked();
     let patches = fake_daemon::shared().patches();
     let sent = patches[1].labels.clone().expect("labels were sent");
     assert!(sent.contains(&"fresh".to_string()));
+}
+
+/// Regression (T-0472 F10, M3): a typed label over the limit stops Save; nothing is sent and the
+/// text stays with the error.
+#[gpui::test]
+fn a_typed_label_over_the_limit_blocks_the_save(cx: &mut TestAppContext) {
+    let (root, _, cx) = root(cx);
+    let details = parts(&root, cx).details;
+    let form = open_form(&details, cx);
+    let labels_box = form.read_with(cx, |form, _| form.labels_box.clone());
+    let long = "x".repeat(30);
+    cx.update(|window, cx| labels_box.set_text(long.as_str(), window, cx));
+    cx.run_until_parked();
+    press(cx, "mod-enter");
+    cx.run_until_parked();
+    assert!(fake_daemon::shared().patches().is_empty());
+    assert_eq!(text_of(&labels_box, cx), long);
+    assert!(is_focused(&labels_box, cx));
+    let picker = form.read_with(cx, |form, _| form.labels.clone());
+    assert!(picker.read_with(cx, |picker, _| picker.error().is_some()));
 }

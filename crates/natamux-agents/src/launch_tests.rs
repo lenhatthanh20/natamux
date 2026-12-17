@@ -128,7 +128,7 @@ fn starts_copilot_without_an_alt_screen_flag_in_every_mode() {
     };
     assert_eq!(
         launch("copilot", quotes),
-        "copilot --allow-all-tools -i $(if ($PSNativeCommandArgumentPassing) { 'Write \"## Revision N\"' } else { 'Write \\\"## Revision N\\\"' })"
+        "copilot --allow-all-tools -i $(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'Write \"## Revision N\"' } else { 'Write \\\"## Revision N\\\"' })"
     );
 }
 
@@ -491,7 +491,7 @@ fn escapes_a_windows_path_in_the_codex_trust_override() {
     );
     // The `"` of the TOML string needs the PowerShell 5.1 form too; 7.3+ takes the plain one.
     assert!(codex.contains(
-        r#"-c $(if ($PSNativeCommandArgumentPassing) { 'projects={"C:\\work\\T-0001"={trust_level="trusted"}}' } else { 'projects={\"C:\\work\\T-0001\"={trust_level=\"trusted\"}}' })"#
+        r#"-c $(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'projects={"C:\\work\\T-0001"={trust_level="trusted"}}' } else { 'projects={\"C:\\work\\T-0001\"={trust_level=\"trusted\"}}' })"#
     ));
 }
 
