@@ -28,6 +28,7 @@ fn lists_the_app_pages_the_projects_then_add_project() {
             NavItem::Page(SettingsPage::Editor),
             NavItem::Page(SettingsPage::Agents),
             NavItem::Page(SettingsPage::Security),
+            NavItem::Page(SettingsPage::Phone),
             NavItem::Shortcuts,
             project("r1"),
             project("r2"),
@@ -43,6 +44,7 @@ fn lists_the_app_pages_the_projects_then_add_project() {
             "Editor",
             "Agents",
             "Security",
+            "Phone",
             "Keyboard shortcuts",
             "Add project\u{2026}"
         ]

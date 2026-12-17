@@ -600,7 +600,8 @@ jobs:
             palette palette-query palette-no-match palette-jump shortcuts account-menu
             settings settings-general settings-appearance settings-editor settings-agents
             settings-agent-sheet
-            settings-search settings-security settings-security-warning projects project-settings
+            settings-search settings-security settings-security-warning settings-phone settings-phone-strict
+            projects project-settings
             project-settings-tab-general
             project-settings-tab-json project-settings-json-error project-settings-trust import-issues sign-in
             sign-in-error add-menu menu-bar details-empty rail-closed-panel changes-over-main
@@ -653,7 +654,8 @@ jobs:
             palette palette-query palette-no-match palette-jump shortcuts account-menu
             settings settings-general settings-appearance settings-editor settings-agents
             settings-agent-sheet
-            settings-search settings-security settings-security-warning projects project-settings
+            settings-search settings-security settings-security-warning settings-phone settings-phone-strict
+            projects project-settings
             project-settings-tab-general
             project-settings-tab-json project-settings-json-error project-settings-trust import-issues sign-in
             sign-in-error add-menu menu-bar details-empty rail-closed-panel changes-over-main

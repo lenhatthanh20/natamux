@@ -290,6 +290,10 @@ impl Render for SettingsView {
                         ]
                     }
                     SettingsPage::Security => vec![header, self.security_page(cx)],
+                    SettingsPage::Phone => {
+                        let content = self.phone.content(window, cx);
+                        vec![header, scroll_body("settings-phone", content)]
+                    }
                     SettingsPage::Project(_) => vec![header, div().flex_1().into_any_element()],
                     app => {
                         let body = self.app_page(app, cx);
@@ -298,6 +302,9 @@ impl Render for SettingsView {
                 }
             }
         };
+        if found.is_some() || page != SettingsPage::Phone {
+            self.phone.hidden();
+        }
         let nav = self.nav(&page, found.as_ref(), query, window, cx);
         h_flex()
             .size_full()

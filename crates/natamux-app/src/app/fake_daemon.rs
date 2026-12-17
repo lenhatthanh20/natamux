@@ -59,6 +59,7 @@ struct Data {
     projects: projects::ProjectsState,
     custom_agents: Vec<CustomAgent>,
     security: Option<natamux_core::security::SecurityState>,
+    mobile: mobile::MobileState,
     next_number: u32,
     feeds: Vec<UnboundedSender<DashboardEvent>>,
     link: FakeLink,
@@ -143,6 +144,7 @@ impl Data {
             projects: projects::ProjectsState::seeded(),
             custom_agents: Vec::new(),
             security: None,
+            mobile: mobile::MobileState::default(),
             next_number: 200,
             feeds: Vec::new(),
             link: FakeLink::Live,
@@ -642,6 +644,9 @@ mod bench;
 
 #[path = "fake_security.rs"]
 mod security;
+
+#[path = "fake_mobile.rs"]
+mod mobile;
 
 #[cfg(test)]
 #[path = "fake_daemon_tests.rs"]
