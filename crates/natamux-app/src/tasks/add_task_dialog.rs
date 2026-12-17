@@ -302,6 +302,11 @@ impl DialogView for AddTaskDialog {
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.start(window, cx);
     }
+
+    /// Esc with the label list open closes only the list.
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.labels.update(cx, |labels, cx| labels.close_list(window, cx))
+    }
 }
 
 impl Render for AddTaskDialog {

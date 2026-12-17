@@ -203,3 +203,27 @@ fn t17_mod_enter_keeps_the_picked_labels(cx: &mut TestAppContext) {
     let labels = picker.read_with(cx, |picker, cx| picker.labels(cx));
     assert_eq!(labels, ["hotfix", "ui"]);
 }
+
+/// T-0473 manual test M1.3: Esc with the label list open closes only the list and keeps the
+/// typed text; the next Esc closes the dialog.
+#[gpui::test]
+fn esc_in_the_labels_field_closes_the_list_first(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    press(cx, "tab");
+    type_text(cx, "b");
+    let picker = dialog.read_with(cx, |dialog, _| dialog.labels.clone());
+    let shown = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| picker.read(cx).list_visible(window, cx))
+    };
+    assert!(shown(cx));
+    press(cx, "escape");
+    cx.run_until_parked();
+    assert!(!shown(cx));
+    assert!(cx.update(|_, cx| DialogLayer::is_open(cx)));
+    let typed = picker.read_with(cx, |picker, cx| picker.input_box().text(cx));
+    assert_eq!(typed, "b");
+    press(cx, "escape");
+    cx.run_until_parked();
+    assert!(!cx.update(|_, cx| DialogLayer::is_open(cx)));
+}
