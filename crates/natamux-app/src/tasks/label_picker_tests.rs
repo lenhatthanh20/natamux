@@ -2,7 +2,7 @@
 //! comma adds what was typed, a swatch sets the colour of a label on every task, and Reset clears
 //! it.
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use natamux_proto::tasks::task::Task;
 
 use crate::app::dashboard::Dashboard;
@@ -96,4 +96,35 @@ fn a_failed_save_puts_the_chips_back_to_the_stored_labels(cx: &mut TestAppContex
         stored
     );
     assert_eq!(task(&dashboard, cx).labels, stored);
+}
+
+/// Regression (T-0472 F10): a typed label over the limits was dropped without a word when the
+/// dialog or the form saved. `checked_labels` gives the error instead; empty text is fine.
+#[gpui::test]
+fn checked_labels_refuses_typed_text_that_cannot_be_a_label(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let ten: Vec<String> = (0..10).map(|n| format!("l{n}")).collect();
+    let picker = |labels: &[String], cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            cx.new(|cx| super::LabelPicker::new(dashboard.clone(), labels, None, window, cx))
+        })
+    };
+    let checked = |picker: &Entity<super::LabelPicker>, typed: &str, cx: &mut VisualTestContext| {
+        let input = picker.read_with(cx, |picker, _| picker.input_box().clone());
+        cx.update(|window, cx| input.set_text(typed, window, cx));
+        cx.run_until_parked();
+        picker.read_with(cx, |picker, cx| picker.checked_labels(cx))
+    };
+    let one = picker(&["bug".to_string()], cx);
+    let long = "x".repeat(25);
+    assert!(checked(&one, &long, cx).is_err());
+    assert_eq!(checked(&one, "", cx), Ok(vec!["bug".to_string()]));
+    assert_eq!(checked(&one, "  ", cx), Ok(vec!["bug".to_string()]));
+    assert_eq!(
+        checked(&one, "UI", cx),
+        Ok(vec!["bug".to_string(), "ui".to_string()])
+    );
+    let full = picker(&ten, cx);
+    assert!(checked(&full, "eleventh", cx).is_err());
+    assert_eq!(checked(&full, "l3", cx), Ok(ten.clone()));
 }

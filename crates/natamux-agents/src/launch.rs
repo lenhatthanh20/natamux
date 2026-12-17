@@ -163,17 +163,21 @@ pub fn quote_argument(value: &str, platform: Platform) -> String {
                 return plain;
             }
             // PowerShell 5.1 passes a `"` unescaped to a native program, so the agent would see
-            // many arguments. 7.3+ escapes it itself (the variable is set only there).
+            // many arguments. 7.3+ escapes it itself (the variable is set only there), unless
+            // the user set it to `Legacy`, which passes like 5.1.
             let escaped = powershell_string(value, true);
-            format!("$(if ($PSNativeCommandArgumentPassing) {{ {plain} }} else {{ {escaped} }})")
+            let new_passing = "$PSNativeCommandArgumentPassing -notin $null,'Legacy'";
+            format!("$(if ({new_passing}) {{ {plain} }} else {{ {escaped} }})")
         }
         Platform::Posix => format!("'{}'", value.replace('\'', "'\\''")),
     }
 }
 
 /// A single-quoted PowerShell string. With `escape_double`, `"` gets the Windows command line
-/// escape: a backslash before it, and the backslashes just before it doubled.
+/// escape: a backslash before it, and the backslashes just before it doubled. Trailing
+/// backslashes are doubled only when 5.1 wraps the value in quotes, which it does for whitespace.
 fn powershell_string(value: &str, escape_double: bool) -> String {
+    let wrapped = escape_double && value.contains(char::is_whitespace);
     let mut out = String::from("'");
     let mut slashes = 0;
     for c in value.chars() {
@@ -187,7 +191,7 @@ fn powershell_string(value: &str, escape_double: bool) -> String {
             out.push(c);
         }
     }
-    out.push_str(&"\\".repeat(if escape_double { slashes } else { 0 }));
+    out.push_str(&"\\".repeat(if wrapped { slashes } else { 0 }));
     out.push('\'');
     out
 }

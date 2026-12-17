@@ -823,9 +823,18 @@ async fn a_failed_save_leaves_mobile_off_and_nothing_listening() {
     let d = daemon("mobile-save-fails", true).await;
     // A folder where the settings file belongs: the save cannot replace it.
     std::fs::create_dir_all(d.root.join("data/mobile/settings.json")).unwrap();
-    let (port, status, body) = put_on(&d).await;
-    assert!(status >= 400, "{status} {body}");
-    assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
+    // A parallel test can bind the same free port after our socket closes, so a port that
+    // answers is retried with a new one; a leaked socket answers in every round.
+    let mut closed = false;
+    for _ in 0..5 {
+        let (port, status, body) = put_on(&d).await;
+        assert!(status >= 400, "{status} {body}");
+        if TcpStream::connect(("127.0.0.1", port)).await.is_err() {
+            closed = true;
+            break;
+        }
+    }
+    assert!(closed, "the failed save left a socket listening");
     let (_, body) = d.call(Method::GET, "/mobile", Some(TOKEN)).await;
     assert_eq!(
         (body["on"].clone(), body["running"].clone()),

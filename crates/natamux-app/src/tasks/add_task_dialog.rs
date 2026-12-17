@@ -132,17 +132,20 @@ impl AddTaskDialog {
         add_blocked_reason(self.no_projects(cx), &self.typed(cx))
     }
 
-    fn add(&mut self, cx: &mut Context<Self>) {
+    fn add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.busy || self.blocked_reason(cx).is_some() {
             return;
         }
+        let Some(labels) = self.labels_to_save(window, cx) else {
+            return;
+        };
         let title = self.typed(cx);
         let repo = task_repo(&self.dashboard.read(cx).data.repos, self.repo.as_deref());
         let input = NewTaskInput {
             title,
             parent_id: None,
             repo: repo.clone(),
-            labels: self.labels.read(cx).labels(cx),
+            labels,
         };
         let template = self.template.clone();
         self.busy = true;
@@ -168,14 +171,21 @@ impl AddTaskDialog {
 
     /// Mod+Enter and the Start a task button.
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(labels) = self.labels_to_save(window, cx) else {
+            return;
+        };
         let typed = self.typed(cx);
         let title = (!typed.is_empty()).then_some(typed);
-        let labels = self.labels.read(cx).labels(cx);
         let dashboard = self.dashboard.clone();
         cx.emit(DismissEvent);
         window.defer(cx, move |window, cx| {
             new_workspace_dialog::open_with(&dashboard, None, title, &labels, window, cx);
         });
+    }
+
+    fn labels_to_save(&self, window: &mut Window, cx: &mut App) -> Option<Vec<String>> {
+        self.labels
+            .update(cx, |labels, cx| labels.labels_to_save(window, cx))
     }
 
     fn open_select(
@@ -326,10 +336,10 @@ impl Render for AddTaskDialog {
             .border_color(colors.border)
             .bg(colors.editor_background)
             // Enter adds; Mod+Enter is the dialog layer's.
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "enter" && !event.keystroke.modifiers.modified() {
                     cx.stop_propagation();
-                    this.add(cx);
+                    this.add(window, cx);
                 }
             }))
             .child(self.title.clone());
@@ -352,7 +362,7 @@ impl Render for AddTaskDialog {
             .when_some(blocked, |button, reason| {
                 button.tooltip(Tooltip::text(reason))
             })
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.add(cx)));
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.add(window, cx)));
         let mut frame = DialogFrame::new(
             "Add a task",
             cx.listener(|_, _, _, cx| cx.emit(DismissEvent)),

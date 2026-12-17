@@ -296,7 +296,9 @@ impl PhoneRows {
         self.save(json!({ "hosts": hosts }), Field::Hosts, cx);
     }
 
-    /// `POST /mobile/pairing`: a new code replaces the one shown; the poll starts again.
+    /// `GET /mobile/devices`, then `POST /mobile/pairing`: a new code replaces the one shown; the
+    /// poll starts again. The fresh list is the one the code compares with, so a phone paired
+    /// since the page last read (another window, the CLI) is not taken for a new one.
     pub fn pair(&mut self, cx: &mut Context<SettingsView>) {
         let Some(source) = self.dashboard.read(cx).source().cloned() else {
             return;
@@ -304,20 +306,26 @@ impl PhoneRows {
         if self.locked(cx) {
             return;
         }
-        let answer = source.new_pairing();
+        let devices = source.mobile_devices();
         cx.spawn(async move |view, cx| {
-            let answer = answer.await;
-            view.update(cx, |view, cx| view.phone.paired(answer, cx))
+            let before = devices.await.ok().map(|list| list.devices);
+            let answer = source.new_pairing().await;
+            view.update(cx, |view, cx| view.phone.paired(answer, before, cx))
                 .ok();
         })
         .detach();
     }
 
+    /// `before` is the device list read just before the code; None when that read failed.
     fn paired(
         &mut self,
         answer: Result<MobilePairing, ClientError>,
+        before: Option<Vec<MobileDevice>>,
         cx: &mut Context<SettingsView>,
     ) {
+        if let Some(devices) = before {
+            self.devices = devices;
+        }
         match answer {
             Ok(pairing) => {
                 self.code = Some(ShownCode {
@@ -444,7 +452,9 @@ fn start_poll(cx: &mut Context<SettingsView>) -> Task<()> {
             let read = view.update(cx, |view, cx| {
                 let dashboard = view.phone.dashboard.read(cx);
                 // Settings can close without a render that calls `hidden`.
-                let go_on = poll_goes_on(view.phone.code.is_some(), dashboard.settings.as_ref());
+                let page = dashboard.settings.as_ref();
+                let strict = view.phone.strict(cx);
+                let go_on = poll_goes_on(view.phone.code.is_some(), page, strict);
                 let source = dashboard.source().cloned().filter(|_| go_on);
                 if source.is_none() {
                     view.phone.stop_code();
@@ -477,3 +487,7 @@ fn is_enter(event: &KeyDownEvent) -> bool {
 
 #[path = "settings_phone_render.rs"]
 mod render;
+
+#[cfg(test)]
+#[path = "settings_phone_tests.rs"]
+mod tests;

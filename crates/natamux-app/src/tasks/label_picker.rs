@@ -133,15 +133,44 @@ impl LabelPicker {
         }
     }
 
-    /// The labels to save: the chips, and a valid name still typed in the box.
+    /// The labels to preview: the chips, and a valid name still typed in the box.
     pub fn labels(&self, cx: &App) -> Vec<String> {
         add_label(&self.labels, &self.input.text(cx)).unwrap_or_else(|_| self.labels.clone())
+    }
+
+    /// The labels to save, or why the typed text cannot be one. Empty text is not an error.
+    pub fn checked_labels(&self, cx: &App) -> Result<Vec<String>, String> {
+        add_label(&self.labels, &self.input.text(cx)).map_err(|error| error.message())
+    }
+
+    /// `checked_labels` for a save. On an error the box shows it and keeps the focus, so the
+    /// typed text is fixed, not lost.
+    pub fn labels_to_save(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<String>> {
+        match self.checked_labels(cx) {
+            Ok(labels) => Some(labels),
+            Err(error) => {
+                self.error = Some(error);
+                let focus = self.input.focus_handle(cx);
+                window.focus(&focus, cx);
+                cx.notify();
+                None
+            }
+        }
     }
 
     /// The text box, for the edit form's flow tests.
     #[cfg(test)]
     pub fn input_box(&self) -> &TextBox {
         &self.input
+    }
+
+    #[cfg(test)]
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
     }
 
     /// The rows of the type-ahead for what is typed now.

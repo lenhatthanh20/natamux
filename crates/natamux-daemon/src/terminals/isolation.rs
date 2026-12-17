@@ -17,6 +17,8 @@ use natamux_proto::projects::security::IsolationView;
 use natamux_pty::sandbox_plan::{isolate_command, landlock_abi};
 use natamux_pty::{Env, SpawnOptions};
 
+use crate::config::with_registry_path;
+
 use super::isolation_network::tcp_ports;
 use super::isolation_plan::{CLAUDE_WRITE_DIRS, PlanInput, isolated_env, plan_of};
 use super::login_path::use_login_path;
@@ -315,11 +317,13 @@ pub fn with_child_env(spawn: Arc<SpawnPty>) -> Arc<SpawnPty> {
 }
 
 /// An agent the user starts by hand in a shell finds its hooks there: the files are written at
-/// each shell start, and only there, not on the output path.
+/// each shell start, and only there, not on the output path. The Windows registry PATH is read
+/// here too, so a program installed while the daemon runs is found.
 pub fn with_hook_files(spawn: Arc<SpawnPty>, bin_dir: Option<String>) -> Arc<SpawnPty> {
     Arc::new(move |mut options: SpawnOptions| {
         // The shell is the program that needs the login PATH; the daemon itself does not wait.
         use_login_path(&mut options.env, bin_dir.as_deref());
+        with_registry_path(&mut options.env, bin_dir.as_deref());
         prepare_agent_hooks(&options.cwd, WorkspaceHooks { claude_code: true });
         (*spawn)(options)
     })

@@ -270,15 +270,43 @@ fn keeps_double_quotes_for_powershell_5_and_7() {
     // Windows PowerShell 5.1 drops a `"` inside a native argument; 7.3+ escapes it on its own.
     assert_eq!(
         quote_argument("say \"hi\" \\\"x\\", WIN),
-        "$(if ($PSNativeCommandArgumentPassing) { 'say \"hi\" \\\"x\\' } \
+        "$(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'say \"hi\" \\\"x\\' } \
          else { 'say \\\"hi\\\" \\\\\\\"x\\\\' })"
     );
     assert_eq!(
         quote_argument("it's \"x\"", WIN),
-        "$(if ($PSNativeCommandArgumentPassing) { 'it''s \"x\"' } else { 'it''s \\\"x\\\"' })"
+        "$(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'it''s \"x\"' } \
+         else { 'it''s \\\"x\\\"' })"
     );
     assert_eq!(quote_argument("say \"hi\"", POSIX), "'say \"hi\"'");
     assert_eq!(quote_argument("plain", WIN), "'plain'");
+}
+
+// Regression (T-0472 F2): 7.3+ with `$PSNativeCommandArgumentPassing = 'Legacy'` passes like 5.1,
+// so the `"` must be escaped there too. Unset (5.1, 7.0-7.2) also takes the escaped branch.
+#[test]
+fn legacy_passing_on_powershell_7_takes_the_escaped_branch() {
+    let quoted = quote_argument("say \"hi\"", WIN);
+    assert!(
+        quoted.starts_with("$(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') {"),
+        "{quoted}"
+    );
+}
+
+// Regression (T-0472 F3): 5.1 wraps an argument in quotes only when it has whitespace. Without
+// it, a doubled trailing `\` reached the agent as `\\`.
+#[test]
+fn doubles_trailing_backslashes_only_when_powershell_5_wraps_the_value() {
+    assert!(
+        quote_argument("a\"b\\", WIN).ends_with("else { 'a\\\"b\\' })"),
+        "{}",
+        quote_argument("a\"b\\", WIN)
+    );
+    assert!(
+        quote_argument("a \"b\\", WIN).ends_with("else { 'a \\\"b\\\\' })"),
+        "{}",
+        quote_argument("a \"b\\", WIN)
+    );
 }
 
 #[test]

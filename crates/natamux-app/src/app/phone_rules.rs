@@ -77,9 +77,10 @@ pub fn code_still_shown(ends_at: &str, now_ms: i64, paired: bool) -> bool {
 }
 
 /// The pairing poll reads on only while a code shows and the Phone page is on screen: a hidden
-/// page or closed Settings must not read the devices every few seconds.
-pub fn poll_goes_on(code_shown: bool, page: Option<&SettingsPage>) -> bool {
-    code_shown && page == Some(&SettingsPage::Phone)
+/// page or closed Settings must not read the devices every few seconds. Strict hides the code,
+/// so it stops the poll too.
+pub fn poll_goes_on(code_shown: bool, page: Option<&SettingsPage>, strict: bool) -> bool {
+    code_shown && page == Some(&SettingsPage::Phone) && !strict
 }
 
 /// The switch shows on only while the page runs, so one click after Strict or a port clash
