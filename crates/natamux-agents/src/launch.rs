@@ -158,18 +158,38 @@ pub fn quote_argument(value: &str, platform: Platform) -> String {
         // PowerShell also ends a quoted string at the typographic single quotes, which titles of
         // imported issues often hold. Doubling each one keeps it inside the string.
         Platform::Windows => {
-            let mut out = String::from("'");
-            for c in value.chars() {
-                out.push(c);
-                if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
-                    out.push(c);
-                }
+            let plain = powershell_string(value, false);
+            if !value.contains('"') {
+                return plain;
             }
-            out.push('\'');
-            out
+            // PowerShell 5.1 passes a `"` unescaped to a native program, so the agent would see
+            // many arguments. 7.3+ escapes it itself (the variable is set only there).
+            let escaped = powershell_string(value, true);
+            format!("$(if ($PSNativeCommandArgumentPassing) {{ {plain} }} else {{ {escaped} }})")
         }
         Platform::Posix => format!("'{}'", value.replace('\'', "'\\''")),
     }
+}
+
+/// A single-quoted PowerShell string. With `escape_double`, `"` gets the Windows command line
+/// escape: a backslash before it, and the backslashes just before it doubled.
+fn powershell_string(value: &str, escape_double: bool) -> String {
+    let mut out = String::from("'");
+    let mut slashes = 0;
+    for c in value.chars() {
+        if escape_double && c == '"' {
+            out.push_str(&"\\".repeat(slashes));
+            out.push('\\');
+        }
+        slashes = if c == '\\' { slashes + 1 } else { 0 };
+        out.push(c);
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            out.push(c);
+        }
+    }
+    out.push_str(&"\\".repeat(if escape_double { slashes } else { 0 }));
+    out.push('\'');
+    out
 }
 
 /// A prompt that starts with `-` (an imported issue title) would read as an option of the agent.

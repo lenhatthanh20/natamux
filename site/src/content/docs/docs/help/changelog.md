@@ -16,6 +16,7 @@ All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/r
 - Fix: Windows task terminals find agent CLIs again.
 - Fix: daemon listener and timers survive one failure; PR status counts all checks; files with a UTF-8 BOM are read.
 - Fix: terminal find follows new output; Go to File keeps an early Enter; several speed fixes.
+- Fix: on Windows, an agent prompt with double quotes (the Review stage prompt) was split into many arguments and the agent refused to start. It now reaches the agent as one argument, in Windows PowerShell 5.1 and 7.
 
 ## v1.3.0 (2026-12-15)
 
