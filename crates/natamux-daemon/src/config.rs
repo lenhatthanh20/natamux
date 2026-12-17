@@ -155,11 +155,32 @@ pub fn home_of(env: &Env) -> PathBuf {
 /// an app started from the Dock) a shell reads non-ASCII input, such as Vietnamese, as Meta keys
 /// and garbles it.
 pub fn shell_env(env: &Env, daemon_url: &str) -> Env {
-    shell_env_on(env, daemon_url, cfg!(windows))
+    let registry = if cfg!(windows) {
+        registry_path(env)
+    } else {
+        None
+    };
+    shell_env_with(env, daemon_url, cfg!(windows), registry.as_deref())
 }
 
+#[cfg(test)]
 fn shell_env_on(env: &Env, daemon_url: &str, windows: bool) -> Env {
-    let mut out = env.clone();
+    shell_env_with(env, daemon_url, windows, None)
+}
+
+/// `registry` is the machine and user PATH from the Windows registry. A fresh PowerShell reads it,
+/// but the app or daemon may have started with an older or thinner PATH.
+fn shell_env_with(env: &Env, daemon_url: &str, windows: bool, registry: Option<&str>) -> Env {
+    let mut merged_env = env.clone();
+    if let Some(registry) = registry.filter(|_| windows) {
+        let key = path_key(env, windows);
+        let inherited = env.get(&key).map(String::as_str).unwrap_or("");
+        let merged = merge_paths(inherited, registry);
+        merged_env.retain(|name, _| !name.eq_ignore_ascii_case("PATH"));
+        merged_env.insert(key, merged);
+    }
+    let env = &merged_env;
+    let mut out = merged_env.clone();
     let no_locale = ["LC_ALL", "LC_CTYPE", "LANG"]
         .iter()
         .all(|name| env.get(*name).is_none_or(|value| value.is_empty()));
@@ -186,6 +207,89 @@ fn shell_env_on(env: &Env, daemon_url: &str, windows: bool) -> Env {
         out.insert(key, joined);
     }
     out
+}
+
+/// The registry folders first, in the order a fresh PowerShell has them, then the inherited ones
+/// that are missing. No empty entry and no duplicate folder (Windows ignores case).
+fn merge_paths(inherited: &str, registry: &str) -> String {
+    let mut seen: Vec<String> = Vec::new();
+    let mut out: Vec<&str> = Vec::new();
+    for folder in registry.split(';').chain(inherited.split(';')) {
+        let folder = folder.trim();
+        if folder.is_empty() {
+            continue;
+        }
+        let same = folder.trim_end_matches('\\').to_ascii_lowercase();
+        if !seen.contains(&same) {
+            seen.push(same);
+            out.push(folder);
+        }
+    }
+    out.join(";")
+}
+
+/// Replaces `%NAME%` with the value from `env`; an unknown name stays as it is.
+fn expand_vars(text: &str, env: &Env) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find('%') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('%') else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let name = &after[..end];
+        let found = env
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value);
+        match found {
+            Some(value) if !name.is_empty() => out.push_str(value),
+            _ => out.push_str(&rest[start..start + end + 2]),
+        }
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The value of a `reg query` output line such as `    Path    REG_EXPAND_SZ    C:\a;C:\b`.
+fn parse_reg_path(output: &str) -> Option<&str> {
+    output.lines().find_map(|line| {
+        let line = line.trim();
+        let (name, rest) = line.split_once(char::is_whitespace)?;
+        if !name.eq_ignore_ascii_case("Path") {
+            return None;
+        }
+        let rest = rest.trim_start();
+        let (kind, value) = rest.split_once(char::is_whitespace)?;
+        matches!(kind, "REG_SZ" | "REG_EXPAND_SZ").then(|| value.trim())
+    })
+}
+
+/// Machine PATH, then user PATH, read when a shell starts so a program installed later is found
+/// without a restart. `reg` ships with Windows, so no registry crate is needed.
+fn registry_path(env: &Env) -> Option<String> {
+    let keys = [
+        r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+        r"HKCU\Environment",
+    ];
+    let system_root = std::env::var_os("SystemRoot")?;
+    let mut parts = Vec::new();
+    for key in keys {
+        // The full path: the PATH being repaired must not decide which `reg` runs.
+        let reg = Path::new(&system_root).join(r"System32\reg.exe");
+        let output = std::process::Command::new(reg)
+            .args(["query", key, "/v", "Path"])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        if let Some(value) = parse_reg_path(&text) {
+            parts.push(expand_vars(value, env));
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join(";"))
 }
 
 /// The name of the PATH variable. On Windows it is usually `Path`.
@@ -351,7 +455,8 @@ mod tests {
     #[test]
     fn task_shells_find_the_sibling_rust_cli_first() {
         let set = env(&[("NATAMUX_BIN_DIR", "/app/bin"), ("PATH", "/usr/bin")]);
-        let out = shell_env(&set, "http://127.0.0.1:4317");
+        // Not `shell_env`: on Windows it would add the registry PATH of the machine.
+        let out = shell_env_on(&set, "http://127.0.0.1:4317", cfg!(windows));
         let separator = if cfg!(windows) { ';' } else { ':' };
         assert_eq!(out["PATH"], format!("/app/bin{separator}/usr/bin"));
     }
@@ -378,6 +483,43 @@ mod tests {
         let out = shell_env_on(&unix, "u", false);
         assert_eq!(out["PATH"], "/app/bin");
         assert_eq!(out["Path"], "/x");
+    }
+
+    // Regression: a shell started with an old PATH did not find `tailscale`, which a fresh
+    // PowerShell finds through the registry PATH.
+    #[test]
+    fn task_shells_add_the_registry_folders_once_with_the_bin_folder_first() {
+        let bin = r"C:\Natamux\bin";
+        let set = env(&[
+            ("NATAMUX_BIN_DIR", bin),
+            ("Path", r"C:\extra;C:\Windows;C:\tools\"),
+        ]);
+        let registry = r"c:\windows;C:\Program Files\Tailscale;;C:\tools;%SystemRoot%\x";
+        let out = shell_env_with(&set, "u", true, Some(registry));
+        let paths: Vec<_> = out
+            .keys()
+            .filter(|name| name.eq_ignore_ascii_case("PATH"))
+            .collect();
+        assert_eq!(paths, ["Path"]);
+        assert_eq!(
+            out["Path"],
+            format!(
+                r"{bin};c:\windows;C:\Program Files\Tailscale;C:\tools;%SystemRoot%\x;C:\extra"
+            )
+        );
+    }
+
+    #[test]
+    fn registry_entries_expand_variables_and_parse_from_reg_output() {
+        let set = env(&[("SystemRoot", r"C:\Windows")]);
+        assert_eq!(
+            expand_vars(r"%SYSTEMROOT%\a;%NOPE%;50%", &set),
+            r"C:\Windows\a;%NOPE%;50%"
+        );
+        let out =
+            "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    C:\\a;C:\\b c\r\n";
+        assert_eq!(parse_reg_path(out), Some(r"C:\a;C:\b c"));
+        assert_eq!(parse_reg_path("    Other    REG_SZ    x"), None);
     }
 
     // Regression (T-0469 B6): an empty PATH left a trailing `:`, which means the current folder.
