@@ -181,6 +181,9 @@ fn the_poll_stops_when_the_code_or_the_phone_page_is_gone() {
     use crate::app::settings_rules::SettingsPage;
     assert!(poll_goes_on(true, Some(&SettingsPage::Phone)));
     assert!(!poll_goes_on(false, Some(&SettingsPage::Phone)), "no code");
-    assert!(!poll_goes_on(true, Some(&SettingsPage::General)), "other page");
+    assert!(
+        !poll_goes_on(true, Some(&SettingsPage::General)),
+        "other page"
+    );
     assert!(!poll_goes_on(true, None), "Settings closed");
 }
