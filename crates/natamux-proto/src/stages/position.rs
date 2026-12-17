@@ -106,6 +106,9 @@ pub fn describe_condition(path: &BranchPath) -> String {
             let verb = if not { "does not contain" } else { "contains" };
             format!("{place} {verb} \"{contains}\"")
         }
+        Some(Condition::Label { label }) => {
+            format!("Label is {}{label}", if not { "not " } else { "" })
+        }
     }
 }
 

@@ -70,6 +70,14 @@ pub fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let quiet = matches!(
+        argv.first().map(String::as_str),
+        Some("hook" | "statusline")
+    );
+    if let (false, Err(message)) = (quiet, natamux_client::config::app_dir()) {
+        eprintln!("Error: {message}");
+        return ExitCode::FAILURE;
+    }
     let env = Env::from_process();
     let code = runtime.block_on(run_cli(
         &argv,

@@ -112,6 +112,7 @@ The `type` of `when` picks the fields.
 | `output` | `section` | no | A heading. Only the lines under it count. |
 | `output` | `contains` | yes | The text to look for. The match ignores case. |
 | `command` | `run` | yes | A shell command. The condition holds when it exits with 0. |
+| `label` | `label` | yes | A task label, at most 24 characters. The condition holds when the task has the label. Case and extra spaces do not count. |
 
 ```json title=".natamux.json"
 {
@@ -127,6 +128,11 @@ The `type` of `when` picks the fields.
       "when": { "type": "command", "run": "test -f .no-review" },
       "not": true,
       "stages": [{ "id": "review", "kind": "review", "gate": "manual" }]
+    },
+    {
+      "id": "manual",
+      "when": { "type": "label", "label": "manual test" },
+      "stages": [{ "id": "manual-test", "kind": "agent", "gate": "auto" }]
     }
   ]
 }
@@ -135,6 +141,7 @@ The `type` of `when` picks the fields.
 - The check happens when the stage before the branch ends. For a stage that waits for approval, that is when you approve.
 - A `command` runs in the worktree with the shell of your system, and stops after 10 minutes. A command that fails to start or times out means the condition does not hold.
 - A missing file means the condition does not hold.
+- A `label` is checked when the task reaches the branch, that is when the stage before it ends. A label added later has no effect on this task.
 - Only the last path can leave out `when`. An earlier path without `when` is an error.
 - No path holds and there is no Otherwise path: the task skips the branch.
 

@@ -219,4 +219,25 @@ mod of_a_branch {
             [error("after-plan", "Give the command to run")]
         );
     }
+
+    #[test]
+    fn refuses_an_empty_or_too_long_label_condition() {
+        let with = |label: &str| {
+            let first = json!({"id": "small", "when": {"type": "label", "label": label},
+                "stages": [{"id": "implement", "kind": "agent", "gate": "auto"}]});
+            issues(branch(first, other()))
+        };
+        assert_eq!(
+            with(" "),
+            [error("after-plan", "Give the label to look for")]
+        );
+        assert_eq!(
+            with(&"a".repeat(25)),
+            [error(
+                "after-plan",
+                "Too big: expected string to have <=24 characters"
+            )]
+        );
+        assert!(with(&"a".repeat(24)).is_empty());
+    }
 }

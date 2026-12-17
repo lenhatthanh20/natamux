@@ -43,6 +43,7 @@ fn field_label(field: &str) -> &str {
         "output" => "Output file",
         "sections" => "Required sections",
         "command" => "Command",
+        "label" => "Label",
         "check" => "Check command",
         "doneWhen" => "Finished when",
         "agent" => "Agent",

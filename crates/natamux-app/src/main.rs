@@ -566,6 +566,10 @@ use natamux_client::{Client, ClientError, Config};
 
 fn main() -> ExitCode {
     perf::report::mark_start();
+    if let Err(message) = natamux_client::config::app_dir() {
+        eprintln!("natamux-app: {message}");
+        return ExitCode::FAILURE;
+    }
     daemon::process::make_folder_private();
     app::update::init_offline();
     perf::report::timed("log_trim_ms", app::app_log::trim_at_start);

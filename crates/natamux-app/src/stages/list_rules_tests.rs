@@ -89,6 +89,17 @@ fn a_path_caption_says_its_condition() {
         path_condition(&path(Some(run), None)),
         "if test -f .no-review succeeds"
     );
+    let label = Condition::Label {
+        label: "manual test".into(),
+    };
+    assert_eq!(
+        path_condition(&path(Some(label.clone()), None)),
+        "if label is manual test"
+    );
+    assert_eq!(
+        path_condition(&path(Some(label), Some(true))),
+        "if label is not manual test"
+    );
     let file = Condition::Output {
         file: "plan.md".into(),
         section: Some("Size".into()),

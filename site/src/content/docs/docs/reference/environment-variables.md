@@ -91,6 +91,12 @@ The desktop app starts the daemon and sets these for it. It passes your other `N
 | `NATAMUX_REPO_DIR` | The repository an older version asked for, if any. Not set on a new install |
 | `NATAMUX_PATH_PENDING` | `1` on macOS and Linux: the PATH of your login shell comes after the start. The daemon serves at once and waits for it only before it runs a program, and does not pass the variable on |
 
+The app reads one variable itself:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NATAMUX_APP_DIR` | none | An absolute path that replaces the whole user data folder: data, daemon token, `daemon-port`, view state and logs. Used as is, with no `Natamux` added. The app and the `natamux` command read it, and the daemon's task terminals inherit it. A relative path stops the app and the command with `NATAMUX_APP_DIR must be an absolute path`; an empty one is ignored. The machine settings file does not move. Made for manual tests that run a second app beside your own |
+
 The Rust app uses `--smoke` and `--shot` for CI checks. `NATAMUX_UPDATE_AS_VERSION` overrides the running version for update tests.
 
 ## Test stack in Docker

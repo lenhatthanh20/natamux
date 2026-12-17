@@ -39,12 +39,16 @@ pub fn update_path(steps: &[Step], path_id: &str, change: impl Fn(&mut BranchPat
 pub enum ConditionType {
     Output,
     Command,
+    Label,
 }
 
 /// A condition to start from. It is not valid until the person fills it in.
 pub fn blank_condition(kind: ConditionType) -> Condition {
     match kind {
         ConditionType::Command => Condition::Command { run: String::new() },
+        ConditionType::Label => Condition::Label {
+            label: String::new(),
+        },
         ConditionType::Output => Condition::Output {
             file: "plan.md".to_string(),
             section: None,
@@ -53,17 +57,18 @@ pub fn blank_condition(kind: ConditionType) -> Condition {
     }
 }
 
-fn type_of(when: &Condition) -> ConditionType {
+pub fn condition_type(when: &Condition) -> ConditionType {
     match when {
         Condition::Command { .. } => ConditionType::Command,
         Condition::Output { .. } => ConditionType::Output,
+        Condition::Label { .. } => ConditionType::Label,
     }
 }
 
 /// The condition with another type; the same one when the type does not change.
 pub fn retype_condition(when: Option<&Condition>, kind: ConditionType) -> Condition {
     match when {
-        Some(same) if type_of(same) == kind => same.clone(),
+        Some(same) if condition_type(same) == kind => same.clone(),
         _ => blank_condition(kind),
     }
 }
@@ -74,6 +79,7 @@ pub enum ConditionField {
     Section,
     Contains,
     Run,
+    Label,
 }
 
 /// One field of a condition. An empty section is left out.
@@ -81,6 +87,9 @@ pub fn edit_condition(when: &Condition, field: ConditionField, value: &str) -> C
     match (when, field) {
         (Condition::Command { .. }, ConditionField::Run) => Condition::Command {
             run: value.to_string(),
+        },
+        (Condition::Label { .. }, ConditionField::Label) => Condition::Label {
+            label: value.to_string(),
         },
         (
             Condition::Output {
@@ -113,6 +122,7 @@ pub struct ConditionProblems {
     pub section: Option<String>,
     pub contains: Option<String>,
     pub run: Option<String>,
+    pub label: Option<String>,
 }
 
 pub fn condition_problems_by_field(when: &Condition) -> ConditionProblems {
@@ -123,6 +133,7 @@ pub fn condition_problems_by_field(when: &Condition) -> ConditionProblems {
             "section" => &mut problems.section,
             "contains" => &mut problems.contains,
             "run" => &mut problems.run,
+            "label" => &mut problems.label,
             _ => continue,
         };
         slot.get_or_insert(message);

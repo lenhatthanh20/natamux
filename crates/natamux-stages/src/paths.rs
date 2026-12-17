@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use natamux_proto::stages::position::describe_condition;
 use natamux_proto::stages::schema::{BranchPath, Condition, StageBranch};
+use natamux_proto::tasks::label_names::normalise_label;
 
 use crate::checks::{OUTPUT_TAIL_CHARS, RunCommand, TIMED_OUT, section_body, tail_chars};
 
@@ -16,6 +17,8 @@ pub struct PathInput {
     pub cwd: PathBuf,
     /// The paths the task has. The settings may have changed since the task was made.
     pub paths: Vec<String>,
+    /// The labels of the task, as stored.
+    pub labels: Vec<String>,
 }
 
 /// The path taken (None when the task skips the branch), and why, for people.
@@ -91,6 +94,26 @@ pub fn command_holds(run: &str, cwd: &Path, run_command: &RunCommand) -> Held {
     }
 }
 
+/// The task has the label. Both sides are compared in the normal form.
+pub fn label_holds(label: &str, labels: &[String]) -> Held {
+    let want = normalise_label(label);
+    let holds = labels.iter().any(|each| normalise_label(each) == want);
+    let path = BranchPath {
+        id: String::new(),
+        name: None,
+        when: Some(Condition::Label {
+            label: label.trim().into(),
+        }),
+        not: Some(!holds),
+        stages: Vec::new(),
+    };
+    Held {
+        holds,
+        because: describe_condition(&path),
+        trouble: false,
+    }
+}
+
 /// Takes the first path whose condition holds; a path without one is the Otherwise path. With
 /// none, the task skips the branch. Nothing here fails the stage that ends.
 pub fn pick_path(branch: &StageBranch, input: &PathInput, run_command: &RunCommand) -> PickedPath {
@@ -121,6 +144,7 @@ pub fn pick_path(branch: &StageBranch, input: &PathInput, run_command: &RunComma
                 contains,
             } => file_holds(file, section.as_deref(), contains, &input.folder),
             Condition::Command { run } => command_holds(run, &input.cwd, run_command),
+            Condition::Label { label } => label_holds(label, &input.labels),
         };
         if held.holds != (path.not == Some(true)) {
             return PickedPath {

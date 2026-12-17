@@ -8,8 +8,8 @@ use ui::{Switch, ToggleState, prelude::*};
 
 use super::branch_dialog_fields::{BranchFields, PathFields};
 use super::editor_branches::{
-    ConditionType, condition_problems_by_field, remove_path, retype_condition, set_otherwise,
-    set_path_condition,
+    ConditionType, condition_problems_by_field, condition_type, remove_path, retype_condition,
+    set_otherwise, set_path_condition,
 };
 use super::pipeline_editor::PipelineEditor;
 use super::stage_fields_view::{Choice, LiveField, change, open_choices, select};
@@ -174,25 +174,26 @@ fn condition_selects(
             })
         }
     };
-    let on_command = matches!(when, Condition::Command { .. });
+    let kinds = [
+        (ConditionType::Output, "File has text"),
+        (ConditionType::Command, "Command succeeds"),
+        (ConditionType::Label, "Label"),
+    ];
+    let current = condition_type(when);
+    let current_text = kinds
+        .iter()
+        .find_map(|(kind, text)| (*kind == current).then_some(*text))
+        .unwrap_or("File has text");
     let kind_set = set.clone();
     let type_when = when.clone();
     let kind_button = select(
         SharedString::from(format!("condition-type-{}", card.path.id)),
-        if on_command {
-            "Command succeeds"
-        } else {
-            "File has text"
-        },
+        current_text,
     )
     .on_click(move |event: &ClickEvent, window, cx| {
-        let choices = [
-            (ConditionType::Output, "File has text"),
-            (ConditionType::Command, "Command succeeds"),
-        ]
-        .map(|(kind, label)| {
+        let choices = kinds.map(|(kind, label)| {
             let (set, when) = (kind_set.clone(), type_when.clone());
-            let checked = (kind == ConditionType::Command) == on_command;
+            let checked = kind == current;
             Choice::new(label, Some(checked), move |_, cx| {
                 set(cx, retype_condition(Some(&when), kind), not)
             })
@@ -222,7 +223,7 @@ fn condition_selects(
     .into_any_element()
 }
 
-/// The rows of a condition: "If", then the command, or the file, section and text.
+/// The rows of a condition: "If", then the command, the label, or the file, section and text.
 fn condition_rows(
     card: &PathCard,
     own: &PathFields,
@@ -240,6 +241,18 @@ fn condition_rows(
             )
             .error(problems.run)
             .control(input(&own.run, Some(300.), cx))
+            .into_any_element(),
+        );
+        return rows;
+    }
+    if matches!(when, Condition::Label { .. }) {
+        rows.push(
+            SettingsRow::new(
+                SharedString::from(format!("path-label-{}", card.path.id)),
+                "Label",
+            )
+            .error(problems.label)
+            .control(input(&own.label, Some(300.), cx))
             .into_any_element(),
         );
         return rows;

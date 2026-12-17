@@ -455,12 +455,18 @@ pub fn folder() -> Option<PathBuf> {
     )
 }
 
-/// `os` is `std::env::consts::OS`. Linux and the rest follow the XDG data folder.
+/// `os` is `std::env::consts::OS`. `NATAMUX_APP_DIR` wins on every OS; a relative one gives no
+/// folder (the app stops at start). Linux and the rest follow the XDG data folder.
 pub fn folder_for(
     os: &str,
     var: impl Fn(&str) -> Option<std::ffi::OsString>,
     exists: impl Fn(&Path) -> bool,
 ) -> Option<PathBuf> {
+    match natamux_client::config::app_dir_for(os, &var) {
+        Ok(Some(folder)) => return Some(folder),
+        Err(_) => return None,
+        Ok(None) => {}
+    }
     let set = |name: &str| {
         var(name)
             .filter(|value| !value.is_empty())

@@ -207,6 +207,17 @@ fn says_its_condition_in_words() {
         describe_condition(&pr_review()),
         "test -f .no-review does not succeed"
     );
+    let label = Condition::Label {
+        label: "manual test".into(),
+    };
+    assert_eq!(
+        describe_condition(&only(Some(label.clone()), None)),
+        "Label is manual test"
+    );
+    assert_eq!(
+        describe_condition(&only(Some(label), Some(true))),
+        "Label is not manual test"
+    );
     assert_eq!(describe_condition(&only(None, None)), "Otherwise");
     assert_eq!(describe_condition(&only(None, Some(true))), "Otherwise");
 }

@@ -39,6 +39,7 @@ pub mod tasks {
     pub mod attachments;
     pub mod data_files;
     pub mod job;
+    pub mod label_names;
     pub mod ports;
     pub mod task;
     pub mod template;

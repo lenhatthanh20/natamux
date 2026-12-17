@@ -330,6 +330,41 @@ fn the_data_folder_follows_each_os() {
 }
 
 #[test]
+fn the_app_dir_variable_moves_the_folder_on_every_os() {
+    let env = |value: &'static str| {
+        move |name: &str| match name {
+            "NATAMUX_APP_DIR" => Some(value.into()),
+            "HOME" => Some("/Users/an".into()),
+            "LOCALAPPDATA" => Some("C:\\Users\\an\\AppData\\Local".into()),
+            _ => None,
+        }
+    };
+    let none = |_: &Path| false;
+    assert_eq!(
+        folder_for("macos", env("/tmp/box/natamux"), none),
+        Some(PathBuf::from("/tmp/box/natamux"))
+    );
+    assert_eq!(
+        folder_for("linux", env("/tmp/box"), none),
+        Some(PathBuf::from("/tmp/box"))
+    );
+    assert_eq!(
+        folder_for("windows", env("C:\\box"), none),
+        Some(PathBuf::from("C:\\box"))
+    );
+    // Empty: the normal folder. Relative: no folder, never the real one.
+    assert_eq!(
+        folder_for("macos", env(""), none),
+        Some(PathBuf::from(
+            "/Users/an/Library/Application Support/Natamux"
+        ))
+    );
+    assert_eq!(folder_for("macos", env("box"), none), None);
+    assert_eq!(folder_for("linux", env("box"), none), None);
+    assert_eq!(folder_for("windows", env("box"), none), None);
+}
+
+#[test]
 fn the_windows_data_folder_is_local_unless_only_the_old_roaming_one_exists() {
     let env = |name: &str| match name {
         "LOCALAPPDATA" => Some("C:\\Users\\an\\AppData\\Local".into()),

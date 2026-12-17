@@ -28,6 +28,10 @@ pnpm --dir site build
 
 Every action in `.github/workflows/` is pinned to a full commit SHA. When adding an action, pin it the same way.
 
+## Manual testing
+
+To try a branch's app on the owner's Mac without building it there, see [Manual testing](manual-testing.md). An agent fetches the CI build and drives a second app in a sandbox.
+
 ## Dependencies
 
 Ask before adding a package or Rust crate. `site/` has its own pnpm project, pinned in `site/package.json`; use pnpm only there.

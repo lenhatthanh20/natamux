@@ -48,3 +48,4 @@ Each skill is `.claude/skills/<name>/SKILL.md`. Agents that do not load these sk
 - `validate` — run checks in the codespace or CI.
 - `terminal` — how terminals work, and known Claude Code issues.
 - `docs` — which docs a change needs, and the writing style.
+- `manual-test` — test a branch's CI build of the app on the owner's Mac, in a sandbox, with an agent driving the window.
