@@ -511,7 +511,8 @@ mod tests {
             expand_vars(r"%SYSTEMROOT%\a;%NOPE%;50%", &set),
             r"C:\Windows\a;%NOPE%;50%"
         );
-        let out = "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    C:\\a;C:\\b c\r\n";
+        let out =
+            "\r\nHKEY_CURRENT_USER\\Environment\r\n    Path    REG_EXPAND_SZ    C:\\a;C:\\b c\r\n";
         assert_eq!(parse_reg_path(out), Some(r"C:\a;C:\b c"));
         assert_eq!(parse_reg_path("    Other    REG_SZ    x"), None);
     }
