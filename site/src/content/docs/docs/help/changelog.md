@@ -7,6 +7,16 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.4.0 (2026-12-17)
+
+- Tasks can carry coloured labels: add, edit, colour and filter them.
+- A phone web page to watch tasks and answer agents, over Tailscale (`natamux mobile`).
+- Settings > Editor > Code index switch; the index is off by default.
+- Stage branch condition `label`; `NATAMUX_APP_DIR` moves the app data folder.
+- Fix: Windows task terminals find agent CLIs again.
+- Fix: daemon listener and timers survive one failure; PR status counts all checks; files with a UTF-8 BOM are read.
+- Fix: terminal find follows new output; Go to File keeps an early Enter; several speed fixes.
+
 ## v1.3.0 (2026-12-15)
 
 - The right-click menu of a task row in the sidebar has **Cancel task**.
