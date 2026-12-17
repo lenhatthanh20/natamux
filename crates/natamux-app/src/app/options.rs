@@ -147,6 +147,8 @@ pub enum Shot {
     SettingsSearch,
     SettingsSecurity,
     SettingsSecurityWarning,
+    SettingsPhone,
+    SettingsPhoneStrict,
     Projects,
     ProjectSettings,
     ProjectSettingsTabGeneral,
@@ -271,7 +273,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 205] = [
+    pub const ALL: [Shot; 207] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -350,6 +352,8 @@ impl Shot {
         Shot::SettingsSearch,
         Shot::SettingsSecurity,
         Shot::SettingsSecurityWarning,
+        Shot::SettingsPhone,
+        Shot::SettingsPhoneStrict,
         Shot::Projects,
         Shot::ProjectSettings,
         Shot::ProjectSettingsTabGeneral,
@@ -559,6 +563,8 @@ impl Shot {
             Shot::SettingsSearch => "settings-search",
             Shot::SettingsSecurity => "settings-security",
             Shot::SettingsSecurityWarning => "settings-security-warning",
+            Shot::SettingsPhone => "settings-phone",
+            Shot::SettingsPhoneStrict => "settings-phone-strict",
             Shot::Projects => "projects",
             Shot::ProjectSettings => "project-settings",
             Shot::ProjectSettingsTabGeneral => "project-settings-tab-general",

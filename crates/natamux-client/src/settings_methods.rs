@@ -1,7 +1,9 @@
-//! The `Client` calls of the settings: the project settings editor and Settings > Agents.
+//! The `Client` calls of the settings: the project settings editor, Settings > Agents, Security
+//! and Phone.
 
 use hyper::Method;
 use natamux_proto::agents::custom::CustomAgent;
+use natamux_proto::projects::mobile::{MobileDevices, MobilePairing, MobileStatus};
 use natamux_proto::projects::repo::SavedSettings;
 use natamux_proto::projects::security::SecurityView;
 use serde_json::{Map, Value};
@@ -42,6 +44,45 @@ impl Client {
     pub fn save_security(&self, body: Value) -> Answer<SecurityView> {
         self.with_config(move |config| async move {
             call_with(&config, Method::PUT, "/security", &body).await
+        })
+    }
+
+    /// `GET /mobile`: the phone page's settings and whether it runs.
+    pub fn mobile(&self) -> Answer<MobileStatus> {
+        self.with_config(move |config| async move { call(&config, Method::GET, "/mobile").await })
+    }
+
+    /// `PUT /mobile`: any of `on`, `port`, `hosts`; the answer is the new state.
+    pub fn save_mobile(&self, body: Value) -> Answer<MobileStatus> {
+        self.with_config(move |config| async move {
+            call_with(&config, Method::PUT, "/mobile", &body).await
+        })
+    }
+
+    /// `POST /mobile/pairing`: a new one-use code; it replaces the last one.
+    pub fn new_pairing(&self) -> Answer<MobilePairing> {
+        self.with_config(move |config| async move {
+            call(&config, Method::POST, "/mobile/pairing").await
+        })
+    }
+
+    /// `GET /mobile/devices`.
+    pub fn mobile_devices(&self) -> Answer<MobileDevices> {
+        self.with_config(move |config| async move {
+            call(&config, Method::GET, "/mobile/devices").await
+        })
+    }
+
+    /// `DELETE /mobile/devices/:id`.
+    pub fn revoke_mobile_device(&self, id: &str) -> Answer<()> {
+        let path = format!(
+            "/mobile/devices/{}",
+            natamux_proto::terminals::query::encode(id)
+        );
+        self.with_config(move |config| async move {
+            call::<Value>(&config, Method::DELETE, &path)
+                .await
+                .map(|_| ())
         })
     }
 }

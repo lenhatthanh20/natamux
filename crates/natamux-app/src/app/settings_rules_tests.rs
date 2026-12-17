@@ -346,6 +346,13 @@ fn app_pages_have_a_tile_and_a_summary() {
     assert_eq!(page_title(&SettingsPage::Security, &[]), "Security");
     assert_eq!(page_summary(&SettingsPage::Security), SECURITY_SUMMARY);
     assert!(page_groups(&SettingsPage::Security).is_empty());
+    assert_eq!(
+        page_tile(&SettingsPage::Phone),
+        Some(("smartphone", TileColor::Cyan))
+    );
+    assert_eq!(page_title(&SettingsPage::Phone, &[]), "Phone");
+    assert_eq!(page_summary(&SettingsPage::Phone), PHONE_SUMMARY);
+    assert!(page_groups(&SettingsPage::Phone).is_empty());
     assert_eq!(page_tile(&SettingsPage::Project("r1".to_owned())), None);
     assert_eq!(
         page_summary(&SettingsPage::General),

@@ -63,6 +63,7 @@ pub struct SettingsView {
     pub(super) editor_size: EditorSizeRow,
     pub(super) file_types: FileTypesRows,
     pub(super) agents: AgentRows,
+    phone: PhoneRows,
     /// One stop per nav row. Grown while drawing.
     nav_stops: Vec<FocusHandle>,
     /// The project pages made so far, with their Discard subscription. They keep their drafts.
@@ -106,6 +107,12 @@ impl SettingsView {
         let editor_size = EditorSizeRow::new(dashboard.clone(), window, cx);
         let file_types = FileTypesRows::new(dashboard.clone(), window, cx);
         let agents = AgentRows::new(dashboard.clone(), cx);
+        let phone = PhoneRows::new(dashboard.clone(), window, cx);
+        let activation = cx.observe_window_activation(window, |view, window, cx| {
+            if window.is_window_active() {
+                view.phone.activated(cx);
+            }
+        });
         let keys = Self::watch_keys(cx);
         let updates = cx.observe_global::<UpdateChanged>(|_, cx| cx.notify());
         Self {
@@ -133,9 +140,10 @@ impl SettingsView {
             editor_size,
             file_types,
             agents,
+            phone,
             nav_stops: Vec::new(),
             projects: BTreeMap::new(),
-            _subscriptions: vec![typing, follow, keys, updates],
+            _subscriptions: vec![typing, follow, keys, updates, activation],
         }
     }
 
@@ -167,6 +175,7 @@ impl SettingsView {
         // The view lives as long as the window: the saved extensions may be newer than the field.
         self.file_types.show_saved(window, cx);
         self.editor_size.show_saved(window, cx);
+        self.phone.hidden();
         let target = match (self.page(cx), focus) {
             (_, SettingsFocus::Font) => self.font.family.focus_handle(cx),
             (SettingsPage::Project(id), SettingsFocus::Page) => {
@@ -181,6 +190,11 @@ impl SettingsView {
     /// The page of a project, once Settings showed it.
     pub fn project_page(&self, id: &str) -> Option<Entity<ProjectSettingsPage>> {
         self.projects.get(id).map(|(page, _)| page.clone())
+    }
+
+    /// Asks for a pairing code on the Phone page (the shots).
+    pub fn show_pairing(&mut self, cx: &mut Context<Self>) {
+        self.phone.pair(cx);
     }
 
     /// Types `query` into the search (the shots).
@@ -322,6 +336,7 @@ impl SettingsView {
                     ring.push(self.ci_push_focus.clone());
                 }
             }
+            SettingsPage::Phone => ring.extend(self.phone.stops(cx)),
             SettingsPage::Project(id) => {
                 if let Some(page) = self.project_page(&id) {
                     ring.extend(page.read(cx).tab_ring(cx));
@@ -418,6 +433,10 @@ mod pages;
 
 #[path = "settings_security.rs"]
 mod security_page;
+
+#[path = "settings_phone.rs"]
+mod phone;
+use phone::PhoneRows;
 
 /// Text-only segmented control. Arrow keys and Home / End pick, as in `Segmented`.
 fn segment<const N: usize>(

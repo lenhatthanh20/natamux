@@ -6,8 +6,9 @@ use natamux_proto::projects::repo::Repo;
 use crate::app::settings_rules::{SearchResults, SettingsPage, page_tile};
 use crate::components::colors::TileColor;
 
-/// General, Appearance, Editor, Agents, Security and Keyboard shortcuts come before the projects.
-pub const APP_ITEMS: usize = 6;
+/// General, Appearance, Editor, Agents, Security, Phone and Keyboard shortcuts come before the
+/// projects.
+pub const APP_ITEMS: usize = 7;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NavItem {
@@ -39,6 +40,7 @@ pub fn nav_items(repos: &[Repo]) -> Vec<(NavItem, String)> {
         (NavItem::Page(SettingsPage::Editor), "Editor".to_owned()),
         (NavItem::Page(SettingsPage::Agents), "Agents".to_owned()),
         (NavItem::Page(SettingsPage::Security), "Security".to_owned()),
+        (NavItem::Page(SettingsPage::Phone), "Phone".to_owned()),
         (NavItem::Shortcuts, "Keyboard shortcuts".to_owned()),
     ];
     items.extend(repos.iter().map(|repo| {

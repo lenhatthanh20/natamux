@@ -3,6 +3,7 @@
 
 use natamux_client::Answer;
 use natamux_proto::agents::custom::CustomAgent;
+use natamux_proto::projects::mobile::{MobileDevices, MobilePairing, MobileStatus};
 use natamux_proto::projects::repo::SavedSettings;
 use natamux_proto::projects::security::SecurityView;
 use serde_json::{Map, Value};
@@ -48,5 +49,34 @@ impl Source {
     pub fn save_security(&self, body: Value) -> Answer<SecurityView> {
         let fake = body.clone();
         self.ask(|c| c.save_security(body), |f| f.save_security(&fake))
+    }
+
+    /// `GET /mobile`.
+    pub fn mobile(&self) -> Answer<MobileStatus> {
+        self.ask(|c| c.mobile(), |f| f.mobile())
+    }
+
+    /// `PUT /mobile`: any of `on`, `port`, `hosts`.
+    pub fn save_mobile(&self, body: Value) -> Answer<MobileStatus> {
+        let fake = body.clone();
+        self.ask(|c| c.save_mobile(body), |f| f.save_mobile(&fake))
+    }
+
+    /// `POST /mobile/pairing`.
+    pub fn new_pairing(&self) -> Answer<MobilePairing> {
+        self.ask(|c| c.new_pairing(), |f| f.new_pairing())
+    }
+
+    /// `GET /mobile/devices`.
+    pub fn mobile_devices(&self) -> Answer<MobileDevices> {
+        self.ask(|c| c.mobile_devices(), |f| f.mobile_devices())
+    }
+
+    /// `DELETE /mobile/devices/:id`.
+    pub fn revoke_mobile_device(&self, id: &str) -> Answer<()> {
+        self.ask(
+            |c| c.revoke_mobile_device(id),
+            |f| f.revoke_mobile_device(id),
+        )
     }
 }

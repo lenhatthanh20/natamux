@@ -4,7 +4,7 @@ Check on tasks and answer an agent from a phone, away from the Mac. The phone op
 
 ## Warnings first
 
-- Mobile is **off by default**. Nothing listens and no files are made until you run `natamux mobile on`.
+- Mobile is **off by default**. Nothing listens and no files are made until you turn it on in **Settings → Phone** or run `natamux mobile on`.
 - A work computer needs IT approval before you install a VPN such as Tailscale. Ask first. Do not use this on a work computer without that approval.
 
 ## Threat model
@@ -19,6 +19,21 @@ Check on tasks and answer an agent from a phone, away from the Mac. The phone op
 ## Set up with Tailscale
 
 The free Personal plan is enough. Install Tailscale on the Mac and on the phone, and sign in to the same account.
+
+### In the desktop app
+
+No terminal is needed, besides the one `tailscale serve` line. This is also the way on Windows: no PowerShell lines.
+
+1. Open **Settings → Phone**. The **Set up** card shows the `tailscale serve` command for the current port; click **Copy** and run it once.
+2. Turn **Phone page** on. The line under it says `Running on 127.0.0.1:4318`.
+3. In **Allowed host names**, type `<machine>.<tailnet>.ts.net` and press Enter. Names are split by commas or spaces.
+4. Click **Pair phone**. The code, **Copy** and the time left show. On the phone, open `https://<machine>.<tailnet>.ts.net`, type the code and a device name, then tap **Pair**. The page shows the new phone within about 3 seconds.
+
+**Paired phones** lists each phone with **Revoke**. In Strict mode the page shows "Off in Strict mode": the switch, the fields and Pair phone are off, Revoke still works.
+
+### With the CLI
+
+Run `natamux mobile` in a terminal outside a task: in Terminal.app, iTerm or PowerShell, not in a Natamux task terminal. A task terminal holds an agent token, and the `/mobile` routes refuse it (403, "The agent token of a task reaches only that task").
 
 1. On the Mac, give the phone an HTTPS address that points to the loopback port:
 
@@ -57,6 +72,8 @@ For a raw shell, install an SSH app on the phone and connect to the Mac over you
 
 ## Lost phone
 
+In the app: **Settings → Phone → Paired phones → Revoke**. With the CLI:
+
 ```sh
 natamux mobile devices
 natamux mobile revoke <id>
@@ -66,7 +83,7 @@ The revoke works on the next request of that phone, which then gets 401. To stop
 
 ## Strict mode
 
-Strict security mode keeps all task data on the Mac. `natamux mobile on` is refused (403), and turning Strict on stops a running listener at once. The saved setting stays `on`, but the listener does not start again while Strict is on. After Strict ends, run `natamux mobile on` again.
+Strict security mode keeps all task data on the Mac. `natamux mobile on` is refused (403), and turning Strict on stops a running listener at once. The saved setting stays `on`, but the listener does not start again while Strict is on. After Strict ends, turn **Phone page** on again in Settings → Phone, or run `natamux mobile on`.
 
 ## What the phone can and cannot do
 
@@ -81,6 +98,8 @@ Strict security mode keeps all task data on the Mac. `natamux mobile on` is refu
 Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `revoke`, `logout`) are written to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a code or a token is never logged. The log is capped at 1 MiB: past that it moves to `mobile/audit.log.1` (one old file, the older one is replaced). A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
 
 ## CLI
+
+Run these outside a task terminal (see above). **Settings → Phone** does the same.
 
 | Command | What it does |
 | --- | --- |

@@ -217,7 +217,7 @@ natamux mobile devices
 natamux mobile revoke <id>
 ```
 
-Controls the phone page the daemon serves on `127.0.0.1` (off by default). `natamux mobile` alone shows on or off, the port, the allowed host names and the number of paired phones. `on` starts the listener at once, `off` stops it. `pair` prints a one-use code and when it ends (5 minutes). `devices` lists the paired phones, `revoke` removes one. Add `--json` to any of them. In Strict mode `on` is refused. It needs the daemon's own token: the token of a task terminal gets 403. See the [phone setup guide](https://github.com/lenhatthanh20/natamux/blob/main/docs/mobile.md).
+Controls the phone page the daemon serves on `127.0.0.1` (off by default). `natamux mobile` alone shows on or off, the port, the allowed host names and the number of paired phones. `on` starts the listener at once, `off` stops it. `pair` prints a one-use code and when it ends (5 minutes). `devices` lists the paired phones, `revoke` removes one. Add `--json` to any of them. In Strict mode `on` is refused. It needs the daemon's own token, so run it in a terminal outside a task: the token of a task terminal gets 403. **Settings → Phone** in the desktop app does the same with no terminal. See the [phone setup guide](https://github.com/lenhatthanh20/natamux/blob/main/docs/mobile.md).
 
 ## support-bundle
 

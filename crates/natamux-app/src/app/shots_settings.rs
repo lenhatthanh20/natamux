@@ -83,6 +83,8 @@ pub fn is_screen7_shot(shot: Shot) -> bool {
             | Shot::SettingsSearch
             | Shot::SettingsSecurity
             | Shot::SettingsSecurityWarning
+            | Shot::SettingsPhone
+            | Shot::SettingsPhoneStrict
             | Shot::Projects
             | Shot::ProjectSettings
             | Shot::ProjectSettingsTabGeneral
@@ -111,6 +113,12 @@ pub fn prepare(shot: Shot) {
     match shot {
         Shot::SettingsSecurity => fake_daemon::shared().use_security_fixture("strict"),
         Shot::SettingsSecurityWarning => fake_daemon::shared().use_security_fixture("warning"),
+        Shot::SettingsPhone | Shot::SettingsPhoneStrict => {
+            let fake = fake_daemon::shared();
+            fake.use_mobile_fixture();
+            let strict = shot == Shot::SettingsPhoneStrict;
+            fake.use_security_fixture(if strict { "strict" } else { "personal" });
+        }
         _ => {}
     }
 }
@@ -119,6 +127,16 @@ pub async fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) {
     let Ok(page) = handle.update(cx, |root, window, cx| enter(shot, root, window, cx)) else {
         return;
     };
+    if shot == Shot::SettingsPhone {
+        // The page reads the fake when it draws; then a code shows.
+        cx.background_executor().timer(READ).await;
+        handle
+            .update(cx, |root, _, cx| {
+                root.settings_view()
+                    .update(cx, |settings, cx| settings.show_pairing(cx))
+            })
+            .ok();
+    }
     if shot == Shot::SettingsAgentSheet {
         // The agents page takes its draft when it draws.
         cx.background_executor().timer(READ).await;
@@ -207,6 +225,9 @@ fn enter(
         }
         Shot::SettingsSecurity | Shot::SettingsSecurityWarning => {
             root.show_settings(SettingsPage::Security, window, cx);
+        }
+        Shot::SettingsPhone | Shot::SettingsPhoneStrict => {
+            root.show_settings(SettingsPage::Phone, window, cx);
         }
         Shot::Projects => projects_dialog::open(&dashboard, window, cx),
         Shot::ProjectSettings

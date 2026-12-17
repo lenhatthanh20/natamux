@@ -55,6 +55,10 @@ Some projects keep code in files with an extension of their own, such as PHP cod
 
 The editor colours Shell, C, C#, C++, CSS, Go, Haskell, HTML, Java, JavaScript, JSON, Julia, Markdown, OCaml, PHP, Python, Ruby, Rust, Scala, TypeScript and YAML files, and a few more.
 
+## Phone
+
+To use Natamux from your phone, open **Settings → Phone**. Turn **Phone page** on, type your Tailscale host name in **Allowed host names**, and click **Pair phone** for a one-use code. **Paired phones** lists each phone with **Revoke**. The **Set up** card has the `tailscale serve` command to copy. No terminal is needed for the rest, also on Windows. In Strict mode the page is off. See the [phone setup guide](https://github.com/lenhatthanh20/natamux/blob/main/docs/mobile.md).
+
 ## Task ids in the sidebar
 
 A sidebar row shows the task's title, so long titles have room. To see each task's id before its title, turn on **Settings → Appearance → Task ids in the sidebar**. With it off, the id is still in the row's tooltip, the title bar and the details panel, and the sidebar filter still finds a task by its id.

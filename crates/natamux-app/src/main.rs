@@ -42,6 +42,7 @@ mod app {
     pub mod notify;
     pub mod notify_rules;
     pub mod options;
+    pub mod phone_rules;
     pub mod read_pace;
     pub mod security_rules;
     pub mod settings_agents;

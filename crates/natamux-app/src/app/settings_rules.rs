@@ -15,6 +15,10 @@ pub const AGENTS_SUMMARY: &str =
 pub const SECURITY_SUMMARY: &str =
     "Strict mode for high-security work \u{b7} changes apply at once";
 
+/// The Phone page header's summary line.
+pub const PHONE_SUMMARY: &str =
+    "Use Natamux from your phone over a private network \u{b7} changes apply at once";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SettingsPage {
     General,
@@ -25,6 +29,8 @@ pub enum SettingsPage {
     Agents,
     /// Strict mode and its keys (`security.json`, `GET /security`).
     Security,
+    /// The phone page of the daemon (`GET /mobile`), T-0474.
+    Phone,
     /// The settings of the project with this id (`.natamux.json`).
     Project(String),
 }
@@ -101,6 +107,7 @@ pub fn page_title(page: &SettingsPage, repos: &[Repo]) -> String {
         SettingsPage::Editor => "Editor".to_owned(),
         SettingsPage::Agents => "Agents".to_owned(),
         SettingsPage::Security => "Security".to_owned(),
+        SettingsPage::Phone => "Phone".to_owned(),
         SettingsPage::Project(id) => repos
             .iter()
             .find(|repo| &repo.id == id)
@@ -117,6 +124,7 @@ pub fn page_tile(page: &SettingsPage) -> Option<(&'static str, TileColor)> {
         SettingsPage::Editor => Some(("braces", TileColor::Violet)),
         SettingsPage::Agents => Some(("bot", TileColor::Green)),
         SettingsPage::Security => Some(("shield", TileColor::Red)),
+        SettingsPage::Phone => Some(("smartphone", TileColor::Cyan)),
         SettingsPage::Project(_) => None,
     }
 }
@@ -133,6 +141,7 @@ pub fn page_summary(page: &SettingsPage) -> &'static str {
         }
         SettingsPage::Agents => AGENTS_SUMMARY,
         SettingsPage::Security => SECURITY_SUMMARY,
+        SettingsPage::Phone => PHONE_SUMMARY,
         SettingsPage::Project(_) => "",
     }
 }

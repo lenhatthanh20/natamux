@@ -460,7 +460,7 @@ See the [data inventory](https://github.com/lenhatthanh20/natamux/blob/main/docs
 
 ## Phone page (`mobile/settings.json`)
 
-The file is in the data folder and exists only after you turn mobile on. Change it with `natamux mobile` or `PUT /mobile`, not by hand.
+The file is in the data folder and exists only after you turn mobile on. Change it in **Settings → Phone**, with `natamux mobile` or with `PUT /mobile`, not by hand.
 
 | Key | Values | Meaning |
 |---|---|---|
