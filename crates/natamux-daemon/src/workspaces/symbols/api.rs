@@ -317,7 +317,8 @@ impl WorkspaceService {
                     false
                 };
                 // The switch went off while this build held its indexes: they are freed only now.
-                if stopped {
+                // Also when it went off during the last chunk, which ends the loop without a stop.
+                if stopped || !enabled.load(Ordering::SeqCst) {
                     free_memory::give_back();
                 }
             });
