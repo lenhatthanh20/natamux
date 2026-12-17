@@ -21,7 +21,7 @@ const FILES: [(&str, u64); 2] = [("login-redirect.png", 412_000), ("auth-server.
 /// What a shot puts in the dialog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartShot {
-    /// Title, notes, two files and a branch typed by hand.
+    /// Title, notes, two files and a branch typed by hand; the label comes from `open_with`.
     Filled,
     /// A title, and Create a worktree off.
     NoWorktree,

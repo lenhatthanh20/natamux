@@ -28,7 +28,8 @@ fn open_dialog(
     cx: &mut VisualTestContext,
 ) -> Entity<NewWorkspaceDialog> {
     let dialog = cx.update(|window, cx| {
-        open_with(dashboard, Some(PROJECT.into()), None, window, cx).expect("the dialog opened")
+        open_with(dashboard, Some(PROJECT.into()), None, &[], window, cx)
+            .expect("the dialog opened")
     });
     cx.run_until_parked();
     dialog
@@ -149,6 +150,7 @@ fn ring_names(dialog: &Entity<NewWorkspaceDialog>, cx: &mut VisualTestContext) -
         let stops = &dialog.stops;
         let parts = [
             ("title", dialog.title.focus_handle(cx)),
+            ("labels", dialog.labels.read(cx).focus_handle(cx)),
             ("source", stops.source.clone()),
             ("skill", stops.skill.clone()),
             ("notes", dialog.notes.focus_handle(cx)),
@@ -181,7 +183,8 @@ fn t20_the_tab_ring_follows_what_the_dialog_shows(cx: &mut TestAppContext) {
     let (_, dashboard, cx) = test_views::init_opener(cx);
     // Before the project's reads come back.
     let dialog = cx.update(|window, cx| {
-        open_with(&dashboard, Some(PROJECT.into()), None, window, cx).expect("the dialog opened")
+        open_with(&dashboard, Some(PROJECT.into()), None, &[], window, cx)
+            .expect("the dialog opened")
     });
     let mut seen = vec![format!("opened: {:?}", ring_names(&dialog, cx))];
     cx.run_until_parked();
@@ -195,14 +198,15 @@ fn t20_the_tab_ring_follows_what_the_dialog_shows(cx: &mut TestAppContext) {
     assert_eq!(
         seen,
         [
-            "opened: [\"title\", \"notes\", \"files\", \"project\", \"worktree\", \
-             \"branch name\", \"agent\", \"flow\", \"model\", \"cancel\", \"submit\"]",
-            "read: [\"title\", \"source\", \"notes\", \"files\", \"project\", \"worktree\", \
-             \"branch\", \"branch name\", \"agent\", \"flow\", \"model\", \"cancel\", \
+            "opened: [\"title\", \"labels\", \"notes\", \"files\", \"project\", \
+             \"worktree\", \"branch name\", \"agent\", \"flow\", \"model\", \"cancel\", \
              \"submit\"]",
-            "agent skill: [\"title\", \"source\", \"skill\", \"reference\", \"files\", \
-             \"project\", \"worktree\", \"branch\", \"branch name\", \"agent\", \"flow\", \
-             \"model\", \"cancel\", \"submit\"]",
+            "read: [\"title\", \"labels\", \"source\", \"notes\", \"files\", \"project\", \
+             \"worktree\", \"branch\", \"branch name\", \"agent\", \"flow\", \"model\", \
+             \"cancel\", \"submit\"]",
+            "agent skill: [\"title\", \"labels\", \"source\", \"skill\", \"reference\", \
+             \"files\", \"project\", \"worktree\", \"branch\", \"branch name\", \"agent\", \
+             \"flow\", \"model\", \"cancel\", \"submit\"]",
         ]
     );
     // Tab follows the ring as it is now.
@@ -334,4 +338,66 @@ fn t20_the_flow_control_takes_the_arrows(cx: &mut TestAppContext) {
     assert_eq!(seen, [false, true, false]);
     assert!(is_open(cx));
     assert!(cx.update(|window, _| flow.is_focused(window)));
+}
+
+/// Labels typed in the dialog reach the new task, with the worktree switch on and off.
+#[gpui::test]
+fn t20_the_labels_typed_reach_the_new_task(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let mut seen = Vec::new();
+    for worktree in [true, false] {
+        let dialog = open_dialog(&dashboard, cx);
+        dialog.update(cx, |dialog, cx| {
+            dialog.worktree = worktree;
+            cx.notify();
+        });
+        let title = format!("Labelled, worktree {worktree}");
+        type_text(cx, &title);
+        press(cx, "tab");
+        type_text(cx, "bug,");
+        type_text(cx, "UI");
+        press(cx, "mod-enter");
+        cx.run_until_parked();
+        let labels = dashboard.read_with(cx, |dashboard, _| {
+            let tasks = &dashboard.data.tasks;
+            let task = tasks.iter().find(|task| task.title == title);
+            task.map(|task| task.labels.clone())
+        });
+        seen.push(labels);
+    }
+    let want = Some(vec!["bug".to_string(), "ui".to_string()]);
+    assert_eq!(seen, [want.clone(), want]);
+}
+
+#[gpui::test]
+fn t20_opens_with_the_labels_it_is_given(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let labels = ["bug".to_string()];
+    let dialog = cx.update(|window, cx| {
+        open_with(&dashboard, None, None, &labels, window, cx).expect("the dialog opened")
+    });
+    let picked = dialog.read_with(cx, |dialog, cx| dialog.labels.read(cx).labels(cx));
+    assert_eq!(picked, ["bug"]);
+}
+
+/// T-0473 manual test M1.3: Esc with the label list open closes only the list; the next Esc
+/// closes the dialog.
+#[gpui::test]
+fn t20_esc_in_the_labels_field_closes_the_list_first(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    press(cx, "tab");
+    type_text(cx, "b");
+    let picker = dialog.read_with(cx, |dialog, _| dialog.labels.clone());
+    let shown = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| picker.read(cx).list_visible(window, cx))
+    };
+    assert!(shown(cx));
+    press(cx, "escape");
+    cx.run_until_parked();
+    assert!(!shown(cx));
+    assert!(is_open(cx));
+    press(cx, "escape");
+    cx.run_until_parked();
+    assert!(!is_open(cx));
 }

@@ -519,8 +519,9 @@ impl FakeDaemon {
     pub fn new_workspace(&self, input: NewWorkspaceInput) -> Answer<Task> {
         let mut data = self.data();
         let mut task = data.new_task(&input.title, input.repo);
-        // Both paths keep it: the main checkout returns early.
+        // Both paths keep them: the main checkout returns early.
         task.model = input.model;
+        task.labels = normalise_labels(&input.labels);
         if input.worktree == Some(false) {
             data.use_main_checkout(&mut task)?;
             task.agent = input.agent;

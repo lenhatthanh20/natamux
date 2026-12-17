@@ -21,6 +21,7 @@ use crate::app::source::reason;
 use crate::components::dialog::{DialogLayer, DialogSize, DialogView};
 use crate::components::form::{input_style, text_editor};
 use crate::components::toast_rules::ToastTone;
+use crate::tasks::label_picker::LabelPicker;
 use crate::text_view::text_box::{TextBox, TextEvent};
 
 /// The Branch field's placeholder when the project sets no `git.branchName`.
@@ -52,15 +53,16 @@ pub fn open(
     window: &mut Window,
     cx: &mut App,
 ) {
-    open_with(dashboard, repo, None, window, cx);
+    open_with(dashboard, repo, None, &[], window, cx);
 }
 
-/// `open` with `title` in the title field: what was typed in the quick add. Gives the dialog, or
-/// None when it did not open.
+/// `open` with `title` in the title field and `labels` in the Labels field: what was typed in the
+/// quick add or Add task. Gives the dialog, or None when it did not open.
 pub fn open_with(
     dashboard: &Entity<Dashboard>,
     repo: Option<String>,
     title: Option<String>,
+    labels: &[String],
     window: &mut Window,
     cx: &mut App,
 ) -> Option<Entity<NewWorkspaceDialog>> {
@@ -72,7 +74,7 @@ pub fn open_with(
         return None;
     }
     let dashboard = dashboard.clone();
-    let view = cx.new(|cx| NewWorkspaceDialog::new(dashboard, repo, window, cx));
+    let view = cx.new(|cx| NewWorkspaceDialog::new(dashboard, repo, labels, window, cx));
     let field = view.read(cx).title.clone();
     if let Some(title) = title {
         field.set_text(title, window, cx);
@@ -88,6 +90,7 @@ pub struct Created;
 pub struct NewWorkspaceDialog {
     dashboard: Entity<Dashboard>,
     title: TextBox,
+    labels: Entity<LabelPicker>,
     notes: TextBox,
     branch_name: TextBox,
     /// What the field holds from a refill: a text equal to it is not an edit by the user.
@@ -155,10 +158,13 @@ impl NewWorkspaceDialog {
     fn new(
         dashboard: Entity<Dashboard>,
         repo: Option<String>,
+        labels: &[String],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let title = text_editor("Task title", None, window, cx);
+        let picker = dashboard.clone();
+        let labels = cx.new(|cx| LabelPicker::new(picker, labels, None, window, cx));
         let notes = text_editor(
             "Optional. What to change and why, where to look (files, screens), and how to tell \
              it is done.",
@@ -201,6 +207,7 @@ impl NewWorkspaceDialog {
         let mut dialog = NewWorkspaceDialog {
             dashboard,
             title,
+            labels,
             notes,
             branch_name,
             filled: String::new(),
@@ -317,6 +324,7 @@ impl NewWorkspaceDialog {
             } else {
                 String::new()
             },
+            labels: self.labels.read(cx).labels(cx),
         }
     }
 
@@ -448,6 +456,12 @@ impl NewWorkspaceDialog {
     pub fn title_box(&self) -> &TextBox {
         &self.title
     }
+
+    /// The label picker, for the flow tests.
+    #[cfg(test)]
+    pub fn label_picker(&self) -> &Entity<LabelPicker> {
+        &self.labels
+    }
 }
 
 impl EventEmitter<DismissEvent> for NewWorkspaceDialog {}
@@ -467,7 +481,10 @@ impl DialogView for NewWorkspaceDialog {
 
     fn tab_ring(&self, cx: &App) -> Vec<FocusHandle> {
         let choice = self.choice();
-        let mut ring = vec![self.title.focus_handle(cx)];
+        let mut ring = vec![
+            self.title.focus_handle(cx),
+            self.labels.read(cx).focus_handle(cx),
+        ];
         if self.choices().len() > 1 {
             ring.push(self.stops.source.clone());
         }
@@ -506,6 +523,12 @@ impl DialogView for NewWorkspaceDialog {
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.start_checked(window, cx);
+    }
+
+    /// Esc with the label list open closes only the list.
+    fn cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.labels
+            .update(cx, |labels, cx| labels.close_list(window, cx))
     }
 }
 

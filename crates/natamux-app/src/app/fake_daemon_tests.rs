@@ -488,3 +488,19 @@ fn a_new_task_keeps_its_labels_normalised() {
         .unwrap();
     assert_eq!(task.labels, ["implement", "ui"]);
 }
+
+#[test]
+fn a_new_workspace_keeps_its_labels_normalised_with_and_without_a_worktree() {
+    let fake = FakeDaemon::default();
+    for worktree in [None, Some(false)] {
+        let task = fake
+            .new_workspace(NewWorkspaceInput {
+                title: "Labelled".into(),
+                labels: vec!["bug".into(), " UI ".into(), "Bug".into()],
+                worktree,
+                ..NewWorkspaceInput::default()
+            })
+            .unwrap();
+        assert_eq!(task.labels, ["bug", "ui"]);
+    }
+}

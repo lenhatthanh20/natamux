@@ -8,7 +8,7 @@ use hyper::StatusCode;
 use natamux_agents::custom::known_agents;
 use natamux_core::formats::MODEL;
 use natamux_core::tasks::inputs::{Upload, attachments_body, task_id_param};
-use natamux_core::tasks::task::{task_context, title};
+use natamux_core::tasks::task::{input_labels, task_context, title};
 use natamux_core::zod::{
     Issue, Issues, Length, Rule, ZodError, array, invalid_type, object, one_of, string,
 };
@@ -341,6 +341,12 @@ fn new_workspace_fields(body: Option<&Value>, issues: &mut Issues) -> Option<New
             true
         }
     };
+    // Same checks as `POST /tasks`; a bad list makes no task.
+    let labels = map
+        .get("labels")
+        .and_then(|labels| input_labels(labels, &[json!("labels")], issues))
+        .and_then(|labels| serde_json::from_value::<Vec<String>>(labels).ok())
+        .unwrap_or_default();
     let title = name?.as_str().map(str::to_string)?;
     Some(NewBody {
         repo: repo.clone(),
@@ -356,6 +362,7 @@ fn new_workspace_fields(body: Option<&Value>, issues: &mut Issues) -> Option<New
             context,
             attachments: Vec::new(),
             no_worktree: !worktree,
+            labels,
         },
     })
 }

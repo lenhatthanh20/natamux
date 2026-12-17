@@ -92,6 +92,26 @@ fn keeps_the_model_of_the_new_task() {
 }
 
 #[test]
+fn keeps_the_labels_with_a_worktree_and_in_the_main_checkout() {
+    let fx = Fx::new();
+    let labels = vec!["bug".to_string(), "ui".to_string()];
+    for no_worktree in [false, true] {
+        let task = new_workspace(
+            &fx.new_parts(),
+            NewWorkspaceInput {
+                labels: labels.clone(),
+                no_worktree,
+                ..input("Fix the login page")
+            },
+        )
+        .unwrap();
+        assert_eq!(task.labels, labels);
+        fx.settle();
+        assert_eq!(fx.task(&task.id).labels, labels);
+    }
+}
+
+#[test]
 fn starts_the_first_stage_with_an_agent_and_the_prompt_becomes_the_notes() {
     let fx = Fx::new();
     fx.hold_create();

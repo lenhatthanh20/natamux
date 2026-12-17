@@ -47,6 +47,9 @@ pub struct NewWorkspaceInput {
     /// with a worktree.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree: Option<bool>,
+    /// The task's labels, as `POST /tasks` takes them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
 }
 
 /// The body of `POST /tasks/:id/workspace`. The body may be left out when both fields are None.
@@ -290,6 +293,7 @@ mod tests {
                 data: "AAAA".into(),
             }],
             worktree: Some(false),
+            labels: vec!["bug".into()],
         };
         assert_eq!(
             serde_json::to_string(&input).unwrap(),
@@ -297,7 +301,8 @@ mod tests {
                 r#"{"title":"Fix","repo":"natamux","base":"dev","branch":"ABC-12","#,
                 r#""agent":"claude-code","model":"opus","#,
                 r#""prompt":"Do it","context":{"source":"github-issue","ref":"42"},"#,
-                r#""attachments":[{"name":"a.png","data":"AAAA"}],"worktree":false}"#
+                r#""attachments":[{"name":"a.png","data":"AAAA"}],"worktree":false,"#,
+                r#""labels":["bug"]}"#
             )
         );
     }

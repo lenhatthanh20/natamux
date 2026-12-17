@@ -1,5 +1,5 @@
 //! The rows of the Start a task dialog (T-0305, option A "Compact sheet"): one flat column of
-//! 32 px rows with short labels. Title; Context from and Skill; the context box (notes or
+//! 32 px rows with short labels. Title; Labels; Context from and Skill; the context box (notes or
 //! reference, and a bar with the paperclip and the file chips); project and worktree; "from"
 //! base "as" branch; agent and flow. Help texts are tooltips. Each select opens its menu
 //! (`new_workspace_menus`).
@@ -176,6 +176,7 @@ impl NewWorkspaceDialog {
             line()
                 .child(SettingsInput::new(&self.title))
                 .into_any_element(),
+            self.labels.clone().into_any_element(),
         ];
         if self.choices().len() > 1 {
             let lead = lead_icon(source_icon(choice));

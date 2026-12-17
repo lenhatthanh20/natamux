@@ -52,6 +52,8 @@ pub struct NewWorkspaceInput {
     pub attachments: Vec<AttachmentFile>,
     /// No worktree: the task works in the project folder itself, on the branch checked out there.
     pub no_worktree: bool,
+    /// The task's labels, already checked and normalised.
+    pub labels: Vec<String>,
 }
 
 /// The branch name and the base branch are checked first, so a typo leaves no task behind. The
@@ -99,6 +101,9 @@ pub fn new_workspace(parts: &NewWorkspaceParts, input: NewWorkspaceInput) -> Wor
     }
     if let Some(mode) = &input.mode {
         raw.insert("mode".into(), json!(mode));
+    }
+    if !input.labels.is_empty() {
+        raw.insert("labels".into(), json!(input.labels));
     }
     if let Some(context) = &input.context {
         raw.insert(
