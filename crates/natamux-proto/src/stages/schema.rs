@@ -109,7 +109,7 @@ pub struct StageGroup {
     pub parallel: Vec<Stage>,
 }
 
-/// What picks a path of a branch: a stage file has a text, or a command exits with code 0.
+/// What picks a path of a branch: a stage file has a text, a command exits with code 0, or the task has a label.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Condition {
@@ -121,6 +121,10 @@ pub enum Condition {
     },
     Command {
         run: String,
+    },
+    /// The task has this label (compared in the normal form).
+    Label {
+        label: String,
     },
 }
 
@@ -276,6 +280,19 @@ mod tests {
         );
         assert_eq!(steps[2].stages().len(), 2);
         assert_eq!(steps[2].name(), Some("Bug or feature"));
+    }
+
+    #[test]
+    fn reads_and_writes_a_label_condition() {
+        let json = r#"{"type":"label","label":"manual test"}"#;
+        let when: Condition = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            when,
+            Condition::Label {
+                label: "manual test".into()
+            }
+        );
+        assert_eq!(serde_json::to_string(&when).unwrap(), json);
     }
 
     #[test]

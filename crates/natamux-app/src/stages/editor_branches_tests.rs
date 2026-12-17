@@ -231,6 +231,40 @@ fn starts_a_blank_condition_of_a_type_and_keeps_the_one_of_the_same_type() {
 }
 
 #[test]
+fn retypes_to_a_label_and_edits_its_text() {
+    let label = |text: &str| Condition::Label { label: text.into() };
+    let when = output_when("small");
+    assert_eq!(blank_condition(ConditionType::Label), label(""));
+    assert_eq!(
+        retype_condition(Some(&when), ConditionType::Label),
+        label("")
+    );
+    assert_eq!(
+        retype_condition(Some(&label("manual test")), ConditionType::Label),
+        label("manual test")
+    );
+    assert_eq!(
+        edit_condition(&label(""), ConditionField::Label, "manual test"),
+        label("manual test")
+    );
+    assert_eq!(
+        edit_condition(&label("a"), ConditionField::Run, "b"),
+        label("a")
+    );
+    assert_eq!(
+        condition_problems_by_field(&label(" ")),
+        ConditionProblems {
+            label: Some("Give the label to look for".into()),
+            ..ConditionProblems::default()
+        }
+    );
+    assert_eq!(
+        condition_problems_by_field(&label("manual test")),
+        ConditionProblems::default()
+    );
+}
+
+#[test]
 fn names_what_is_wrong_in_a_condition_by_field() {
     assert_eq!(
         condition_problems_by_field(&output_when("small")),

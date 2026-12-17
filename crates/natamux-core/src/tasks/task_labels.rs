@@ -1,6 +1,7 @@
 //! The labels of a task: the normal form, the limits of a request, and the fit for callers
 //! that must not fail.
 
+use natamux_proto::tasks::label_names::normalise_label;
 use serde_json::{Value, json};
 
 use crate::zod::{Issues, Length, Rule, array, at, string, too_big};
@@ -19,7 +20,7 @@ pub fn labels(value: &Value, path: &[Value], rules: &[Rule], issues: &mut Issues
 
 /// Most labels a task may carry, and the most characters of one label.
 pub const MAX_LABELS: usize = 10;
-pub const MAX_LABEL_CHARS: usize = 24;
+pub use natamux_proto::tasks::label_names::MAX_LABEL_CHARS;
 /// Most items of a labels array in a request; the dedupe below is quadratic.
 const MAX_LABEL_ITEMS: usize = 1000;
 
@@ -27,12 +28,7 @@ const MAX_LABEL_ITEMS: usize = 1000;
 pub fn normalise_labels<S: AsRef<str>>(raw: &[S]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for each in raw {
-        let name = each
-            .as_ref()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase();
+        let name = normalise_label(each.as_ref());
         if !name.is_empty() && !out.contains(&name) {
             out.push(name);
         }

@@ -87,6 +87,9 @@ pub fn path_condition(path: &BranchPath) -> String {
             let verb = if not { "does not succeed" } else { "succeeds" };
             format!("if {run} {verb}")
         }
+        Some(Condition::Label { label }) => {
+            format!("if label is {}{label}", if not { "not " } else { "" })
+        }
         Some(Condition::Output {
             file,
             section,

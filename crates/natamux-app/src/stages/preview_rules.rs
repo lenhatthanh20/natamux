@@ -179,6 +179,7 @@ pub fn when_label(path: &BranchPath) -> String {
             let not = if path.not == Some(true) { "NOT " } else { "" };
             match when {
                 Condition::Command { run } => format!("{name} if {not}{run} succeeds"),
+                Condition::Label { label } => format!("{name} if {not}label is {label}"),
                 Condition::Output {
                     file,
                     section,

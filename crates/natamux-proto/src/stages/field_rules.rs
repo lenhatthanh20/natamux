@@ -2,6 +2,7 @@
 //! `conditionSchema`), as the messages zod gives.
 
 use crate::stages::schema::{Condition, Stage};
+use crate::tasks::label_names::{MAX_LABEL_CHARS, normalise_label};
 
 const ID_MESSAGE: &str = "A stage id is lower case words joined by \"-\"";
 const OUTPUT_MESSAGE: &str = "An output is a markdown file name, such as spec.md";
@@ -112,6 +113,13 @@ pub fn condition_problems(condition: &Condition) -> Vec<(&'static str, String)> 
         Condition::Command { run } => {
             if run.trim().is_empty() {
                 found.push(("run", "Give the command to run".to_string()));
+            }
+        }
+        Condition::Label { label } => {
+            if label.trim().is_empty() {
+                found.push(("label", "Give the label to look for".to_string()));
+            } else if normalise_label(label).chars().count() > MAX_LABEL_CHARS {
+                found.push(("label", too_big(MAX_LABEL_CHARS)));
             }
         }
     }

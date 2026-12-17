@@ -4,6 +4,10 @@ use std::path::{Path, PathBuf};
 
 use crate::error::ClientError;
 
+#[path = "config_app_dir.rs"]
+mod app_dir_var;
+pub use app_dir_var::{APP_DIR_VAR, app_dir, app_dir_for};
+
 /// The daemon's fallback address when the app has no saved port.
 pub const DEFAULT_URL: &str = "http://127.0.0.1:4317";
 
@@ -154,9 +158,14 @@ fn app_token_file() -> Option<PathBuf> {
     Some(app_folder()?.join(APP_TOKEN_FILE))
 }
 
-/// The app's user data folder: the OS's app data folder plus "Natamux". The daemon's data folder
-/// is its `data` folder.
+/// The app's user data folder: `NATAMUX_APP_DIR` when set, else the OS's app data folder plus
+/// "Natamux". The daemon's data folder is its `data` folder.
 pub fn app_folder() -> Option<PathBuf> {
+    match app_dir() {
+        Ok(Some(folder)) => return Some(folder),
+        Err(_) => return None,
+        Ok(None) => {}
+    }
     let base = if cfg!(target_os = "macos") {
         PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support")
     } else if cfg!(windows) {

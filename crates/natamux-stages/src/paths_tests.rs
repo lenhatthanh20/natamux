@@ -86,6 +86,7 @@ fn pick(folder: &Path, command: &RunCommand, paths: Vec<BranchPath>, has: &[&str
         folder: folder.to_path_buf(),
         cwd: folder.join("root"),
         paths: has.iter().map(|id| id.to_string()).collect(),
+        labels: Vec::new(),
     };
     pick_path(&branch, &input, command)
 }
@@ -386,5 +387,70 @@ fn passes_over_a_path_the_task_does_not_have_and_checks_the_next() {
             None,
             "a is not in this task; b is not in this task; No condition held"
         )
+    );
+}
+
+fn tags(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
+#[test]
+fn holds_when_the_task_has_the_label_in_any_case_and_spacing() {
+    for stored in ["manual test", "Manual Test", " manual   test "] {
+        let held = label_holds("manual test", &tags(&["bug", stored]));
+        assert_eq!(held, held_label(true), "stored {stored:?}");
+    }
+    assert!(label_holds(" Manual  TEST ", &tags(&["manual test"])).holds);
+}
+
+fn held_label(holds: bool) -> Held {
+    let because = if holds {
+        "Label is manual test"
+    } else {
+        "Label is not manual test"
+    };
+    held(holds, because, false)
+}
+
+#[test]
+fn does_not_hold_without_the_label_or_without_any_label() {
+    assert_eq!(
+        label_holds("manual test", &tags(&["manual", "test"])),
+        held_label(false)
+    );
+    assert_eq!(label_holds("manual test", &[]), held_label(false));
+}
+
+#[test]
+fn picks_a_path_by_label_and_flips_it_with_not() {
+    let dir = TempDir::new("paths");
+    let (command, _) = fake();
+    let label = || Condition::Label {
+        label: "manual test".into(),
+    };
+    let branch = |paths| StageBranch {
+        id: "after-plan".into(),
+        name: None,
+        paths,
+    };
+    let input = |names: &[&str]| PathInput {
+        folder: dir.path().to_path_buf(),
+        cwd: dir.path().to_path_buf(),
+        paths: tags(&ALL),
+        labels: tags(names),
+    };
+    let plain = branch(vec![path("a", Some(label()), false)]);
+    let with = pick_path(&plain, &input(&["Manual Test"]), &command);
+    assert_eq!(with, picked(Some("a"), "Label is manual test"));
+    let without = pick_path(&plain, &input(&[]), &command);
+    assert_eq!(without, picked(None, "No condition held"));
+    let flipped = branch(vec![path("a", Some(label()), true)]);
+    assert_eq!(
+        pick_path(&flipped, &input(&[]), &command),
+        picked(Some("a"), "Label is not manual test")
+    );
+    assert_eq!(
+        pick_path(&flipped, &input(&["manual test"]), &command).path,
+        None
     );
 }

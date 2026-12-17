@@ -4,7 +4,7 @@ How to check the success criteria of `plan-features.md` section 8 by hand in the
 
 ## Setup
 
-Install and open the desktop app. Add a git project and make sure Claude Code is installed and logged in on the same machine.
+Install and open the desktop app. Add a git project and make sure Claude Code is installed and logged in on the same machine. To run these checks on a branch build beside your own app, use the sandbox of [Manual testing](manual-testing.md).
 
 ## 1. Start 3 agents on 3 tasks from one repo in under 2 minutes
 

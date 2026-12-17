@@ -164,6 +164,9 @@ fn when_chip(branch: &StageBranch, path: &BranchPath, cx: &App) -> AnyElement {
             };
             match when {
                 Condition::Command { run } => chip.child(code(run.clone())).child(word("succeeds")),
+                Condition::Label { label } => {
+                    chip.child(word("label is")).child(code(label.clone()))
+                }
                 Condition::Output {
                     file,
                     section,

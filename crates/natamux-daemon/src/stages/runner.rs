@@ -390,9 +390,15 @@ impl StageRun {
             .as_ref()
             .map_or_else(|| folder.clone(), PathBuf::from);
         let paths = branch.paths.iter().map(|path| path.id.clone()).collect();
+        let labels = task.labels.clone();
         let picked = pick_path(
             &checked,
-            &PathInput { folder, cwd, paths },
+            &PathInput {
+                folder,
+                cwd,
+                paths,
+                labels,
+            },
             &self.options.run_command,
         );
         // Only the daemon picks the path. The stage stays the one the event was for, though the

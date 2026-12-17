@@ -51,7 +51,7 @@ Jobs. Rust PRs target `main`. The Rust workflow runs on `main`, PRs into `main`,
 | Site | `build` | only when `site/**` changes |
 | Rust | `check` | `cargo xtask ci`: fmt, clippy, tests, layers. Always runs |
 | Rust | `scripts` | the tests of `scripts/`. Runs with `check` |
-| Rust | `app-macos`, `app-windows`, daemon and client jobs | only when the change can break them (`scripts/ci-changes.py`); `main` runs all |
+| Rust | `app-macos`, `app-windows`, daemon and client jobs | only when the change can break them (`scripts/ci-changes.py`); `main` runs all. `app-macos` also runs on a PR with the label `manual test` (the build that `scripts/manual-test.sh` fetches); never on a `-check` branch |
 | Rust | `tests-macos` | `cargo test` of `natamux-app` on macOS, and of the daemon crates when the terminal path changed |
 | Rust | `daemon-os (windows, 1..2)` | `cargo test` of the daemon crates on Windows, in two shards, when the terminal path changed |
 | Rust | `app-shots (1..4)` | on demand only: a `Shots:` line (1 job) or `[ci: shots]` / `[ci: all]` (4 jobs) in the head commit message; never on `main` |

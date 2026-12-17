@@ -29,12 +29,13 @@ fn condition_value(path: Option<&BranchPath>, field: ConditionField) -> String {
             Some(contains.clone())
         }
         (Some(Condition::Command { run }), ConditionField::Run) => Some(run.clone()),
+        (Some(Condition::Label { label }), ConditionField::Label) => Some(label.clone()),
         _ => None,
     };
     value.unwrap_or_default()
 }
 
-/// The text fields of one path. All five exist at once; the card shows the ones of its type.
+/// The text fields of one path. All six exist at once; the card shows the ones of its type.
 pub(super) struct PathFields {
     pub(super) id: String,
     pub(super) name: LiveField,
@@ -42,6 +43,7 @@ pub(super) struct PathFields {
     pub(super) section: LiveField,
     pub(super) contains: LiveField,
     pub(super) run: LiveField,
+    pub(super) label: LiveField,
 }
 
 impl PathFields {
@@ -99,6 +101,7 @@ impl PathFields {
             section: condition(ConditionField::Section, "Size", cx),
             contains: condition(ConditionField::Contains, "small", cx),
             run: condition(ConditionField::Run, "test -f .no-review", cx),
+            label: condition(ConditionField::Label, "manual test", cx),
         }
     }
 
@@ -109,6 +112,7 @@ impl PathFields {
             &self.section,
             &self.contains,
             &self.run,
+            &self.label,
         ] {
             field.sync(steps, window, cx);
         }

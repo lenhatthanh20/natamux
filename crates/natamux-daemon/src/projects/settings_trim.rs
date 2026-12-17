@@ -55,6 +55,7 @@ fn trim_step(step: &mut Step) {
                         trim(contains);
                     }
                     Some(Condition::Command { run }) => trim(run),
+                    Some(Condition::Label { label }) => trim(label),
                     None => {}
                 }
                 path.stages.iter_mut().for_each(trim_step);
@@ -90,7 +91,9 @@ mod tests {
                     { "id": "a", "when": { "type": "output", "file": "spec.md", "section": " Scope ",
                       "contains": "- " }, "stages": [{ "id": "x", "kind": "agent", "gate": "auto" }] },
                     { "id": "b", "when": { "type": "command", "run": " true " },
-                      "stages": [{ "id": "y", "kind": "agent", "gate": "auto" }] }
+                      "stages": [{ "id": "y", "kind": "agent", "gate": "auto" }] },
+                    { "id": "c", "when": { "type": "label", "label": " manual test " },
+                      "stages": [{ "id": "z", "kind": "agent", "gate": "auto" }] }
                 ] }
             ]
         }))
@@ -121,6 +124,12 @@ mod tests {
         assert_eq!(
             branch.paths[1].when,
             Some(Condition::Command { run: "true".into() })
+        );
+        assert_eq!(
+            branch.paths[2].when,
+            Some(Condition::Label {
+                label: "manual test".into()
+            })
         );
     }
 }
