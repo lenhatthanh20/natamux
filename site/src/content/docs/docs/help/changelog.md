@@ -7,6 +7,16 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.4.1 (2026-12-17)
+
+- Start a task has a Labels field.
+- Settings > Phone page: turn the phone page on or off, pair and revoke phones, copy the Tailscale command.
+- Fix: Windows task shells find tools installed after the app started (registry PATH).
+- Fix: Windows agent prompts with double quotes work in PowerShell 5.1.
+- Fix: label entry blocks an invalid label with an error; Esc closes the label list first.
+- Fix: Settings > Phone pairing uses a fresh device list; no pairing poll in Strict mode.
+- Fix: the daemon gives code index memory back to macOS when the index is turned off.
+
 ## v1.4.0 (2026-12-17)
 
 - Tasks can carry coloured labels: add, edit, colour and filter them.
