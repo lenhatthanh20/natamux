@@ -1,6 +1,6 @@
 //! The Add task dialog (F4): a backlog task with a title, its labels (T-0466), a project when there
 //! are several, and a template when templates exist. Enter adds it. Mod+Enter (or the Start a task
-//! button) closes and opens the Start a task dialog with the typed title.
+//! button) closes and opens the Start a task dialog with the typed title and labels.
 
 use gpui::{
     ClickEvent, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
@@ -170,10 +170,11 @@ impl AddTaskDialog {
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let typed = self.typed(cx);
         let title = (!typed.is_empty()).then_some(typed);
+        let labels = self.labels.read(cx).labels(cx);
         let dashboard = self.dashboard.clone();
         cx.emit(DismissEvent);
         window.defer(cx, move |window, cx| {
-            new_workspace_dialog::open_with(&dashboard, None, title, window, cx);
+            new_workspace_dialog::open_with(&dashboard, None, title, &labels, window, cx);
         });
     }
 

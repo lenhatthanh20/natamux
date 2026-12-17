@@ -49,7 +49,7 @@ pub fn run(
         }
         PaletteRow::NewWorkspace { title } => {
             let title = title.trim().to_owned();
-            new_workspace_dialog::open_with(dashboard, None, Some(title), window, cx);
+            new_workspace_dialog::open_with(dashboard, None, Some(title), &[], window, cx);
         }
     }
 }

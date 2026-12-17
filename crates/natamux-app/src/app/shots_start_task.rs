@@ -1,6 +1,7 @@
-//! The Start a task `--shot` states (T-0292): the dialog filled with files and an edited branch
-//! (top and end), no worktree, One agent with no agent, and the daemon's error. Since T-0305 the
-//! body fits the runner's 1024x768 screen, so the scroll to the end changes nothing there.
+//! The Start a task `--shot` states (T-0292): the dialog filled with a label, files and an edited
+//! branch (top and end), no worktree, One agent with no agent, and the daemon's error. Since
+//! T-0305 the body fits the runner's 1024x768 screen, so the scroll to the end changes nothing
+//! there.
 
 use std::time::Duration;
 
@@ -37,7 +38,13 @@ pub async fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) {
     };
     let Ok(Some(dialog)) = handle.update(cx, |root, window, cx| {
         let dashboard = root.dashboard().clone();
-        new_workspace_dialog::open_with(&dashboard, None, None, window, cx)
+        // The filled shots show the Labels row with a chip.
+        let labels = if fill == StartShot::Filled {
+            vec!["bug".to_string()]
+        } else {
+            Vec::new()
+        };
+        new_workspace_dialog::open_with(&dashboard, None, None, &labels, window, cx)
     }) else {
         return;
     };

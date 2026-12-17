@@ -457,7 +457,7 @@ fn project_menu(root: &mut Root, window: &mut Window, cx: &mut gpui::Context<Roo
 /// waits a frame: the dialog reads the branches, the menu lists them, then the keys of the menu
 /// pick its last entry (Remote branches) and open it.
 fn branch_menu(dashboard: &gpui::Entity<Dashboard>, window: &mut Window, cx: &mut App) {
-    let dialog = new_workspace_dialog::open_with(dashboard, None, None, window, cx);
+    let dialog = new_workspace_dialog::open_with(dashboard, None, None, &[], window, cx);
     after_frames(2, window, move |window, cx| {
         let size = window.viewport_size();
         let at = point(size.width * 0.5, size.height * 0.5);

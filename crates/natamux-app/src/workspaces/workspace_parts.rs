@@ -46,6 +46,7 @@ impl WorkspaceView {
                         &dashboard,
                         repo.clone(),
                         Some(title.clone()),
+                        &[],
                         window,
                         cx,
                     );

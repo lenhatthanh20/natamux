@@ -453,6 +453,43 @@ async fn refuses_a_worktree_that_is_not_a_boolean_and_makes_no_task() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn refuses_too_many_or_too_long_labels_and_makes_no_task() {
+    let d = git_daemon("new-ws-bad-labels").await;
+    let many: Vec<String> = (0..11).map(|n| format!("l{n}")).collect();
+    let long = "a".repeat(natamux_core::tasks::task::MAX_LABEL_CHARS + 1);
+    for (labels, path) in [
+        (json!(many), json!(["labels"])),
+        (json!([long]), json!(["labels", 0])),
+        (json!("bug"), json!(["labels"])),
+    ] {
+        let body = json!({ "title": "Example", "labels": labels });
+        let (status, answer) = new_workspace(&d, &body).await;
+        assert_eq!(status, 400, "{answer}");
+        assert_eq!(answer["error"], "invalid_request");
+        assert_eq!(answer["issues"][0]["path"], path, "{answer}");
+    }
+    assert_eq!(task_count(&d).await, 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_the_labels_of_a_new_workspace_in_normal_form_with_or_without_a_worktree() {
+    let d = git_daemon("new-ws-labels").await;
+    for worktree in [true, false] {
+        let body = json!({ "title": "Example", "worktree": worktree, "labels": ["bug", " UI "] });
+        let (status, answer) = new_workspace(&d, &body).await;
+        assert_eq!(status, 202, "{answer}");
+        assert_eq!(answer["task"]["labels"], json!(["bug", "ui"]), "{answer}");
+        d.settle();
+        let id = answer["task"]["id"].as_str().unwrap();
+        let (_, task) = d.get(&format!("/tasks/{id}")).await;
+        assert_eq!(task["task"]["labels"], json!(["bug", "ui"]));
+    }
+    let (_, plain) = new_workspace(&d, &json!({ "title": "Plain" })).await;
+    assert_eq!(plain["task"]["labels"], json!([]));
+    d.settle();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn keeps_the_skill_picked_as_the_context_of_a_new_workspace() {
     let d = git_daemon("new-ws-skill").await;
     let context = json!({ "source": "skill", "skill": "jira-ticket", "ref": "ABC-1" });

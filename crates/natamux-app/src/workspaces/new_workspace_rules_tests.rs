@@ -204,6 +204,20 @@ fn sends_the_title_the_project_and_the_default_agent_and_nothing_else() {
 }
 
 #[test]
+fn sends_the_labels_in_normal_form_and_none_when_empty() {
+    let typed = StartForm {
+        labels: vec!["bug".into(), " UI ".into(), "Bug".into()],
+        ..form("Fix the login")
+    };
+    let input = new_workspace_input(&typed, &manual(), Vec::new());
+    assert_eq!(input.labels, ["bug", "ui"]);
+    let sent = serde_json::to_value(&input).unwrap();
+    assert_eq!(sent["labels"], serde_json::json!(["bug", "ui"]));
+    let none = new_workspace_input(&form("Fix the login"), &manual(), Vec::new());
+    assert!(none.labels.is_empty());
+}
+
+#[test]
 fn sends_no_notes_when_none_are_typed() {
     let typed = StartForm {
         notes: "  \n   \n ".into(),

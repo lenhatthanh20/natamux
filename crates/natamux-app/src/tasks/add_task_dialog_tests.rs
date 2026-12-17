@@ -184,3 +184,22 @@ fn the_labels_field_adds_known_and_new_labels(cx: &mut TestAppContext) {
     assert_eq!(added.len(), 1, "{added:?}");
     assert_eq!(added[0].labels, ["review", "hotfix"]);
 }
+
+/// T-0473: Start a task opens with the labels picked in Add task.
+#[gpui::test]
+fn t17_mod_enter_keeps_the_picked_labels(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    open_dialog(&dashboard, cx);
+    type_text(cx, "Fix it");
+    press(cx, "tab");
+    type_text(cx, "hotfix");
+    press(cx, "enter");
+    type_text(cx, "UI");
+    press(cx, "mod-enter");
+    assert_eq!(start_title(cx).as_deref(), Some("Fix it"));
+    let view = cx.update(|_, cx| DialogLayer::top_view(cx)).expect("open");
+    let dialog = view.downcast::<NewWorkspaceDialog>().expect("start a task");
+    let picker = dialog.read_with(cx, |dialog, _| dialog.label_picker().clone());
+    let labels = picker.read_with(cx, |picker, cx| picker.labels(cx));
+    assert_eq!(labels, ["hotfix", "ui"]);
+}

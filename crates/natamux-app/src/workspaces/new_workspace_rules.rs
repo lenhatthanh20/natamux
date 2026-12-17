@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use natamux_core::tasks::task::split_task_id;
+use natamux_core::tasks::task::{normalise_labels, split_task_id};
 use natamux_core::workspaces::branch_name::branch_name_from;
 use natamux_proto::agents::model::{MODEL_NAME_ERROR, is_model_name};
 use natamux_proto::projects::repo::{BranchList, ContextSource};
@@ -220,6 +220,7 @@ pub struct StartForm {
     pub no_worktree: bool,
     /// Empty: the agent's own default. The dialog leaves it empty for an agent that takes none.
     pub model: String,
+    pub labels: Vec<String>,
 }
 
 /// The red line under a model typed with signs a command line must not get. None when empty.
@@ -299,6 +300,7 @@ pub fn new_workspace_input(
         context: (!manual).then(|| choice.context(&form.reference, &form.skill)),
         attachments,
         worktree: form.no_worktree.then_some(false),
+        labels: normalise_labels(&form.labels),
     }
 }
 
