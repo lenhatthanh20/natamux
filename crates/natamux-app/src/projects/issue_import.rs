@@ -12,7 +12,7 @@ use super::projects_dialog::alert_line;
 use crate::app::dashboard::Dashboard;
 use crate::app::source::reason;
 use crate::components::button_style::quiet_button;
-use crate::components::chips::label_chip;
+use crate::components::chips::label_tag;
 use crate::components::dialog::{
     DialogFrame, DialogLayer, DialogView, cancel_button, primary_button,
 };
@@ -177,7 +177,7 @@ impl IssueImport {
                     ),
                 )
                 .child(div().min_w_0().flex_1().child(Label::new(title).truncate()))
-                .children(issue.labels.iter().map(|label| label_chip(label.clone())))
+                .children(issue.labels.iter().map(|label| label_tag(label, false, cx)))
                 .children(
                     issue
                         .task_id

@@ -12,7 +12,7 @@ use crate::app::links::open_link;
 use crate::components::button_style::{
     action_button, busy as busy_button, button_icon, key_hint, quiet_button,
 };
-use crate::components::chips::{StateChip, label_chip, tip_with_keys};
+use crate::components::chips::{StateChip, label_chip, label_tag, tip_with_keys};
 use crate::components::colors::signal;
 use crate::components::detail_section::{DetailSection, field, field_fit};
 use crate::components::icons::icon_path;
@@ -23,7 +23,6 @@ use crate::tasks::details_rules::{
     details_start_branch, ports_text, pull_request_label, pull_request_summary, quiet_banner,
     waits_for_text,
 };
-use crate::tasks::edit_rules::label_text;
 use crate::tasks::task_attention::is_quiet;
 use crate::tasks::task_rules::{actions_for, agent_action, context_text};
 use crate::workspaces::no_workspace::DETACHED;
@@ -106,11 +105,7 @@ impl DetailsPanel {
             .when(task.priority != "normal", |this| {
                 this.child(label_chip(capitalized(&task.priority)))
             })
-            .children(
-                task.labels
-                    .iter()
-                    .map(|label| label_chip(label_text(label))),
-            );
+            .children(task.labels.iter().map(|label| label_tag(label, false, cx)));
         v_flex()
             .p_3()
             .gap_2()
