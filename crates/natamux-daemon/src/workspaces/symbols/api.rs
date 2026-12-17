@@ -16,6 +16,7 @@ use natamux_proto::workspaces::symbols::{
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 use crate::workspaces::service::WorkspaceService;
+use crate::workspaces::symbols::free_memory;
 use crate::workspaces::symbols::parse::Types;
 use crate::workspaces::symbols::queue::RepoIndex;
 use crate::workspaces::symbols::resolve;
@@ -295,22 +296,29 @@ impl WorkspaceService {
         let spawned = std::thread::Builder::new()
             .name("symbols-build".into())
             .spawn(move || {
-                for worktree in targets {
-                    // Turned off, or off and on again: this list is of the old indexes.
-                    if !enabled.load(Ordering::SeqCst) || worktree.repo.is_detached() {
-                        return;
-                    }
-                    if let Err(error) = worktree.ensure_fresh(&jobs, None) {
-                        // Turned off during the build: not a failure.
-                        if worktree.repo.is_detached() {
-                            return;
+                let stopped = 'build: {
+                    for worktree in targets {
+                        // Turned off, or off and on again: this list is of the old indexes.
+                        if !enabled.load(Ordering::SeqCst) || worktree.repo.is_detached() {
+                            break 'build true;
                         }
-                        log(&format!(
-                            "Could not index {}: {error}",
-                            worktree.path.display()
-                        ));
-                        tell_index_failed(&bus, &worktree, &error);
+                        if let Err(error) = worktree.ensure_fresh(&jobs, None) {
+                            // Turned off during the build: not a failure.
+                            if worktree.repo.is_detached() {
+                                break 'build true;
+                            }
+                            log(&format!(
+                                "Could not index {}: {error}",
+                                worktree.path.display()
+                            ));
+                            tell_index_failed(&bus, &worktree, &error);
+                        }
                     }
+                    false
+                };
+                // The switch went off while this build held its indexes: they are freed only now.
+                if stopped {
+                    free_memory::give_back();
                 }
             });
         drop(spawned);
@@ -365,6 +373,7 @@ impl WorkspaceService {
             self.index_all();
         } else {
             self.symbols.unload_all();
+            free_memory::give_back();
         }
     }
 
