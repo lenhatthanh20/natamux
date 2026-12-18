@@ -1,0 +1,41 @@
+//! The files of the phone page (`page/`), built into the daemon.
+
+use http_body_util::Full;
+use hyper::body::Bytes;
+use hyper::header::{CONTENT_TYPE, HeaderValue};
+
+use crate::http::errors::Answer;
+
+const HTML: &str = "text/html; charset=utf-8";
+const JS: &str = "text/javascript; charset=utf-8";
+const CSS: &str = "text/css; charset=utf-8";
+
+fn page(kind: &'static str, body: &'static [u8]) -> Answer {
+    let mut answer = Answer::new(Full::new(Bytes::from_static(body)));
+    answer
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static(kind));
+    answer
+}
+
+pub(super) fn static_file(path: &str) -> Option<Answer> {
+    let text = |kind, body: &'static str| page(kind, body.as_bytes());
+    Some(match path {
+        "/" => text(HTML, include_str!("page/index.html")),
+        "/app.js" => text(JS, include_str!("page/app.js")),
+        "/term.js" => text(JS, include_str!("page/term.js")),
+        "/runs.js" => text(JS, include_str!("page/runs.js")),
+        "/pick.js" => text(JS, include_str!("page/pick.js")),
+        "/motion.js" => text(JS, include_str!("page/motion.js")),
+        "/session.js" => text(JS, include_str!("page/session.js")),
+        "/reply.js" => text(JS, include_str!("page/reply.js")),
+        "/app.css" => text(CSS, include_str!("page/app.css")),
+        "/term.css" => text(CSS, include_str!("page/term.css")),
+        "/manifest.webmanifest" => text(
+            "application/manifest+json",
+            include_str!("page/manifest.webmanifest"),
+        ),
+        "/icon.png" => page("image/png", include_bytes!("page/icon.png")),
+        _ => return None,
+    })
+}

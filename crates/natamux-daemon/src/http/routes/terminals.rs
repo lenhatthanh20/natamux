@@ -1,6 +1,7 @@
 //! The terminal routes of part 1 (`routes/terminals.ts`), but the socket (`terminal_socket.rs`).
 
 use hyper::StatusCode;
+use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::query::is_terminal_name;
 use serde_json::{Map, Value, json};
 
@@ -88,6 +89,49 @@ pub async fn list_terminals(state: std::sync::Arc<AppState>, id: String) -> Answ
     }
 }
 
+/// The open shells where an agent runs now, so a shell left after a restart is not called the
+/// agent's. The hook states of the other shells are forgotten.
+pub(crate) fn agent_shells(state: &AppState, id: &str, open: &[String]) -> Vec<String> {
+    let run = &state.stages.run;
+    let agents: Vec<String> = open
+        .iter()
+        .filter(|name| run.agent_runs(id, name))
+        .cloned()
+        .collect();
+    state.hooks.forget_shells_except(id, &agents);
+    agents
+}
+
+/// What the terminal of an agent shows, for the desktop and the phone.
+pub(crate) struct Lane {
+    pub stage: Option<String>,
+    pub state: Option<TaskState>,
+    pub agent: Option<String>,
+}
+
+/// Each agent shows the state of its own stage, not the state of the whole task, and the agent
+/// that runs there, which may not be the task's. An agent on no stage of the current step has
+/// the state its hooks gave, if any. May run `ps`.
+pub(crate) fn lane_of(state: &AppState, task: &Task, name: &str) -> Lane {
+    let run = &state.stages.run;
+    let agent = run.agent_in(&task.id, name);
+    let lane = run.lane_of_terminal(task, name).unwrap_or_default();
+    let current = lane
+        .stage
+        .as_ref()
+        .is_some_and(|stage| *stage == task.stage || task.lanes.contains_key(stage.as_str()));
+    let lane_state = if current {
+        lane.state
+    } else {
+        state.hooks.shell_state(&task.id, name).or(lane.state)
+    };
+    Lane {
+        stage: lane.stage,
+        state: lane_state,
+        agent,
+    }
+}
+
 fn terminals_of(state: &AppState, id: &str) -> Answer {
     let task = match state.tasks.get_task(id) {
         Ok(task) => task,
@@ -101,34 +145,13 @@ fn terminals_of(state: &AppState, id: &str) -> Answer {
         }
     }
     terminals.sort_by_key(|name| name.parse::<u32>().unwrap_or(u32::MAX));
-    // The shells where an agent runs now, so a shell left after a restart is not called the
-    // agent's.
-    let run = &state.stages.run;
-    let agents: Vec<String> = open
-        .iter()
-        .filter(|name| run.agent_runs(id, name))
-        .cloned()
-        .collect();
-    state.hooks.forget_shells_except(id, &agents);
-    // Each agent shows the state of its own stage, not the state of the whole task, and the
-    // agent that runs there, which may not be the task's. An agent on no stage of the current
-    // step has the state its hooks gave, if any.
+    let agents = agent_shells(state, id, &open);
     let mut lanes = Map::new();
     for name in &agents {
-        let agent = run.agent_in(id, name);
-        let lane = run.lane_of_terminal(&task, name).unwrap_or_default();
-        let current = lane
-            .stage
-            .as_ref()
-            .is_some_and(|stage| *stage == task.stage || task.lanes.contains_key(stage.as_str()));
-        let lane_state = if current {
-            lane.state
-        } else {
-            state.hooks.shell_state(id, name).or(lane.state)
-        };
+        let lane = lane_of(state, &task, name);
         lanes.insert(
             name.clone(),
-            json!({ "stage": lane.stage, "state": lane_state, "agent": agent }),
+            json!({ "stage": lane.stage, "state": lane.state, "agent": lane.agent }),
         );
     }
     let mut programs = Map::new();
@@ -143,6 +166,7 @@ fn terminals_of(state: &AppState, id: &str) -> Answer {
     for (name, agent) in state.open_shells.restoring(id) {
         restoring.insert(name, json!(agent));
     }
+    let run = &state.stages.run;
     let mut closing = run.closing_shells(id);
     closing.sort_by_key(|name| name.parse::<u32>().unwrap_or(u32::MAX));
     // The names stages may use: New terminal in the app skips them (T-0419).

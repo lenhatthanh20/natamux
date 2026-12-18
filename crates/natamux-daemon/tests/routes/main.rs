@@ -23,6 +23,7 @@ mod github;
 mod hook_client;
 mod hooks;
 mod mobile;
+mod mobile_terminals;
 mod privacy;
 mod raw_client;
 mod repo_trust;

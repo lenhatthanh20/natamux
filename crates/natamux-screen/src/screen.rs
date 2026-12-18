@@ -10,6 +10,7 @@ use natamux_proto::terminals::history::{DAEMON_HOT_HISTORY_ROWS, scrollback_line
 
 use crate::cold::{ColdRows, type_lines};
 use crate::repaint::Repaint;
+use crate::rows::{Run, ends_wrapped, push_runs};
 use crate::scroll_bound::ScrollBound;
 use crate::serialize::{normal_bytes, serialize, with_normal};
 use crate::settle::{history_config, set_history, settle};
@@ -230,24 +231,49 @@ impl Screen {
     /// The last lines of the screen and the history above it, as plain text, without the empty
     /// rows under the last output.
     pub fn last_lines(&self, max: usize) -> String {
-        let grid = self.term.grid();
-        let normal = !self.term.mode().contains(TermMode::ALT_SCREEN);
-        if normal && self.cold.shown(grid.history_size(), None) > 0 && !self.hot_holds(max) {
-            // The cold rows are snapshot bytes: a screen that keeps them as cells reads them.
-            let (cols, rows) = self.size();
-            let mut all = Screen::with_hot_rows(cols, rows, usize::MAX);
-            all.write(&normal_bytes(grid, &self.cold));
+        if let Some(all) = self.all_as_cells(max) {
             return all.last_lines(max);
         }
-        let top = grid.topmost_line().0;
-        let end = text_end(grid);
-        let start = end
-            .saturating_sub(i32::try_from(max).unwrap_or(i32::MAX))
-            .max(top);
-        (start..end)
+        let grid = self.term.grid();
+        last_range(grid, max)
             .map(|row| row_text(grid, row))
             .collect::<Vec<_>>()
             .join("\n")
+    }
+
+    /// The rows of `last_lines`, each as runs of cells with the same style. A row whose line
+    /// goes on in the next row is one line with it, so a client wraps it at its own width.
+    pub fn last_rows(&self, max: usize) -> Vec<Vec<Run>> {
+        if let Some(all) = self.all_as_cells(max) {
+            return all.last_rows(max);
+        }
+        let grid = self.term.grid();
+        let mut lines = Vec::new();
+        let mut line = Vec::new();
+        for row in last_range(grid, max) {
+            push_runs(&mut line, grid, row);
+            if !ends_wrapped(grid, row) {
+                lines.push(std::mem::take(&mut line));
+            }
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+        lines
+    }
+
+    /// A copy that keeps the whole history as cells, when the last `max` lines reach into the
+    /// cold rows: those are snapshot bytes, and only a screen reads them.
+    fn all_as_cells(&self, max: usize) -> Option<Screen> {
+        let grid = self.term.grid();
+        let normal = !self.term.mode().contains(TermMode::ALT_SCREEN);
+        if !normal || self.cold.shown(grid.history_size(), None) == 0 || self.hot_holds(max) {
+            return None;
+        }
+        let (cols, rows) = self.size();
+        let mut all = Screen::with_hot_rows(cols, rows, usize::MAX);
+        all.write(&normal_bytes(grid, &self.cold));
+        Some(all)
     }
 
     /// The hot rows and the screen hold the last `max` lines, as `last_lines` counts them.
@@ -266,6 +292,15 @@ impl Screen {
     pub(crate) fn hot_history(&self) -> usize {
         self.term.grid().history_size()
     }
+}
+
+/// The last `max` rows that end at the last one with text.
+fn last_range(grid: &Grid<Cell>, max: usize) -> std::ops::Range<i32> {
+    let end = text_end(grid);
+    let start = end
+        .saturating_sub(i32::try_from(max).unwrap_or(i32::MAX))
+        .max(grid.topmost_line().0);
+    start..end
 }
 
 /// The row under the last one with text.
@@ -412,66 +447,5 @@ impl SyncFrame {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_history_budget_covers_a_cell() {
-        let cell = std::mem::size_of::<alacritty_terminal::term::cell::Cell>();
-        assert!(
-            cell <= natamux_proto::terminals::history::BYTES_PER_CELL,
-            "{cell}"
-        );
-    }
-
-    #[test]
-    fn follows_synchronized_frames_across_reads() {
-        let mut screen = Screen::new(20, 4);
-        screen.write(b"a\x1b[?20");
-        assert!(!screen.in_sync_frame());
-        screen.write(b"26hdraw");
-        assert!(screen.in_sync_frame());
-        screen.write(b"\x1b[?2026lb");
-        assert!(!screen.in_sync_frame());
-        // Output in a frame is on the screen at once, as in xterm.js.
-        screen.write(b"\x1b[?2026hc");
-        assert!(screen.last_lines(5).ends_with("drawbc"));
-    }
-
-    #[test]
-    fn a_soft_reset_shows_the_cursor_again() {
-        let mut screen = Screen::new(20, 4);
-        screen.write(b"\x1b[?25l\x1b[4h$ ");
-        assert!(String::from_utf8_lossy(&screen.snapshot()).contains("?25l"));
-        screen.write(b"\x1b[!p$ ");
-        let snapshot = String::from_utf8_lossy(&screen.snapshot()).into_owned();
-        assert!(
-            !snapshot.contains("?25l") && !snapshot.contains("\x1b[4h"),
-            "{snapshot:?}"
-        );
-        screen.write(b"\x1b[!p\x1b[?25l");
-        assert!(String::from_utf8_lossy(&screen.snapshot()).contains("?25l"));
-    }
-
-    #[test]
-    fn gives_the_last_lines_without_the_empty_rows_under_them() {
-        let mut screen = Screen::new(10, 5);
-        screen.write("1\r\n2\r\n3 người  \r\n".as_bytes());
-        assert_eq!(screen.last_lines(10), "1\n2\n3 người");
-        assert_eq!(screen.last_lines(2), "2\n3 người");
-        for line in 0..20 {
-            screen.write(format!("L{line}\r\n").as_bytes());
-        }
-        assert_eq!(screen.last_lines(2), "L18\nL19");
-        assert_eq!(Screen::new(10, 5).last_lines(3), "");
-    }
-
-    #[test]
-    fn a_resize_changes_the_size_and_keeps_the_text() {
-        let mut screen = Screen::new(10, 5);
-        screen.write(b"hello");
-        screen.resize(30, 8);
-        assert_eq!(screen.size(), (30, 8));
-        assert_eq!(screen.last_lines(1), "hello");
-    }
-}
+#[path = "screen_tests.rs"]
+mod tests;

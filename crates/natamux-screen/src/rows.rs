@@ -202,3 +202,98 @@ fn write_color(out: &mut String, color: Color, base: u16, bright: u16, extended:
         Color::Spec(rgb) => write!(out, ";{extended};2;{};{};{}", rgb.r, rgb.g, rgb.b),
     };
 }
+
+/// A colour of a run, for a client that draws the rows itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RunColor {
+    /// The terminal's own foreground or background.
+    #[default]
+    Default,
+    /// 0-15 the named colours, 16-255 the xterm table.
+    Indexed(u8),
+    Rgb(u8, u8, u8),
+}
+
+impl RunColor {
+    fn of(color: Color) -> RunColor {
+        match color {
+            // The other names (foreground, background, cursor, dim) are no colour SGR sets.
+            Color::Named(named) => u8::try_from(named as u16)
+                .ok()
+                .filter(|index| *index < 16)
+                .map_or(RunColor::Default, RunColor::Indexed),
+            Color::Indexed(index) => RunColor::Indexed(index),
+            Color::Spec(rgb) => RunColor::Rgb(rgb.r, rgb.g, rgb.b),
+        }
+    }
+}
+
+/// What a run of cells looks like. Every kind of underline is one underline.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunStyle {
+    pub fg: RunColor,
+    pub bg: RunColor,
+    pub bold: bool,
+    pub dim: bool,
+    pub italic: bool,
+    pub underline: bool,
+    pub strike: bool,
+    pub inverse: bool,
+}
+
+impl RunStyle {
+    fn of(cell: &Cell) -> RunStyle {
+        let has = |flag: Flags| cell.flags.intersects(flag);
+        RunStyle {
+            fg: RunColor::of(cell.fg),
+            bg: RunColor::of(cell.bg),
+            bold: has(Flags::BOLD),
+            dim: has(Flags::DIM),
+            italic: has(Flags::ITALIC),
+            underline: has(Flags::ALL_UNDERLINES),
+            strike: has(Flags::STRIKEOUT),
+            inverse: has(Flags::INVERSE),
+        }
+    }
+}
+
+/// Cells next to each other with the same style.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Run {
+    pub text: String,
+    pub style: RunStyle,
+}
+
+/// Adds the cells of a row to `line` as runs: a wrapped row whole, any other up to its last cell
+/// that shows something. A row after a wrapped one goes on in the same `line`.
+pub(crate) fn push_runs(line: &mut Vec<Run>, grid: &Grid<Cell>, row: i32) {
+    let cells = &grid[Line(row)];
+    for column in 0..row_end(grid, row) {
+        let cell = &cells[Column(column)];
+        if cell
+            .flags
+            .intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER)
+        {
+            continue;
+        }
+        let style = RunStyle::of(cell);
+        if line.last().map(|run| run.style) != Some(style) {
+            line.push(Run {
+                text: String::new(),
+                style,
+            });
+        }
+        let Some(run) = line.last_mut() else {
+            continue;
+        };
+        let hidden = cell.flags.contains(Flags::HIDDEN);
+        run.text.push(match cell.c {
+            '\0' | '\t' => ' ',
+            _ if hidden => ' ',
+            c => c,
+        });
+        if !hidden {
+            run.text.extend(cell.zerowidth().unwrap_or_default());
+        }
+    }
+}

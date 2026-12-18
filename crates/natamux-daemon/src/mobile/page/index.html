@@ -13,6 +13,7 @@
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="term.css">
 </head>
 <body>
 <svg class="nx-sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -156,7 +157,10 @@ It works once and ends in 5 minutes.</p>
 <div class="th-body"><div class="seg" role="tablist" aria-label="Task view"><span class="seg-ind" id="ind"
  data-at="term"></span><button type="button" role="tab" id="tab-term" aria-controls="pane-term" data-seg="term"
  aria-selected="true" tabindex="0">Terminal</button><button type="button" role="tab" id="tab-files"
- aria-controls="pane-files" data-seg="files" aria-selected="false" tabindex="-1">Files</button></div></div>
+ aria-controls="pane-files" data-seg="files" aria-selected="false" tabindex="-1">Files</button></div>
+<div class="tpick" id="tpick" hidden><div class="tp-row" id="tp-row" role="tablist" aria-label="Terminals"></div>
+<button class="tp-all" id="tp-all" type="button" hidden><i class="tp-dot" id="tp-all-dot" data-g="needs-you"
+ hidden></i><span id="tp-all-n"></span></button></div></div>
 </header>
 <button class="pill glass" id="pill" type="button" data-on="false"><svg class="ic"><use href="#i-down"/></svg><b
  id="pill-n">0</b> new lines</button>
@@ -167,7 +171,9 @@ It works once and ends in 5 minutes.</p>
 <button class="send" id="send" type="submit" aria-label="Send" data-state="idle" disabled><span
  class="send-bg"></span><span class="send-okbg"></span><svg class="ic si-idle"><use href="#i-send"/></svg><svg
  class="ic si-busy"><use href="#i-spin"/></svg><svg class="ic si-ok"><use href="#i-tick"/></svg></button></div>
-<p class="comp-note"><span id="note">Pasted into the terminal, then Enter</span><span id="cnt"></span></p></form>
+<p class="comp-note"><span id="note">Pasted into the terminal, then Enter</span><span id="cnt"></span></p>
+<p class="hold" id="hold" role="status" hidden><b id="hold-t"></b><span id="hold-d"></span> <button type="button"
+ id="hold-go" hidden></button></p></form>
 </div>
 
 <div class="v" data-view="file" data-pos="right">
@@ -191,9 +197,15 @@ It works once and ends in 5 minutes.</p>
 <button class="sh-btn sh-danger" type="button" id="sh-yes">Sign out</button></div>
 <div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="sh-no">Cancel</button></div>
 </div></div>
+<div class="scrim" id="tscrim" data-on="false"><div class="tsheet" id="tsheet" role="dialog" aria-modal="true"
+ aria-label="Terminals"><div class="ts-grab" aria-hidden="true"></div><div class="ts-list" id="ts-list"></div></div></div>
 </div>
+<script src="runs.js"></script>
+<script src="pick.js"></script>
 <script src="term.js"></script>
 <script src="motion.js"></script>
+<script src="session.js"></script>
+<script src="reply.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
