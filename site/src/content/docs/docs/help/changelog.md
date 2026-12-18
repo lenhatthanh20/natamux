@@ -7,6 +7,13 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.5.0 (2026-12-19)
+
+- macOS menu bar item with a native menu.
+- Sort the tasks in the sidebar.
+- The phone terminal page has a new design.
+- Fix: when the app cannot start its daemon, the task list says so and shows a Restart button.
+
 ## v1.4.3 (2026-12-18)
 
 - Fix: the phone task list shows only tasks with a workspace, like the desktop sidebar.
