@@ -7,6 +7,10 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.4.2 (2026-12-18)
+
+- Task labels show as a tag with a tag icon and regular-weight text, everywhere a label shows.
+
 ## v1.4.1 (2026-12-17)
 
 - Start a task has a Labels field.
