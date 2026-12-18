@@ -122,6 +122,8 @@ impl Root {
         Dashboard::observe_in(&dashboard, window, cx, Self::follow_dashboard).detach();
         Self::watch_window(window, cx);
         notify::follow_clicks(&dashboard, window.window_handle(), cx);
+        let (notifier, picks) = Notifier::new();
+        Self::follow_menu_picks(picks, window, cx);
         // Asks for alerts, sounds and the badge before GPUI's first note: on a fresh install
         // (Notify me is on by default) this is the one macOS prompt; later launches ask nothing.
         if dashboard.read(cx).view().notify {
@@ -153,7 +155,7 @@ impl Root {
             focus,
             resize_focus: cx.focus_handle().tab_stop(true),
             details_resize: cx.focus_handle().tab_stop(true),
-            notifier: Notifier::default(),
+            notifier,
             drawer_open: false,
             agents_back: None,
             followed: Default::default(),

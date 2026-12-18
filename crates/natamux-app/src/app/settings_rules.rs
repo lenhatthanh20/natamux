@@ -155,6 +155,8 @@ pub enum SettingRow {
     NotifyBackground,
     /// Background work with no sign of life for a while needs you (T-0390).
     FlagBackground,
+    /// The macOS menu bar item (T-0484); other systems hide the row.
+    MenuBar,
     /// The version, the updater's state and Check now (or Restart to Update).
     UpdatesVersion,
     UpdatesAuto,
@@ -181,11 +183,12 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 21] = [
+    pub const ALL: [SettingRow; 22] = [
         SettingRow::Notify,
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
         SettingRow::FlagBackground,
+        SettingRow::MenuBar,
         SettingRow::UpdatesVersion,
         SettingRow::UpdatesAuto,
         SettingRow::EditorFontSize,
@@ -205,12 +208,18 @@ impl SettingRow {
         SettingRow::CustomAgents,
     ];
 
+    /// False for a row this system has no use for.
+    pub fn available(self) -> bool {
+        self != SettingRow::MenuBar || cfg!(target_os = "macos")
+    }
+
     pub fn page(self) -> SettingsPage {
         match self {
             SettingRow::Notify
             | SettingRow::NotifyAlways
             | SettingRow::NotifyBackground
             | SettingRow::FlagBackground
+            | SettingRow::MenuBar
             | SettingRow::UpdatesVersion
             | SettingRow::UpdatesAuto => SettingsPage::General,
             SettingRow::EditorFontSize
@@ -231,7 +240,8 @@ impl SettingRow {
             SettingRow::Notify
             | SettingRow::NotifyAlways
             | SettingRow::NotifyBackground
-            | SettingRow::FlagBackground => "Notifications",
+            | SettingRow::FlagBackground
+            | SettingRow::MenuBar => "Notifications",
             SettingRow::UpdatesVersion | SettingRow::UpdatesAuto => "Updates",
             SettingRow::EditorFontSize | SettingRow::EditorLineHeight => "Font",
             SettingRow::ShowRootFolder => "Explorer",
@@ -254,6 +264,7 @@ impl SettingRow {
             SettingRow::NotifyAlways => "Always notify",
             SettingRow::NotifyBackground => "Notify when a background result arrives",
             SettingRow::FlagBackground => "Flag background work older than",
+            SettingRow::MenuBar => "Show in menu bar",
             SettingRow::UpdatesVersion => "Version",
             SettingRow::UpdatesAuto => "Check for updates automatically",
             SettingRow::EditorFontSize => "Font size",
@@ -284,6 +295,7 @@ impl SettingRow {
             SettingRow::FlagBackground => {
                 "Background work with no sign of life for this long goes to Needs you."
             }
+            SettingRow::MenuBar => "Show waiting and running tasks in the macOS menu bar.",
             SettingRow::UpdatesVersion => "The running version and the last update check.",
             SettingRow::UpdatesAuto => {
                 "Look up new versions 30 seconds after start, then every 6 hours."
@@ -322,6 +334,7 @@ impl SettingRow {
             SettingRow::NotifyAlways => "notifications alert focused active",
             SettingRow::NotifyBackground => "notifications alert subagent loop cron result",
             SettingRow::FlagBackground => "hung stuck subagent loop cron needs you quiet",
+            SettingRow::MenuBar => "menu bar status item tray top icon count",
             SettingRow::UpdatesVersion => "update version release check now",
             SettingRow::UpdatesAuto => "update version release automatically",
             SettingRow::EditorFontSize => "editor font size code diff text bigger smaller",
@@ -363,7 +376,7 @@ pub fn page_groups(page: &SettingsPage) -> Vec<(&'static str, Vec<SettingRow>)> 
     let mut groups: Vec<(&'static str, Vec<SettingRow>)> = Vec::new();
     for row in SettingRow::ALL
         .into_iter()
-        .filter(|row| &row.page() == page)
+        .filter(|row| row.available() && &row.page() == page)
     {
         match groups.last_mut() {
             Some((title, rows)) if *title == row.group() => rows.push(row),
@@ -433,6 +446,7 @@ pub fn search(query: &str, repos: &[Repo]) -> Option<SearchResults> {
     let hit = |texts: &[&str]| texts.iter().any(|text| fuzzy_match(query, text).is_some());
     let rows = SettingRow::ALL
         .into_iter()
+        .filter(|row| row.available())
         .filter(|row| hit(&[row.label(), row.description(), row.keywords(), row.group()]))
         .collect();
     let projects = repos

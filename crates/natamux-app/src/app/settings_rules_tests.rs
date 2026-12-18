@@ -56,6 +56,7 @@ fn rows_sit_on_their_pages() {
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
         SettingRow::FlagBackground,
+        SettingRow::MenuBar,
         SettingRow::UpdatesVersion,
         SettingRow::UpdatesAuto,
     ] {
@@ -133,7 +134,7 @@ fn finds_the_editor_font_rows_by_their_words() {
             "{query}"
         );
     }
-    assert_eq!(SettingRow::ALL.len(), 21);
+    assert_eq!(SettingRow::ALL.len(), 22);
     assert_eq!(SettingRow::EditorFontSize.group(), "Font");
     assert_eq!(SettingRow::EditorFontSize.label(), "Font size");
     assert_eq!(SettingRow::EditorLineHeight.label(), "Line height");
@@ -250,18 +251,19 @@ fn finds_the_version_row_by_check() {
 
 #[test]
 fn app_pages_draw_their_rows_in_groups() {
+    let mut notifications = vec![
+        SettingRow::Notify,
+        SettingRow::NotifyAlways,
+        SettingRow::NotifyBackground,
+        SettingRow::FlagBackground,
+    ];
+    if cfg!(target_os = "macos") {
+        notifications.push(SettingRow::MenuBar);
+    }
     assert_eq!(
         page_groups(&SettingsPage::General),
         vec![
-            (
-                "Notifications",
-                vec![
-                    SettingRow::Notify,
-                    SettingRow::NotifyAlways,
-                    SettingRow::NotifyBackground,
-                    SettingRow::FlagBackground,
-                ]
-            ),
+            ("Notifications", notifications),
             (
                 "Updates",
                 vec![SettingRow::UpdatesVersion, SettingRow::UpdatesAuto]
@@ -478,4 +480,18 @@ fn the_code_index_row_is_on_the_editor_page_after_show_root_folder() {
         let found = search(query, &[]).unwrap_or_default();
         assert!(found.rows.contains(&SettingRow::CodeIndex), "{query}");
     }
+}
+
+/// T-0484: the menu bar switch shows, and is found, on macOS only.
+#[test]
+fn the_menu_bar_row_is_on_macos_only() {
+    let row = SettingRow::MenuBar;
+    assert_eq!(
+        (row.page(), row.group()),
+        (SettingsPage::General, "Notifications")
+    );
+    assert_eq!(row.label(), "Show in menu bar");
+    assert_eq!(row.available(), cfg!(target_os = "macos"));
+    let found = search("menu bar", &[]).unwrap_or_default();
+    assert_eq!(found.rows.contains(&row), cfg!(target_os = "macos"));
 }

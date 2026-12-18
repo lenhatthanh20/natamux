@@ -78,6 +78,8 @@ mod app {
     pub mod status_items;
     pub mod status_layout;
     pub mod status_limits;
+    pub mod status_menu;
+    pub mod status_menu_rules;
     pub mod tab_rules;
     #[cfg(test)]
     pub mod test_driver;

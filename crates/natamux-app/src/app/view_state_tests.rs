@@ -36,6 +36,7 @@ fn a_saved_view_reads_back_the_same() {
         notify: true,
         notify_always: true,
         notify_background_results: true,
+        menu_bar: false,
         flag_background_after_minutes: 60,
         tabs: vec![
             ("T-1".into(), WorkspaceTab::Changes),
@@ -113,6 +114,12 @@ fn the_sidebar_sort_is_newest_first_when_missing_or_unknown() {
         ViewState::parse(&saved.to_json()).sidebar_sort,
         SidebarSort::Oldest
     );
+}
+
+#[test]
+fn the_menu_bar_item_is_on_by_default() {
+    assert!(ViewState::parse("{}").menu_bar);
+    assert!(!ViewState::parse(r#"{"menuBar": false}"#).menu_bar);
 }
 
 #[test]
