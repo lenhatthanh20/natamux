@@ -7,6 +7,11 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.4.3 (2026-12-18)
+
+- Fix: the phone task list shows only tasks with a workspace, like the desktop sidebar.
+- natamux.dev has a guide for the phone page.
+
 ## v1.4.2 (2026-12-18)
 
 - Task labels show as a tag with a tag icon and regular-weight text, everywhere a label shows.
