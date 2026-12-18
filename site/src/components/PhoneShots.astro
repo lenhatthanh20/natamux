@@ -1,0 +1,33 @@
+---
+// Phone captures (390 x 844 CSS px, saved at 2x) in a row under one caption. Each shot comes as
+// `<src>-dark.webp` and `<src>-light.webp`; docs.css hides the one that does not match the theme.
+interface Props {
+  shots: { src: string; alt: string }[]
+  caption?: string
+}
+
+const { shots, caption } = Astro.props
+const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+const themes = ['dark', 'light'] as const
+---
+
+<figure class="shot phone-shots">
+  <div class="phone-row">
+    {
+      shots.map((shot) =>
+        themes.map((theme) => (
+          <a
+            class={`shot-${theme}`}
+            href={`${base}${shot.src}-${theme}.webp`}
+            target="_blank"
+            rel="noopener"
+            aria-label={`Open full-size image: ${shot.alt} (opens a new tab)`}
+          >
+            <img src={`${base}${shot.src}-${theme}.webp`} alt={shot.alt} width={390} height={844} loading="lazy" decoding="async" />
+          </a>
+        ))
+      )
+    }
+  </div>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>

@@ -1,0 +1,155 @@
+---
+title: Use Natamux from your phone
+description: Check tasks and answer an agent from a phone over your private network. Set it up with Tailscale, pair a phone, revoke it, and see what Tailscale can and cannot see.
+---
+
+import Figure from '../../../../components/Figure.astro'
+import PhoneShots from '../../../../components/PhoneShots.astro'
+
+Check on tasks and answer an agent from a phone, away from the computer. The phone opens a small web page that the daemon serves. No app store, no account, no paid service, no Natamux server.
+
+<PhoneShots
+  shots={[
+    { src: '/screens/phone/list', alt: 'The phone task list. Three tasks that need you come first, with how long each has waited, then the working and idle tasks of each project.' },
+    { src: '/screens/phone/task', alt: 'A waiting task on the phone. The Terminal tab shows the last lines of the agent, its question with three choices, one button per choice, and the Answer the agent field.' },
+  ]}
+  caption="The task list, needs-you first, and a task that waits for an answer. Tasks and projects are made-up test data."
+/>
+
+## Warnings first
+
+- The phone page is **off by default**. Turn it on in **Settings → Phone** or with `natamux mobile on`.
+- A work computer needs IT approval before you install a VPN such as Tailscale. Ask first. Do not use this on a work computer without that approval.
+
+## When the phone page is off
+
+- No mobile listener runs and port 4318 is not open. On a fresh install, no `mobile/` folder is made.
+- Natamux has no server or cloud of its own. Task data stays on the computer: the daemon listens on `127.0.0.1` only and needs a token on every request. So with the phone page off, nothing goes anywhere on the phone path.
+- The usual limits still hold: your agents talk to their own providers, and update checks (off by default) and `gh` for pull request status reach GitHub. Offline mode turns those two off. See [Security and privacy](/docs/help/security-and-privacy/) for the full list.
+
+## Set up with Tailscale
+
+The free [Personal plan](https://tailscale.com/pricing) is enough. Install Tailscale on the computer and on the phone, and sign in to the same account.
+
+### In the desktop app
+
+No terminal is needed, besides the one `tailscale serve` line. This is also the way on Windows.
+
+1. Open **Settings → Phone**. The **Set up** card shows the `tailscale serve` command for the current port. Click **Copy** and run it once.
+2. Turn **Phone page** on. The line under it says `Running on 127.0.0.1:4318`.
+3. In **Allowed host names**, type `<machine>.<tailnet>.ts.net` and press Enter. Split names by commas or spaces.
+4. Click **Pair phone**. The code, **Copy** and the time left show. On the phone, open `https://<machine>.<tailnet>.ts.net`, type the code and a device name, then tap **Pair**. The new phone shows under **Paired phones** within about 3 seconds.
+
+<Figure src="/screens/native/settings-phone" width={1600} height={1107} alt="Settings → Phone with Phone page on, the port 4318, the allowed host names, the Pair phone button, one phone under Paired phones with Revoke, and the Set up card with the tailscale serve command." caption="Settings → Phone with the page on and one paired phone. Shot in a test sandbox." />
+
+### With the CLI
+
+Run `natamux mobile` in a terminal outside a task: in Terminal.app, iTerm or PowerShell, not in a Natamux task terminal. A task terminal holds an agent token, and the `/mobile` routes refuse it (403). All commands: [`natamux mobile`](/docs/reference/cli/#mobile).
+
+1. On the computer, give the phone an HTTPS address that points to the loopback port:
+
+   ```sh
+   tailscale serve --bg --https=443 http://127.0.0.1:4318
+   ```
+
+2. Turn the phone page on and allow your host name:
+
+   ```sh
+   natamux mobile on --host <machine>.<tailnet>.ts.net
+   ```
+
+3. Make a pairing code:
+
+   ```sh
+   natamux mobile pair
+   ```
+
+4. On the phone, open `https://<machine>.<tailnet>.ts.net`. Type the code and a device name (up to 40 characters), then tap **Pair**.
+
+The code is 10 letters and digits. It works once and ends after 5 minutes. After 5 wrong tries the code is void and pairing is closed for 60 seconds.
+
+<PhoneShots
+  shots={[
+    { src: '/screens/phone/pairing', alt: 'The Pair this phone screen with ten empty boxes for the pairing code, the Device name field and the Pair button.' },
+  ]}
+  caption="The first screen on a new phone."
+/>
+
+### Add to the home screen
+
+- iPhone: Safari, **Share**, **Add to Home Screen**.
+- Android: Chrome, menu, **Add to Home screen**.
+
+## Headscale or plain WireGuard
+
+You do not need Tailscale's servers. Use [Headscale](https://tailscale.com/opensource), an open-source coordination server you run yourself, or plain WireGuard plus any local reverse proxy that gives the phone an HTTPS address and forwards to `http://127.0.0.1:4318`. The Natamux side is the same: allow the host name the phone uses, in **Allowed host names** or with `natamux mobile on --host <name>`.
+
+## SSH fallback
+
+For a raw shell, install an SSH app on the phone and connect to the computer over your private network. Then use the `natamux` CLI there, for example `natamux mobile devices`. This needs no mobile listener.
+
+## Lost phone
+
+In the app: **Settings → Phone → Paired phones → Revoke**. With the CLI:
+
+```sh
+natamux mobile devices
+natamux mobile revoke <id>
+```
+
+The revoke works on the next request of that phone, which then gets 401. To stop everything, turn **Phone page** off or run `natamux mobile off`.
+
+## Strict mode
+
+**In Strict mode the phone page cannot be turned on.**
+
+- `natamux mobile on` and `PUT /mobile` with `"on": true` get 403.
+- **Settings → Phone** shows **Off in Strict mode**. The switch, the fields and **Pair phone** are disabled. **Revoke** still works.
+- Turning Strict on stops a running listener at once. A phone request that is already in flight gets no data.
+
+The saved setting stays on, but the listener does not start again while Strict is on. After Strict ends, turn **Phone page** on again, or run `natamux mobile on`.
+
+## What the phone can and cannot do
+
+| Can | Cannot |
+| --- | --- |
+| Read open tasks (not Done or Cancelled), needs-you first | Create or delete tasks |
+| Read the stage files of a task (text, up to 512 KB) | Edit files or move stages |
+| Read the last 80 lines of the task's main terminal, as plain text | Open other terminals, type keys, resize |
+| Reply: text of 1 to 4000 characters, sent to the agent in the main terminal (wakes a paused agent; refused when only a shell runs) | Use git, GitHub or settings |
+| Sign out | Get push notifications |
+
+<PhoneShots
+  shots={[
+    { src: '/screens/phone/list', alt: 'The phone task list with three tasks that need you at the top.' },
+    { src: '/screens/phone/task', alt: 'A task on the phone: terminal lines, the agent question, choice buttons and the reply field.' },
+    { src: '/screens/phone/file', alt: 'The spec.md stage file of a task, shown as plain text on the phone.' },
+  ]}
+  caption="Task list, task view with the terminal tail and the reply field, and a stage file. Made-up test data."
+/>
+
+## Audit log
+
+Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `revoke`, `logout`) go to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a code or a token is never logged. The log is capped at 1 MiB. Past that it moves to `mobile/audit.log.1`, and the older file is replaced. A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
+
+## Security model
+
+- The mobile listener binds `127.0.0.1` only. It never binds another address.
+- A phone must pair first. Then it holds a device token in a `__Host-natamux_device` cookie (`HttpOnly; Secure; SameSite=Strict`). The daemon stores only the SHA-256 hash of the token.
+- The daemon token and agent tokens do not work on the mobile listener. A request with a missing or wrong `Host`, or a `POST` with a missing or wrong `Origin`, gets 403.
+- You can revoke any phone at once.
+- Known limits: any device on your tailnet can spend the 5 pairing tries and lock pairing for 60 seconds. Another local user could take port 4318 while the daemon is down (Tailscale Serve can target a `unix:` socket if this matters to you).
+
+More in [Security and privacy](/docs/help/security-and-privacy/).
+
+## Does my data pass through Tailscale's servers?
+
+The content does not. Some metadata does.
+
+- **Content: no.** The phone and the computer talk over WireGuard, encrypted end to end. The private keys never leave each device. Task text, terminal lines, files and replies never reach Tailscale in a readable form. See [Can Tailscale decrypt my traffic?](https://tailscale.com/kb/1093/can-tailscale-decrypt-my-traffic) and [Encryption](https://tailscale.com/kb/1504/encryption).
+- **Relays (DERP).** When the phone cannot reach the computer directly (hard NAT or a firewall), packets go through a Tailscale DERP relay. The relay forwards encrypted packets only and cannot read them. See [DERP servers](https://tailscale.com/kb/1232/derp-servers).
+- **HTTPS ends on the computer.** With `tailscale serve`, the Tailscale daemon on the computer ends the HTTPS connection, then forwards to `http://127.0.0.1:4318`. No Tailscale server sees the decrypted request. See [Tailscale Serve](https://tailscale.com/kb/1242/tailscale-serve).
+- **What Tailscale does see: metadata.** The coordination server keeps a list of your devices with metadata such as IP addresses, client versions, operating system and rough location. It does not carry your traffic. See [Data privacy](https://tailscale.com/kb/1508/data-privacy). Tailscale clients also send some logs to Tailscale by default; [Client logs](https://tailscale.com/kb/1011/log-mesh-traffic) says how to turn them off and on which platforms.
+- **The host name is public.** The HTTPS certificate for `<machine>.<tailnet>.ts.net` comes from Let's Encrypt, and every such certificate is listed in public Certificate Transparency logs. See [Enabling HTTPS](https://tailscale.com/kb/1153/enabling-https). The name becomes public. The page does not: only devices on your tailnet can reach it, and a phone still needs a pairing code. Tip: pick a machine name that says nothing private.
+- **Trust in the coordination server.** It hands out device keys, so in theory it could add a device to your tailnet. That device still needs a pairing code to read anything. With [Tailnet Lock](https://tailscale.com/kb/1226/tailnet-lock) you no longer have to trust the coordination server to hand out keys. With Headscale, you run the coordination server yourself.
+- **Funnel: refused.** Natamux answers a request that comes through `tailscale funnel` with 403, so the page never reaches the public internet by mistake.

@@ -89,6 +89,14 @@ Context → Spec → Implement → Review → Release
 
 Learn how to [build a workflow](https://natamux.dev/docs/guides/workflows/) or [start a task](https://natamux.dev/docs/getting-started/quick-start/).
 
+## On your phone
+
+Check tasks and answer an agent from your phone, over a private network such as Tailscale. The phone opens a small web page that the daemon serves: no app store, no account. It is off by default, not available in Strict mode, and Natamux has no server of its own.
+
+<picture><source media="(prefers-color-scheme: light)" srcset="site/public/screens/phone/list-light.webp"><img src="site/public/screens/phone/list-dark.webp" width="280" alt="The phone task list, with the tasks that need you at the top"></picture>
+
+Set it up with the [phone guide](https://natamux.dev/docs/guides/phone/).
+
 ## Privacy
 
 Natamux has no account or telemetry. Task data stays in the app's user data folder. Agents connect to their own providers using your sign-in. The app checks GitHub for updates only when you turn that on, and the daemon runs your `gh` to read pull request status. Offline mode turns both off. See [PRIVACY.md](PRIVACY.md) for every connection. Natamux does not sandbox agents; review the [security notes](SECURITY.md) before use.
