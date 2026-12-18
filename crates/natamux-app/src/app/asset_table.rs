@@ -23,6 +23,7 @@ pub const FILES: &[(&str, &[u8])] = &[
     file!("themes/tokyo-night.json"),
     file!("themes/LICENSES"),
     file!("ime-words.txt"),
+    file!("icons/lucide/arrow-down-up.svg"),
     file!("icons/states/blocked-8.svg"),
     file!("icons/states/blocked.svg"),
     file!("icons/lucide/bot.svg"),

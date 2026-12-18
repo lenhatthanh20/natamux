@@ -70,8 +70,20 @@ fn workspace_groups(
     pinned_ids: &[String],
     held_id: Option<&str>,
 ) -> Plain {
+    sorted_groups(repos, tasks, pinned_ids, held_id, SidebarSort::Newest)
+}
+
+fn sorted_groups(
+    repos: &[RepoRef],
+    tasks: &[Task],
+    pinned_ids: &[String],
+    held_id: Option<&str>,
+    sort: SidebarSort,
+) -> Plain {
     let shared: Vec<Arc<Task>> = tasks.iter().cloned().map(Arc::new).collect();
-    plain_groups(super::workspace_groups(repos, &shared, pinned_ids, held_id))
+    plain_groups(super::workspace_groups(
+        repos, &shared, pinned_ids, held_id, None, sort,
+    ))
 }
 
 fn ids(tasks: &[Task]) -> Vec<&str> {
@@ -249,7 +261,14 @@ fn a_held_parent_that_finished_still_holds_its_subtasks() {
     };
     let (held, first_child) = (Arc::new(held), Arc::new(first()));
     let shared = [&held, &first_child];
-    let result = plain_groups(workspace_groups_of(&repos(), &shared, &[], Some("T-0001")));
+    let result = plain_groups(workspace_groups_of(
+        &repos(),
+        &shared,
+        &[],
+        Some("T-0001"),
+        None,
+        SidebarSort::Newest,
+    ));
     assert_eq!(ids(&result.groups[0].open), ["T-0001"]);
     assert_eq!(result.children["T-0001"], [first()]);
 }
@@ -387,9 +406,76 @@ fn drops_the_part_that_names_the_task() {
 fn the_groups_hold_the_tasks_they_were_given_not_copies() {
     let pinned = make_task(json!({"id": "T-0009", "state": "done"}));
     let shared = [parent(), first(), pinned].map(Arc::new);
-    let result = super::workspace_groups(&repos(), &shared, &pins(&["T-0009"]), None);
+    let result = super::workspace_groups(
+        &repos(),
+        &shared,
+        &pins(&["T-0009"]),
+        None,
+        None,
+        SidebarSort::Newest,
+    );
     assert!(Arc::ptr_eq(&result.groups[0].open[0], &shared[0]));
     assert!(Arc::ptr_eq(&result.children["T-0001"][0], &shared[1]));
     assert!(Arc::ptr_eq(&result.groups[0].nested[0], &shared[1]));
     assert!(Arc::ptr_eq(&result.pinned[0], &shared[2]));
+}
+
+fn at_hour(id: &str, hour: u32, extra: Value) -> Task {
+    let mut fields = json!({"id": id, "createdAt": format!("2026-10-08T{hour:02}:00:00.000Z")});
+    if let (Some(fields), Value::Object(extra)) = (fields.as_object_mut(), extra) {
+        fields.extend(extra);
+    }
+    make_task(fields)
+}
+
+#[test]
+fn oldest_first_sorts_the_open_rows_but_finished_rows_stay_newest_first() {
+    let tasks = [
+        at_hour("T-0001", 9, json!({})),
+        at_hour("T-0002", 10, json!({"state": "done"})),
+        at_hour("T-0003", 11, json!({})),
+        at_hour("T-0004", 12, json!({"state": "cancelled"})),
+        at_hour("T-0005", 13, json!({"repo": "web"})),
+        at_hour("T-0006", 14, json!({"repo": "web"})),
+    ];
+    let result = sorted_groups(&repos(), &tasks, &[], None, SidebarSort::Oldest);
+    assert_eq!(ids(&result.groups[0].open), ["T-0001", "T-0003"]);
+    assert_eq!(ids(&result.groups[0].finished), ["T-0004", "T-0002"]);
+    assert_eq!(ids(&result.groups[1].open), ["T-0005", "T-0006"]);
+}
+
+#[test]
+fn a_sort_leaves_pins_subtasks_finished_rows_and_the_held_task_alone() {
+    let tasks = [
+        at_hour("T-0001", 9, json!({"title": "zeta"})),
+        at_hour(
+            "T-0002",
+            10,
+            json!({"title": "b child", "parentId": "T-0001"}),
+        ),
+        at_hour(
+            "T-0003",
+            11,
+            json!({"title": "a child", "parentId": "T-0001"}),
+        ),
+        at_hour("T-0004", 12, json!({"title": "c pin"})),
+        at_hour("T-0005", 13, json!({"title": "a pin"})),
+        at_hour("T-0006", 14, json!({"title": "b done", "state": "done"})),
+        at_hour("T-0007", 15, json!({"title": "a done", "state": "done"})),
+        at_hour("T-0008", 16, json!({"title": "held", "state": "done"})),
+        at_hour("T-0009", 17, json!({"title": "alpha"})),
+    ];
+    let pinned = pins(&["T-0004", "T-0005"]);
+    for sort in SidebarSort::ALL {
+        let result = sorted_groups(&repos(), &tasks, &pinned, Some("T-0008"), sort);
+        assert_eq!(ids(&result.pinned), ["T-0004", "T-0005"], "{sort:?}");
+        assert_eq!(ids(&result.children["T-0001"]), ["T-0002", "T-0003"]);
+        assert_eq!(ids(&result.groups[0].finished), ["T-0007", "T-0006"]);
+        assert!(ids(&result.groups[0].open).contains(&"T-0008"), "{sort:?}");
+    }
+    let by_title = sorted_groups(&repos(), &tasks, &[], None, SidebarSort::Title);
+    assert_eq!(
+        ids(&by_title.groups[0].open),
+        ["T-0005", "T-0009", "T-0004", "T-0001"]
+    );
 }

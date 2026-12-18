@@ -79,6 +79,8 @@ pub enum Shot {
     TaskContextMenu,
     /// T-0440: the project menu with Rename…, and the Rename project dialog.
     ProjectMenu,
+    /// T-0482: the sort menu of the Workspaces header.
+    SidebarSortMenu,
     RenameProject,
     Skeleton,
     Toast,
@@ -273,7 +275,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 207] = [
+    pub const ALL: [Shot; 208] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -284,6 +286,7 @@ impl Shot {
         Shot::AddSubtask,
         Shot::TaskContextMenu,
         Shot::ProjectMenu,
+        Shot::SidebarSortMenu,
         Shot::RenameProject,
         Shot::Skeleton,
         Shot::Toast,
@@ -495,6 +498,7 @@ impl Shot {
             Shot::AddSubtask => "add-subtask",
             Shot::TaskContextMenu => "task-context-menu",
             Shot::ProjectMenu => "project-menu",
+            Shot::SidebarSortMenu => "sidebar-sort-menu",
             Shot::RenameProject => "rename-project",
             Shot::Skeleton => "skeleton",
             Shot::Toast => "toast",

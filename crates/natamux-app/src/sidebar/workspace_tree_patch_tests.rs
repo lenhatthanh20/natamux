@@ -14,7 +14,7 @@ use crate::app::dashboard::Dashboard;
 use crate::app::source::Source;
 use crate::app::test_views;
 use crate::sidebar::tree_model::{Line, TaskLook, TreeInput, TreeModel};
-use crate::sidebar::workspace_groups::held_id;
+use crate::sidebar::workspace_groups::{held_id, held_state};
 
 fn sidebar_tree(
     cx: &mut TestAppContext,
@@ -61,7 +61,9 @@ fn assert_like_a_full_build(tree: &Entity<WorkspaceTree>, cx: &mut VisualTestCon
                 filter: &dashboard.filter,
                 current_id: dashboard.open_task.as_deref(),
                 held_id: held_id(&tree.hold),
+                held_state: held_state(&tree.hold),
                 pinned: &view.pinned,
+                sort: view.sidebar_sort,
                 folds: &view.folds,
                 terminals: &data.terminals,
             })

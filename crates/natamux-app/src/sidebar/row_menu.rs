@@ -2,20 +2,23 @@
 //! Add subtask…, Labels… (the label popover), Pin to the top / Unpin, Copy branch name, Copy folder
 //! path, Cancel task (not for a finished task), Remove workspace, Delete task. The items are
 //! `sidebar_text::row_menu`; the dialogs of other screens open through their `open`.
-//! The project menu opens here too; `project_header` runs its commands.
+//! The project menu opens here too; `project_header` runs its commands. So does the sort menu of
+//! the Workspaces header.
 
 use std::rc::Rc;
 
-use gpui::{ClipboardItem, Pixels, Point};
+use gpui::{ClipboardItem, Entity, Pixels, Point};
 use ui::{ContextMenu, ContextMenuEntry, prelude::*};
 
 use super::workspace_tree::WorkspaceTree;
 use crate::app::commands::shortcut_of;
+use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::BulkRun;
 use crate::app::shortcuts::action_for;
 use crate::components::icons::icon_path;
-use crate::components::menu::MenuLayer;
+use crate::components::menu::{MenuLayer, pick_entry};
 use crate::components::toast_rules::ToastTone;
+use crate::sidebar::sidebar_sort::SidebarSort;
 use crate::sidebar::sidebar_text::{
     MenuItem, ProjectCommand, ProjectMenuInput, RowCommand, project_menu, row_menu,
 };
@@ -64,6 +67,27 @@ pub(super) fn fill_menu<C: Copy + 'static>(
         }
     }
     menu
+}
+
+/// The sort menu of the Workspaces header: every order, a check on the current one.
+pub(crate) fn open_sort_menu(
+    dashboard: &Entity<Dashboard>,
+    position: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let current = dashboard.read(cx).view().sidebar_sort;
+    let dashboard = dashboard.clone();
+    let menu = ContextMenu::build(window, cx, move |menu, _, _| {
+        SidebarSort::ALL.into_iter().fold(menu, |menu, sort| {
+            let dashboard = dashboard.clone();
+            let entry = pick_entry(sort.label(), sort.icon(), sort == current);
+            menu.item(entry.handler(move |_, cx| {
+                dashboard.update(cx, |dashboard, cx| dashboard.set_sidebar_sort(sort, cx))
+            }))
+        })
+    });
+    MenuLayer::open(menu, position, window, cx);
 }
 
 impl WorkspaceTree {

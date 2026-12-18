@@ -11,9 +11,10 @@ use natamux_proto::terminals::list::TerminalList;
 
 use super::super::{TreeInput, TreeModel};
 use crate::sidebar::card_rules::opened_folds;
+use crate::sidebar::sidebar_sort::SidebarSort;
 use crate::sidebar::sidebar_tree::with_fold;
 use crate::sidebar::tree_lines::{LinesChange, changed_lines};
-use crate::sidebar::workspace_groups::{Hold, held_id, next_hold};
+use crate::sidebar::workspace_groups::{Hold, held_id, held_state, next_hold};
 
 const STATES: [TaskState; 10] = [
     TaskState::Draft,
@@ -56,6 +57,7 @@ struct World {
     hold: Hold,
     folds: Vec<(String, bool)>,
     pinned: Vec<String>,
+    sort: SidebarSort,
     filter: String,
     terminals: BTreeMap<String, TerminalList>,
 }
@@ -89,6 +91,7 @@ impl World {
             hold: Hold::default(),
             folds: Vec::new(),
             pinned: Vec::new(),
+            sort: SidebarSort::Newest,
             filter: String::new(),
             terminals: BTreeMap::new(),
         }
@@ -101,7 +104,9 @@ impl World {
             filter: &self.filter,
             current_id: self.current.as_deref(),
             held_id: held_id(&self.hold),
+            held_state: held_state(&self.hold),
             pinned: &self.pinned,
+            sort: self.sort,
             folds: &self.folds,
             terminals: &self.terminals,
         }
@@ -266,5 +271,90 @@ fn a_labels_only_change_is_patched_and_redraws_its_card() {
     match changed_lines(&model.lines, &patched.lines) {
         LinesChange::Range(range) => assert!(range.contains(&line), "{range:?}, line {line}"),
         other => panic!("the card's line must be drawn again: {other:?}"),
+    }
+}
+
+#[test]
+fn under_every_sort_the_patched_tree_equals_a_full_build() {
+    for (index, sort) in SidebarSort::ALL.into_iter().enumerate() {
+        for seed in 1..=20_u64 {
+            let seed = seed + 100 * index as u64;
+            let mut dice = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let mut world = World::new(&mut dice);
+            world.sort = sort;
+            let mut model = TreeModel::build(&world.input());
+            for step in 0..60 {
+                if dice.roll(6) == 0 {
+                    let at = dice.roll(world.tasks.len());
+                    let labels: Vec<String> = match dice.roll(3) {
+                        0 => Vec::new(),
+                        1 => vec!["bug".into()],
+                        _ => vec!["api".into(), "ui".into()],
+                    };
+                    world.change(at, |task| task.labels = labels);
+                } else {
+                    world.step(&mut dice);
+                }
+                world.follow_hold();
+                let input = world.input();
+                let next = model
+                    .patch(&input)
+                    .unwrap_or_else(|| TreeModel::build(&input));
+                assert_same(&next, &TreeModel::build(&input), seed, step);
+                model = next;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_new_sort_builds_again() {
+    let mut dice = Dice(5);
+    let mut world = World::new(&mut dice);
+    let model = TreeModel::build(&world.input());
+    assert!(model.patch(&world.input()).is_some());
+    world.sort = SidebarSort::Title;
+    assert!(model.patch(&world.input()).is_none());
+}
+
+type Event = dyn Fn(&mut Task);
+
+/// Under a sort that reads a value, a change of that value moves the row: a full build. Under
+/// Newest first the same events keep the patch path.
+#[test]
+fn a_change_of_the_sorted_value_builds_again() {
+    let mut dice = Dice(3);
+    let world = World::new(&mut dice);
+    let at = world
+        .tasks
+        .iter()
+        .position(|task| !task.state.is_finished())
+        .unwrap();
+    let state = if world.tasks[at].state == TaskState::NeedsInput {
+        TaskState::Running
+    } else {
+        TaskState::NeedsInput
+    };
+    let label = |task: &mut Task| task.labels = vec!["zz".into()];
+    let rename = |task: &mut Task| task.title = "Zebra".into();
+    let new_state = move |task: &mut Task| task.state = state;
+    let events: [(SidebarSort, &Event); 3] = [
+        (SidebarSort::Label, &label),
+        (SidebarSort::Title, &rename),
+        (SidebarSort::State, &new_state),
+    ];
+    for (sort, event) in events {
+        for (under, patched) in [(sort, false), (SidebarSort::Newest, true)] {
+            let mut world = World::new(&mut Dice(3));
+            world.sort = under;
+            let model = TreeModel::build(&world.input());
+            world.change(at, event);
+            let input = world.input();
+            assert_eq!(
+                model.patch(&input).is_some(),
+                patched,
+                "{sort:?} under {under:?}"
+            );
+        }
     }
 }

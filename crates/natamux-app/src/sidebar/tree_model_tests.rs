@@ -31,6 +31,7 @@ struct Fixture {
     filter: String,
     current: Option<String>,
     pinned: Vec<String>,
+    sort: SidebarSort,
     folds: Vec<(String, bool)>,
     terminals: BTreeMap<String, TerminalList>,
 }
@@ -43,6 +44,7 @@ impl Fixture {
             filter: String::new(),
             current: None,
             pinned: Vec::new(),
+            sort: SidebarSort::Newest,
             folds: Vec::new(),
             terminals: BTreeMap::new(),
         }
@@ -56,7 +58,9 @@ impl Fixture {
             filter: &self.filter,
             current_id: self.current.as_deref(),
             held_id: None,
+            held_state: None,
             pinned: &self.pinned,
+            sort: self.sort,
             folds: &self.folds,
             terminals: &self.terminals,
         })
@@ -388,7 +392,9 @@ fn a_task_line_shares_its_task_with_the_list_it_was_built_from() {
         filter: "",
         current_id: Some("T-0001"),
         held_id: None,
+        held_state: None,
         pinned: &[],
+        sort: SidebarSort::Newest,
         folds: &[("finished:a".into(), true)],
         terminals: &fixture.terminals,
     });
@@ -406,4 +412,28 @@ fn a_task_line_shares_its_task_with_the_list_it_was_built_from() {
         }
     }
     assert_eq!(shared, 3);
+}
+
+#[test]
+fn the_filter_works_under_a_sort() {
+    let titled = |id: &str, title: &str| Task {
+        title: title.into(),
+        ..task(id, TaskState::Running)
+    };
+    let mut fixture = Fixture::new(vec![
+        titled("T-0001", "b needle"),
+        titled("T-0002", "a needle"),
+        titled("T-0003", "c other"),
+    ]);
+    fixture.filter = "needle".into();
+    fixture.sort = SidebarSort::Title;
+    assert_eq!(
+        keys(&fixture.model()),
+        ["repo:a", "task:T-0002", "task:T-0001"]
+    );
+    fixture.sort = SidebarSort::Oldest;
+    assert_eq!(
+        keys(&fixture.model()),
+        ["repo:a", "task:T-0001", "task:T-0002"]
+    );
 }

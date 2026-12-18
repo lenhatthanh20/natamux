@@ -134,7 +134,9 @@ async fn tree_build(
                 filter: &dashboard.filter,
                 current_id: None,
                 held_id: None,
+                held_state: None,
                 pinned: &view.pinned,
+                sort: view.sidebar_sort,
                 folds: &view.folds,
                 terminals: &data.terminals,
             });

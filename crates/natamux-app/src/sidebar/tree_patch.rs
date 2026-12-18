@@ -8,6 +8,7 @@ use std::sync::Arc;
 use natamux_proto::tasks::task::Task;
 
 use super::{TreeInput, TreeModel};
+use crate::sidebar::sidebar_sort::{SidebarSort, same_key};
 use crate::sidebar::workspace_groups::WorkspaceGroups;
 use crate::tasks::label_filter_rules::LabelFilter;
 use crate::tasks::task_attention::filter_task_refs;
@@ -25,10 +26,11 @@ impl TreeModel {
             || kept.filter != input.filter
             || kept.pinned.as_slice() != input.pinned
             || kept.repos.as_slice() != input.repos
+            || kept.sort != input.sort
         {
             return None;
         }
-        let groups = patched_groups(&self.groups, &kept.tasks, input.tasks, input.filter)?;
+        let groups = patched_groups(&self.groups, &kept.tasks, input)?;
         Some(TreeModel::from_groups(
             input,
             groups,
@@ -51,12 +53,11 @@ fn holds_nothing(held: Option<&str>, input: &TreeInput) -> bool {
 fn patched_groups(
     groups: &WorkspaceGroups,
     old: &[Arc<Task>],
-    new: &[Arc<Task>],
-    filter: &str,
+    input: &TreeInput,
 ) -> Option<WorkspaceGroups> {
-    match diff(old, new) {
+    match diff(old, input.tasks) {
         Diff::Same => Some(groups.clone()),
-        Diff::One(was, now) if keeps_place(was, now, filter) => {
+        Diff::One(was, now) if keeps_place(was, now, input.filter, input.sort) => {
             let mut groups = groups.clone();
             swap_task(&mut groups, was, now);
             Some(groups)
@@ -120,8 +121,8 @@ fn diff_by_id<'a>(old: &'a [Arc<Task>], new: &'a [Arc<Task>]) -> Diff<'a> {
 }
 
 /// What the grouping reads of a task: its project, parent, pin (by id), workspace, age, whether it
-/// finished, and whether the filter matches it.
-fn keeps_place(was: &Task, now: &Task, filter: &str) -> bool {
+/// finished, whether the filter matches it, and its value under the sort.
+fn keeps_place(was: &Task, now: &Task, filter: &str, sort: SidebarSort) -> bool {
     was.id == now.id
         && was.repo == now.repo
         && was.parent_id == now.parent_id
@@ -129,6 +130,7 @@ fn keeps_place(was: &Task, now: &Task, filter: &str) -> bool {
         && was.created_at == now.created_at
         && was.state.is_finished() == now.state.is_finished()
         && matches(was, filter) == matches(now, filter)
+        && same_key(was, now, sort)
 }
 
 fn matches(task: &Task, filter: &str) -> bool {

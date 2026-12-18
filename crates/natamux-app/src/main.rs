@@ -300,6 +300,7 @@ mod sidebar {
     pub mod row_menu;
     pub mod shell_rows;
     pub mod sidebar;
+    pub mod sidebar_sort;
     pub mod sidebar_text;
     pub mod sidebar_tree;
     pub mod snapshot_memo;
