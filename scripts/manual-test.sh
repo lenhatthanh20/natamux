@@ -194,7 +194,8 @@ start() {
     esac
   done
   local set=("NATAMUX_APP_DIR=$sandbox/natamux" "NATAMUX_REPO_DIR=$sandbox/repo")
-  [ "$agent" = real ] || set+=("NATAMUX_CLAUDE_COMMAND=$root/scripts/fake-agent.sh")
+  # The daemon puts this value into a shell line as it is, so a path with spaces needs quotes.
+  [ "$agent" = real ] || set+=("NATAMUX_CLAUDE_COMMAND=$(printf '%q' "$root/scripts/fake-agent.sh")")
   mkdir -p "$sandbox/natamux"
   printf '%s\n' "${saved[@]+"${saved[@]}"}" >"$sandbox/start.args"
   nohup env "${unset[@]+"${unset[@]}"}" "${set[@]}" "$app_bin" "${args[@]+"${args[@]}"}" \
@@ -226,6 +227,13 @@ stop() {
     case "$(ps -p "$child" -o command= 2>/dev/null || true)" in
       "$sandbox/app/Natamux.app/Contents/MacOS/"*) kill "$child" 2>/dev/null || true ;;
     esac
+  done
+  # A daemon ends its shells before it exits. A start before that finds it still answering.
+  for child in "${children[@]+"${children[@]}"}"; do
+    for _ in $(seq 1 60); do
+      kill -0 "$child" 2>/dev/null || break
+      sleep 0.5
+    done
   done
   : >"$sandbox/app.pid"
   echo "Stopped pid $pid."

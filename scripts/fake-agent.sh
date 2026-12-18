@@ -123,7 +123,8 @@ read_prompt() {
   local line text
   IFS= read -r line || return 1
   text=$line
-  while IFS= read -r -t 0.5 line; do
+  # macOS bash 3.2 takes only whole seconds.
+  while IFS= read -r -t 1 line; do
     text+=$'\n'$line
   done
   text=${text//$'\e[200~'/}

@@ -25,10 +25,10 @@ pub const NARROW_BELOW: f32 = 560.0;
 pub enum MainContent {
     /// The task list has not come yet.
     Loading,
-    /// The task list never came. `refused`: the daemon rejected the token.
+    /// The task list never came.
     Error {
         reason: String,
-        refused: bool,
+        down: Down,
     },
     NoTasks,
     /// Tasks exist, but the search or the state filter hides all of them.
@@ -39,10 +39,51 @@ pub enum MainContent {
     Tasks,
 }
 
-/// `down`: the link is down, with its reason and whether the client retries by itself.
+/// Why the task list never came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Down {
+    /// A 401: the daemon rejected the token.
+    Refused,
+    /// The client tries again by itself.
+    Retrying,
+    /// No daemon to follow: the app's own did not start, so only a restart helps.
+    NoDaemon,
+}
+
+impl Down {
+    /// `refused`: the dashboard saw a real 401. A failed start also gives up, without one.
+    pub fn of(retrying: bool, refused: bool) -> Self {
+        match (refused, retrying) {
+            (true, _) => Down::Refused,
+            (false, true) => Down::Retrying,
+            (false, false) => Down::NoDaemon,
+        }
+    }
+
+    /// The text under the reason, and the button: Retry follows the feed again, Restart
+    /// relaunches the app.
+    pub fn body_and_button(self) -> (&'static str, &'static str) {
+        match self {
+            Down::Refused => (
+                "The daemon rejected the token. Check NATAMUX_TOKEN, then try again.",
+                "Retry",
+            ),
+            Down::Retrying => (
+                "The app cannot reach the daemon. It keeps trying by itself.",
+                "Retry",
+            ),
+            Down::NoDaemon => (
+                "The app could not start its daemon. Restart the app to try again.",
+                "Restart",
+            ),
+        }
+    }
+}
+
+/// `down`: the link is down, with its reason and why.
 pub fn main_content(
     loaded: bool,
-    down: Option<(&str, bool)>,
+    down: Option<(&str, Down)>,
     total: usize,
     visible: usize,
     search: &str,
@@ -50,9 +91,9 @@ pub fn main_content(
 ) -> MainContent {
     if !loaded {
         return match down {
-            Some((reason, retrying)) => MainContent::Error {
+            Some((reason, down)) => MainContent::Error {
                 reason: reason.into(),
-                refused: !retrying,
+                down,
             },
             None => MainContent::Loading,
         };
@@ -249,6 +290,21 @@ pub fn add_blocked_reason(no_projects: bool, title: &str) -> Option<&'static str
 mod tests {
     use super::*;
 
+    // T-0486 bug 3: a failed start (an old daemon still ran) said "rejected the token", and
+    // Retry had no daemon to follow.
+    #[test]
+    fn a_failed_start_is_no_token_problem_and_asks_for_a_restart() {
+        assert_eq!(Down::of(false, false), Down::NoDaemon);
+        let (body, button) = Down::NoDaemon.body_and_button();
+        assert!(!body.contains("token"), "{body}");
+        assert_eq!(button, "Restart");
+        assert_eq!(Down::of(false, true), Down::Refused);
+        assert_eq!(Down::of(true, true), Down::Refused);
+        assert_eq!(Down::of(true, false), Down::Retrying);
+        assert_eq!(Down::Refused.body_and_button().1, "Retry");
+        assert_eq!(Down::Retrying.body_and_button().1, "Retry");
+    }
+
     fn repo(id: &str) -> Repo {
         Repo {
             id: id.into(),
@@ -285,22 +341,29 @@ mod tests {
             MainContent::Loading
         );
         assert_eq!(
-            main_content(false, Some(("Cannot reach", true)), 0, 0, "", None),
+            main_content(
+                false,
+                Some(("Cannot reach", Down::Retrying)),
+                0,
+                0,
+                "",
+                None
+            ),
             MainContent::Error {
                 reason: "Cannot reach".into(),
-                refused: false,
+                down: Down::Retrying,
             }
         );
         assert_eq!(
-            main_content(false, Some(("rejected", false)), 0, 0, "", None),
+            main_content(false, Some(("rejected", Down::Refused)), 0, 0, "", None),
             MainContent::Error {
                 reason: "rejected".into(),
-                refused: true,
+                down: Down::Refused,
             }
         );
         // Once loaded, a dropped link keeps the rows; the status bar says it reconnects.
         assert_eq!(
-            main_content(true, Some(("Cannot reach", true)), 2, 2, "", None),
+            main_content(true, Some(("Cannot reach", Down::Retrying)), 2, 2, "", None),
             MainContent::Tasks
         );
     }

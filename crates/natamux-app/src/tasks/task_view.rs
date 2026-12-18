@@ -19,7 +19,7 @@ use super::task_attention::{filter_task_refs, next_row_change_ms};
 use super::task_board::TaskBoard;
 use super::task_sort::{TaskSort, sort_task_refs};
 use super::task_table::{KeyMoved, TaskTable};
-use super::task_view_rules::{MainContent, main_content, order_parts, row_parts};
+use super::task_view_rules::{Down, MainContent, main_content, order_parts, row_parts};
 use crate::app::clock::follow_labels;
 use crate::app::commands::shortcut_of;
 use crate::app::commands_stages::ShowTasksProgress;
@@ -28,6 +28,7 @@ use crate::app::dashboard_data::{Link, Part, Seen};
 use crate::app::settings_reads;
 use crate::app::shortcuts::{AddProject, NewTask, NewWorkspace, ShowBoard, ShowTable};
 use crate::app::source::reason;
+use crate::app::update_install::request_restart;
 use crate::app::view_state::Layout;
 use crate::components::button_style::{action_button, button_icon, key_hint, quiet_button};
 use crate::components::empty_state::EmptyState;
@@ -376,18 +377,18 @@ impl TaskView {
     fn render_body(&self, content: MainContent, cx: &mut Context<Self>) -> AnyElement {
         match content {
             MainContent::Loading => div().into_any_element(),
-            MainContent::Error { reason, refused } => {
-                let body = if refused {
-                    "The daemon rejected the token. Check NATAMUX_TOKEN, then try again."
-                } else {
-                    "The app cannot reach the daemon. It keeps trying by itself."
-                };
+            MainContent::Error { reason, down } => {
+                let (body, label) = down.body_and_button();
                 EmptyState::error("tasks-error", "Could not load tasks", reason)
                     .body(body)
-                    .action(quiet_button("tasks-retry", "Retry").on_click(cx.listener(
-                        |this, _, _, cx| {
-                            this.dashboard
-                                .update(cx, |dashboard, cx| dashboard.watch(cx))
+                    .action(quiet_button("tasks-retry", label).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            if down == Down::NoDaemon {
+                                request_restart(cx);
+                            } else {
+                                this.dashboard
+                                    .update(cx, |dashboard, cx| dashboard.watch(cx))
+                            }
                         },
                     )))
                     .into_any_element()
@@ -435,7 +436,9 @@ impl Render for TaskView {
             let dashboard = self.dashboard.read(cx);
             let data = &dashboard.data;
             let down = match &data.link {
-                Link::Down { reason, retrying } => Some((reason.as_str(), *retrying)),
+                Link::Down { reason, retrying } => {
+                    Some((reason.as_str(), Down::of(*retrying, data.refused)))
+                }
                 _ => None,
             };
             main_content(

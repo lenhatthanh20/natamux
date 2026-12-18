@@ -3,9 +3,12 @@
 # Checks scripts/manual-test.sh with a fake gh, ditto, xattr, trash and app. No network, no real
 # home, no real gh.
 set -u
-script="$(cd "$(dirname "$0")" && pwd)/manual-test.sh"
 fails=0
 tmp=$(mktemp -d)
+# A copy under a path with a space, as a worktree in "Application Support" has.
+mkdir -p "$tmp/with space/scripts"
+cp "$(dirname "$0")/manual-test.sh" "$(dirname "$0")/fake-agent.sh" "$tmp/with space/scripts/"
+script="$tmp/with space/scripts/manual-test.sh"
 trap 'kill $(cat "$tmp"/pids 2>/dev/null) 2>/dev/null; rm -rf "$tmp"' EXIT
 stubs="$tmp/bin"
 mkdir -p "$stubs" "$tmp/home" "$tmp/trash"
@@ -163,6 +166,7 @@ check "start: flags reach the app" 'grep -qx -- "--fake-daemon --size 1200x800 -
 check "start: no CLAUDE or caller NATAMUX values" '! grep -qE "^(CLAUDE|NATAMUX_(TOKEN|URL|PORT|TASK_ID)=)" "$tmp/box/env"'
 check "start: sandbox app folder and repo" 'grep -qx "NATAMUX_APP_DIR=$tmp/box/natamux" "$tmp/box/env" && grep -qx "NATAMUX_REPO_DIR=$tmp/box/repo" "$tmp/box/env"'
 check "start: fake agent by default" 'grep -q "^NATAMUX_CLAUDE_COMMAND=.*/scripts/fake-agent.sh$" "$tmp/box/env"'
+check "start: the fake agent command runs from a path with spaces" 'command=$(sed -n "s/^NATAMUX_CLAUDE_COMMAND=//p" "$tmp/box/env") && [ "$(bash -c "$command -p" <<<"Task: T" 2>/dev/null)" = "Add fixed message" ]'
 check "start: HOME stays the real one" 'grep -qx "HOME=$HOME" "$tmp/box/env"'
 run start
 check "start: refused while the sandbox app runs" '[ "$code" != 0 ] && grep -q "already runs" "$tmp/err"'
@@ -202,6 +206,21 @@ mkdir "$tmp/notrash"
 for tool in bash git dirname basename tr sed cat ps mkdir; do ln -s "$(command -v "$tool")" "$tmp/notrash/$tool"; done
 PATH="$tmp/notrash" run clean
 check "clean: without trash the sandbox stays" '[ "$code" != 0 ] && grep -q "trash is not on the PATH" "$tmp/err" && [ -d "$tmp/box" ]'
+
+# stop waits for a daemon that takes its time to end (T-0486 bug 3).
+reset
+green_run 10 abc
+run fetch --run 10
+macos="$tmp/box/app/Natamux.app/Contents/MacOS"
+printf '#!/usr/bin/env bash\ntrap "" TERM\nexec -a "$0" sleep 2\n' >"$macos/natamux-daemon"
+printf '#!/usr/bin/env bash\n"$(dirname "$0")/natamux-daemon" &\nexec -a "$0" sleep 300\n' >"$macos/natamux-app"
+chmod +x "$macos/natamux-daemon" "$macos/natamux-app"
+run start
+echo "$(cat "$tmp/box/app.pid")" >>"$tmp/pids"
+sleep 0.5
+daemon=$(pgrep -P "$(cat "$tmp/box/app.pid")")
+run stop
+check "stop: waits until the daemon has ended" '[ "$code" = 0 ] && [ -n "$daemon" ] && ! kill -0 "$daemon" 2>/dev/null'
 
 # Sandbox rules
 reset
