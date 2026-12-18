@@ -5,7 +5,7 @@
   --err:#b0321f; --err-bg:#fbe3de; --warn:#8a5300; --warn-bg:#fdefd0; --warn-line:#8a530047;
   --ok:#1a6c3e; --ok-bg:#e1f3e8; --info:#2448b8; --info-bg:#e4ebff;
   --term-bg:#fafafa; --term-fg:#2a2c33; --sel:#5c78e23d;
-  --add-bg:#dfeadb; --del-bg:#fbdfd9; --q-bg:color-mix(in srgb,var(--warn-bg) 80%,var(--term-bg));
+  --q-bg:color-mix(in srgb,var(--warn-bg) 80%,var(--term-bg));
   /* The logo's three colours, faint, behind the glass bars so the blur has something to show. */
   --wash-a:#F2B5442e; --wash-b:#7FA8FF2e; --wash-c:#58D3A626;
   /* Glass = card colour at 72 %, so text under it stays readable but blurred. */
@@ -36,7 +36,7 @@
   --err:#ff8f81; --err-bg:#3a1a17; --warn:#dec184; --warn-bg:#3a3326; --warn-line:#dec18447;
   --ok:#6fd19a; --ok-bg:#142a1e; --info:#8fb0ff; --info-bg:#172140;
   --term-bg:#282c34; --term-fg:#abb2bf; --sel:#74ade83d;
-  --add-bg:#a1c1811a; --del-bg:#d072771a; --q-bg:#dec18414;
+  --q-bg:#dec18414;
   --wash-a:#F2B54424; --wash-b:#7FA8FF2b; --wash-c:#58D3A61f;
   /* Amber over the cool card, not a brown mix, so the Needs-you card sits with the cards below it. */
   --needs-card:color-mix(in srgb,#F2B544 5%,var(--card)); --needs-wash:#F2B5440f; --warn-line:#F2B54440;
@@ -350,16 +350,9 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
  padding:calc(var(--hh,180px) + 12px) max(20px,var(--sar)) calc(var(--ch,100px) + 16px) max(20px,var(--sal));
  overscroll-behavior:contain}
 .term:focus-visible{outline-offset:-2px}
-.lines{font:12px/1.5 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;
+.lines{font:11px/1.5 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;
  overflow-wrap:anywhere}
 .ln:empty::before{content:"\00a0"}
-.ln-me{color:var(--accent);font-weight:600}
-.ln-cmd{color:var(--text);font-weight:600}
-.ln-add{color:var(--ok);background:var(--add-bg)}
-.ln-del{color:var(--err);background:var(--del-bg)}
-.ln-add,.ln-del{margin:0 -6px;padding:0 6px;border-radius:3px}
-.ln-fail{color:var(--err);font-weight:600}
-.ln-pass{color:var(--ok)}
 /* Lines before the question step back so the question reads first. */
 .ln-dim{opacity:.6}
 /* The agent's last question: one warm card built from its lines. */
@@ -369,7 +362,6 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
  font:600 13px/1.4 system-ui,-apple-system,sans-serif;letter-spacing:-.005em}
 .ln-q.q-last{margin-bottom:6px;padding-bottom:9px;border-radius:0 0 10px 4px}
 .ln-q.q-first.q-last{border-radius:4px 10px 10px 4px}
-.ln-n{color:var(--warn);font-weight:700}
 .pane[data-pane=term]::before,.pane[data-pane=term]::after{content:"";position:absolute;left:0;right:0;height:28px;
  z-index:2;pointer-events:none;opacity:0;transition:opacity var(--d-m) var(--ease-out)}
 .pane[data-pane=term]::before{top:var(--hh,180px);background:linear-gradient(var(--term-bg),transparent)}

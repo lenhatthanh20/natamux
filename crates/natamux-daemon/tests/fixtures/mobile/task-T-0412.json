@@ -1,6 +1,7 @@
 {
   "id": "T-0412", "title": "Fix login timeout", "project": "shop-api", "stage": "Implement",
   "state": "needs-input", "group": "needs-you", "since": "-120s", "updatedAt": "-120s",
+  "terminals": [{ "name": "1", "stage": "implement", "agent": "claude", "state": "running", "group": "needs-you" }],
   "files": [
     { "name": "spec.md", "size": 912, "modifiedAt": "2026-12-14T09:12:00Z" },
     { "name": "plan.md", "size": 640, "modifiedAt": "2026-12-14T09:40:00Z" },

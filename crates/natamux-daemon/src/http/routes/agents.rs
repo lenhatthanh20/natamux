@@ -269,17 +269,22 @@ pub async fn reopen_agent(state: Arc<AppState>, id: String) -> Answer {
     .await
 }
 
-/// Puts a prompt in front of the agent of Terminal 1: wakes it when paused, else pastes it.
-pub(crate) fn paste_prompt(state: &AppState, id: &str, text: &str) -> StageResult<()> {
+/// Puts a prompt in front of the agent of a terminal: wakes it when paused, else pastes it.
+pub(crate) fn paste_prompt(
+    state: &AppState,
+    id: &str,
+    terminal: &str,
+    text: &str,
+) -> StageResult<()> {
     let run = &state.stages.run;
-    if !run.wake_paused(id, MAIN_TERMINAL, text)? {
+    if !run.wake_paused(id, terminal, text)? {
         // Pasted into a shell, the lines of the comment would run as commands.
-        if !run.agent_runs(id, MAIN_TERMINAL) {
+        if !run.agent_runs(id, terminal) {
             return Err(action(format!(
                 "No agent runs in the terminal of {id}. Start the agent first"
             )));
         }
-        state.terminals.paste(id, text, MAIN_TERMINAL)?;
+        state.terminals.paste(id, text, terminal)?;
     }
     Ok(())
 }
@@ -305,7 +310,7 @@ pub async fn message(state: Arc<AppState>, id: String, body: Option<Value>) -> A
     };
     stage_answer(StatusCode::OK, move || {
         state.tasks.get_task(&id)?;
-        paste_prompt(&state, &id, &text)?;
+        paste_prompt(&state, &id, MAIN_TERMINAL, &text)?;
         let task = state.tasks.record_review_comment(&id, &text)?;
         Ok(json!({ "task": to_value(&task) }))
     })

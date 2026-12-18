@@ -3,34 +3,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const here = new URL(".", import.meta.url);
 const term = createRequire(import.meta.url)("../../src/mobile/page/term.js");
-const screen = (name) => term.screenLines(readFileSync(new URL(`../fixtures/mobile/${name}`, here), "utf8"));
+const runs = createRequire(import.meta.url)("../../src/mobile/page/runs.js");
+// A fixture is a screen answer (screen-<name>.json, styled lines) or plain text (one plain run a line).
+export function fixtureLines(name) {
+  const styled = new URL(`../fixtures/mobile/screen-${name}.json`, here);
+  if (existsSync(styled)) return JSON.parse(readFileSync(styled, "utf8")).lines;
+  const text = readFileSync(new URL(`../fixtures/mobile/screen-${name}.txt`, here), "utf8");
+  return text.replace(/\s+$/, "").split("\n").map((t) => [{ t }]);
+}
+// The question rules read the plain text of the lines.
+const screen = (name) => term.texts(runs.screenLines(fixtureLines(name)));
 const chipLabels = (q) => term.chips(q).map((c) => (c.num ? `${c.num} · ${c.text}` : c.text));
 
-test("kind: diff, fail, pass, command and prompt lines", () => {
-  assert.equal(term.kind("       + const A: u64 = 300;"), "add");
-  assert.equal(term.kind("  - const A: u64 = 30;"), "del");
-  assert.equal(term.kind("test session::refresh ... FAILED"), "fail");
-  assert.equal(term.kind("error[E0308]: mismatched types"), "fail");
-  assert.equal(term.kind("Error: connection refused"), "fail");
-  assert.equal(term.kind("test session::keeps_alive ... ok"), "pass");
-  assert.equal(term.kind("$ cargo test"), "cmd");
-  assert.equal(term.kind("> Fix login timeout"), "me");
-  assert.equal(term.kind("A plain line of prose."), null);
-  assert.equal(term.kind("+not a diff line"), null);
-  assert.equal(term.kind("-- flag"), null);
-});
-
-test("kind: the lines of the no-question screen", () => {
-  const kinds = screen("screen-none.txt").map(term.kind);
-  for (const k of ["add", "del", "fail", "pass"]) assert.ok(kinds.includes(k), `a ${k} line`);
-});
-
 test("parse: numbered menu after a blank line (Claude Code)", () => {
-  const lines = screen("screen-claude-menu.txt"), q = term.parse(lines);
+  const lines = screen("claude-menu"), q = term.parse(lines);
   assert.match(lines[q.qi], /Which retry limit should I use for the refresh call\?/);
   assert.deepEqual(chipLabels(q), ["1 · 3 tries (current)", "2 · 5 tries", "3 · Retry until the session ends"]);
   assert.deepEqual(term.chips(q).map((c) => c.send), ["1", "2", "3"]);
@@ -40,7 +30,7 @@ test("parse: numbered menu after a blank line (Claude Code)", () => {
 });
 
 test("parse: cursor menu inside a box (Claude Code ❯ 1.)", () => {
-  const lines = screen("screen-claude-cursor.txt"), q = term.parse(lines);
+  const lines = screen("claude-cursor"), q = term.parse(lines);
   assert.match(lines[q.qi], /Do you want to proceed\?/);
   assert.deepEqual(chipLabels(q), [
     "1 · Yes",
@@ -51,7 +41,7 @@ test("parse: cursor menu inside a box (Claude Code ❯ 1.)", () => {
 });
 
 test("parse: cursor menu of Codex (› 1.)", () => {
-  const q = term.parse(screen("screen-codex-menu.txt"));
+  const q = term.parse(screen("codex-menu"));
   assert.deepEqual(chipLabels(q), [
     "1 · Yes, proceed (y)",
     "2 · Yes, and don't ask again for this command (a)",
@@ -60,7 +50,7 @@ test("parse: cursor menu of Codex (› 1.)", () => {
 });
 
 test("parse: y/n prompt gives the chips y and n", () => {
-  for (const name of ["screen-yn.txt", "screen-yn-brackets.txt"]) {
+  for (const name of ["yn", "yn-brackets"]) {
     const lines = screen(name), q = term.parse(lines);
     assert.equal(q.yn, true, name);
     assert.deepEqual(term.chips(q).map((c) => c.send), ["y", "n"], name);
@@ -70,7 +60,7 @@ test("parse: y/n prompt gives the chips y and n", () => {
 
 test("parse: no question gives no card and no chips", () => {
   // The only question in this screen is older than the last 12 non-empty lines.
-  const q = term.parse(screen("screen-none.txt"));
+  const q = term.parse(screen("none"));
   assert.equal(q, null);
   assert.deepEqual(term.chips(q), []);
 });
@@ -99,24 +89,9 @@ test("parse: a question 12 non-empty lines back is still found, 13 is not", () =
   assert.equal(term.parse(["Go on?", ...filler(12)]), null);
 });
 
-test("splitNumber: the number of an option line stands apart", () => {
-  assert.deepEqual(term.splitNumber("  1. main"), ["  ", "1.", " main"]);
-  assert.deepEqual(term.splitNumber("❯ 2) next"), ["❯ ", "2)", " next"]);
-  assert.equal(term.splitNumber("no number"), null);
-});
-
 test("lastText: box borders count as empty", () => {
   assert.equal(term.lastText(["a", "b", "", "╰────╯"]), 1);
   assert.equal(term.lastText([]), -1);
-});
-
-test("screenLines: the last 80 lines; an empty screen has none", () => {
-  const many = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n");
-  const lines = term.screenLines(many + "\n\n");
-  assert.equal(lines.length, 80);
-  assert.equal(lines[0], "line 20");
-  assert.deepEqual(term.screenLines(""), []);
-  assert.deepEqual(term.screenLines("a\r\nb\r\n"), ["a", "b"]);
 });
 
 test("merge: same, append, window slide and redraw", () => {
@@ -127,6 +102,17 @@ test("merge: same, append, window slide and redraw", () => {
   const full = Array.from({ length: 80 }, (_, i) => `l${i}`);
   const slid = [...full.slice(2), "n1", "n2"];
   assert.deepEqual(term.merge(full, slid), { mode: "append", added: ["n1", "n2"] });
+});
+
+test("merge: screen lines count by text and style", () => {
+  const line = (t, style) => runs.line([{ t, ...style }]);
+  const old = [line("a"), line("b")];
+  assert.equal(term.merge(old, [line("a"), line("b")]).mode, "same");
+  // The same text in a new colour is a change, and it is a redraw, not new lines.
+  assert.equal(term.merge(old, [line("a"), line("b", { fg: 1 })]).mode, "rebuild");
+  const more = term.merge(old, [line("a"), line("b"), line("c", { b: true })]);
+  assert.equal(more.mode, "append");
+  assert.deepEqual(more.added.map((l) => l.text), ["c"]);
 });
 
 test("arrivals: newest update first, one entry per id, the visible task left out", () => {

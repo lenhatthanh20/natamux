@@ -12,6 +12,7 @@ use natamux_core::git::review_pin::{pin, quote_lines};
 use natamux_core::js::iso_now;
 use natamux_git::file_diff::read_side;
 use natamux_proto::tasks::task::Task;
+use natamux_proto::terminals::messages::MAIN_TERMINAL;
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, MAX_COMMENTS, NewReviewComment, REVIEW_COMMENTS_FILE, ReviewComment,
     ReviewCommentsFile,
@@ -293,7 +294,7 @@ pub fn send(state: &AppState, task_id: &str) -> StageResult<(Task, Vec<ReviewCom
         &text,
     )
     .map_err(|error| StageError::File(error.to_string()))?;
-    paste_prompt(state, task_id, &send_prompt(ids.len()))?;
+    paste_prompt(state, task_id, MAIN_TERMINAL, &send_prompt(ids.len()))?;
 
     let now = iso_now();
     for comment in file.comments.iter_mut().chain(all.iter_mut()) {

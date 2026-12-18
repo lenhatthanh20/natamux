@@ -71,8 +71,10 @@ pub mod mobile {
     pub mod devices;
     pub mod edge;
     pub mod listener;
+    mod page_files;
     pub mod pairing;
     pub mod routes;
+    mod screen;
     pub mod settings;
 }
 pub mod projects {
@@ -118,6 +120,7 @@ pub mod terminals {
     pub mod open_shells_write;
     pub mod screen_files;
     pub mod service;
+    pub mod service_rows;
     mod service_typing;
     pub mod session_input;
     pub mod session_lifecycle;

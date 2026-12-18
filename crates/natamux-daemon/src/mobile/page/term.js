@@ -1,19 +1,11 @@
 "use strict";
 // Pure functions for the terminal text of a task: no DOM, so Node tests can load this file too.
-// The API sends plain text; everything the phone shows beyond that is derived here.
+// The question, the chips and the merge work on the plain text of the lines; runs.js draws them.
 (() => {
+const R = typeof module !== "undefined" ? require("./runs.js") : window.NxRuns;
 const BOX = /[│╭╮╰╯─]/g;
-const KINDS = [
-  ["add", /^\s*\+\s/],
-  ["del", /^\s*-\s/],
-  ["fail", /\bFAILED\b|\berror(\[|:)/i],
-  ["pass", /\.\.\.\s+ok$/],
-  ["cmd", /^\$ /],
-  ["me", /^>\s/],
-];
 // Claude Code marks the cursor row with ❯, Codex with ›.
 const OPTION = /^\s*(?:[❯›]\s*)?(\d)[.)]\s+(.+)$/;
-const NUMBER = /^(\s*(?:[❯›]\s*)?)(\d[.)])(\s.*)$/;
 const YES_NO = /\(y\/n\)|\(yes\/no\)|\[y\/n\]/i;
 const WINDOW = 12;
 
@@ -21,16 +13,8 @@ const unbox = (line) => line.replace(BOX, "");
 const isBlank = (line) => unbox(line).trim() === "";
 const askText = (line) => unbox(line).replace(/^\s*[❯›]\s*/, "").trim();
 
-// The tint class of one line, or null. First match wins.
-function kind(line) {
-  const hit = KINDS.find(([, re]) => re.test(line));
-  return hit ? hit[0] : null;
-}
-// "  1. main" -> ["  ", "1.", " main"], so the number can be drawn on its own; null for other lines.
-function splitNumber(line) {
-  const m = NUMBER.exec(line);
-  return m ? [m[1], m[2], m[3]] : null;
-}
+// The plain text of screen lines (runs.js `line`), for the rules below.
+const texts = (lines) => lines.map((l) => l.text);
 
 // The agent's last question among the last 12 non-empty lines, with the numbered options after it.
 // qi..end are the lines of the card: the question and the lines after it up to the next blank line.
@@ -64,16 +48,13 @@ function chips(q) {
   return q.yn ? [{ send: "y", num: null, text: "Yes" }, { send: "n", num: null, text: "No" }] : [];
 }
 
-// The last 80 lines of the screen text.
-function screenLines(text) {
-  const lines = String(text).replace(/\r/g, "").replace(/\s+$/, "").split("\n").slice(-80);
-  return !lines[0] && lines.length === 1 ? [] : lines;
-}
 // How the new screen differs from the shown one: nothing, new lines at the end, or a redraw.
+// A screen line counts by its key (text and style), so the same text in a new colour is a change.
 function merge(old, next) {
-  if (old.length === next.length && next.every((x, i) => x === old[i])) return { mode: "same", added: [] };
+  const key = (x) => (x && x.key !== undefined ? x.key : x), o = old.map(key), n = next.map(key);
+  if (o.length === n.length && n.every((x, i) => x === o[i])) return { mode: "same", added: [] };
   let k = 0;
-  while (k < old.length && !old.slice(k).every((x, i) => x === next[i])) k++;
+  while (k < o.length && !o.slice(k).every((x, i) => x === n[i])) k++;
   const added = next.slice(old.length - k);
   // Append only when the old text is a prefix, or the 80-line window slid; anything else is a redraw.
   const append = old.length && k < old.length && added.length && (k === 0 || next.length >= 80);
@@ -91,16 +72,6 @@ function lastText(lines) {
 const questionLast = (lines, q) => !!q && q.end >= lastText(lines);
 
 // DOM builders for the terminal pane. Text only ever goes through textContent.
-function lineEl(txt) {
-  const d = document.createElement("div"), k = kind(txt), n = k === "me" ? null : splitNumber(txt);
-  d.className = "ln" + (k ? " ln-" + k : "");
-  if (!n) { d.textContent = txt; return d; }
-  const num = document.createElement("span");
-  num.className = "ln-n";
-  num.textContent = n[1];
-  d.append(n[0], num, n[2]);
-  return d;
-}
 // While the agent waits, its question and options become one card; older lines step back.
 function markCard(els, q) {
   els.forEach((e) => e.classList.remove("ln-q", "q-first", "q-last", "ln-dim"));
@@ -164,13 +135,14 @@ const waitEl = (word) => {
 
 // The terminal pane: lines, the question card and the answer chips. Chips only fill the reply
 // field; Send sends. After a reply, a chip leads to the next waiting task.
-function pane({ term, lines, chipsEl, fol, fx, task, others, sent, fresh }) {
+// needs() says whether the terminal on screen waits for the user.
+function pane({ term, lines, chipsEl, fol, fx, task, needs, others, sent, fresh }) {
   const p = { q: null };
-  const lineNode = (x, play) => { const d = lineEl(x); if (play) fx.anim(d, "ln-in"); return d; };
+  const lineNode = (x, play) => { const d = R.lineEl(x); if (play) fx.anim(d, "ln-in"); return d; };
   function renderChips() {
     const t = task();
     let items = [], key = "", next = 0;
-    if (t.state === "needs") {
+    if (needs()) {
       items = fresh() ? chips(p.q) : []; // an old screen may show an old question
       key = "o" + JSON.stringify([p.q ? p.q.ctx : "", items.map((x) => [x.send, x.text])]); // structured: no fake join
     } else if (sent() && (next = others())) key = "n" + next;
@@ -190,7 +162,7 @@ function pane({ term, lines, chipsEl, fol, fx, task, others, sent, fresh }) {
     els.forEach((b, i) => { b.style.animationDelay = i * 30 * fx.M() + "ms"; fx.anim(b, "pop"); });
   }
   p.refresh = () => {
-    p.q = task().state === "needs" ? parse(task().term) : null;
+    p.q = needs() ? parse(texts(task().term)) : null;
     markCard([...lines.children], p.q);
     renderChips();
     fol.sync();
@@ -393,8 +365,7 @@ function applyTasks(byMap, j, first) {
 }
 
 const api = {
-  applyTasks, arrivals, kind, splitNumber, parse, chips, screenLines, merge, lastText, questionLast, lineEl,
-  markCard, chipEl,
+  applyTasks, arrivals, texts, parse, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
   h, ic, age, stateEl, projEl, waitEl, fileRows, pane, listView,
 };
 if (typeof module !== "undefined") module.exports = api;
