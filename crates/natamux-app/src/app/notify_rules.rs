@@ -335,6 +335,15 @@ pub fn unread_count<T: Borrow<Task>>(
     seen: &[(String, TaskState)],
     results: &[(String, String)],
 ) -> usize {
+    unread_tasks(tasks, seen, results).len()
+}
+
+/// The tasks `unread_count` counts, in list order.
+pub fn unread_tasks<'a, T: Borrow<Task>>(
+    tasks: &'a [T],
+    seen: &[(String, TaskState)],
+    results: &[(String, String)],
+) -> Vec<&'a Task> {
     // It runs on each task event: a scan of up to 1,000 entries per task cost O(tasks x 1,000).
     let (seen, results) = (first_by_id(seen), first_by_id(results));
     tasks
@@ -345,7 +354,7 @@ pub fn unread_count<T: Borrow<Task>>(
             (task.state == TaskState::Idle && is_unseen(entry_of(&seen, id), id, task.state))
                 || is_result_unseen(entry_of(&results, id), task)
         })
-        .count()
+        .collect()
 }
 
 /// The entries by id. Built from the end, so the first entry of an id wins, as a scan finds it.

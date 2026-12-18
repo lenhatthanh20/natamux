@@ -77,6 +77,7 @@ impl SettingsView {
             SettingRow::FlagBackground => {
                 Self::plain_row(row).control(self.flag_background_control(cx))
             }
+            SettingRow::MenuBar => Self::plain_row(row).control(self.menu_bar_switch(cx)),
             SettingRow::UpdatesVersion => self.version_row(),
             SettingRow::UpdatesAuto => Self::plain_row(row).control(self.updates_switch(cx)),
             SettingRow::EditorFontSize => Self::plain_row(row)
@@ -193,6 +194,16 @@ impl SettingsView {
             &self.notify_always_focus,
             on,
             Dashboard::toggle_notify_always,
+        )
+    }
+
+    fn menu_bar_switch(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.dashboard.read(cx).view().menu_bar;
+        self.view_switch(
+            "settings-menu-bar",
+            &self.menu_bar_focus,
+            on,
+            Dashboard::toggle_menu_bar,
         )
     }
 

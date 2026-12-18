@@ -33,6 +33,10 @@ The app also has View, Task and Tools menus. Links to release pages open in your
 
 The Dock icon shows how many tasks need you, plus idle tasks whose finished turn you have not opened. **Notify me** is on by default; allow notifications when macOS asks to see the count. If it still does not show, turn on **Badge application icon** in System Settings → Notifications → Natamux. With **Notify me** on, a task that needs you or is done while the app is in the back shows a macOS notification with a sound. See [Notifications in the desktop app](/docs/guides/dashboard/#notifications).
 
+## Menu bar
+
+On macOS the Natamux mark sits in the menu bar at the top right of the screen. Click it for a short version of the sidebar: the tasks that need you, the running ones and the ones with results you have not opened, up to 8 per group. Click a task to bring the window forward on it. The menu also has Open Natamux, New Task…, Settings… and Quit Natamux. To hide the mark, turn off **Show in menu bar** in Settings → General.
+
 ## Full Disk Access on macOS
 
 Programs in a Natamux terminal, agents too, get the permissions you give Natamux, as programs in Terminal do.

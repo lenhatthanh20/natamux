@@ -5,7 +5,8 @@
 //! run from its bundle, as in a dev run. The Dock icon shows the needs-you count, plus idle tasks not seen since their turn ended, once macOS
 //! allows badges (`dock_badge.rs`). The screen-reader announcement text is kept too; GPUI has no live region to speak it yet (`docs/rust-phase3.md`).
 
-use gpui::{AnyWindowHandle, Entity, SystemNotification};
+use futures::channel::mpsc::UnboundedReceiver;
+use gpui::{AnyWindowHandle, Entity, Hsla, SystemNotification};
 use natamux_proto::terminals::list::TerminalList;
 use ui::prelude::*;
 
@@ -15,19 +16,35 @@ use super::notify_rules::{
     NeedsYouAnnouncer, Notification, Ring, States, badge_label, look_at_one, note_tag, plays_sound,
     rings_with, states_by_id, tag_target, unread_count, with_terminal,
 };
+use super::status_menu::{Pick, StatusMenu};
+use super::status_menu_rules::menu_model;
+use crate::components::colors::state_colors;
 use crate::tasks::task_attention::{needs_me_count, needs_me_refs};
 use crate::tasks::task_rules::needs_me;
 
-#[derive(Default)]
 pub struct Notifier {
     /// None before the first list: opening the app does not ring.
     previous: Option<States>,
     pub announcer: NeedsYouAnnouncer,
     /// The Dock label last set; the Dock starts with none.
     badge: Option<String>,
+    /// The macOS menu bar item (T-0484).
+    status_menu: StatusMenu,
 }
 
 impl Notifier {
+    /// The notifier and the picks of its menu bar item.
+    pub fn new() -> (Notifier, UnboundedReceiver<Pick>) {
+        let (status_menu, picks) = StatusMenu::new();
+        let notifier = Notifier {
+            previous: None,
+            announcer: NeedsYouAnnouncer::default(),
+            badge: None,
+            status_menu,
+        };
+        (notifier, picks)
+    }
+
     /// After each task list: the Dock count, and a ring for what changed while the window is not
     /// active. `window` is the main window, which plays the sound. `changed`: the one task that
     /// changed since the last call, so only it is looked at again; None looks at every task.
@@ -50,6 +67,7 @@ impl Notifier {
             let view = board.view();
             let unread = unread_count(tasks, &view.seen, &view.seen_results);
             self.set_badge(badge_label(waiting.len() + unread));
+            self.update_menu(dashboard, cx);
             let one = changed.as_deref().and_then(|id| board.data.task(id));
             // With one changed task, `before` holds only that task as it was.
             let before = match (one, &mut self.previous) {
@@ -84,6 +102,30 @@ impl Notifier {
         let view = board.view();
         let unread = unread_count(&board.data.tasks, &view.seen, &view.seen_results);
         self.set_badge(badge_label(waiting + unread));
+        self.update_menu(dashboard, cx);
+    }
+
+    /// Draws the menu bar item from the task list, or takes it away when Settings turned it off.
+    pub fn update_menu(&mut self, dashboard: &Entity<Dashboard>, cx: &App) {
+        // Other systems have no menu bar item: skip building its rows.
+        if !cfg!(target_os = "macos") {
+            return;
+        }
+        let board = dashboard.read(cx);
+        let view = board.view();
+        if !view.menu_bar {
+            self.status_menu.hide();
+            return;
+        }
+        let at = board.attention(super::clock::now_ms());
+        let color = |state| rgb_of(state_colors(state, cx).fg);
+        let model = menu_model(&board.data.tasks, at, &view.seen, &view.seen_results, color);
+        self.status_menu.show(&model);
+    }
+
+    /// Whether the menu bar item shows, so a change of the setting is seen at once.
+    pub fn menu_shown(&self) -> bool {
+        self.status_menu.is_shown()
     }
 
     fn set_badge(&mut self, label: Option<String>) {
@@ -92,6 +134,13 @@ impl Notifier {
             self.badge = label;
         }
     }
+}
+
+/// 0xRRGGBB, for AppKit.
+fn rgb_of(color: Hsla) -> u32 {
+    let rgba = color.to_rgb();
+    let byte = |value: f32| u32::from((value.clamp(0., 1.) * 255.).round() as u8);
+    (byte(rgba.r) << 16) | (byte(rgba.g) << 8) | byte(rgba.b)
 }
 
 fn post(note: &Notification, tag: String, cx: &mut App) {
@@ -164,16 +213,27 @@ pub fn follow_clicks(dashboard: &Entity<Dashboard>, main: AnyWindowHandle, cx: &
         let (id, terminal) = tag_target(&tag);
         main.update(cx, |_, window, cx| {
             window.activate_window();
-            dashboard.update(cx, |dashboard, cx| {
-                match terminal {
-                    Some(terminal) => dashboard.open_shell(id, Some(terminal.to_owned()), cx),
-                    None => dashboard.open(id, cx),
-                }
-                if dashboard.open_task.as_deref() == Some(id) {
-                    dashboard.reveal_open_task(cx);
-                }
-            });
+            open_from_outside(&dashboard, id, terminal, cx);
         })
         .ok();
+    });
+}
+
+/// Opens the task a note or the menu bar item names, on `terminal` when given, and scrolls the
+/// sidebar to it. The caller brings the window forward first.
+pub fn open_from_outside(
+    dashboard: &Entity<Dashboard>,
+    id: &str,
+    terminal: Option<&str>,
+    cx: &mut App,
+) {
+    dashboard.update(cx, |dashboard, cx| {
+        match terminal {
+            Some(terminal) => dashboard.open_shell(id, Some(terminal.to_owned()), cx),
+            None => dashboard.open(id, cx),
+        }
+        if dashboard.open_task.as_deref() == Some(id) {
+            dashboard.reveal_open_task(cx);
+        }
     });
 }

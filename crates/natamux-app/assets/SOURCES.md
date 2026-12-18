@@ -14,3 +14,10 @@ Other folders of `assets/` have their own records: `fonts/`, `icons/` (with `ico
 - `fake/code/`: sample files of about 20 languages for the code view shots. Added by the Natamux author for those states (commit `8d402d4de`, 2026-10-30). No outside source is recorded in the history.
 - `fake/banner.png`: the picture of the fake `public/banner.png` in the image diff state. Added with the Changes and History screen (commit `638cbef4a`, 2026-10-23). No outside source is recorded in the history.
 - Licence: MIT, as the rest of Natamux.
+
+## icons/menu-bar/
+
+- Used by: the macOS menu bar item (`src/app/status_menu.rs`), as a template image that macOS tints.
+- `mark.svg`: the three strokes and the cursor block of the official mark, `site/public/icon.svg`, with no tile and no colour (T-0484).
+- `mark@2x.png`: `mark.svg` drawn at 36×36 px, black on clear.
+- Licence: MIT, as the rest of Natamux.
