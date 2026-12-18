@@ -12,6 +12,7 @@ use crate::app::tab_rules::{
     RailClick, WorkspaceTab, main_after_view, rail_click, shown_details_view,
 };
 use crate::app::view_rules::{DetailsView, details_view_for};
+use crate::sidebar::sidebar_sort::SidebarSort;
 
 /// What a key or a command asks the panel to do once it shows the task.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -172,6 +173,10 @@ impl Dashboard {
 
     pub fn toggle_sidebar_ids(&mut self, cx: &mut Context<Self>) {
         self.update_view(cx, |state| state.sidebar_ids = !state.sidebar_ids);
+    }
+
+    pub fn set_sidebar_sort(&mut self, sort: SidebarSort, cx: &mut Context<Self>) {
+        self.update_view(cx, |state| state.sidebar_sort = sort);
     }
 
     pub fn toggle_notify(&mut self, cx: &mut Context<Self>) {

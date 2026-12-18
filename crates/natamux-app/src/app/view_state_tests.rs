@@ -20,6 +20,7 @@ fn a_saved_view_reads_back_the_same() {
         sidebar_width: 300.0,
         show_finished: true,
         sidebar_ids: true,
+        sidebar_sort: SidebarSort::Label,
         seen: vec![
             ("T-1".into(), TaskState::Running),
             ("T-2".into(), TaskState::NeedsInput),
@@ -94,6 +95,24 @@ fn notify_me_is_on_by_default_and_always_notify_off() {
     assert!(!fresh.notify_always);
     assert!(!ViewState::parse(r#"{"notify": false}"#).notify);
     assert!(ViewState::parse(r#"{"notify": true}"#).notify);
+}
+
+#[test]
+fn the_sidebar_sort_is_newest_first_when_missing_or_unknown() {
+    assert_eq!(ViewState::parse("{}").sidebar_sort, SidebarSort::Newest);
+    let read = |text: &str| ViewState::parse(&format!(r#"{{"sidebarSort": {text}}}"#));
+    assert_eq!(read(r#""title""#).sidebar_sort, SidebarSort::Title);
+    assert_eq!(read(r#""sideways""#).sidebar_sort, SidebarSort::Newest);
+    assert_eq!(read("3").sidebar_sort, SidebarSort::Newest);
+    let saved = ViewState {
+        sidebar_sort: SidebarSort::Oldest,
+        ..ViewState::default()
+    };
+    assert!(saved.to_json().contains(r#""sidebarSort": "oldest""#));
+    assert_eq!(
+        ViewState::parse(&saved.to_json()).sidebar_sort,
+        SidebarSort::Oldest
+    );
 }
 
 #[test]

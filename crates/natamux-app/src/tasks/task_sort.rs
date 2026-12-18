@@ -111,7 +111,7 @@ fn pull_request_order(task: &Task) -> Option<f64> {
 }
 
 /// The labels' normalised names, sorted and joined: "bug, ui". None without labels.
-fn labels_order(labels: &[String]) -> Option<String> {
+pub(crate) fn labels_order(labels: &[String]) -> Option<String> {
     let mut keys: Vec<String> = labels.iter().map(|name| label_key(name)).collect();
     keys.retain(|key| !key.is_empty());
     keys.sort();

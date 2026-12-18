@@ -17,6 +17,7 @@ use crate::app::view_rules::{
 };
 use crate::files::file_types::Associations;
 use crate::git::change_tree::FileViewMode;
+use crate::sidebar::sidebar_sort::SidebarSort;
 use crate::sidebar::sidebar_tree::{Folds, with_fold};
 use crate::terminals::pane_rules::{PaneLayout, parse_pane_layout};
 
@@ -52,6 +53,7 @@ pub struct ViewState {
     pub show_finished: bool,
     /// The sidebar shows each task's id before its title (off until switched on, T-0240).
     pub sidebar_ids: bool,
+    pub sidebar_sort: SidebarSort,
     pub seen: Entries<TaskState>,
     /// The background result of each task the user has seen (`view_rules::seen_results`).
     pub seen_results: Entries<String>,
@@ -128,6 +130,7 @@ impl Default for ViewState {
             sidebar_width: SIDEBAR_WIDTH,
             show_finished: false,
             sidebar_ids: false,
+            sidebar_sort: SidebarSort::Newest,
             seen: Vec::new(),
             seen_results: Vec::new(),
             last_base: Vec::new(),
@@ -241,6 +244,7 @@ impl ViewState {
             ),
             show_finished: flag(map.get("showFinished"), default.show_finished),
             sidebar_ids: flag(map.get("sidebarIds"), default.sidebar_ids),
+            sidebar_sort: SidebarSort::parse(map.get("sidebarSort").and_then(Value::as_str)),
             seen: seen_of(pairs("seen")),
             seen_results: pairs("seenResults")
                 .into_iter()
@@ -408,6 +412,7 @@ impl ViewState {
         if let Some(map) = value.as_object_mut() {
             map.insert("labelColors".into(), label_colors_json(&self.label_colors));
             map.insert("codeIndex".into(), self.code_index.into());
+            map.insert("sidebarSort".into(), self.sidebar_sort.as_str().into());
         }
         format!("{value:#}\n")
     }

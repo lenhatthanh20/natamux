@@ -24,7 +24,7 @@ use crate::sidebar::tree_lines::{
 };
 use crate::sidebar::tree_model::{TreeInput, TreeModel};
 use crate::sidebar::tree_rename::Rename;
-use crate::sidebar::workspace_groups::{Hold, held_id, next_hold};
+use crate::sidebar::workspace_groups::{Hold, held_id, held_state, next_hold};
 
 /// shortcut: ages use UTC for dates a week old or more; pass the local offset once the app has a
 /// helper for it.
@@ -324,7 +324,9 @@ impl WorkspaceTree {
             filter: &dashboard.filter,
             current_id: current,
             held_id: held_id(&self.hold),
+            held_state: held_state(&self.hold),
             pinned: &view.pinned,
+            sort: view.sidebar_sort,
             folds: &view.folds,
             terminals: &data.terminals,
         };

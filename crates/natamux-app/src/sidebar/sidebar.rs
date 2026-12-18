@@ -11,6 +11,7 @@ use gpui::{
 use natamux_proto::tasks::task::TaskState;
 use ui::{ButtonLike, Tab, Tooltip, prelude::*};
 
+use super::row_menu::open_sort_menu;
 use super::workspace_tree::WorkspaceTree;
 use crate::agents::agent_choices::agent_label;
 use crate::app::commands::shortcut_of;
@@ -153,6 +154,7 @@ impl Sidebar {
     fn workspaces_header(&self) -> impl IntoElement {
         let keys = shortcut_of("workspace.new").unwrap_or_default();
         let dashboard = self.dashboard.clone();
+        let sorted = self.dashboard.clone();
         h_flex()
             .h(rems_from_px(26.0_f32))
             .pl_2()
@@ -164,6 +166,19 @@ impl Sidebar {
                         .weight(FontWeight::SEMIBOLD)
                         .color(Color::Muted),
                 ),
+            )
+            .child(
+                ButtonLike::new("workspaces-sort")
+                    .style(ButtonStyle::Subtle)
+                    .child(
+                        lucide("arrow-down-up")
+                            .size(IconSize::Small)
+                            .color(Color::Muted),
+                    )
+                    .tooltip(Tooltip::text("Sort workspaces"))
+                    .on_click(move |event: &ClickEvent, window, cx| {
+                        open_sort_menu(&sorted, event.position(), window, cx);
+                    }),
             )
             .child(
                 ButtonLike::new("workspaces-add-project")

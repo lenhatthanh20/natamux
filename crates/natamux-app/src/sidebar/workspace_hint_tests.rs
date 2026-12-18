@@ -105,6 +105,7 @@ fn hold(id: Option<&str>, open: bool) -> Hold {
     Hold {
         id: id.map(str::to_owned),
         open,
+        state: None,
     }
 }
 
@@ -172,4 +173,50 @@ fn the_hint_of_a_folded_group_changes_when_its_first_task_turns_quiet() {
     assert_eq!(next_hint_change_ms(&group, now()), Some(570_000));
     group.nested = vec![Arc::new(nested)];
     assert_eq!(next_hint_change_ms(&group, now()), Some(550_000));
+}
+
+#[test]
+fn under_state_the_held_task_keeps_its_row_index_until_the_hold_ends() {
+    let running = make_task(json!({"id": "T-0002", "createdAt": "2026-10-08T10:00:00.000Z"}));
+    let others = [
+        make_task(json!({"id": "T-0001", "state": "needs-input"})),
+        make_task(json!({
+            "id": "T-0003", "state": "ready", "createdAt": "2026-10-08T11:00:00.000Z"
+        })),
+    ];
+    let with = |held: &Task| -> Vec<Task> {
+        let mut tasks = others.to_vec();
+        tasks.push(held.clone());
+        tasks
+    };
+    let open_ids = |tasks: &[Task], hold: &Hold| -> (Vec<String>, Vec<String>) {
+        let shared: Vec<Arc<Task>> = tasks.iter().cloned().map(Arc::new).collect();
+        let result = super::workspace_groups(
+            &[],
+            &shared,
+            &[],
+            held_id(hold),
+            held_state(hold),
+            SidebarSort::State,
+        );
+        let ids = |tasks: &[Arc<Task>]| tasks.iter().map(|task| task.id.clone()).collect();
+        (ids(&result.groups[0].open), ids(&result.groups[0].finished))
+    };
+
+    let opened = next_hold(&Hold::default(), Some("T-0002"), &with(&running));
+    let (open, _) = open_ids(&with(&running), &opened);
+    assert_eq!(open, ["T-0001", "T-0002", "T-0003"]);
+
+    let done = Task {
+        state: TaskState::Done,
+        ..running
+    };
+    let finished = next_hold(&opened, Some("T-0002"), &with(&done));
+    let (open, _) = open_ids(&with(&done), &finished);
+    assert_eq!(open, ["T-0001", "T-0002", "T-0003"]);
+
+    let released = next_hold(&finished, Some("T-0001"), &with(&done));
+    let (open, gone) = open_ids(&with(&done), &released);
+    assert_eq!(open, ["T-0001", "T-0003"]);
+    assert_eq!(gone, ["T-0002"]);
 }
