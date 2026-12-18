@@ -57,7 +57,7 @@ The editor colours Shell, C, C#, C++, CSS, Go, Haskell, HTML, Java, JavaScript, 
 
 ## Phone
 
-To use Natamux from your phone, open **Settings → Phone**. Turn **Phone page** on, type your Tailscale host name in **Allowed host names**, and click **Pair phone** for a one-use code. **Paired phones** lists each phone with **Revoke**. The **Set up** card has the `tailscale serve` command to copy. No terminal is needed for the rest, also on Windows. In Strict mode the page is off. See the [phone setup guide](https://github.com/lenhatthanh20/natamux/blob/main/docs/mobile.md).
+To use Natamux from your phone, open **Settings → Phone**. Turn **Phone page** on, type your Tailscale host name in **Allowed host names**, and click **Pair phone** for a one-use code. **Paired phones** lists each phone with **Revoke**. The **Set up** card has the `tailscale serve` command to copy. No terminal is needed for the rest, also on Windows. In Strict mode the page is off. See the [phone guide](/docs/guides/phone/).
 
 ## Task ids in the sidebar
 

@@ -48,7 +48,8 @@ For work with strict security rules, turn on **Settings > Security > Strict mode
 - The page reads open tasks and sends a reply to the agent. It cannot create or delete tasks, edit files or use git.
 - Strict mode turns the listener off, and `natamux mobile on` is refused.
 - A request through `tailscale funnel` is refused, so the page never reaches the public internet. Events go to `mobile/audit.log`, with no reply text.
-- A work computer needs IT approval before you install a VPN such as Tailscale. See the [phone guide](https://github.com/lenhatthanh20/natamux/blob/main/docs/mobile.md).
+- Over Tailscale, the content stays end-to-end encrypted. Tailscale sees only metadata, and the `ts.net` host name becomes public through Certificate Transparency logs. See [Does my data pass through Tailscale's servers?](/docs/guides/phone/#does-my-data-pass-through-tailscales-servers).
+- A work computer needs IT approval before you install a VPN such as Tailscale. See the [phone guide](/docs/guides/phone/).
 
 ## The daemon
 

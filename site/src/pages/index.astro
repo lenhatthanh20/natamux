@@ -2,6 +2,7 @@
 import SiteFooter from '../components/SiteFooter.astro'
 import SiteHeader from '../components/SiteHeader.astro'
 import NativeClip from '../components/NativeClip.astro'
+import Shot from '../components/Shot.astro'
 import '../styles/landing.css'
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/')
@@ -216,6 +217,16 @@ natamux stage back $NATAMUX_TASK_ID \
         </div>
       </section>
 
+      <section class="section" id="phone" aria-labelledby="phone-title">
+        <div class="wrap phone-home">
+          <div><p class="section-kicker">06 / On your phone</p><h2 id="phone-title">Answer an agent from anywhere.</h2><p class="sub">Check tasks and answer an agent from your phone, over your private network such as Tailscale. No app store, no account, no Natamux server. Off by default, and not available in Strict mode.</p><ul class="ticks"><li>Pair a phone with a one-use code.</li><li>Revoke any phone at once.</li></ul><p class="more"><a href={`${docs}guides/phone/`}>Use Natamux from your phone <span aria-hidden="true">↗</span></a></p></div>
+          <div class="phone-home-shots">
+            <div><Shot name="list" dir="screens/phone/" crop={{ width: 390, height: 844 }} alt="The phone task list, with the tasks that need you at the top" /></div>
+            <div><Shot name="task" dir="screens/phone/" crop={{ width: 390, height: 844 }} alt="A task on the phone with the agent's question, choice buttons and the reply field" /></div>
+          </div>
+        </div>
+      </section>
+
       <section class="section privacy" aria-labelledby="privacy-title">
         <div class="wrap privacy-row"><div><p class="section-kicker">Local first</p><h2 id="privacy-title">Your workspace stays yours.</h2></div><ul><li><b>No Natamux account or telemetry.</b> Task files and their history live on your machine. Your agents use their own services and logins.</li><li><b>A local daemon.</b> It listens on <code>127.0.0.1</code> and requires a token on every request.</li><li><b>Open source.</b> MIT licensed. Update checks are off until you turn them on. Natamux talks to GitHub through your own <code>git</code> and <code>gh</code>, also for pull request status, and offline mode turns that off.</li></ul></div>
       </section>
@@ -223,7 +234,7 @@ natamux stage back $NATAMUX_TASK_ID \
       <section class="section download" id="download" aria-labelledby="download-title">
         <div class="wrap">
           <div class="head download-head">
-            <p class="section-kicker">06 / Get started</p>
+            <p class="section-kicker">07 / Get started</p>
             <h2 id="download-title">Download Natamux {version}</h2>
             <p>
               You need git and at least one agent, installed and signed in. The GitHub CLI adds pull requests and

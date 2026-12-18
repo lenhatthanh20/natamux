@@ -67,6 +67,7 @@ export default defineConfig({
             { slug: 'docs/guides/github' },
             { slug: 'docs/guides/command-line' },
             { slug: 'docs/guides/desktop-app' },
+            { slug: 'docs/guides/phone' },
             { slug: 'docs/guides/status-icons' },
           ],
         },
