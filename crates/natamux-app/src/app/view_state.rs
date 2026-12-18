@@ -73,6 +73,8 @@ pub struct ViewState {
     pub notify_always: bool,
     /// A note when a turn that background work started ends (off by default, T-0390).
     pub notify_background_results: bool,
+    /// The macOS menu bar item (T-0484), on by default.
+    pub menu_bar: bool,
     /// A task that waits for background work with no sign of life for this many minutes needs
     /// the user (`tasks/task_quiet.rs`); 0 is off.
     pub flag_background_after_minutes: u32,
@@ -140,6 +142,7 @@ impl Default for ViewState {
             notify: true,
             notify_always: false,
             notify_background_results: false,
+            menu_bar: true,
             flag_background_after_minutes: 0,
             tabs: Vec::new(),
             maximized: Vec::new(),
@@ -278,6 +281,7 @@ impl ViewState {
                 map.get("notifyBackgroundResults"),
                 default.notify_background_results,
             ),
+            menu_bar: flag(map.get("menuBar"), default.menu_bar),
             flag_background_after_minutes: map
                 .get("flagBackgroundAfterMinutes")
                 .and_then(Value::as_u64)
@@ -408,6 +412,7 @@ impl ViewState {
         if let Some(map) = value.as_object_mut() {
             map.insert("labelColors".into(), label_colors_json(&self.label_colors));
             map.insert("codeIndex".into(), self.code_index.into());
+            map.insert("menuBar".into(), self.menu_bar.into());
         }
         format!("{value:#}\n")
     }

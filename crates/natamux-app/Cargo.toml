@@ -50,20 +50,43 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = ["process", "signal"] }
 
-# The Dock badge (app/dock_badge.rs): GPUI has no API for it. The versions gpui_macos uses.
+# The Dock badge (app/dock_badge.rs) and the menu bar item (app/status_menu.rs): GPUI has no
+# API for them. The versions gpui_macos uses.
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "std",
+    "objc2-core-foundation",
     "NSApplication",
+    "NSAttributedString",
+    "NSButton",
+    "NSColor",
+    "NSControl",
     "NSDockTile",
+    "NSFont",
+    "NSImage",
+    "NSMenu",
+    "NSMenuItem",
+    "NSParagraphStyle",
     "NSResponder",
+    "NSStatusBar",
+    "NSStatusBarButton",
+    "NSStatusItem",
+    "NSText",
+    "NSView",
 ] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std",
+    "objc2-core-foundation",
+    "NSArray",
+    "NSAttributedString",
     "NSBundle",
+    "NSData",
+    "NSDictionary",
     "NSError",
+    "NSGeometry",
+    "NSObject",
     "NSString",
 ] }
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = [
