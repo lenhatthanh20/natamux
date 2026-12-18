@@ -12,9 +12,12 @@ mod repaint;
 #[cfg(test)]
 mod repaint_tests;
 mod rows;
+#[cfg(test)]
+mod rows_tests;
 mod screen;
 mod scroll_bound;
 mod serialize;
 mod settle;
 
+pub use rows::{Run, RunColor, RunStyle};
 pub use screen::Screen;

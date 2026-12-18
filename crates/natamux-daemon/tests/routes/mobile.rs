@@ -11,18 +11,18 @@ use tokio::net::TcpStream;
 
 use crate::server::{TOKEN, TestDaemon, daemon, eventually};
 
-struct Phone {
+pub(crate) struct Phone {
     port: u16,
 }
 
-struct Answer {
-    status: u16,
+pub(crate) struct Answer {
+    pub(crate) status: u16,
     headers: hyper::HeaderMap,
     body: Vec<u8>,
 }
 
 impl Answer {
-    fn json(&self) -> Value {
+    pub(crate) fn json(&self) -> Value {
         serde_json::from_slice(&self.body).unwrap_or(Value::Null)
     }
 }
@@ -85,13 +85,13 @@ impl Phone {
         format!("http://127.0.0.1:{}", self.port)
     }
 
-    async fn get(&self, path: &str, cookie: &str) -> Answer {
+    pub(crate) async fn get(&self, path: &str, cookie: &str) -> Answer {
         let cookie = format!("__Host-natamux_device={cookie}");
         self.send(Method::GET, path, &[("cookie", cookie.as_str())], None)
             .await
     }
 
-    async fn post(&self, path: &str, cookie: &str, body: &Value) -> Answer {
+    pub(crate) async fn post(&self, path: &str, cookie: &str, body: &Value) -> Answer {
         let cookie = format!("__Host-natamux_device={cookie}");
         let origin = self.origin();
         let headers = [("cookie", cookie.as_str()), ("origin", origin.as_str())];
@@ -115,14 +115,14 @@ async fn put_on(d: &TestDaemon) -> (u16, u16, Value) {
     panic!("every port was taken");
 }
 
-async fn turn_on(d: &TestDaemon) -> Phone {
+pub(crate) async fn turn_on(d: &TestDaemon) -> Phone {
     let (port, status, body) = put_on(d).await;
     assert_eq!(status, 200, "{body}");
     Phone { port }
 }
 
 /// Pairs a phone through the real routes; gives its token and its pairing code.
-async fn pair(d: &TestDaemon, phone: &Phone) -> (String, String) {
+pub(crate) async fn pair(d: &TestDaemon, phone: &Phone) -> (String, String) {
     let (status, body) = d.call(Method::POST, "/mobile/pairing", Some(TOKEN)).await;
     assert_eq!(status, 200, "{body}");
     let code = body["code"].as_str().unwrap().to_string();
@@ -518,8 +518,13 @@ async fn the_page_files_load_no_outside_url() {
         "/",
         "/app.js",
         "/term.js",
+        "/runs.js",
+        "/pick.js",
         "/motion.js",
+        "/session.js",
+        "/reply.js",
         "/app.css",
+        "/term.css",
         "/manifest.webmanifest",
     ];
     for path in files.into_iter().chain(["/icon.png"]) {
@@ -534,7 +539,18 @@ async fn the_page_files_load_no_outside_url() {
             assert!(url.starts_with('#') || !outside, "{url}");
         }
     }
-    for path in ["/app.js", "/term.js", "/motion.js", "/app.css"] {
+    let texts = [
+        "/app.js",
+        "/term.js",
+        "/runs.js",
+        "/pick.js",
+        "/motion.js",
+        "/session.js",
+        "/reply.js",
+        "/app.css",
+        "/term.css",
+    ];
+    for path in texts {
         let text = String::from_utf8(phone.send(Method::GET, path, &[], None).await.body).unwrap();
         assert!(
             !text.contains("http://") && !text.contains("https://"),
@@ -544,7 +560,7 @@ async fn the_page_files_load_no_outside_url() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn tasks_list_only_tasks_with_a_workspace_and_the_screen_is_plain_text() {
+async fn tasks_list_only_tasks_with_a_workspace_and_the_screen_shows_the_shell() {
     let d = daemon("mobile-tasks", true).await;
     // Regression: an open task without a workspace is not in the sidebar, so not on the phone.
     let second = d.make_task("Waiting one").await;
@@ -574,10 +590,7 @@ async fn tasks_list_only_tasks_with_a_workspace_and_the_screen_is_plain_text() {
     for _ in 0..50 {
         let answer = phone.get("/tasks/T-0001/screen", &token).await;
         if answer.status == 200 {
-            seen = answer.json()["text"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string();
+            seen = crate::mobile_terminals::screen_text(&answer.json());
             if seen.contains("hello from the shell") {
                 break;
             }

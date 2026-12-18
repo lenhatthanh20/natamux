@@ -2,6 +2,7 @@
 // in Chromium. Usage: node scripts/mobile-shots.mjs <out dir>
 // playwright is installed in a temp dir by the workflow (PLAYWRIGHT_DIR), never in the repo.
 import http from "node:http";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -19,7 +20,9 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-sr
 const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"], "/app.css": ["app.css", "text/css; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"], "/term.js": ["term.js", "text/javascript; charset=utf-8"],
-  "/motion.js": ["motion.js", "text/javascript; charset=utf-8"],
+  "/motion.js": ["motion.js", "text/javascript; charset=utf-8"], "/runs.js": ["runs.js", "text/javascript; charset=utf-8"],
+  "/pick.js": ["pick.js", "text/javascript; charset=utf-8"], "/session.js": ["session.js", "text/javascript; charset=utf-8"],
+  "/reply.js": ["reply.js", "text/javascript; charset=utf-8"], "/term.css": ["term.css", "text/css; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
 };
@@ -36,6 +39,29 @@ let logoutGate = null, listUnauth = false, screenFails = 0, screenText = null, s
 let replyGate = null, fileGate = null, fileText = null, listGate = null, screen401 = false, hangList = false, listHits = 0, detailFails = 0;
 let detailGate = null, extraFile = null; // hold one detail answer made now; add a file to later answers
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), "utf8");
+// Terminals: the list of a task (terms(id), else one agent in terminal 1), a screen per terminal
+// (text or lines), and every screen read with its query.
+let terms = null, termScreens = {};
+const screenReads = [];
+const tm = (name, stage, group = "idle", agent = "claude") => ({ name, stage, agent: stage ? agent : null, state: "running", group });
+// A screen is styled lines: screen-<name>.json when it exists, else the text file, one plain run a line.
+const plain = (text) => text.replace(/\s+$/, "").split("\n").map((t) => (t ? [{ t }] : []));
+function fixtureLines(name) {
+  const styled = path.join(FIX, `screen-${name}.json`);
+  return fs.existsSync(styled) ? JSON.parse(fs.readFileSync(styled, "utf8")).lines : plain(fixture(`screen-${name}.txt`));
+}
+// The answer of a screen read; null when that terminal is not open. The same rev gets no lines.
+function screenAnswer(id, url) {
+  const asked = url.searchParams.get("terminal"), terminal = asked || "1", rev = url.searchParams.get("rev");
+  screenReads.push({ id, terminal: asked, rev });
+  const open = terms && terms(id);
+  if (open && !open.some((x) => x.name === terminal)) return null;
+  const own = termScreens[terminal];
+  const lines = screenText !== null ? plain(screenText) : own ? (typeof own === "string" ? plain(own) : own)
+    : [...fixtureLines(SCREENS[id] || "none"), ...(screenTail ? plain(screenTail) : [])];
+  const now = createHash("sha1").update(terminal + JSON.stringify(lines)).digest("hex").slice(0, 12);
+  return rev === now ? { terminal, rev: now, same: true } : { terminal, rev: now, lines };
+}
 // "-120s" in since and updatedAt means 120 s ago, so wait ages stay the same on every run.
 let clock = Date.now(); // one clock per scenario, so an unchanged task keeps its updatedAt between polls
 const fresh = (v) => {
@@ -110,19 +136,21 @@ const server = http.createServer(async (req, res) => {
       task.files = Array.from({ length: 40 }, (_, i) => ({ name: `file-${i + 1}.md`, size: 100, modifiedAt: "2026-12-14T09:12:00Z" }));
     }
     if (extraFile) task.files = [...(task.files || []), { name: extraFile, size: 10, modifiedAt: "2026-12-14T09:12:00Z" }];
+    task.terminals = (terms && terms(id)) || task.terminals
+      || [tm("1", String(task.stage || "").toLowerCase(), task.group || "idle")];
     const gate = detailGate; detailGate = null;
     if (gate) { gate.hit = true; await gate.p; } // the answer stays as made when the request came in
     return json(200, task);
   }
+  const noShell = () => json(404, { error: { code: "not_found", message: "The terminal is not open." } });
   if (parts[2] === "screen" && screenGate) { // hold one read; it answers with the screen of its own time
-    const gate = screenGate, text = screenText ?? fixture(`screen-${SCREENS[id] || "none"}.txt`) + screenTail;
+    const gate = screenGate, body = screenAnswer(id, url);
     screenGate = null; await gate;
-    return json(200, { text });
+    return body ? json(200, body) : noShell();
   }
   if (parts[2] === "screen" && screen401) return json(401, { error: { code: "unauthorized", message: "Revoked." } });
   if (parts[2] === "screen" && screenFails > 0) return json(500, { error: { code: "internal", message: "Failed." } });
-  if (parts[2] === "screen" && screenText !== null) return json(200, { text: screenText });
-  if (parts[2] === "screen") return json(200, { text: fixture(`screen-${SCREENS[id] || "none"}.txt`) + screenTail });
+  if (parts[2] === "screen") { const body = screenAnswer(id, url); return body ? json(200, body) : noShell(); }
   if (parts[2] === "files" && fileText !== null) { // answers with the text of its own time, maybe held
     const text = fileText, gate = fileGate; fileGate = null;
     if (gate) await gate;
@@ -228,7 +256,7 @@ const LAYOUT = {
     [".sec-needs", 16, 202, 358, 268], [".sec-needs .row", 16, 227, 358, null]],
   task: [["[data-view=task] .back", 8, 47, null, 44], ["#t-title", 20, 95, 350, 23], ["#t-meta", 20, 124, 350, 22],
     ["[data-view=task] .seg", 20, 162, 350, 36], ["#composer", 0, 644, 390, 200], ["#chips", 10, 653, 370, 102],
-    ["#chips .qchip", 10, 655, null, 44], [".ln:not(.ln-q)", 20, null, 350, null], [".ln-q", 10, null, 370, null], ["#reply", 10, 763, 322, 41], ["#send", 340, 764, 40, 40]],
+    ["#chips .qchip", 10, 655, null, 44], [".ln:not(.ln-q):not(.ln-rule)", 20, null, 350, null], [".ln-q", 10, null, 370, null], ["#reply", 10, 763, 322, 41], ["#send", 340, 764, 40, 40]],
 };
 for (const [name, rows] of Object.entries(LAYOUT)) {
   await inState(name, {}, async (page) => {
@@ -242,7 +270,7 @@ for (const [name, rows] of Object.entries(LAYOUT)) {
     }
     if (name === "task") bad.push(...await page.evaluate(() => {
       // A terminal line is whole lines of 18 px.
-      const h = document.querySelector(".ln:not(.ln-q)").getBoundingClientRect().height;
+      const h = document.querySelector(".ln:not(.ln-q):not(.ln-rule)").getBoundingClientRect().height;
       return Math.abs(h / 18 - Math.round(h / 18)) * 18 > 2 || h < 16 ? [`.ln h ${h} is not a multiple of 18`] : [];
     }));
     check(17, `layout ${name} (${rows.length} rows)`, !bad.length, bad.join("; "));
@@ -364,7 +392,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title and file name show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 3 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
+    && m.imgs === 0 && m.scripts === 7 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
 mode = "list";
@@ -1515,6 +1543,149 @@ await inState("list", {}, async (page) => {
     absent && held.hit && before && after, JSON.stringify({ absent, hit: held.hit, before, after }));
 });
 detailGate = null; extraFile = null;
+
+/* ---------- terminals: one terminal has no picker; the reply names it; an unchanged screen is not sent again ---------- */
+screenReads.length = 0; replies.length = 0;
+await inState("task", {}, async (page) => {
+  const hidden = await page.evaluate(() => document.querySelector("#tpick").hidden);
+  await page.evaluate(() => { document.querySelector(".ln")._kept = true; });
+  await settle(page, 3600); // one more screen poll
+  const kept = await page.evaluate(() => document.querySelector(".ln")._kept === true);
+  const again = screenReads.filter((r) => r.id === "T-0412" && r.terminal === "1" && r.rev).length;
+  await page.fill("#reply", "one");
+  await page.click("#send");
+  await page.waitForFunction(() => document.querySelector("#send").dataset.state !== "sending");
+  const sent = replies.at(-1);
+  check("-", "one terminal: no picker, the reply names terminal 1, a read with the shown rev keeps the lines",
+    hidden && kept && again > 0 && sent && sent.text === "one" && sent.terminal === "1", JSON.stringify({ hidden, kept, again, sent }));
+});
+
+/* ---------- terminals: pick rule, pills, switch, plain shell, reply to the terminal on screen ---------- */
+const pillState = (page) => page.evaluate(() => ({
+  shown: !document.querySelector("#tpick").hidden,
+  names: [...document.querySelectorAll(".tp")].map((b) => b.dataset.n).join(),
+  labels: [...document.querySelectorAll(".tp")].map((b) => b.textContent).join("|"),
+  on: [...document.querySelectorAll(".tp[aria-selected=true]")].map((b) => b.dataset.n).join(),
+  meta: document.querySelector("#t-meta").textContent, note: document.querySelector("#note").textContent,
+  off: document.querySelector("#reply").disabled && document.querySelector("#send").disabled,
+  chips: document.querySelectorAll("#chips .qchip").length, text: document.querySelector("#lines").textContent,
+  all: !document.querySelector("#tp-all").hidden,
+}));
+const pickTerm = async (page, n, has) => {
+  await page.click(`.tp[data-n="${n}"]`);
+  await page.waitForFunction((x) => document.querySelector("#lines").textContent.includes(x), has);
+  await settle(page, 300);
+};
+for (const scheme of ["light", "dark"]) {
+  terms = () => [tm("1", null), tm("2", "review", "needs-you"), tm("3", "implement", "working")];
+  termScreens = { 1: "$ ls\nsrc  tests\n$ ", 2: fixtureLines("claude-menu"), 3: fixtureLines("none") };
+  replies.length = 0;
+  await inState("task", { scheme }, async (page) => {
+    await page.screenshot({ path: path.join(OUT, `${scheme}-7-terminals.png`) });
+    if (scheme === "dark") return;
+    const first = await pillState(page);
+    const box = await page.evaluate(() => {
+      const [a, b] = [...document.querySelectorAll(".tp")].map((e) => e.getBoundingClientRect());
+      const run = document.querySelector("#lines .f2"), rule = document.querySelector("#lines .ln-rule");
+      return { h: a.height, gap: b.left - a.right, green: !!run && getComputedStyle(run).color,
+        rule: !!rule && rule.getBoundingClientRect().height };
+    });
+    check("-", "three terminals: the agent that needs you opens; pills in state order, 32 px high, 6 px apart",
+      first.shown && first.names === "2,3,1" && first.on === "2" && first.labels === "Review|Implement|Terminal 1"
+      && /Waiting/.test(first.meta) && first.chips > 0 && !first.all && Math.abs(box.h - 32) < 1 && Math.abs(box.gap - 6) < 1,
+    JSON.stringify({ first, box }));
+    check("-", "styled runs: a named colour comes from the theme, a row of box characters is one thin rule",
+      box.green === "rgb(54, 129, 53)" && box.rule !== false && box.rule <= 2, JSON.stringify(box));
+    await pickTerm(page, "1", "$ ls");
+    const shell = await pillState(page);
+    check("-", "a plain shell: its screen shows, the reply is off with a note, no answer chips",
+      shell.on === "1" && shell.off && shell.note === "No agent runs in this terminal" && shell.chips === 0
+      && /Shell/.test(shell.meta) && !shell.text.includes("Fix login"), JSON.stringify(shell));
+    await pickTerm(page, "3", "cargo");
+    const work = await pillState(page);
+    await page.fill("#reply", "go on");
+    await page.click("#send");
+    await page.waitForFunction(() => document.querySelector("#send").dataset.state !== "sending");
+    const sent = replies.at(-1);
+    check("-", "a switch shows the other agent and the reply goes to it",
+      work.on === "3" && !work.off && /Working/.test(work.meta) && /Goes to Implement/.test(work.note)
+      && sent && sent.text === "go on" && sent.terminal === "3", JSON.stringify({ work, sent }));
+  });
+}
+
+/* ---------- terminals: seven at 360 px, the count button and the sheet ---------- */
+for (const scheme of ["light", "dark"]) {
+  terms = () => [tm("1", "implement", "needs-you"), tm("2", "review", "working"), tm("3", "agent-review", "working"),
+    tm("4", null), tm("5", null), tm("6", null), tm("7", null)];
+  termScreens = { 7: "$ echo seven\nseven\n$ " };
+  await inState("task", { scheme, width: 360, height: 800 }, async (page) => {
+    const row = await page.evaluate(() => ({
+      n: document.querySelector("#tp-all-n").textContent, all: !document.querySelector("#tp-all").hidden,
+      more: document.querySelector("#tp-row").dataset.more, dot: !document.querySelector("#tp-all-dot").hidden,
+      wide: document.querySelector("#th").scrollWidth > document.querySelector("#th").clientWidth + 1,
+    }));
+    await page.click("#tp-all");
+    await page.waitForFunction(() => document.querySelector("#tscrim").dataset.on === "true");
+    await settle(page, 500);
+    await page.screenshot({ path: path.join(OUT, `${scheme}-8-terminal-sheet.png`) });
+    if (scheme === "dark") return;
+    const heads = await page.evaluate(() => [...document.querySelectorAll(".ts-h")].map((e) => e.textContent).join());
+    await page.click('.ts-row[data-n="7"]');
+    await page.waitForFunction(() => document.querySelector("#lines").textContent.includes("seven"));
+    await settle(page, 300);
+    const after = await page.evaluate(() => {
+      const b = document.querySelector('.tp[data-n="7"]').getBoundingClientRect(), r = document.querySelector("#tp-row").getBoundingClientRect();
+      return { closed: document.querySelector("#tscrim").dataset.on === "false", on: b.left >= r.left - 1 && b.right <= r.right + 1,
+        sel: document.querySelector(".tp[aria-selected=true]").dataset.n, dot: !document.querySelector("#tp-all-dot").hidden };
+    });
+    check("-", "seven terminals at 360 px: the count button opens a sheet in state groups; a row picks its terminal",
+      row.n === "7 ▾" && row.all && row.more === "true" && !row.dot && !row.wide && heads === "Needs you,Working,Idle"
+      && after.closed && after.on && after.sel === "7" && after.dot, JSON.stringify({ row, heads, after }));
+  });
+}
+
+/* ---------- terminals: the terminal closes on the Mac while a draft is typed ---------- */
+terms = () => [tm("1", "implement", "working"), tm("2", "review", "needs-you")];
+termScreens = { 1: fixtureLines("none"), 2: fixtureLines("claude-menu") };
+replies.length = 0;
+await inState("task", {}, async (page) => {
+  await page.fill("#reply", "draft text");
+  terms = () => [tm("1", "implement", "working")]; // terminal 2 closed: its screen read answers 404
+  await page.waitForSelector("#hold:not([hidden])", { timeout: 8000 }).catch(() => {});
+  await page.waitForFunction(() => document.querySelector("#lines").textContent.includes("cargo"), null, { timeout: 4000 }).catch(() => {});
+  const held = await page.evaluate(() => ({
+    hold: document.querySelector("#hold").hidden ? "" : document.querySelector("#hold-t").textContent + " " + document.querySelector("#hold-d").textContent,
+    go: document.querySelector("#hold-go").textContent, value: document.querySelector("#reply").value,
+    off: document.querySelector("#send").disabled, picker: !document.querySelector("#tpick").hidden,
+    text: document.querySelector("#lines").textContent.includes("cargo"),
+  }));
+  const none = replies.length === 0;
+  await page.click("#hold-go");
+  await page.waitForFunction(() => document.querySelector("#reply").value === "", null, { timeout: 4000 }).catch(() => {});
+  const sent = replies.at(-1);
+  check("-", "a closed terminal keeps the draft unsent, names the new terminal, and sends only after the confirm",
+    held.hold === "Review closed on the Mac. Your text is kept. This is now Implement." && held.go === "Send to Implement"
+    && held.value === "draft text" && held.off && !held.picker && held.text && none
+    && sent && sent.text === "draft text" && sent.terminal === "1", JSON.stringify({ held, none, sent }));
+});
+
+/* ---------- terminals: names and screen text of the Mac show as text; a bad colour is dropped ---------- */
+terms = () => [tm("1", XSS, "idle", XSS), tm("2", null)];
+termScreens = { 1: [[{ t: XSS, fg: "red;background:url(/x)" }, { t: " ok", fg: "#00ff00", bg: 300 }]] };
+await withPage({}, async (page) => {
+  await page.goto(base + "/");
+  await page.waitForSelector("#list-main:not([hidden]) .row-li");
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForFunction((x) => document.querySelector("#lines").textContent.includes(x), XSS);
+  const m = await page.evaluate(() => {
+    const spans = [...document.querySelectorAll("#lines span")];
+    return { pill: document.querySelector(".tp").textContent, imgs: document.querySelectorAll("img").length,
+      styles: spans.map((e) => e.getAttribute("style") || "").join("|") };
+  });
+  check("-", "terminal names and runs are text; only a checked colour reaches the style",
+    m.pill === XSS && m.imgs === 0 && dialogs === 0 && m.styles === "color: rgb(0, 255, 0);", JSON.stringify(m));
+});
+terms = null; termScreens = {};
 
 check("-", "no script errors, CSP violations or outside requests", !problems.length, [...new Set(problems)].join(" | "));
 await browser.close();

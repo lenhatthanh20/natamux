@@ -3,23 +3,10 @@
 const { M, later, anim, quiet } = NxMotion;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-// Server text only ever goes through textContent, never innerHTML (see term.js).
-const { h, ic, age, stateEl, projEl, waitEl, fileRows } = NxTerm;
-const fine = matchMedia("(pointer: fine)"), scr = $("#screen"), enc = encodeURIComponent;
-
-// status 0 = the Mac cannot be reached. The device cookie is HttpOnly, so this code never sees it.
-async function api(path, body) {
-  // The timeout covers the body too: a request held open by a sleeping Mac ends and frees its busy flag.
-  const signal = AbortSignal.timeout(10000);
-  const init = body === undefined ? { credentials: "same-origin", signal }
-    : { method: "POST", credentials: "same-origin", signal, headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body) };
-  let r, j = null;
-  try { r = await fetch(path, init); } catch { return { status: 0, j }; }
-  try { j = await r.json(); } catch { /* empty or non-JSON body */ }
-  return { status: r.status, ok: r.ok, j };
-}
-const down = (r) => r.status === 0 || r.status >= 500;
+// Server text only ever goes through textContent, never innerHTML (see term.js, runs.js).
+const { h, age, stateEl, projEl, waitEl, fileRows, cap1 } = NxTerm;
+const { api, down } = NxSession;
+const scr = $("#screen"), enc = encodeURIComponent;
 
 /* ---------- state ---------- */
 // One object per task id, updated in place, so S.cur and the toast can compare by identity.
@@ -29,7 +16,7 @@ const needsList = () => T.filter((t) => t.state === "needs").sort((a, b) => a.at
 const S = {
   arr: [], shown: [], keys: [], paired: true, depth: 0, list: "loading", conn: "ok", cur: null, tab: "term",
   listAt: Date.now(), capAt: 0, hide: "sink", ep: 0, sub: 0, vis: 0, fq: 0, chip: null, everOk: false,
-  noShell: false, justSent: false,
+  noShell: false, justSent: false, hold: null, tk: null,
 };
 const view = (k) => $(`[data-view=${k}]`);
 // Views are layers; the depth says which is in front (0 list, 1 task, 2 file).
@@ -92,7 +79,7 @@ setInterval(() => {
     : !S.capAt ? "Loading the screen" : "Last 80 lines, updated " + (c < 2 ? "just now" : c + " s ago");
   // Choices read from an old screen go away when no read has confirmed the screen for 10 s.
   if (S.cur && S.cur.fresh && S.capAt && c > 10) { S.cur.fresh = false; refresh(); }
-  if (S.cur && S.cur.state === "needs" && a && a.textContent !== age(S.cur)) {
+  if (S.cur && a && a.textContent !== age(S.cur)) {
     a.textContent = age(S.cur); anim(a, "tick");
   }
   list.tick();
@@ -100,12 +87,10 @@ setInterval(() => {
 
 /* ---------- task list poll ---------- */
 // The open task left the list (done or cancelled on the Mac): clear it and its reply, back to the list.
-function resetReply() { S.sub++; ta.readOnly = false; ta.value = ""; counter(); setSend("idle"); }
 function dropCur() {
   S.cur = null; resetReply(); fol.reset();
   if (S.depth) { Object.assign(S, { depth: 0, hide: "sink" }); layout(); }
 }
-let loggingOut = false; // set until the logout answer (headers included) is in; pairing waits for it
 let polling = null; // the session (S.ep) that has a poll in flight; an old one never blocks a new pairing
 async function pollList() {
   if (polling === S.ep || !S.paired || S.list === "unpaired") return;
@@ -127,6 +112,8 @@ async function pollList() {
     const key = metaKey(cur) + needsList().length + "/" + (cur.wn || 0); // a changed wait refreshes the chips
     if (cur._k !== metaKey(cur)) fillMeta();
     if (S.pk !== key) { S.pk = key; refresh(); }
+    // A new state or update time: the terminals of the task may have changed.
+    if (S.tk !== cur.key) { S.tk = cur.key; loadTask(cur); }
   }
   reconcileToast();
   arrivals.forEach(arrive);
@@ -142,7 +129,7 @@ function arrive(t) {
 // A 401 after a good session leaves the "pair again" card; a first-load 401 goes straight to the pairing form.
 function unauth() {
   // A logout in flight ends this session itself; its answer shows the pairing form, after its cookie is set.
-  if (!S.paired || loggingOut) return;
+  if (!S.paired || sess.leaving()) return;
   S.ep++; if (!S.everOk) { showPairing(); return; }
   Object.assign(S, { hide: "sink", depth: 0 }); setList("unpaired"); layout();
 }
@@ -190,7 +177,7 @@ function fillToast(all) {
   $("#toast").dataset.id = t.id;
 }
 /* ---------- task view ---------- */
-const term = $("#term"), linesEl = $("#lines"), ta = $("#reply"), sendB = $("#send"), chipsEl = $("#chips");
+const term = $("#term"), linesEl = $("#lines"), ta = $("#reply"), chipsEl = $("#chips");
 const fol = NxMotion.follower({
   term, pane: $("#pane-term"), pill: $("#pill"), num: $("#pill-n"),
   // No pill over Files, or over any line of a question card (options, with or without a footer).
@@ -198,7 +185,7 @@ const fol = NxMotion.follower({
 });
 function cardUnderPill() {
   if (!pane.q) return false;
-  if (NxTerm.questionLast(S.cur.term, pane.q)) return true; // last block: hidden even when offscreen
+  if (NxTerm.questionLast(NxTerm.texts(S.cur.term), pane.q)) return true; // last block: hidden even when offscreen
   const b = $("#pill").getBoundingClientRect(), t = term.getBoundingClientRect();
   return [...linesEl.querySelectorAll(".ln-q")].some((e) => {
     const r = e.getBoundingClientRect();
@@ -208,13 +195,66 @@ function cardUnderPill() {
 window.addEventListener("resize", fol.sync);
 toast.watch(() => (S.depth === 0 ? S.shown.map((x) => rows[x.id]) : []), placeToast);
 const metaKey = (t) => [t.state, t.label, t.title, t.stage, t.project].join("\u0001");
+/* ---------- the terminals of the open task (pick.js) ---------- */
+const termOf = (t) => (t.terms || []).find((x) => x.name === t.tn) || null;
+const many = (t) => (t.terms || []).length > 1;
+const GROUP = { "needs-you": "needs", working: "working", idle: "idle" };
+// The header and the chips follow the terminal on screen; with one terminal the task state is used.
+function face(t) {
+  const x = many(t) && termOf(t);
+  if (!x) return { state: t.state, label: t.label, stage: t.stage };
+  const state = GROUP[x.group], label = state === "working" ? "Working" : x.agent ? "Idle" : "Shell";
+  return { state, label, stage: x.agent && x.stage ? cap1(x.stage) : t.stage };
+}
+const needs = (t) => face(t).state === "needs";
+// A reply goes to an agent only. No terminal known yet, or none open: as before, the daemon decides.
+const canReply = (t) => !t || !(t.terms || []).length || !!(termOf(t) && termOf(t).agent);
+const tp = NxPick.picker({
+  els: { box: $("#tpick"), row: $("#tp-row"), all: $("#tp-all"), allDot: $("#tp-all-dot"), allN: $("#tp-all-n"),
+    scrim: $("#tscrim"), sheet: $("#tsheet"), list: $("#ts-list") },
+  fx: NxMotion, h, onPick: (name) => { if (S.cur) showTerm(S.cur, name, true); },
+});
+function paintTerm() {
+  const t = S.cur;
+  tp.render(t.terms || [], t.tn); fillMeta(); reply.paint(); refresh();
+}
+// Shows a terminal: the old lines go, the read starts at once. The draft stays; a chip answer is
+// dropped by the chips (it fits one question). A tap also confirms a draft kept after a close.
+function showTerm(t, name, tap) {
+  // A read that names no terminal reads terminal 1, so those two are the same screen.
+  const other = (t.tn || "1") !== (name || "1");
+  if (tap) S.hold = null;
+  t.tn = name;
+  if (other) {
+    Object.assign(t, { rev: null, fresh: false, wn: (t.wn || 0) + 1 }); // wn: reads in flight are old
+    Object.assign(S, { noShell: false, capAt: 0 });
+    pane.rebuild([]); loadScreen();
+  }
+  paintTerm();
+}
+// A new list of terminals. The page picks on task open and when the terminal on screen closed;
+// while that terminal is open it never switches by itself.
+function setTerms(t, list) {
+  const was = termOf(t), had = (t.terms || []).length;
+  t.terms = NxPick.clean(list);
+  // "Gone" needs a list that had terminals: a screen can answer before the list names its shell.
+  const now = termOf(t), gone = !!had && !!t.tn && !now;
+  if (t.repick || gone || !t.tn) {
+    // Text typed for a terminal that closed is kept, and is not sent until the user confirms.
+    if (gone && !t.repick && ta.value.trim()) S.hold = { from: was ? NxPick.label(was) : "Terminal " + t.tn };
+    t.repick = false; showTerm(t, NxPick.pick(t.terms, t.stage)); return;
+  }
+  // The terminal on screen started to wait: its choices come only from a read that starts now.
+  if (was && was.group !== "needs-you" && now.group === "needs-you") { t.wn = (t.wn || 0) + 1; t.fresh = false; loadScreen(); }
+  paintTerm();
+}
 function fillMeta() {
-  const t = S.cur, m = $("#t-meta");
+  const t = S.cur, m = $("#t-meta"), v = face(t);
   $("#t-title").textContent = $("#f-title").textContent = t.title;
-  m.replaceChildren(t.state === "needs" ? waitEl("Waiting") : stateEl(t), h("span", "tid", t.id),
-    h("span", "stage", t.stage), projEl(t));
-  if (m._k && m._k !== t.state) anim(m.firstElementChild, "pop");
-  m._k = t.state; t._k = metaKey(t);
+  m.replaceChildren(v.state === "needs" ? waitEl("Waiting") : stateEl(v), h("span", "tid", t.id),
+    h("span", "stage", v.stage), projEl(t));
+  if (m._k && m._k !== v.state) anim(m.firstElementChild, "pop");
+  m._k = v.state; t._k = metaKey(t);
   if ($(".age", m)) $(".age", m).textContent = age(t);
 }
 function setTab(k) {
@@ -223,12 +263,12 @@ function setTab(k) {
     b.setAttribute("aria-selected", String(b.dataset.seg === k));
     b.tabIndex = b.dataset.seg === k ? 0 : -1;
   });
-  $("#ind").dataset.at = k;
+  $("#ind").dataset.at = view("task").dataset.tab = k; // the terminal pills show on the Terminal tab only
   $$(".pane").forEach((p) => { p.dataset.on = String(p.dataset.pane === k); });
-  fol.sync();
+  tp.fit(); fol.sync();
 }
 const pane = NxTerm.pane({
-  term, lines: linesEl, chipsEl, fol, fx: NxMotion, task: () => S.cur, sent: () => S.justSent,
+  term, lines: linesEl, chipsEl, fol, fx: NxMotion, task: () => S.cur, needs: () => needs(S.cur), sent: () => S.justSent,
   others: () => needsList().filter((x) => x !== S.cur).length, fresh: () => !!S.cur.fresh,
 });
 const refresh = pane.refresh;
@@ -242,25 +282,39 @@ async function loadScreen() {
   const t = S.cur;
   const wn = t && t.wn || 0, bk = `${S.vis}/${wn}`;
   if (!t || t.busy === bk || S.depth < 1 || !S.paired) return;
-  const ep = S.ep, vis = S.vis; t.busy = bk; const r = await api(`/tasks/${enc(t.id)}/screen`);
+  const ep = S.ep, vis = S.vis, tn = t.tn; t.busy = bk;
+  // The terminal on screen, and the rev of the lines shown: the Mac sends lines only when it changed.
+  const qs = [tn && "terminal=" + enc(tn), t.rev && "rev=" + enc(t.rev)].filter(Boolean).join("&");
+  const r = await api(`/tasks/${enc(t.id)}/screen${qs && "?" + qs}`);
   if (t.busy === bk) t.busy = 0;
   if (S.cur !== t || ep !== S.ep || vis !== S.vis || (t.wn || 0) !== wn) return;
   if (r.status === 401) return unauth();
   S.noShell = r.status === 404;
-  if (!S.noShell && (down(r) || !r.ok || !r.j || typeof r.j.text !== "string")) return screenBad(t);
+  const good = r.ok && r.j && (r.j.same === true || Array.isArray(r.j.lines));
+  if (!S.noShell && (down(r) || !good)) return screenBad(t);
   t.scrErr = false; paintScreen();
   const was = t.fresh; t.fresh = true; S.capAt = Date.now(); blip("#dot-t");
-  if (S.noShell) { if (t.term.length) pane.rebuild([]); else if (!was) refresh(); return; }
-  const next = NxTerm.screenLines(r.j.text), m = NxTerm.merge(t.term, next);
+  if (S.noShell) {
+    t.rev = null;
+    if (tn) loadTask(t); // the terminal on screen closed: the list says which are left
+    if (t.term.length) pane.rebuild([]); else if (!was) refresh();
+    return;
+  }
+  // A shell opened after the list said none was open (the read named none, so it was terminal 1).
+  if (!tn && t.terms && !t.terms.length && typeof r.j.terminal === "string") { t.tn = r.j.terminal; loadTask(t); }
+  t.rev = typeof r.j.rev === "string" ? r.j.rev : null;
+  if (r.j.same) { if (!was) refresh(); return; }
+  const next = NxRuns.screenLines(r.j.lines), m = NxTerm.merge(t.term, next);
   if (m.mode === "append") pane.append(m.added); else if (m.mode === "rebuild") pane.rebuild(next);
-  else if (!was) refresh(); // same text as the cache: the choices come back now
+  else if (!was) refresh(); // same lines as the cache: the choices come back now
 }
 setInterval(() => {
-  if (!document.hidden) { loadScreen(); if (S.cur && S.cur.filesErr && S.depth && S.paired) loadFiles(S.cur); }
+  if (!document.hidden) { loadScreen(); if (S.cur && S.cur.filesErr && S.depth && S.paired) loadTask(S.cur); }
 }, 3000);
 const renderFiles = (t) => $("#files").replaceChildren(...fileRows(t.files, t.filesErr));
-// A failed load is shown and retried by the screen poll; busy and the result are per opening.
-async function loadFiles(t) {
+// One read gives the stage files and the terminals. A failed load is shown and retried by the
+// screen poll; busy and the result are per opening.
+async function loadTask(t) {
   if (t.fbusy === S.vis) return; const ep = S.ep, vis = S.vis; t.fbusy = vis;
   const r = await api(`/tasks/${enc(t.id)}`); if (t.fbusy === vis) t.fbusy = 0;
   if (ep !== S.ep || vis !== S.vis) return;
@@ -268,27 +322,10 @@ async function loadFiles(t) {
   t.filesErr = !r.ok || !r.j;
   // A failed read drops the cached rows: an old list must not look current.
   t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : [];
-  if (S.cur === t) renderFiles(t);
+  if (S.cur !== t) return;
+  renderFiles(t);
+  if (!t.filesErr) setTerms(t, r.j.terminals);
 }
-const pressChips = () => $$("[data-q]", chipsEl)
-  .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.q === ta.value)));
-// Keep focus off the chip: a focused chip shows the hint, the composer grows and moves the row before release.
-chipsEl.addEventListener("mousedown", (e) => e.target.closest("[data-q],[data-next]") && e.preventDefault());
-chipsEl.addEventListener("click", (e) => {
-  const nx = e.target.closest("[data-next]"), b = e.target.closest("[data-q]");
-  if (nx) { const n = needsList().find((x) => x !== S.cur); if (n) switchTask(n.id); return; }
-  if (!b || sendB.dataset.state !== "idle") return;
-  ta.value = b.dataset.q; S.chip = { k: chipsEl._g, v: b.dataset.q }; counter(); pressChips();
-  $("#composer").removeAttribute("data-err"); $("#note").textContent = `Send answers ${b.dataset.q}`;
-  sendB.focus({ preventScroll: true }); // not the field: no keyboard over the terminal
-});
-// A chip's answer fits only the question it came from; typed drafts stay.
-function dropChip() {
-  const c = S.chip;
-  if (!c || c.k === chipsEl._g || sendB.dataset.state !== "idle") return; // a send in flight keeps it
-  S.chip = null; if (ta.value === c.v) { ta.value = ""; counter(); pressChips(); $("#note").textContent = NOTE(); }
-}
-chipsEl.addEventListener("chipschange", dropChip);
 // Header and composer float over the terminal; keep its padding in step with their height.
 const dock = new ResizeObserver(() => {
   const v = view("task");
@@ -300,13 +337,14 @@ const dock = new ResizeObserver(() => {
 });
 [$("#th"), $("#composer")].forEach((e) => dock.observe(e));
 function fillTask(t) {
-  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1 });
-  t.fresh = false; t.scrErr = false; paintScreen();
+  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null, tk: t.key });
+  t.fresh = false; t.scrErr = false; t.repick = true; paintScreen(); // every visit picks its terminal again
   S.pk = null; // every opening re-checks the pane against the next list poll
   $("#f-id").textContent = $("#back-file-l").textContent = t.id;
-  $("#t-meta")._k = t.state; fillMeta(); fol.reset(); pane.show(t); renderFiles(t);
+  $("#t-meta")._k = face(t).state; fol.reset(); pane.show(t); renderFiles(t);
   resetReply(); // a reply still on its way belongs to the old open
-  requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadFiles(t);
+  tp.reset(); paintTerm();
+  requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadTask(t);
 }
 /* ---------- open and close: the row grows into the task page; with no row on screen the page rises ---------- */
 const mo = $("#morph"), boxOf = (li) => (S.list === "ok" ? NxMotion.rowBox(li, scr) : null);
@@ -396,105 +434,42 @@ $("#refresh").addEventListener("click", () => {
   holdRefresh();
 });
 $("#try-now").addEventListener("click", retryNow);
-/* ---------- reply ---------- */
-// Safari has no field-sizing: grow by hand, capped at 120 px.
-function counter() {
-  if (!CSS.supports("field-sizing", "content")) {
-    ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px";
-  }
-  $("#cnt").textContent = `${ta.value.length}/4000`;
-  if (sendB.dataset.state === "idle") sendB.disabled = ta.value.trim() === "";
-}
-const NOTE = () => (fine.matches ? "Enter sends, Shift+Enter adds a line" : "Pasted into the terminal, then Enter");
-function setSend(s, msg) {
-  sendB.dataset.state = s;
-  $("#composer").toggleAttribute("data-busy", s !== "idle");
-  // An error stays on screen, whatever has focus, until the next edit or send.
-  $("#composer").toggleAttribute("data-err", s === "idle" && !!msg);
-  sendB.disabled = s !== "idle" || ta.value.trim() === "";
-  $("#note").textContent = msg || (s === "sent" ? "Sent to the terminal" : s === "sending" ? "Sending" : NOTE());
-}
-ta.addEventListener("input", () => {
-  if (S.chip && ta.value !== S.chip.v) S.chip = null;
-  counter(); pressChips();
-  if (sendB.dataset.state === "idle") { $("#composer").removeAttribute("data-err"); $("#note").textContent = NOTE(); }
-});
-// On touch, Return adds a line and only the Send button sends.
-ta.addEventListener("keydown", (e) => {
-  if (e.key !== "Enter" || e.shiftKey || e.isComposing || !fine.matches) return;
-  e.preventDefault(); $("#composer").requestSubmit();
-});
-const REPLY_ERR = { 409: "No agent is running in this task", 400: "The reply was not accepted" };
-$("#composer").addEventListener("submit", async (e) => {
-  e.preventDefault(); dropChip();
-  const txt = ta.value.trim();
-  if (!txt || sendB.dataset.state !== "idle") return;
-  setSend("sending");
-  ta.readOnly = true;
-  const t = S.cur, sub = S.sub, ep = S.ep, key = t.key, r = await api(`/tasks/${enc(t.id)}/reply`, { text: txt });
-  if (ep !== S.ep) return; // signed out or paired again: showPairing reset the composer
-  const same = S.cur === t && S.sub === sub;
-  if (r.status === 401) { if (same) { ta.readOnly = false; setSend("idle"); } return unauth(); }
-  // Another open reset the composer already; this answer must not touch it.
-  if (!same) return;
-  ta.readOnly = false;
-  if (!r.ok) {
-    const msg = down(r) ? "Could not reach your Mac, try again" : REPLY_ERR[r.status] || REPLY_ERR[400];
-    setSend("idle", msg);
-    dropChip(); // the screen may have changed while sending: do not retry an old choice
-    $("#note").textContent = msg;
+/* ---------- reply (reply.js) ---------- */
+const reply = NxReply.composer({
+  S, api, down, later, unauth, canReply: () => canReply(S.cur), many: () => !!S.cur && many(S.cur),
+  target: () => { const x = S.cur && termOf(S.cur); return x ? NxPick.label(x) : null; },
+  next: () => { const n = needsList().find((x) => x !== S.cur); if (n) switchTask(n.id); },
+  sent(t, key) {
+    // Hold only the wait that was answered: a poll may already show a newer wait or failure.
+    if (t.state === "needs" && t.key === key) {
+      Object.assign(t, { state: "working", label: "Working", hold: Date.now() + 8000, holdKey: key });
+      renderList();
+    }
+    // The answered terminal works again; the next list of terminals says what it does then.
+    const x = termOf(t); if (x && x.group === "needs-you") x.group = "working";
+    S.justSent = true; paintTerm();
+    setTimeout(loadScreen, 700); // the Mac echoes the answer; pick it up before the next poll
+  },
+  failed(t, r) {
     if (down(r)) setConn("retry");
-    return;
-  }
-  ta.value = ""; S.chip = null; setSend("sent"); counter();
-  // Hold only the wait that was answered: a poll may already show a newer wait or failure.
-  if (t.state === "needs" && t.key === key) {
-    Object.assign(t, { state: "working", label: "Working", hold: Date.now() + 8000, holdKey: key });
-    fillMeta(); renderList();
-  }
-  S.justSent = true; refresh();
-  later(() => { if (sendB.dataset.state === "sent") setSend("idle"); }, 1100);
-  setTimeout(loadScreen, 700); // the Mac echoes the answer; pick it up before the next poll
+    // No agent there, or the terminal closed while the reply was on its way: read the terminals again.
+    if (r.status === 409 || r.status === 404) loadTask(t);
+  },
 });
-/* ---------- pairing ---------- */
-const HINT = "10 letters and digits, no look-alikes", code = $("#code"), otp = $("#otp");
-const pairUi = NxMotion.slots(code, otp, $("#pair-btn"), $("#code-h"), HINT);
-let pairing = false;
-const PAIR_ERR = (r) => (r.status === 429 ? "Pairing is closed for 60 s. Run natamux mobile pair for a new code."
-  : r.status === 400 ? "That code is not right. Check it and try again."
-    : down(r) ? "Can't reach your Mac. Check the VPN and try again." : "Pairing failed. Try again.");
-$("#pair-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const v = code.value.trim().toUpperCase();
-  if (pairing) return;
-  if (v.length < 10) { pairUi.hint("Enter all 10 characters of the code", true); return; }
-  pairing = true; pairUi.label(ic("spin", "loop-spin"), "Pairing");
-  const r = await api("/pair", { code: v, name: $("#dev").value.trim().slice(0, 40) || "My phone" });
-  if (!r.ok) { pairing = false; pairUi.label(null, "Pair"); pairUi.hint(PAIR_ERR(r), true); return; }
-  pairUi.label(ic("tick"), "Paired"); anim($("#hero"), "done");
-  later(() => {
-    Object.assign(S, { paired: true, depth: 0, everOk: false, ep: S.ep + 1 });
-    setList("loading");
-    layout(); pairing = false; pollList();
-  }, 500);
-});
+const setSend = reply.setSend, resetReply = reply.reset;
+/* ---------- pairing and sign out (session.js) ---------- */
 function showPairing() {
   Object.assign(S, { paired: false, depth: 0, hide: "sink", everOk: false, cur: null, ep: S.ep + 1 });
-  resetReply(); pairing = false; fol.reset(); byMap.clear(); T = []; list.clear(); code.value = "";
-  pairUi.paint(false); pairUi.hint(HINT, false); pairUi.label(null, "Pair"); layout();
+  resetReply(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); layout();
 }
-$("#to-pair").addEventListener("click", () => { if (!loggingOut) showPairing(); });
-/* ---------- sign out ---------- */
-const shNote = $("#sh-note"), SH_NOTE = shNote.textContent;
-const sheet = NxMotion.sheet($("#scrim"), $("#sh-no"), $("#sh-yes"), async () => {
-  if (loggingOut) return;
-  loggingOut = true; const r = await api("/logout", {}); loggingOut = false;
-  // Only a confirmed logout or a 401 ends the session; else the cookie may still work.
-  if (r.ok || r.status === 401) { showPairing(); return; }
-  const why = down(r) ? "The Mac cannot be reached. You are still signed in." : "Sign out failed.";
-  shNote.textContent = why + " Try again."; sheet.open();
+const sess = NxSession.setup({
+  paired: () => {
+    Object.assign(S, { paired: true, depth: 0, everOk: false, ep: S.ep + 1 });
+    setList("loading"); layout(); pollList();
+  },
+  ended: showPairing,
 });
-$("#logout").addEventListener("click", () => { if (loggingOut) return; shNote.textContent = SH_NOTE; sheet.open(); });
-layout(); pairUi.paint(false); setSend("idle"); setList("loading");
+$("#to-pair").addEventListener("click", () => { if (!sess.leaving()) showPairing(); });
+layout(); sess.paint(); setSend("idle"); setList("loading");
 requestAnimationFrame(() => requestAnimationFrame(() => scr.classList.remove("boot"))); pollList();
 })();

@@ -115,8 +115,8 @@ The saved setting stays on, but the listener does not start again while Strict i
 | --- | --- |
 | Read open tasks with a workspace (not Done or Cancelled), needs-you first | Create or delete tasks |
 | Read the stage files of a task (text, up to 512 KB) | Edit files or move stages |
-| Read the last 80 lines of the task's main terminal, as plain text | Open other terminals, type keys, resize |
-| Reply: text of 1 to 4000 characters, sent to the agent in the main terminal (wakes a paused agent; refused when only a shell runs) | Use git, GitHub or settings |
+| Read the last 80 lines of any open terminal of the task, with its colours and text styles | Open or close terminals, type keys, resize |
+| Reply: text of 1 to 4000 characters, sent to the agent in the terminal on screen (refused when only a shell runs there) | Use git, GitHub or settings |
 | Sign out | Get push notifications |
 
 <PhoneShots
@@ -127,6 +127,15 @@ The saved setting stays on, but the listener does not start again while Strict i
   ]}
   caption="Task list, task view with the terminal tail and the reply field, and a stage file. Made-up test data."
 />
+
+### Terminals of a task
+
+- A task with one terminal looks as before. With two or more, a row of pills under **Terminal / Files** lists them: an agent shows its stage name (**Review**), a plain shell shows **Terminal 2**. The dot is amber for needs you, blue for working and grey for idle.
+- The page opens the agent that needs you. If none does, it opens the agent of the task's stage, then a working agent, then terminal 1. It never switches by itself while that terminal is open.
+- When the pills do not fit, a count button (**7 ▾**) opens a sheet with every terminal, grouped by **Needs you**, **Working** and **Idle**.
+- A reply goes to the terminal on screen. In a plain shell the reply field is off: **No agent runs in this terminal**.
+- If the terminal on screen closes on the computer while you type, your text is kept and is not sent. The note names the terminal now on screen, and **Send to …** sends the text there.
+- The lines keep the colours, bold, dim, italic, underline and inverse of the terminal. Frames of box characters are drawn as thin lines, so they do not break into rows of dashes on a narrow screen. The screen is read every 3 s, and unchanged lines are not sent again.
 
 ## Audit log
 

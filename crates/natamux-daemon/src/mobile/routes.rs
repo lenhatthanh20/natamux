@@ -4,12 +4,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use http_body_util::Full;
-use hyper::body::{Bytes, Incoming};
-use hyper::header::{CONTENT_TYPE, HeaderValue, SET_COOKIE};
+use hyper::body::Incoming;
+use hyper::header::{HeaderValue, SET_COOKIE};
 use hyper::{Method, Request, StatusCode};
 use natamux_proto::tasks::task::{Task, TaskState, is_task_id};
-use natamux_proto::terminals::messages::MAIN_TERMINAL;
 use natamux_stages::files::{list_stage_files, read_stage_file};
 use serde_json::{Value, json};
 
@@ -17,7 +15,9 @@ use super::audit::{self, Event};
 use super::edge::{
     allowed_hosts, check_request, clear_cookie, cookie_token, device_cookie, security_headers,
 };
+use super::page_files::static_file;
 use super::pairing::PairError;
+use super::screen::{SCREEN_ROWS, screen_body, screen_query, terminal_name, terminals};
 use crate::http::body::read_body;
 use crate::http::errors::{
     Answer, error_answer, internal_error, json_answer, not_found, stage_error, unauthorized,
@@ -26,60 +26,12 @@ use crate::http::routes::agents::paste_prompt;
 use crate::http::server::AppState;
 use crate::projects::repos::DEFAULT_REPO;
 
-const INDEX: &str = include_str!("page/index.html");
-const APP_JS: &str = include_str!("page/app.js");
-const APP_CSS: &str = include_str!("page/app.css");
-const TERM_JS: &str = include_str!("page/term.js");
-const MOTION_JS: &str = include_str!("page/motion.js");
-const MANIFEST: &str = include_str!("page/manifest.webmanifest");
-const ICON: &[u8] = include_bytes!("page/icon.png");
-
 const BODY_LIMIT: usize = 64 * 1024;
-const SCREEN_LINES: usize = 80;
 const MAX_FILE_BYTES: usize = 512 * 1024;
 const MAX_REPLY: usize = 4000;
 
 pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
     security_headers(route(request, state).await)
-}
-
-fn page(kind: &'static str, body: Bytes) -> Answer {
-    let mut answer = Answer::new(Full::new(body));
-    answer
-        .headers_mut()
-        .insert(CONTENT_TYPE, HeaderValue::from_static(kind));
-    answer
-}
-
-fn static_file(path: &str) -> Option<Answer> {
-    Some(match path {
-        "/" => page(
-            "text/html; charset=utf-8",
-            Bytes::from_static(INDEX.as_bytes()),
-        ),
-        "/app.js" => page(
-            "text/javascript; charset=utf-8",
-            Bytes::from_static(APP_JS.as_bytes()),
-        ),
-        "/term.js" => page(
-            "text/javascript; charset=utf-8",
-            Bytes::from_static(TERM_JS.as_bytes()),
-        ),
-        "/motion.js" => page(
-            "text/javascript; charset=utf-8",
-            Bytes::from_static(MOTION_JS.as_bytes()),
-        ),
-        "/app.css" => page(
-            "text/css; charset=utf-8",
-            Bytes::from_static(APP_CSS.as_bytes()),
-        ),
-        "/manifest.webmanifest" => page(
-            "application/manifest+json",
-            Bytes::from_static(MANIFEST.as_bytes()),
-        ),
-        "/icon.png" => page("image/png", Bytes::from_static(ICON)),
-        _ => return None,
-    })
 }
 
 async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
@@ -96,6 +48,7 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
     }
     let method = request.method().clone();
     let path = request.uri().path().to_string();
+    let query = request.uri().query().unwrap_or_default().to_string();
     if method == Method::GET
         && let Some(file) = static_file(&path)
     {
@@ -120,7 +73,7 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
         (&Method::GET, ["tasks", id, "files", name]) => {
             file(state, id.to_string(), name.to_string()).await
         }
-        (&Method::GET, ["tasks", id, "screen"]) => screen(state, id.to_string()).await,
+        (&Method::GET, ["tasks", id, "screen"]) => screen(state, id.to_string(), &query).await,
         (&Method::POST, ["tasks", id, "reply"]) => {
             match read_body(&head.headers, body, BODY_LIMIT).await {
                 Ok(body) => reply(state, device, id.to_string(), body).await,
@@ -212,7 +165,7 @@ fn logout(state: &AppState, device: &str) -> Answer {
 }
 
 /// The groups of the desktop sidebar (`row_tier`).
-fn group(state: TaskState) -> &'static str {
+pub(super) fn group(state: TaskState) -> &'static str {
     match state {
         TaskState::NeedsInput | TaskState::Failed | TaskState::Blocked => "needs-you",
         TaskState::Ready | TaskState::Running | TaskState::Review => "working",
@@ -338,6 +291,7 @@ async fn task(state: Arc<AppState>, id: String) -> Answer {
             .collect();
         let mut body = view(&state, &task);
         body["files"] = Value::Array(files);
+        body["terminals"] = terminals(&state, &task);
         Ok::<_, Box<Answer>>(body)
     })
     .await;
@@ -388,12 +342,17 @@ async fn file(state: Arc<AppState>, id: String, name: String) -> Answer {
     }
 }
 
-async fn screen(state: Arc<AppState>, id: String) -> Answer {
+async fn screen(state: Arc<AppState>, id: String, query: &str) -> Answer {
+    let (terminal, rev) = match screen_query(query) {
+        Ok(asked) => asked,
+        Err(answer) => return *answer,
+    };
     let read = tokio::task::spawn_blocking(move || {
         let task = known_task(&state, &id)?;
         state
             .terminals
-            .last_screen(&task.id, MAIN_TERMINAL, SCREEN_LINES)
+            .screen_rows(&task.id, &terminal, SCREEN_ROWS, rev.as_deref())
+            .map(|read| screen_body(&terminal, &read))
             .ok_or_else(|| {
                 Box::new(error_answer(
                     StatusCode::NOT_FOUND,
@@ -404,14 +363,14 @@ async fn screen(state: Arc<AppState>, id: String) -> Answer {
     })
     .await;
     match read {
-        Ok(Ok(text)) => json_answer(StatusCode::OK, &json!({ "text": text })),
+        Ok(Ok(body)) => json_answer(StatusCode::OK, &body),
         Ok(Err(answer)) => *answer,
         Err(_) => internal_error(),
     }
 }
 
 /// 1 to 4000 characters; a line break is the only control character.
-fn reply_text(body: Option<Value>) -> Option<String> {
+fn reply_text(body: Option<&Value>) -> Option<String> {
     let text = body?.get("text")?.as_str()?.to_string();
     let count = text.chars().count();
     let clean = text.chars().all(|c| !c.is_control() || c == '\n');
@@ -431,7 +390,7 @@ fn audit_reply(state: &AppState, device: &str, id: &str, len: Option<usize>, res
 }
 
 async fn reply(state: Arc<AppState>, device: String, id: String, body: Option<Value>) -> Answer {
-    let Some(text) = reply_text(body) else {
+    let Some(text) = reply_text(body.as_ref()) else {
         audit_reply(&state, &device, &id, None, "refused");
         return error_answer(
             StatusCode::BAD_REQUEST,
@@ -440,6 +399,13 @@ async fn reply(state: Arc<AppState>, device: String, id: String, body: Option<Va
         );
     };
     let len = text.chars().count();
+    let terminal = match terminal_name(body.as_ref().and_then(|body| body.get("terminal"))) {
+        Ok(terminal) => terminal,
+        Err(answer) => {
+            audit_reply(&state, &device, &id, Some(len), "refused");
+            return *answer;
+        }
+    };
     let sent = tokio::task::spawn_blocking(move || {
         let task = match known_task(&state, &id) {
             Ok(task) => task,
@@ -449,7 +415,7 @@ async fn reply(state: Arc<AppState>, device: String, id: String, body: Option<Va
             }
         };
         // paste_prompt wakes a paused agent and refuses a shell: a reply never runs as a command.
-        let result = paste_prompt(&state, &task.id, &text);
+        let result = paste_prompt(&state, &task.id, &terminal, &text);
         let word = if result.is_ok() { "ok" } else { "refused" };
         // The length only: the text may hold a secret.
         audit_reply(&state, &device, &task.id, Some(len), word);

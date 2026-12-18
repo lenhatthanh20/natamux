@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn reply_text_rules() {
-    let ok = |text: &str| reply_text(Some(json!({ "text": text }))).is_some();
+    let ok = |text: &str| reply_text(Some(&json!({ "text": text }))).is_some();
     assert!(ok("1"));
     assert!(ok("a\nb"));
     assert!(!ok(""));
@@ -12,6 +12,8 @@ fn reply_text_rules() {
     assert!(!ok(&"x".repeat(4001)));
     assert!(ok(&"x".repeat(4000)));
     assert!(reply_text(None).is_none());
+    // A terminal name next to the text changes nothing here: `terminal_name` checks it.
+    assert!(reply_text(Some(&json!({ "text": "1", "terminal": "2" }))).is_some());
 }
 
 fn task(id: &str, state: TaskState, repo: Option<&str>, at: &str) -> Task {

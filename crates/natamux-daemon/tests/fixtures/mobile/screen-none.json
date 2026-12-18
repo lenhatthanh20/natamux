@@ -1,0 +1,22 @@
+{ "lines": [
+  [{"t": "●", "fg": 2}, {"t": " Should I keep the old API route for one more release?"}],
+  [],
+  [{"t": "●", "fg": 2}, {"t": " No answer needed now. I keep it and add a note to the changelog."}],
+  [],
+  [{"t": "●", "fg": 2}, {"t": " "}, {"t": "Update", "b": true}, {"t": "(src/config/loader.rs)"}],
+  [{"t": "  ⎿  Updated src/config/loader.rs with 2 additions and 1 removal", "d": true}],
+  [{"t": "       - fn load() -> Config {", "fg": 1}],
+  [{"t": "       + fn load() -> Result<Config, Error> {", "fg": 2}],
+  [{"t": "       + let cfg = Config::load()?;", "fg": 2}],
+  [],
+  [{"t": "●", "fg": 2}, {"t": " "}, {"t": "Bash", "b": true}, {"t": "(cargo test --locked)"}],
+  [{"t": "  ⎿  running 4 tests", "d": true}],
+  [{"t": "     test config::defaults ... "}, {"t": "ok", "fg": 2}],
+  [{"t": "     test config::bad_port ... "}, {"t": "ok", "fg": 2}],
+  [{"t": "     test config::env_wins ... "}, {"t": "ok", "fg": 2}],
+  [{"t": "     test config::reload ... "}, {"t": "FAILED", "fg": 1, "b": true}],
+  [{"t": "     "}, {"t": "error", "fg": 9, "b": true}, {"t": ": could not compile `shop-api` due to 1 previous error", "b": true}],
+  [{"t": "     test result: "}, {"t": "FAILED", "fg": 1, "x": true}, {"t": ". "}, {"t": "3 passed", "fg": 2}, {"t": "; "}, {"t": "1 failed", "fg": 208}],
+  [],
+  [{"t": "●", "fg": 2}, {"t": " Working on the reload test. Reading src/config/mod.rs next."}]
+] }

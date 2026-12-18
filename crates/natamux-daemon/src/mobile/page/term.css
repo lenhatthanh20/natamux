@@ -1,0 +1,72 @@
+/* The terminal of the phone page: its colours, styled runs, box rules, and the terminal picker.
+   --a0 to --a15 are terminal.ansi.* of Natamux Light / Dark (crates/natamux-app/assets/themes/natamux.json). */
+:root{
+  --a0:#000000; --a1:#da2e25; --a2:#368135; --a3:#8d6f30; --a4:#2f5af3; --a5:#950095; --a6:#097b90; --a7:#737373;
+  --a8:#000000; --a9:#da2e25; --a10:#368135; --a11:#8d6f30; --a12:#2f5af3; --a13:#a00095; --a14:#0b7c86;
+  --a15:#727272;
+}
+@media (prefers-color-scheme:dark){:root{
+  --a0:#282c34; --a1:#e17079; --a2:#98c379; --a3:#e5c07b; --a4:#61afef; --a5:#c678dd; --a6:#56b6c2; --a7:#abb2bf;
+  --a8:#8b95a6; --a9:#ea858b; --a10:#aad581; --a11:#ffd885; --a12:#85c1ff; --a13:#d398eb; --a14:#6ed5de;
+  --a15:#fafafa;
+}}
+/* ---- runs: a named colour is a class; other colours are set by runs.js ---- */
+.f0{color:var(--a0)} .f1{color:var(--a1)} .f2{color:var(--a2)} .f3{color:var(--a3)} .f4{color:var(--a4)}
+.f5{color:var(--a5)} .f6{color:var(--a6)} .f7{color:var(--a7)} .f8{color:var(--a8)} .f9{color:var(--a9)}
+.f10{color:var(--a10)} .f11{color:var(--a11)} .f12{color:var(--a12)} .f13{color:var(--a13)} .f14{color:var(--a14)}
+.f15{color:var(--a15)}
+.b0{background:var(--a0)} .b1{background:var(--a1)} .b2{background:var(--a2)} .b3{background:var(--a3)}
+.b4{background:var(--a4)} .b5{background:var(--a5)} .b6{background:var(--a6)} .b7{background:var(--a7)}
+.b8{background:var(--a8)} .b9{background:var(--a9)} .b10{background:var(--a10)} .b11{background:var(--a11)}
+.b12{background:var(--a12)} .b13{background:var(--a13)} .b14{background:var(--a14)} .b15{background:var(--a15)}
+.sb{font-weight:600}.si{font-style:italic}.su{text-decoration:underline}.ss{text-decoration:line-through}
+.su.ss{text-decoration:underline line-through}
+/* ---- box characters are drawn, never written: a row of them would wrap into rows of dashes ---- */
+.ln-rule{height:0;margin:7px 0;overflow:hidden;border-top:1px solid var(--bx,var(--term-fg));opacity:.55}
+.ln-rule::before{content:none!important}
+.ln-flex{display:flex;align-items:center}
+.ln-flex>span{min-width:0}
+.rule-in{flex:1 0 12px;height:0;border-top:1px solid var(--bx,currentColor);opacity:.55}
+/* A bar at the start of a line: a framed block reads as a card. */
+.ln-box{padding-left:6px;border-left:1px solid color-mix(in srgb,var(--bx,var(--term-fg)) 55%,transparent)}
+.ln-q.ln-box{padding-left:10px;border-left:0}
+/* ---- terminal picker: a row of pills under Terminal / Files, for a task with 2 or more terminals ---- */
+.tpick{display:flex;align-items:center;gap:6px;margin-top:8px}
+.v[data-tab=files] .tpick{display:none}
+.tp-row{position:relative;flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;
+ scroll-snap-type:x proximity}
+.tp-row::-webkit-scrollbar{display:none}
+.tp-row[data-more=true]{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);
+ mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
+.tp{flex:none;max-width:132px;height:32px;display:flex;align-items:center;gap:6px;padding:0 12px;border:0;
+ border-radius:16px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;
+ scroll-snap-align:start}
+.tp:focus-visible{outline-offset:-2px}
+.tp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp[aria-selected=true]{background:var(--seg-on);color:var(--text);box-shadow:0 1px 3px #0003}
+.tp-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--s-idle)}
+.tp-dot[data-g=needs-you]{background:var(--s-needs)}
+.tp-dot[data-g=working]{background:var(--s-work)}
+.tp-all{flex:none;height:32px;display:flex;align-items:center;gap:5px;padding:0 10px;border:1px solid var(--border);
+ border-radius:16px;background:var(--card);color:var(--text);font-size:13px;font-weight:600;cursor:pointer}
+.tp-all .tp-dot{width:7px;height:7px}
+/* ---- the sheet with every terminal, in state groups ---- */
+.tsheet{position:absolute;left:0;right:0;bottom:0;max-height:70%;display:flex;flex-direction:column;
+ padding:8px max(14px,var(--sar)) calc(var(--sab) + 18px) max(14px,var(--sal));border-radius:18px 18px 0 0;
+ background:var(--card);box-shadow:0 -12px 40px #0006;transform:translateY(105%);
+ transition:transform var(--d-l) var(--ease-ios)}
+.scrim[data-on=true] .tsheet{transform:none}
+.ts-grab{flex:none;width:36px;height:4px;margin:0 auto 8px;border-radius:2px;background:var(--border)}
+.ts-list{overflow-y:auto;overscroll-behavior:contain}
+.ts-h{margin:12px 0 4px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+ color:var(--muted)}
+.ts-row{display:flex;align-items:center;gap:10px;width:100%;padding:10px 4px;border:0;
+ border-bottom:1px solid var(--sep);background:none;color:var(--text);font-size:15px;text-align:left;cursor:pointer}
+.ts-row b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ts-row small{font-size:12px;color:var(--muted)}
+/* ---- reply notes: no agent in this terminal; a draft kept after its terminal closed ---- */
+.composer[data-off] .comp-note{display:flex}
+.comp-input:disabled{opacity:.6}
+.hold{margin:8px 2px 0;padding:8px 10px;border-radius:10px;background:var(--warn-bg);color:var(--warn);font-size:12px}
+.hold b{display:block}
+.hold button{padding:4px 0;border:0;background:none;color:var(--accent);font-weight:600;cursor:pointer}
