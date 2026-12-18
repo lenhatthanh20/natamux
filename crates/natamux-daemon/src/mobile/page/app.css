@@ -350,7 +350,7 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
  padding:calc(var(--hh,180px) + 12px) max(20px,var(--sar)) calc(var(--ch,100px) + 16px) max(20px,var(--sal));
  overscroll-behavior:contain}
 .term:focus-visible{outline-offset:-2px}
-.lines{font:12px/1.5 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;
+.lines{font:11px/1.5 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;
  overflow-wrap:anywhere}
 .ln:empty::before{content:"\00a0"}
 /* Lines before the question step back so the question reads first. */
