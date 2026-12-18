@@ -341,7 +341,14 @@ mod tests {
             MainContent::Loading
         );
         assert_eq!(
-            main_content(false, Some(("Cannot reach", Down::Retrying)), 0, 0, "", None),
+            main_content(
+                false,
+                Some(("Cannot reach", Down::Retrying)),
+                0,
+                0,
+                "",
+                None
+            ),
             MainContent::Error {
                 reason: "Cannot reach".into(),
                 down: Down::Retrying,
