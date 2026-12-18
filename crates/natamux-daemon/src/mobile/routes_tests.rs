@@ -62,6 +62,19 @@ fn the_task_list_keeps_its_shape_and_order() {
     assert_eq!(body, want);
 }
 
+/// Regression: the phone listed open tasks without a workspace, which the sidebar hides.
+#[test]
+fn lists_only_tasks_the_sidebar_shows() {
+    let with = |state| Task {
+        workspace: Some("/w".into()),
+        ..task("T-0001", state, None, "t1")
+    };
+    assert!(listed(&with(TaskState::Ready)));
+    assert!(!listed(&task("T-0002", TaskState::Ready, None, "t1")));
+    assert!(!listed(&with(TaskState::Done)));
+    assert!(!listed(&with(TaskState::Cancelled)));
+}
+
 #[test]
 fn cuts_at_a_character_border() {
     assert_eq!(cut("aéb".into(), 2), "a");

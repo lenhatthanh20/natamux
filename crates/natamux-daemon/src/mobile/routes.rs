@@ -283,12 +283,18 @@ fn list_body(rows: Vec<Row>, names: &HashMap<String, String>) -> Value {
     json!({ "tasks": list })
 }
 
+/// The tasks the desktop sidebar lists (`workspace_groups_of` in natamux-app): a workspace, not
+/// finished. Repeated here because the daemon must not depend on the app.
+fn listed(task: &Task) -> bool {
+    task.workspace.is_some() && !task.state.is_finished()
+}
+
 async fn tasks(state: Arc<AppState>) -> Answer {
     let read = tokio::task::spawn_blocking(move || {
-        // `scan` copies only what the page shows, and only for open tasks.
+        // `scan` copies only what the page shows, and only for tasks the sidebar shows.
         let rows = state
             .tasks
-            .scan(|task| (!task.state.is_finished()).then(|| row_of(task)))
+            .scan(|task| listed(task).then(|| row_of(task)))
             .map_err(|error| error.to_string())?;
         // An unknown project gives an empty name, as `view` does.
         let names: HashMap<String, String> = state
