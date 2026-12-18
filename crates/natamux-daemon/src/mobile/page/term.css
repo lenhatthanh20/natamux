@@ -1,7 +1,8 @@
 /* The terminal of the phone page: its colours, styled runs, box rules, and the terminal picker.
    --a0 to --a15 are terminal.ansi.* of Natamux Light / Dark (crates/natamux-app/assets/themes/natamux.json).
    --t0 to --t15 are those colours as text on --term-bg, where the desktop's minimum contrast rule changes
-   them (the last column of crates/natamux-app/tests/golden/terminal/macos/contrast.json). */
+   them (the last column of crates/natamux-app/tests/golden/terminal/macos/contrast.json). Text on a
+   background of its run gets the rule from runs.js. */
 :root{
   --a0:#000000; --a1:#da2e25; --a2:#368135; --a3:#8d6f30; --a4:#2f5af3; --a5:#950095; --a6:#097b90; --a7:#737373;
   --a8:#000000; --a9:#da2e25; --a10:#368135; --a11:#8d6f30; --a12:#2f5af3; --a13:#a00095; --a14:#0b7c86;

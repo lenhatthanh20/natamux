@@ -123,3 +123,55 @@ test("named text colours on the default background are the ones the desktop draw
   for (let i = 0; i < 16; i++) assert.ok(css.includes(`.f${i}{color:var(--t${i},var(--a${i}))}`), `.f${i}`);
   assert.equal(runs.look({ t: "x", fg: 0 }).cls, "f0");
 });
+
+// Text on a background of the run's own: the page computes the desktop's rule itself (manual test F1, F2).
+const read = (p) => fs.readFileSync(new URL(p, import.meta.url), "utf8");
+const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const apart = (a, b) => Math.max(...channels(a).map((v, i) => Math.abs(v - channels(b)[i])));
+// The light theme's CSS variables, as the page reads them from the document.
+const lightPal = () => {
+  const css = read("../../src/mobile/page/term.css") + read("../../src/mobile/page/app.css");
+  return (n) => (css.match(new RegExp(`--${n}:(#[0-9a-f]{6})`)) || [])[1] || "";
+};
+const light = (hex) => channels(hex).every((v) => v > 140);
+
+test("contrast: the same colours as the desktop's golden table", () => {
+  const golden = JSON.parse(read("../../../natamux-app/tests/golden/terminal/macos/contrast.json"))
+    .filter(([, , fg]) => fg.endsWith("ff")); // the rule keeps alpha; the page has only opaque colours
+  let off = 0;
+  for (const [theme, name, fg, back, drawn] of golden) {
+    const far = apart(runs.contrast(fg.slice(0, 7), back.slice(0, 7)), drawn) > 1;
+    if (theme !== "random") assert.ok(!far, `${theme} ${name}`);
+    else if (far) off++;
+  }
+  // The desktop computes in 32 bit floats: a few random pairs at the edge of the minimum land on
+  // the other side here (9 of about 18,000 when written). They still pass the minimum.
+  assert.ok(off <= 20, `${off} random pairs differ from the desktop`);
+  assert.equal(runs.contrast("#2a2c33", "#fafafa"), "#2a2c33"); // enough contrast: the same string back
+});
+
+test("look: in the light theme, text on a dark background of the run is light", () => {
+  const pal = lightPal();
+  // F1: the agent's prompt block, gray on black.
+  const prompt = runs.look({ t: "x", fg: 15, bg: 8 }, pal);
+  assert.equal(prompt.cls, "b8");
+  assert.equal(prompt.color, "#959595");
+  assert.ok(light(runs.look({ t: "x", fg: 7, bg: 8 }, pal).color));
+  // F2: the default text on a 256 colour and on a true colour background.
+  assert.deepEqual(runs.look({ t: "x", bg: 57 }, pal), { cls: "", color: "#b9bbc3", back: "rgb(95,0,255)" });
+  assert.ok(light(runs.look({ t: "x", bg: "#660066" }, pal).color));
+  assert.ok(runs.look({ t: "x", bg: 57, d: true }, pal).color.startsWith("color-mix(in srgb,#b9bbc3 70%"));
+  // Inverse: the swapped colours are the pair.
+  assert.ok(light(runs.look({ t: "x", fg: 4, bg: 1, x: true }, pal).color));
+});
+
+test("look: text that needs no fix, and text in a colour of the program, stays", () => {
+  const pal = lightPal();
+  assert.deepEqual(runs.look({ t: "x", bg: "#ffffff" }, pal), runs.look({ t: "x", bg: "#ffffff" }));
+  assert.deepEqual(runs.look({ t: "x", x: true }, pal), runs.look({ t: "x", x: true }));
+  assert.deepEqual(runs.look({ t: "x", fg: 2 }, pal), runs.look({ t: "x", fg: 2 })); // no own background: the --t tokens
+  assert.equal(runs.look({ t: "x", fg: 17, bg: 16 }, pal).color, "rgb(0,0,95)");
+  assert.equal(runs.look({ t: "x", fg: "#101010", bg: "#000000" }, pal).color, "#101010");
+  // A theme colour the page cannot read: nothing is fixed.
+  assert.deepEqual(runs.look({ t: "x", fg: 15, bg: 8 }, () => ""), runs.look({ t: "x", fg: 15, bg: 8 }));
+});
