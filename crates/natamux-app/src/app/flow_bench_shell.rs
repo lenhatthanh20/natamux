@@ -135,6 +135,7 @@ async fn tree_build(
                 current_id: None,
                 held_id: None,
                 pinned: &view.pinned,
+                sort: view.sidebar_sort,
                 folds: &view.folds,
                 terminals: &data.terminals,
             });

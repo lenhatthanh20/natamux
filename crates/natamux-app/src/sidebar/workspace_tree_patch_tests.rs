@@ -62,6 +62,7 @@ fn assert_like_a_full_build(tree: &Entity<WorkspaceTree>, cx: &mut VisualTestCon
                 current_id: dashboard.open_task.as_deref(),
                 held_id: held_id(&tree.hold),
                 pinned: &view.pinned,
+                sort: view.sidebar_sort,
                 folds: &view.folds,
                 terminals: &data.terminals,
             })

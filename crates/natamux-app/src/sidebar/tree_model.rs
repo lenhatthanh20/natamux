@@ -10,6 +10,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::list::TerminalList;
 
 use crate::sidebar::shell_rows::ShellRow;
+use crate::sidebar::sidebar_sort::SidebarSort;
 use crate::sidebar::sidebar_tree::{RowTier, is_fold_open, row_tier, with_parents};
 use crate::sidebar::tree_entries::{Entry, TreeSource, tree_entries};
 use crate::sidebar::workspace_groups::{
@@ -36,6 +37,8 @@ pub struct TreeInput<'a> {
     /// A task that finished while it was open keeps its place (`workspace_groups::Hold`).
     pub held_id: Option<&'a str>,
     pub pinned: &'a [String],
+    /// The order of the open rows of each project (`view.json` `sidebarSort`).
+    pub sort: SidebarSort,
     pub folds: &'a [(String, bool)],
     pub terminals: &'a BTreeMap<String, TerminalList>,
 }
@@ -159,6 +162,7 @@ struct Kept {
     filter: String,
     held: Option<String>,
     pinned: Vec<String>,
+    sort: SidebarSort,
 }
 
 impl Kept {
@@ -169,6 +173,7 @@ impl Kept {
             filter: input.filter.to_owned(),
             held: input.held_id.map(str::to_owned),
             pinned: input.pinned.to_vec(),
+            sort: input.sort,
         }
     }
 }
@@ -203,6 +208,7 @@ impl TreeModel {
             &with_parents(&searched, input.tasks),
             input.pinned,
             input.held_id,
+            input.sort,
         );
         TreeModel::from_groups(input, groups, workspaces_by_repo(input.tasks))
     }

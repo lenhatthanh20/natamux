@@ -28,7 +28,14 @@ pub fn open(dashboard: &Entity<Dashboard>, repo_id: String, window: &mut Window,
             name: repo.name.clone(),
         })
         .collect();
-    let groups = workspace_groups(&repos, &board.data.tasks, &board.view().pinned, None);
+    let view = board.view();
+    let groups = workspace_groups(
+        &repos,
+        &board.data.tasks,
+        &view.pinned,
+        None,
+        view.sidebar_sort,
+    );
     let Some(group) = groups
         .groups
         .into_iter()

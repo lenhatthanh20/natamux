@@ -29,6 +29,7 @@ use super::view_state::{Layout, ViewState};
 use super::window::Root;
 use crate::projects::rename_project_dialog;
 use crate::sidebar::blur_bar;
+use crate::sidebar::row_menu::open_sort_menu;
 use crate::tasks::task_time::parse_iso_ms;
 use crate::tasks::{add_subtask_dialog, add_task_dialog, fan_out_dialog, label_picker};
 use crate::terminals::terminal_cache::{TerminalCache, terminal_key};
@@ -352,6 +353,7 @@ fn enter(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::Contex
         // the drawer. Each step waits a frame: the drawer lays the tree out, then the focused row.
         Shot::TaskContextMenu => row_menu(root, window, cx),
         Shot::ProjectMenu => project_menu(root, window, cx),
+        Shot::SidebarSortMenu => sort_menu(root, window, cx),
         Shot::RenameProject => {
             let repo = dashboard.read(cx).data.repos.first().cloned();
             if let Some(repo) = repo {
@@ -450,6 +452,15 @@ fn project_menu(root: &mut Root, window: &mut Window, cx: &mut gpui::Context<Roo
         if let Some(id) = first {
             tree.update(cx, |tree, cx| tree.open_project_menu(&id, at, window, cx));
         }
+    });
+}
+
+/// The sort menu, opened just under the Workspaces header so its sort button stays in view.
+fn sort_menu(root: &mut Root, window: &mut Window, cx: &mut gpui::Context<Root>) {
+    root.set_drawer(true, window, cx);
+    let dashboard = root.dashboard().clone();
+    after_frames(3, window, move |window, cx| {
+        open_sort_menu(&dashboard, point(px(220.), px(166.)), window, cx);
     });
 }
 

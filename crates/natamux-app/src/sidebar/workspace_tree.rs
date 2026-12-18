@@ -325,6 +325,7 @@ impl WorkspaceTree {
             current_id: current,
             held_id: held_id(&self.hold),
             pinned: &view.pinned,
+            sort: view.sidebar_sort,
             folds: &view.folds,
             terminals: &data.terminals,
         };

@@ -11,6 +11,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 #[cfg(test)]
 use crate::tasks::task_time::parse_iso_ms;
 
+use crate::sidebar::sidebar_sort::{SidebarSort, compare, newest_first};
 pub use crate::tasks::task_attention::is_quiet;
 use crate::tasks::task_attention::{Attention, next_quiet_ms};
 use crate::tasks::task_changes::task_of;
@@ -27,10 +28,10 @@ pub struct RepoRef {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RepoGroup {
     pub repo: RepoRef,
-    /// Workspaces still at work, the newest first. The order does not change as agents work, so
-    /// a row stays where the eye left it.
+    /// Workspaces still at work, in the user's sort (newest first by default). Under the time
+    /// orders a row stays where the eye left it as agents work.
     pub open: Vec<Arc<Task>>,
-    /// Done or cancelled, with the worktree still on disk.
+    /// Done or cancelled, with the worktree still on disk. Always newest first.
     pub finished: Vec<Arc<Task>>,
     /// Open subtasks shown under a row of this group instead of on their own.
     pub nested: Vec<Arc<Task>>,
@@ -44,12 +45,6 @@ pub struct WorkspaceGroups {
     pub groups: Vec<RepoGroup>,
     /// The open subtasks under each shown parent, by parent id, the oldest first.
     pub children: BTreeMap<String, Vec<Arc<Task>>>,
-}
-
-fn newest_first(a: &Task, b: &Task) -> std::cmp::Ordering {
-    b.created_at
-        .cmp(&a.created_at)
-        .then_with(|| b.id.cmp(&a.id))
 }
 
 fn is_finished_task(task: &Task) -> bool {
@@ -94,15 +89,17 @@ fn known_repos_of<'a>(
 
 /// The sidebar's workspaces: the pinned ones, then one group per repository. Every repository has
 /// a group, an empty one too, so a workspace can be made in it.
-/// `held_id`: a task that finished while it was open stays among the open rows, where it was.
+/// `held_id`: a task that finished while it was open stays among the open rows.
+/// `sort`: the order of the open rows only; pins, finished rows and subtasks keep theirs.
 pub fn workspace_groups(
     repos: &[RepoRef],
     tasks: &[Arc<Task>],
     pinned_ids: &[String],
     held_id: Option<&str>,
+    sort: SidebarSort,
 ) -> WorkspaceGroups {
     let tasks: Vec<&Arc<Task>> = tasks.iter().collect();
-    workspace_groups_of(repos, &tasks, pinned_ids, held_id)
+    workspace_groups_of(repos, &tasks, pinned_ids, held_id, sort)
 }
 
 /// `workspace_groups` on borrowed tasks: the tasks that end up in a group are shared, not copied.
@@ -111,6 +108,7 @@ pub fn workspace_groups_of(
     tasks: &[&Arc<Task>],
     pinned_ids: &[String],
     held_id: Option<&str>,
+    sort: SidebarSort,
 ) -> WorkspaceGroups {
     let is_finished = |task: &Task| is_finished_task(task) && Some(task.id.as_str()) != held_id;
     let is_pinned = |id: &str| pinned_ids.iter().any(|pinned| pinned == id);
@@ -157,7 +155,7 @@ pub fn workspace_groups_of(
         .collect();
     rest.sort_by(|a, b| newest_first(a, b));
 
-    let groups = repo_groups(repos, &rest, &children, is_finished);
+    let groups = repo_groups(repos, &rest, &children, is_finished, sort);
     WorkspaceGroups {
         pinned,
         groups,
@@ -171,6 +169,7 @@ fn repo_groups(
     rest: &[&Arc<Task>],
     children: &BTreeMap<String, Vec<Arc<Task>>>,
     is_finished: impl Fn(&Task) -> bool,
+    sort: SidebarSort,
 ) -> Vec<RepoGroup> {
     // One pass into a bucket per project: a filter of every task per project cost O(tasks x
     // projects) (T-0438 B-S5).
@@ -192,8 +191,13 @@ fn repo_groups(
                 .iter()
                 .flat_map(|task| children.get(&task.id).cloned().unwrap_or_default())
                 .collect();
+            let mut open = split(false);
+            // `rest` is newest first already; the sort is stable.
+            if sort != SidebarSort::Newest {
+                open.sort_by(|a, b| compare(a, b, sort));
+            }
             RepoGroup {
-                open: split(false),
+                open,
                 finished: split(true),
                 nested,
                 repo,
