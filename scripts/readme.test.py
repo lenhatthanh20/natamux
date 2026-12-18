@@ -9,7 +9,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 README = Path(os.environ.get("README", ROOT / "README.md"))
-HEADINGS = ["What it does", "Get started", "Workflow", "Privacy", "Project"]
+HEADINGS = ["What it does", "Get started", "Workflow", "On your phone", "Privacy", "Project"]
 LINK_HOSTS = {"github.com", "natamux.dev", "codespaces.new"}
 IMAGE_HOSTS = {"img.shields.io"}
 STAND_IN = "Recorded in the app. The agents' terminal output is scripted for the demo."
