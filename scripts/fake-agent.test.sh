@@ -81,4 +81,7 @@ printf 'Task: T [no-draft]\n' | bash "$agent" -p >/dev/null 2>&1
 failed=$?
 check "-p with [no-draft]: fails" '[ "$failed" = 1 ]'
 
+# macOS bash 3.2 refuses `read -t 0.5`, and the stage then never ends.
+check "read -t takes whole seconds" '! grep -qE "read [^#]*-t [0-9]*\." "$agent"'
+
 exit "$fails"
