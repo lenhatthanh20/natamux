@@ -544,8 +544,9 @@ async fn the_page_files_load_no_outside_url() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn tasks_list_needs_you_first_and_the_screen_is_plain_text() {
+async fn tasks_list_only_tasks_with_a_workspace_and_the_screen_is_plain_text() {
     let d = daemon("mobile-tasks", true).await;
+    // Regression: an open task without a workspace is not in the sidebar, so not on the phone.
     let second = d.make_task("Waiting one").await;
     let payload = json!({ "to": "needs-input" });
     let body = json!({ "source": "human", "type": "state.overridden", "payload": payload });
@@ -555,12 +556,13 @@ async fn tasks_list_needs_you_first_and_the_screen_is_plain_text() {
     let (token, _) = pair(&d, &phone).await;
     let list = phone.get("/tasks", &token).await.json();
     let tasks = list["tasks"].as_array().unwrap();
-    assert_eq!(tasks[0]["id"], second.as_str());
-    assert_eq!(tasks[0]["group"], "needs-you");
+    assert_eq!(tasks.len(), 1, "{list}");
+    assert_eq!(tasks[0]["id"], "T-0001");
+    assert_eq!(tasks[0]["group"], "working");
     assert_eq!(tasks[0]["since"], tasks[0]["updatedAt"]);
-    assert_eq!(tasks[1]["id"], "T-0001");
-    assert_eq!(tasks[1]["group"], "working");
     assert!(tasks[0]["project"].is_string());
+    let hidden = phone.get(&format!("/tasks/{second}"), &token).await;
+    assert_eq!(hidden.status, 200);
     let one = phone.get("/tasks/T-0001", &token).await.json();
     assert!(one["files"].is_array());
     assert_eq!(phone.get("/tasks/T-9999", &token).await.status, 404);
