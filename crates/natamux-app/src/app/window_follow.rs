@@ -2,12 +2,17 @@
 //! the views drawn with Root read. A change of the feed notifies no view by itself (`tell`), so
 //! a change that no view on screen shows draws no frame.
 
-use gpui::Entity;
+use futures::StreamExt;
+use futures::channel::mpsc::UnboundedReceiver;
+use gpui::{Action, Entity};
 use ui::prelude::*;
 
 use super::Root;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Generations, Part, Seen};
+use crate::app::notify::open_from_outside;
+use crate::app::shortcuts::{NewTask, OpenSettings, Quit};
+use crate::app::status_menu::Pick;
 use crate::components::dialog::DialogLayer;
 use crate::components::menu::MenuLayer;
 use crate::components::toast_rules::Toast;
@@ -79,6 +84,45 @@ impl Followed {
 }
 
 impl Root {
+    /// Picks in the macOS menu bar item (T-0484) bring the window forward, then act there.
+    pub(super) fn follow_menu_picks(
+        mut picks: UnboundedReceiver<Pick>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn_in(window, async move |root, cx| {
+            while let Some(pick) = picks.next().await {
+                let done = root.update_in(cx, |root, window, cx| root.menu_pick(pick, window, cx));
+                if done.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn menu_pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
+        // A status item click does not activate the app, unlike a notification click; this also
+        // unhides it and brings it from another Space.
+        cx.activate(true);
+        window.activate_window();
+        let action: Box<dyn Action> = match pick {
+            Pick::Task(id) => {
+                open_from_outside(&self.dashboard, &id, None, cx);
+                return;
+            }
+            Pick::Open => return,
+            Pick::NewTask => Box::new(NewTask),
+            Pick::Settings => Box::new(OpenSettings),
+            // Root's own Quit, so the question about unsaved drafts still shows.
+            Pick::Quit => Box::new(Quit),
+        };
+        // With nothing focused the action would start above every handler (`menu_bar.rs`).
+        if window.focused(cx).is_none() {
+            window.focus(&self.focus, cx);
+        }
+        window.dispatch_action(action, cx);
+    }
     /// The dashboard keeps its own toast queue; each new one shows once in the window's stack.
     pub(super) fn follow_dashboard(
         &mut self,
@@ -97,6 +141,11 @@ impl Root {
             push_toast(&shown.text, shown.tone, shown.detail, Vec::new(), cx);
         }
         self.after_refused(window, cx);
+        // Settings turned the menu bar item on or off.
+        let menu_bar = dashboard.read(cx).view().menu_bar;
+        if cfg!(target_os = "macos") && menu_bar != self.notifier.menu_shown() {
+            self.notifier.update_menu(&dashboard, cx);
+        }
         if draw {
             cx.notify();
         }

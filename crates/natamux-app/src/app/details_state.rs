@@ -187,6 +187,10 @@ impl Dashboard {
         self.update_view(cx, |state| state.notify_always = !state.notify_always);
     }
 
+    pub fn toggle_menu_bar(&mut self, cx: &mut Context<Self>) {
+        self.update_view(cx, |state| state.menu_bar = !state.menu_bar);
+    }
+
     pub fn toggle_notify_background_results(&mut self, cx: &mut Context<Self>) {
         self.update_view(cx, |state| {
             state.notify_background_results = !state.notify_background_results
