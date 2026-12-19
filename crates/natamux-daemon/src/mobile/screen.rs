@@ -72,7 +72,12 @@ pub(super) fn screen_body(terminal: &str, read: &ScreenRows) -> Value {
         .iter()
         .map(|line| line.iter().map(run_json).collect())
         .collect();
-    json!({ "terminal": terminal, "rev": read.rev, "lines": lines })
+    json!({
+        "terminal": terminal,
+        "rev": read.rev,
+        "lines": lines,
+        "cursor": { "line": read.cursor, "shown": read.cursor_shown },
+    })
 }
 
 /// The open shells of a task, by number, each with what runs there. A shell that only waits to
@@ -153,18 +158,31 @@ mod tests {
         let same = ScreenRows {
             rev: "s1.10.80x24".into(),
             lines: None,
+            cursor: Some(3),
+            cursor_shown: true,
         };
         assert_eq!(
             screen_body("2", &same),
             json!({ "terminal": "2", "rev": "s1.10.80x24", "same": true })
         );
-        let read = ScreenRows {
+        let mut read = ScreenRows {
             rev: "s1.12.80x24".into(),
             lines: Some(vec![vec![], vec![Run::default()]]),
+            cursor: Some(1),
+            cursor_shown: true,
         };
         assert_eq!(
             screen_body("1", &read),
-            json!({ "terminal": "1", "rev": "s1.12.80x24", "lines": [[], [{ "t": "" }]] })
+            json!({
+                "terminal": "1", "rev": "s1.12.80x24", "lines": [[], [{ "t": "" }]],
+                "cursor": { "line": 1, "shown": true },
+            })
+        );
+        read.cursor = None;
+        read.cursor_shown = false;
+        assert_eq!(
+            screen_body("1", &read)["cursor"],
+            json!({ "line": null, "shown": false })
         );
     }
 

@@ -12,12 +12,31 @@ const WINDOW = 12;
 const unbox = (line) => line.replace(BOX, "");
 const isBlank = (line) => unbox(line).trim() === "";
 const askText = (line) => unbox(line).replace(/^\s*[❯›]\s*/, "").trim();
+const indent = (line) => unbox(line).search(/\S|$/);
+// A numbered option or a y/n prompt; a row that asks. prompt.js shares these rules.
+const menuRow = (line) => OPTION.test(unbox(line).trimEnd()) || YES_NO.test(askText(line));
+const askRow = (line) => askText(line).endsWith("?");
 
 // The plain text of screen lines (runs.js `line`), for the rules below.
 const texts = (lines) => lines.map((l) => l.text);
 
+// The first row of the question that ends at row qi. Agents wrap a long reply with hard rows, so
+// the rows above belong to it up to a blank row, an option, or a row indented less (its first row).
+// At most 6 rows; a row ending with ".", ":" or "," does not end it.
+function askStart(lines, qi) {
+  const low = indent(lines[qi]);
+  let qs = qi;
+  while (qi - qs < 5 && qs > 0) {
+    const p = lines[qs - 1];
+    if (isBlank(p) || OPTION.test(unbox(p).trimEnd())) break;
+    qs--;
+    if (indent(p) < low) break;
+  }
+  return qs;
+}
+
 // The agent's last question among the last 12 non-empty lines, with the numbered options after it.
-// qi..end are the lines of the card: the question and the lines after it up to the next blank line.
+// qs..end are the lines of the card: the question rows (qs..qi) and the lines after it up to the next blank line.
 function parse(lines) {
   const recent = [];
   for (let i = lines.length - 1; i >= 0 && recent.length < WINDOW; i--) if (!isBlank(lines[i])) recent.unshift(i);
@@ -38,8 +57,8 @@ function parse(lines) {
   // ctx: all screen text up to the menu (the screen holds at most 80 lines), so any changed line counts.
   const ctx = [];
   for (let i = end; i >= 0; i--) if (!isBlank(lines[i])) ctx.unshift(lines[i].trim());
-  const ask = askText(lines[qi]);
-  return { qi, end, options, ctx, ask, yn: !options.length && YES_NO.test(ask) };
+  const qs = askStart(lines, qi), ask = lines.slice(qs, qi + 1).map(askText).join(" ");
+  return { qs, qi, end, options, ctx, ask, yn: !options.length && YES_NO.test(askText(lines[qi])) };
 }
 // Chips for a parsed question: numbered options (label "1 · main"), or Yes and No.
 function chips(q) {
@@ -50,14 +69,15 @@ function chips(q) {
 
 // How the new screen differs from the shown one: nothing, new lines at the end, or a redraw.
 // A screen line counts by its key (text and style), so the same text in a new colour is a change.
-function merge(old, next) {
+// slid: the screen may have scrolled (a full window of lines); left out, a full `next` says so.
+function merge(old, next, slid = next.length >= 80) {
   const key = (x) => (x && x.key !== undefined ? x.key : x), o = old.map(key), n = next.map(key);
   if (o.length === n.length && n.every((x, i) => x === o[i])) return { mode: "same", added: [] };
   let k = 0;
   while (k < o.length && !o.slice(k).every((x, i) => x === n[i])) k++;
   const added = next.slice(old.length - k);
   // Append only when the old text is a prefix, or the 80-line window slid; anything else is a redraw.
-  const append = old.length && k < old.length && added.length && (k === 0 || next.length >= 80);
+  const append = old.length && k < old.length && added.length && (k === 0 || slid);
   return append ? { mode: "append", added } : { mode: "rebuild", added: [] };
 }
 
@@ -74,10 +94,11 @@ const questionLast = (lines, q) => !!q && q.end >= lastText(lines);
 // DOM builders for the terminal pane. Text only ever goes through textContent.
 // While the agent waits, its question and options become one card; older lines step back.
 function markCard(els, q) {
-  els.forEach((e) => e.classList.remove("ln-q", "q-first", "q-last", "ln-dim"));
+  els.forEach((e) => e.classList.remove("ln-q", "q-first", "q-ask", "q-last", "ln-dim"));
   if (!q) return;
-  els.forEach((e, i) => { if (i < q.qi) e.classList.add("ln-dim"); else if (i <= q.end) e.classList.add("ln-q"); });
-  els[q.qi].classList.add("q-first");
+  els.forEach((e, i) => { if (i < q.qs) e.classList.add("ln-dim"); else if (i <= q.end) e.classList.add("ln-q"); });
+  els[q.qs].classList.add("q-first");
+  for (let i = q.qs; i <= q.qi; i++) els[i].classList.add("q-ask");
   els[q.end].classList.add("q-last");
 }
 function chipEl(c) {
@@ -376,7 +397,7 @@ function applyRow(t, a) {
 }
 
 const api = {
-  applyTasks, applyRow, arrivals, texts, parse, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
+  applyTasks, applyRow, arrivals, texts, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
   h, ic, age, waitWord, stateEl, projEl, waitEl, fileRows, pane, listView,
 };
 if (typeof module !== "undefined") module.exports = api;

@@ -524,6 +524,8 @@ async fn the_page_files_load_no_outside_url() {
         "/session.js",
         "/reply.js",
         "/approve.js",
+        "/prompt.js",
+        "/banner.js",
         "/app.css",
         "/term.css",
         "/manifest.webmanifest",
@@ -549,6 +551,8 @@ async fn the_page_files_load_no_outside_url() {
         "/session.js",
         "/reply.js",
         "/approve.js",
+        "/prompt.js",
+        "/banner.js",
         "/app.css",
         "/term.css",
     ];

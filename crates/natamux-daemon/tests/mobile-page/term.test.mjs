@@ -89,6 +89,76 @@ test("parse: a question 12 non-empty lines back is still found, 13 is not", () =
   assert.equal(term.parse(["Go on?", ...filler(12)]), null);
 });
 
+test("parse: a question wrapped over hard rows is one card, up to a blank row or a less indented row", () => {
+  const cases = [
+    [["", "  Do you want me to stop the job now so you can run the", "  next stage again?", ""], 1, 2,
+      "Do you want me to stop the job now so you can run the next stage again?"],
+    [["", "  Pick what to do next:", "  - keep the old name,", "  - use the new name,", "  - or drop the file?"], 1, 4,
+      "Pick what to do next: - keep the old name, - use the new name, - or drop the file?"],
+    [["  - item one is done", "    and tested.", "  - item two needs a call,", "    should I make it?"], 2, 3,
+      "- item two needs a call, should I make it?"],
+    [["  Should I keep the cache? Or should I", "  drop it and read again?"], 0, 1,
+      "Should I keep the cache? Or should I drop it and read again?"],
+    [["⏺ Should I also rename the", "  old test file?"], 0, 1, "⏺ Should I also rename the old test file?"],
+    [["work", "", "Go on?"], 2, 2, "Go on?"],
+  ];
+  for (const [lines, qs, qi, ask] of cases) {
+    const q = term.parse(lines);
+    assert.deepEqual([q.qs, q.qi, q.ask], [qs, qi, ask], lines.join("|"));
+  }
+});
+
+test("parse: a question has at most 6 rows, and stops at a numbered row", () => {
+  const long = [...Array.from({ length: 7 }, (_, i) => `  row ${i}`), "  last row?"];
+  const q = term.parse(long);
+  assert.equal(q.qi - q.qs, 5);
+  const menu = term.parse(["  1. first", "  2. second?"]);
+  assert.equal(menu.qs, menu.qi);
+});
+
+test("parse: a box-only row stops the walk; boxed rows take their indent without the bars", () => {
+  const edge = term.parse(["  old output", "╰──────╯", "  Go on?"]);
+  assert.deepEqual([edge.qs, edge.qi], [2, 2]);
+  // Without unbox the "│" rows would share the indent of "  intro" and take "  head" too.
+  const boxed = term.parse(["  head", "  intro", "  │ Keep the old  │", "  │ name?         │"]);
+  assert.deepEqual([boxed.qs, boxed.qi, boxed.ask], [1, 3, "intro Keep the old name?"]);
+});
+
+test("parse: yn comes from the last question row only", () => {
+  assert.ok(term.parse(["  Overwrite the file", "  now? (y/n)"]).yn);
+  const q = term.parse(["  Type (y/n) to answer, or", "  do you want help?"]);
+  assert.deepEqual([q.qs, q.qi, q.yn], [0, 1, false]);
+});
+
+test("markCard: dim rows, question rows and card edges; a second call clears the old marks", () => {
+  const els = Array.from({ length: 6 }, () => {
+    const set = new Set();
+    return { set, classList: { add: (...c) => c.forEach((x) => set.add(x)), remove: (...c) => c.forEach((x) => set.delete(x)) } };
+  });
+  const marks = () => els.map((e) => [...e.set].sort().join(" "));
+  term.markCard(els, { qs: 2, qi: 3, end: 4 });
+  assert.deepEqual(marks(), ["ln-dim", "ln-dim", "ln-q q-ask q-first", "ln-q q-ask", "ln-q q-last", ""]);
+  term.markCard(els, { qs: 3, qi: 3, end: 5 });
+  assert.deepEqual(marks(), ["ln-dim", "ln-dim", "ln-dim", "ln-q q-ask q-first", "ln-q", "ln-q q-last"]);
+  term.markCard(els, null);
+  assert.deepEqual(marks(), ["", "", "", "", "", ""]);
+});
+
+test("menuRow and askRow", () => {
+  assert.ok(term.menuRow("│ ❯ 1. Yes │"));
+  assert.ok(term.menuRow("Overwrite it? (y/n)"));
+  assert.ok(!term.menuRow("❯ draft text"));
+  assert.ok(term.askRow("❯ what about this?"));
+  assert.ok(!term.askRow("? for shortcuts"));
+});
+
+test("merge: a cut screen that slid still appends when the caller says so", () => {
+  const old = Array.from({ length: 74 }, (_, i) => `l${i}`);
+  const next = [...old.slice(2), "n1", "n2"];
+  assert.deepEqual(term.merge(old, next, true), { mode: "append", added: ["n1", "n2"] });
+  assert.equal(term.merge(old, next).mode, "rebuild");
+});
+
 test("lastText: box borders count as empty", () => {
   assert.equal(term.lastText(["a", "b", "", "╰────╯"]), 1);
   assert.equal(term.lastText([]), -1);

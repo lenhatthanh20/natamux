@@ -16,7 +16,7 @@ const needsList = () => T.filter((t) => t.state === "needs").sort((a, b) => a.at
 const S = {
   arr: [], shown: [], keys: [], paired: true, depth: 0, list: "loading", conn: "ok", cur: null, tab: "term",
   listAt: Date.now(), capAt: 0, hide: "sink", ep: 0, sub: 0, vis: 0, fq: 0, chip: null, everOk: false,
-  noShell: false, justSent: false, hold: null, tk: null,
+  noShell: false, justSent: false, hold: null,
 };
 const view = (k) => $(`[data-view=${k}]`);
 // Views are layers; the depth says which is in front (0 list, 1 task, 2 file).
@@ -112,8 +112,9 @@ async function pollList() {
     const key = metaKey(cur) + needsList().length + "/" + (cur.wn || 0); // a changed wait refreshes the chips
     if (cur._k !== metaKey(cur)) fillMeta();
     if (S.pk !== key) { S.pk = key; refresh(); }
-    // A new state or update time: the terminals of the task may have changed.
-    if (S.tk !== cur.key) { S.tk = cur.key; loadTask(cur); }
+    // Every poll reads the terminals again: an agent that starts or exits in a terminal changes
+    // neither the task state nor its update time, and the input cut must follow it.
+    loadTask(cur);
   }
   reconcileToast(); ap.paint(); // after the banner check: a wait that ended may leave a note
   arrivals.forEach(arrive);
@@ -135,50 +136,15 @@ function unauth() {
 }
 setInterval(() => { if (!document.hidden) pollList(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { pollList(); loadScreen(); } });
-/* ---------- toast ---------- */
-const toast = NxMotion.toast($("#toast"), scr, () => {
-  const id = $("#toast").dataset.id;
-  toast.hide();
+/* ---------- arrival banner (banner.js) ---------- */
+const bn = NxBanner.setup({ S, byMap, rows, scr, go(id) {
   // The destination may be gone: leave the open file only when there is a task to go to.
   if (!byMap.has(id)) return;
   if (S.depth === 2) { S.depth = 1; layout(); }
   if (S.cur && S.cur.id === id && S.depth) return;
   if (S.depth) switchTask(id); else openTask(id);
-}, $("#list-scroll"));
-// An announced task that left the list, or no longer waits, is not announced any more.
-const bannerKey = (x) => `${x.id}|${x.title}`;
-const stillWaits =(x) => byMap.get(x.id) === x && x.state === "needs";
-function reconcileToast() {
-  S.arr = S.arr.filter(stillWaits);
-  if (!toast.on()) { S.shown = []; return; }
-  if ($("#toast").dataset.note) return; // an approval note stays for its own 4 s
-  const all = NxTerm.arrivals(S.shown.filter(stillWaits), [], S.depth > 0 ? S.cur : null);
-  if (!all.length) { S.shown = []; toast.hide(); return; }
-  const same = (x, i) => x === S.shown[i] && bannerKey(x) === S.keys[i]; // in-place rename: key differs
-  if (all.length !== S.shown.length || !all.every(same)) fillToast(all);
-  if (S.depth === 0) placeToast(); // rows may have moved with no new arrival; the expiry stays
-}
-function showToast(arr) {
-  // Only when paired and online. A banner still on screen adds its tasks, so the count stays true.
-  if (!S.paired || S.list !== "ok") return;
-  const shown = toast.on() ? S.shown.filter(stillWaits) : [];
-  const all = NxTerm.arrivals(shown, arr.filter(stillWaits), S.depth > 0 ? S.cur : null);
-  if (!all.length) return;
-  fillToast(all);
-  toast.show(placeToast());
-}
-// List: the end of the screen that no visible announced row touches. Task and file: under the nav row.
-const placeToast = () => (S.depth === 0 ? toast.place(S.shown.map((x) => rows[x.id])) : "nav");
-function fillToast(all) {
-  delete $("#toast").dataset.note;
-  S.shown = all; S.keys = all.map(bannerKey);
-  const t = all[0], many = all.length > 1, ids = all.map((x) => x.id).join(", ");
-  const one = t.waits === "approve" ? `${t.id} waits for approval` : `${t.id} needs you`;
-  $("#toast-t").textContent = many ? `${all.length} tasks need you` : one;
-  $("#toast-d").textContent = many ? ids : t.title;
-  $("#toast-live").textContent = many ? `${all.length} tasks need you: ${ids}` : `${one}: ${t.title}`;
-  $("#toast").dataset.id = t.id;
-}
+} });
+const toast = bn.toast, reconcileToast = bn.reconcile, showToast = bn.show;
 /* ---------- task view ---------- */
 const term = $("#term"), linesEl = $("#lines"), ta = $("#reply"), chipsEl = $("#chips");
 const fol = NxMotion.follower({
@@ -196,7 +162,6 @@ function cardUnderPill() {
   });
 }
 window.addEventListener("resize", fol.sync);
-toast.watch(() => (S.depth === 0 ? S.shown.map((x) => rows[x.id]) : []), placeToast);
 const metaKey = (t) => [t.state, t.label, t.title, t.stage, t.project].join("\u0001");
 /* ---------- the terminals of the open task (pick.js) ---------- */
 const termOf = (t) => (t.terms || []).find((x) => x.name === t.tn) || null;
@@ -212,6 +177,8 @@ function face(t) {
 const needs = (t) => face(t).state === "needs";
 // A reply goes to an agent only. No terminal known yet, or none open: as before, the daemon decides.
 const canReply = (t) => !t || !(t.terms || []).length || !!(termOf(t) && termOf(t).agent);
+// An agent runs in the terminal on screen: only then its own input area is cut (prompt.js).
+const agentOn = (t) => !!(termOf(t) && termOf(t).agent);
 const tp = NxPick.picker({
   els: { box: $("#tpick"), row: $("#tp-row"), all: $("#tp-all"), allDot: $("#tp-all-dot"), allN: $("#tp-all-n"),
     scrim: $("#tscrim"), sheet: $("#tsheet"), list: $("#ts-list") },
@@ -247,12 +214,20 @@ function setTerms(t, list) {
     if (gone && !t.repick && ta.value.trim()) S.hold = { from: was ? NxPick.label(was) : "Terminal " + t.tn };
     const first = t.pv !== S.vis; // the visit has its terminal from here on: screen reads may start
     t.repick = false; t.pv = S.vis; showTerm(t, NxPick.pick(t.terms, t.stage));
-    if (first) loadScreen();
+    if (recut(t) || first) loadScreen();
     return;
   }
   // The terminal on screen started to wait: its choices come only from a read that starts now.
   if (was && was.group !== "needs-you" && now.group === "needs-you") { t.wn = (t.wn || 0) + 1; t.fresh = false; loadScreen(); }
+  if (recut(t)) loadScreen();
   paintTerm();
+}
+// An agent started or ended in the terminal on screen: a `same` answer has no lines to cut again,
+// so the next read must ask without `rev`. Also on a reopened task whose last read was of the other state.
+function recut(t) {
+  if (!t.rev || t.cut === agentOn(t)) return false;
+  Object.assign(t, { rev: null, wn: (t.wn || 0) + 1 });
+  return true;
 }
 function fillMeta() {
   const t = S.cur, m = $("#t-meta"), v = face(t);
@@ -313,7 +288,11 @@ async function loadScreen() {
   if (!tn && t.terms && !t.terms.length && typeof r.j.terminal === "string") { t.tn = r.j.terminal; loadTask(t); }
   t.rev = typeof r.j.rev === "string" ? r.j.rev : null;
   if (r.j.same) { if (!was) refresh(); return; }
-  const next = NxRuns.screenLines(r.j.lines), m = NxTerm.merge(t.term, next);
+  // The agent's input area is cut before the merge, so the card and the chips never see it.
+  // More than 80 lines would shift the cursor index; the daemon never sends that.
+  const full = NxRuns.screenLines(r.j.lines), cur = r.j.lines.length <= 80 ? r.j.cursor : null;
+  t.cut = agentOn(t);
+  const next = t.cut ? NxPrompt.cut(full, cur) : full, m = NxTerm.merge(t.term, next, full.length >= 80);
   if (m.mode === "append") pane.append(m.added); else if (m.mode === "rebuild") pane.rebuild(next);
   else if (!was) refresh(); // same lines as the cache: the choices come back now
 }
@@ -329,11 +308,13 @@ async function loadTask(t) {
   if (ep !== S.ep || vis !== S.vis) return;
   if (r.status === 401) return unauth();
   t.filesErr = !r.ok || !r.j;
-  // A failed read drops the cached rows: an old list must not look current.
-  t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : [];
+  t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : []; // on a failed read an old list must not look current
   if (!t.filesErr) t.approve = r.j.approve || null;
   if (S.cur !== t) return;
-  renderFiles(t); ap.paint();
+  // The list poll reloads every 5 s: redraw the rows only when they changed.
+  const fk = JSON.stringify([t.files, t.filesErr]);
+  if (t.fk !== fk || t.fv !== vis) { Object.assign(t, { fk, fv: vis }); renderFiles(t); }
+  ap.paint();
   if (!t.filesErr) setTerms(t, r.j.terminals);
 }
 // Header and composer float over the terminal; keep its padding in step with their height.
@@ -347,7 +328,7 @@ const dock = new ResizeObserver(() => {
 });
 [$("#th"), $("#composer")].forEach((e) => dock.observe(e));
 function fillTask(t) {
-  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null, tk: t.key });
+  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null });
   t.fresh = false; t.scrErr = false; t.repick = true; paintScreen(); // every visit picks its terminal again
   S.pk = null; // every opening re-checks the pane against the next list poll
   // The terminals of the last visit give the pick at once; with none, the lines and the first
