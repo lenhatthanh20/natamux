@@ -164,7 +164,9 @@ It works once and ends in 5 minutes.</p>
 </header>
 <button class="pill glass" id="pill" type="button" data-on="false"><svg class="ic"><use href="#i-down"/></svg><b
  id="pill-n">0</b> new lines</button>
-<form class="composer glass" id="composer"><div class="chips" id="chips" hidden></div>
+<form class="composer glass" id="composer"><div class="apbar" id="apbar" hidden><p class="ap-t" id="ap-t"></p>
+<div class="ap-btns"><button class="btn btn-primary" type="button" id="ap-yes">Approve</button><button class="btn"
+ type="button" id="ap-back">Send back</button></div></div><div class="chips" id="chips" hidden></div>
 <div class="comp-row"><label class="sr" for="reply">Answer the agent</label>
 <textarea id="reply" class="field comp-input" rows="1" maxlength="4000" placeholder="Answer the agent"
  autocapitalize="sentences" enterkeyhint="enter"></textarea>
@@ -197,6 +199,21 @@ It works once and ends in 5 minutes.</p>
 <button class="sh-btn sh-danger" type="button" id="sh-yes">Sign out</button></div>
 <div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="sh-no">Cancel</button></div>
 </div></div>
+<div class="scrim" id="ascrim" data-on="false"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="as-t">
+<div class="sh-grp glass"><div class="sh-msg"><h2 id="as-t">Approve?</h2><p>The task moves to the next stage.</p></div>
+<button class="sh-btn sh-go" type="button" id="as-yes">Approve</button><p class="sh-err" id="as-err" role="alert"
+ hidden></p></div>
+<div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="as-no">Cancel</button></div>
+</div></div>
+<div class="scrim" id="bscrim" data-on="false"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bs-t">
+<div class="sh-grp glass"><div class="sh-msg sh-form"><h2 id="bs-t">Send back</h2>
+<div class="bs-to" id="bs-to" role="radiogroup" aria-label="Back to"></div>
+<label class="sr" for="bs-why">Reason</label><textarea id="bs-why" class="field bs-why" rows="3" maxlength="4000"
+ placeholder="What should change? (optional)" autocapitalize="sentences"></textarea></div>
+<button class="sh-btn sh-go" type="button" id="bs-yes">Send back</button><p class="sh-err" id="bs-err" role="alert"
+ hidden></p></div>
+<div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="bs-no">Cancel</button></div>
+</div></div>
 <div class="scrim" id="tscrim" data-on="false"><div class="tsheet" id="tsheet" role="dialog" aria-modal="true"
  aria-label="Terminals"><div class="ts-grab" aria-hidden="true"></div><div class="ts-list" id="ts-list"></div></div></div>
 </div>
@@ -206,6 +223,7 @@ It works once and ends in 5 minutes.</p>
 <script src="motion.js"></script>
 <script src="session.js"></script>
 <script src="reply.js"></script>
+<script src="approve.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

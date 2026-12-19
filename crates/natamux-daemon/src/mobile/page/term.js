@@ -113,7 +113,8 @@ const age = (t) => {
   return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + " m" : s < 86400 ? Math.floor(s / 3600) + " h"
     : Math.floor(s / 86400) + " d";
 };
-const stateEl = (t) => h("span", `state st-${t.state}`, t.state === "needs" ? "Waiting" : t.label);
+const waitWord = (t) => (t.waits === "approve" ? "Approve" : "Waiting");
+const stateEl = (t) => h("span", `state st-${t.state}`, t.state === "needs" ? waitWord(t) : t.label);
 const projEl = (t) => { const p = h("span", "proj"); p.append(ic("folder"), t.project || "No project"); return p; };
 // One list item per stage file; a button each, or a note when there is none.
 const fileRows = (files, err) => {
@@ -223,16 +224,16 @@ function listView({ main, tasks, depth, open, fx }) {
     const a = $(".age", li), txt = age(t), had = li._a;
     if (had !== txt) { a.textContent = txt; li._a = txt; if (had) anim(a, "tick"); }
     $(".row", li).setAttribute("aria-label",
-      `${t.title}, ${t.id}, ${t.stage}, ` + (t.state === "needs" ? `waiting ${txt}` : t.label));
+      `${t.title}, ${t.id}, ${t.stage}, ` + (t.state === "needs" ? `${waitWord(t).toLowerCase()} ${txt}` : t.label));
   }
   function updateRow(li, t, k) {
-    const key = [t.state, t.label, t.stage, t.title, t.project, k].join("|"), needs = t.state === "needs";
+    const key = [t.state, t.label, t.stage, t.title, t.project, t.waits, k].join("|"), needs = t.state === "needs";
     li._t = t;
     if (li._key !== key) {
       const rt = $(".rt", li);
       $(".row-title", li).textContent = t.title;
       // Needs-you rows show their wait age as the badge; the section already says "Needs you".
-      rt.replaceChildren(needs ? waitEl() : h("span", "when age"));
+      rt.replaceChildren(needs ? waitEl(t.waits === "approve" ? "Approve" : "") : h("span", "when age"));
       $(".row-meta", li).replaceChildren(h("span", "tid", t.id), h("span", "stage", t.stage),
         needs ? projEl(t) : stateEl(t));
       $(".row", li).dataset.s = t.state;
@@ -359,14 +360,24 @@ function applyTasks(byMap, j, first) {
     t.key = key;
     const label = t.state === "working" ? "Working" : cap1(String(a.state || "idle"));
     Object.assign(t, { title: a.title, project: a.project || "", stage: a.stage || "", label, at });
+    // A task that waits at a manual gate; its stage and Back to list come with the task read.
+    t.waits = a.waits === "approve" ? "approve" : null;
+    if (!t.waits) t.approve = null;
   });
   for (const id of [...byMap.keys()]) if (!seen.has(id)) byMap.delete(id);
   return arrivals;
 }
 
+// The row of a stage answer, shown at once; the next poll confirms it.
+function applyRow(t, a) {
+  const st = KIND[a.group] || "idle", label = st === "working" ? "Working" : cap1(String(a.state || "idle"));
+  Object.assign(t, { state: st, label, stage: a.stage || t.stage, key: a.state + "|" + a.updatedAt, hold: 0,
+    waits: a.waits === "approve" ? "approve" : null });
+}
+
 const api = {
-  applyTasks, arrivals, texts, parse, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
-  h, ic, age, stateEl, projEl, waitEl, fileRows, pane, listView,
+  applyTasks, applyRow, arrivals, texts, parse, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
+  h, ic, age, waitWord, stateEl, projEl, waitEl, fileRows, pane, listView,
 };
 if (typeof module !== "undefined") module.exports = api;
 else window.NxTerm = api;

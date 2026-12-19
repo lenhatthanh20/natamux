@@ -114,7 +114,8 @@ The saved setting stays on, but the listener does not start again while Strict i
 | Can | Cannot |
 | --- | --- |
 | Read open tasks with a workspace (not Done or Cancelled), needs-you first | Create or delete tasks |
-| Read the stage files of a task (text, up to 512 KB) | Edit files or move stages |
+| Read the stage files of a task (text, up to 512 KB) | Edit files |
+| Approve a stage that waits for you, or send it back with a reason | Skip, start or move stages in other ways |
 | Read the last 80 lines of any open terminal of the task, with its colours and text styles | Open or close terminals, type keys, resize |
 | Reply: text of 1 to 4000 characters, sent to the agent in the terminal on screen (refused when only a shell runs there) | Use git, GitHub or settings |
 | Sign out | Get push notifications |
@@ -144,9 +145,28 @@ The saved setting stays on, but the listener does not start again while Strict i
   caption="A task with three terminals. The agent that needs you is on screen. Made-up test data."
 />
 
+### Waiting for approval
+
+When a stage with a manual gate ends, the task waits for you to approve it. The phone lists it under **Needs you** with **Approve** and a wait time, and the banner says **T-0412 waits for approval**.
+
+- Open the task. Above the reply field, **Ready for approval: Spec** shows with two buttons.
+- **Approve** asks once more (**Approve Spec?**), then moves the task to the next stage. The phone cannot undo it.
+- **Send back** opens a sheet. Pick the stage under **Back to** (the same list as on the computer; it is hidden when there is only one), and type what should change. The reason is optional, up to 4000 characters.
+- The reply field stays, so you can still talk to the agent. A wait for approval shows no answer buttons.
+- If the task was approved on the computer in the meantime, the sheet closes with **This task no longer waits for approval**, and nothing is sent.
+
+<PhoneShots
+  shots={[
+    { src: '/screens/phone/approve', alt: 'A task that waits for approval on the phone. Above the reply field, Ready for approval: Implement shows with the Send back and Approve buttons.' },
+  ]}
+  caption="A task that waits for approval. Made-up test data."
+/>
+
+Only a stage that waits at its gate can be approved on the phone. **Approve anyway** on a stopped or questioning agent, **Skip** and **Start** stay on the computer.
+
 ## Audit log
 
-Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `revoke`, `logout`) go to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a code or a token is never logged. The log is capped at 1 MiB. Past that it moves to `mobile/audit.log.1`, and the older file is replaced. A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
+Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `approve`, `send-back`, `revoke`, `logout`) go to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a send back reason, a code or a token is never logged. The log is capped at 1 MiB. Past that it moves to `mobile/audit.log.1`, and the older file is replaced. A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
 
 ## Security model
 

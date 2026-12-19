@@ -203,3 +203,34 @@ test("applyTasks: a wait that changes with no hold drops the old screen and star
     assert.equal(t.fresh, false);
   }
 });
+
+test("applyTasks: a task in review waits for approval, and the wait leaves with its detail", () => {
+  const poll = (group, state, waits) => ({ tasks: [{ id: "T-1", title: "t", group, state, waits, updatedAt: "2026-12-19T10:00:00Z" }] });
+  const m = new Map();
+  assert.deepEqual(term.applyTasks(m, poll("working", "running", null), true), []);
+  const t = m.get("T-1");
+  assert.equal(t.waits, null);
+  // A new approval wait is an arrival, like any wait.
+  assert.deepEqual(term.applyTasks(m, poll("needs-you", "review", "approve"), false).map((x) => x.id), ["T-1"]);
+  assert.equal(t.state, "needs");
+  assert.equal(t.waits, "approve");
+  assert.equal(term.waitWord(t), "Approve");
+  t.approve = { stage: "spec" };
+  assert.deepEqual(term.applyTasks(m, poll("needs-you", "review", "approve"), false), []);
+  assert.deepEqual(t.approve, { stage: "spec" });
+  // Approved on the Mac: no wait, and the old stage detail goes too.
+  term.applyTasks(m, poll("working", "running", null), false);
+  assert.equal(t.waits, null);
+  assert.equal(t.approve, null);
+  assert.equal(term.waitWord({ waits: null }), "Waiting");
+});
+
+test("applyRow: the row of a stage answer shows at once", () => {
+  const t = { id: "T-1", state: "needs", waits: "approve", stage: "Spec", hold: 5 };
+  const row = { id: "T-1", group: "working", state: "running", stage: "plan", waits: null, updatedAt: "2026-12-19T10:00:01Z" };
+  term.applyRow(t, row);
+  assert.deepEqual(
+    { state: t.state, label: t.label, stage: t.stage, waits: t.waits, key: t.key, hold: t.hold },
+    { state: "working", label: "Working", stage: "plan", waits: null, key: "running|2026-12-19T10:00:01Z", hold: 0 },
+  );
+});

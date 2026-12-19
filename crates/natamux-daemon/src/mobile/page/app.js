@@ -4,7 +4,7 @@ const { M, later, anim, quiet } = NxMotion;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 // Server text only ever goes through textContent, never innerHTML (see term.js, runs.js).
-const { h, age, stateEl, projEl, waitEl, fileRows, cap1 } = NxTerm;
+const { h, age, waitWord, stateEl, projEl, waitEl, fileRows, cap1 } = NxTerm;
 const { api, down } = NxSession;
 const scr = $("#screen"), enc = encodeURIComponent;
 
@@ -88,7 +88,7 @@ setInterval(() => {
 /* ---------- task list poll ---------- */
 // The open task left the list (done or cancelled on the Mac): clear it and its reply, back to the list.
 function dropCur() {
-  S.cur = null; resetReply(); fol.reset();
+  S.cur = null; resetReply(); ap.reset(); fol.reset();
   if (S.depth) { Object.assign(S, { depth: 0, hide: "sink" }); layout(); }
 }
 let polling = null; // the session (S.ep) that has a poll in flight; an old one never blocks a new pairing
@@ -115,7 +115,7 @@ async function pollList() {
     // A new state or update time: the terminals of the task may have changed.
     if (S.tk !== cur.key) { S.tk = cur.key; loadTask(cur); }
   }
-  reconcileToast();
+  reconcileToast(); ap.paint(); // after the banner check: a wait that ended may leave a note
   arrivals.forEach(arrive);
 }
 // A task started to need you: the count has rolled; the banner follows 120 ms later, batched.
@@ -151,6 +151,7 @@ const stillWaits =(x) => byMap.get(x.id) === x && x.state === "needs";
 function reconcileToast() {
   S.arr = S.arr.filter(stillWaits);
   if (!toast.on()) { S.shown = []; return; }
+  if ($("#toast").dataset.note) return; // an approval note stays for its own 4 s
   const all = NxTerm.arrivals(S.shown.filter(stillWaits), [], S.depth > 0 ? S.cur : null);
   if (!all.length) { S.shown = []; toast.hide(); return; }
   const same = (x, i) => x === S.shown[i] && bannerKey(x) === S.keys[i]; // in-place rename: key differs
@@ -169,11 +170,13 @@ function showToast(arr) {
 // List: the end of the screen that no visible announced row touches. Task and file: under the nav row.
 const placeToast = () => (S.depth === 0 ? toast.place(S.shown.map((x) => rows[x.id])) : "nav");
 function fillToast(all) {
+  delete $("#toast").dataset.note;
   S.shown = all; S.keys = all.map(bannerKey);
   const t = all[0], many = all.length > 1, ids = all.map((x) => x.id).join(", ");
-  $("#toast-t").textContent = many ? `${all.length} tasks need you` : `${t.id} needs you`;
+  const one = t.waits === "approve" ? `${t.id} waits for approval` : `${t.id} needs you`;
+  $("#toast-t").textContent = many ? `${all.length} tasks need you` : one;
   $("#toast-d").textContent = many ? ids : t.title;
-  $("#toast-live").textContent = many ? `${all.length} tasks need you: ${ids}` : `${t.id} needs you: ${t.title}`;
+  $("#toast-live").textContent = many ? `${all.length} tasks need you: ${ids}` : `${one}: ${t.title}`;
   $("#toast").dataset.id = t.id;
 }
 /* ---------- task view ---------- */
@@ -254,7 +257,7 @@ function setTerms(t, list) {
 function fillMeta() {
   const t = S.cur, m = $("#t-meta"), v = face(t);
   $("#t-title").textContent = $("#f-title").textContent = t.title;
-  m.replaceChildren(v.state === "needs" ? waitEl("Waiting") : stateEl(v), h("span", "tid", t.id),
+  m.replaceChildren(v.state === "needs" ? waitEl(waitWord(t)) : stateEl(v), h("span", "tid", t.id),
     h("span", "stage", v.stage), projEl(t));
   if (m._k && m._k !== v.state) anim(m.firstElementChild, "pop");
   m._k = v.state; t._k = metaKey(t);
@@ -271,7 +274,9 @@ function setTab(k) {
   tp.fit(); fol.sync();
 }
 const pane = NxTerm.pane({
-  term, lines: linesEl, chipsEl, fol, fx: NxMotion, task: () => S.cur, needs: () => needs(S.cur), sent: () => S.justSent,
+  // An approval is answered with the bar, not with answer chips.
+  term, lines: linesEl, chipsEl, fol, fx: NxMotion, task: () => S.cur, sent: () => S.justSent,
+  needs: () => needs(S.cur) && S.cur.waits !== "approve",
   others: () => needsList().filter((x) => x !== S.cur).length, fresh: () => !!S.cur.fresh,
 });
 const refresh = pane.refresh;
@@ -326,8 +331,9 @@ async function loadTask(t) {
   t.filesErr = !r.ok || !r.j;
   // A failed read drops the cached rows: an old list must not look current.
   t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : [];
+  if (!t.filesErr) t.approve = r.j.approve || null;
   if (S.cur !== t) return;
-  renderFiles(t);
+  renderFiles(t); ap.paint();
   if (!t.filesErr) setTerms(t, r.j.terminals);
 }
 // Header and composer float over the terminal; keep its padding in step with their height.
@@ -351,7 +357,7 @@ function fillTask(t) {
   t.tn = name; t.pv = known ? S.vis : 0;
   $("#f-id").textContent = $("#back-file-l").textContent = t.id;
   $("#t-meta")._k = face(t).state; fol.reset(); pane.show(t); renderFiles(t);
-  resetReply(); // a reply still on its way belongs to the old open
+  resetReply(); ap.reset(); // a reply still on its way belongs to the old open
   tp.reset(); paintTerm();
   requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadTask(t);
 }
@@ -466,10 +472,16 @@ const reply = NxReply.composer({
   },
 });
 const setSend = reply.setSend, resetReply = reply.reset;
+/* ---------- approve or send back (approve.js) ---------- */
+const ap = NxApprove.setup({
+  S, api, down, unauth, toast, reload: (t) => { loadTask(t); pollList(); },
+  // The answer's row is on the task already; the next poll and task read confirm it.
+  done(t) { S.tk = t.key; renderList(); fillMeta(); refresh(); loadTask(t); },
+});
 /* ---------- pairing and sign out (session.js) ---------- */
 function showPairing() {
   Object.assign(S, { paired: false, depth: 0, hide: "sink", everOk: false, cur: null, ep: S.ep + 1 });
-  resetReply(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); layout();
+  resetReply(); ap.reset(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); layout();
 }
 const sess = NxSession.setup({
   paired: () => {
