@@ -7,6 +7,12 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.7.0 (2026-12-19)
+
+- Start a new task from the phone page, with a tab bar and a New task sheet.
+- The welcome screen is a checklist card.
+- The Title box in the Start a task and Add task dialogs matches the Labels box.
+
 ## v1.6.0 (2026-12-19)
 
 - Approve or send back a task that waits at a manual gate from the phone.
