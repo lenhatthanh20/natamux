@@ -294,7 +294,23 @@ fn quotes_opencode_prompts_for_the_selected_executable_type() {
 fn escapes_a_trailing_backslash_after_space_on_legacy_powershell() {
     assert_eq!(
         quote_argument("C:\\my work\\", WIN),
-        r"$(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'C:\my work\' } else { 'C:\my work\\' })"
+        r"$(if ($PSVersionTable.PSEdition -eq 'Desktop') { 'C:\my work\\' } else { 'C:\my work\' })"
+    );
+}
+
+#[test]
+fn keeps_a_single_trailing_backslash_for_a_spaced_opencode_batch_prompt_on_core() {
+    assert_eq!(
+        quote_opencode_argument("C:\\my work\\"),
+        r"$(if ($PSVersionTable.PSEdition -eq 'Desktop') { 'C:\my work\\' } else { 'C:\my work\' })"
+    );
+}
+
+#[test]
+fn does_not_double_a_trailing_backslash_after_a_quoted_opencode_prompt_on_core() {
+    assert_eq!(
+        quote_opencode_argument("say \"hi\"\\"),
+        r#"$(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { if ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \"hi\"\\' } else { 'say \"hi\"\' } } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'say "hi"\' } else { 'say \"hi\"\\' })"#
     );
 }
 

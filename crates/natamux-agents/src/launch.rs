@@ -159,12 +159,17 @@ pub fn quote_argument(value: &str, platform: Platform) -> String {
         // imported issues often hold. Doubling each one keeps it inside the string.
         Platform::Windows => {
             let plain = powershell_string(value, false);
-            if !powershell_needs_native_escape(value) {
+            if !value.contains('"') {
+                if ends_in_spaced_backslash(value) {
+                    let escaped = powershell_string(value, true);
+                    return format!(
+                        "$(if ($PSVersionTable.PSEdition -eq 'Desktop') {{ {escaped} }} else {{ {plain} }})"
+                    );
+                }
                 return plain;
             }
-            // PowerShell 5.1 passes a `"` unescaped to a native program, so the agent would see
-            // many arguments. 7.3+ escapes it itself (the variable is set only there), unless
-            // the user set it to `Legacy`, which passes like 5.1.
+            // The native mode that preserves quotes starts in PowerShell 7.3; 5.1 and Legacy
+            // need the escaped form.
             let escaped = powershell_string(value, true);
             let new_passing = "$PSNativeCommandArgumentPassing -notin $null,'Legacy'";
             format!("$(if ({new_passing}) {{ {plain} }} else {{ {escaped} }})")
@@ -175,27 +180,53 @@ pub fn quote_argument(value: &str, platform: Platform) -> String {
 
 fn quote_opencode_argument(value: &str) -> String {
     let plain = powershell_string(value, false);
-    if !powershell_needs_native_escape(value) {
+    if !value.contains('"') {
+        if ends_in_spaced_backslash(value) {
+            let escaped = powershell_string(value, true);
+            return format!(
+                "$(if ($PSVersionTable.PSEdition -eq 'Desktop') {{ {escaped} }} else {{ {plain} }})"
+            );
+        }
         return plain;
     }
     let escaped = powershell_string(value, true);
+    let escaped_core = powershell_string_without_trailing_slash_escape(value, true);
+    let batch_escaped = if ends_in_spaced_backslash(value) {
+        format!(
+            "if ($PSVersionTable.PSEdition -eq 'Desktop') {{ {escaped} }} else {{ {escaped_core} }}"
+        )
+    } else {
+        escaped.clone()
+    };
     let new_passing = "$PSNativeCommandArgumentPassing -notin $null,'Legacy'";
     // Batch shims need escaped quotes on every PowerShell mode; they also expand `%NAME%`.
     format!(
-        "$(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) {{ {escaped} }} \
+        "$(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) {{ {batch_escaped} }} \
          elseif ({new_passing}) {{ {plain} }} else {{ {escaped} }})"
     )
 }
 
-fn powershell_needs_native_escape(value: &str) -> bool {
-    value.contains('"') || (value.ends_with('\\') && value.chars().any(char::is_whitespace))
+fn ends_in_spaced_backslash(value: &str) -> bool {
+    value.ends_with('\\') && value.chars().any(char::is_whitespace)
 }
 
 /// A single-quoted PowerShell string. With `escape_double`, `"` gets the Windows command line
-/// escape: a backslash before it, and the backslashes just before it doubled. Trailing
-/// backslashes are doubled only when 5.1 wraps the value in quotes, which it does for whitespace.
+/// escape: a backslash before it, and the backslashes just before it doubled. The legacy form
+/// also doubles trailing backslashes for spaced arguments; PowerShell Core does not need that.
 fn powershell_string(value: &str, escape_double: bool) -> String {
-    let wrapped = escape_double && value.contains(char::is_whitespace);
+    powershell_string_with_trailing_escape(value, escape_double, true)
+}
+
+fn powershell_string_without_trailing_slash_escape(value: &str, escape_double: bool) -> String {
+    powershell_string_with_trailing_escape(value, escape_double, false)
+}
+
+fn powershell_string_with_trailing_escape(
+    value: &str,
+    escape_double: bool,
+    escape_trailing_slash: bool,
+) -> String {
+    let wrapped = escape_double && escape_trailing_slash && value.contains(char::is_whitespace);
     let mut out = String::from("'");
     let mut slashes = 0;
     for c in value.chars() {
