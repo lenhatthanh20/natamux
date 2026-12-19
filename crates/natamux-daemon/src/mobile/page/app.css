@@ -358,8 +358,8 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
 /* The agent's last question: one warm card built from its lines. */
 .ln-q{background:var(--q-bg);color:var(--text);margin:0 -10px;padding:0 12px 0 10px;
  box-shadow:inset 3px 0 0 var(--warn)}
-.ln-q.q-first{margin-top:10px;padding-top:9px;border-radius:4px 10px 0 0;
- font:600 13px/1.4 system-ui,-apple-system,sans-serif;letter-spacing:-.005em}
+.ln-q.q-first{margin-top:10px;padding-top:9px;border-radius:4px 10px 0 0}
+.ln-q.q-ask{font:600 13px/1.4 system-ui,-apple-system,sans-serif;letter-spacing:-.005em}
 .ln-q.q-last{margin-bottom:6px;padding-bottom:9px;border-radius:0 0 10px 4px}
 .ln-q.q-first.q-last{border-radius:4px 10px 10px 4px}
 .pane[data-pane=term]::before,.pane[data-pane=term]::after{content:"";position:absolute;left:0;right:0;height:28px;

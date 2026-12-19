@@ -1,0 +1,20 @@
+{
+  "lines": [
+    [{"t": "──────────────────────────────────────────────────────────────────────────", "fg": 8}],
+    [{"t": "> please rename the config loader                                         ", "bg": 8}],
+    [],
+    [{"t": "⏺", "fg": 15}, {"t": " I renamed the loader and updated the two callers. The tests pass."}],
+    [],
+    [{"t": "  Do you want me to also rename the old test file so it matches the new"}],
+    [{"t": "  loader name too?"}],
+    [],
+    [{"t": "✻", "fg": 3}, {"t": " Worked for 42s", "d": true}],
+    [],
+    [{"t": "──────────────────────────────────────────────────────────────────────────", "fg": 8}],
+    [{"t": "❯ "}],
+    [{"t": "──────────────────────────────────────────────────────────────────────────", "fg": 8}],
+    [{"t": "  model-x · ~/work/demo · main", "d": true}],
+    [{"t": "  ⏵⏵ edits on", "fg": 5}, {"t": " (shift+tab to cycle)", "d": true}]
+  ],
+  "cursor": {"line": 11, "shown": true}
+}

@@ -136,6 +136,7 @@ The saved setting stays on, but the listener does not start again while Strict i
 - A reply goes to the terminal on screen. In a plain shell the reply field is off: **No agent runs in this terminal**.
 - If the terminal on screen closes on the computer while you type, your text is kept and is not sent. The note names the terminal now on screen, and **Send to …** sends the text there.
 - The lines keep the colours, bold, dim, italic, underline and inverse of the terminal. Frames of box characters are drawn as thin lines, so they do not break into rows of dashes on a narrow screen. The screen is read every 3 s, and unchanged lines are not sent again.
+- The agent's own input box and the status rows under it are not shown, because the reply field takes their place. They stay on screen when the page cannot tell them from a menu or a question, and in a plain shell.
 
 <PhoneShots
   shots={[

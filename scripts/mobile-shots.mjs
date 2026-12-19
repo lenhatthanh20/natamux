@@ -23,6 +23,7 @@ const FILES = {
   "/motion.js": ["motion.js", "text/javascript; charset=utf-8"], "/runs.js": ["runs.js", "text/javascript; charset=utf-8"],
   "/pick.js": ["pick.js", "text/javascript; charset=utf-8"], "/session.js": ["session.js", "text/javascript; charset=utf-8"],
   "/reply.js": ["reply.js", "text/javascript; charset=utf-8"], "/term.css": ["term.css", "text/css; charset=utf-8"],
+  "/prompt.js": ["prompt.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
 };
@@ -40,7 +41,7 @@ let replyGate = null, fileGate = null, fileText = null, listGate = null, screen4
 let detailGate = null, extraFile = null; // hold one detail answer made now; add a file to later answers
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), "utf8");
 // Terminals: the list of a task (terms(id), else one agent in terminal 1), a screen per terminal
-// (text or lines), and every screen read with its query.
+// (text, lines, or { lines, cursor }), and every screen read with its query.
 let terms = null, termScreens = {};
 const screenReads = [];
 const tm = (name, stage, group = "idle", agent = "claude") => ({ name, stage, agent: stage ? agent : null, state: "running", group });
@@ -56,11 +57,11 @@ function screenAnswer(id, url) {
   screenReads.push({ id, terminal: asked, rev });
   const open = terms && terms(id);
   if (open && !open.some((x) => x.name === terminal)) return null;
-  const own = termScreens[terminal];
-  const lines = screenText !== null ? plain(screenText) : own ? (typeof own === "string" ? plain(own) : own)
+  const own = termScreens[terminal], cursor = own && own.lines ? own.cursor : undefined;
+  const lines = screenText !== null ? plain(screenText) : own ? (typeof own === "string" ? plain(own) : own.lines || own)
     : [...fixtureLines(SCREENS[id] || "none"), ...(screenTail ? plain(screenTail) : [])];
   const now = createHash("sha1").update(terminal + JSON.stringify(lines)).digest("hex").slice(0, 12);
-  return rev === now ? { terminal, rev: now, same: true } : { terminal, rev: now, lines };
+  return rev === now ? { terminal, rev: now, same: true } : { terminal, rev: now, lines, ...(cursor !== undefined && { cursor }) };
 }
 // "-120s" in since and updatedAt means 120 s ago, so wait ages stay the same on every run.
 let clock = Date.now(); // one clock per scenario, so an unchanged task keeps its updatedAt between polls
@@ -1710,6 +1711,41 @@ await withPage({}, async (page) => {
   });
   check("-", "terminal names and runs are text; only a checked colour reaches the style",
     m.pill === XSS && m.imgs === 0 && dialogs === 0 && m.styles === "color: rgb(0, 255, 0);", JSON.stringify(m));
+});
+
+/* ---------- terminals: an agent's own input area is cut; a plain shell keeps it ---------- */
+const withCursor = (name) => JSON.parse(fixture(`screen-${name}.json`));
+const openWith = async (page, has) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForFunction((x) => document.querySelector("#lines").textContent.includes(x), has);
+  await settle(page, 600);
+  return page.evaluate(() => ({ ln: [...document.querySelectorAll("#lines .ln")].map((e) => e.textContent),
+    ask: document.querySelectorAll("#lines .q-ask").length, off: document.querySelector("#reply").disabled }));
+};
+for (const scheme of ["light", "dark"]) {
+  terms = () => [tm("1", "implement", "working", "cursor-agent")];
+  termScreens = { 1: withCursor("prompt-cursor-working") };
+  await inState("list", { scheme }, async (page) => {
+    const m = await openWith(page, "Thinking");
+    await page.screenshot({ path: path.join(OUT, `${scheme}-9-input-band-cut.png`) });
+    check("-", `${scheme}: an agent's band input and the status rows under it are cut; the reply field is on`,
+      !m.ln.some((t) => t.includes("Add a follow-up")) && /Thinking/.test(m.ln.at(-1)) && !m.off, JSON.stringify(m.ln.slice(-3)));
+  });
+  terms = () => [tm("1", "review", "needs-you")];
+  termScreens = { 1: withCursor("prompt-claude") };
+  await inState("list", { scheme }, async (page) => {
+    const m = await openWith(page, "Worked for");
+    await page.screenshot({ path: path.join(OUT, `${scheme}-10-input-box-cut.png`) });
+    check("-", `${scheme}: a question over 2 rows is one card; the input box and status rows are cut`,
+      m.ask === 2 && !m.ln.some((t) => t.includes("edits on") || t.trim() === "❯"), JSON.stringify({ ask: m.ask, ln: m.ln.slice(-3) }));
+  });
+}
+terms = () => [tm("1", null)];
+termScreens = { 1: withCursor("prompt-claude") };
+await inState("list", {}, async (page) => {
+  const m = await openWith(page, "Worked for");
+  check("-", "a plain shell keeps the same input box on screen", m.ln.some((t) => t.trim() === "❯") && m.off,
+    JSON.stringify(m.ln.slice(-5)));
 });
 terms = null; termScreens = {};
 

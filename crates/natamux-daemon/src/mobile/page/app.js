@@ -209,6 +209,8 @@ function face(t) {
 const needs = (t) => face(t).state === "needs";
 // A reply goes to an agent only. No terminal known yet, or none open: as before, the daemon decides.
 const canReply = (t) => !t || !(t.terms || []).length || !!(termOf(t) && termOf(t).agent);
+// An agent runs in the terminal on screen: only then its own input area is cut (prompt.js).
+const agentOn = (t) => !!(termOf(t) && termOf(t).agent);
 const tp = NxPick.picker({
   els: { box: $("#tpick"), row: $("#tp-row"), all: $("#tp-all"), allDot: $("#tp-all-dot"), allN: $("#tp-all-n"),
     scrim: $("#tscrim"), sheet: $("#tsheet"), list: $("#ts-list") },
@@ -244,12 +246,20 @@ function setTerms(t, list) {
     if (gone && !t.repick && ta.value.trim()) S.hold = { from: was ? NxPick.label(was) : "Terminal " + t.tn };
     const first = t.pv !== S.vis; // the visit has its terminal from here on: screen reads may start
     t.repick = false; t.pv = S.vis; showTerm(t, NxPick.pick(t.terms, t.stage));
-    if (first) loadScreen();
+    if (recut(t) || first) loadScreen();
     return;
   }
   // The terminal on screen started to wait: its choices come only from a read that starts now.
   if (was && was.group !== "needs-you" && now.group === "needs-you") { t.wn = (t.wn || 0) + 1; t.fresh = false; loadScreen(); }
+  if (recut(t)) loadScreen();
   paintTerm();
+}
+// An agent started or ended in the terminal on screen: a `same` answer has no lines to cut again,
+// so the next read must ask without `rev`. Also on a reopened task whose last read was of the other state.
+function recut(t) {
+  if (!t.rev || t.cut === agentOn(t)) return false;
+  Object.assign(t, { rev: null, wn: (t.wn || 0) + 1 });
+  return true;
 }
 function fillMeta() {
   const t = S.cur, m = $("#t-meta"), v = face(t);
@@ -308,7 +318,11 @@ async function loadScreen() {
   if (!tn && t.terms && !t.terms.length && typeof r.j.terminal === "string") { t.tn = r.j.terminal; loadTask(t); }
   t.rev = typeof r.j.rev === "string" ? r.j.rev : null;
   if (r.j.same) { if (!was) refresh(); return; }
-  const next = NxRuns.screenLines(r.j.lines), m = NxTerm.merge(t.term, next);
+  // The agent's input area is cut before the merge, so the card and the chips never see it.
+  // More than 80 lines would shift the cursor index; the daemon never sends that.
+  const full = NxRuns.screenLines(r.j.lines), cur = r.j.lines.length <= 80 ? r.j.cursor : null;
+  t.cut = agentOn(t);
+  const next = t.cut ? NxPrompt.cut(full, cur) : full, m = NxTerm.merge(t.term, next, full.length >= 80);
   if (m.mode === "append") pane.append(m.added); else if (m.mode === "rebuild") pane.rebuild(next);
   else if (!was) refresh(); // same lines as the cache: the choices come back now
 }

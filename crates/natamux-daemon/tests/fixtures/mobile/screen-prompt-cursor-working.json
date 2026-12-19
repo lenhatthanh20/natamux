@@ -1,0 +1,16 @@
+{
+  "lines": [
+    [{"t": "  I will update the loader now."}],
+    [],
+    [{"t": " "}, {"t": "⠴", "fg": 6}, {"t": " Thinking  "}, {"t": "36.17k tokens", "d": true}],
+    [],
+    [{"t": " "}, {"t": "                                                                        ", "bg": 233}],
+    [{"t": " "}, {"t": "→ ", "d": true, "bg": 233}, {"t": "A", "x": true, "bg": 233}, {"t": "dd a follow-up", "d": true, "bg": 233}, {"t": "                                        ", "bg": 233}, {"t": "ctrl+c to stop", "d": true, "bg": 233}, {"t": " ", "bg": 233}],
+    [{"t": " "}, {"t": "                                                                        ", "bg": 233}],
+    [],
+    [{"t": "  model-x", "d": true}],
+    [{"t": "  ~/work/demo · main", "d": true}],
+    [{"t": "  1 file changed", "d": true}]
+  ],
+  "cursor": {"line": null, "shown": false}
+}

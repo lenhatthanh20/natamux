@@ -1,0 +1,21 @@
+{
+  "lines": [
+    [{"t": " "}, {"t": "                                                                        ", "bg": 235}],
+    [{"t": " "}, {"t": " please check why the loader reads the file twice                       ", "bg": 235}],
+    [{"t": " "}, {"t": " and fix it                                                             ", "bg": 235}],
+    [{"t": " "}, {"t": "                                                                        ", "bg": 235}],
+    [],
+    [{"t": "  I looked at the loader. It reads the file twice, once to check it and"}],
+    [{"t": "  once to parse it. The fix is in the second read."}],
+    [],
+    [],
+    [{"t": " "}, {"t": "                                                                        ", "bg": 233}],
+    [{"t": " "}, {"t": "→ ", "d": true, "bg": 233}, {"t": "A", "x": true, "bg": 233}, {"t": "dd a follow-up", "d": true, "bg": 233}, {"t": "                                                       ", "bg": 233}],
+    [{"t": " "}, {"t": "                                                                        ", "bg": 233}],
+    [],
+    [{"t": "  model-x", "d": true}],
+    [{"t": "  ~/work/demo · main", "d": true}],
+    [{"t": "  1 file changed", "d": true}]
+  ],
+  "cursor": {"line": null, "shown": false}
+}

@@ -244,13 +244,25 @@ impl Screen {
     /// The rows of `last_lines`, each as runs of cells with the same style. A row whose line
     /// goes on in the next row is one line with it, so a client wraps it at its own width.
     pub fn last_rows(&self, max: usize) -> Vec<Vec<Run>> {
+        self.last_rows_cursor(max).0
+    }
+
+    /// `last_rows`, and the index of the line that holds the cursor. None when the cursor is
+    /// under the last row with text, or above the rows read.
+    pub fn last_rows_cursor(&self, max: usize) -> (Vec<Vec<Run>>, Option<usize>) {
+        // The copy writes the cursor where the live screen has it (`write_grid`).
         if let Some(all) = self.all_as_cells(max) {
-            return all.last_rows(max);
+            return all.last_rows_cursor(max);
         }
         let grid = self.term.grid();
+        let at = grid.cursor.point.line.0;
         let mut lines = Vec::new();
         let mut line = Vec::new();
+        let mut cursor = None;
         for row in last_range(grid, max) {
+            if row == at {
+                cursor = Some(lines.len());
+            }
             push_runs(&mut line, grid, row);
             if !ends_wrapped(grid, row) {
                 lines.push(std::mem::take(&mut line));
@@ -259,7 +271,12 @@ impl Screen {
         if !line.is_empty() {
             lines.push(line);
         }
-        lines
+        (lines, cursor)
+    }
+
+    /// The terminal shows its cursor (no `ESC[?25l` in force).
+    pub fn cursor_shown(&self) -> bool {
+        self.term.mode().contains(TermMode::SHOW_CURSOR)
     }
 
     /// A copy that keeps the whole history as cells, when the last `max` lines reach into the
