@@ -286,7 +286,7 @@ fn keeps_double_quotes_for_powershell_5_and_7() {
 fn quotes_opencode_prompts_for_the_selected_executable_type() {
     assert_eq!(
         quote_opencode_argument("Write \"## Revision N\""),
-        r#"$(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'Write \"## Revision N\"' } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'Write "## Revision N"' } else { 'Write \"## Revision N\"' })"#
+        r#"$(if ($PSNativeCommandArgumentPassing -eq 'Standard') { 'Write "## Revision N"' } elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'Write \"## Revision N\"' } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'Write "## Revision N"' } else { 'Write \"## Revision N\"' })"#
     );
 }
 
@@ -295,6 +295,14 @@ fn escapes_a_trailing_backslash_after_space_on_legacy_powershell() {
     assert_eq!(
         quote_argument("C:\\my work\\", WIN),
         r"$(if ($PSVersionTable.PSEdition -eq 'Desktop') { 'C:\my work\\' } else { 'C:\my work\' })"
+    );
+}
+
+#[test]
+fn keeps_a_single_trailing_backslash_for_quoted_core_arguments_in_legacy_mode() {
+    assert_eq!(
+        quote_argument("say \"hi\"\\", WIN),
+        r#"$(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'say "hi"\' } elseif ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \"hi\"\\' } else { 'say \"hi\"\' })"#
     );
 }
 
@@ -310,7 +318,7 @@ fn keeps_a_single_trailing_backslash_for_a_spaced_opencode_batch_prompt_on_core(
 fn does_not_double_a_trailing_backslash_after_a_quoted_opencode_prompt_on_core() {
     assert_eq!(
         quote_opencode_argument("say \"hi\"\\"),
-        r#"$(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { if ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \"hi\"\\' } else { 'say \"hi\"\' } } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'say "hi"\' } else { 'say \"hi\"\\' })"#
+        r#"$(if ($PSNativeCommandArgumentPassing -eq 'Standard') { 'say "hi"\' } elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { if ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \"hi\"\\' } else { 'say \"hi\"\' } } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'say "hi"\' } else { if ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \"hi\"\\' } else { 'say \"hi\"\' } })"#
     );
 }
 

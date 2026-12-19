@@ -172,6 +172,12 @@ pub fn quote_argument(value: &str, platform: Platform) -> String {
             // need the escaped form.
             let escaped = powershell_string(value, true);
             let new_passing = "$PSNativeCommandArgumentPassing -notin $null,'Legacy'";
+            if ends_in_spaced_backslash(value) {
+                let escaped_core = powershell_string_without_trailing_slash_escape(value, true);
+                return format!(
+                    "$(if ({new_passing}) {{ {plain} }} elseif ($PSVersionTable.PSEdition -eq 'Desktop') {{ {escaped} }} else {{ {escaped_core} }})"
+                );
+            }
             format!("$(if ({new_passing}) {{ {plain} }} else {{ {escaped} }})")
         }
         Platform::Posix => format!("'{}'", value.replace('\'', "'\\''")),
@@ -191,7 +197,7 @@ fn quote_opencode_argument(value: &str) -> String {
     }
     let escaped = powershell_string(value, true);
     let escaped_core = powershell_string_without_trailing_slash_escape(value, true);
-    let batch_escaped = if ends_in_spaced_backslash(value) {
+    let legacy_escaped = if ends_in_spaced_backslash(value) {
         format!(
             "if ($PSVersionTable.PSEdition -eq 'Desktop') {{ {escaped} }} else {{ {escaped_core} }}"
         )
@@ -199,10 +205,12 @@ fn quote_opencode_argument(value: &str) -> String {
         escaped.clone()
     };
     let new_passing = "$PSNativeCommandArgumentPassing -notin $null,'Legacy'";
-    // Batch shims need escaped quotes on every PowerShell mode; they also expand `%NAME%`.
+    let standard = "$PSNativeCommandArgumentPassing -eq 'Standard'";
+    // Batch shims expand `%NAME%`; Standard mode preserves quotes without batch escaping.
     format!(
-        "$(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) {{ {batch_escaped} }} \
-         elseif ({new_passing}) {{ {plain} }} else {{ {escaped} }})"
+        "$(if ({standard}) {{ {plain} }} \
+         elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) {{ {legacy_escaped} }} \
+         elseif ({new_passing}) {{ {plain} }} else {{ {legacy_escaped} }})"
     )
 }
 

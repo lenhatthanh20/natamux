@@ -627,7 +627,7 @@ fn quotes_windows_opencode_prompt_for_a_batch_shim_and_native_executable() {
     };
     assert_eq!(
         new_agent("opencode", options),
-        "& $(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'opencode.cmd' } else { 'opencode' }) --prompt $(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'Write \\\"## Revision N\\\"' } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'Write \"## Revision N\"' } else { 'Write \\\"## Revision N\\\"' })"
+        "& $(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'opencode.cmd' } else { 'opencode' }) --prompt $(if ($PSNativeCommandArgumentPassing -eq 'Standard') { 'Write \"## Revision N\"' } elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'Write \\\"## Revision N\\\"' } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'Write \"## Revision N\"' } else { 'Write \\\"## Revision N\\\"' })"
     );
 }
 
