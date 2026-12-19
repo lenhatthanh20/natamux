@@ -286,7 +286,7 @@ fn keeps_double_quotes_for_powershell_5_and_7() {
 fn quotes_opencode_prompts_for_the_selected_executable_type() {
     assert_eq!(
         quote_opencode_argument("Write \"## Revision N\""),
-        r#"$(if ($PSNativeCommandArgumentPassing -eq 'Standard') { 'Write "## Revision N"' } elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'Write \"## Revision N\"' } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'Write "## Revision N"' } else { 'Write \"## Revision N\"' })"#
+        r##"$(if ($PSNativeCommandArgumentPassing -eq 'Standard') { 'Write "## Revision N"' } elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'Write \"## Revision N\"' } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'Write "## Revision N"' } else { 'Write \"## Revision N\"' })"##
     );
 }
 
