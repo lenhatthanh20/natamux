@@ -52,7 +52,11 @@ async fn without_a_device_cookie_the_new_task_routes_are_401() {
     let bearer = format!("Bearer {TOKEN}");
     let agent = format!("Bearer {}", d.agent_token("T-0001"));
     for path in paths {
-        assert_eq!(phone.send(Method::GET, path, &[], None).await.status, 401, "{path}");
+        assert_eq!(
+            phone.send(Method::GET, path, &[], None).await.status,
+            401,
+            "{path}"
+        );
         for token in [&bearer, &agent] {
             let headers = [("authorization", token.as_str())];
             let answer = phone.send(Method::GET, path, &headers, None).await;
@@ -65,7 +69,9 @@ async fn without_a_device_cookie_the_new_task_routes_are_401() {
         if let Some(token) = token {
             headers.push(("authorization", token.as_str()));
         }
-        let answer = phone.send(Method::POST, "/workspaces", &headers, Some(&body())).await;
+        let answer = phone
+            .send(Method::POST, "/workspaces", &headers, Some(&body()))
+            .await;
         assert_eq!(answer.status, 401);
     }
     assert_eq!(task_count(&d).await, 0);
@@ -118,7 +124,10 @@ async fn a_good_body_starts_the_task_and_logs_it_without_its_text() {
     assert_eq!(list["tasks"][0]["id"], "T-0001", "{list}");
     let lines = create_lines(&d);
     assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].contains("task=T-0001 len=- result=ok"), "{lines:?}");
+    assert!(
+        lines[0].contains("task=T-0001 len=- result=ok"),
+        "{lines:?}"
+    );
     let audit = std::fs::read_to_string(d.root.join("data/mobile/audit.log")).unwrap();
     assert!(!audit.contains(SECRET_TITLE) && !audit.contains(SECRET_NOTES));
 }
@@ -137,17 +146,25 @@ async fn a_bad_body_is_400_and_makes_no_task() {
         assert_eq!(answer.json()["error"], "invalid_request");
     }
     let unknown = json!({ "title": "x", "repo": "nope" });
-    assert_eq!(phone.post("/workspaces", &token, &unknown).await.status, 404);
+    assert_eq!(
+        phone.post("/workspaces", &token, &unknown).await.status,
+        404
+    );
     assert_eq!(task_count(&d).await, 0);
     let lines = create_lines(&d);
     assert_eq!(lines.len(), 5, "{lines:?}");
-    assert!(lines.iter().all(|line| line.contains("task=- len=- result=refused")));
+    assert!(
+        lines
+            .iter()
+            .all(|line| line.contains("task=- len=- result=refused"))
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_untrusted_project_is_409_and_makes_no_task() {
     let (d, phone, token) = phone_on("mobile-new-untrusted").await;
-    let checked = r#"{"stages":[{"id":"test","kind":"agent","gate":"auto","check":"pnpm test"}]}"#;
+    // A valid pipeline: a file with errors falls back to the defaults, which run no command.
+    let checked = r#"{"stages":[{"id":"context","kind":"context","gate":"manual"},{"id":"test","kind":"agent","gate":"auto","check":"pnpm test"}]}"#;
     std::fs::write(d.repo().join(".natamux.json"), checked).unwrap();
     // The daemon looks at the settings file again after a second.
     tokio::time::sleep(Duration::from_millis(1100)).await;

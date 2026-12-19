@@ -5,7 +5,7 @@ const $ = (s) => document.querySelector(s);
 
 function setup({ S, byMap, rows, scr, go }) {
   const toast = NxMotion.toast($("#toast"), scr, () => { const id = $("#toast").dataset.id; toast.hide(); go(id); },
-    $("#list-scroll"));
+    $("#list-scroll"), $("#tabbar"));
   // An announced task that left the list, or no longer waits, is not announced any more.
   const bannerKey = (x) => `${x.id}|${x.title}`;
   const stillWaits = (x) => byMap.get(x.id) === x && x.state === "needs";

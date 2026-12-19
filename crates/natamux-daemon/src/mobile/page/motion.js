@@ -242,7 +242,8 @@ function shrink(mo, row, b, v) {
 }
 
 // Notification banner at a place ("bottom", "top" or "nav"): stays 4 s, paused while touched.
-function toast(el, scr, onTap, sc) {
+// bar: a bar over the list's bottom edge; a row behind it is not visible.
+function toast(el, scr, onTap, sc, bar) {
   let t;
   const on = () => el.dataset.on === "true";
   const hide = () => { clearTimeout(t); el.dataset.on = "false"; sc.style.paddingBottom = ""; };
@@ -261,11 +262,12 @@ function toast(el, scr, onTap, sc) {
   // Neither: bottom, and the list scrolls up past the banner.
   const place = (lis) => {
     const op = el.offsetParent.getBoundingClientRect(), gap = 8;
+    const floor = bar && bar.offsetParent ? bar.getBoundingClientRect().top - op.top : op.height;
     sc.style.paddingBottom = ""; // a recheck starts from the plain list
     const measure = () => lis.filter((li) => li && li.offsetParent).map((li) => {
       const r = li.getBoundingClientRect(), dy = new DOMMatrix(getComputedStyle(li).transform).m42;
       return [r.top - op.top - dy, r.bottom - op.top - dy];
-    }).filter(([a, b]) => b > 0 && a < op.height);
+    }).filter(([a, b]) => b > 0 && a < floor);
     const box = measure();
     const spot = (at) => {
       quiet([el], () => { el.dataset.at = at; });
@@ -273,7 +275,7 @@ function toast(el, scr, onTap, sc) {
     };
     const clear = ([a, b]) => box.every(([ra, rb]) => rb <= a || ra >= b);
     // An arrival in the last 170 px prefers the clear top spot.
-    const low = box.some(([, rb]) => rb > op.height - 170);
+    const low = box.some(([, rb]) => rb > floor - 170);
     if (low && clear(spot("top"))) return "top";
     const bottom = spot("bottom");
     if (clear(bottom)) return "bottom";

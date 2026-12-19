@@ -2,7 +2,7 @@
 // (CI only). The fixture routes live here so the main script only hands requests over.
 import path from "node:path";
 
-// Test hooks: the answer of POST /workspaces (status, or "net"), every body sent, rows made.
+// Test hooks: the answer of POST /workspaces (a status; "net" is ended in the browser), every body sent, rows made.
 export const nt = { post: 202, bodies: [], made: [] };
 const NEW_ROW = (title) => ({ id: "T-0502", title, project: "natamux", stage: "Spec", state: "running",
   group: "working", since: "-1s", updatedAt: "-1s" });
@@ -18,7 +18,6 @@ export async function newTaskRoute(req, url, parts, { json, readBody, fixture })
   if (req.method !== "POST" || url.pathname !== "/workspaces") return false;
   const body = JSON.parse((await readBody(req)) || "{}");
   nt.bodies.push(body);
-  if (nt.post === "net") return req.socket.destroy(), true;
   if (nt.post === 409) return json(409, { error: "conflict", message: "Task id T-77 is already used" }), true;
   if (nt.post !== 202) return json(nt.post, { error: "internal", message: "Failed." }), true;
   nt.made.push(NEW_ROW(body.title));
@@ -182,6 +181,10 @@ export async function newTaskChecks({ inState, check, settle, OUT }) {
     for (const scheme of fail === 409 ? ["light", "dark"] : ["light"]) {
       reset(); nt.post = fail;
       await inState("list", { scheme }, async (page) => {
+        // A dropped socket would make Chromium send the POST again on its own, so the browser ends it here.
+        if (fail === "net") {
+          await page.route("**/workspaces", (r) => { nt.bodies.push(JSON.parse(r.request().postData() || "{}")); return r.abort("connectionreset"); });
+        }
         await openSheet(page);
         await page.fill("#nt-title", "T-77: Phone task");
         await page.fill("#nt-notes", "keep me");
@@ -204,7 +207,9 @@ export async function newTaskChecks({ inState, check, settle, OUT }) {
     const MB = 1000000, file = (name, size) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(size, 97) });
     await page.setInputFiles("#nt-files", [file("big.bin", 21 * MB)]);
     const big = await page.evaluate(() => document.querySelector("#nt-files-list").textContent);
-    await page.setInputFiles("#nt-files", [file("a.bin", 19 * MB), file("b.bin", 19 * MB), file("c.bin", 19 * MB)]);
+    // Playwright refuses one call over 50 MB, so c.bin goes in a second call.
+    await page.setInputFiles("#nt-files", [file("a.bin", 19 * MB), file("b.bin", 19 * MB)]);
+    await page.setInputFiles("#nt-files", [file("c.bin", 19 * MB)]);
     const total = await page.evaluate(() => document.querySelector("#nt-files-list").textContent);
     await page.click("#nt-files-list .nt-chip-x");
     await page.click("#nt-files-list .nt-chip-x");

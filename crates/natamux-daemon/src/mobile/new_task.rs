@@ -35,7 +35,10 @@ fn labels_by_use<'a>(lists: impl IntoIterator<Item = &'a [String]>) -> Vec<Strin
     }
     let mut names: Vec<(&str, usize)> = count.into_iter().collect();
     names.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
-    names.into_iter().map(|(name, _)| name.to_string()).collect()
+    names
+        .into_iter()
+        .map(|(name, _)| name.to_string())
+        .collect()
 }
 
 /// The agents the daemon can start, as the desktop picker names them. `base` gives the model
@@ -183,7 +186,11 @@ mod tests {
 
     #[test]
     fn labels_go_most_used_first_then_by_name() {
-        let tasks = [list(&["ui", "bug"]), list(&["bug"]), list(&["docs", "ui", "bug"])];
+        let tasks = [
+            list(&["ui", "bug"]),
+            list(&["bug"]),
+            list(&["docs", "ui", "bug"]),
+        ];
         let got = labels_by_use(tasks.iter().map(Vec::as_slice));
         assert_eq!(got, ["bug", "ui", "docs"]);
         assert!(labels_by_use(std::iter::empty::<&[String]>()).is_empty());
