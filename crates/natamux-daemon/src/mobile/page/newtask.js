@@ -191,9 +191,12 @@ function setup(d) {
   }
   const discard = () => { s = fresh(); err = null; close(); };
   // Esc first, so an open action sheet takes its own Escape (registered after this one).
+  // Stop the event once handled: requestClose may open the Discard sheet, whose own
+  // Escape handler would otherwise close it in the same key press.
   addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !isOpen || document.querySelector(".scrim[data-on=true]")) return;
     requestClose();
+    e.stopImmediatePropagation();
   });
   const dis = NxMotion.sheet($("#nt-dis-scrim"), $("#nt-dis-no"), $("#nt-dis-yes"), discard);
   // An untouched form closes at once; a touched one asks first.
