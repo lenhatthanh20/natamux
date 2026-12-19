@@ -1,0 +1,7 @@
+{
+  "settings": {
+    "context": { "sources": [{ "type": "manual" }, { "type": "github-issue" }, { "type": "skill", "name": "jira" }] },
+    "git": {}
+  },
+  "found": true
+}

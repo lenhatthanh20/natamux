@@ -174,10 +174,9 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
 .ptr svg{width:28px;height:28px;display:block}
 .ptr line{stroke:currentColor;stroke-width:2.6;stroke-linecap:round;opacity:0}
 /* ---- list head: brand, one sentence that answers "does anything need me?", status, meter ---- */
-.nav-acts{margin-left:auto;display:flex;position:relative}
 .hd{padding:var(--sat) max(20px,var(--sar)) 0 max(20px,var(--sal));
  margin:0 calc(-1 * max(16px,var(--sar))) 0 calc(-1 * max(16px,var(--sal)))}
-/* The brand shares the nav row; the nav buttons sit on its right. */
+/* The brand shares the nav row; its right part stays clear for the nav title. */
 .brand{display:flex;align-items:center;gap:9px;height:44px;margin:0 96px 0 0;font-size:15px;font-weight:650;
  letter-spacing:-.01em}
 /* The outer viewBox crops the symbol to its tile; the symbol itself is untouched. */
@@ -350,7 +349,7 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
  padding:calc(var(--hh,180px) + 12px) max(20px,var(--sar)) calc(var(--ch,100px) + 16px) max(20px,var(--sal));
  overscroll-behavior:contain}
 .term:focus-visible{outline-offset:-2px}
-.lines{font:11px/1.5 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;
+.lines{font:10px/1.5 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;
  overflow-wrap:anywhere}
 .ln:empty::before{content:"\00a0"}
 /* Lines before the question step back so the question reads first. */

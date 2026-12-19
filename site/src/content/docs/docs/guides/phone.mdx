@@ -1,12 +1,12 @@
 ---
 title: Use Natamux from your phone
-description: Check tasks and answer an agent from a phone over your private network. Set it up with Tailscale, pair a phone, revoke it, and see what Tailscale can and cannot see.
+description: Check tasks, answer an agent and start a task from a phone over your private network. Set it up with Tailscale, pair a phone, revoke it, and see what Tailscale can and cannot see.
 ---
 
 import Figure from '../../../../components/Figure.astro'
 import PhoneShots from '../../../../components/PhoneShots.astro'
 
-Check on tasks and answer an agent from a phone, away from the computer. The phone opens a small web page that the daemon serves. No app store, no account, no paid service, no Natamux server.
+Check on tasks, answer an agent and start a new task from a phone, away from the computer. The phone opens a small web page that the daemon serves. No app store, no account, no paid service, no Natamux server.
 
 <PhoneShots
   shots={[
@@ -113,7 +113,8 @@ The saved setting stays on, but the listener does not start again while Strict i
 
 | Can | Cannot |
 | --- | --- |
-| Read open tasks with a workspace (not Done or Cancelled), needs-you first | Create or delete tasks |
+| Read open tasks with a workspace (not Done or Cancelled), needs-you first | Delete tasks |
+| Start a task in an approved project, with the fields of **Start a task** | Add to backlog, use templates, approve a project |
 | Read the stage files of a task (text, up to 512 KB) | Edit files |
 | Approve a stage that waits for you, or send it back with a reason | Skip, start or move stages in other ways |
 | Read the last 80 lines of any open terminal of the task, with its colours and text styles | Open or close terminals, type keys, resize |
@@ -165,9 +166,34 @@ When a stage with a manual gate ends, the task waits for you to approve it. The 
 
 Only a stage that waits at its gate can be approved on the phone. **Approve anyway** on a stopped or questioning agent, **Skip** and **Start** stay on the computer.
 
+### Start a task
+
+A bar at the bottom of the task list holds **Tasks** (back to the top), **Next waiting** (opens the next task that needs you; the badge counts them), **+**, **Refresh** and **This phone** (sign out).
+
+**+** opens **New task**, with the fields of **Start a task** on the computer:
+
+<PhoneShots
+  shots={[
+    { src: '/screens/phone/new-task', alt: 'The New task sheet on the phone. The title is filled in, labels used before show as chips to tap, Context from is My notes, and the Start task button is at the bottom.' },
+  ]}
+  caption="New task with a title. Made-up test data."
+/>
+
+- **Task**: the title (required, up to 400 characters) and labels. Tap a label you used before, or type a new one.
+- **Context**: **Context from** (My notes, or a source of the project settings, or **An agent skill**), the notes or the reference, the skill, and **Attach files** (up to 20 files, 20 MB each, 50 MB in total).
+- **Workspace**: the project, **Create a worktree**, the base branch and the branch name. The branch name follows the title only when the title starts with a task id, such as `ABC-12: Fix it`. Edit it, or tap **Follow title** to let it follow again.
+- **Agent**: the agent (or **No agent, a plain terminal**), **Full flow** or **One agent**, and the model.
+
+**Start task** stays off until the form is complete, and the line above it says why. On success the sheet closes and a banner says **T-0502 is being prepared.** The task shows in the list on the next refresh.
+
+- A project that is not approved on the computer cannot get a task from the phone: **Approve this project on the Mac first.** Approving a project means reviewing its commands, which the phone does not show.
+- If the computer cannot be reached, the sheet stays open with everything you typed: **Can't reach your Mac. Your task was not started.**
+- **Cancel**, a tap outside or a drag down closes the sheet. When you typed something, it asks **Discard this task?** first.
+- Add to backlog and templates stay on the computer.
+
 ## Audit log
 
-Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `approve`, `send-back`, `revoke`, `logout`) go to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a send back reason, a code or a token is never logged. The log is capped at 1 MiB. Past that it moves to `mobile/audit.log.1`, and the older file is replaced. A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
+Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `approve`, `send-back`, `create`, `revoke`, `logout`) go to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a send back reason, the title, notes, reference or file names of a new task, a code or a token is never logged. The log is capped at 1 MiB. Past that it moves to `mobile/audit.log.1`, and the older file is replaced. A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
 
 ## Security model
 

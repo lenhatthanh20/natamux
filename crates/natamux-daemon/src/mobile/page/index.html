@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="term.css">
+<link rel="stylesheet" href="newtask.css">
 </head>
 <body>
 <svg class="nx-sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -66,6 +67,23 @@ M4 4l16 16"
 <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor"
  stroke-width="2"/><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2" fill="none" stroke="currentColor" stroke-width="2"
  stroke-linecap="round"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h10.5M9 12h10.5M9 17.5h10.5" fill="none" stroke="currentColor"
+ stroke-width="2" stroke-linecap="round"/><circle cx="4.8" cy="6.5" r="1.2" fill="currentColor"/><circle cx="4.8" cy="12"
+ r="1.2" fill="currentColor"/><circle cx="4.8" cy="17.5" r="1.2" fill="currentColor"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17.5V11a6 6 0 0 1 12 0v6.5l1.5 1.5h-15zM10 21h4" fill="none"
+ stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2.8" width="10" height="18.4" rx="2.4" fill="none"
+ stroke="currentColor" stroke-width="2"/><path d="M10.5 18.2h3" stroke="currentColor" stroke-width="2"
+ stroke-linecap="round"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6"
+ stroke-linecap="round"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="M19 11.5l-7 7a4.6 4.6 0 0 1-6.5-6.5l7.4-7.4a3.1 3.1 0 0 1 4.4 4.4l-7.4 7.4
+a1.5 1.5 0 0 1-2.2-2.2l6.7-6.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+ stroke-linejoin="round"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4"
+ stroke-linecap="round"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.2v.1" fill="none" stroke="currentColor"
+ stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </defs></svg>
 <div class="screen boot" id="screen">
 
@@ -129,10 +147,17 @@ It works once and ends in 5 minutes.</p>
 <button class="btn btn-primary" type="button" id="to-pair">Enter a code</button></div>
 </div></div></div>
 <header class="nav" id="nav-list"><div class="nav-bg glass"></div><div class="nav-row">
-<div class="nav-c"><span class="nav-t" id="nav-t">Tasks</span></div>
-<div class="nav-acts"><button class="icon-btn" type="button" id="refresh" aria-label="Refresh"><svg class="ic"><use
- href="#i-refresh"/></svg></button><button class="icon-btn" type="button" id="logout"
- aria-label="Sign out this phone"><svg class="ic"><use href="#i-logout"/></svg></button></div></div></header>
+<div class="nav-c"><span class="nav-t" id="nav-t">Tasks</span></div></div></header>
+<nav class="tabbar glass" id="tabbar" aria-label="Main"><div class="tabs">
+<button class="tab" type="button" id="t-tasks" aria-current="true"><svg class="ic"><use href="#i-list"/></svg>Tasks</button>
+<button class="tab" type="button" id="t-next" aria-label="Next waiting task" disabled><svg class="ic"><use
+ href="#i-bell"/></svg>Next waiting<span class="badge" id="t-badge" hidden></span></button>
+<button class="tab-plus" type="button" id="t-new" aria-label="New task" aria-haspopup="dialog"
+ aria-expanded="false"><span><svg class="ic"><use href="#i-plus"/></svg></span></button>
+<button class="tab" type="button" id="refresh"><svg class="ic"><use href="#i-refresh"/></svg>Refresh</button>
+<button class="tab" type="button" id="logout" aria-label="This phone: sign out"><svg class="ic"><use
+ href="#i-phone"/></svg>This phone</button>
+</div></nav>
 </div>
 
 <div class="morph" id="morph" aria-hidden="true"></div>
@@ -189,6 +214,65 @@ It works once and ends in 5 minutes.</p>
 <div class="nav-c"><span class="nav-t mono" id="f-name-s"></span></div></div></header>
 </div>
 
+<div class="nt-scrim" id="nt-scrim"></div>
+<form class="nt-sheet" id="nt" role="dialog" aria-modal="true" aria-labelledby="nt-h" novalidate autocomplete="off">
+<div class="nt-top" id="nt-top"><span class="nt-handle" aria-hidden="true"></span>
+<div class="nt-head"><button class="nt-hbtn l" type="button" id="nt-cancel">Cancel</button><h2 id="nt-h">New task</h2>
+<button class="nt-hbtn r" type="submit" id="nt-go-top" disabled>Start</button></div></div>
+<div class="nt-body" id="nt-body">
+<div class="nt-banner" id="nt-banner" role="alert" hidden><svg class="ic"><use href="#i-warn"/></svg><div><b
+ id="nt-banner-t">Could not start the task</b><span id="nt-banner-m"></span></div></div>
+<section class="nt-grp"><h3 class="nt-grp-h">Task</h3><div class="nt-cells">
+<div class="nt-cell"><label class="sr" for="nt-title">Title</label><input id="nt-title" type="text" maxlength="400"
+ placeholder="Title" enterkeyhint="next" autocapitalize="sentences"></div>
+<div class="nt-cell" id="nt-labels-cell"><div class="nt-chips" id="nt-labels" aria-label="Labels"></div></div>
+<div class="nt-cell"><label class="sr" for="nt-label">New label</label><input class="nt-lab-add" id="nt-label"
+ type="text" maxlength="24" placeholder="Add a label" enterkeyhint="done" autocapitalize="none"></div>
+</div><p class="nt-grp-f">Required, up to 400 characters. <span id="nt-tcnt"></span></p></section>
+<section class="nt-grp"><h3 class="nt-grp-h">Context</h3><div class="nt-cells">
+<button class="nt-cell nt-btn" type="button" id="nt-ctx" aria-haspopup="dialog"><span class="k">Context from</span><span
+ class="nt-v"><span id="nt-ctx-v">My notes</span><svg class="ic"><use href="#i-chev"/></svg></span></button>
+<div class="nt-cell" id="nt-skill-cell" hidden><span class="k">Skill</span><span class="nt-v"><span
+ id="nt-skill-v">Pick a skill</span><svg class="ic"><use href="#i-chev"/></svg></span><select id="nt-skill"
+ aria-label="Skill"></select></div>
+<div class="nt-cell col" id="nt-notes-cell"><label class="sr" for="nt-notes">Notes</label><textarea id="nt-notes"
+ maxlength="20000" placeholder="Notes for the agent (optional)" autocapitalize="sentences"></textarea><span class="nt-cnt"
+ id="nt-ncnt" hidden></span></div>
+<div class="nt-cell" id="nt-ref-cell" hidden><label class="sr" for="nt-ref">Reference</label><input id="nt-ref"
+ type="text" placeholder="Reference" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+<label class="nt-cell nt-btn" id="nt-files-btn"><svg class="ic nt-hint-ic"><use href="#i-clip"/></svg><span
+ class="k nt-grow">Attach files</span><span class="nt-v nt-fix"><span id="nt-files-n">None</span><svg class="ic"><use
+ href="#i-chev"/></svg></span><input id="nt-files" class="nt-file-in" type="file" multiple></label>
+<div class="nt-cell nt-files" id="nt-files-list" hidden></div>
+</div><p class="nt-grp-f" id="nt-ctx-f"></p>
+<p class="nt-grp-f">Up to 20 files, 20 MB each, 50 MB in total.</p></section>
+<section class="nt-grp"><h3 class="nt-grp-h">Workspace</h3><div class="nt-cells">
+<div class="nt-cell" id="nt-proj-cell"><span class="k">Project</span><span class="nt-v"><span id="nt-proj-v"></span><svg
+ class="ic"><use href="#i-chev"/></svg></span><select id="nt-proj" aria-label="Project"></select></div>
+<div class="nt-cell nt-cell-sw"><span class="k" id="nt-wt-l">Create a worktree</span><button class="nt-sw" id="nt-wt"
+ type="button" role="switch" aria-checked="true" aria-labelledby="nt-wt-l"></button></div>
+<div class="nt-cell" id="nt-base-cell"><span class="k">Base branch</span><span class="nt-v"><span
+ id="nt-base-v">Default branch</span><svg class="ic"><use href="#i-chev"/></svg></span><select id="nt-base"
+ aria-label="Base branch"></select></div>
+<div class="nt-cell" id="nt-branch-cell"><label class="k" for="nt-branch">Branch name</label><input id="nt-branch"
+ class="nt-mono nt-right" type="text" autocapitalize="none" autocorrect="off" spellcheck="false"><button
+ class="nt-reset" type="button" id="nt-follow" hidden>Follow title</button></div>
+</div><p class="nt-grp-f warn" id="nt-trust-f" hidden>Approve this project on the Mac first. A phone cannot start
+ tasks in it yet.</p><p class="nt-grp-f" id="nt-wt-f"></p></section>
+<section class="nt-grp"><h3 class="nt-grp-h">Agent</h3><div class="nt-cells">
+<div class="nt-cell"><span class="k">Agent</span><span class="nt-v"><span id="nt-agent-v"></span><svg class="ic"><use
+ href="#i-chev"/></svg></span><select id="nt-agent" aria-label="Agent"></select></div>
+<div class="nt-cell"><div class="nt-seg" id="nt-flow" role="radiogroup" aria-label="Flow"><button type="button"
+ role="radio" aria-checked="true" data-v="full">Full flow</button><button type="button" role="radio"
+ aria-checked="false" data-v="one">One agent</button></div></div>
+<div class="nt-cell" id="nt-model-cell"><label class="k" for="nt-model">Model</label><input id="nt-model"
+ class="nt-right" type="text" maxlength="100" autocapitalize="none" autocorrect="off" spellcheck="false"></div>
+</div><p class="nt-grp-f" id="nt-flow-f"></p><p class="nt-grp-f" id="nt-model-f">Leave the model empty to use the
+ agent's default.</p></section>
+</div>
+<div class="nt-foot glass"><p class="nt-reason" id="nt-reason" role="status"></p>
+<button class="btn btn-primary" id="nt-go" type="submit" disabled><span id="nt-go-l">Start task</span></button></div>
+</form>
 <button class="toast glass" id="toast" type="button" data-on="false"><svg class="nx-logo" aria-hidden="true"><use
  href="#nx-logo"/></svg><span class="toast-b"><span class="toast-1"><span>Natamux</span><span>now</span></span><span
  class="toast-2" id="toast-t"></span><span class="toast-3" id="toast-d"></span></span></button>
@@ -214,6 +298,17 @@ It works once and ends in 5 minutes.</p>
  hidden></p></div>
 <div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="bs-no">Cancel</button></div>
 </div></div>
+<div class="scrim" id="nt-ctx-scrim" data-on="false"><div class="sheet" role="dialog" aria-modal="true"
+ aria-labelledby="nt-ctx-t"><div class="sh-grp glass"><div class="sh-msg"><h2 id="nt-ctx-t">Context from</h2>
+<p>Where the agent reads its brief.</p></div><div id="nt-ctx-list"></div></div>
+<div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="nt-ctx-no">Cancel</button></div>
+</div></div>
+<div class="scrim" id="nt-dis-scrim" data-on="false"><div class="sheet" role="alertdialog" aria-modal="true"
+ aria-labelledby="nt-dis-t"><div class="sh-grp glass"><div class="sh-msg"><h2 id="nt-dis-t">Discard this task?</h2>
+<p>What you typed will be lost.</p></div>
+<button class="sh-btn sh-danger" type="button" id="nt-dis-yes">Discard task</button></div>
+<div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="nt-dis-no">Keep editing</button></div>
+</div></div>
 <div class="scrim" id="tscrim" data-on="false"><div class="tsheet" id="tsheet" role="dialog" aria-modal="true"
  aria-label="Terminals"><div class="ts-grab" aria-hidden="true"></div><div class="ts-list" id="ts-list"></div></div></div>
 </div>
@@ -226,6 +321,10 @@ It works once and ends in 5 minutes.</p>
 <script src="reply.js"></script>
 <script src="approve.js"></script>
 <script src="banner.js"></script>
+<script src="footer.js"></script>
+<script src="newtask-rules.js"></script>
+<script src="newtask-data.js"></script>
+<script src="newtask.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

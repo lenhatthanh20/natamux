@@ -12,7 +12,7 @@ use tokio::net::TcpStream;
 use crate::server::{TOKEN, TestDaemon, daemon, eventually};
 
 pub(crate) struct Phone {
-    port: u16,
+    pub(crate) port: u16,
 }
 
 pub(crate) struct Answer {
@@ -81,7 +81,7 @@ impl Phone {
         }
     }
 
-    fn origin(&self) -> String {
+    pub(crate) fn origin(&self) -> String {
         format!("http://127.0.0.1:{}", self.port)
     }
 
@@ -526,8 +526,13 @@ async fn the_page_files_load_no_outside_url() {
         "/approve.js",
         "/prompt.js",
         "/banner.js",
+        "/footer.js",
+        "/newtask-rules.js",
+        "/newtask-data.js",
+        "/newtask.js",
         "/app.css",
         "/term.css",
+        "/newtask.css",
         "/manifest.webmanifest",
     ];
     for path in files.into_iter().chain(["/icon.png"]) {
@@ -553,8 +558,13 @@ async fn the_page_files_load_no_outside_url() {
         "/approve.js",
         "/prompt.js",
         "/banner.js",
+        "/footer.js",
+        "/newtask-rules.js",
+        "/newtask-data.js",
+        "/newtask.js",
         "/app.css",
         "/term.css",
+        "/newtask.css",
     ];
     for path in texts {
         let text = String::from_utf8(phone.send(Method::GET, path, &[], None).await.body).unwrap();

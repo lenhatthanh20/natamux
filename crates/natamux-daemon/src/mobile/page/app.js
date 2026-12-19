@@ -100,7 +100,7 @@ async function pollList() {
   if (r.status === 401) return unauth();
   if (down(r) || !r.ok || !r.j) { setList("offline"); return; }
   const arrivals = NxTerm.applyTasks(byMap, r.j, !S.everOk), wasOk = S.list === "ok";
-  T = [...byMap.values()];
+  T = [...byMap.values()]; foot.count(needsList().length);
   if (S.cur && !byMap.has(S.cur.id)) dropCur();
   const cur = S.cur;
   Object.assign(S, { everOk: true, listAt: Date.now() });
@@ -131,7 +131,7 @@ function arrive(t) {
 function unauth() {
   // A logout in flight ends this session itself; its answer shows the pairing form, after its cookie is set.
   if (!S.paired || sess.leaving()) return;
-  S.ep++; if (!S.everOk) { showPairing(); return; }
+  S.ep++; nt.close(); if (!S.everOk) { showPairing(); return; }
   Object.assign(S, { hide: "sink", depth: 0 }); setList("unpaired"); layout();
 }
 setInterval(() => { if (!document.hidden) pollList(); }, 5000);
@@ -145,6 +145,19 @@ const bn = NxBanner.setup({ S, byMap, rows, scr, go(id) {
   if (S.depth) switchTask(id); else openTask(id);
 } });
 const toast = bn.toast, reconcileToast = bn.reconcile, showToast = bn.show;
+/* ---------- tab bar and New task (footer.js, newtask.js) ---------- */
+const foot = NxFooter.setup({
+  top: () => $("#list-scroll").scrollTo({ top: 0, behavior: M() ? "smooth" : "auto" }),
+  next: () => { const n = needsList()[0]; if (n && S.depth === 0) openTask(n.id); },
+});
+const nt = NxNewTask.setup({ api, down, unauth: () => unauth(), made(task, text) {
+  // A note in the banner spot, like an approval's; the next poll lists the new row.
+  Object.assign(S, { shown: [], keys: [] });
+  $("#toast-t").textContent = $("#toast-live").textContent = text;
+  $("#toast-d").textContent = task.title || "";
+  Object.assign($("#toast").dataset, { id: task.id || "", note: "1" });
+  toast.show(S.depth === 0 ? toast.place([]) : "nav"); pollList();
+} });
 /* ---------- task view ---------- */
 const term = $("#term"), linesEl = $("#lines"), ta = $("#reply"), chipsEl = $("#chips");
 const fol = NxMotion.follower({
@@ -462,7 +475,8 @@ const ap = NxApprove.setup({
 /* ---------- pairing and sign out (session.js) ---------- */
 function showPairing() {
   Object.assign(S, { paired: false, depth: 0, hide: "sink", everOk: false, cur: null, ep: S.ep + 1 });
-  resetReply(); ap.reset(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); layout();
+  resetReply(); ap.reset(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); nt.close(); foot.count(0);
+  layout();
 }
 const sess = NxSession.setup({
   paired: () => {

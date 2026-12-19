@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { NEW_FILES, newTaskChecks, newTaskRoute, withMade } from "./mobile-shots-newtask.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE = path.join(root, "crates/natamux-daemon/src/mobile/page");
@@ -28,6 +29,7 @@ const FILES = {
   "/banner.js": ["banner.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
+  ...NEW_FILES,
 };
 const SCREENS = { "T-0412": "claude-menu", "T-0431": "claude-cursor", "T-0388": "yn" };
 const XSS = "<img src=x onerror=alert(1)>";
@@ -121,9 +123,10 @@ const server = http.createServer(async (req, res) => {
     replies.push({ id: parts[1], ...JSON.parse(await readBody(req)) });
     return json(200, { ok: true });
   }
+  if (await newTaskRoute(req, url, parts, { json, readBody, fixture })) return;
   const list = () => {
     const all = JSON.parse(fixture(mode === "empty" ? "tasks-empty.json" : mode === "xss" ? "tasks-xss.json" : "tasks.json"));
-    return patchList ? patchList(all) : all;
+    return withMade(patchList ? patchList(all) : all);
   };
   if (req.method === "POST" && parts[2] === "stage") {
     stageCalls.push({ id: parts[1], ...JSON.parse((await readBody(req)) || "{}") });
@@ -2021,6 +2024,8 @@ await inState("list", {}, async (page) => {
   check("-", "with the reply focused, a press near the top of Approve opens the Approve sheet", opened, JSON.stringify({ opened, b }));
 });
 patchList = null; approved = false;
+
+await newTaskChecks({ inState, check, settle, OUT });
 
 check("-", "no script errors, CSP violations or outside requests", !problems.length, [...new Set(problems)].join(" | "));
 await browser.close();

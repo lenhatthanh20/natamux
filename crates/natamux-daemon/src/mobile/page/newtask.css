@@ -1,0 +1,133 @@
+/* The tab bar of the list and the New task sheet (mockup A). Colours are theme tokens from app.css. */
+:root{--tab-h:62px;--thumb:#ffffff;--lc-l:32%;--lc-s:60%;--lc-bg:18%}
+@media (prefers-color-scheme:dark){:root{--lc-l:76%;--lc-s:80%;--lc-bg:22%}}
+
+/* ---- tab bar: glass, 5 slots, raised "+" ---- */
+.tabbar{position:absolute;z-index:20;left:0;right:0;bottom:0;padding:0 max(6px,var(--sar)) var(--sab) max(6px,var(--sal));
+ border-top:1px solid var(--sep)}
+.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));height:var(--tab-h);align-items:center}
+.tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:100%;
+ min-height:44px;min-width:0;border:0;background:transparent;color:var(--muted);font-size:10.5px;font-weight:550;
+ cursor:pointer;padding:6px 0 4px;white-space:nowrap}
+.tab .ic{width:24px;height:24px}
+.tab[aria-current=true]{color:var(--accent)}
+.tab:active{opacity:.55}
+.tab:disabled{opacity:.45;cursor:default}
+.tab .badge{position:absolute;top:5px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;
+ background:var(--warn);color:var(--warn-bg);font-size:11px;font-weight:700;line-height:18px;text-align:center;
+ box-shadow:0 0 0 2px var(--card)}
+.tab-plus{display:flex;align-items:flex-start;justify-content:center;height:100%;border:0;background:transparent;padding:0;
+ cursor:pointer}
+.tab-plus span{display:grid;place-items:center;width:56px;height:56px;margin-top:-18px;border-radius:50%;
+ background:var(--accent);color:var(--on-accent);box-shadow:0 0 0 5px var(--page),var(--float);
+ transition:transform var(--d-s) var(--spring)}
+.tab-plus:active span{transform:scale(.92)}
+.tab-plus .ic{width:28px;height:28px}
+.tab-plus[aria-expanded=true] span{transform:rotate(45deg)}
+/* The last row and a bottom banner stay clear of the bar. */
+.v[data-view=list] .scroll{padding-bottom:calc(var(--sab) + var(--tab-h) + 28px)}
+.toast[data-at=bottom]{bottom:calc(var(--sab) + var(--tab-h) + 12px)}
+
+/* ---- the list steps back while the sheet is up ---- */
+.v[data-view=list]{transform-origin:50% 0}
+.screen[data-nt=open] .v[data-view=list][data-pos=front]{transform:translateY(8px) scale(.93);border-radius:14px;
+ filter:brightness(.8)}
+.nt-scrim{position:absolute;z-index:40;inset:0;background:#000;opacity:0;visibility:hidden;
+ transition:opacity var(--d-2xl) var(--ease-ios),visibility 0s linear var(--d-2xl)}
+.screen[data-nt=open] .nt-scrim{opacity:.32;visibility:visible;transition-delay:0s}
+
+/* ---- the sheet ---- */
+.nt-sheet{position:absolute;z-index:41;left:0;right:0;top:calc(var(--sat) + 10px);bottom:var(--kb,0px);margin:0;
+ display:flex;flex-direction:column;background:var(--page);border-radius:14px 14px 0 0;box-shadow:0 -8px 40px #00000040;
+ overflow:hidden;transform:translateY(105%);visibility:hidden;
+ transition:transform var(--d-2xl) var(--ease-ios),visibility 0s linear var(--d-2xl),bottom var(--d-m) var(--ease-out)}
+.screen[data-nt=open] .nt-sheet{transform:none;visibility:visible;transition-delay:0s}
+.nt-sheet.dragging{transition:none!important}
+.nt-top{flex:none;touch-action:none;position:relative;z-index:3}
+.nt-handle{display:block;width:36px;height:5px;margin:6px auto 0;border-radius:3px;
+ background:color-mix(in srgb,var(--text) 22%,transparent)}
+.nt-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:50px;padding:0 8px;
+ border-bottom:1px solid var(--sep)}
+.nt-head h2{margin:0;font-size:17px;font-weight:650;letter-spacing:-.01em;text-align:center}
+.nt-hbtn{min-width:64px;height:44px;border:0;background:transparent;color:var(--accent);font-size:17px;cursor:pointer;
+ padding:0 10px;border-radius:12px}
+.nt-hbtn:active{opacity:.5}
+.nt-hbtn.l{justify-self:start;text-align:left}.nt-hbtn.r{justify-self:end;text-align:right;font-weight:700}
+.nt-hbtn:disabled{color:var(--ph);cursor:default;opacity:1}
+.nt-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px max(16px,var(--sar)) 24px
+ max(16px,var(--sal));scroll-padding-bottom:40px}
+.nt-banner{display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;padding:12px 14px;border-radius:14px;
+ background:var(--err-bg);color:var(--err);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--err) 35%,transparent)}
+.nt-banner .ic{margin-top:1px}
+.nt-banner b{display:block;font-size:15px}
+.nt-banner span{font-size:14px;color:var(--text);overflow-wrap:anywhere}
+
+/* iOS grouped inset sections */
+.nt-grp{margin-top:22px}
+.nt-grp-h{margin:0 0 7px;padding:0 16px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;
+ letter-spacing:.03em}
+.nt-grp-f{margin:7px 0 0;padding:0 16px;font-size:13px;line-height:1.35;color:var(--muted)}
+.nt-grp-f.bad{color:var(--err)}
+.nt-grp-f.warn{color:var(--warn)}
+.nt-cells{background:var(--card);border-radius:14px;box-shadow:var(--lift);overflow:hidden}
+.nt-cell{position:relative;display:flex;align-items:center;gap:10px;min-height:48px;padding:3px 16px}
+.nt-cell+.nt-cell::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--sep)}
+.nt-cell>label.k,.nt-cell>.k{flex:none;font-size:16px}
+.nt-cell input[type=text],.nt-cell textarea{flex:1;min-width:0;width:100%;border:0;background:transparent;font-size:16px;
+ line-height:1.35;padding:11px 0;outline:0;resize:none;color:var(--text)}
+.nt-cell input::placeholder,.nt-cell textarea::placeholder{color:var(--ph)}
+.nt-cell:focus-within{background:color-mix(in srgb,var(--accent) 6%,var(--card))}
+.nt-cell.col{flex-direction:column;align-items:stretch;gap:0}
+.nt-cell textarea{min-height:104px}
+.nt-cnt{align-self:flex-end;font-size:12px;color:var(--ph);padding:0 0 8px;font-variant-numeric:tabular-nums}
+.nt-v{flex:1;display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;color:var(--muted);
+ font-size:16px;text-align:right}
+.nt-v span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-v .ic{width:16px;height:16px;color:var(--ph)}
+.nt-grow{flex:1}.nt-fix{flex:none}
+.nt-btn{width:100%;border:0;background:var(--card);cursor:pointer;text-align:left;font-size:16px}
+.nt-btn:active{background:var(--card-2)}
+.nt-cell select,.nt-file-in{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;cursor:pointer}
+.nt-hint-ic{color:var(--accent)}
+.nt-right{text-align:right}
+.nt-mono{font:15px ui-monospace,"SF Mono",Menlo,monospace}
+.nt-cell input.nt-mono{font-size:16px}
+/* Switch */
+.nt-sw{position:relative;flex:none;width:51px;height:31px;border-radius:16px;border:0;background:var(--card-2);
+ cursor:pointer;transition:background var(--d-m) var(--ease-out);padding:0;box-shadow:inset 0 0 0 1px var(--border)}
+.nt-sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:var(--thumb);
+ box-shadow:0 2px 4px #0000004d;transition:transform var(--d-m) var(--spring)}
+.nt-sw[aria-checked=true]{background:var(--ok);box-shadow:none}
+.nt-sw[aria-checked=true]::after{transform:translateX(20px)}
+.nt-cell-sw{justify-content:space-between;min-height:52px}
+/* Segmented */
+.nt-seg{display:flex;flex:1;padding:2px;border-radius:9px;background:var(--seg-track);margin:8px 0}
+.nt-seg button{flex:1;min-height:36px;border:0;border-radius:7px;background:transparent;font-size:14px;font-weight:550;
+ cursor:pointer;color:var(--text);transition:background var(--d-s) var(--ease-out)}
+.nt-seg button[aria-checked=true]{background:var(--seg-on);box-shadow:var(--seg-sh);font-weight:650}
+/* Chips: labels and files */
+.nt-chips{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0;flex:1;min-width:0;align-items:center}
+.nt-chip{display:inline-flex;align-items:center;gap:4px;min-height:30px;max-width:100%;padding:0 6px 0 12px;border:0;
+ border-radius:15px;font-size:14px;font-weight:500;cursor:pointer;--c:hsl(var(--h) 70% 50%);
+ background:color-mix(in srgb,var(--c) var(--lc-bg),var(--card));color:hsl(var(--h) var(--lc-s) var(--lc-l))}
+.nt-chip>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-chip.pick{padding:0 12px;min-height:36px;background:transparent;
+ box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 45%,transparent)}
+.nt-chip.file{--h:230}
+.nt-chip.file em{flex:none;font-style:normal;opacity:.7;font-size:12px}
+.nt-chip-x{display:grid;place-items:center;flex:none;width:30px;height:30px;margin:-4px -2px -4px 0;border:0;
+ border-radius:50%;background:transparent;cursor:pointer;color:inherit}
+.nt-chip-x .ic{width:14px;height:14px}
+.nt-lab-add{flex:1;min-width:120px}
+.nt-files{display:block;padding-top:2px}
+.nt-refuse{margin:0;padding:8px 0 10px;font-size:13px;color:var(--err);display:flex;gap:6px}
+.nt-refuse .ic{width:16px;height:16px}
+.nt-reset{border:0;background:transparent;color:var(--accent);font-size:14px;min-height:44px;padding:0 6px;cursor:pointer;
+ flex:none}
+
+/* sticky bottom: Start task, above the keyboard */
+.nt-foot{flex:none;position:relative;z-index:3;padding:10px max(16px,var(--sar)) calc(var(--sab) + 10px)
+ max(16px,var(--sal));border-top:1px solid var(--sep);transition:padding var(--d-m) var(--ease-out)}
+.nt-sheet.kb .nt-foot{padding-bottom:10px}
+.nt-reason{margin:0 0 8px;min-height:18px;font-size:13px;text-align:center;color:var(--muted)}
+.nt-foot .btn{width:100%}
