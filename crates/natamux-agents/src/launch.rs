@@ -272,7 +272,16 @@ pub fn launch_command(agent: &str, options: &LaunchOptions) -> String {
             Some(id) => vec!["--resume".to_string(), quote(id)],
         }
     };
-    let program = options.program.clone();
+    // npm installs both `opencode.ps1` and `opencode.cmd`. PowerShell prefers the
+    // script shim, which execution policy can block, so call the command shim directly.
+    let program = if options.platform == Platform::Windows
+        && agent == "opencode"
+        && options.program == "opencode"
+    {
+        "opencode.cmd".to_string()
+    } else {
+        options.program.clone()
+    };
     let words: Vec<String> = match agent {
         "claude-code" => {
             let mut words = vec![program];

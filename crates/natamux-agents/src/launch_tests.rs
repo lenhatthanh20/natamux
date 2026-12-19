@@ -607,6 +607,18 @@ fn starts_the_agents_with_hooks_with_their_prompt_flag() {
 }
 
 #[test]
+fn starts_opencode_through_its_windows_command_shim() {
+    let options = LaunchOptions {
+        platform: WIN,
+        ..base()
+    };
+    assert_eq!(
+        new_agent("opencode", options),
+        "opencode.cmd --prompt 'Fix it'"
+    );
+}
+
+#[test]
 fn starts_the_agents_whose_prompt_is_pasted_without_it() {
     let cases = [
         ("amp", "amp --dangerously-allow-all"),
