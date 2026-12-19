@@ -161,3 +161,19 @@ test("no program names in the rule", () => {
   const src = readFileSync(new URL("../../src/mobile/page/prompt.js", import.meta.url), "utf8");
   assert.doesNotMatch(src, /claude|codex|gemini|copilot|aider|follow-up/i);
 });
+
+// T-0496: on Windows the Mac cannot tell what runs (`program: null`), so the page cuts there too
+// (pick.js `cuts`, the gate app.js uses). The cut stays safe: a plain shell prompt has no closed shape.
+const pick = need("../../src/mobile/page/pick.js");
+const shown = (x, lines, cursor) => (pick.cuts(x) ? prompt.cut(lines, cursor) : lines);
+test("through the gate: program null cuts an agent's input area, a plain PowerShell prompt keeps every row", () => {
+  const [win] = pick.clean([{ name: "1", stage: null, agent: null, group: "idle", program: null }]);
+  const lines = linesOf("prompt-claude"), { cursor } = answer("prompt-claude");
+  assert.ok(shown(win, lines, cursor).length < lines.length);
+  const shell = rows(["PS C:\\work> git status", "On branch main", "nothing to commit", "", "PS C:\\work> "]);
+  assert.equal(shown(win, shell, { line: 4, shown: true }), shell);
+  assert.equal(shown(win, shell, { line: null, shown: false }), shell);
+  // A program name and no agent (macOS shell, `vim`): the Claude screen shows in full, as before.
+  const [mac] = pick.clean([{ name: "1", stage: null, agent: null, group: "idle", program: "zsh" }]);
+  assert.equal(shown(mac, lines, cursor), lines);
+});

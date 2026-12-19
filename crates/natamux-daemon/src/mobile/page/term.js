@@ -396,8 +396,31 @@ function applyRow(t, a) {
     waits: a.waits === "approve" ? "approve" : null });
 }
 
+// The grid that fits the terminal area (T-0496): the shell takes this size while the phone shows it.
+// null when the area is not laid out (hidden), so no size is sent.
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+function fitGrid(width, height, cell, lineH) {
+  if (!(width > 0 && height > 0 && cell > 0 && lineH > 0)) return null;
+  return { cols: clamp(Math.floor(width / cell), 20, 200), rows: clamp(Math.floor(height / lineH), 8, 120) };
+}
+// The grid of the terminal area between header and composer, in cells of the lines' font. The
+// gauge is a hidden run of 10 cells in that font.
+function measure(term, lines, gauge) {
+  const cs = getComputedStyle(term), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  return fitGrid(lines.clientWidth, term.clientHeight - pad, gauge.getBoundingClientRect().width / 10,
+    parseFloat(getComputedStyle(lines).lineHeight));
+}
+// The line over the terminal. taken: the Mac took the size back, so "Fit to phone" shows (fit).
+function caption(noShell, capAt, taken, now) {
+  if (noShell) return { text: "The terminal is not open on the Mac", fit: false };
+  if (!capAt) return { text: "Loading the screen", fit: false };
+  if (taken) return { text: "Sized for the Mac \u00b7 ", fit: true };
+  const c = Math.floor((now - capAt) / 1000);
+  return { text: "Last 80 lines, updated " + (c < 2 ? "just now" : c + " s ago"), fit: false };
+}
+
 const api = {
-  applyTasks, applyRow, arrivals, texts, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
+  fitGrid, measure, caption, applyTasks, applyRow, arrivals, texts, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
   h, ic, age, waitWord, stateEl, projEl, waitEl, fileRows, pane, listView,
 };
 if (typeof module !== "undefined") module.exports = api;

@@ -74,3 +74,6 @@
 .hold{margin:8px 2px 0;padding:8px 10px;border-radius:10px;background:var(--warn-bg);color:var(--warn);font-size:12px}
 .hold b{display:block}
 .hold button{padding:4px 0;border:0;background:none;color:var(--accent);font-weight:600;cursor:pointer}
+/* ---- the phone's grid (T-0496): a hidden run of 10 cells gives the cell width ---- */
+.gauge{position:absolute;visibility:hidden;white-space:pre;pointer-events:none}
+.cap-fit{padding:0;border:0;background:none;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}

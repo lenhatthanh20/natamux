@@ -54,7 +54,10 @@ async fn the_screen_of_a_named_terminal_has_styles_and_a_rev() {
     assert_eq!(same.status, 200);
     assert_eq!(
         same.json(),
-        json!({ "terminal": "2", "rev": rev, "same": true })
+        json!({
+            "terminal": "2", "rev": rev, "same": true,
+            "size": { "cols": 80, "rows": 24, "phone": false, "taken": false },
+        })
     );
     // New output: the old rev gets the rows again, under a new rev.
     d.ptys()[1].emit("more\r\n");
@@ -110,11 +113,15 @@ async fn a_task_lists_its_open_terminals_with_what_runs_there() {
     // A plain shell has no lane and no agent.
     assert_eq!(
         terminals[0],
-        json!({ "name": "1", "stage": null, "agent": null, "state": null, "group": "idle" })
+        json!({
+            "name": "1", "stage": null, "agent": null, "state": null, "group": "idle",
+            "program": "bash",
+        })
     );
     // A program that is no agent Natamux knows shows by its own name: a reply reaches it.
     assert_eq!(terminals[1]["name"], "2");
     assert_eq!(terminals[1]["agent"], "node");
+    assert_eq!(terminals[1]["program"], "node");
     let group = terminals[1]["group"].as_str().unwrap();
     assert!(["needs-you", "working", "idle"].contains(&group), "{task}");
     assert!(task["files"].is_array());
@@ -155,4 +162,48 @@ async fn a_reply_goes_to_the_terminal_it_names() {
     })
     .await;
     assert!(d.ptys()[0].written().is_empty());
+}
+
+/// T-0496: a read with the phone's grid holds the shell at that size; the desktop takes it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_screen_read_with_a_size_holds_the_shell_at_the_phone_size() {
+    let d = daemon("mobile-screen-size", true).await;
+    let phone = turn_on(&d).await;
+    let (token, _) = pair(&d, &phone).await;
+    let mut desk = d.open("cols=120&rows=32").await;
+    desk.until(|socket| socket.replayed()).await;
+    let path = "/tasks/T-0001/screen";
+
+    // No size: no hold, and the answer tells the size.
+    let plain = phone.get(path, &token).await.json();
+    let size = |cols: u16, rows: u16, phone: bool, taken: bool| json!({ "cols": cols, "rows": rows, "phone": phone, "taken": taken });
+    assert_eq!(plain["size"], size(120, 32, false, false));
+    for bad in ["cols=44", "rows=38", "cols=0&rows=38", "cols=44&rows=1001"] {
+        let answer = phone.get(&format!("{path}?{bad}"), &token).await;
+        assert_eq!(answer.status, 400, "{bad}");
+        assert_eq!(answer.json()["error"], "invalid_request");
+    }
+    assert!(!d.ptys()[0].sizes().contains(&(44, 38)));
+
+    let held = phone
+        .get(&format!("{path}?cols=44&rows=38"), &token)
+        .await
+        .json();
+    assert_eq!(held["size"], size(44, 38, true, false));
+    assert!(held["rev"].as_str().unwrap().ends_with("44x38"), "{held}");
+    assert_eq!(d.ptys()[0].sizes().last(), Some(&(44, 38)));
+
+    // Typing on the Mac takes the size back; the phone no longer resizes it until it asks.
+    desk.send(r#"{"type":"input","data":"a"}"#).await;
+    eventually(|| d.ptys()[0].sizes().last() == Some(&(120, 32))).await;
+    let taken = phone
+        .get(&format!("{path}?cols=44&rows=38"), &token)
+        .await
+        .json();
+    assert_eq!(taken["size"], size(120, 32, false, true));
+    let fit = phone
+        .get(&format!("{path}?cols=44&rows=38&fit=1"), &token)
+        .await
+        .json();
+    assert_eq!(fit["size"], size(44, 38, true, false));
 }

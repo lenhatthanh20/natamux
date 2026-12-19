@@ -304,3 +304,22 @@ test("applyRow: the row of a stage answer shows at once", () => {
     { state: "working", label: "Working", stage: "plan", waits: null, key: "running|2026-12-19T10:00:01Z", hold: 0 },
   );
 });
+
+test("fitGrid: whole cells of the terminal area, clamped; nothing when the area is hidden", () => {
+  // 350 px of 6 px cells, 570 px of 15 px rows: an iPhone in portrait.
+  assert.deepEqual(term.fitGrid(350, 570, 6, 15), { cols: 58, rows: 38 });
+  assert.deepEqual(term.fitGrid(90, 60, 6, 15), { cols: 20, rows: 8 });
+  assert.deepEqual(term.fitGrid(5000, 5000, 6, 15), { cols: 200, rows: 120 });
+  for (const bad of [[0, 570, 6, 15], [350, 0, 6, 15], [350, 570, 0, 15], [350, 570, 6, NaN]]) {
+    assert.equal(term.fitGrid(...bad), null, String(bad));
+  }
+});
+
+test("caption: the age of the screen, or Fit to phone when the Mac took the size back", () => {
+  const now = 100000;
+  assert.deepEqual(term.caption(true, now, true, now), { text: "The terminal is not open on the Mac", fit: false });
+  assert.deepEqual(term.caption(false, 0, true, now), { text: "Loading the screen", fit: false });
+  assert.deepEqual(term.caption(false, now - 1500, false, now), { text: "Last 80 lines, updated just now", fit: false });
+  assert.deepEqual(term.caption(false, now - 7000, false, now), { text: "Last 80 lines, updated 7 s ago", fit: false });
+  assert.deepEqual(term.caption(false, now - 7000, true, now), { text: "Sized for the Mac \u00b7 ", fit: true });
+});

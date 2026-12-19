@@ -14,9 +14,14 @@ function clean(list) {
   return (Array.isArray(list) ? list : [])
     .filter((x) => x && typeof x.name === "string" && /^[1-9]\d{0,2}$/.test(x.name))
     .map((x) => ({ name: x.name, stage: str(x.stage), agent: str(x.agent),
-      group: GROUPS.includes(x.group) ? x.group : "idle" }))
+      group: GROUPS.includes(x.group) ? x.group : "idle",
+      // null: the Mac cannot tell what runs there (Windows); `cuts` then cuts an input area it finds.
+      ...(x.program === null && { program: null }) }))
     .sort(byNum);
 }
+// Whether the page cuts an input area from this terminal's screen (prompt.js): an agent runs there,
+// or the Mac cannot tell what runs (`program: null`). A program name and no agent, or no field: no cut.
+const cuts = (x) => !!x && (!!x.agent || x.program === null);
 // Which terminal opens: the agent that needs you, the agent of the task's stage, any working
 // agent, terminal 1, the lowest number. null: no terminal is open.
 function pick(terms, stage) {
@@ -148,7 +153,7 @@ function picker({ els, fx, h, onPick }) {
   return { render, reset, fit };
 }
 
-const api = { clean, pick, order, label, aria, picker };
+const api = { clean, cuts, pick, order, label, aria, picker };
 if (typeof module !== "undefined") module.exports = api;
 else window.NxPick = api;
 })();

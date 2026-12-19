@@ -17,11 +17,13 @@ use natamux_pty::Env;
 
 use super::input_trace::{Step, trace};
 use super::limits::{MAX_OPEN_TICKETS, parse_lanes};
+use super::service_phone::{HoldEnd, end_hold, holds};
 use super::session_input::{set_size, touch, write};
 use super::session_lifecycle::{EndWait, SpawnPty, session_key};
 use super::session_output::{flush_output, ring_since};
 use super::session_snapshot::{catch_up_behind, request_snapshot, resume};
 use super::shells::{Detach, Inner, lock};
+use super::terminal_replies::only_replies;
 use super::tickets::Tickets;
 use super::types::{ClientRef, ClientState, Frame, Phase, Size, TerminalError};
 use crate::agents::task_access::AgentTokens;
@@ -220,6 +222,7 @@ impl TerminalService {
         if claims {
             self.inner.claimed(size);
             guard.clients.push((Arc::clone(&client), state));
+            end_hold(&mut guard, HoldEnd::Mac);
             if !started {
                 // The screen is drawn for this size, so the shell must know it before the snapshot.
                 set_size(&mut guard, size);
@@ -290,6 +293,7 @@ impl TerminalService {
                     if let Some((_, state)) = session.clients.last_mut() {
                         state.size = size;
                     }
+                    end_hold(session, HoldEnd::Mac);
                     set_size(session, size);
                 }
                 if visible && behind {
@@ -373,13 +377,19 @@ impl TerminalService {
     }
 
     /// Input from a client gives the shell that client's size first: the user types where they
-    /// look.
+    /// look. Answers the pane sends by itself to a program's queries are not typing, so they
+    /// keep a phone hold.
     pub fn input(&self, task_id: &str, terminal: &str, client: Option<&ClientRef>, data: &str) {
         let Some(session) = self.inner.get(task_id, terminal) else {
             return;
         };
         let mut guard = lock(&session);
-        if let Some(state) = client.and_then(|client| touch(&mut guard, client)) {
+        let typed = !(holds(&guard) && only_replies(data));
+        if let Some(state) = client
+            .filter(|_| typed)
+            .and_then(|client| touch(&mut guard, client))
+        {
+            end_hold(&mut guard, HoldEnd::Mac);
             set_size(&mut guard, state.size);
         }
         trace(&mut guard, Step::Recv, data);
@@ -399,6 +409,7 @@ impl TerminalService {
         {
             state.size = size;
             self.inner.claimed(size);
+            end_hold(&mut guard, HoldEnd::Mac);
         }
         set_size(&mut guard, size);
     }

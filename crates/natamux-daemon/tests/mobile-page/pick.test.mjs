@@ -58,3 +58,24 @@ test("label and aria: the stage for an agent, the number for a shell", () => {
   assert.equal(P.aria(agent("2", "review", "needs-you")), "Review, terminal 2, needs you");
   assert.equal(P.aria(shell("3")), "Terminal 3, idle");
 });
+
+test("clean: keeps program null (the Mac cannot tell what runs), drops a known program", () => {
+  const list = P.clean([
+    { name: "1", stage: null, agent: null, group: "idle", program: null },
+    { name: "2", stage: null, agent: null, group: "idle", program: "bash" },
+    { name: "3", stage: null, agent: null, group: "idle" },
+  ]);
+  assert.deepEqual(list, [{ ...shell("1"), program: null }, shell("2"), shell("3")]);
+});
+
+// T-0496: which terminals get their input area cut (app.js asks this for the terminal on screen).
+test("cuts: an agent or program null cuts; a program name or no field does not", () => {
+  const one = (x) => P.clean([{ name: "1", group: "idle", ...x }])[0];
+  assert.equal(P.cuts(one({ agent: "claude", stage: "review" })), true);
+  assert.equal(P.cuts(one({ agent: "claude", program: "claude" })), true);
+  assert.equal(P.cuts(one({ agent: null, program: null })), true);
+  assert.equal(P.cuts(one({ agent: null, program: "zsh" })), false);
+  assert.equal(P.cuts(one({ agent: null })), false);
+  assert.equal(P.cuts(one({ agent: null, program: undefined })), false);
+  assert.equal(P.cuts(null), false);
+});
