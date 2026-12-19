@@ -23,6 +23,7 @@ use crate::components::segmented::Segmented;
 use crate::components::settings_card::error_line;
 use crate::components::settings_tile::{SettingsTile, TileSize};
 use crate::components::text_size::row_text;
+use crate::tasks::label_picker_parts::{FIELD_HEIGHT, FIELD_RADIUS};
 
 const ROW_HEIGHT: f32 = 32.;
 /// The Branch from select; the branch input takes the rest of its row.
@@ -174,7 +175,12 @@ impl NewWorkspaceDialog {
     ) -> Vec<AnyElement> {
         let mut rows = vec![
             line()
-                .child(SettingsInput::new(&self.title))
+                .child(
+                    // Same size as the Labels box below it (T-0493); padding 8 is the input's own.
+                    SettingsInput::new(&self.title)
+                        .height(FIELD_HEIGHT)
+                        .radius(FIELD_RADIUS),
+                )
                 .into_any_element(),
             self.labels.clone().into_any_element(),
         ];

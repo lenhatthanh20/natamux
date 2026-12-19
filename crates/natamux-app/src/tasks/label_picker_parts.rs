@@ -12,6 +12,11 @@ use crate::components::label_colors::{
     PALETTE_LEN, PALETTE_NAMES, label_colors, label_index, label_key, palette_colors,
 };
 
+/// The Labels box size, in px. The Title boxes of Add task and Start a task use it too, so the
+/// two fields look the same (T-0493).
+pub(crate) const FIELD_HEIGHT: f32 = 32.0;
+pub(crate) const FIELD_RADIUS: f32 = 6.0;
+pub(crate) const FIELD_PAD_X: f32 = 8.0;
 /// The height of a type-ahead row, in px.
 const ROW_HEIGHT: f32 = 26.0;
 /// The type-ahead list: `VISIBLE_ROWS` rows and its padding, then it scrolls.

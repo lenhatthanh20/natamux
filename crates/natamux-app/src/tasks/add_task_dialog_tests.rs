@@ -252,3 +252,26 @@ fn a_typed_label_over_the_limit_blocks_add_and_start(cx: &mut TestAppContext) {
     let input = picker.read_with(cx, |picker, _| picker.input_box().clone());
     assert!(is_focused(&input, cx));
 }
+
+#[test]
+fn the_title_box_matches_the_labels_box() {
+    // T-0493: same height, radius and padding as the Labels box, and the focus border.
+    let source = include_str!("add_task_dialog.rs");
+    for part in [
+        ".h(rems_from_px(FIELD_HEIGHT))",
+        ".px(rems_from_px(FIELD_PAD_X))",
+        ".rounded(rems_from_px(FIELD_RADIUS))",
+        "self.title.focus_handle(cx).contains_focused(window, cx)",
+        "colors.border_focused",
+    ] {
+        assert!(source.contains(part), "the Title box lacks {part}");
+    }
+    let labels = include_str!("label_picker.rs");
+    for part in [
+        ".min_h(rems_from_px(FIELD_HEIGHT))",
+        ".px(rems_from_px(FIELD_PAD_X))",
+        ".rounded(rems_from_px(FIELD_RADIUS))",
+    ] {
+        assert!(labels.contains(part), "the Labels box lacks {part}");
+    }
+}
