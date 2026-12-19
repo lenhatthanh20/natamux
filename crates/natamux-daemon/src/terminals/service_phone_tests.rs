@@ -60,7 +60,13 @@ fn service() -> TerminalService {
 fn attach(service: &TerminalService, size: Size) -> (ClientRef, Detach) {
     let client: ClientRef = Arc::new(Nobody);
     let detach = service
-        .attach(TASK, Arc::clone(&client), size, "1", AttachOptions::default())
+        .attach(
+            TASK,
+            Arc::clone(&client),
+            size,
+            "1",
+            AttachOptions::default(),
+        )
         .unwrap();
     (client, detach)
 }

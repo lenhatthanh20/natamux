@@ -170,6 +170,8 @@ check "start: the fake agent command runs from a path with spaces" 'command=$(se
 check "start: HOME stays the real one" 'grep -qx "HOME=$HOME" "$tmp/box/env"'
 run start
 check "start: refused while the sandbox app runs" '[ "$code" != 0 ] && grep -q "already runs" "$tmp/err"'
+# The wait below must see the new app's flags, not the old file, or stop races its start.
+rm -f "$tmp/box/flags"
 run restart
 newpid=$(cat "$tmp/box/app.pid")
 echo "$newpid" >>"$tmp/pids"

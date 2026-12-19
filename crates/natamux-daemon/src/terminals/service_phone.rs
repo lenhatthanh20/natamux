@@ -53,7 +53,10 @@ pub fn phone_read(session: &mut Session, size: Size, fit: bool) {
         None => (session.size, session.size),
     };
     if from != size || session.size != size {
-        eprintln!("{}", hold_line(&session.task_id, &session.terminal, from, size));
+        eprintln!(
+            "{}",
+            hold_line(&session.task_id, &session.terminal, from, size)
+        );
     }
     let timer = session.later(PHONE_HOLD_MS, |session| {
         end_hold(session, HoldEnd::Timeout);
@@ -107,7 +110,10 @@ fn hold_line(task_id: &str, terminal: &str, from: Size, to: Size) -> String {
 }
 
 fn ended_line(task_id: &str, terminal: &str, end: HoldEnd) -> String {
-    format!("terminal {task_id}/{terminal}: phone hold ended ({})", end.name())
+    format!(
+        "terminal {task_id}/{terminal}: phone hold ended ({})",
+        end.name()
+    )
 }
 
 #[cfg(test)]

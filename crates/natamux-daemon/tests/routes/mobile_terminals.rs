@@ -176,9 +176,7 @@ async fn a_screen_read_with_a_size_holds_the_shell_at_the_phone_size() {
 
     // No size: no hold, and the answer tells the size.
     let plain = phone.get(path, &token).await.json();
-    let size = |cols: u16, rows: u16, phone: bool, taken: bool| {
-        json!({ "cols": cols, "rows": rows, "phone": phone, "taken": taken })
-    };
+    let size = |cols: u16, rows: u16, phone: bool, taken: bool| json!({ "cols": cols, "rows": rows, "phone": phone, "taken": taken });
     assert_eq!(plain["size"], size(120, 32, false, false));
     for bad in ["cols=44", "rows=38", "cols=0&rows=38", "cols=44&rows=1001"] {
         let answer = phone.get(&format!("{path}?{bad}"), &token).await;
