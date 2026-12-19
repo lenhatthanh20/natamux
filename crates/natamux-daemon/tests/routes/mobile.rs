@@ -37,7 +37,7 @@ fn free_port() -> u16 {
 
 impl Phone {
     /// One request to the phone listener. `host` and `origin` default to loopback.
-    async fn send(
+    pub(crate) async fn send(
         &self,
         method: Method,
         path: &str,
@@ -523,7 +523,9 @@ async fn the_page_files_load_no_outside_url() {
         "/motion.js",
         "/session.js",
         "/reply.js",
+        "/approve.js",
         "/prompt.js",
+        "/banner.js",
         "/app.css",
         "/term.css",
         "/manifest.webmanifest",
@@ -548,7 +550,9 @@ async fn the_page_files_load_no_outside_url() {
         "/motion.js",
         "/session.js",
         "/reply.js",
+        "/approve.js",
         "/prompt.js",
+        "/banner.js",
         "/app.css",
         "/term.css",
     ];

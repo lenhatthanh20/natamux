@@ -11,6 +11,7 @@ use natamux_proto::tasks::task::{Task, TaskState, is_task_id};
 use natamux_stages::files::{list_stage_files, read_stage_file};
 use serde_json::{Value, json};
 
+use super::approve::{approve_view, refused_read, stage_action};
 use super::audit::{self, Event};
 use super::edge::{
     allowed_hosts, check_request, clear_cookie, cookie_token, device_cookie, security_headers,
@@ -79,6 +80,15 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
                 Ok(body) => reply(state, device, id.to_string(), body).await,
                 Err(error) => {
                     audit_reply(&state, &device, id, None, "refused");
+                    error.answer()
+                }
+            }
+        }
+        (&Method::POST, ["tasks", id, "stage"]) => {
+            match read_body(&head.headers, body, BODY_LIMIT).await {
+                Ok(body) => stage_action(state, device, id.to_string(), body).await,
+                Err(error) => {
+                    refused_read(&state, &device, id);
                     error.answer()
                 }
             }
@@ -164,11 +174,14 @@ fn logout(state: &AppState, device: &str) -> Answer {
     answer
 }
 
-/// The groups of the desktop sidebar (`row_tier`).
+/// The groups of the desktop sidebar (`row_tier`), but a task that waits for approval needs the
+/// user: answering what waits is what the phone is for.
 pub(super) fn group(state: TaskState) -> &'static str {
     match state {
-        TaskState::NeedsInput | TaskState::Failed | TaskState::Blocked => "needs-you",
-        TaskState::Ready | TaskState::Running | TaskState::Review => "working",
+        TaskState::NeedsInput | TaskState::Failed | TaskState::Blocked | TaskState::Review => {
+            "needs-you"
+        }
+        TaskState::Ready | TaskState::Running => "working",
         _ => "idle",
     }
 }
@@ -202,13 +215,14 @@ fn row_json(project: &str, row: &Row) -> Value {
         "stage": row.stage,
         "state": row.state.name(),
         "group": group(row.state),
+        "waits": (row.state == TaskState::Review).then_some("approve"),
         // No "waiting since" field exists: the last change of the task is the wait age.
         "since": row.updated_at,
         "updatedAt": row.updated_at,
     })
 }
 
-fn view(state: &AppState, task: &Task) -> Value {
+pub(super) fn view(state: &AppState, task: &Task) -> Value {
     let project = state
         .repos
         .get(task.repo.as_deref())
@@ -266,7 +280,7 @@ async fn tasks(state: Arc<AppState>) -> Answer {
     }
 }
 
-fn known_task(state: &AppState, id: &str) -> Result<Task, Box<Answer>> {
+pub(super) fn known_task(state: &AppState, id: &str) -> Result<Task, Box<Answer>> {
     if !is_task_id(id) {
         return Err(Box::new(not_found("GET", id)));
     }
@@ -292,6 +306,9 @@ async fn task(state: Arc<AppState>, id: String) -> Answer {
         let mut body = view(&state, &task);
         body["files"] = Value::Array(files);
         body["terminals"] = terminals(&state, &task);
+        if let Some(approve) = approve_view(&state, &task) {
+            body["approve"] = approve;
+        }
         Ok::<_, Box<Answer>>(body)
     })
     .await;

@@ -432,8 +432,10 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
  transform:none}
 .comp-note{display:none;justify-content:space-between;gap:8px;font-size:12px;color:var(--ph);margin:5px 12px 0;
  min-height:14px}
-/* The hint costs terminal height, so it shows only while the reply has focus or is sending. */
-.composer:focus-within .comp-note,.composer[data-busy] .comp-note,.composer[data-err] .comp-note{display:flex}
+/* The hint costs terminal height, so it shows only while the reply has focus or is sending.
+   Not on composer focus: a tap on an approval button would grow the composer and move the button
+   between press and release, so the click is lost. */
+.comp-row:focus-within~.comp-note,.composer[data-busy] .comp-note,.composer[data-err] .comp-note{display:flex}
 .composer[data-err] .comp-note{color:var(--err)}
 /* ---- toast: a notification banner that never sits on its own row ---- */
 .toast{position:absolute;z-index:45;left:10px;right:10px;top:calc(var(--sat) + 6px);display:flex;gap:12px;
@@ -474,3 +476,16 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 .screen{position:fixed;inset:0;overflow:clip;background:var(--screen-under)}
 .send[data-state=sending] .si-busy{animation:spin 800ms linear infinite}
 .nofiles{margin:0;padding:18px 16px;font-size:13px;color:var(--muted)}
+/* ---- approval bar and its sheets ---- */
+.apbar{margin:0 0 10px}
+.ap-t{margin:0 0 8px 4px;font-size:13px;font-weight:600;color:var(--amber-ink)}
+.ap-btns{display:flex;gap:8px}
+.ap-btns .btn{flex:1;width:auto;min-height:44px;padding:0 12px}
+.sh-go{display:flex;align-items:center;justify-content:center;font-weight:600;color:var(--accent)}
+.sh-go:disabled,.sh-cancel:disabled{cursor:default;opacity:.6}
+.sh-err{margin:0;padding:0 16px 12px;font-size:13px;color:var(--err);text-align:center}
+.sh-form{text-align:left}.sh-form h2{text-align:center}
+.bs-to{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.bs-pill{min-height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--card-2);font-size:15px;cursor:pointer}
+.bs-pill[aria-checked=true]{background:var(--accent);color:var(--on-accent);font-weight:600}
+.bs-why{display:block;margin-top:12px;min-height:88px;resize:none;font-size:16px;box-shadow:inset 0 0 0 1px var(--border)}

@@ -67,6 +67,7 @@ pub mod http {
     pub mod terminal_socket;
 }
 pub mod mobile {
+    mod approve;
     pub mod audit;
     pub mod devices;
     pub mod edge;

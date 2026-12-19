@@ -23,7 +23,9 @@ const FILES = {
   "/motion.js": ["motion.js", "text/javascript; charset=utf-8"], "/runs.js": ["runs.js", "text/javascript; charset=utf-8"],
   "/pick.js": ["pick.js", "text/javascript; charset=utf-8"], "/session.js": ["session.js", "text/javascript; charset=utf-8"],
   "/reply.js": ["reply.js", "text/javascript; charset=utf-8"], "/term.css": ["term.css", "text/css; charset=utf-8"],
+  "/approve.js": ["approve.js", "text/javascript; charset=utf-8"],
   "/prompt.js": ["prompt.js", "text/javascript; charset=utf-8"],
+  "/banner.js": ["banner.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
 };
@@ -39,6 +41,11 @@ let logoutFails = false, patchList = null, replyFail = null, replyDelay = 0, scr
 let logoutGate = null, listUnauth = false, screenFails = 0, screenText = null, screenGate = null;
 let replyGate = null, fileGate = null, fileText = null, listGate = null, screen401 = false, hangList = false, listHits = 0, detailFails = 0;
 let detailGate = null, extraFile = null; // hold one detail answer made now; add a file to later answers
+// T-0489: a task that waits for approval. stageFail answers 409 or 500; stageGate holds the answer.
+const APPROVE = { stage: "implement", name: "Implement", to: "implement",
+  backTo: [{ id: "context", name: "Context" }, { id: "implement", name: "Implement" }] };
+const stageCalls = [];
+let stageFail = null, stageGate = null, approved = false, approveDetail = APPROVE;
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), "utf8");
 // Terminals: the list of a task (terms(id), else one agent in terminal 1), a screen per terminal
 // (text, lines, or { lines, cursor }), and every screen read with its query.
@@ -118,6 +125,15 @@ const server = http.createServer(async (req, res) => {
     const all = JSON.parse(fixture(mode === "empty" ? "tasks-empty.json" : mode === "xss" ? "tasks-xss.json" : "tasks.json"));
     return patchList ? patchList(all) : all;
   };
+  if (req.method === "POST" && parts[2] === "stage") {
+    stageCalls.push({ id: parts[1], ...JSON.parse((await readBody(req)) || "{}") });
+    if (stageGate) await stageGate;
+    if (stageFail === 409) return json(409, { error: "conflict", message: "The task no longer waits for approval." });
+    if (stageFail) return json(stageFail, { error: "internal", message: "The stage could not move." });
+    approved = true;
+    const row = list().tasks.find((t) => t.id === parts[1]);
+    return json(200, { ok: true, task: { ...row, state: "running", group: "working", waits: null, stage: "Review" } });
+  }
   if (parts[0] === "tasks" && parts.length === 1) {
     listHits++;
     if (listUnauth) return json(401, { error: { code: "unauthorized", message: "This phone is not paired." } });
@@ -136,6 +152,7 @@ const server = http.createServer(async (req, res) => {
     if (mode === "manyfiles") {
       task.files = Array.from({ length: 40 }, (_, i) => ({ name: `file-${i + 1}.md`, size: 100, modifiedAt: "2026-12-14T09:12:00Z" }));
     }
+    if (task.waits === "approve" && approveDetail) task.approve = approveDetail;
     if (extraFile) task.files = [...(task.files || []), { name: extraFile, size: 10, modifiedAt: "2026-12-14T09:12:00Z" }];
     task.terminals = (terms && terms(id)) || task.terminals
       || [tm("1", String(task.stage || "").toLowerCase(), task.group || "idle")];
@@ -393,7 +410,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title and file name show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 8 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
+    && m.imgs === 0 && m.scripts === 10 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
 mode = "list";
@@ -1782,6 +1799,228 @@ await inState("list", {}, async (page) => {
     !on.box && !on.off && off.box && off.off, JSON.stringify({ on, off }));
 });
 terms = null; termScreens = {};
+
+/* ---------- T-0489: a task that waits for approval: the bar, Approve and Send back ---------- */
+const waitsApprove = (all) => {
+  if (!approved) Object.assign(all.tasks.find((t) => t.id === "T-0454"), { state: "review", group: "needs-you", waits: "approve" });
+  return all;
+};
+const openApproval = async (page) => {
+  await page.waitForSelector('.sec-needs li[data-id="T-0454"]', { timeout: 4000 });
+  await page.click('li[data-id="T-0454"] .row');
+  await page.waitForSelector("#apbar:not([hidden])", { timeout: 4000 });
+};
+const sheetOn = (page, id, on) => page.waitForFunction(([x, v]) => document.querySelector(x).dataset.on === v, [id, String(on)],
+  { timeout: 4000 }).then(() => true, () => false);
+const toastSays = (page, text) => page.waitForFunction((t) => document.querySelector("#toast").dataset.on === "true"
+  && document.querySelector("#toast-t").textContent === t, text, { timeout: 4000 }).then(() => true, () => false);
+const resetApprove = () => { approved = false; approveDetail = APPROVE; stageFail = null; stageGate = null; stageCalls.length = 0; patchList = waitsApprove; };
+resetApprove();
+await inState("list", {}, async (page) => {
+  const row = await page.evaluate(() => (document.querySelector('.sec-needs li[data-id="T-0454"]') || {}).textContent || "");
+  await openApproval(page);
+  const bar = await page.evaluate(() => ({
+    text: document.querySelector("#ap-t").textContent, chips: document.querySelectorAll("#chips .qchip").length,
+    h: Math.min(...[...document.querySelectorAll(".ap-btns .btn")].map((b) => b.getBoundingClientRect().height)),
+    meta: document.querySelector("#t-meta").textContent, reply: !document.querySelector("#reply").hidden,
+  }));
+  check("-", "a task that waits for approval shows Approve in Needs you; its view shows the bar, the reply field and no answer chips",
+    /Approve/.test(row) && bar.text === "Ready for approval: Implement" && bar.chips === 0 && bar.h >= 44 && /Approve/.test(bar.meta)
+    && bar.reply, JSON.stringify({ row, bar }));
+  let release;
+  stageGate = new Promise((ok) => { release = ok; });
+  await page.click("#ap-yes");
+  const opened = await sheetOn(page, "#ascrim", true);
+  const title = await page.evaluate(() => document.querySelector("#as-t").textContent);
+  await page.evaluate(() => { const b = document.querySelector("#as-yes"); b.click(); b.click(); }); // a double tap
+  await settle(page, 300);
+  const spin = await page.evaluate(() => document.querySelector("#as-yes").disabled && !!document.querySelector("#as-yes .loop-spin"));
+  release(); stageGate = null;
+  const closed = await sheetOn(page, "#ascrim", false), said = await toastSays(page, "Approved");
+  await page.waitForSelector("#chips .next", { timeout: 4000 }).catch(() => {});
+  const after = await page.evaluate(() => ({ meta: document.querySelector("#t-meta").textContent,
+    bar: document.querySelector("#apbar").hidden, next: !!document.querySelector("#chips .next") }));
+  check("-", "Approve asks once, sends one approve for the stage while the button spins, then shows Approved, Working and Next waiting",
+    opened && title === "Approve Implement?" && spin && stageCalls.length === 1 && stageCalls[0].action === "approve"
+    && stageCalls[0].stage === "implement" && closed && said && /Working/.test(after.meta) && after.bar && after.next,
+    JSON.stringify({ opened, title, spin, stageCalls, closed, said, after }));
+});
+for (const scheme of ["light", "dark"]) {
+  resetApprove();
+  await inState("list", { scheme }, async (page) => {
+    await openApproval(page);
+    await page.screenshot({ path: path.join(OUT, `${scheme}-9-approve-bar.png`) });
+    await page.click("#ap-back");
+    await sheetOn(page, "#bscrim", true);
+    const pills = await page.evaluate(() => [...document.querySelectorAll("#bs-to [data-to]")]
+      .map((b) => `${b.dataset.to}:${b.getAttribute("aria-checked")}`).join());
+    await page.click('#bs-to [data-to="context"]');
+    await page.fill("#bs-why", "Add a test for the retry");
+    await settle(page, 400);
+    await page.screenshot({ path: path.join(OUT, `${scheme}-10-send-back.png`) });
+    await page.click("#bs-yes");
+    const closed = await sheetOn(page, "#bscrim", false), said = await toastSays(page, "Sent back to Context");
+    const sent = stageCalls[0] || {};
+    check("-", `Send back picks a stage and sends one call with its reason, ${scheme}`,
+      pills === "context:false,implement:true" && stageCalls.length === 1 && sent.action === "send-back" && sent.stage === "implement"
+      && sent.to === "context" && sent.reason === "Add a test for the retry" && closed && said, JSON.stringify({ pills, stageCalls, closed, said }));
+  });
+}
+resetApprove(); stageFail = 409;
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  await page.click("#ap-yes");
+  await sheetOn(page, "#ascrim", true);
+  await page.click("#as-yes");
+  const closed = await sheetOn(page, "#ascrim", false), said = await toastSays(page, "This task no longer waits for approval");
+  check("-", "a 409 closes the sheet and says the task no longer waits", closed && said, JSON.stringify({ closed, said }));
+});
+resetApprove(); stageFail = 500;
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  await page.click("#ap-back");
+  await sheetOn(page, "#bscrim", true);
+  await page.fill("#bs-why", "keep me");
+  await page.click("#bs-yes");
+  await page.waitForSelector("#bs-err:not([hidden])", { timeout: 4000 }).catch(() => {});
+  const seen = await page.evaluate(() => ({ on: document.querySelector("#bscrim").dataset.on, err: document.querySelector("#bs-err").textContent,
+    why: document.querySelector("#bs-why").value, off: document.querySelector("#bs-yes").disabled }));
+  check("-", "a 500 keeps the sheet open with the daemon's message and the typed reason",
+    seen.on === "true" && seen.err === "The stage could not move." && seen.why === "keep me" && !seen.off, JSON.stringify(seen));
+});
+resetApprove();
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  await page.click("#ap-yes");
+  await sheetOn(page, "#ascrim", true);
+  approved = true; // approved on the Mac: the next poll drops the wait
+  await repoll(page);
+  const closed = await sheetOn(page, "#ascrim", false), said = await toastSays(page, "This task no longer waits for approval");
+  const bar = await page.evaluate(() => document.querySelector("#apbar").hidden);
+  check("-", "a poll that drops the wait closes an open sheet and hides the bar", closed && said && bar && !stageCalls.length,
+    JSON.stringify({ closed, said, bar, calls: stageCalls.length }));
+});
+for (const [width, scheme, reduced] of [[360, "light", false], [360, "dark", true], [430, "light", true], [430, "dark", false]]) {
+  resetApprove();
+  await inState("list", { width, height: 780, scheme, reduced }, async (page) => {
+    await openApproval(page);
+    const bar = await page.evaluate(() => {
+      const r = document.querySelector("#apbar").getBoundingClientRect();
+      return { over: document.documentElement.scrollWidth - innerWidth, left: r.left, right: innerWidth - r.right };
+    });
+    await page.click("#ap-back");
+    await sheetOn(page, "#bscrim", true);
+    await settle(page, reduced ? 100 : 500);
+    const sheet = await page.evaluate(() => {
+      const r = document.querySelector("#bscrim .sheet").getBoundingClientRect(), f = document.querySelector("#bs-why");
+      return { left: r.left, right: innerWidth - r.right, bottom: innerHeight - r.bottom, font: getComputedStyle(f).fontSize,
+        pills: Math.min(...[...document.querySelectorAll("#bs-to [data-to]")].map((b) => b.getBoundingClientRect().height)) };
+    });
+    check("-", `the approval bar and the Send back sheet fit at ${width} px, ${scheme}${reduced ? ", reduced motion" : ""}`,
+      bar.over <= 0 && bar.left >= 0 && bar.right >= 0 && sheet.left >= 0 && sheet.right >= 0 && sheet.bottom >= 0
+      && sheet.font === "16px" && sheet.pills >= 44, JSON.stringify({ bar, sheet }));
+  });
+}
+resetApprove(); approveDetail = null;
+await inState("list", {}, async (page) => {
+  await page.waitForSelector('.sec-needs li[data-id="T-0454"]', { timeout: 4000 });
+  await page.click('li[data-id="T-0454"] .row');
+  await page.waitForSelector("#reply:not([hidden])", { timeout: 4000 }).catch(() => {});
+  await settle(page, 400);
+  const bar = await page.evaluate(() => document.querySelector("#apbar").hidden);
+  check("-", "a task that waits for approval but has no approve detail shows no bar", bar, JSON.stringify({ bar }));
+});
+resetApprove(); approveDetail = { ...APPROVE, backTo: [{ id: "implement", name: "Implement" }] };
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  await page.click("#ap-back");
+  await sheetOn(page, "#bscrim", true);
+  const pills = await page.evaluate(() => document.querySelector("#bs-to").hidden);
+  let release;
+  stageGate = new Promise((ok) => { release = ok; });
+  await page.evaluate(() => { const b = document.querySelector("#bs-yes"); b.click(); b.click(); }); // a double tap
+  await settle(page, 300);
+  release(); stageGate = null;
+  const closed = await sheetOn(page, "#bscrim", false);
+  const sent = stageCalls[0] || {};
+  check("-", "one Back to stage hides the pills; an empty reason sends no reason key; a double tap sends one request",
+    pills && stageCalls.length === 1 && sent.action === "send-back" && sent.to === "implement" && !("reason" in sent) && closed,
+    JSON.stringify({ pills, stageCalls, closed }));
+});
+// C10: two list polls with the wait unchanged keep the open Send back sheet, its pill, its reason and the bar text.
+resetApprove();
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  await page.click("#ap-back");
+  await sheetOn(page, "#bscrim", true);
+  await page.click('#bs-to [data-to="context"]');
+  await page.fill("#bs-why", "keep across polls");
+  const look = () => page.evaluate(() => ({ on: document.querySelector("#bscrim").dataset.on,
+    pill: document.querySelector('#bs-to [data-to="context"]').getAttribute("aria-checked"),
+    why: document.querySelector("#bs-why").value, bar: document.querySelector("#ap-t").textContent,
+    toast: document.querySelector("#toast").dataset.on, same: document.querySelector('#bs-to [data-to="context"]').__mark === 1 }));
+  await page.evaluate(() => { document.querySelector('#bs-to [data-to="context"]').__mark = 1; }); // a rebuilt pill loses the mark
+  const before = await look();
+  await settle(page, 11000); // two list polls
+  const after = await look();
+  check("-", "two list polls with the wait unchanged keep the Send back sheet, its pill and reason, the bar text, and show no toast",
+    after.on === "true" && after.pill === "true" && after.why === "keep across polls" && after.bar === before.bar
+    && after.bar === "Ready for approval: Implement" && after.toast !== "true" && after.same && !stageCalls.length,
+    JSON.stringify({ before, after }));
+});
+// C11: a review task whose agent sits at its input box: the box is cut, the bar and reply field show, no answer chips.
+for (const box of [true, false]) {
+  resetApprove();
+  terms = () => [tm("1", "review", "needs-you")];
+  termScreens = box ? { 1: withCursor("prompt-claude") } : {};
+  await inState("list", {}, async (page) => {
+    await openApproval(page);
+    if (box) await page.waitForFunction(() => document.querySelector("#lines").textContent.includes("Worked for"));
+    await settle(page, 600);
+    const m = await page.evaluate(() => ({ ln: [...document.querySelectorAll("#lines .ln")].map((e) => e.textContent),
+      bar: document.querySelector("#apbar").hidden ? null : document.querySelector("#ap-t").textContent,
+      chips: document.querySelectorAll("#chips .qchip").length, reply: !document.querySelector("#reply").hidden }));
+    check("-", `a review task ${box ? "with" : "without"} the agent's input box shows the bar and the reply field, no chips${box ? ", the box cut" : ""}`,
+      m.bar === "Ready for approval: Implement" && m.chips === 0 && m.reply
+      && !m.ln.some((t) => t.includes("edits on") || t.trim() === "❯"), JSON.stringify({ ...m, ln: m.ln.slice(-3) }));
+  });
+}
+terms = null; termScreens = {};
+// C8: the hint shows on a chip tap and on reply focus; focus on an approval button hides it with no height change.
+patchList = null;
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector("#chips .qchip");
+  await page.click("#chips .qchip");
+  const chip = await page.evaluate(() => ({ q: document.querySelector("#chips .qchip").dataset.q,
+    shown: document.querySelector("#note").offsetParent !== null, note: document.querySelector("#note").textContent }));
+  check("-", "a chip tap shows the hint Send answers <n>", chip.shown && chip.note === `Send answers ${chip.q}`, JSON.stringify(chip));
+});
+resetApprove();
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  const seen = (sel) => page.evaluate((s) => {
+    if (s) document.querySelector(s).focus(); else document.activeElement.blur();
+    return { shown: document.querySelector("#note").offsetParent !== null, h: document.querySelector("#composer").getBoundingClientRect().height };
+  }, sel);
+  const none = await seen(null), reply = await seen("#reply"), yes = await seen("#ap-yes");
+  check("-", "reply focus shows the hint; Approve focus hides it and the composer keeps its height",
+    reply.shown && !yes.shown && yes.h === none.h, JSON.stringify({ none, reply, yes }));
+});
+// C9: a press near the top of Approve while typing must still open the sheet: the bar must not move before release.
+resetApprove();
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  await page.fill("#reply", "half a draft");
+  const b = await page.locator("#ap-yes").boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + 3);
+  await page.mouse.down();
+  await settle(page, 300);
+  await page.mouse.up();
+  const opened = await sheetOn(page, "#ascrim", true);
+  check("-", "with the reply focused, a press near the top of Approve opens the Approve sheet", opened, JSON.stringify({ opened, b }));
+});
+patchList = null; approved = false;
 
 check("-", "no script errors, CSP violations or outside requests", !problems.length, [...new Set(problems)].join(" | "));
 await browser.close();

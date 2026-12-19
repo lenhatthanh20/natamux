@@ -47,17 +47,17 @@ fn the_task_list_keeps_its_shape_and_order() {
     let want = json!({ "tasks": [
         {
             "id": "T-0002", "title": "Title T-0002", "project": "Other",
-            "stage": "implement", "state": "needs-input", "group": "needs-you",
+            "stage": "implement", "state": "needs-input", "group": "needs-you", "waits": null,
             "since": "t09", "updatedAt": "t09",
         },
         {
             "id": "T-0003", "title": "Title T-0003", "project": "",
-            "stage": "implement", "state": "running", "group": "working",
+            "stage": "implement", "state": "running", "group": "working", "waits": null,
             "since": "t11", "updatedAt": "t11",
         },
         {
             "id": "T-0001", "title": "Title T-0001", "project": "Main",
-            "stage": "implement", "state": "running", "group": "working",
+            "stage": "implement", "state": "running", "group": "working", "waits": null,
             "since": "t10", "updatedAt": "t10",
         },
     ] });
@@ -81,4 +81,23 @@ fn lists_only_tasks_the_sidebar_shows() {
 fn cuts_at_a_character_border() {
     assert_eq!(cut("aéb".into(), 2), "a");
     assert_eq!(cut("abc".into(), 10), "abc");
+}
+
+/// T-0489: a task that waits for approval needs the user on the phone, first in the list.
+#[test]
+fn a_task_in_review_waits_for_approve_in_needs_you() {
+    assert_eq!(group(TaskState::Review), "needs-you");
+    let rows = [
+        task("T-0001", TaskState::Running, None, "t10"),
+        task("T-0002", TaskState::Review, None, "t01"),
+    ]
+    .iter()
+    .map(row_of)
+    .collect();
+    let body = list_body(rows, &HashMap::new());
+    let first = &body["tasks"][0];
+    assert_eq!(first["id"], "T-0002");
+    assert_eq!(first["group"], "needs-you");
+    assert_eq!(first["waits"], "approve");
+    assert_eq!(body["tasks"][1]["waits"], Value::Null);
 }
