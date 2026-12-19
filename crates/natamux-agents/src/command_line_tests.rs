@@ -271,7 +271,8 @@ fn keeps_double_quotes_for_powershell_5_and_7() {
     assert_eq!(
         quote_argument("say \"hi\" \\\"x\\", WIN),
         "$(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'say \"hi\" \\\"x\\' } \
-         else { 'say \\\"hi\\\" \\\\\\\"x\\\\' })"
+         elseif ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \\\"hi\\\" \\\\\\\"x\\\\' } \
+         else { 'say \\\"hi\\\" \\\\\\\"x\\' })"
     );
     assert_eq!(
         quote_argument("it's \"x\"", WIN),
@@ -334,7 +335,8 @@ fn legacy_passing_on_powershell_7_takes_the_escaped_branch() {
 }
 
 // Regression (T-0472 F3): 5.1 wraps an argument in quotes only when it has whitespace. Without
-// it, a doubled trailing `\` reached the agent as `\\`.
+// it, a doubled trailing `\` reached the agent as `\\`. PowerShell 7 in Legacy mode doubles it
+// itself, so only the Desktop branch doubles it.
 #[test]
 fn doubles_trailing_backslashes_only_when_powershell_5_wraps_the_value() {
     assert!(
@@ -343,7 +345,10 @@ fn doubles_trailing_backslashes_only_when_powershell_5_wraps_the_value() {
         quote_argument("a\"b\\", WIN)
     );
     assert!(
-        quote_argument("a \"b\\", WIN).ends_with("else { 'a \\\"b\\\\' })"),
+        quote_argument("a \"b\\", WIN).ends_with(
+            "elseif ($PSVersionTable.PSEdition -eq 'Desktop') { 'a \\\"b\\\\' } \
+             else { 'a \\\"b\\' })"
+        ),
         "{}",
         quote_argument("a \"b\\", WIN)
     );
