@@ -273,12 +273,13 @@ pub fn launch_command(agent: &str, options: &LaunchOptions) -> String {
         }
     };
     // npm installs both `opencode.ps1` and `opencode.cmd`. PowerShell prefers the
-    // script shim, which execution policy can block, so call the command shim directly.
+    // script shim, which execution policy can block. Native installs may have no `.cmd`.
     let program = if options.platform == Platform::Windows
         && agent == "opencode"
         && options.program == "opencode"
     {
-        "opencode.cmd".to_string()
+        "& $(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'opencode.cmd' } else { 'opencode' })"
+            .to_string()
     } else {
         options.program.clone()
     };

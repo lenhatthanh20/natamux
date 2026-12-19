@@ -614,7 +614,19 @@ fn starts_opencode_through_its_windows_command_shim() {
     };
     assert_eq!(
         new_agent("opencode", options),
-        "opencode.cmd --prompt 'Fix it'"
+        "& $(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'opencode.cmd' } else { 'opencode' }) --prompt 'Fix it'"
+    );
+}
+
+#[test]
+fn keeps_an_explicit_opencode_executable_path_on_windows() {
+    let options = LaunchOptions {
+        platform: WIN,
+        ..with(base(), r"C:\Tools\opencode.exe")
+    };
+    assert_eq!(
+        launch("opencode", options),
+        r"C:\Tools\opencode.exe --prompt 'Fix it'"
     );
 }
 
