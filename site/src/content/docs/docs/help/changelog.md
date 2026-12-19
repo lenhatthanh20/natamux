@@ -7,6 +7,12 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.6.0 (2026-12-19)
+
+- Approve or send back a task that waits at a manual gate from the phone.
+- The phone page shows a long agent question in one card and hides the agent's input area.
+- Fix: the menu bar menu lines up the stage names and the ⌘ keys.
+
 ## v1.5.0 (2026-12-19)
 
 - macOS menu bar item with a native menu.
