@@ -3,7 +3,7 @@
 
 use hyper::StatusCode;
 use natamux_proto::tasks::task::Task;
-use natamux_proto::terminals::messages::MAIN_TERMINAL;
+use natamux_proto::terminals::messages::{MAIN_TERMINAL, MAX_SIZE};
 use natamux_screen::{Run, RunColor};
 use serde_json::{Map, Value, json};
 
@@ -11,6 +11,7 @@ use crate::http::errors::{Answer, error_answer};
 use crate::http::routes::terminals::{agent_shells, lane_of, terminal_issues};
 use crate::http::server::{AppState, query_value};
 use crate::terminals::service_rows::ScreenRows;
+use crate::terminals::types::Size;
 
 pub(super) const SCREEN_ROWS: usize = 80;
 
@@ -27,11 +28,45 @@ pub(super) fn terminal_name(given: Option<&Value>) -> Result<String, Box<Answer>
     }
 }
 
-/// `?terminal=` and `?rev=` of a screen read.
-pub(super) fn screen_query(query: &str) -> Result<(String, Option<String>), Box<Answer>> {
+pub(super) struct ScreenQuery {
+    pub terminal: String,
+    pub rev: Option<String>,
+    /// The grid that fits the phone: the read holds the shell at this size (T-0496).
+    pub size: Option<Size>,
+    /// The user asked for the phone size after the Mac took it back.
+    pub fit: bool,
+}
+
+/// `?terminal=`, `?rev=`, `?cols=` with `?rows=`, and `?fit=1` of a screen read.
+pub(super) fn screen_query(query: &str) -> Result<ScreenQuery, Box<Answer>> {
     let terminal = terminal_name(query_value(query, "terminal").as_ref())?;
     let rev = query_value(query, "rev").and_then(|rev| rev.as_str().map(String::from));
-    Ok((terminal, rev))
+    let size = match (query_value(query, "cols"), query_value(query, "rows")) {
+        (None, None) => None,
+        (cols, rows) => match (grid_side(cols.as_ref()), grid_side(rows.as_ref())) {
+            (Some(cols), Some(rows)) => Some(Size { cols, rows }),
+            _ => {
+                return Err(Box::new(error_answer(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    "cols and rows are both whole numbers from 1 to 1000.",
+                )));
+            }
+        },
+    };
+    let fit = query_value(query, "fit").is_some_and(|fit| fit == "1");
+    Ok(ScreenQuery {
+        terminal,
+        rev,
+        size,
+        fit,
+    })
+}
+
+/// One side of a size, by the rule of a desktop `resize`.
+fn grid_side(given: Option<&Value>) -> Option<u16> {
+    let side: u16 = given?.as_str()?.parse().ok()?;
+    (1..=MAX_SIZE).contains(&side).then_some(side)
 }
 
 /// One run as the page reads it: the text, and only the fields that differ from the default.
@@ -65,8 +100,11 @@ fn run_json(run: &Run) -> Value {
 
 /// The answer of a screen read: the rows, or `same` when the page has this `rev`.
 pub(super) fn screen_body(terminal: &str, read: &ScreenRows) -> Value {
+    let size = json!({
+        "cols": read.size.cols, "rows": read.size.rows, "phone": read.phone, "taken": read.taken,
+    });
     let Some(lines) = &read.lines else {
-        return json!({ "terminal": terminal, "rev": read.rev, "same": true });
+        return json!({ "terminal": terminal, "rev": read.rev, "same": true, "size": size });
     };
     let lines: Vec<Vec<Value>> = lines
         .iter()
@@ -77,6 +115,7 @@ pub(super) fn screen_body(terminal: &str, read: &ScreenRows) -> Value {
         "rev": read.rev,
         "lines": lines,
         "cursor": { "line": read.cursor, "shown": read.cursor_shown },
+        "size": size,
     })
 }
 
@@ -88,9 +127,13 @@ pub(super) fn terminals(state: &AppState, task: &Task) -> Value {
     let list: Vec<Value> = open
         .iter()
         .map(|name| {
+            // Null where the platform cannot tell (Windows): the page then cuts an input area it
+            // finds, since it cannot know that no agent runs (T-0496).
+            let program = program_name(state, &task.id, name);
             if !agents.contains(name) {
                 return json!({
                     "name": name, "stage": null, "agent": null, "state": null, "group": "idle",
+                    "program": program,
                 });
             }
             let lane = lane_of(state, task, name);
@@ -98,7 +141,7 @@ pub(super) fn terminals(state: &AppState, task: &Task) -> Value {
             // no agent Natamux knows shows by its own name, not as a plain shell.
             let agent = lane
                 .agent
-                .or_else(|| program_name(state, &task.id, name))
+                .or_else(|| program.clone())
                 .unwrap_or_else(|| "agent".into());
             json!({
                 "name": name,
@@ -106,6 +149,7 @@ pub(super) fn terminals(state: &AppState, task: &Task) -> Value {
                 "agent": agent,
                 "state": lane.state,
                 "group": lane.state.map_or("idle", super::routes::group),
+                "program": program,
             })
         })
         .collect();
@@ -155,27 +199,38 @@ mod tests {
 
     #[test]
     fn the_same_rev_sends_no_lines() {
+        let size = Size { cols: 80, rows: 24 };
         let same = ScreenRows {
             rev: "s1.10.80x24".into(),
             lines: None,
             cursor: Some(3),
             cursor_shown: true,
+            size,
+            phone: true,
+            taken: false,
         };
         assert_eq!(
             screen_body("2", &same),
-            json!({ "terminal": "2", "rev": "s1.10.80x24", "same": true })
+            json!({
+                "terminal": "2", "rev": "s1.10.80x24", "same": true,
+                "size": { "cols": 80, "rows": 24, "phone": true, "taken": false },
+            })
         );
         let mut read = ScreenRows {
             rev: "s1.12.80x24".into(),
             lines: Some(vec![vec![], vec![Run::default()]]),
             cursor: Some(1),
             cursor_shown: true,
+            size,
+            phone: false,
+            taken: true,
         };
         assert_eq!(
             screen_body("1", &read),
             json!({
                 "terminal": "1", "rev": "s1.12.80x24", "lines": [[], [{ "t": "" }]],
                 "cursor": { "line": 1, "shown": true },
+                "size": { "cols": 80, "rows": 24, "phone": false, "taken": true },
             })
         );
         read.cursor = None;
@@ -202,10 +257,38 @@ mod tests {
         ] {
             assert!(terminal_name(Some(&bad)).is_err(), "{bad}");
         }
-        let (terminal, rev) = screen_query("terminal=3&rev=a.1.2x3")
-            .ok()
-            .unwrap_or_default();
-        assert_eq!((terminal.as_str(), rev.as_deref()), ("3", Some("a.1.2x3")));
+        let asked = screen_query("terminal=3&rev=a.1.2x3").ok().unwrap();
+        assert_eq!(
+            (asked.terminal.as_str(), asked.rev.as_deref()),
+            ("3", Some("a.1.2x3"))
+        );
+        assert_eq!((asked.size, asked.fit), (None, false));
         assert!(screen_query("terminal=1&terminal=2").is_err());
+    }
+
+    #[test]
+    fn a_phone_size_needs_both_sides_by_the_desktop_resize_rule() {
+        let asked = screen_query("cols=44&rows=38&fit=1").ok().unwrap();
+        assert_eq!(asked.size, Some(Size { cols: 44, rows: 38 }));
+        assert!(asked.fit);
+        let max = screen_query("cols=1000&rows=1").ok().unwrap();
+        let biggest = Size {
+            cols: 1000,
+            rows: 1,
+        };
+        assert_eq!(max.size, Some(biggest));
+        assert!(!screen_query("cols=44&rows=38&fit=0").ok().unwrap().fit);
+        for bad in [
+            "cols=44",
+            "rows=38",
+            "cols=0&rows=38",
+            "cols=44&rows=1001",
+            "cols=x&rows=38",
+            "cols=-1&rows=38",
+            "cols=44&rows=",
+            "cols=44&cols=45&rows=38",
+        ] {
+            assert!(screen_query(bad).is_err(), "{bad}");
+        }
     }
 }

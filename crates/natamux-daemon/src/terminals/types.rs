@@ -129,6 +129,25 @@ pub struct Input {
     pub kind: InputKind,
 }
 
+/// A phone page reads the shell at its own size for a while (T-0496).
+pub struct PhoneHold {
+    pub size: Size,
+    /// The shell's size when the hold started: the size it gets back when no desktop client
+    /// claimed one.
+    pub before: Size,
+    pub timer: Option<TimerId>,
+}
+
+#[derive(Default)]
+pub struct Phone {
+    pub hold: Option<PhoneHold>,
+    /// A desktop client took the size back during a hold: phone reads do not hold again until
+    /// the page asks (`fit`) or a new visit.
+    pub taken: bool,
+    /// When the phone last read with a size.
+    pub read_at: Option<u64>,
+}
+
 pub type SessionRef = Arc<Mutex<Session>>;
 
 pub struct Session {
@@ -180,6 +199,8 @@ pub struct Session {
     pub partial: Vec<u8>,
     /// The program in the foreground when the output last went quiet.
     pub program: Option<String>,
+    /// The size the phone page holds, see `service_phone`.
+    pub phone: Phone,
     pub scheduler: Arc<Scheduler>,
     /// This session, for its timers.
     pub this: Weak<Mutex<Session>>,

@@ -17,6 +17,7 @@ use natamux_pty::Env;
 
 use super::input_trace::{Step, trace};
 use super::limits::{MAX_OPEN_TICKETS, parse_lanes};
+use super::service_phone::{HoldEnd, end_hold};
 use super::session_input::{set_size, touch, write};
 use super::session_lifecycle::{EndWait, SpawnPty, session_key};
 use super::session_output::{flush_output, ring_since};
@@ -220,6 +221,7 @@ impl TerminalService {
         if claims {
             self.inner.claimed(size);
             guard.clients.push((Arc::clone(&client), state));
+            end_hold(&mut guard, HoldEnd::Mac);
             if !started {
                 // The screen is drawn for this size, so the shell must know it before the snapshot.
                 set_size(&mut guard, size);
@@ -290,6 +292,7 @@ impl TerminalService {
                     if let Some((_, state)) = session.clients.last_mut() {
                         state.size = size;
                     }
+                    end_hold(session, HoldEnd::Mac);
                     set_size(session, size);
                 }
                 if visible && behind {
@@ -380,6 +383,7 @@ impl TerminalService {
         };
         let mut guard = lock(&session);
         if let Some(state) = client.and_then(|client| touch(&mut guard, client)) {
+            end_hold(&mut guard, HoldEnd::Mac);
             set_size(&mut guard, state.size);
         }
         trace(&mut guard, Step::Recv, data);
@@ -399,6 +403,7 @@ impl TerminalService {
         {
             state.size = size;
             self.inner.claimed(size);
+            end_hold(&mut guard, HoldEnd::Mac);
         }
         set_size(&mut guard, size);
     }

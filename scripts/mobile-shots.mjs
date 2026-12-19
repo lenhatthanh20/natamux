@@ -51,7 +51,7 @@ let stageFail = null, stageGate = null, approved = false, approveDetail = APPROV
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), "utf8");
 // Terminals: the list of a task (terms(id), else one agent in terminal 1), a screen per terminal
 // (text, lines, or { lines, cursor }), and every screen read with its query.
-let terms = null, termScreens = {};
+let terms = null, termScreens = {}, screenTaken = false;
 const screenReads = [];
 const tm = (name, stage, group = "idle", agent = "claude") => ({ name, stage, agent: stage ? agent : null, state: "running", group });
 // A screen is styled lines: screen-<name>.json when it exists, else the text file, one plain run a line.
@@ -63,14 +63,21 @@ function fixtureLines(name) {
 // The answer of a screen read; null when that terminal is not open. The same rev gets no lines.
 function screenAnswer(id, url) {
   const asked = url.searchParams.get("terminal"), terminal = asked || "1", rev = url.searchParams.get("rev");
-  screenReads.push({ id, terminal: asked, rev });
+  const q = (k) => url.searchParams.get(k);
+  screenReads.push({ id, terminal: asked, rev, cols: q("cols"), rows: q("rows"), fit: q("fit"), at: Date.now() });
   const open = terms && terms(id);
   if (open && !open.some((x) => x.name === terminal)) return null;
   const own = termScreens[terminal], cursor = own && own.lines ? own.cursor : undefined;
   const lines = screenText !== null ? plain(screenText) : own ? (typeof own === "string" ? plain(own) : own.lines || own)
     : [...fixtureLines(SCREENS[id] || "none"), ...(screenTail ? plain(screenTail) : [])];
   const now = createHash("sha1").update(terminal + JSON.stringify(lines)).digest("hex").slice(0, 12);
-  return rev === now ? { terminal, rev: now, same: true } : { terminal, rev: now, lines, ...(cursor !== undefined && { cursor }) };
+  // T-0496: a read with the phone's grid holds the shell at it, unless the Mac took it back.
+  const phone = !!q("cols") && (!screenTaken || q("fit") === "1");
+  if (q("fit") === "1") screenTaken = false;
+  const size = phone ? { cols: +q("cols"), rows: +q("rows"), phone, taken: false }
+    : { cols: 120, rows: 32, phone: false, taken: screenTaken };
+  return rev === now ? { terminal, rev: now, same: true, size }
+    : { terminal, rev: now, lines, size, ...(cursor !== undefined && { cursor }) };
 }
 // "-120s" in since and updatedAt means 120 s ago, so wait ages stay the same on every run.
 let clock = Date.now(); // one clock per scenario, so an unchanged task keeps its updatedAt between polls
@@ -2028,6 +2035,122 @@ await inState("list", {}, async (page) => {
   check("-", "with the reply focused, a press near the top of Approve opens the Approve sheet", opened, JSON.stringify({ opened, b }));
 });
 patchList = null; approved = false;
+
+/* ---------- T-0496: the phone sends its grid; Fit to phone after the Mac took the size back ---------- */
+for (const scheme of ["light", "dark"]) {
+  await inState("list", { scheme }, async (page) => {
+    screenReads.length = 0;
+    await page.click('li[data-id="T-0412"] .row');
+    await page.waitForSelector(".ln-q");
+    const sized = screenReads.find((r) => r.id === "T-0412" && r.cols);
+    check("-", `a screen read sends the phone's grid (${scheme})`,
+      !!sized && +sized.cols >= 20 && +sized.cols <= 200 && +sized.rows >= 8 && +sized.rows <= 120, JSON.stringify(sized));
+    screenTaken = true;
+    await repoll(page);
+    await page.waitForFunction(() => !document.querySelector("#cap-fit").hidden, null, { timeout: 4000 }).catch(() => {});
+    const cap = await page.evaluate(() => document.querySelector("#cap").textContent);
+    await page.evaluate(() => { document.querySelector("#term").scrollTop = 0; });
+    await settle(page, 300);
+    await page.screenshot({ path: path.join(OUT, `${scheme}-sized-for-mac.png`) });
+    check("-", `the caption offers Fit to phone when the Mac took the size (${scheme})`,
+      cap === "Sized for the Mac \u00b7 Fit to phone", cap);
+    await page.click("#cap-fit");
+    await page.waitForFunction(() => document.querySelector("#cap-fit").hidden, null, { timeout: 4000 }).catch(() => {});
+    const fit = screenReads.some((r) => r.fit === "1" && r.cols);
+    const back = await page.evaluate(() => document.querySelector("#cap").textContent);
+    check("-", `Fit to phone asks for the phone size again (${scheme})`, fit && back.startsWith("Last 80 lines"), back);
+    screenTaken = false;
+  });
+}
+
+// B6: a new size while a read is in flight is read when that read ends, not at the 3 s poll.
+// B7: one more read 400 ms after an answer with a new size. B5: no grid on the Files tab or a hidden page.
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await settle(page, 800);
+  const old = screenReads.filter((r) => r.cols).at(-1);
+  let release;
+  screenGate = new Promise((ok) => { release = ok; });
+  screenReads.length = 0;
+  await page.evaluate(() => dispatchEvent(new Event("resize"))); // starts a read with the old grid; held
+  await settle(page, 200);
+  await page.setViewportSize({ width: 320, height: 640 }); // the new size comes while that read runs
+  await settle(page, 200);
+  const freed = Date.now();
+  release();
+  await settle(page, 1200);
+  const fresh = screenReads.filter((r) => r.at >= freed && r.cols && r.cols !== (old || {}).cols);
+  check("-", "a resize while a screen read runs is read with the new grid when that read ends (B6)",
+    !!fresh[0] && fresh[0].at - freed < 1000, JSON.stringify({ old, reads: screenReads }));
+  const gap = fresh[1] && fresh[1].at - fresh[0].at;
+  check("-", "an answer with a new size gets one more read about 400 ms later (B7)",
+    fresh.length >= 2 && gap >= 350 && gap < 1000, JSON.stringify({ gap, fresh }));
+  await page.click('[data-seg="files"]');
+  await settle(page, 300);
+  screenReads.length = 0;
+  await page.setViewportSize({ width: 360, height: 640 });
+  await repoll(page);
+  await settle(page, 600);
+  const onFiles = screenReads.filter((r) => r.id === "T-0412");
+  await page.click('[data-seg="term"]');
+  await page.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true }));
+  screenReads.length = 0;
+  await page.evaluate(() => dispatchEvent(new Event("resize"))); // a read now, from the open page code
+  await settle(page, 600);
+  const hidden = screenReads.filter((r) => r.id === "T-0412");
+  check("-", "no grid is sent on the Files tab or from a hidden page (B5)",
+    onFiles.length > 0 && onFiles.every((r) => !r.cols) && hidden.length > 0 && hidden.every((r) => !r.cols),
+    JSON.stringify({ onFiles, hidden }));
+});
+screenGate = null;
+
+// B15: at the phone grid, a question card row of exactly `cols` mono cells stays one line.
+// Many widths, so some leave under 2 px between cols * cell and the #lines width.
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  const fill = (t, cols) => (t + " " + "x".repeat(cols)).slice(0, cols);
+  const menus = {
+    claude: (cols) => fixtureLines("claude-menu").map((l) => {
+      const t = l.map((r) => r.t).join("");
+      return /^\s+\d\. /.test(t) ? [{ t: fill(t, cols) }] : l;
+    }),
+    codex: (cols) => plain(fixture("screen-codex-menu.txt")).map((l) => {
+      const t = l.map((r) => r.t).join("");
+      return /^\s*(\u203a\s*)?\d\. /.test(t) ? [{ t: fill(t, cols) }] : l;
+    }),
+  };
+  const bad = [];
+  let seen = 0;
+  for (let width = 360; width < 376; width++) {
+    screenReads.length = 0;
+    await page.setViewportSize({ width, height: 800 });
+    await settle(page, 300);
+    await repoll(page);
+    await settle(page, 300);
+    const cols = +((screenReads.filter((r) => r.cols).at(-1) || {}).cols || 0);
+    if (!cols) { bad.push({ width, why: "no grid read" }); continue; }
+    for (const [agent, make] of Object.entries(menus)) {
+      termScreens = { 1: make(cols) };
+      await repoll(page);
+      await page.waitForFunction((n) => [...document.querySelectorAll(".ln-q")].some((e) => e.textContent.length === n
+        && e.textContent.endsWith("x")), cols, { timeout: 4000 }).catch(() => {});
+      const rows = await page.evaluate((n) => [...document.querySelectorAll(".ln-q:not(.q-ask)")]
+        .filter((e) => e.textContent.length === n).map((e) => {
+          const cs = getComputedStyle(e);
+          return { text: e.textContent, h: e.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+            lh: parseFloat(cs.lineHeight) };
+        }), cols);
+      seen += rows.length;
+      if (!rows.length) bad.push({ width, agent, cols, why: "no full-width card row" });
+      for (const r of rows) if (r.h > r.lh * 1.5) bad.push({ width, agent, cols, ...r });
+    }
+  }
+  check("-", "a question card row as wide as the phone grid stays one line (B15)", !bad.length && seen > 0,
+    JSON.stringify(bad.slice(0, 4)));
+  termScreens = {};
+});
 
 await newTaskChecks({ inState, check, settle, OUT });
 

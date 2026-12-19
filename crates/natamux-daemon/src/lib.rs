@@ -122,6 +122,7 @@ pub mod terminals {
     pub mod open_shells_write;
     pub mod screen_files;
     pub mod service;
+    pub mod service_phone;
     pub mod service_rows;
     mod service_typing;
     pub mod session_input;
