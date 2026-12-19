@@ -15,6 +15,12 @@ Other folders of `assets/` have their own records: `fonts/`, `icons/` (with `ico
 - `fake/banner.png`: the picture of the fake `public/banner.png` in the image diff state. Added with the Changes and History screen (commit `638cbef4a`, 2026-10-23). No outside source is recorded in the history.
 - Licence: MIT, as the rest of Natamux.
 
+## icons/natamux-mark.svg
+
+- Used by: the welcome screen header (`src/projects/welcome.rs`).
+- Source: a copy of the official mark, `site/public/icon.svg` (T-0494).
+- Licence: MIT, as the rest of Natamux.
+
 ## icons/menu-bar/
 
 - Used by: the macOS menu bar item (`src/app/status_menu.rs`), as a template image that macOS tints.
