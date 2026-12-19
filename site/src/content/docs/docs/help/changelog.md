@@ -7,6 +7,11 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.7.1 (2026-12-20)
+
+- While the phone shows a terminal, the terminal fits the phone screen. The Mac takes the size back.
+- Windows: OpenCode starts through its npm `.cmd` shim when there is one, and prompts with quotes or a trailing backslash reach it whole.
+
 ## v1.7.0 (2026-12-19)
 
 - Start a new task from the phone page, with a tab bar and a New task sheet.
