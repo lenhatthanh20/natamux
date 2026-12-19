@@ -607,6 +607,43 @@ fn starts_the_agents_with_hooks_with_their_prompt_flag() {
 }
 
 #[test]
+fn starts_opencode_through_its_windows_command_shim() {
+    let options = LaunchOptions {
+        platform: WIN,
+        ..base()
+    };
+    assert_eq!(
+        new_agent("opencode", options),
+        "& $(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'opencode.cmd' } else { 'opencode' }) --prompt 'Fix it'"
+    );
+}
+
+#[test]
+fn quotes_windows_opencode_prompt_for_a_batch_shim_and_native_executable() {
+    let options = LaunchOptions {
+        platform: WIN,
+        prompt: "Write \"## Revision N\"".into(),
+        ..base()
+    };
+    assert_eq!(
+        new_agent("opencode", options),
+        "& $(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'opencode.cmd' } else { 'opencode' }) --prompt $(if ($PSNativeCommandArgumentPassing -eq 'Standard') { 'Write \"## Revision N\"' } elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'Write \\\"## Revision N\\\"' } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'Write \"## Revision N\"' } else { 'Write \\\"## Revision N\\\"' })"
+    );
+}
+
+#[test]
+fn keeps_an_explicit_opencode_executable_path_on_windows() {
+    let options = LaunchOptions {
+        platform: WIN,
+        ..with(base(), r"C:\Tools\opencode.exe")
+    };
+    assert_eq!(
+        launch("opencode", options),
+        r"C:\Tools\opencode.exe --prompt 'Fix it'"
+    );
+}
+
+#[test]
 fn starts_the_agents_whose_prompt_is_pasted_without_it() {
     let cases = [
         ("amp", "amp --dangerously-allow-all"),

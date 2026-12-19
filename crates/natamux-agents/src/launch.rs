@@ -160,24 +160,81 @@ pub fn quote_argument(value: &str, platform: Platform) -> String {
         Platform::Windows => {
             let plain = powershell_string(value, false);
             if !value.contains('"') {
+                if ends_in_spaced_backslash(value) {
+                    let escaped = powershell_string(value, true);
+                    return format!(
+                        "$(if ($PSVersionTable.PSEdition -eq 'Desktop') {{ {escaped} }} else {{ {plain} }})"
+                    );
+                }
                 return plain;
             }
-            // PowerShell 5.1 passes a `"` unescaped to a native program, so the agent would see
-            // many arguments. 7.3+ escapes it itself (the variable is set only there), unless
-            // the user set it to `Legacy`, which passes like 5.1.
+            // The native mode that preserves quotes starts in PowerShell 7.3; 5.1 and Legacy
+            // need the escaped form.
             let escaped = powershell_string(value, true);
             let new_passing = "$PSNativeCommandArgumentPassing -notin $null,'Legacy'";
+            if ends_in_spaced_backslash(value) {
+                let escaped_core = powershell_string_without_trailing_slash_escape(value, true);
+                return format!(
+                    "$(if ({new_passing}) {{ {plain} }} elseif ($PSVersionTable.PSEdition -eq 'Desktop') {{ {escaped} }} else {{ {escaped_core} }})"
+                );
+            }
             format!("$(if ({new_passing}) {{ {plain} }} else {{ {escaped} }})")
         }
         Platform::Posix => format!("'{}'", value.replace('\'', "'\\''")),
     }
 }
 
+fn quote_opencode_argument(value: &str) -> String {
+    let plain = powershell_string(value, false);
+    if !value.contains('"') {
+        if ends_in_spaced_backslash(value) {
+            let escaped = powershell_string(value, true);
+            return format!(
+                "$(if ($PSVersionTable.PSEdition -eq 'Desktop') {{ {escaped} }} else {{ {plain} }})"
+            );
+        }
+        return plain;
+    }
+    let escaped = powershell_string(value, true);
+    let escaped_core = powershell_string_without_trailing_slash_escape(value, true);
+    let legacy_escaped = if ends_in_spaced_backslash(value) {
+        format!(
+            "if ($PSVersionTable.PSEdition -eq 'Desktop') {{ {escaped} }} else {{ {escaped_core} }}"
+        )
+    } else {
+        escaped.clone()
+    };
+    let new_passing = "$PSNativeCommandArgumentPassing -notin $null,'Legacy'";
+    let standard = "$PSNativeCommandArgumentPassing -eq 'Standard'";
+    // Batch shims expand `%NAME%`; Standard mode preserves quotes without batch escaping.
+    format!(
+        "$(if ({standard}) {{ {plain} }} \
+         elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) {{ {legacy_escaped} }} \
+         elseif ({new_passing}) {{ {plain} }} else {{ {legacy_escaped} }})"
+    )
+}
+
+fn ends_in_spaced_backslash(value: &str) -> bool {
+    value.ends_with('\\') && value.chars().any(char::is_whitespace)
+}
+
 /// A single-quoted PowerShell string. With `escape_double`, `"` gets the Windows command line
-/// escape: a backslash before it, and the backslashes just before it doubled. Trailing
-/// backslashes are doubled only when 5.1 wraps the value in quotes, which it does for whitespace.
+/// escape: a backslash before it, and the backslashes just before it doubled. The legacy form
+/// also doubles trailing backslashes for spaced arguments; PowerShell Core does not need that.
 fn powershell_string(value: &str, escape_double: bool) -> String {
-    let wrapped = escape_double && value.contains(char::is_whitespace);
+    powershell_string_with_trailing_escape(value, escape_double, true)
+}
+
+fn powershell_string_without_trailing_slash_escape(value: &str, escape_double: bool) -> String {
+    powershell_string_with_trailing_escape(value, escape_double, false)
+}
+
+fn powershell_string_with_trailing_escape(
+    value: &str,
+    escape_double: bool,
+    escape_trailing_slash: bool,
+) -> String {
+    let wrapped = escape_double && escape_trailing_slash && value.contains(char::is_whitespace);
     let mut out = String::from("'");
     let mut slashes = 0;
     for c in value.chars() {
@@ -243,7 +300,16 @@ pub struct LaunchOptions {
 /// The command line that starts an agent in its interactive mode, with its first prompt and the
 /// hooks that report to the daemon. Each stays open for the prompts of the next stages.
 pub fn launch_command(agent: &str, options: &LaunchOptions) -> String {
-    let quote = |value: &str| quote_argument(value, options.platform);
+    let windows_opencode = options.platform == Platform::Windows
+        && agent == "opencode"
+        && options.program == "opencode";
+    let quote = |value: &str| {
+        if windows_opencode {
+            quote_opencode_argument(value)
+        } else {
+            quote_argument(value, options.platform)
+        }
+    };
     // The mode comes before the extra words, so words of the user's own can still change it.
     let mode: Vec<String> = if options.auto {
         auto_flags(agent)
@@ -272,7 +338,16 @@ pub fn launch_command(agent: &str, options: &LaunchOptions) -> String {
             Some(id) => vec!["--resume".to_string(), quote(id)],
         }
     };
-    let program = options.program.clone();
+    // npm installs both `opencode.ps1` and `opencode.cmd`. PowerShell prefers the
+    // script shim, which execution policy can block. Native installs may have no `.cmd`.
+    // Windows ConPTY reports no process commands, so the daemon keeps this agent identity from
+    // launch metadata even though this selector is not parseable as a bare program name.
+    let program = if windows_opencode {
+        "& $(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'opencode.cmd' } else { 'opencode' })"
+            .to_string()
+    } else {
+        options.program.clone()
+    };
     let words: Vec<String> = match agent {
         "claude-code" => {
             let mut words = vec![program];

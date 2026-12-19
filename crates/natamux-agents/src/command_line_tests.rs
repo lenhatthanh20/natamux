@@ -271,7 +271,8 @@ fn keeps_double_quotes_for_powershell_5_and_7() {
     assert_eq!(
         quote_argument("say \"hi\" \\\"x\\", WIN),
         "$(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'say \"hi\" \\\"x\\' } \
-         else { 'say \\\"hi\\\" \\\\\\\"x\\\\' })"
+         elseif ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \\\"hi\\\" \\\\\\\"x\\\\' } \
+         else { 'say \\\"hi\\\" \\\\\\\"x\\' })"
     );
     assert_eq!(
         quote_argument("it's \"x\"", WIN),
@@ -280,6 +281,46 @@ fn keeps_double_quotes_for_powershell_5_and_7() {
     );
     assert_eq!(quote_argument("say \"hi\"", POSIX), "'say \"hi\"'");
     assert_eq!(quote_argument("plain", WIN), "'plain'");
+}
+
+#[test]
+fn quotes_opencode_prompts_for_the_selected_executable_type() {
+    assert_eq!(
+        quote_opencode_argument("Write \"## Revision N\""),
+        r###"$(if ($PSNativeCommandArgumentPassing -eq 'Standard') { 'Write "## Revision N"' } elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'Write \"## Revision N\"' } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'Write "## Revision N"' } else { 'Write \"## Revision N\"' })"###
+    );
+}
+
+#[test]
+fn escapes_a_trailing_backslash_after_space_on_legacy_powershell() {
+    assert_eq!(
+        quote_argument("C:\\my work\\", WIN),
+        r"$(if ($PSVersionTable.PSEdition -eq 'Desktop') { 'C:\my work\\' } else { 'C:\my work\' })"
+    );
+}
+
+#[test]
+fn keeps_a_single_trailing_backslash_for_quoted_core_arguments_in_legacy_mode() {
+    assert_eq!(
+        quote_argument("say \"hi\"\\", WIN),
+        r#"$(if ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'say "hi"\' } elseif ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \"hi\"\\' } else { 'say \"hi\"\' })"#
+    );
+}
+
+#[test]
+fn keeps_a_single_trailing_backslash_for_a_spaced_opencode_batch_prompt_on_core() {
+    assert_eq!(
+        quote_opencode_argument("C:\\my work\\"),
+        r"$(if ($PSVersionTable.PSEdition -eq 'Desktop') { 'C:\my work\\' } else { 'C:\my work\' })"
+    );
+}
+
+#[test]
+fn does_not_double_a_trailing_backslash_after_a_quoted_opencode_prompt_on_core() {
+    assert_eq!(
+        quote_opencode_argument("say \"hi\"\\"),
+        r#"$(if ($PSNativeCommandArgumentPassing -eq 'Standard') { 'say "hi"\' } elseif (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { if ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \"hi\"\\' } else { 'say \"hi\"\' } } elseif ($PSNativeCommandArgumentPassing -notin $null,'Legacy') { 'say "hi"\' } else { if ($PSVersionTable.PSEdition -eq 'Desktop') { 'say \"hi\"\\' } else { 'say \"hi\"\' } })"#
+    );
 }
 
 // Regression (T-0472 F2): 7.3+ with `$PSNativeCommandArgumentPassing = 'Legacy'` passes like 5.1,
@@ -294,7 +335,8 @@ fn legacy_passing_on_powershell_7_takes_the_escaped_branch() {
 }
 
 // Regression (T-0472 F3): 5.1 wraps an argument in quotes only when it has whitespace. Without
-// it, a doubled trailing `\` reached the agent as `\\`.
+// it, a doubled trailing `\` reached the agent as `\\`. PowerShell 7 in Legacy mode doubles it
+// itself, so only the Desktop branch doubles it.
 #[test]
 fn doubles_trailing_backslashes_only_when_powershell_5_wraps_the_value() {
     assert!(
@@ -303,7 +345,10 @@ fn doubles_trailing_backslashes_only_when_powershell_5_wraps_the_value() {
         quote_argument("a\"b\\", WIN)
     );
     assert!(
-        quote_argument("a \"b\\", WIN).ends_with("else { 'a \\\"b\\\\' })"),
+        quote_argument("a \"b\\", WIN).ends_with(
+            "elseif ($PSVersionTable.PSEdition -eq 'Desktop') { 'a \\\"b\\\\' } \
+             else { 'a \\\"b\\' })"
+        ),
         "{}",
         quote_argument("a \"b\\", WIN)
     );
