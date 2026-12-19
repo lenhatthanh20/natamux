@@ -91,12 +91,19 @@ mod mac {
     };
 
     use super::{NEW_TASK, OPEN, Pick, QUIT, SETTINGS, TASK, pick_of};
-    use crate::app::status_menu_rules::{MenuModel, MenuRow, more_text};
+    use crate::app::status_menu_rules::{MenuModel, MenuRow, more_text, right_tab};
 
     /// The mark from `site/public/icon.svg`, at 2x of 18 pt.
     const MARK: &[u8] = include_bytes!("../../assets/icons/menu-bar/mark@2x.png");
-    /// Where the stage name ends in a task row, in points from the row's text start.
-    const STAGE_TAB: f64 = 340.;
+    /// The rows with a shortcut: title, key and tag. Their key shows in the text, right-aligned
+    /// with the task stages; a hidden twin holds the real key equivalent, so AppKit draws no key
+    /// column that the stages could not line up with.
+    const SHORTCUTS: [(&str, &str, isize); 4] = [
+        ("Open Natamux", "o", OPEN),
+        ("New Task\u{2026}", "n", NEW_TASK),
+        ("Settings\u{2026}", ",", SETTINGS),
+        ("Quit Natamux", "q", QUIT),
+    ];
 
     pub struct TargetIvars {
         picks: UnboundedSender<Pick>,
@@ -212,6 +219,23 @@ mod mac {
     }
 
     fn build_menu(model: &MenuModel, target: &Target, mtm: MainThreadMarker) -> Retained<NSMenu> {
+        let font = NSFont::menuFontOfSize(0.);
+        let shortcuts: Vec<Line> = SHORTCUTS
+            .iter()
+            .map(|(title, key, _)| Line {
+                left: vec![((*title).to_owned(), NSColor::labelColor())],
+                right: format!("\u{2318}{}", key.to_uppercase()),
+            })
+            .collect();
+        let widths: Vec<(f64, f64)> = model
+            .sections
+            .iter()
+            .flat_map(|section| &section.rows)
+            .map(|row| task_line(row).widths(&font))
+            .chain(shortcuts.iter().map(|line| line.widths(&font)))
+            .collect();
+        let tab = right_tab(&widths);
+
         let menu = NSMenu::new(mtm);
         menu.setAutoenablesItems(false);
         menu.addItem(&disabled(&model.header_text(), mtm));
@@ -226,7 +250,7 @@ mod mac {
                 unsafe {
                     item.setRepresentedObject(Some(id));
                 }
-                item.setAttributedTitle(Some(&row_title(row)));
+                item.setAttributedTitle(Some(&task_line(row).title(tab, &font)));
                 menu.addItem(&item);
             }
             if section.more > 0 {
@@ -234,11 +258,15 @@ mod mac {
             }
         }
         menu.addItem(&NSMenuItem::separatorItem(mtm));
-        menu.addItem(&action("Open Natamux", OPEN, "o", target, mtm));
-        menu.addItem(&action("New Task\u{2026}", NEW_TASK, "n", target, mtm));
-        menu.addItem(&action("Settings\u{2026}", SETTINGS, ",", target, mtm));
-        menu.addItem(&NSMenuItem::separatorItem(mtm));
-        menu.addItem(&action("Quit Natamux", QUIT, "q", target, mtm));
+        for ((title, key, tag), line) in SHORTCUTS.iter().zip(&shortcuts) {
+            if *tag == QUIT {
+                menu.addItem(&NSMenuItem::separatorItem(mtm));
+            }
+            let item = action(title, *tag, "", target, mtm);
+            item.setAttributedTitle(Some(&line.title(tab, &font)));
+            menu.addItem(&item);
+            menu.addItem(&hidden_twin(title, *tag, key, target, mtm));
+        }
         menu
     }
 
@@ -272,32 +300,88 @@ mod mac {
         item
     }
 
-    /// "● title<tab>stage": the dot in the state's colour, the stage grey and right-aligned.
-    fn row_title(row: &MenuRow) -> Retained<NSAttributedString> {
+    /// A hidden row that only holds `key`, so the shortcut works while the menu is open.
+    fn hidden_twin(
+        title: &str,
+        tag: isize,
+        key: &str,
+        target: &Target,
+        mtm: MainThreadMarker,
+    ) -> Retained<NSMenuItem> {
+        let item = action(title, tag, key, target, mtm);
+        // SAFETY: NSMenuItem properties (the second since macOS 10.13), set on the main thread.
+        unsafe {
+            item.setHidden(true);
+            let _: () = msg_send![&*item, setAllowsKeyEquivalentWhenHidden: true];
+        }
+        item
+    }
+
+    /// A row's text: the left parts, a tab, then the right part in grey. The tab stop is known
+    /// only after every row is measured.
+    struct Line {
+        left: Vec<(String, Retained<NSColor>)>,
+        right: String,
+    }
+
+    impl Line {
+        /// The width of the left and of the right part, in points.
+        fn widths(&self, font: &NSFont) -> (f64, f64) {
+            let plain = NSMutableParagraphStyle::new();
+            let left = NSMutableAttributedString::new();
+            for (part, color) in &self.left {
+                left.appendAttributedString(&styled(part, color, &plain, font));
+            }
+            let right = styled(&self.right, &NSColor::secondaryLabelColor(), &plain, font);
+            (width(&left), width(&right))
+        }
+
+        /// The text with the right part ending at `tab`.
+        fn title(&self, tab: f64, font: &NSFont) -> Retained<NSAttributedString> {
+            let stop = unsafe {
+                NSTextTab::initWithTextAlignment_location_options(
+                    NSTextTab::alloc(),
+                    NSTextAlignment::Right,
+                    tab,
+                    &NSDictionary::new(),
+                )
+            };
+            let style = NSMutableParagraphStyle::new();
+            style.setTabStops(Some(&NSArray::from_retained_slice(&[stop])));
+            let text = NSMutableAttributedString::new();
+            for (part, color) in &self.left {
+                text.appendAttributedString(&styled(part, color, &style, font));
+            }
+            let right = format!("\t{}", self.right);
+            text.appendAttributedString(&styled(
+                &right,
+                &NSColor::secondaryLabelColor(),
+                &style,
+                font,
+            ));
+            Retained::into_super(text)
+        }
+    }
+
+    /// "● title" then the stage: the dot in the state's colour.
+    fn task_line(row: &MenuRow) -> Line {
         let channel = |shift: u32| f64::from((row.color >> shift) & 0xff) / 255.;
         let dot =
             NSColor::colorWithSRGBRed_green_blue_alpha(channel(16), channel(8), channel(0), 1.);
-        let tab = unsafe {
-            NSTextTab::initWithTextAlignment_location_options(
-                NSTextTab::alloc(),
-                NSTextAlignment::Right,
-                STAGE_TAB,
-                &NSDictionary::new(),
-            )
-        };
-        let style = NSMutableParagraphStyle::new();
-        style.setTabStops(Some(&NSArray::from_retained_slice(&[tab])));
-        let font = NSFont::menuFontOfSize(0.);
-        let text = NSMutableAttributedString::new();
-        let stage = format!("\t{}", row.stage);
-        for (part, color) in [
-            ("\u{25cf} ", dot),
-            (row.title.as_str(), NSColor::labelColor()),
-            (stage.as_str(), NSColor::secondaryLabelColor()),
-        ] {
-            text.appendAttributedString(&styled(part, &color, &style, &font));
+        Line {
+            left: vec![
+                ("\u{25cf} ".to_owned(), dot),
+                (row.title.clone(), NSColor::labelColor()),
+            ],
+            right: row.stage.clone(),
         }
-        Retained::into_super(text)
+    }
+
+    fn width(text: &NSAttributedString) -> f64 {
+        // SAFETY: `size` is AppKit's NSStringDrawing method on NSAttributedString; it returns
+        // an NSSize and is called on the main thread.
+        let size: NSSize = unsafe { msg_send![text, size] };
+        size.width
     }
 
     fn styled(
