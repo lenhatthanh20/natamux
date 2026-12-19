@@ -157,6 +157,53 @@ fn typing_on_the_mac_takes_the_size_back_until_fit_or_a_new_visit() {
     assert_eq!(state(&service), (PHONE, true, false));
 }
 
+/// M3 of the manual test: Copilot CLI asks for the cursor and colours after the hold's resize,
+/// and the Mac pane's answers ended the hold at once.
+#[test]
+fn answers_of_the_mac_pane_keep_the_hold_and_typing_still_ends_it() {
+    let service = service();
+    let (desk, _detach) = attach(&service, DESK);
+    service.phone_size(TASK, "1", PHONE, false);
+    service.input(
+        TASK,
+        "1",
+        Some(&desk),
+        "\x1b[5;1R\x1b]11;rgb:ffff/ffff/ffff\x1b\\",
+    );
+    service.input(TASK, "1", Some(&desk), "\x1b[I");
+    assert_eq!(state(&service), (PHONE, true, false));
+    service.input(TASK, "1", Some(&desk), "a");
+    assert_eq!(state(&service), (DESK, false, true));
+}
+
+/// A19: real Mac input that starts like an answer, or uses escape codes, still ends the hold.
+#[test]
+fn mixed_mouse_paste_and_arrow_input_from_the_mac_ends_the_hold() {
+    for data in [
+        "\x1b[3;1Rx",
+        "\x1b[<0;10;5M",
+        "\x1b[200~hi\x1b[201~",
+        "\x1b[A",
+    ] {
+        let service = service();
+        let (desk, _detach) = attach(&service, DESK);
+        service.phone_size(TASK, "1", PHONE, false);
+        service.input(TASK, "1", Some(&desk), data);
+        assert_eq!(state(&service), (DESK, false, true), "{data:?}");
+    }
+}
+
+/// A20: with no hold, an answer claims the size as before the change.
+#[test]
+fn an_answer_with_no_hold_claims_the_size_as_before() {
+    let service = service();
+    let (desk, _desk_detach) = attach(&service, DESK);
+    let (_side, _side_detach) = attach(&service, SIDE);
+    assert_eq!(state(&service).0, SIDE);
+    service.input(TASK, "1", Some(&desk), "\x1b[5;1R");
+    assert_eq!(state(&service), (DESK, false, false));
+}
+
 #[test]
 fn a_desktop_show_with_a_size_takes_the_size_back() {
     let service = service();

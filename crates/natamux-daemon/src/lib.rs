@@ -132,6 +132,7 @@ pub mod terminals {
     pub mod session_trim;
     pub mod shell_files;
     pub mod shells;
+    pub mod terminal_replies;
     pub mod tickets;
     pub mod types;
 }
