@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { NEW_FILES, newTaskChecks, newTaskRoute, withMade } from "./mobile-shots-newtask.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE = path.join(root, "crates/natamux-daemon/src/mobile/page");
@@ -28,6 +29,7 @@ const FILES = {
   "/banner.js": ["banner.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
+  ...NEW_FILES,
 };
 const SCREENS = { "T-0412": "claude-menu", "T-0431": "claude-cursor", "T-0388": "yn" };
 const XSS = "<img src=x onerror=alert(1)>";
@@ -121,9 +123,10 @@ const server = http.createServer(async (req, res) => {
     replies.push({ id: parts[1], ...JSON.parse(await readBody(req)) });
     return json(200, { ok: true });
   }
+  if (await newTaskRoute(req, url, parts, { json, readBody, fixture })) return;
   const list = () => {
     const all = JSON.parse(fixture(mode === "empty" ? "tasks-empty.json" : mode === "xss" ? "tasks-xss.json" : "tasks.json"));
-    return patchList ? patchList(all) : all;
+    return withMade(patchList ? patchList(all) : all);
   };
   if (req.method === "POST" && parts[2] === "stage") {
     stageCalls.push({ id: parts[1], ...JSON.parse((await readBody(req)) || "{}") });
@@ -287,9 +290,9 @@ for (const [name, rows] of Object.entries(LAYOUT)) {
       want.forEach((w, i) => { if (w !== null && Math.abs(got[i] - w) > 2) bad.push(`${sel} ${"xywh"[i]} ${got[i].toFixed(1)} want ${w}`); });
     }
     if (name === "task") bad.push(...await page.evaluate(() => {
-      // A terminal line is whole lines of 18 px.
+      // A terminal line is whole lines of 15 px (10 px text, line height 1.5).
       const h = document.querySelector(".ln:not(.ln-q):not(.ln-rule)").getBoundingClientRect().height;
-      return Math.abs(h / 18 - Math.round(h / 18)) * 18 > 2 || h < 16 ? [`.ln h ${h} is not a multiple of 18`] : [];
+      return Math.abs(h / 15 - Math.round(h / 15)) * 15 > 2 || h < 14 ? [`.ln h ${h} is not a multiple of 15`] : [];
     }));
     check(17, `layout ${name} (${rows.length} rows)`, !bad.length, bad.join("; "));
   });
@@ -410,7 +413,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title and file name show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 10 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
+    && m.imgs === 0 && m.scripts === 14 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
 mode = "list";
@@ -509,6 +512,8 @@ await inState("list", {}, async (page) => {
 /* ---------- a batch banner never covers an announced row, also one a scroll brings into view ---------- */
 // Three rows arrive together. The viewport is cut so the first sits in the top banner spot, the second in the
 // bottom spot and the third just below the view; clearing the second then brings the third under the banner.
+// The view here is the list above the tab bar, so the viewport grows by the bar.
+const barH = (page) => page.evaluate(() => innerHeight - document.querySelector("#tabbar").getBoundingClientRect().top);
 const trio = ["T-0409", "T-0454", "T-0412"];
 await inState("list", { height: 520 }, async (page) => {
   const rel = () => page.evaluate((ids) => {
@@ -535,7 +540,7 @@ await inState("list", { height: 520 }, async (page) => {
   await repoll(page);
   await page.waitForFunction((ids) => ids.every((id) => document.querySelector(`li[data-id="${id}"] .row`)?.dataset.s === "working"), trio, { timeout: 4000 });
   await page.evaluate(() => document.querySelector("#list-scroll").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
-  await page.setViewportSize({ width: 390, height: Math.round(o1 + h1 - (o0 - 8)) });
+  await page.setViewportSize({ width: 390, height: Math.round(o1 + h1 - (o0 - 8) + await barH(page)) });
   await settle(page, 300);
   await page.evaluate((y) => { document.querySelector("#list-scroll").scrollTop = y; }, o0 - 8);
   // Rows move to their sorted places on the poll, so check against those: offset minus the scroll position.
@@ -550,7 +555,8 @@ await inState("list", { height: 520 }, async (page) => {
     });
     t.dataset.at = keep;
     t.style.transition = "";
-    return { out, below: rows.filter(([ra]) => ra >= innerHeight).length, rows };
+    const floor = document.querySelector("#tabbar").getBoundingClientRect().top;
+    return { out, below: rows.filter(([ra]) => ra >= floor).length, rows };
   }, fin);
   await page.waitForFunction(() => document.querySelector("#toast").dataset.on === "false", null, { timeout: 4000 });
   // Measured before the second poll: placing the banner scrolls the list at once.
@@ -566,7 +572,7 @@ await inState("list", { height: 520 }, async (page) => {
     const b = document.querySelector("#toast").getBoundingClientRect();
     return ids.map((id) => {
       const r = document.querySelector(`li[data-id="${id}"]`).getBoundingClientRect();
-      return r.bottom > 0 && r.top < innerHeight && r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right;
+      return r.bottom > 0 && r.top < document.querySelector("#tabbar").getBoundingClientRect().top && r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right;
     });
   }, trio);
   const banner = await page.evaluate(() => document.querySelector("#toast-d").textContent);
@@ -695,7 +701,7 @@ await inState("list", { height: 520 }, async (page) => {
   await repoll(page);
   await allWorking(pair);
   await page.evaluate(() => document.querySelector("#list-scroll").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
-  await page.setViewportSize({ width: 390, height: Math.round(o1 + h1 - (o0 - 8)) });
+  await page.setViewportSize({ width: 390, height: Math.round(o1 + h1 - (o0 - 8) + await barH(page)) });
   await settle(page, 300);
   await page.evaluate((y) => { document.querySelector("#list-scroll").scrollTop = y; }, o0 - 8);
   await page.waitForFunction(() => document.querySelector("#toast").dataset.on === "false", null, { timeout: 4000 });
@@ -725,11 +731,12 @@ await inState("list", { height: 520 }, async (page) => {
     const b = t.getBoundingClientRect();
     return {
       id: last.dataset.id, at: t.dataset.at, limit: sc.scrollHeight - sc.clientHeight - sc.scrollTop,
-      inset: innerHeight - r.bottom, cover: r.bottom > b.top && r.top < b.bottom,
+      inset: innerHeight - r.bottom, bar: document.querySelector("#tabbar").getBoundingClientRect().top - r.bottom,
+      cover: r.bottom > b.top && r.top < b.bottom,
     };
   });
-  check("-", "the last arrival at the scroll limit: both spots blocked, the banner goes to the bottom, the list scrolls to its limit and clears T-0454 and the home inset",
-    before.every(Boolean) && got.id === "T-0454" && got.at === "bottom" && got.limit <= 2 && got.inset >= 34 && !got.cover,
+  check("-", "the last arrival at the scroll limit: both spots blocked, the banner goes to the bottom, the list scrolls to its limit and clears T-0454, the tab bar and the home inset",
+    before.every(Boolean) && got.id === "T-0454" && got.at === "bottom" && got.limit <= 2 && got.inset >= 34 && got.bar >= 0 && !got.cover,
     JSON.stringify({ before, ...got }));
   patchList = null;
 });
@@ -2021,6 +2028,8 @@ await inState("list", {}, async (page) => {
   check("-", "with the reply focused, a press near the top of Approve opens the Approve sheet", opened, JSON.stringify({ opened, b }));
 });
 patchList = null; approved = false;
+
+await newTaskChecks({ inState, check, settle, OUT });
 
 check("-", "no script errors, CSP violations or outside requests", !problems.length, [...new Set(problems)].join(" | "));
 await browser.close();

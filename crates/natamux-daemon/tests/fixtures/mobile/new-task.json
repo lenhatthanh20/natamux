@@ -1,0 +1,14 @@
+{
+  "repos": [
+    { "id": "natamux", "name": "natamux", "trusted": true },
+    { "id": "shop-api", "name": "shop-api", "trusted": false }
+  ],
+  "agents": [
+    { "id": "claude-code", "name": "Claude Code", "base": "claude-code", "model": true },
+    { "id": "codex", "name": "Codex", "base": "codex", "model": true },
+    { "id": "amp", "name": "Amp", "base": "amp", "model": false },
+    { "id": "review-bot", "name": "review-bot", "base": "codex", "model": true }
+  ],
+  "defaultAgent": "claude-code",
+  "labels": ["bug", "ui", "phone", "docs"]
+}

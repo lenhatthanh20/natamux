@@ -9,6 +9,7 @@ on:
       - "crates/natamux-daemon/tests/fixtures/mobile/**"
       - "crates/natamux-daemon/tests/mobile-page/**"
       - "scripts/mobile-shots.mjs"
+      - "scripts/mobile-shots-newtask.mjs"
       - ".github/workflows/mobile-page.yml"
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - "crates/natamux-daemon/tests/fixtures/mobile/**"
       - "crates/natamux-daemon/tests/mobile-page/**"
       - "scripts/mobile-shots.mjs"
+      - "scripts/mobile-shots-newtask.mjs"
       - ".github/workflows/mobile-page.yml"
 
 permissions:

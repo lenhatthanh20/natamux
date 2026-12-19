@@ -72,6 +72,7 @@ pub mod mobile {
     pub mod devices;
     pub mod edge;
     pub mod listener;
+    mod new_task;
     mod page_files;
     pub mod pairing;
     pub mod routes;

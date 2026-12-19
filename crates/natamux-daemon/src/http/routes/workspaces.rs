@@ -12,7 +12,7 @@ use natamux_core::tasks::task::{input_labels, task_context, title};
 use natamux_core::zod::{
     Issue, Issues, Length, Rule, ZodError, array, invalid_type, object, one_of, string,
 };
-use natamux_proto::tasks::task::TaskContext;
+use natamux_proto::tasks::task::{Task, TaskContext};
 use natamux_stages::actions::StageAction;
 use serde_json::{Value, json};
 
@@ -282,9 +282,9 @@ pub async fn fan_out_tries(state: Arc<AppState>, id: String, body: Option<Value>
 }
 
 /// What `newWorkspaceBodySchema` checks, without the attachments.
-struct NewBody {
+pub(crate) struct NewBody {
     input: NewWorkspaceInput,
-    repo: Option<String>,
+    pub(crate) repo: Option<String>,
 }
 
 fn new_workspace_fields(body: Option<&Value>, issues: &mut Issues) -> Option<NewBody> {
@@ -367,7 +367,7 @@ fn new_workspace_fields(body: Option<&Value>, issues: &mut Issues) -> Option<New
     })
 }
 
-fn new_workspace_body(body: Option<&Value>) -> Result<(NewBody, Vec<Upload>), ZodError> {
+pub(crate) fn new_workspace_body(body: Option<&Value>) -> Result<(NewBody, Vec<Upload>), ZodError> {
     let mut issues = Issues::default();
     let fields = new_workspace_fields(body, &mut issues);
     let fields = issues.into_result(fields)?;
@@ -382,23 +382,32 @@ pub async fn start_workspace(state: Arc<AppState>, body: Option<Value>) -> Answe
         Err(error) => return zod_answer(&error),
     };
     answer(StatusCode::ACCEPTED, move || {
-        // Before the task is made, so a missing repository or a file over a limit leaves no task.
-        state.repos.get(fields.repo.as_deref())?;
-        let mut input = fields.input;
-        input.attachments = decode_attachments(&uploads)?;
-        let (leaving, starting) = (Arc::clone(&state.stages.run), Arc::clone(&state.stages.run));
-        let parts = NewWorkspaceParts {
-            tasks: state.tasks.clone(),
-            workspaces: Arc::clone(&state.workspaces),
-            leave_to_person: Arc::new(move |id: &str| leaving.leave_to_person(id)),
-            start_stage: Arc::new(move |id: &str| {
-                starting.act(id, StageAction::Start, &StageActionInput::default())
-            }),
-        };
-        let task = new_workspace(&parts, input)?;
+        let task = start_new(&state, fields, uploads)?;
         Ok(json!({ "task": to_value(&task) }))
     })
     .await
+}
+
+/// Makes the task of a checked body; the phone route shares it. Blocks.
+pub(crate) fn start_new(
+    state: &AppState,
+    fields: NewBody,
+    uploads: Vec<Upload>,
+) -> WorkspaceResult<Task> {
+    // Before the task is made, so a missing repository or a file over a limit leaves no task.
+    state.repos.get(fields.repo.as_deref())?;
+    let mut input = fields.input;
+    input.attachments = decode_attachments(&uploads)?;
+    let (leaving, starting) = (Arc::clone(&state.stages.run), Arc::clone(&state.stages.run));
+    let parts = NewWorkspaceParts {
+        tasks: state.tasks.clone(),
+        workspaces: Arc::clone(&state.workspaces),
+        leave_to_person: Arc::new(move |id: &str| leaving.leave_to_person(id)),
+        start_stage: Arc::new(move |id: &str| {
+            starting.act(id, StageAction::Start, &StageActionInput::default())
+        }),
+    };
+    new_workspace(&parts, input)
 }
 
 /// `commitBodySchema`: the message, trimmed, 1 to 10000 characters.

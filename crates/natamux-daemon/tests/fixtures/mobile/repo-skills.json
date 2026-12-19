@@ -1,0 +1,1 @@
+{ "skills": [{ "name": "review-checklist", "description": "Review a change", "origin": "project", "agents": ["claude-code"] }], "notices": [] }

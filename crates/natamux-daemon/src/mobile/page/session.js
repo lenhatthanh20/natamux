@@ -5,9 +5,10 @@ const { later, anim } = NxMotion, { ic } = NxTerm;
 const $ = (s) => document.querySelector(s);
 
 // status 0 = the Mac cannot be reached. The device cookie is HttpOnly, so this code never sees it.
-async function api(path, body) {
+// ms: a longer wait for a request that uploads files (New task).
+async function api(path, body, ms = 10000) {
   // The timeout covers the body too: a request held open by a sleeping Mac ends and frees its busy flag.
-  const signal = AbortSignal.timeout(10000);
+  const signal = AbortSignal.timeout(ms);
   const init = body === undefined ? { credentials: "same-origin", signal }
     : { method: "POST", credentials: "same-origin", signal, headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body) };

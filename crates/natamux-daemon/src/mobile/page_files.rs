@@ -32,8 +32,13 @@ pub(super) fn static_file(path: &str) -> Option<Answer> {
         "/approve.js" => text(JS, include_str!("page/approve.js")),
         "/prompt.js" => text(JS, include_str!("page/prompt.js")),
         "/banner.js" => text(JS, include_str!("page/banner.js")),
+        "/footer.js" => text(JS, include_str!("page/footer.js")),
+        "/newtask-rules.js" => text(JS, include_str!("page/newtask-rules.js")),
+        "/newtask-data.js" => text(JS, include_str!("page/newtask-data.js")),
+        "/newtask.js" => text(JS, include_str!("page/newtask.js")),
         "/app.css" => text(CSS, include_str!("page/app.css")),
         "/term.css" => text(CSS, include_str!("page/term.css")),
+        "/newtask.css" => text(CSS, include_str!("page/newtask.css")),
         "/manifest.webmanifest" => text(
             "application/manifest+json",
             include_str!("page/manifest.webmanifest"),

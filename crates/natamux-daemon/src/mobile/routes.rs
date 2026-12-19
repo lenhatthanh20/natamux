@@ -1,5 +1,5 @@
-//! The phone routes (Scope part 3). Nothing here creates, deletes or edits a task: a phone reads
-//! and answers.
+//! The phone routes (Scope part 3). A phone reads, answers, and starts a task (T-0492); it never
+//! deletes or edits one.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -16,6 +16,7 @@ use super::audit::{self, Event};
 use super::edge::{
     allowed_hosts, check_request, clear_cookie, cookie_token, device_cookie, security_headers,
 };
+use super::new_task;
 use super::page_files::static_file;
 use super::pairing::PairError;
 use super::screen::{SCREEN_ROWS, screen_body, screen_query, terminal_name, terminals};
@@ -24,6 +25,7 @@ use crate::http::errors::{
     Answer, error_answer, internal_error, json_answer, not_found, stage_error, unauthorized,
 };
 use crate::http::routes::agents::paste_prompt;
+use crate::http::routes::projects::{branches, get_settings, list_skills, remote_branches};
 use crate::http::server::AppState;
 use crate::projects::repos::DEFAULT_REPO;
 
@@ -93,6 +95,13 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
                 }
             }
         }
+        (&Method::GET, ["new-task"]) => new_task::form(state).await,
+        // The desktop's own reads, so the form follows the same rules.
+        (&Method::GET, ["repos", id, "settings"]) => get_settings(state, id.to_string()).await,
+        (&Method::GET, ["repos", id, "skills"]) => list_skills(state, id.to_string()).await,
+        (&Method::GET, ["git", "branches"]) => branches(state, &query).await,
+        (&Method::GET, ["git", "remote-branches"]) => remote_branches(state, &query).await,
+        (&Method::POST, ["workspaces"]) => new_task::post(state, device, &head.headers, body).await,
         (&Method::POST, ["logout"]) => logout(&state, &device),
         _ => not_found(method.as_str(), &path),
     }
