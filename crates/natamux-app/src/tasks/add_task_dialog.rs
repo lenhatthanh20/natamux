@@ -11,6 +11,7 @@ use natamux_proto::tasks::template::TaskTemplate;
 use ui::{ContextMenu, Tooltip, prelude::*};
 
 use super::label_picker::LabelPicker;
+use super::label_picker_parts::{FIELD_HEIGHT, FIELD_PAD_X, FIELD_RADIUS};
 use super::task_view_rules::{add_blocked_reason, task_repo};
 use crate::app::dashboard::Dashboard;
 use crate::components::button_style::{action_button, busy, key_hint};
@@ -321,19 +322,24 @@ impl DialogView for AddTaskDialog {
 }
 
 impl Render for AddTaskDialog {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors();
+        let border = if self.title.focus_handle(cx).contains_focused(window, cx) {
+            colors.border_focused
+        } else {
+            colors.border
+        };
         let blocked = self.blocked_reason(cx);
         let several_repos = self.dashboard.read(cx).data.repos.len() > 1;
         let has_templates = !self.templates.is_empty();
         let field = div()
-            .h(rems_from_px(32.0_f32))
-            .px(rems_from_px(10.0_f32))
+            .h(rems_from_px(FIELD_HEIGHT))
+            .px(rems_from_px(FIELD_PAD_X))
             .flex()
             .items_center()
-            .rounded(rems_from_px(6.0_f32))
+            .rounded(rems_from_px(FIELD_RADIUS))
             .border_1()
-            .border_color(colors.border)
+            .border_color(border)
             .bg(colors.editor_background)
             // Enter adds; Mod+Enter is the dialog layer's.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {

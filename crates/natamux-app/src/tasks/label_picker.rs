@@ -12,7 +12,10 @@ use natamux_core::tasks::task::normalise_labels;
 use natamux_proto::tasks::task::{Task, TaskChanges};
 use ui::prelude::*;
 
-use super::label_picker_parts::{LIST_MAX_HEIGHT, colour_row, picker_chip, suggestion_row};
+use super::label_picker_parts::{
+    FIELD_HEIGHT, FIELD_PAD_X, FIELD_RADIUS, LIST_MAX_HEIGHT, colour_row, picker_chip,
+    suggestion_row,
+};
 use super::label_picker_rules::{
     Suggestion, add_label, enter_choice, remove_label, split_typed, step, suggestions,
 };
@@ -384,11 +387,11 @@ impl LabelPicker {
         h_flex()
             .w_full()
             .flex_wrap()
-            .min_h(rems_from_px(32.0_f32))
-            .px(rems_from_px(8.0_f32))
+            .min_h(rems_from_px(FIELD_HEIGHT))
+            .px(rems_from_px(FIELD_PAD_X))
             .py(rems_from_px(4.0_f32))
             .gap(rems_from_px(5.0_f32))
-            .rounded(rems_from_px(6.0_f32))
+            .rounded(rems_from_px(FIELD_RADIUS))
             .border_1()
             .border_color(border)
             .bg(colors.editor_background)

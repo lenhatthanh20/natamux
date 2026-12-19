@@ -422,3 +422,12 @@ fn t20_esc_in_the_labels_field_closes_the_list_first(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(!is_open(cx));
 }
+
+#[test]
+fn the_title_box_matches_the_labels_box() {
+    // T-0493: the Title input was 24 px, radius 5; the Labels box is 32 px, radius 6.
+    let source = include_str!("new_workspace_fields.rs");
+    for part in [".height(FIELD_HEIGHT)", ".radius(FIELD_RADIUS)"] {
+        assert!(source.contains(part), "the Title input lacks {part}");
+    }
+}
