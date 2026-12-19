@@ -159,7 +159,7 @@ pub fn quote_argument(value: &str, platform: Platform) -> String {
         // imported issues often hold. Doubling each one keeps it inside the string.
         Platform::Windows => {
             let plain = powershell_string(value, false);
-            if !value.contains('"') {
+            if !powershell_needs_native_escape(value) {
                 return plain;
             }
             // PowerShell 5.1 passes a `"` unescaped to a native program, so the agent would see
@@ -171,6 +171,24 @@ pub fn quote_argument(value: &str, platform: Platform) -> String {
         }
         Platform::Posix => format!("'{}'", value.replace('\'', "'\\''")),
     }
+}
+
+fn quote_opencode_argument(value: &str) -> String {
+    let plain = powershell_string(value, false);
+    if !powershell_needs_native_escape(value) {
+        return plain;
+    }
+    let escaped = powershell_string(value, true);
+    let new_passing = "$PSNativeCommandArgumentPassing -notin $null,'Legacy'";
+    // Batch shims need escaped quotes on every PowerShell mode; they also expand `%NAME%`.
+    format!(
+        "$(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) {{ {escaped} }} \
+         elseif ({new_passing}) {{ {plain} }} else {{ {escaped} }})"
+    )
+}
+
+fn powershell_needs_native_escape(value: &str) -> bool {
+    value.contains('"') || (value.ends_with('\\') && value.chars().any(char::is_whitespace))
 }
 
 /// A single-quoted PowerShell string. With `escape_double`, `"` gets the Windows command line
@@ -243,7 +261,16 @@ pub struct LaunchOptions {
 /// The command line that starts an agent in its interactive mode, with its first prompt and the
 /// hooks that report to the daemon. Each stays open for the prompts of the next stages.
 pub fn launch_command(agent: &str, options: &LaunchOptions) -> String {
-    let quote = |value: &str| quote_argument(value, options.platform);
+    let windows_opencode = options.platform == Platform::Windows
+        && agent == "opencode"
+        && options.program == "opencode";
+    let quote = |value: &str| {
+        if windows_opencode {
+            quote_opencode_argument(value)
+        } else {
+            quote_argument(value, options.platform)
+        }
+    };
     // The mode comes before the extra words, so words of the user's own can still change it.
     let mode: Vec<String> = if options.auto {
         auto_flags(agent)
@@ -274,10 +301,9 @@ pub fn launch_command(agent: &str, options: &LaunchOptions) -> String {
     };
     // npm installs both `opencode.ps1` and `opencode.cmd`. PowerShell prefers the
     // script shim, which execution policy can block. Native installs may have no `.cmd`.
-    let program = if options.platform == Platform::Windows
-        && agent == "opencode"
-        && options.program == "opencode"
-    {
+    // Windows ConPTY reports no process commands, so the daemon keeps this agent identity from
+    // launch metadata even though this selector is not parseable as a bare program name.
+    let program = if windows_opencode {
         "& $(if (Get-Command opencode.cmd -ErrorAction SilentlyContinue) { 'opencode.cmd' } else { 'opencode' })"
             .to_string()
     } else {
