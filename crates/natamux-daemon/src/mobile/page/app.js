@@ -16,7 +16,7 @@ const needsList = () => T.filter((t) => t.state === "needs").sort((a, b) => a.at
 const S = {
   arr: [], shown: [], keys: [], paired: true, depth: 0, list: "loading", conn: "ok", cur: null, tab: "term",
   listAt: Date.now(), capAt: 0, hide: "sink", ep: 0, sub: 0, vis: 0, fq: 0, chip: null, everOk: false,
-  noShell: false, justSent: false, hold: null, tk: null,
+  noShell: false, justSent: false, hold: null,
 };
 const view = (k) => $(`[data-view=${k}]`);
 // Views are layers; the depth says which is in front (0 list, 1 task, 2 file).
@@ -112,8 +112,9 @@ async function pollList() {
     const key = metaKey(cur) + needsList().length + "/" + (cur.wn || 0); // a changed wait refreshes the chips
     if (cur._k !== metaKey(cur)) fillMeta();
     if (S.pk !== key) { S.pk = key; refresh(); }
-    // A new state or update time: the terminals of the task may have changed.
-    if (S.tk !== cur.key) { S.tk = cur.key; loadTask(cur); }
+    // Every poll reads the terminals again: an agent that starts or exits in a terminal changes
+    // neither the task state nor its update time, and the input cut must follow it.
+    loadTask(cur);
   }
   reconcileToast();
   arrivals.forEach(arrive);
@@ -338,10 +339,11 @@ async function loadTask(t) {
   if (ep !== S.ep || vis !== S.vis) return;
   if (r.status === 401) return unauth();
   t.filesErr = !r.ok || !r.j;
-  // A failed read drops the cached rows: an old list must not look current.
-  t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : [];
+  t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : []; // on a failed read an old list must not look current
   if (S.cur !== t) return;
-  renderFiles(t);
+  // The list poll reloads every 5 s: redraw the rows only when they changed.
+  const fk = JSON.stringify([t.files, t.filesErr]);
+  if (t.fk !== fk || t.fv !== vis) { Object.assign(t, { fk, fv: vis }); renderFiles(t); }
   if (!t.filesErr) setTerms(t, r.j.terminals);
 }
 // Header and composer float over the terminal; keep its padding in step with their height.
@@ -355,7 +357,7 @@ const dock = new ResizeObserver(() => {
 });
 [$("#th"), $("#composer")].forEach((e) => dock.observe(e));
 function fillTask(t) {
-  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null, tk: t.key });
+  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null });
   t.fresh = false; t.scrErr = false; t.repick = true; paintScreen(); // every visit picks its terminal again
   S.pk = null; // every opening re-checks the pane against the next list poll
   // The terminals of the last visit give the pick at once; with none, the lines and the first

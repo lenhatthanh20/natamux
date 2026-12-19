@@ -393,7 +393,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title and file name show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 7 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
+    && m.imgs === 0 && m.scripts === 8 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
 mode = "list";
@@ -1502,6 +1502,29 @@ await inState("list", {}, async (page) => {
 });
 detailFails = 0; extraFile = null;
 
+/* ---------- Files follows the list poll (D9) and keeps the same rows when nothing changed (D10) ---------- */
+await inState("list", {}, async (page) => {
+  const poll = async () => { // one list poll, then time for the files read it starts
+    const n = listHits;
+    for (let i = 0; i < 70 && listHits === n; i++) await settle(page, 100);
+    await settle(page, 600);
+  };
+  await page.click('li[data-id="T-0412"] .row');
+  await page.click("[data-seg=files]");
+  await page.waitForSelector("#files [data-file]");
+  await settle(page, 600);
+  await page.evaluate(() => { document.querySelector("#files [data-file]")._mark = 1; });
+  await poll();
+  const kept = await page.evaluate(() => document.querySelector("#files [data-file]")?._mark === 1);
+  check("-", "an unchanged Files list keeps the same row elements over a list poll (D10)", kept, String(kept));
+  extraFile = "mac-note.md"; // added on the Mac; task state and update time stay the same
+  const t0 = Date.now();
+  const shown = await page.waitForSelector('#files [data-file="mac-note.md"]', { timeout: 6000 }).then(() => true, () => false);
+  check("-", "a file added on the Mac shows in the open Files tab after one list poll, no tap (D9)", shown,
+    JSON.stringify({ shown, ms: Date.now() - t0 }));
+});
+extraFile = null;
+
 /* ---------- a question key is structured: a pipe in an option label cannot fake another menu ---------- */
 await inState("list", {}, async (page) => {
   const val = () => page.evaluate(() => document.querySelector("#reply").value);
@@ -1746,6 +1769,17 @@ await inState("list", {}, async (page) => {
   const m = await openWith(page, "Worked for");
   check("-", "a plain shell keeps the same input box on screen", m.ln.some((t) => t.trim() === "❯") && m.off,
     JSON.stringify(m.ln.slice(-5)));
+  // An agent starts, then exits, in the open terminal: the task state and update time stay the same.
+  const look = () => page.evaluate(() => ({ box: [...document.querySelectorAll("#lines .ln")].some((e) => e.textContent.trim() === "❯"),
+    off: document.querySelector("#reply").disabled }));
+  terms = () => [tm("1", "implement")];
+  await settle(page, 6000); // one list poll
+  const on = await look();
+  terms = () => [tm("1", null)];
+  await settle(page, 6000);
+  const off = await look();
+  check("-", "an agent that starts or exits in the open terminal switches the cut and the reply after the next list poll",
+    !on.box && !on.off && off.box && off.off, JSON.stringify({ on, off }));
 });
 terms = null; termScreens = {};
 
