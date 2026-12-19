@@ -1,0 +1,17 @@
+{
+  "lines": [
+    [{"t": "⏺", "fg": 15}, {"t": " Reading the config files."}],
+    [],
+    [{"t": "✻ Cogitating… ", "fg": 3}, {"t": "(esc to interrupt)", "d": true}],
+    [],
+    [{"t": "──────────────────────────────────────────────────────────────────────────", "fg": 8}],
+    [{"t": "❯ draft text"}],
+    [{"t": "──────────────────────────────────────────────────────────────────────────", "fg": 8}],
+    [{"t": "  model-x · ~/work/demo · main", "d": true}],
+    [{"t": "  ⏵⏵ edits on", "fg": 5}, {"t": " (shift+tab to cycle)", "d": true}],
+    [],
+    [{"t": "⏺ main"}],
+    [{"t": "◯ general-purpose", "fg": 6}, {"t": "  Search the tests", "d": true}]
+  ],
+  "cursor": {"line": 5, "shown": true}
+}

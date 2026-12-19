@@ -10,6 +10,10 @@ pub struct ScreenRows {
     pub rev: String,
     /// None: the caller has this `rev`, so no row was read.
     pub lines: Option<Vec<Vec<Run>>>,
+    /// The index of the line that holds the cursor. Only read with `lines`.
+    pub cursor: Option<usize>,
+    /// The terminal shows its cursor. Only read with `lines`.
+    pub cursor_shown: bool,
 }
 
 impl TerminalService {
@@ -28,7 +32,20 @@ impl TerminalService {
         // The screen parses output at once; the offset moves when the batch is sent.
         let output = guard.offset + guard.batch.len() as u64;
         let rev = format!("{}.{output}.{cols}x{rows}", guard.shell_id);
-        let lines = (have != Some(rev.as_str())).then(|| guard.screen.last_rows(max_rows));
-        Some(ScreenRows { rev, lines })
+        if have == Some(rev.as_str()) {
+            return Some(ScreenRows {
+                rev,
+                lines: None,
+                cursor: None,
+                cursor_shown: false,
+            });
+        }
+        let (lines, cursor) = guard.screen.last_rows_cursor(max_rows);
+        Some(ScreenRows {
+            rev,
+            lines: Some(lines),
+            cursor,
+            cursor_shown: guard.screen.cursor_shown(),
+        })
     }
 }

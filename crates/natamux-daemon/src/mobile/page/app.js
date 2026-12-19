@@ -16,7 +16,7 @@ const needsList = () => T.filter((t) => t.state === "needs").sort((a, b) => a.at
 const S = {
   arr: [], shown: [], keys: [], paired: true, depth: 0, list: "loading", conn: "ok", cur: null, tab: "term",
   listAt: Date.now(), capAt: 0, hide: "sink", ep: 0, sub: 0, vis: 0, fq: 0, chip: null, everOk: false,
-  noShell: false, justSent: false, hold: null, tk: null,
+  noShell: false, justSent: false, hold: null,
 };
 const view = (k) => $(`[data-view=${k}]`);
 // Views are layers; the depth says which is in front (0 list, 1 task, 2 file).
@@ -112,8 +112,9 @@ async function pollList() {
     const key = metaKey(cur) + needsList().length + "/" + (cur.wn || 0); // a changed wait refreshes the chips
     if (cur._k !== metaKey(cur)) fillMeta();
     if (S.pk !== key) { S.pk = key; refresh(); }
-    // A new state or update time: the terminals of the task may have changed.
-    if (S.tk !== cur.key) { S.tk = cur.key; loadTask(cur); }
+    // Every poll reads the terminals again: an agent that starts or exits in a terminal changes
+    // neither the task state nor its update time, and the input cut must follow it.
+    loadTask(cur);
   }
   reconcileToast();
   arrivals.forEach(arrive);
@@ -209,6 +210,8 @@ function face(t) {
 const needs = (t) => face(t).state === "needs";
 // A reply goes to an agent only. No terminal known yet, or none open: as before, the daemon decides.
 const canReply = (t) => !t || !(t.terms || []).length || !!(termOf(t) && termOf(t).agent);
+// An agent runs in the terminal on screen: only then its own input area is cut (prompt.js).
+const agentOn = (t) => !!(termOf(t) && termOf(t).agent);
 const tp = NxPick.picker({
   els: { box: $("#tpick"), row: $("#tp-row"), all: $("#tp-all"), allDot: $("#tp-all-dot"), allN: $("#tp-all-n"),
     scrim: $("#tscrim"), sheet: $("#tsheet"), list: $("#ts-list") },
@@ -244,12 +247,20 @@ function setTerms(t, list) {
     if (gone && !t.repick && ta.value.trim()) S.hold = { from: was ? NxPick.label(was) : "Terminal " + t.tn };
     const first = t.pv !== S.vis; // the visit has its terminal from here on: screen reads may start
     t.repick = false; t.pv = S.vis; showTerm(t, NxPick.pick(t.terms, t.stage));
-    if (first) loadScreen();
+    if (recut(t) || first) loadScreen();
     return;
   }
   // The terminal on screen started to wait: its choices come only from a read that starts now.
   if (was && was.group !== "needs-you" && now.group === "needs-you") { t.wn = (t.wn || 0) + 1; t.fresh = false; loadScreen(); }
+  if (recut(t)) loadScreen();
   paintTerm();
+}
+// An agent started or ended in the terminal on screen: a `same` answer has no lines to cut again,
+// so the next read must ask without `rev`. Also on a reopened task whose last read was of the other state.
+function recut(t) {
+  if (!t.rev || t.cut === agentOn(t)) return false;
+  Object.assign(t, { rev: null, wn: (t.wn || 0) + 1 });
+  return true;
 }
 function fillMeta() {
   const t = S.cur, m = $("#t-meta"), v = face(t);
@@ -308,7 +319,11 @@ async function loadScreen() {
   if (!tn && t.terms && !t.terms.length && typeof r.j.terminal === "string") { t.tn = r.j.terminal; loadTask(t); }
   t.rev = typeof r.j.rev === "string" ? r.j.rev : null;
   if (r.j.same) { if (!was) refresh(); return; }
-  const next = NxRuns.screenLines(r.j.lines), m = NxTerm.merge(t.term, next);
+  // The agent's input area is cut before the merge, so the card and the chips never see it.
+  // More than 80 lines would shift the cursor index; the daemon never sends that.
+  const full = NxRuns.screenLines(r.j.lines), cur = r.j.lines.length <= 80 ? r.j.cursor : null;
+  t.cut = agentOn(t);
+  const next = t.cut ? NxPrompt.cut(full, cur) : full, m = NxTerm.merge(t.term, next, full.length >= 80);
   if (m.mode === "append") pane.append(m.added); else if (m.mode === "rebuild") pane.rebuild(next);
   else if (!was) refresh(); // same lines as the cache: the choices come back now
 }
@@ -324,10 +339,11 @@ async function loadTask(t) {
   if (ep !== S.ep || vis !== S.vis) return;
   if (r.status === 401) return unauth();
   t.filesErr = !r.ok || !r.j;
-  // A failed read drops the cached rows: an old list must not look current.
-  t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : [];
+  t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : []; // on a failed read an old list must not look current
   if (S.cur !== t) return;
-  renderFiles(t);
+  // The list poll reloads every 5 s: redraw the rows only when they changed.
+  const fk = JSON.stringify([t.files, t.filesErr]);
+  if (t.fk !== fk || t.fv !== vis) { Object.assign(t, { fk, fv: vis }); renderFiles(t); }
   if (!t.filesErr) setTerms(t, r.j.terminals);
 }
 // Header and composer float over the terminal; keep its padding in step with their height.
@@ -341,7 +357,7 @@ const dock = new ResizeObserver(() => {
 });
 [$("#th"), $("#composer")].forEach((e) => dock.observe(e));
 function fillTask(t) {
-  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null, tk: t.key });
+  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null });
   t.fresh = false; t.scrErr = false; t.repick = true; paintScreen(); // every visit picks its terminal again
   S.pk = null; // every opening re-checks the pane against the next list poll
   // The terminals of the last visit give the pick at once; with none, the lines and the first
