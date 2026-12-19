@@ -1947,6 +1947,45 @@ await inState("list", {}, async (page) => {
     pills && stageCalls.length === 1 && sent.action === "send-back" && sent.to === "implement" && !("reason" in sent) && closed,
     JSON.stringify({ pills, stageCalls, closed }));
 });
+// C10: two list polls with the wait unchanged keep the open Send back sheet, its pill, its reason and the bar text.
+resetApprove();
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  await page.click("#ap-back");
+  await sheetOn(page, "#bscrim", true);
+  await page.click('#bs-to [data-to="context"]');
+  await page.fill("#bs-why", "keep across polls");
+  const look = () => page.evaluate(() => ({ on: document.querySelector("#bscrim").dataset.on,
+    pill: document.querySelector('#bs-to [data-to="context"]').getAttribute("aria-checked"),
+    why: document.querySelector("#bs-why").value, bar: document.querySelector("#ap-t").textContent,
+    toast: document.querySelector("#toast").dataset.on, same: document.querySelector('#bs-to [data-to="context"]').__mark === 1 }));
+  await page.evaluate(() => { document.querySelector('#bs-to [data-to="context"]').__mark = 1; }); // a rebuilt pill loses the mark
+  const before = await look();
+  await settle(page, 11000); // two list polls
+  const after = await look();
+  check("-", "two list polls with the wait unchanged keep the Send back sheet, its pill and reason, the bar text, and show no toast",
+    after.on === "true" && after.pill === "true" && after.why === "keep across polls" && after.bar === before.bar
+    && after.bar === "Ready for approval: Implement" && after.toast !== "true" && after.same && !stageCalls.length,
+    JSON.stringify({ before, after }));
+});
+// C11: a review task whose agent sits at its input box: the box is cut, the bar and reply field show, no answer chips.
+for (const box of [true, false]) {
+  resetApprove();
+  terms = () => [tm("1", "review", "needs-you")];
+  termScreens = box ? { 1: withCursor("prompt-claude") } : {};
+  await inState("list", {}, async (page) => {
+    await openApproval(page);
+    if (box) await page.waitForFunction(() => document.querySelector("#lines").textContent.includes("Worked for"));
+    await settle(page, 600);
+    const m = await page.evaluate(() => ({ ln: [...document.querySelectorAll("#lines .ln")].map((e) => e.textContent),
+      bar: document.querySelector("#apbar").hidden ? null : document.querySelector("#ap-t").textContent,
+      chips: document.querySelectorAll("#chips .qchip").length, reply: !document.querySelector("#reply").hidden }));
+    check("-", `a review task ${box ? "with" : "without"} the agent's input box shows the bar and the reply field, no chips${box ? ", the box cut" : ""}`,
+      m.bar === "Ready for approval: Implement" && m.chips === 0 && m.reply
+      && !m.ln.some((t) => t.includes("edits on") || t.trim() === "❯"), JSON.stringify({ ...m, ln: m.ln.slice(-3) }));
+  });
+}
+terms = null; termScreens = {};
 // C8: the hint shows on a chip tap and on reply focus; focus on an approval button hides it with no height change.
 patchList = null;
 await inState("list", {}, async (page) => {
