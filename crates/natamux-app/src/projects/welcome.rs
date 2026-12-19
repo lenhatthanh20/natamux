@@ -87,7 +87,7 @@ fn step(
                 .gap(gap)
                 .child(
                     v_flex()
-                        .flex_grow()
+                        .flex_grow_1()
                         .flex_basis(px(STEP_TEXT_MIN))
                         .min_w_0()
                         .gap_0p5()

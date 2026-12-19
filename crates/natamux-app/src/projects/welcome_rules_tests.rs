@@ -47,7 +47,10 @@ fn welcome_agents_are_the_first_agent_choices_with_icons() {
     for (id, choice) in WELCOME_AGENTS.iter().zip(AGENT_CHOICES.iter()) {
         assert_eq!(*id, choice.id);
         for light in [false, true] {
-            assert!(agent_icon_path(Some(id), light).is_some(), "{id} has no icon");
+            assert!(
+                agent_icon_path(Some(id), light).is_some(),
+                "{id} has no icon"
+            );
         }
     }
 }
