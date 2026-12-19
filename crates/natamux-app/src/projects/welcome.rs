@@ -1,27 +1,33 @@
-//! The welcome of the All tasks main area when there are no tasks (docs/ui-spec.md 4.19): three
-//! steps, a project, the agent sign-ins and the workflow, then Add task and Start a task. The
-//! texts and choices are `welcome_rules.rs`.
+//! The welcome of the All tasks main area when there are no tasks (docs/ui-spec.md 4.19): a
+//! centred header, three steps in one card (a project, the agent sign-ins, the workflow), then
+//! Add task and Start a task. The texts and choices are `welcome_rules.rs`.
 
 use std::rc::Rc;
 
-use gpui::{ClickEvent, ClipboardItem, Entity, FontWeight};
+use gpui::{ClickEvent, FontWeight, img};
 use natamux_proto::projects::repo::Repo;
 use ui::{Tooltip, prelude::*};
 
 use super::welcome_rules::{
-    NO_PROJECT_TIP, SIGN_INS, SignIn, copied_text, project_line, settings_target,
+    AGENTS_DOCS_LINK, AGENTS_DOCS_URL, NO_PROJECT_TIP, SIGN_IN_BODY, SUBTITLE, WELCOME_AGENTS,
+    project_line, settings_target,
 };
-use crate::app::dashboard::Dashboard;
+use crate::agents::agent_choices::agent_label;
+use crate::app::links::open_link;
+use crate::components::agent_badge::AgentIcon;
 use crate::components::button_style::{action_button, button_icon, quiet_button};
 use crate::components::icons::icon_path;
-use crate::components::toast_rules::ToastTone;
+use crate::components::settings_card::{SeparatorInset, SettingsCard};
 
 type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;
 type OnPick = Rc<dyn Fn(String, &mut Window, &mut App)>;
 
+/// Under this width the step text no longer shares its line with the action, so the action
+/// wraps under it.
+const STEP_TEXT_MIN: f32 = 280.;
+
 #[derive(IntoElement)]
 pub struct Welcome {
-    pub dashboard: Entity<Dashboard>,
     pub repos: Vec<Repo>,
     /// A folder is being added: "Choose folder…" waits.
     pub adding: bool,
@@ -29,17 +35,19 @@ pub struct Welcome {
     pub on_type_path: OnClick,
     /// Gets the id of the project whose settings open.
     pub on_settings: OnPick,
-    /// The bottom row: Add task and Start a task.
+    /// The row under the card: Add task and Start a task.
     pub actions: AnyElement,
 }
 
-/// One step: the number (or the check when done), the title, one line and the action.
+/// One step: the number (or the check when done), the title, its body and the action at the
+/// right. The text and the action share a wrapping row, so a narrow card puts the action under
+/// the text, lined up with it.
 fn step(
     number: u32,
     done: bool,
     title: &'static str,
-    body: impl Into<SharedString>,
-    action: impl IntoElement,
+    body: impl IntoElement,
+    action: Option<AnyElement>,
     cx: &App,
 ) -> impl IntoElement {
     let mark = if done {
@@ -53,9 +61,12 @@ fn step(
             .color(Color::Muted)
             .into_any_element()
     };
+    let gap = rems_from_px(12.0_f32);
     h_flex()
+        .w_full()
         .items_start()
-        .gap_3()
+        .p(gap)
+        .gap(gap)
         .child(
             div()
                 .flex_none()
@@ -68,51 +79,80 @@ fn step(
                 .child(mark),
         )
         .child(
-            v_flex()
+            h_flex()
                 .flex_1()
                 .min_w_0()
-                .gap_1()
-                .child(Label::new(title).weight(FontWeight::MEDIUM))
-                .child(Label::new(body).color(Color::Muted))
-                // A row, so a lone button keeps its own width in the column.
-                .child(h_flex().child(action)),
+                .flex_wrap()
+                .items_start()
+                .gap(gap)
+                .child(
+                    v_flex()
+                        .flex_grow_1()
+                        .flex_basis(px(STEP_TEXT_MIN))
+                        .min_w_0()
+                        .gap_0p5()
+                        .child(Label::new(title).weight(FontWeight::MEDIUM))
+                        .child(body),
+                )
+                .children(action.map(|action| h_flex().flex_none().gap_1p5().child(action))),
         )
 }
 
-fn agent_row(
-    index: usize,
-    sign_in: &SignIn,
-    dashboard: &Entity<Dashboard>,
-    cx: &App,
-) -> impl IntoElement {
-    let (command, label) = (sign_in.command, sign_in.label);
-    let dashboard = dashboard.clone();
+/// A supported agent: its logo and name in a pill. Not a button.
+fn agent_chip(id: &'static str, cx: &App) -> impl IntoElement {
+    let colors = cx.theme().colors();
     h_flex()
-        .gap_2()
-        .items_center()
+        .flex_none()
+        .h(px(24.))
+        .pl(px(7.))
+        .pr(px(9.))
+        .gap_1p5()
+        .rounded_full()
+        .border_1()
+        .border_color(colors.border_variant)
+        .bg(colors.editor_background)
+        .child(AgentIcon::new(Some(id.to_owned())).size(16.))
         .child(
-            div()
-                .flex_none()
-                .w(px(110.))
-                .child(Label::new(label).size(LabelSize::Small)),
+            Label::new(agent_label(Some(id)))
+                .size(LabelSize::Small)
+                .single_line(),
         )
-        .child(Label::new(command).size(LabelSize::Small).buffer_font(cx))
-        .children(
-            sign_in
-                .note
-                .map(|note| Label::new(note).size(LabelSize::Small).color(Color::Muted)),
+}
+
+/// Step 2's body: the sentence, the agent chips and the docs link.
+fn sign_in_body(cx: &App) -> impl IntoElement {
+    let link = h_flex()
+        .id("welcome-agents-docs")
+        .mt_1p5()
+        .gap_1()
+        .cursor_pointer()
+        .child(
+            Label::new(AGENTS_DOCS_LINK)
+                .size(LabelSize::Small)
+                .color(Color::Accent),
         )
         .child(
-            IconButton::new(("welcome-copy", index), IconName::Copy)
-                .icon_size(IconSize::Small)
-                .tooltip(Tooltip::text("Copy command"))
-                .on_click(move |_: &ClickEvent, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(command.to_owned()));
-                    dashboard.update(cx, |dashboard, cx| {
-                        dashboard.toast(&copied_text(label), ToastTone::Info, None, cx)
-                    });
-                }),
+            Icon::new(IconName::ArrowUpRight)
+                .size(IconSize::XSmall)
+                .color(Color::Accent),
         )
+        .on_click(|_: &ClickEvent, _, cx| open_link(AGENTS_DOCS_URL, cx));
+    v_flex()
+        .items_start()
+        .child(Label::new(SIGN_IN_BODY).color(Color::Muted))
+        .child(
+            h_flex()
+                .w_full()
+                .mt_1p5()
+                .flex_wrap()
+                .gap_1p5()
+                .children(WELCOME_AGENTS.iter().map(|id| agent_chip(id, cx))),
+        )
+        .child(link)
+}
+
+fn muted(text: impl Into<SharedString>) -> impl IntoElement {
+    Label::new(text).color(Color::Muted)
 }
 
 impl RenderOnce for Welcome {
@@ -134,13 +174,7 @@ impl RenderOnce for Welcome {
             quiet_button("welcome-type-path", "Type a path\u{2026}")
                 .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
         };
-        let projects = h_flex().gap_2().child(choose).child(type_path);
-        let agents = v_flex().gap_1().children(
-            SIGN_INS
-                .iter()
-                .enumerate()
-                .map(|(index, each)| agent_row(index, each, &self.dashboard, cx)),
-        );
+        let projects = h_flex().gap_1p5().child(choose).child(type_path);
         let target = settings_target(&self.repos).map(str::to_owned);
         let settings = {
             let run = self.on_settings.clone();
@@ -153,28 +187,43 @@ impl RenderOnce for Welcome {
                 None => button.disabled(true).tooltip(Tooltip::text(NO_PROJECT_TIP)),
             }
         };
-        let sign_in_body =
-            "Natamux starts agents in its terminals. Sign in to each one once, in any terminal:";
         let stages_body = "Each task moves through stages, such as Spec, Plan, Implement and Review. Choose the stages and the agent of each one.";
-        let steps = v_flex()
-            .gap_4()
-            .child(step(1, has_project, "Choose a project", body, projects, cx))
+        let card = SettingsCard::new(SeparatorInset::Tile)
+            .child(step(
+                1,
+                has_project,
+                "Choose a project",
+                muted(body),
+                Some(projects.into_any_element()),
+                cx,
+            ))
             .child(step(
                 2,
                 false,
                 "Sign in to your agents",
-                sign_in_body,
-                agents,
+                sign_in_body(cx),
+                None,
                 cx,
             ))
             .child(step(
                 3,
                 false,
                 "Set up your workflow",
-                stages_body,
-                settings,
+                muted(stages_body),
+                Some(settings.into_any_element()),
                 cx,
             ));
+        let header = v_flex()
+            .items_center()
+            .gap_1()
+            .child(
+                img(SharedString::from("icons/natamux-mark.svg"))
+                    .flex_none()
+                    .size(px(40.))
+                    .mb_2(),
+            )
+            .child(Headline::new("Welcome to Natamux").size(HeadlineSize::Medium))
+            .child(muted(SUBTITLE));
         v_flex()
             .id("welcome")
             .size_full()
@@ -184,20 +233,12 @@ impl RenderOnce for Welcome {
             .child(
                 v_flex()
                     .w_full()
-                    .max_w(px(520.))
+                    .max_w(px(700.))
                     .py_8()
                     .gap_5()
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .child(Headline::new("Welcome to Natamux").size(HeadlineSize::Medium))
-                            .child(
-                                Label::new("Run coding agents side by side. Three steps to start:")
-                                    .color(Color::Muted),
-                            ),
-                    )
-                    .child(steps)
-                    .child(self.actions),
+                    .child(header)
+                    .child(card)
+                    .child(h_flex().w_full().justify_center().child(self.actions)),
             )
     }
 }

@@ -305,7 +305,6 @@ impl TaskView {
             );
         Welcome {
             repos: dashboard.read(cx).data.repos.clone(),
-            dashboard,
             adding: self.adding_project,
             on_choose: Rc::new(move |window, cx| {
                 this.update(cx, |this, cx| this.choose_folder(window, cx))

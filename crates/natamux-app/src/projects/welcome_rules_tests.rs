@@ -1,5 +1,5 @@
 use super::*;
-use crate::agents::agent_choices::AGENT_CHOICES;
+use crate::agents::agent_choices::{AGENT_CHOICES, agent_icon_path};
 
 fn repo(id: &str, name: &str) -> Repo {
     Repo {
@@ -42,35 +42,33 @@ fn settings_target_is_the_first_id() {
 }
 
 #[test]
-fn sign_ins_follow_the_agent_choices() {
+fn welcome_agents_are_the_first_agent_choices_with_icons() {
     // The first agents of the list, the ones with hooks.
-    for (row, choice) in SIGN_INS.iter().zip(AGENT_CHOICES.iter()) {
-        assert_eq!(row.agent, choice.id);
-        assert_eq!(row.label, choice.label);
+    for (id, choice) in WELCOME_AGENTS.iter().zip(AGENT_CHOICES.iter()) {
+        assert_eq!(*id, choice.id);
+        for light in [false, true] {
+            assert!(
+                agent_icon_path(Some(id), light).is_some(),
+                "{id} has no icon"
+            );
+        }
     }
-}
-
-#[test]
-fn sign_ins_have_the_exact_commands_and_notes() {
-    let got: Vec<_> = SIGN_INS.iter().map(|row| (row.command, row.note)).collect();
-    assert_eq!(
-        got,
-        vec![
-            ("claude", Some("then /login")),
-            ("codex login", None),
-            ("gemini", Some("then pick a sign-in")),
-            ("copilot", Some("then /login")),
-            ("cursor-agent login", None),
-            ("opencode auth login", None),
-            ("qwen", Some("then /auth")),
-            ("droid", Some("then sign in")),
-        ]
-    );
 }
 
 #[test]
 fn texts_are_as_specified() {
     assert_eq!(added_text("web"), "Added web.");
-    assert_eq!(copied_text("Codex"), "Copied Codex command.");
     assert_eq!(NO_PROJECT_TIP, "Add a project first");
+    assert_eq!(
+        SUBTITLE,
+        "Run coding agents side by side. Three steps to start."
+    );
+    assert_eq!(
+        SIGN_IN_BODY,
+        "Natamux runs your agents in its terminals. Open any terminal, start the agent you use \
+         and sign in once, as it asks. Supported agents:"
+    );
+    assert_eq!(AGENTS_DOCS_LINK, "How to sign in to each agent");
+    assert_eq!(AGENTS_DOCS_URL, "https://natamux.dev/docs/agents/");
+    assert!(crate::app::links::is_safe_link(AGENTS_DOCS_URL));
 }
