@@ -79,6 +79,19 @@ impl MenuModel {
     }
 }
 
+/// The space between a row's left part (title) and its right part (stage or shortcut key).
+pub const RIGHT_GAP: f64 = 24.;
+
+/// Where the right-aligned tab stop goes, from each row's (left, right) width: far enough that
+/// no row's left part reaches its right part, so all right parts end at one x.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn right_tab(widths: &[(f64, f64)]) -> f64 {
+    widths
+        .iter()
+        .map(|(left, right)| left + RIGHT_GAP + right)
+        .fold(0., f64::max)
+}
+
 /// The text of the row past the cap.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn more_text(more: usize) -> String {

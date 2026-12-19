@@ -132,3 +132,23 @@ fn the_header_names_only_the_counts_above_zero() {
     assert_eq!(header(2, 3), "Natamux \u{b7} 2 need you \u{b7} 3 running");
     assert_eq!(header(0, 3), "Natamux \u{b7} 3 running");
 }
+
+/// Regression (T-0488): a fixed tab stop let a long title pass it, so its stage stuck to it.
+#[test]
+fn the_right_tab_clears_a_long_left_part() {
+    let rows = [(120., 60.), (420., 90.), (80., 25.)];
+    let tab = right_tab(&rows);
+    for (left, right) in rows {
+        assert!(tab >= left + RIGHT_GAP + right);
+    }
+}
+
+#[test]
+fn the_right_tab_is_the_widest_row() {
+    assert_eq!(right_tab(&[(100., 20.), (90., 40.)]), 90. + RIGHT_GAP + 40.);
+}
+
+#[test]
+fn the_right_tab_of_no_rows_is_zero() {
+    assert_eq!(right_tab(&[]), 0.);
+}
