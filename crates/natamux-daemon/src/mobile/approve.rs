@@ -178,7 +178,11 @@ pub(super) async fn stage_action(
         // A late tap must not approve a stage that already moved on.
         if task.state != TaskState::Review {
             log("refused");
-            return Err(Box::new(error_answer(StatusCode::CONFLICT, "conflict", NO_LONGER)));
+            return Err(Box::new(error_answer(
+                StatusCode::CONFLICT,
+                "conflict",
+                NO_LONGER,
+            )));
         }
         match state.stages.run.act(&task.id, asked.what, &asked.input) {
             Ok(task) => {
@@ -324,7 +328,10 @@ mod tests {
 
     #[test]
     fn the_audit_name_is_send_back_only_when_asked() {
-        assert_eq!(name_of(Some(&json!({ "action": "send-back" }))), "send-back");
+        assert_eq!(
+            name_of(Some(&json!({ "action": "send-back" }))),
+            "send-back"
+        );
         assert_eq!(name_of(Some(&json!({ "action": "approve" }))), "approve");
         assert_eq!(name_of(Some(&json!({ "action": "nope" }))), "approve");
         assert_eq!(name_of(None), "approve");

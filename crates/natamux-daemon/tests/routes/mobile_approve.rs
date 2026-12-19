@@ -86,7 +86,10 @@ async fn approve_records_a_human_approval_and_moves_the_task_on() {
     let lines = stage_lines(&d);
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].contains(" approve device="), "{lines:?}");
-    assert!(lines[0].contains("task=T-0001 len=- result=ok"), "{lines:?}");
+    assert!(
+        lines[0].contains("task=T-0001 len=- result=ok"),
+        "{lines:?}"
+    );
 
     // A late tap: the task no longer waits, so nothing is added.
     let before = d.events_of("T-0001").await;

@@ -408,7 +408,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title and file name show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 7 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
+    && m.imgs === 0 && m.scripts === 8 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
 mode = "list";
@@ -1875,6 +1875,40 @@ await inState("list", {}, async (page) => {
   check("-", "one Back to stage hides the pills; an empty reason sends no reason key; a double tap sends one request",
     pills && stageCalls.length === 1 && sent.action === "send-back" && sent.to === "implement" && !("reason" in sent) && closed,
     JSON.stringify({ pills, stageCalls, closed }));
+});
+// C8: the hint shows on a chip tap and on reply focus; focus on an approval button hides it with no height change.
+patchList = null;
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector("#chips .qchip");
+  await page.click("#chips .qchip");
+  const chip = await page.evaluate(() => ({ q: document.querySelector("#chips .qchip").dataset.q,
+    shown: document.querySelector("#note").offsetParent !== null, note: document.querySelector("#note").textContent }));
+  check("-", "a chip tap shows the hint Send answers <n>", chip.shown && chip.note === `Send answers ${chip.q}`, JSON.stringify(chip));
+});
+resetApprove();
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  const seen = (sel) => page.evaluate((s) => {
+    if (s) document.querySelector(s).focus(); else document.activeElement.blur();
+    return { shown: document.querySelector("#note").offsetParent !== null, h: document.querySelector("#composer").getBoundingClientRect().height };
+  }, sel);
+  const none = await seen(null), reply = await seen("#reply"), yes = await seen("#ap-yes");
+  check("-", "reply focus shows the hint; Approve focus hides it and the composer keeps its height",
+    reply.shown && !yes.shown && yes.h === none.h, JSON.stringify({ none, reply, yes }));
+});
+// C9: a press near the top of Approve while typing must still open the sheet: the bar must not move before release.
+resetApprove();
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  await page.fill("#reply", "half a draft");
+  const b = await page.locator("#ap-yes").boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + 3);
+  await page.mouse.down();
+  await settle(page, 300);
+  await page.mouse.up();
+  const opened = await sheetOn(page, "#ascrim", true);
+  check("-", "with the reply focused, a press near the top of Approve opens the Approve sheet", opened, JSON.stringify({ opened, b }));
 });
 patchList = null; approved = false;
 

@@ -62,6 +62,9 @@ function setup(d) {
     back.open();
   }
   pills.addEventListener("click", (e) => { const b = e.target.closest("[data-to]"); if (b && !back.busy) pick(b.dataset.to); });
+  // Keep focus in the reply on press: moving it hides the hint, the composer shrinks and the bar moves
+  // before release, so the click is lost.
+  $(".ap-btns").addEventListener("mousedown", (e) => e.target.closest("button") && e.preventDefault());
   $("#ap-yes").addEventListener("click", () => {
     if (!waits(S.cur)) return;
     $("#as-t").textContent = `Approve ${S.cur.approve.name}?`;

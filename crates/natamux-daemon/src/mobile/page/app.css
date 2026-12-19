@@ -432,8 +432,10 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
  transform:none}
 .comp-note{display:none;justify-content:space-between;gap:8px;font-size:12px;color:var(--ph);margin:5px 12px 0;
  min-height:14px}
-/* The hint costs terminal height, so it shows only while the reply has focus or is sending. */
-.composer:focus-within .comp-note,.composer[data-busy] .comp-note,.composer[data-err] .comp-note{display:flex}
+/* The hint costs terminal height, so it shows only while the reply has focus or is sending.
+   Not on composer focus: a tap on an approval button would grow the composer and move the button
+   between press and release, so the click is lost. */
+.comp-row:focus-within~.comp-note,.composer[data-busy] .comp-note,.composer[data-err] .comp-note{display:flex}
 .composer[data-err] .comp-note{color:var(--err)}
 /* ---- toast: a notification banner that never sits on its own row ---- */
 .toast{position:absolute;z-index:45;left:10px;right:10px;top:calc(var(--sat) + 6px);display:flex;gap:12px;
