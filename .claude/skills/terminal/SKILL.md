@@ -209,7 +209,9 @@ A dropped socket does not end the shell. The client comes back by itself and get
 - Font size = terminal area width / (`size.cols` x cell width), clamped to 7-13 px (`--term-font`). A grid still wider pans sideways, under a 3 px bar the page draws (`term.js` `panBar`).
 - The font is Lilex, served by the daemon from the app's font files (`page_files.rs`). The cell width is measured again when the font has loaded.
 - A question's rows are plain grid rows with the mark `ln-q` (no style; the pill stays off them). Only the chips under the terminal are extra.
-- Input-area cut: off when `size.alt` is true, and off when it would leave no row with text.
+- The agent's input area (its input box and status rows) is drawn, for every agent. `prompt.js` still finds it, but only so the question rules and the chips skip it (`app.js` `tail`, `term.js` `asks`). Not on the alternate screen.
+- A `.run` has 1 px of padding under the next run and the next row (`term.css`), with a negative margin so the grid keeps its size. Without it a headed browser shows thin lines where two backgrounds meet at a part of a pixel; headless Chromium does not show them.
+- Ligatures are off (`font-variant-ligatures:none` on `.lines`), as in the desktop pane.
 - Windows: `natamux-pty` `windows.rs` applies only the newest of several queued `Resize`, because ConPTY paints its whole view again at each resize.
 
 ## Resize repaint (T-0446)

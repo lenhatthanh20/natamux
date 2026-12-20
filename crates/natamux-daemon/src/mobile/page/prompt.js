@@ -1,9 +1,9 @@
 "use strict";
 // The input area a program draws at the end of its screen (its input box and the status rows under
-// it). The phone has its own reply field, so the page leaves that area out. One rule for every
-// program: an anchor (the cursor, or a drawn caret when the cursor is hidden) inside a closed shape
-// (rules above and below, or a background band). When not sure, nothing is cut. No DOM: Node tests
-// load this file.
+// it). The page draws that area as the desktop does (T-0498); only the question rules and the chips
+// leave it out (app.js `tail`). One rule for every program: an anchor (the cursor, or a drawn caret
+// when the cursor is hidden) inside a closed shape (rules above and below, or a background band).
+// When not sure, nothing is cut. No DOM: Node tests load this file.
 (() => {
 const T = typeof module !== "undefined" ? require("./term.js") : window.NxTerm;
 const RULE_RUN = /[─━═╌╍┄┅┈┉▀▄]{8,}/;
@@ -72,7 +72,7 @@ function block(lines, cursor) {
   }
   return null;
 }
-// The lines to show: all up to the input area, without blank lines at the end. No area, or no row
+// The lines the question rules read: all up to the input area, without blank lines at the end. No area, or no row
 // with text left (a full-screen program may draw its input box first, under frame or block rows
 // only): the same array.
 function cut(lines, cursor) {

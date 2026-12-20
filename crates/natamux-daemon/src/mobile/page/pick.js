@@ -15,11 +15,11 @@ function clean(list) {
     .filter((x) => x && typeof x.name === "string" && /^[1-9]\d{0,2}$/.test(x.name))
     .map((x) => ({ name: x.name, stage: str(x.stage), agent: str(x.agent),
       group: GROUPS.includes(x.group) ? x.group : "idle",
-      // null: the Mac cannot tell what runs there (Windows); `cuts` then cuts an input area it finds.
+      // null: the Mac cannot tell what runs there (Windows); `cuts` then looks for an input area.
       ...(x.program === null && { program: null }) }))
     .sort(byNum);
 }
-// Whether the page cuts an input area from this terminal's screen (prompt.js): an agent runs there,
+// Whether the question rules skip an input area of this terminal's screen (prompt.js): an agent runs there,
 // or the Mac cannot tell what runs (`program: null`). A program name and no agent, or no field: no cut.
 // Never on the alternate screen (alt): a full-screen program's rows are all its own screen.
 const cuts = (x, alt) => !alt && !!x && (!!x.agent || x.program === null);

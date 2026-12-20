@@ -166,7 +166,7 @@ const fol = NxMotion.follower({
 });
 function cardUnderPill() {
   if (!pane.q) return false;
-  if (NxTerm.questionLast(NxTerm.texts(S.cur.term), pane.q)) return true; // last block: hidden even when offscreen
+  if (NxTerm.questionLast(NxTerm.asks(S.cur), pane.q)) return true; // last block: hidden even when offscreen
   const b = $("#pill").getBoundingClientRect(), t = term.getBoundingClientRect();
   return [...linesEl.querySelectorAll(".ln-q")].some((e) => {
     const r = e.getBoundingClientRect();
@@ -233,7 +233,7 @@ function setTerms(t, list) {
   if (recut(t)) loadScreen();
   paintTerm();
 }
-// An agent started or ended in the terminal on screen: a `same` answer has no lines to cut again,
+// An agent started or ended in the terminal on screen: a `same` answer has no lines to find the input area in,
 // so the next read must ask without `rev`. Also on a reopened task whose last read was of the other state.
 function recut(t) {
   if (!t.rev || t.cut === cutsInput(t, t.alt)) return false;
@@ -302,13 +302,13 @@ async function loadScreen() {
   const z = r.j.size || {}, alt = z.alt === true;
   if (Number.isInteger(z.cols) && z.cols > 0) { t.cols = z.cols; fitFont(); } // the lines below use its cell
   if (r.j.same) { if (!was) refresh(); return; }
-  // The agent's input area is cut before the merge, so the card and the chips never see it.
-  // More than 80 lines would shift the cursor index; the daemon never sends that.
+  // Every row is drawn, the agent's input area too. t.tail is the rows of that area at the end: the
+  // question rules skip them. More than 80 lines would shift the cursor index; the daemon never sends that.
   const full = NxRuns.screenLines(r.j.lines, alt), cur = r.j.lines.length <= 80 ? r.j.cursor : null;
-  Object.assign(t, { cut: cutsInput(t, alt), alt });
-  const next = t.cut ? NxPrompt.cut(full, cur) : full, m = NxTerm.merge(t.term, next, full.length >= 80);
-  if (m.mode === "append") pane.append(m.added); else if (m.mode === "rebuild") pane.rebuild(next);
-  else if (!was) refresh(); // same lines as the cache: the choices come back now
+  const cut = cutsInput(t, alt), tail = cut ? full.length - NxPrompt.cut(full, cur).length : 0, moved = tail !== t.tail;
+  Object.assign(t, { cut, alt, tail }); const m = NxTerm.merge(t.term, full, full.length >= 80);
+  if (m.mode === "append") pane.append(m.added); else if (m.mode === "rebuild") pane.rebuild(full);
+  else if (!was || moved) refresh(); // same lines as the cache: the choices come back now
 }
 setInterval(() => {
   if (!document.hidden) { loadScreen(); if (S.cur && S.cur.filesErr && S.depth && S.paired) loadTask(S.cur); }

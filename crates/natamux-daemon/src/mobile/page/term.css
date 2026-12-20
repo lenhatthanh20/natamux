@@ -27,7 +27,11 @@
 .su.ss{text-decoration:underline line-through}
 /* ---- a run is as wide as its grid columns (runs.js sets the width), so a column is at the same place
    in every row whatever font draws a character; full row height, so the backgrounds of rows touch ---- */
-.run{display:inline-block;height:1.3em;vertical-align:top;overflow:hidden}
+.run{display:inline-block;box-sizing:content-box;height:1.3em;vertical-align:top;overflow:hidden;
+ padding:0 1px 1px 0;margin:0 -1px -1px 0}
+/* The 1 px of padding lies under the next run and the next row, so no line of the page colour shows
+   where two backgrounds meet at a part of a pixel. The last run of a row adds no width to the grid. */
+.run:last-child{padding-right:0;margin-right:0}
 /* ---- terminal picker: a row of pills under Terminal / Files, for a task with 2 or more terminals ---- */
 .tpick{display:flex;align-items:center;gap:6px;margin-top:8px}
 .v[data-tab=files] .tpick{display:none}

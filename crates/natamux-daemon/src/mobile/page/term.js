@@ -19,6 +19,9 @@ const askRow = (line) => askText(line).endsWith("?");
 
 // The plain text of screen lines (runs.js `line`), for the rules below.
 const texts = (lines) => lines.map((l) => l.text);
+// The texts the question rules read: a task's lines without the agent's input area, the last `tail`
+// rows (app.js loadScreen). The area is drawn, but its box and status rows are no question or footer.
+const asks = (t) => texts(t.tail ? t.term.slice(0, Math.max(0, t.term.length - t.tail)) : t.term);
 
 // The first row of the question that ends at row qi. Agents wrap a long reply with hard rows, so
 // the rows above belong to it up to a blank row, an option, or a row indented less (its first row).
@@ -198,7 +201,7 @@ function pane({ term, lines, bar, chipsEl, fol, fx, task, needs, others, sent, f
     els.forEach((b, i) => { b.style.animationDelay = i * 30 * fx.M() + "ms"; fx.anim(b, "pop"); });
   }
   p.refresh = () => {
-    p.q = needs() ? parse(texts(task().term)) : null;
+    p.q = needs() ? parse(asks(task())) : null;
     markCard([...lines.children], p.q);
     renderChips();
     fol.sync();
@@ -446,7 +449,7 @@ function caption(noShell, capAt, now) {
 }
 
 const api = {
-  fontFor, fitFont, caption, applyTasks, applyRow, arrivals, texts, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
+  fontFor, fitFont, caption, applyTasks, applyRow, arrivals, texts, asks, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
   h, ic, age, waitWord, stateEl, projEl, waitEl, fileRows, pane, listView,
 };
 if (typeof module !== "undefined") module.exports = api;

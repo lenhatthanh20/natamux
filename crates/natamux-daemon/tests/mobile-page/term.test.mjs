@@ -159,6 +159,17 @@ test("merge: a cut screen that slid still appends when the caller says so", () =
   assert.equal(term.merge(old, next).mode, "rebuild");
 });
 
+// T-0498: the agent's input area is drawn; the question rules read the lines without it.
+test("asks: the texts without the last `tail` rows; no tail gives every row", () => {
+  const term_ = ["Shall I go on?", "", "────────", "❯ ", "────────", "  accept edits on"].map((text) => ({ text }));
+  assert.deepEqual(term.asks({ term: term_, tail: 5 }), ["Shall I go on?"]);
+  assert.deepEqual(term.asks({ term: term_ }), term_.map((l) => l.text));
+  assert.deepEqual(term.asks({ term: term_, tail: 0 }).length, 6);
+  assert.deepEqual(term.asks({ term: [], tail: 5 }), []);
+  assert.equal(term.questionLast(term.asks({ term: term_, tail: 5 }), { end: 0 }), true);
+  assert.equal(term.questionLast(term.asks({ term: term_ }), { end: 0 }), false);
+});
+
 test("lastText: box borders count as empty", () => {
   assert.equal(term.lastText(["a", "b", "", "╰────╯"]), 1);
   assert.equal(term.lastText([]), -1);

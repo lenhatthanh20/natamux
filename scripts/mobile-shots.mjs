@@ -1791,7 +1791,7 @@ await withPage({}, async (page) => {
     m.pill === XSS && m.imgs === 0 && dialogs === 0 && m.widths && m.styles === "color: rgb(0, 255, 0);", JSON.stringify(m));
 });
 
-/* ---------- terminals: an agent's own input area is cut; a plain shell keeps it ---------- */
+/* ---------- terminals: an agent's own input area is drawn, as on the desktop (T-0498) ---------- */
 const withCursor = (name) => JSON.parse(fixture(`screen-${name}.json`));
 const openWith = async (page, has) => {
   await page.click('li[data-id="T-0412"] .row');
@@ -1805,17 +1805,18 @@ for (const scheme of ["light", "dark"]) {
   termScreens = { 1: withCursor("prompt-cursor-working") };
   await inState("list", { scheme }, async (page) => {
     const m = await openWith(page, "Thinking");
-    await page.screenshot({ path: path.join(OUT, `${scheme}-9-input-band-cut.png`) });
-    check("-", `${scheme}: an agent's band input and the status rows under it are cut; the reply field is on`,
-      !m.ln.some((t) => t.includes("Add a follow-up")) && /Thinking/.test(m.ln.at(-1)) && !m.off, JSON.stringify(m.ln.slice(-3)));
+    await page.screenshot({ path: path.join(OUT, `${scheme}-9-input-band.png`) });
+    check("-", `${scheme}: an agent's band input and the status rows under it show; the reply field is on`,
+      m.ln.some((t) => t.includes("Add a follow-up")) && m.ln.some((t) => /Thinking/.test(t)) && !m.off, JSON.stringify(m.ln.slice(-3)));
   });
   terms = () => [tm("1", "review", "needs-you")];
   termScreens = { 1: withCursor("prompt-claude") };
   await inState("list", { scheme }, async (page) => {
     const m = await openWith(page, "Worked for");
-    await page.screenshot({ path: path.join(OUT, `${scheme}-10-input-box-cut.png`) });
-    check("-", `${scheme}: a question over 2 rows keeps both rows; the input box and status rows are cut`,
-      m.ask >= 2 && !m.ln.some((t) => t.includes("edits on") || t.trim() === "❯"), JSON.stringify({ ask: m.ask, ln: m.ln.slice(-3) }));
+    await page.screenshot({ path: path.join(OUT, `${scheme}-10-input-box.png`) });
+    const boxAsk = await page.evaluate(() => [...document.querySelectorAll("#lines .ln-q")].some((e) => e.textContent.includes("edits on") || e.textContent.trim() === "❯"));
+    check("-", `${scheme}: a question over 2 rows keeps both rows; the input box and status rows show and are no question rows`,
+      m.ask >= 2 && !boxAsk && m.ln.some((t) => t.includes("edits on")) && m.ln.some((t) => t.trim() === "❯"), JSON.stringify({ ask: m.ask, boxAsk, ln: m.ln.slice(-3) }));
   });
 }
 terms = () => [tm("1", null)];
@@ -1833,8 +1834,8 @@ await inState("list", {}, async (page) => {
   terms = () => [tm("1", null)];
   await settle(page, 6000);
   const off = await look();
-  check("-", "an agent that starts or exits in the open terminal switches the cut and the reply after the next list poll",
-    !on.box && !on.off && off.box && off.off, JSON.stringify({ on, off }));
+  check("-", "an agent that starts or exits in the open terminal keeps the input box on screen and switches the reply after the next list poll",
+    on.box && !on.off && off.box && off.off, JSON.stringify({ on, off }));
 });
 terms = null; termScreens = {};
 
@@ -2006,7 +2007,7 @@ await inState("list", {}, async (page) => {
     && after.bar === "Ready for approval: Implement" && after.toast !== "true" && after.same && !stageCalls.length,
     JSON.stringify({ before, after }));
 });
-// C11: a review task whose agent sits at its input box: the box is cut, the bar and reply field show, no answer chips.
+// C11: a review task whose agent sits at its input box: the box shows, the bar and reply field show, no answer chips.
 for (const box of [true, false]) {
   resetApprove();
   terms = () => [tm("1", "review", "needs-you")];
@@ -2018,9 +2019,9 @@ for (const box of [true, false]) {
     const m = await page.evaluate(() => ({ ln: [...document.querySelectorAll("#lines .ln")].map((e) => e.textContent),
       bar: document.querySelector("#apbar").hidden ? null : document.querySelector("#ap-t").textContent,
       chips: document.querySelectorAll("#chips .qchip").length, reply: !document.querySelector("#reply").hidden }));
-    check("-", `a review task ${box ? "with" : "without"} the agent's input box shows the bar and the reply field, no chips${box ? ", the box cut" : ""}`,
+    check("-", `a review task ${box ? "with" : "without"} the agent's input box shows the bar and the reply field, no chips${box ? ", the box on screen" : ""}`,
       m.bar === "Ready for approval: Implement" && m.chips === 0 && m.reply
-      && !m.ln.some((t) => t.includes("edits on") || t.trim() === "❯"), JSON.stringify({ ...m, ln: m.ln.slice(-3) }));
+      && m.ln.some((t) => t.includes("edits on") || t.trim() === "❯") === box, JSON.stringify({ ...m, ln: m.ln.slice(-3) }));
   });
 }
 terms = null; termScreens = {};
@@ -2086,7 +2087,8 @@ const GRID = {
   block: { who: tm("1", "implement", "working"), has: "keep the old name", cols: 74, lines: [
     [{ t: "⏺", fg: 15 }, { t: " Reading the config files." }],
     [],
-    [{ t: pad(" > please rename the config loader and keep the old name", 74), bg: 237 }],
+    [{ t: " > please ", bg: 237 }, { t: "rename", bg: 237, b: true }, { t: " the config -> loader and ", bg: 237 },
+      { t: "keep", bg: 237, i: true }, { t: pad(" the old name", 74 - 46), bg: 237 }],
     [{ t: " ".repeat(74), bg: 237 }],
     [{ t: pad("   and update the docs", 74), bg: 237 }],
     [],
@@ -2131,11 +2133,15 @@ const gridLook = (page) => page.evaluate(() => {
     return { text: e.textContent, q: e.classList.contains("ln-q"),
       top: b.top, bottom: b.bottom, h: b.height, left: b.left, right: b.right, sw: e.scrollWidth - e.clientWidth,
       cols: runs.reduce((n, x) => n + x._c, 0), x0: r.length ? r[0].left : 0, x1: r.length ? r.at(-1).right : 0,
-      fill: r.every((x) => Math.abs(x.top - b.top) < 0.25 && Math.abs(x.bottom - b.bottom) < 0.25),
+      // A run reaches 1 px under the next row (term.css `.run`), so no line shows between two backgrounds.
+      fill: r.every((x) => Math.abs(x.top - b.top) < 0.25 && Math.abs(x.bottom - b.bottom - 1) < 0.25),
+      // Each run but the last reaches 1 px under the next run, and the next run starts at its own column.
+      lap: r.every((x, i) => i === 0 || Math.abs(r[i - 1].right - x.left - 1) < 0.25),
       bg: runs.some((x) => x.style.backgroundColor !== "") };
   });
   const g = { font: parseFloat(getComputedStyle(document.querySelector("#lines")).fontSize),
-    cell: 0, pan: term.scrollWidth > term.clientWidth + 1,
+    cell: 0, pan: term.scrollWidth > term.clientWidth + 1, over: term.scrollWidth - term.clientWidth,
+    lig: getComputedStyle(document.querySelector("#lines")).fontVariantLigatures,
     left: term.scrollLeft, tl: t.left, tr: t.right,
     bar: document.querySelector("#panbar").hidden ? 0 : document.querySelector("#panbar").getBoundingClientRect().height, chips: document.querySelectorAll("#chips .qchip").length, rows };
   const gauge = document.querySelector("#gauge"); // drawn at its own fixed font size
@@ -2147,10 +2153,11 @@ const gridLook = (page) => page.evaluate(() => {
 });
 const near = (a, b, d) => Math.abs(a - b) <= d;
 const GRID_CHECKS = {
-  block: ["the rows of a background block touch and the block is as wide as the grid", (g) => {
+  block: ["the runs of a background block lap over the next run and row, the block is as wide as the grid, no ligatures", (g) => {
     const b = g.rows.filter((r) => r.bg);
-    return b.length === 3 && b[1].text.trim() === "" && b.every((r) => r.fill && near(r.x1 - r.x0, 74 * g.cell, 1))
-      && near(b[1].top, b[0].bottom, 0.25) && near(b[2].top, b[1].bottom, 0.25) && !g.pan && g.bar === 0;
+    return b.length === 3 && b[1].text.trim() === "" && b.every((r) => r.fill && r.lap && near(r.x1 - r.x0, 74 * g.cell, 1))
+      && near(b[1].top, b[0].bottom, 0.25) && near(b[2].top, b[1].bottom, 0.25) && !g.pan && g.bar === 0
+      && g.lig === "none";
   }],
   codex: ["every row is one line high and each full row ends at cols x cell", (g) => {
     const full = g.rows.filter((r) => r.cols === 74);
