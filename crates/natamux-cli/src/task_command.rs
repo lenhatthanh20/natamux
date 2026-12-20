@@ -1,0 +1,106 @@
+//! The `task` commands of the command line: create, list, show, edit and link.
+
+use natamux_proto::tasks::task::TASK_STATES;
+
+use crate::command::{
+    Command, Line, NewTask, TaskChanges, UsageError, context_option, no_extra_arguments, one_of,
+    repo_id, task_id, task_ids, usage,
+};
+
+pub(crate) fn task_command(line: &Line) -> Result<Command, UsageError> {
+    match line.second {
+        Some("create") => task_create(line),
+        Some("link") => task_link(line),
+        Some("list") => {
+            no_extra_arguments(line.rest)?;
+            Ok(Command::TaskList {
+                state: line
+                    .values
+                    .text("state")
+                    .map(|state| one_of(state, &TASK_STATES, "--state"))
+                    .transpose()?,
+                json: line.json,
+            })
+        }
+        Some("show") => {
+            no_extra_arguments(line.after_first)?;
+            Ok(Command::TaskShow {
+                id: line.first().map(|id| task_id(Some(id))).transpose()?,
+                json: line.json,
+            })
+        }
+        Some("edit") => task_edit(line),
+        _ => usage(format!(
+            "Unknown task command \"{}\". Use create, list, show, edit or link",
+            line.second.unwrap_or_default()
+        )),
+    }
+}
+
+fn task_create(line: &Line) -> Result<Command, UsageError> {
+    let title = line.rest.join(" ").trim().to_string();
+    if title.is_empty() {
+        return usage("A title is required: natamux task create \"Fix the bug\"");
+    }
+    let values = line.values;
+    Ok(Command::TaskCreate(NewTask {
+        title,
+        description: line.text("description"),
+        priority: line.priority()?,
+        labels: values.texts("label").unwrap_or_default().to_vec(),
+        agent: line.text("agent"),
+        depends_on: task_ids(values.texts("depends-on").unwrap_or_default())?,
+        context: values.text("context").map(context_option).transpose()?,
+        repo: values.text("repo").map(repo_id).transpose()?,
+        parent_id: values
+            .text("parent")
+            .map(|id| task_id(Some(id)))
+            .transpose()?,
+        attach: values.texts("attach").map(<[String]>::to_vec),
+        json: line.json,
+    }))
+}
+
+fn task_link(line: &Line) -> Result<Command, UsageError> {
+    no_extra_arguments(line.after_first)?;
+    let (Some(key), Some(url)) = (line.values.text("issue"), line.values.text("url")) else {
+        return usage(
+            "Give the issue and its address: natamux task link T-42 --issue ABC-123 --url https://…",
+        );
+    };
+    let id = task_id(line.first())?;
+    let provider = match line.values.text("provider") {
+        Some(provider) => provider,
+        None if url.contains("github.com") => "github",
+        None => "tracker",
+    };
+    Ok(Command::TaskLink {
+        id,
+        provider: provider.to_string(),
+        key: key.to_string(),
+        url: url.to_string(),
+        json: line.json,
+    })
+}
+
+fn task_edit(line: &Line) -> Result<Command, UsageError> {
+    no_extra_arguments(line.after_first)?;
+    let values = line.values;
+    let changes = TaskChanges {
+        title: line.text("title"),
+        description: line.text("description"),
+        priority: line.priority()?,
+        labels: values.texts("label").map(<[String]>::to_vec),
+        depends_on: values.texts("depends-on").map(task_ids).transpose()?,
+    };
+    if changes == TaskChanges::default() {
+        return usage(
+            "Nothing to change. Use --title, --description, --priority, --label or --depends-on",
+        );
+    }
+    Ok(Command::TaskEdit {
+        id: task_id(line.first())?,
+        changes,
+        json: line.json,
+    })
+}
