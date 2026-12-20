@@ -321,7 +321,13 @@ fn the_exit_check_of_a_noted_agent_does_not_hold_the_timer_thread() {
         still.load(Ordering::SeqCst)
     });
     let scheduler = Scheduler::real();
-    let s = setup_on(dir.path(), &[], None, Arc::clone(&scheduler), Some(agent_runs));
+    let s = setup_on(
+        dir.path(),
+        &[],
+        None,
+        Arc::clone(&scheduler),
+        Some(agent_runs),
+    );
     s.terminals.start_shell(T, "1");
     // No program in the foreground: on Windows `in_foreground` is always false.
     s.shells.note_session(T, "1", "claude-code", "a-1");

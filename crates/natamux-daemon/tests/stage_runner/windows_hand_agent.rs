@@ -177,7 +177,10 @@ fn spec_in_hand_shell(f: &Fixture, lines: &[&str]) -> crate::FakePty {
     pty.state().command_lines = Some(lines.iter().map(|line| line.to_string()).collect());
     act_to(f, &task.id, StageAction::Approve, None, None);
     let now = f.task(&task.id);
-    assert_eq!((now.stage.as_str(), now.state), ("spec", TaskState::Running));
+    assert_eq!(
+        (now.stage.as_str(), now.state),
+        ("spec", TaskState::Running)
+    );
     pty
 }
 

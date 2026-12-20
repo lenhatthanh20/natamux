@@ -221,7 +221,9 @@ async fn on_windows_an_agent_started_by_hand_is_listed_and_takes_a_reply() {
     let path = "/tasks/T-0001/reply";
     let refused = phone.post(path, &token, &reply("hello", "1")).await;
     assert_eq!(refused.status, 409);
-    let sent = phone.post(path, &token, &reply("ANSWER-ON-WINDOWS", "2")).await;
+    let sent = phone
+        .post(path, &token, &reply("ANSWER-ON-WINDOWS", "2"))
+        .await;
     assert_eq!(sent.status, 200);
     eventually(|| agent.written().join("").contains("ANSWER-ON-WINDOWS")).await;
     assert!(shell.written().is_empty());
