@@ -7,6 +7,11 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.7.3 (2026-12-21)
+
+- Phone terminal: no gaps of page colour between background rows on browsers with a minimum font size or Android text autosizing.
+- Windows: an agent started by hand in a terminal is found, so its question and reply box work.
+
 ## v1.7.2 (2026-12-20)
 
 - The phone never changes the size of a terminal. It draws the terminal as the computer has it, scaled to the phone width, and scrolls sideways when it is wider. "Fit to phone" is gone.
