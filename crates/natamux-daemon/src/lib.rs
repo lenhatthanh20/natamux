@@ -122,7 +122,6 @@ pub mod terminals {
     pub mod open_shells_write;
     pub mod screen_files;
     pub mod service;
-    pub mod service_phone;
     pub mod service_rows;
     mod service_typing;
     pub mod session_input;
@@ -132,7 +131,6 @@ pub mod terminals {
     pub mod session_trim;
     pub mod shell_files;
     pub mod shells;
-    pub mod terminal_replies;
     pub mod tickets;
     pub mod types;
 }

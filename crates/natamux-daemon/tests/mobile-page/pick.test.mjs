@@ -79,3 +79,13 @@ test("cuts: an agent or program null cuts; a program name or no field does not",
   assert.equal(P.cuts(one({ agent: null, program: undefined })), false);
   assert.equal(P.cuts(null), false);
 });
+
+// T-0498: a full-screen program's rows are all its own screen.
+test("cuts: never on the alternate screen", () => {
+  const one = (x) => P.clean([{ name: "1", group: "idle", ...x }])[0];
+  for (const x of [one({ agent: "claude", stage: "review" }), one({ agent: null, program: null })]) {
+    assert.equal(P.cuts(x, true), false);
+    assert.equal(P.cuts(x, false), true);
+    assert.equal(P.cuts(x), true);
+  }
+});

@@ -305,21 +305,50 @@ test("applyRow: the row of a stage answer shows at once", () => {
   );
 });
 
-test("fitGrid: whole cells of the terminal area, clamped; nothing when the area is hidden", () => {
-  // 350 px of 6 px cells, 570 px of 15 px rows: an iPhone in portrait.
-  assert.deepEqual(term.fitGrid(350, 570, 6, 15), { cols: 58, rows: 38 });
-  assert.deepEqual(term.fitGrid(90, 60, 6, 15), { cols: 20, rows: 8 });
-  assert.deepEqual(term.fitGrid(5000, 5000, 6, 15), { cols: 200, rows: 120 });
-  for (const bad of [[0, 570, 6, 15], [350, 0, 6, 15], [350, 570, 0, 15], [350, 570, 6, NaN]]) {
-    assert.equal(term.fitGrid(...bad), null, String(bad));
+// T-0498: the phone draws the shell's own grid; the font fits its columns to the width of the area
+// (the phone width minus 2 x 20 px padding). 0.6: the cell width per px of a monospace font.
+test("fontFor: 74 columns fit a phone at 7 to 13 px; 154 columns take 7 px and pan", () => {
+  for (const width of [320, 372]) { // 360 px and 412 px phones
+    const f = term.fontFor(width, 74, 0.6);
+    assert.ok(f.font >= 7 && f.font <= 13, `${width}: ${f.font}`);
+    assert.equal(f.pan, false, String(width));
+    assert.ok(74 * 0.6 * f.font <= width, "the grid fits");
+  }
+  assert.deepEqual(term.fontFor(320, 74, 0.6), { font: 7.2, pan: false });
+  assert.deepEqual(term.fontFor(372, 74, 0.6), { font: 8.37, pan: false });
+  assert.deepEqual(term.fontFor(320, 154, 0.6), { font: 7, pan: true });
+  assert.deepEqual(term.fontFor(50, 74, 0.6), { font: 7, pan: true });
+  assert.deepEqual(term.fontFor(2000, 20, 0.6), { font: 13, pan: false });
+  // A new column count gives a new font.
+  assert.ok(term.fontFor(372, 100, 0.6).font < term.fontFor(372, 74, 0.6).font);
+  for (const bad of [[0, 74, 0.6], [320, 0, 0.6], [320, 74, 0], [320, 74, NaN], [320, undefined, 0.6]]) {
+    assert.equal(term.fontFor(...bad), null, String(bad));
   }
 });
 
-test("caption: the age of the screen, or Fit to phone when the Mac took the size back", () => {
+test("caption: the age of the screen; no size case", () => {
   const now = 100000;
-  assert.deepEqual(term.caption(true, now, true, now), { text: "The terminal is not open on the Mac", fit: false });
-  assert.deepEqual(term.caption(false, 0, true, now), { text: "Loading the screen", fit: false });
-  assert.deepEqual(term.caption(false, now - 1500, false, now), { text: "Last 80 lines, updated just now", fit: false });
-  assert.deepEqual(term.caption(false, now - 7000, false, now), { text: "Last 80 lines, updated 7 s ago", fit: false });
-  assert.deepEqual(term.caption(false, now - 7000, true, now), { text: "Sized for the Mac \u00b7 ", fit: true });
+  assert.equal(term.caption(true, now, now), "The terminal is not open on the Mac");
+  assert.equal(term.caption(false, 0, now), "Loading the screen");
+  assert.equal(term.caption(false, now - 1500, now), "Last 80 lines, updated just now");
+  assert.equal(term.caption(false, now - 7000, now), "Last 80 lines, updated 7 s ago");
+  assert.equal(term.caption.length, 3);
+});
+
+test("parse: an option soft-wrapped onto 2 grid rows keeps its first row as the chip; the card covers both", () => {
+  const lines = ["work", "", "Pick a branch?", "", "  1. main", "  2. a long branch name that the terminal soft wr",
+    "aps onto the next row", "", "esc to cancel"];
+  const q = term.parse(lines);
+  assert.deepEqual([q.qs, q.qi, q.end], [2, 2, 6]);
+  assert.deepEqual(chipLabels(q), ["1 · main", "2 · a long branch name that the terminal soft wr"]);
+  const els = lines.map(() => {
+    const set = new Set();
+    return { set, classList: { add: (...c) => c.forEach((x) => set.add(x)), remove: (...c) => c.forEach((x) => set.delete(x)) } };
+  });
+  term.markCard(els, q);
+  assert.deepEqual(els.map((e) => [...e.set].sort().join(" ")),
+    ["ln-dim", "ln-dim", "ln-q q-ask q-first", "ln-q", "ln-q", "ln-q", "ln-q q-last", "", ""]);
+  // A blank row ends the option; a fifth option is not taken as the fourth one's second row.
+  assert.equal(term.parse(["Go?", "", "  1. a", "", "  more"]).end, 2);
+  assert.equal(term.parse(["Go?", "", "  1. a", "  2. b", "  3. c", "  4. d", "  5. e"]).end, 5);
 });

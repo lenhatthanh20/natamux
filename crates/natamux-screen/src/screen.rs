@@ -10,7 +10,7 @@ use natamux_proto::terminals::history::{DAEMON_HOT_HISTORY_ROWS, scrollback_line
 
 use crate::cold::{ColdRows, type_lines};
 use crate::repaint::Repaint;
-use crate::rows::{Run, ends_wrapped, push_runs};
+use crate::rows::{Run, content_end, push_runs};
 use crate::scroll_bound::ScrollBound;
 use crate::serialize::{normal_bytes, serialize, with_normal};
 use crate::settle::{history_config, set_history, settle};
@@ -241,14 +241,16 @@ impl Screen {
             .join("\n")
     }
 
-    /// The rows of `last_lines`, each as runs of cells with the same style. A row whose line
-    /// goes on in the next row is one line with it, so a client wraps it at its own width.
+    /// The last grid rows, each as runs of cells with the same style. A wrapped line stays one
+    /// row per grid row, so a client draws the same grid. Unlike `last_lines`, a row that only
+    /// has a background is not empty. The alternate screen gives its bottom rows, empty ones too,
+    /// so the footer of a full-screen program stays last.
     pub fn last_rows(&self, max: usize) -> Vec<Vec<Run>> {
         self.last_rows_cursor(max).0
     }
 
-    /// `last_rows`, and the index of the line that holds the cursor. None when the cursor is
-    /// under the last row with text, or above the rows read.
+    /// `last_rows`, and the index of the row that holds the cursor. None when the cursor is under
+    /// the rows read, or above them.
     pub fn last_rows_cursor(&self, max: usize) -> (Vec<Vec<Run>>, Option<usize>) {
         // The copy writes the cursor where the live screen has it (`write_grid`).
         if let Some(all) = self.all_as_cells(max) {
@@ -256,22 +258,25 @@ impl Screen {
         }
         let grid = self.term.grid();
         let at = grid.cursor.point.line.0;
-        let mut lines = Vec::new();
-        let mut line = Vec::new();
-        let mut cursor = None;
-        for row in last_range(grid, max) {
-            if row == at {
-                cursor = Some(lines.len());
-            }
-            push_runs(&mut line, grid, row);
-            if !ends_wrapped(grid, row) {
-                lines.push(std::mem::take(&mut line));
-            }
-        }
-        if !line.is_empty() {
-            lines.push(line);
-        }
+        let rows = if self.alt_screen() {
+            bottom_range(grid, max)
+        } else {
+            range_to(grid, shown_end(grid), max)
+        };
+        let cursor = rows.clone().position(|row| row == at);
+        let lines: Vec<Vec<Run>> = rows
+            .map(|row| {
+                let mut line = Vec::new();
+                push_runs(&mut line, grid, row);
+                line
+            })
+            .collect();
         (lines, cursor)
+    }
+
+    /// The alternate screen is on: a full-screen program draws there.
+    pub fn alt_screen(&self) -> bool {
+        self.term.mode().contains(TermMode::ALT_SCREEN)
     }
 
     /// The terminal shows its cursor (no `ESC[?25l` in force).
@@ -313,11 +318,35 @@ impl Screen {
 
 /// The last `max` rows that end at the last one with text.
 fn last_range(grid: &Grid<Cell>, max: usize) -> std::ops::Range<i32> {
-    let end = text_end(grid);
+    range_to(grid, text_end(grid), max)
+}
+
+/// The last `max` rows before `end`.
+fn range_to(grid: &Grid<Cell>, end: i32, max: usize) -> std::ops::Range<i32> {
     let start = end
         .saturating_sub(i32::try_from(max).unwrap_or(i32::MAX))
         .max(grid.topmost_line().0);
     start..end
+}
+
+/// The bottom `max` rows of the screen, without the history.
+fn bottom_range(grid: &Grid<Cell>, max: usize) -> std::ops::Range<i32> {
+    let end = i32::try_from(grid.screen_lines()).unwrap_or(i32::MAX);
+    let start = end
+        .saturating_sub(i32::try_from(max).unwrap_or(i32::MAX))
+        .max(0);
+    start..end
+}
+
+/// The row under the last one that shows something: text, or a background as `content_end`
+/// counts it. Only `last_rows` uses it, so `last_lines` keeps its text.
+fn shown_end(grid: &Grid<Cell>) -> i32 {
+    let top = grid.topmost_line().0;
+    let mut end = grid.bottommost_line().0 + 1;
+    while end > top && content_end(grid, end - 1) == 0 {
+        end -= 1;
+    }
+    end
 }
 
 /// The row under the last one with text.

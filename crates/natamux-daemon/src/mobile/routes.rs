@@ -369,21 +369,15 @@ async fn file(state: Arc<AppState>, id: String, name: String) -> Answer {
 }
 
 async fn screen(state: Arc<AppState>, id: String, query: &str) -> Answer {
-    let asked = match screen_query(query) {
+    let (terminal, rev) = match screen_query(query) {
         Ok(asked) => asked,
         Err(answer) => return *answer,
     };
     let read = tokio::task::spawn_blocking(move || {
         let task = known_task(&state, &id)?;
-        let terminal = asked.terminal;
-        if let Some(size) = asked.size {
-            state
-                .terminals
-                .phone_size(&task.id, &terminal, size, asked.fit);
-        }
         state
             .terminals
-            .screen_rows(&task.id, &terminal, SCREEN_ROWS, asked.rev.as_deref())
+            .screen_rows(&task.id, &terminal, SCREEN_ROWS, rev.as_deref())
             .map(|read| screen_body(&terminal, &read))
             .ok_or_else(|| {
                 Box::new(error_answer(

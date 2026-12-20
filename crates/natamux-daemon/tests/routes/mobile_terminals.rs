@@ -56,7 +56,7 @@ async fn the_screen_of_a_named_terminal_has_styles_and_a_rev() {
         same.json(),
         json!({
             "terminal": "2", "rev": rev, "same": true,
-            "size": { "cols": 80, "rows": 24, "phone": false, "taken": false },
+            "size": { "cols": 80, "rows": 24, "alt": false },
         })
     );
     // New output: the old rev gets the rows again, under a new rev.
@@ -164,46 +164,30 @@ async fn a_reply_goes_to_the_terminal_it_names() {
     assert!(d.ptys()[0].written().is_empty());
 }
 
-/// T-0496: a read with the phone's grid holds the shell at that size; the desktop takes it back.
+/// T-0498: a phone read never sizes the shell. A page from before sends its grid and `fit`: they
+/// are ignored, with no error.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_screen_read_with_a_size_holds_the_shell_at_the_phone_size() {
+async fn a_screen_read_never_resizes_the_shell() {
     let d = daemon("mobile-screen-size", true).await;
     let phone = turn_on(&d).await;
     let (token, _) = pair(&d, &phone).await;
     let mut desk = d.open("cols=120&rows=32").await;
     desk.until(|socket| socket.replayed()).await;
     let path = "/tasks/T-0001/screen";
+    let before = d.ptys()[0].sizes();
 
-    // No size: no hold, and the answer tells the size.
-    let plain = phone.get(path, &token).await.json();
-    let size = |cols: u16, rows: u16, phone: bool, taken: bool| json!({ "cols": cols, "rows": rows, "phone": phone, "taken": taken });
-    assert_eq!(plain["size"], size(120, 32, false, false));
-    for bad in ["cols=44", "rows=38", "cols=0&rows=38", "cols=44&rows=1001"] {
-        let answer = phone.get(&format!("{path}?{bad}"), &token).await;
-        assert_eq!(answer.status, 400, "{bad}");
-        assert_eq!(answer.json()["error"], "invalid_request");
+    let size = json!({ "cols": 120, "rows": 32, "alt": false });
+    for query in [
+        "",
+        "?cols=44&rows=38",
+        "?cols=44&rows=38&fit=1",
+        "?cols=0&rows=x",
+    ] {
+        let answer = phone.get(&format!("{path}{query}"), &token).await;
+        assert_eq!(answer.status, 200, "{query}");
+        let body = answer.json();
+        assert_eq!(body["size"], size, "{query}");
+        assert!(body["rev"].as_str().unwrap().ends_with("120x32"), "{body}");
     }
-    assert!(!d.ptys()[0].sizes().contains(&(44, 38)));
-
-    let held = phone
-        .get(&format!("{path}?cols=44&rows=38"), &token)
-        .await
-        .json();
-    assert_eq!(held["size"], size(44, 38, true, false));
-    assert!(held["rev"].as_str().unwrap().ends_with("44x38"), "{held}");
-    assert_eq!(d.ptys()[0].sizes().last(), Some(&(44, 38)));
-
-    // Typing on the Mac takes the size back; the phone no longer resizes it until it asks.
-    desk.send(r#"{"type":"input","data":"a"}"#).await;
-    eventually(|| d.ptys()[0].sizes().last() == Some(&(120, 32))).await;
-    let taken = phone
-        .get(&format!("{path}?cols=44&rows=38"), &token)
-        .await
-        .json();
-    assert_eq!(taken["size"], size(120, 32, false, true));
-    let fit = phone
-        .get(&format!("{path}?cols=44&rows=38&fit=1"), &token)
-        .await
-        .json();
-    assert_eq!(fit["size"], size(44, 38, true, false));
+    assert_eq!(d.ptys()[0].sizes(), before);
 }

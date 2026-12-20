@@ -7,11 +7,19 @@ fn run(text: &str, style: RunStyle) -> Run {
     Run {
         text: text.into(),
         style,
+        cols: text.chars().count(),
     }
 }
 
 fn plain(text: &str) -> Run {
     run(text, RunStyle::default())
+}
+
+fn wide(text: &str, cols: usize) -> Run {
+    Run {
+        cols,
+        ..plain(text)
+    }
 }
 
 fn fg(index: u8) -> RunStyle {
@@ -58,13 +66,17 @@ fn a_bright_colour_and_a_table_colour_under_16_are_the_same_run() {
 }
 
 #[test]
-fn a_wrapped_row_is_one_line_with_the_next() {
+fn a_wrapped_line_is_one_row_per_grid_row() {
     let mut screen = Screen::new(10, 5);
     screen.write(b"\x1b[32mabcdefghijklmno\x1b[0m\r\nnext");
     assert_eq!(screen.last_lines(10), "abcdefghij\nklmno\nnext");
     assert_eq!(
         screen.last_rows(10),
-        vec![vec![run("abcdefghijklmno", fg(2))], vec![plain("next")]]
+        vec![
+            vec![run("abcdefghij", fg(2))],
+            vec![run("klmno", fg(2))],
+            vec![plain("next")],
+        ]
     );
     // The limit counts screen rows: the first row of the long line is cut off.
     assert_eq!(
@@ -74,14 +86,54 @@ fn a_wrapped_row_is_one_line_with_the_next() {
 }
 
 #[test]
-fn wide_characters_take_one_place_in_the_text() {
+fn wide_characters_take_one_place_in_the_text_and_two_columns() {
     let mut screen = Screen::new(10, 5);
     screen.write("中文 người\r\n".as_bytes());
-    assert_eq!(screen.last_rows(5), vec![vec![plain("中文 người")]]);
+    assert_eq!(screen.last_rows(5), vec![vec![wide("中文 người", 10)]]);
     // A wide character that does not fit at the end of a row moves to the next one.
     let mut narrow = Screen::new(5, 5);
     narrow.write("abcd中x".as_bytes());
-    assert_eq!(narrow.last_rows(5), vec![vec![plain("abcd中x")]]);
+    assert_eq!(
+        narrow.last_rows(5),
+        vec![vec![plain("abcd")], vec![wide("中x", 3)]]
+    );
+}
+
+#[test]
+fn a_zero_width_mark_takes_no_column() {
+    let mut screen = Screen::new(10, 5);
+    // A Vietnamese letter as e plus a combining accent, and an emoji with VS16.
+    screen.write("e\u{301}\r\n\u{1f600}\u{fe0f}\r\nệ".as_bytes());
+    assert_eq!(
+        screen.last_rows(5),
+        vec![
+            vec![wide("e\u{301}", 1)],
+            vec![wide("\u{1f600}\u{fe0f}", 2)],
+            vec![plain("ệ")],
+        ]
+    );
+}
+
+#[test]
+fn a_row_with_only_a_background_is_kept() {
+    let mut screen = Screen::new(4, 5);
+    screen.write(b"one\r\n\x1b[44m\x1b[K\r\n\x1b[K\x1b[0m");
+    let blue = RunStyle {
+        bg: RunColor::Indexed(4),
+        ..RunStyle::default()
+    };
+    let (lines, cursor) = screen.last_rows_cursor(5);
+    assert_eq!(
+        lines,
+        vec![
+            vec![plain("one")],
+            vec![run("    ", blue)],
+            vec![run("    ", blue)],
+        ]
+    );
+    assert_eq!(cursor, Some(2));
+    // `last_lines` counts text only, as before.
+    assert_eq!(screen.last_lines(5), "one");
 }
 
 #[test]
@@ -135,12 +187,12 @@ fn the_cursor_line_is_an_index_into_the_lines() {
 }
 
 #[test]
-fn every_row_of_a_wrapped_line_gives_its_index() {
+fn the_cursor_index_is_the_grid_row() {
     let mut screen = Screen::new(10, 5);
     screen.write(b"abcdefghijklmno\r\nnext");
-    assert_eq!(screen.last_rows_cursor(10).1, Some(1));
+    assert_eq!(screen.last_rows_cursor(10).1, Some(2));
     screen.write(b"\x1b[2;3H");
-    assert_eq!(screen.last_rows_cursor(10).1, Some(0));
+    assert_eq!(screen.last_rows_cursor(10).1, Some(1));
 }
 
 #[test]
@@ -190,10 +242,19 @@ fn the_cursor_line_of_the_cold_history_is_the_hot_one() {
 }
 
 #[test]
-fn the_cursor_line_of_the_alternate_screen() {
+fn the_alternate_screen_gives_its_bottom_rows() {
     let mut screen = Screen::new(20, 5);
-    screen.write(b"shell\r\n\x1b[?1049h\x1b[Hone\r\ntwo\r\nthree\x1b[2;1H");
+    assert!(!screen.alt_screen());
+    screen.write(b"shell\r\n\x1b[?1049h\x1b[Hone\r\ntwo\x1b[5;1Hfooter\x1b[2;1H");
+    assert!(screen.alt_screen());
+    // All screen rows, the empty ones too, so the footer stays last.
     let (lines, cursor) = screen.last_rows_cursor(10);
-    assert_eq!(texts(&lines), ["one", "two", "three"]);
+    assert_eq!(texts(&lines), ["one", "two", "", "", "footer"]);
     assert_eq!(cursor, Some(1));
+    let (lines, cursor) = screen.last_rows_cursor(3);
+    assert_eq!(texts(&lines), ["", "", "footer"]);
+    assert_eq!(cursor, None);
+    screen.write(b"\x1b[?1049l");
+    assert!(!screen.alt_screen());
+    assert_eq!(texts(&screen.last_rows(10)), ["shell"]);
 }

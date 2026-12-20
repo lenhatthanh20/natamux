@@ -165,7 +165,7 @@ test("no program names in the rule", () => {
 // T-0496: on Windows the Mac cannot tell what runs (`program: null`), so the page cuts there too
 // (pick.js `cuts`, the gate app.js uses). The cut stays safe: a plain shell prompt has no closed shape.
 const pick = need("../../src/mobile/page/pick.js");
-const shown = (x, lines, cursor) => (pick.cuts(x) ? prompt.cut(lines, cursor) : lines);
+const shown = (x, lines, cursor, alt) => (pick.cuts(x, alt) ? prompt.cut(lines, cursor) : lines);
 test("through the gate: program null cuts an agent's input area, a plain PowerShell prompt keeps every row", () => {
   const [win] = pick.clean([{ name: "1", stage: null, agent: null, group: "idle", program: null }]);
   const lines = linesOf("prompt-claude"), { cursor } = answer("prompt-claude");
@@ -176,4 +176,34 @@ test("through the gate: program null cuts an agent's input area, a plain PowerSh
   // A program name and no agent (macOS shell, `vim`): the Claude screen shows in full, as before.
   const [mac] = pick.clean([{ name: "1", stage: null, agent: null, group: "idle", program: "zsh" }]);
   assert.equal(shown(mac, lines, cursor), lines);
+});
+
+// T-0498: a full-screen program (alt false when Windows does not report the alternate screen) may
+// draw its input box at the top: a cut must never leave an empty terminal.
+test("a cut that leaves no row with text keeps all lines", () => {
+  const top = rows([RULE, "❯ ", RULE, "  ctrl+p commands"]);
+  assert.equal(prompt.cut(top, { line: 1, shown: true }), top);
+  const framed = rows(["╭" + "─".repeat(38) + "╮", "│" + " ".repeat(38) + "│", RULE, "❯ ", RULE, "  status"]);
+  assert.equal(prompt.cut(framed, { line: 3, shown: true }), framed);
+  // Rows of other frame or block characters (U+2500-U+259F) are not text either.
+  for (const row of ["┌" + "─".repeat(38) + "┐", "┃", "━".repeat(40), "▀▄".repeat(20), "█ ═══ ░▒▓"]) {
+    const only = rows([row, "", RULE, "❯ ", RULE, "  status"]);
+    assert.equal(prompt.cut(only, { line: 3, shown: true }), only, row);
+  }
+  const all = rows(["┌──┐", "┃", "━━━", "▀▄", RULE, "❯ ", RULE, "  status"]);
+  assert.equal(prompt.cut(all, { line: 5, shown: true }), all);
+  // One letter next to a frame is text: the cut stays.
+  assert.deepEqual(texts(prompt.cut(rows(["┃ done", RULE, "❯ ", RULE, "  status"]), { line: 2, shown: true })), ["┃ done"]);
+  // With text above the area the cut is as before.
+  assert.deepEqual(texts(prompt.cut(box().lines, box().cursor)), ["done."]);
+});
+
+test("through the gate: no cut on the alternate screen, for an agent and for program null", () => {
+  const [agent] = pick.clean([{ name: "1", stage: "implement", agent: "claude", group: "idle" }]);
+  const [win] = pick.clean([{ name: "2", stage: null, agent: null, group: "idle", program: null }]);
+  const lines = linesOf("prompt-claude"), { cursor } = answer("prompt-claude");
+  for (const x of [agent, win]) {
+    assert.ok(shown(x, lines, cursor, false).length < lines.length);
+    assert.equal(shown(x, lines, cursor, true), lines);
+  }
 });

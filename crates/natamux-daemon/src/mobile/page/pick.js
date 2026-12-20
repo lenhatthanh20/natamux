@@ -21,7 +21,8 @@ function clean(list) {
 }
 // Whether the page cuts an input area from this terminal's screen (prompt.js): an agent runs there,
 // or the Mac cannot tell what runs (`program: null`). A program name and no agent, or no field: no cut.
-const cuts = (x) => !!x && (!!x.agent || x.program === null);
+// Never on the alternate screen (alt): a full-screen program's rows are all its own screen.
+const cuts = (x, alt) => !alt && !!x && (!!x.agent || x.program === null);
 // Which terminal opens: the agent that needs you, the agent of the task's stage, any working
 // agent, terminal 1, the lowest number. null: no terminal is open.
 function pick(terms, stage) {

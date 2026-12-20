@@ -16,7 +16,7 @@ const needsList = () => T.filter((t) => t.state === "needs").sort((a, b) => a.at
 const S = {
   arr: [], shown: [], keys: [], paired: true, depth: 0, list: "loading", conn: "ok", cur: null, tab: "term",
   listAt: Date.now(), capAt: 0, hide: "sink", ep: 0, sub: 0, vis: 0, fq: 0, chip: null, everOk: false,
-  noShell: false, justSent: false, hold: null, taken: false, fit: false,
+  noShell: false, justSent: false, hold: null,
 };
 const view = (k) => $(`[data-view=${k}]`);
 // Views are layers; the depth says which is in front (0 list, 1 task, 2 file).
@@ -75,8 +75,7 @@ setInterval(() => {
   $("#list-upd").textContent = S.conn === "ok" ? "Updated " + (s < 3 ? "just now" : s + " s ago")
     : S.conn === "off" ? "This phone is signed out"
       : "Last update " + (s < 60 ? s + " s" : Math.floor(s / 60) + " m") + " ago";
-  const cp = NxTerm.caption(S.noShell, S.capAt, S.taken, Date.now());
-  $("#cap-t").textContent = cp.text; $("#cap-fit").hidden = !cp.fit;
+  $("#cap-t").textContent = NxTerm.caption(S.noShell, S.capAt, Date.now());
   // Choices read from an old screen go away when no read has confirmed the screen for 10 s.
   if (S.cur && S.cur.fresh && S.capAt && c > 10) { S.cur.fresh = false; refresh(); }
   if (S.cur && a && a.textContent !== age(S.cur)) {
@@ -190,7 +189,7 @@ function face(t) {
 const needs = (t) => face(t).state === "needs";
 // A reply goes to an agent only. No terminal known yet, or none open: as before, the daemon decides.
 const canReply = (t) => !t || !(t.terms || []).length || !!(termOf(t) && termOf(t).agent);
-const cutsInput = (t) => NxPick.cuts(termOf(t));
+const cutsInput = (t, alt) => NxPick.cuts(termOf(t), alt);
 const tp = NxPick.picker({
   els: { box: $("#tpick"), row: $("#tp-row"), all: $("#tp-all"), allDot: $("#tp-all-dot"), allN: $("#tp-all-n"),
     scrim: $("#tscrim"), sheet: $("#tsheet"), list: $("#ts-list") },
@@ -209,8 +208,8 @@ function showTerm(t, name, tap) {
   t.tn = name;
   if (other) {
     Object.assign(t, { rev: null, fresh: false, wn: (t.wn || 0) + 1 }); // wn: reads in flight are old
-    Object.assign(S, { noShell: false, capAt: 0, taken: false });
-    pane.rebuild([]); loadScreen();
+    Object.assign(S, { noShell: false, capAt: 0 });
+    pane.rebuild([]); term.scrollLeft = 0; loadScreen();
   }
   paintTerm();
 }
@@ -237,7 +236,7 @@ function setTerms(t, list) {
 // An agent started or ended in the terminal on screen: a `same` answer has no lines to cut again,
 // so the next read must ask without `rev`. Also on a reopened task whose last read was of the other state.
 function recut(t) {
-  if (!t.rev || t.cut === cutsInput(t)) return false;
+  if (!t.rev || t.cut === cutsInput(t, t.alt)) return false;
   Object.assign(t, { rev: null, wn: (t.wn || 0) + 1 });
   return true;
 }
@@ -278,14 +277,12 @@ async function loadScreen() {
   const t = S.cur;
   const wn = t && t.wn || 0, bk = `${S.vis}/${wn}`;
   if (!t || t.pv !== S.vis || t.busy === bk || S.depth < 1 || !S.paired) return;
-  const ep = S.ep, vis = S.vis, tn = t.tn; t.busy = bk; t.owe = false;
+  const ep = S.ep, vis = S.vis, tn = t.tn; t.busy = bk;
   // The terminal on screen, and the rev of the lines shown: the Mac sends lines only when it changed.
-  const g = S.tab === "term" && !document.hidden ? grid() : null, fit = !!g && S.fit;
-  const qs = [tn && "terminal=" + enc(tn), t.rev && "rev=" + enc(t.rev), g && `cols=${g.cols}&rows=${g.rows}`,
-    fit && "fit=1"].filter(Boolean).join("&");
+  // No size: the phone never sets the shell's grid (T-0498).
+  const qs = [tn && "terminal=" + enc(tn), t.rev && "rev=" + enc(t.rev)].filter(Boolean).join("&");
   const r = await api(`/tasks/${enc(t.id)}/screen${qs && "?" + qs}`);
   if (t.busy === bk) t.busy = 0;
-  if (t.owe && S.cur === t) loadScreen(); // a new size came while this read, sent with the old grid, ran
   if (S.cur !== t || ep !== S.ep || vis !== S.vis || (t.wn || 0) !== wn) return;
   if (r.status === 401) return unauth();
   S.noShell = r.status === 404;
@@ -302,14 +299,13 @@ async function loadScreen() {
   // A shell opened after the list said none was open (the read named none, so it was terminal 1).
   if (!tn && t.terms && !t.terms.length && typeof r.j.terminal === "string") { t.tn = r.j.terminal; loadTask(t); }
   t.rev = typeof r.j.rev === "string" ? r.j.rev : null;
-  const z = r.j.size || {}, sk = z.cols + "x" + z.rows; // a new size: the agent draws again, so read soon
-  if (g && sk !== t.sk) setTimeout(loadScreen, 400);
-  Object.assign(S, { taken: z.taken === true, fit: S.fit && !fit }); t.sk = sk;
+  const z = r.j.size || {}, alt = z.alt === true;
+  if (Number.isInteger(z.cols) && z.cols > 0) { t.cols = z.cols; fitFont(); } // the lines below use its cell
   if (r.j.same) { if (!was) refresh(); return; }
   // The agent's input area is cut before the merge, so the card and the chips never see it.
   // More than 80 lines would shift the cursor index; the daemon never sends that.
-  const full = NxRuns.screenLines(r.j.lines), cur = r.j.lines.length <= 80 ? r.j.cursor : null;
-  t.cut = cutsInput(t);
+  const full = NxRuns.screenLines(r.j.lines, alt), cur = r.j.lines.length <= 80 ? r.j.cursor : null;
+  Object.assign(t, { cut: cutsInput(t, alt), alt });
   const next = t.cut ? NxPrompt.cut(full, cur) : full, m = NxTerm.merge(t.term, next, full.length >= 80);
   if (m.mode === "append") pane.append(m.added); else if (m.mode === "rebuild") pane.rebuild(next);
   else if (!was) refresh(); // same lines as the cache: the choices come back now
@@ -345,12 +341,14 @@ const dock = new ResizeObserver(() => {
   fol.sync(); // the pill moved with --ch: it must not sit over a question line
 });
 [$("#th"), $("#composer")].forEach((e) => dock.observe(e));
-const grid = () => NxTerm.measure(term, linesEl, $("#gauge")); // the phone's grid, the shell's size (T-0496)
-// At once; a read in flight carries the old grid, so a read is owed for when it ends.
-["resize", "orientationchange"].forEach((e) => addEventListener(e, () => { if (S.cur) S.cur.owe = true; loadScreen(); }));
-$("#cap-fit").addEventListener("click", () => { Object.assign(S, { fit: true, taken: false }); loadScreen(); });
+// The shell's grid in a font that fits the phone's width (the last read's columns).
+function fitFont() {
+  const c = S.cur && S.cur.cols, cell = c && NxTerm.fitFont(term, linesEl, $("#gauge"), c);
+  if (cell) pane.cell(cell);
+}
+["resize", "orientationchange"].forEach((e) => addEventListener(e, fitFont));
 function fillTask(t) {
-  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null, taken: false });
+  Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null });
   t.fresh = false; t.scrErr = false; t.repick = true; paintScreen(); // every visit picks its terminal again
   S.pk = null; // every opening re-checks the pane against the next list poll
   // The terminals of the last visit give the pick at once; with none, the lines and the first
@@ -359,7 +357,7 @@ function fillTask(t) {
   if (!known || (t.tn || "1") !== (name || "1")) Object.assign(t, { term: [], rev: null });
   t.tn = name; t.pv = known ? S.vis : 0;
   $("#f-id").textContent = $("#back-file-l").textContent = t.id;
-  $("#t-meta")._k = face(t).state; fol.reset(); pane.show(t); renderFiles(t);
+  $("#t-meta")._k = face(t).state; fol.reset(); term.scrollLeft = 0; fitFont(); pane.show(t); renderFiles(t);
   resetReply(); ap.reset(); // a reply still on its way belongs to the old open
   tp.reset(); paintTerm();
   requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadTask(t);
