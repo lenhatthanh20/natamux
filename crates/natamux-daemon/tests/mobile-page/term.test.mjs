@@ -363,3 +363,23 @@ test("parse: an option soft-wrapped onto 2 grid rows keeps its first row as the 
   assert.equal(term.parse(["Go?", "", "  1. a", "", "  more"]).end, 2);
   assert.equal(term.parse(["Go?", "", "  1. a", "  2. b", "  3. c", "  4. d", "  5. e"]).end, 5);
 });
+test("fitFont: a browser's minimum font size sets the cell, not the 7 px that was asked", () => {
+  // min: the browser's minimum font size in px (0: none). The gauge is 10 cells at 40 px.
+  const fit = (min) => {
+    const vars = {};
+    const termEl = { style: { setProperty: (k, v) => (vars[k] = v) } };
+    const lines = { offsetWidth: 320, clientWidth: 320, getBoundingClientRect: () => ({ width: 320 }) };
+    const gauge = { getBoundingClientRect: () => ({ width: 240 }) };
+    globalThis.getComputedStyle = (e) => ({ fontSize: e === gauge ? "40px" : Math.max(min, parseFloat(vars["--term-font"])) + "px" });
+    try {
+      return { cell: term.fitFont(termEl, lines, gauge, 154), font: vars["--term-font"] };
+    } finally {
+      delete globalThis.getComputedStyle;
+    }
+  };
+  const plain = fit(0), big = fit(12);
+  assert.equal(plain.font, "7px");
+  assert.ok(Math.abs(plain.cell - 4.2) < 1e-9);
+  assert.equal(big.font, "12px");
+  assert.ok(Math.abs(big.cell - 7.2) < 1e-9);
+});

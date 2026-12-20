@@ -438,7 +438,12 @@ function fitFont(term, lines, gauge, cols) {
   const f = fontFor(lines.clientWidth, cols, per);
   if (!f) return null;
   term.style.setProperty("--term-font", f.font + "px");
-  return per * f.font;
+  // A browser with a minimum font size draws bigger letters than asked: the cells follow the
+  // drawn size, or the runs cut their text.
+  const drawn = parseFloat(getComputedStyle(lines).fontSize);
+  if (!(drawn > f.font + 0.01)) return per * f.font;
+  term.style.setProperty("--term-font", drawn + "px");
+  return per * drawn;
 }
 // The line over the terminal.
 function caption(noShell, capAt, now) {
