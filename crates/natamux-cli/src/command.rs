@@ -45,6 +45,10 @@ pub struct NewTask {
     /// Makes the task a subtask; the daemon takes the parent's project.
     pub parent_id: Option<String>,
     pub json: bool,
+    /// Start its agent once it is made (design 6.1).
+    pub start: bool,
+    /// Step ids of the project to run, in project order; None: all.
+    pub stages: Option<Vec<String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

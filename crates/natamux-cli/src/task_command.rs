@@ -43,6 +43,11 @@ fn task_create(line: &Line) -> Result<Command, UsageError> {
         return usage("A title is required: natamux task create \"Fix the bug\"");
     }
     let values = line.values;
+    // Without a parent there is no agent to copy (design 6.5).
+    let start = values.flag("start");
+    if start && values.text("parent").is_none() && values.text("agent").is_none() {
+        return usage("Add --agent <name> to start a task that has no parent.");
+    }
     Ok(Command::TaskCreate(NewTask {
         title,
         description: line.text("description"),
@@ -58,7 +63,18 @@ fn task_create(line: &Line) -> Result<Command, UsageError> {
             .transpose()?,
         attach: values.texts("attach").map(<[String]>::to_vec),
         json: line.json,
+        start,
+        stages: values.text("stages").map(stage_ids).transpose()?,
     }))
+}
+
+/// `--stages implement,review`.
+fn stage_ids(value: &str) -> Result<Vec<String>, UsageError> {
+    let ids: Vec<String> = value.split(',').map(|id| id.trim().to_string()).collect();
+    if ids.iter().any(String::is_empty) {
+        return usage("Give stage ids: --stages implement,review");
+    }
+    Ok(ids)
 }
 
 fn task_link(line: &Line) -> Result<Command, UsageError> {

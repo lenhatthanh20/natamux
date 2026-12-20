@@ -304,3 +304,49 @@ async fn saves_a_template_and_makes_a_task_from_it() {
         "Repository nope is not known. Add it first"
     );
 }
+
+const CAP_TEXT: &str = "T-0001 has 5 open subtasks, the most a task may have. \
+                        Wait until one is done or cancelled.";
+
+async fn parent_with_five_subtasks(name: &str) -> TestDaemon {
+    let d = bare(name).await;
+    create(&d, json!({ "title": "Parent" })).await;
+    for number in 0..5 {
+        let body = json!({ "title": format!("Sub {number}"), "parentId": "T-0001" });
+        assert_eq!(create(&d, body).await.0, 201);
+    }
+    d
+}
+
+/// T-0506 C3: the sixth open subtask answers 409 for a person and for the parent's agent.
+#[tokio::test(flavor = "multi_thread")]
+async fn answers_409_for_a_sixth_open_subtask_for_a_person_and_the_parent_agent() {
+    let d = parent_with_five_subtasks("cap-409").await;
+    let agent = d.agent_token("T-0001");
+    let body = json!({ "title": "Sub 6", "parentId": "T-0001" });
+
+    let (status, person) = create(&d, body.clone()).await;
+    assert_eq!(status, 409, "{person}");
+    assert_eq!(person["message"], CAP_TEXT);
+    let (status, by_agent) = d.send(Method::POST, "/tasks", Some(&agent), &body).await;
+    assert_eq!(status, 409, "{by_agent}");
+    assert_eq!(by_agent["message"], CAP_TEXT);
+    assert_eq!(ids(&get(&d, "/tasks").await.1).len(), 6);
+}
+
+/// T-0506 S3: an unknown stage answers 400 with the project's real stages and makes no task.
+#[tokio::test(flavor = "multi_thread")]
+async fn answers_400_for_an_unknown_stage_and_makes_no_task() {
+    let d = bare("stages-400").await;
+    d.set_simple_pipeline();
+
+    let body = json!({ "title": "Export", "stages": ["implement", "deploy"] });
+    let (status, answer) = create(&d, body).await;
+
+    assert_eq!(status, 400, "{answer}");
+    assert_eq!(
+        answer["message"],
+        "Unknown stage \"deploy\". Stages of this project: context, implement, review, release."
+    );
+    assert!(ids(&get(&d, "/tasks").await.1).is_empty());
+}

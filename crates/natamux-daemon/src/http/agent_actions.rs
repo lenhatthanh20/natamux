@@ -31,6 +31,8 @@ pub enum AgentAction {
     TasksList,
     /// A dashboard read cut to the agent's own rows. No Strict grant gives it.
     GlobalRead,
+    /// Making the workspace of a direct subtask or starting its agent.
+    SubtaskStart,
 }
 
 impl AgentAction {
@@ -61,6 +63,7 @@ impl AgentAction {
             RepoReadOwn => "repo.read.own",
             TasksList => "tasks.list",
             GlobalRead => "global.read",
+            SubtaskStart => "subtask.start",
         }
     }
 
@@ -82,6 +85,8 @@ pub enum Scope {
     Child,
     /// No task in the address; the handler cuts the answer to the agent's rows.
     Global,
+    /// `/tasks/<own>/…`, or a write on a direct subtask, which becomes `SubtaskStart`.
+    ChildAct,
 }
 
 /// The routes no agent token may call, as `METHOD path` with `*` for one segment. A test checks
@@ -208,10 +213,10 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
         ("POST", ["events"]) => (EventPostOwn, Scope::Own),
         ("POST", ["stage"]) => (StageReportOwn, Scope::Own),
         ("POST", ["launch-check"] | ["pull-request", "refresh"]) => (TaskReadOwn, Scope::Own),
-        ("POST", ["agent"]) => (AgentStartOwn, Scope::Own),
+        ("POST", ["agent"]) => (AgentStartOwn, Scope::ChildAct),
         ("POST", ["agent", "message"]) => (AgentMessageOwn, Scope::Own),
         ("POST", ["agent", "reopen"]) => (AgentReopenOwn, Scope::Own),
-        ("POST", ["workspace"]) => (WorkspaceCreateOwn, Scope::Own),
+        ("POST", ["workspace"]) => (WorkspaceCreateOwn, Scope::ChildAct),
         ("POST", ["commit"] | ["commit-message"]) => (WorkspaceCommitOwn, Scope::Own),
         ("POST", ["rollback"] | ["rollback", "undo"]) => (RollbackOwn, Scope::Own),
         ("POST", ["push"]) => (GitPushOwn, Scope::Own),

@@ -242,10 +242,12 @@ pub async fn start_agent(state: Arc<AppState>, id: String, body: Option<Value>) 
     stage_answer(StatusCode::OK, move || {
         let workspaces = Arc::clone(&state.workspaces);
         let make = || {
-            workspaces
-                .create(&id, base.as_deref(), branch.as_deref())
-                .map(|_| ())
-                .map_err(workspace_failure)
+            let made = workspaces.create(&id, base.as_deref(), branch.as_deref());
+            if let Err(error) = &made {
+                // The failure stays in the task's log, as for a new task's workspace (design 6.6).
+                let _ = state.tasks.record_workspace_failure(&id, &error.to_string());
+            }
+            made.map(|_| ()).map_err(workspace_failure)
         };
         let task = state
             .stages

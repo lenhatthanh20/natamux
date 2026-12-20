@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::server::{TOKEN, TestDaemon, bare, eventually};
 
-async fn three_tasks(name: &str) -> TestDaemon {
+pub async fn three_tasks(name: &str) -> TestDaemon {
     let d = bare(name).await;
     for body in [
         json!({ "title": "A", "description": "A-MARK" }),
@@ -355,7 +355,7 @@ async fn strict_takes_the_agent_token_on_events_in_the_header_only() {
 }
 
 /// The `agent-api.denied` lines of the audit log.
-fn denied_lines(d: &TestDaemon) -> usize {
+pub fn denied_lines(d: &TestDaemon) -> usize {
     let path = audit_path(&d.root.join("data"));
     let text = std::fs::read_to_string(path).unwrap_or_default();
     text.lines()
