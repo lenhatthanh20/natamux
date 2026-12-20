@@ -728,7 +728,7 @@ fn asks_for_the_task_of_the_terminal_from_natamux_task_id() {
         &json!({
             "source": "agent",
             "type": "agent.asked",
-            "payload": {"question": "Which database?"},
+            "payload": {"message": "Which database?", "question": "Which database?"},
         }),
     );
 }
@@ -750,7 +750,7 @@ fn names_the_terminal_it_runs_in_so_the_daemon_knows_the_stage_inside_a_group() 
         json!({
             "source": "agent",
             "type": "agent.asked",
-            "payload": {"question": "Which file?", "terminal": "2"},
+            "payload": {"message": "Which file?", "question": "Which file?", "terminal": "2"},
         })
     );
     let done = run_with(&["done", "--stage", "test-spec"], env(), b"", handler);

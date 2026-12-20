@@ -98,8 +98,8 @@ mod tests {
              \"stage.ci-set\"|\"stage.ci-started\"|\"stage.skip-set\"|\"workspace.failed\"|\
              \"agent.paused\"|\"workspace.warning\"|\"workspace.branch-changed\"|\
              \"stage.ci-approved\"|\"stage.ci-approval-needed\"|\"stage.ci-blocked\"|\
-             \"agent.policy-blocked\"; at: \
-             Invalid input: expected string, received undefined"
+             \"agent.policy-blocked\"|\"question.asked\"|\"question.escalated\"|\
+             \"question.answered\"; at: Invalid input: expected string, received undefined"
         );
     }
 

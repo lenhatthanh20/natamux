@@ -512,6 +512,8 @@ fn reads_ask_and_done_with_or_without_task() {
             id: None,
             question: "Which one?".into(),
             stage: None,
+            to_parent: false,
+            escalate: false,
             json: false,
         }
     );

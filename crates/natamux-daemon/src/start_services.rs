@@ -16,6 +16,8 @@ use super::{Cells, TaskStore};
 use crate::agents::generic_signals::GenericSignals;
 use crate::agents::hook_service::{HookOptions, HookService};
 use crate::agents::idle_pause::{IdlePause, IdlePauseOptions, PausableShells};
+use crate::agents::question_rules::ParentReach;
+use crate::agents::questions::{Questions, QuestionsOptions};
 use crate::agents::runner::AgentRunner;
 use crate::agents::usage_service::{UsageOptions, UsageService};
 use crate::config::{Config, home_of};
@@ -353,4 +355,41 @@ pub(super) fn hook_services(
         },
     ));
     (hooks, usage)
+}
+
+/// The questions of subtasks to their parents, which go to the owner when no answer comes.
+pub(super) fn questions(
+    config: &Config,
+    store: &TaskStore,
+    terminals: &TerminalService,
+    open_shells: &Arc<OpenShells>,
+    stages: &StageRunner,
+    scheduler: &Arc<Scheduler>,
+) -> Arc<Questions> {
+    let settings = Arc::clone(&store.repos);
+    let (runs, open, shells) = (stages.clone(), Arc::clone(open_shells), terminals.clone());
+    Questions::new(QuestionsOptions {
+        tasks: store.tasks.clone(),
+        bus: Arc::clone(&store.bus),
+        scheduler: Arc::clone(scheduler),
+        minute_ms: config.idle_minute_ms,
+        now: system_clock(),
+        minutes_of: Arc::new(move |task: &Task| {
+            settings
+                .settings_of(task.repo.as_deref())
+                .agents
+                .ask_parent_minutes()
+        }),
+        reach_of: Arc::new(move |parent: &str| {
+            let paused = open.agent_of(parent, MAIN_TERMINAL).is_some_and(|agent| {
+                runs.run
+                    .paused_session(parent, MAIN_TERMINAL, &agent)
+                    .is_some()
+            });
+            ParentReach {
+                has_agent: paused || runs.run.agent_runs(parent, MAIN_TERMINAL),
+                main_open: shells.is_open(parent, MAIN_TERMINAL),
+            }
+        }),
+    })
 }

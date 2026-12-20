@@ -348,3 +348,24 @@ fn leaves_out_the_agent_is_working_lines_and_says_so_when_there_is_no_activity()
     assert!(timeline_lines(&[]).is_empty());
     assert_eq!(NO_ACTIVITY, "No activity yet.");
 }
+
+#[test]
+fn names_the_question_its_text_and_who_answered_it() {
+    let asked = json!({"id": "T-2/q1", "to": "parent", "message": "Which API?"});
+    assert_eq!(describe("question.asked", asked), "Asked the parent: Which API?");
+    assert_eq!(
+        describe("question.escalated", json!({"id": "T-2/q1", "reason": "timeout"})),
+        "Question T-2/q1 went to the owner (timeout)"
+    );
+    for (by, who) in [
+        ("parent", "the parent"),
+        ("owner", "the owner"),
+        ("terminal", "typing in the terminal"),
+    ] {
+        assert_eq!(
+            describe("question.answered", json!({"id": "T-2/q1", "by": by})),
+            format!("Question T-2/q1 answered by {who}")
+        );
+    }
+    assert_eq!(describe("question.asked", json!({})), "Asked the parent");
+}

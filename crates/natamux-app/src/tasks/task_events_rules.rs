@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 54] = [
+const EVENT_SENTENCE: [(&str, &str); 57] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -70,6 +70,9 @@ const EVENT_SENTENCE: [(&str, &str); 54] = [
     ),
     ("stage.ci-blocked", "CI push blocked"),
     ("agent.policy-blocked", "Agent start blocked"),
+    ("question.asked", "Asked the parent"),
+    ("question.escalated", "Question went to the owner"),
+    ("question.answered", "Question answered"),
 ];
 
 /// The name of a path of a branch by its id.
@@ -89,6 +92,9 @@ pub fn event_sentence(kind: &str) -> Option<&'static str> {
 /// An event that chose a path of a branch ends with "-> <path name>"; without a name the id is
 /// shown. A kind with no sentence reads as its own name.
 pub fn describe_event(kind: &str, payload: &Map<String, Value>, path_names: &PathNames) -> String {
+    if let Some(sentence) = question_sentence(kind, payload) {
+        return sentence;
+    }
     if kind == "agent.paused"
         && let Some(minutes) = payload.get("idleMinutes").and_then(Value::as_u64)
     {
@@ -109,6 +115,28 @@ pub fn describe_event(kind: &str, payload: &Map<String, Value>, path_names: &Pat
             format!("{sentence} → {name}")
         }
         _ => sentence.to_string(),
+    }
+}
+
+/// The sentences of the ask-parent events name the question, its text, or who answered it.
+fn question_sentence(kind: &str, payload: &Map<String, Value>) -> Option<String> {
+    let text = |key: &str| payload.get(key).and_then(Value::as_str);
+    match kind {
+        "question.asked" => Some(format!("Asked the parent: {}", text("message")?)),
+        "question.escalated" => Some(format!(
+            "Question {} went to the owner ({})",
+            text("id")?,
+            text("reason")?
+        )),
+        "question.answered" => {
+            let by = match text("by")? {
+                "parent" => "the parent",
+                "owner" => "the owner",
+                _ => "typing in the terminal",
+            };
+            Some(format!("Question {} answered by {by}", text("id")?))
+        }
+        _ => None,
     }
 }
 

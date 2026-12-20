@@ -17,6 +17,7 @@ use tokio::task::JoinHandle;
 use crate::agents::generic_signals::GenericSignals;
 use crate::agents::hook_service::HookService;
 use crate::agents::idle_pause::IdlePause;
+use crate::agents::questions::Questions;
 use crate::agents::runner::{AgentLaunch, AgentRunner, AgentRunnerOptions};
 use crate::agents::usage_service::UsageService;
 use crate::config::{Config, home_dir, home_of, shell_env};
@@ -333,6 +334,14 @@ pub async fn start(
         &scheduler,
     );
     let _ = cells.idle.set(Arc::clone(&idle_pause));
+    let questions = services::questions(
+        config,
+        &store,
+        &terminals,
+        &open_shells,
+        &stages,
+        &scheduler,
+    );
     // Before the listen, so no dashboard attaches to a shell before it is known to wait.
     open_shells.start();
     stages.run.load_open_shells();
@@ -349,6 +358,7 @@ pub async fn start(
         issues,
         issue_linker,
         idle_pause: Arc::clone(&idle_pause),
+        questions: Arc::clone(&questions),
     };
     let state = app_state(config, home_of(env), store, &scheduler, built);
     crate::agents::access_revoke::watch_tasks(&state);
@@ -359,6 +369,7 @@ pub async fn start(
     // After the listen, so the hooks of the agents reach the daemon.
     stages.run.background(|run| run.resume_agents());
     idle_pause.start();
+    questions.start();
     Ok(Daemon {
         state,
         scheduler,
@@ -380,6 +391,7 @@ struct Built {
     issues: Arc<crate::github::issue_importer::IssueImporter>,
     issue_linker: Arc<crate::github::issue_linker::IssueLinker>,
     idle_pause: Arc<IdlePause>,
+    questions: Arc<Questions>,
 }
 
 fn app_state(
@@ -421,6 +433,7 @@ fn app_state(
         issues: built.issues,
         issue_linker: built.issue_linker,
         idle_pause: built.idle_pause,
+        questions: built.questions,
         mobile: Arc::new(crate::mobile::listener::MobileState::open(&config.data_dir)),
     })
 }
@@ -432,6 +445,7 @@ impl Daemon {
         self.state.pull_requests.stop();
         self.state.issue_linker.stop();
         self.state.idle_pause.stop();
+        self.state.questions.stop();
         self.state.mobile.stop();
         self.state.open_shells.stop();
         self.state.terminals.save_screens();
