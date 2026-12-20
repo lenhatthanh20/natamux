@@ -9,6 +9,13 @@ use crate::http::errors::Answer;
 const HTML: &str = "text/html; charset=utf-8";
 const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
+const FONT: &str = "font/ttf";
+
+macro_rules! lilex {
+    ($face:literal) => {
+        concat!("../../../natamux-app/assets/fonts/lilex/Lilex-", $face, ".ttf")
+    };
+}
 
 fn page(kind: &'static str, body: &'static [u8]) -> Answer {
     let mut answer = Answer::new(Full::new(Bytes::from_static(body)));
@@ -44,6 +51,11 @@ pub(super) fn static_file(path: &str) -> Option<Answer> {
             include_str!("page/manifest.webmanifest"),
         ),
         "/icon.png" => page("image/png", include_bytes!("page/icon.png")),
+        // The desktop terminal's built-in font, so the phone draws the same letters (T-0498).
+        "/lilex-regular.ttf" => page(FONT, include_bytes!(lilex!("Regular"))),
+        "/lilex-bold.ttf" => page(FONT, include_bytes!(lilex!("Bold"))),
+        "/lilex-italic.ttf" => page(FONT, include_bytes!(lilex!("Italic"))),
+        "/lilex-bolditalic.ttf" => page(FONT, include_bytes!(lilex!("BoldItalic"))),
         _ => return None,
     })
 }

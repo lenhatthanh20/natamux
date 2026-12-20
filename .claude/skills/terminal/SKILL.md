@@ -206,7 +206,9 @@ A dropped socket does not end the shell. The client comes back by itself and get
 - `GET /screen` gives one entry per grid row (`last_rows_cursor`, no join of wrapped rows). On the alternate screen it gives the bottom rows, footer last.
 - A run has `t` (text) and `w` (grid columns) only when `w` differs from the number of code points (wide char 2, zero-width mark 0). `size` is `{cols, rows, alt}`.
 - The page makes one `.ln` per row, `white-space:pre`, and one fixed-width `.run` span per run, so a column is at the same place in every row.
-- Font size = terminal area width / (`size.cols` x cell width), clamped to 7-13 px (`--term-font`). A grid still wider pans sideways.
+- Font size = terminal area width / (`size.cols` x cell width), clamped to 7-13 px (`--term-font`). A grid still wider pans sideways, under a 3 px bar the page draws (`term.js` `panBar`).
+- The font is Lilex, served by the daemon from the app's font files (`page_files.rs`). The cell width is measured again when the font has loaded.
+- A question's rows are plain grid rows with the mark `ln-q` (no style; the pill stays off them). Only the chips under the terminal are extra.
 - Input-area cut: off when `size.alt` is true, and off when it would leave no row with text.
 - Windows: `natamux-pty` `windows.rs` applies only the newest of several queued `Resize`, because ConPTY paints its whole view again at each resize.
 

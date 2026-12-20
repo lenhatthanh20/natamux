@@ -161,7 +161,7 @@ const nt = NxNewTask.setup({ api, down, unauth: () => unauth(), made(task, text)
 const term = $("#term"), linesEl = $("#lines"), ta = $("#reply"), chipsEl = $("#chips");
 const fol = NxMotion.follower({
   term, pane: $("#pane-term"), pill: $("#pill"), num: $("#pill-n"),
-  // No pill over Files, or over any line of a question card (options, with or without a footer).
+  // No pill over Files, or over any row of a question (options, with or without a footer).
   covers: () => S.tab !== "term" || cardUnderPill(),
 });
 function cardUnderPill() {
@@ -261,7 +261,7 @@ function setTab(k) {
 }
 const pane = NxTerm.pane({
   // An approval is answered with the bar, not with answer chips.
-  term, lines: linesEl, chipsEl, fol, fx: NxMotion, task: () => S.cur, sent: () => S.justSent,
+  term, lines: linesEl, bar: $("#panbar"), chipsEl, fol, fx: NxMotion, task: () => S.cur, sent: () => S.justSent,
   needs: () => needs(S.cur) && S.cur.waits !== "approve",
   others: () => needsList().filter((x) => x !== S.cur).length, fresh: () => !!S.cur.fresh,
 });
@@ -347,6 +347,7 @@ function fitFont() {
   if (cell) pane.cell(cell);
 }
 ["resize", "orientationchange"].forEach((e) => addEventListener(e, fitFont));
+document.fonts.addEventListener("loadingdone", fitFont); // the cell width is the font's: Lilex comes after the first paint
 function fillTask(t) {
   Object.assign(S, { cur: t, justSent: false, noShell: false, capAt: 0, vis: S.vis + 1, hold: null });
   t.fresh = false; t.scrErr = false; t.repick = true; paintScreen(); // every visit picks its terminal again

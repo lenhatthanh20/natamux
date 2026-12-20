@@ -16,7 +16,7 @@ const OUT = path.resolve(process.argv[2] || "mobile-shots");
 const { chromium } = createRequire(path.join(process.env.PLAYWRIGHT_DIR || root, "x.js"))("playwright");
 
 /* ---------- fixture server: the page files, and fixture answers for the mobile routes ---------- */
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; "
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; "
   + "manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"], "/app.css": ["app.css", "text/css; charset=utf-8"],
@@ -29,6 +29,8 @@ const FILES = {
   "/banner.js": ["banner.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
+  ...Object.fromEntries(["Regular", "Bold", "Italic", "BoldItalic"].map((face) => [`/lilex-${face.toLowerCase()}.ttf`,
+    [`../../../../natamux-app/assets/fonts/lilex/Lilex-${face}.ttf`, "font/ttf"]])),
   ...NEW_FILES,
 };
 const SCREENS = { "T-0412": "claude-menu", "T-0431": "claude-cursor", "T-0388": "yn" };
@@ -301,7 +303,7 @@ const LAYOUT = {
     [".sec-needs", 16, 202, 358, 268], [".sec-needs .row", 16, 227, 358, null]],
   task: [["[data-view=task] .back", 8, 47, null, 44], ["#t-title", 20, 95, 350, 23], ["#t-meta", 20, 124, 350, 22],
     ["[data-view=task] .seg", 20, 162, 350, 36], ["#composer", 0, 644, 390, 200], ["#chips", 10, 653, 370, 102],
-    ["#chips .qchip", 10, 655, null, 44], [".ln:not(.ln-q)", 20, null, 350, null], [".ln-q", 10, null, 370, null], ["#reply", 10, 763, 322, 41], ["#send", 340, 764, 40, 40]],
+    ["#chips .qchip", 10, 655, null, 44], [".ln", 20, null, 350, null], ["#reply", 10, 763, 322, 41], ["#send", 340, 764, 40, 40]],
 };
 for (const [name, rows] of Object.entries(LAYOUT)) {
   await inState(name, {}, async (page) => {
@@ -315,7 +317,7 @@ for (const [name, rows] of Object.entries(LAYOUT)) {
     }
     if (name === "task") bad.push(...await page.evaluate(() => {
       // A terminal row is one grid row: line height 1.3 of the grid font, never wrapped (T-0498).
-      const e = document.querySelector(".ln:not(.ln-q)"), h = e.getBoundingClientRect().height;
+      const e = document.querySelector(".ln"), h = e.getBoundingClientRect().height;
       const want = 1.3 * parseFloat(getComputedStyle(e).fontSize);
       return Math.abs(h - want) > 0.5 ? [`.ln h ${h} want ${want.toFixed(2)}`] : [];
     }));
@@ -387,7 +389,7 @@ for (const name of Object.keys(STATES)) {
 /* ---------- 19: terminal and chip rows never scroll sideways ---------- */
 for (const width of [360, 390]) {
   await inState("task", { width, height: 800 }, async (page) => {
-    // The question card sticks out of #lines on purpose, so check #lines against the terminal's box.
+    // Every row, a question row too, stays inside the terminal's box.
     const wide = await page.evaluate(() => {
       const t = document.querySelector("#term").getBoundingClientRect();
       const bad = [...document.querySelectorAll("#term, #chips")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.id);
@@ -1796,7 +1798,7 @@ const openWith = async (page, has) => {
   await page.waitForFunction((x) => document.querySelector("#lines").textContent.includes(x), has);
   await settle(page, 600);
   return page.evaluate(() => ({ ln: [...document.querySelectorAll("#lines .ln")].map((e) => e.textContent),
-    ask: document.querySelectorAll("#lines .q-ask").length, off: document.querySelector("#reply").disabled }));
+    ask: document.querySelectorAll("#lines .ln-q").length, off: document.querySelector("#reply").disabled }));
 };
 for (const scheme of ["light", "dark"]) {
   terms = () => [tm("1", "implement", "working", "cursor-agent")];
@@ -1812,8 +1814,8 @@ for (const scheme of ["light", "dark"]) {
   await inState("list", { scheme }, async (page) => {
     const m = await openWith(page, "Worked for");
     await page.screenshot({ path: path.join(OUT, `${scheme}-10-input-box-cut.png`) });
-    check("-", `${scheme}: a question over 2 rows is one card; the input box and status rows are cut`,
-      m.ask === 2 && !m.ln.some((t) => t.includes("edits on") || t.trim() === "❯"), JSON.stringify({ ask: m.ask, ln: m.ln.slice(-3) }));
+    check("-", `${scheme}: a question over 2 rows keeps both rows; the input box and status rows are cut`,
+      m.ask >= 2 && !m.ln.some((t) => t.includes("edits on") || t.trim() === "❯"), JSON.stringify({ ask: m.ask, ln: m.ln.slice(-3) }));
   });
 }
 terms = () => [tm("1", null)];
@@ -2126,7 +2128,7 @@ const gridLook = (page) => page.evaluate(() => {
   const term = document.querySelector("#term"), t = term.getBoundingClientRect();
   const rows = [...document.querySelectorAll("#lines .ln")].map((e) => {
     const b = e.getBoundingClientRect(), runs = [...e.querySelectorAll(".run")], r = runs.map((x) => x.getBoundingClientRect());
-    return { text: e.textContent, q: e.classList.contains("ln-q"), last: e.classList.contains("q-last"),
+    return { text: e.textContent, q: e.classList.contains("ln-q"),
       top: b.top, bottom: b.bottom, h: b.height, left: b.left, right: b.right, sw: e.scrollWidth - e.clientWidth,
       cols: runs.reduce((n, x) => n + x._c, 0), x0: r.length ? r[0].left : 0, x1: r.length ? r.at(-1).right : 0,
       fill: r.every((x) => Math.abs(x.top - b.top) < 0.25 && Math.abs(x.bottom - b.bottom) < 0.25),
@@ -2134,7 +2136,8 @@ const gridLook = (page) => page.evaluate(() => {
   });
   const g = { font: parseFloat(getComputedStyle(document.querySelector("#lines")).fontSize),
     cell: document.querySelector("#gauge").getBoundingClientRect().width / 10, pan: term.scrollWidth > term.clientWidth + 1,
-    left: term.scrollLeft, tl: t.left, tr: t.right, chips: document.querySelectorAll("#chips .qchip").length, rows };
+    left: term.scrollLeft, tl: t.left, tr: t.right,
+    bar: document.querySelector("#panbar").hidden ? 0 : document.querySelector("#panbar").getBoundingClientRect().height, chips: document.querySelectorAll("#chips .qchip").length, rows };
   term.scrollTo({ left: 200, behavior: "instant" });
   g.moved = term.scrollLeft > 0;
   term.scrollTo({ left: 0, behavior: "instant" });
@@ -2145,18 +2148,18 @@ const GRID_CHECKS = {
   block: ["the rows of a background block touch and the block is as wide as the grid", (g) => {
     const b = g.rows.filter((r) => r.bg);
     return b.length === 3 && b[1].text.trim() === "" && b.every((r) => r.fill && near(r.x1 - r.x0, 74 * g.cell, 1))
-      && near(b[1].top, b[0].bottom, 0.25) && near(b[2].top, b[1].bottom, 0.25) && !g.pan;
+      && near(b[1].top, b[0].bottom, 0.25) && near(b[2].top, b[1].bottom, 0.25) && !g.pan && g.bar === 0;
   }],
   codex: ["every row is one line high and each full row ends at cols x cell", (g) => {
     const full = g.rows.filter((r) => r.cols === 74);
     return full.length === 6 && full.every((r) => near(r.x1 - r.x0, 74 * g.cell, 1))
       && g.rows.every((r) => near(r.h, 1.3 * g.font, 0.5)) && !g.pan;
   }],
-  wide: ["154 columns pan at 7 px; the question card, a wrapped option too, reads with no pan", (g) => {
-    const q = g.rows.filter((r) => r.q), last = q.at(-1);
-    return g.font === 7 && g.pan && g.moved && g.left === 0 && g.chips === 3 && q.length === 6
-      && last.last && last.text === OPT3.slice(154) && q.at(-2).text === OPT3.slice(0, 154)
-      && q.every((r) => r.left >= g.tl - 1 && r.right <= g.tr + 1 && r.sw <= 1);
+  wide: ["154 columns pan at 7 px under a 3 px pan bar; the question rows are grid rows, the chips answer", (g) => {
+    const q = g.rows.filter((r) => r.q);
+    return g.font === 7 && g.pan && g.moved && g.left === 0 && g.bar === 3 && g.chips === 3 && q.length === 6
+      && q.at(-1).text === OPT3.slice(154) && q.at(-2).text === OPT3.slice(0, 154)
+      && g.rows.every((r) => near(r.h, 1.3 * g.font, 0.5));
   }],
   alt: ["a full-screen agent shows every row, its footer last", (g) => g.rows.length === ALT.length
     && g.rows.at(-1).text === FOOT && g.rows[0].text.startsWith("───") && !g.pan],

@@ -94,14 +94,25 @@ function lastText(lines) {
 const questionLast = (lines, q) => !!q && q.end >= lastText(lines);
 
 // DOM builders for the terminal pane. Text only ever goes through textContent.
-// While the agent waits, its question and options become one card; older lines step back.
+// The rows of the agent's question get a mark and no look of their own: the terminal reads as on
+// the desktop (T-0498). The pill stays off these rows, and the chips answer them.
 function markCard(els, q) {
-  els.forEach((e) => e.classList.remove("ln-q", "q-first", "q-ask", "q-last", "ln-dim"));
-  if (!q) return;
-  els.forEach((e, i) => { if (i < q.qs) e.classList.add("ln-dim"); else if (i <= q.end) e.classList.add("ln-q"); });
-  els[q.qs].classList.add("q-first");
-  for (let i = q.qs; i <= q.qi; i++) els[i].classList.add("q-ask");
-  els[q.end].classList.add("q-last");
+  els.forEach((e, i) => e.classList[q && i >= q.qs && i <= q.end ? "add" : "remove"]("ln-q"));
+}
+// A thin bar for the sideways pan of a wide grid: phones hide their own scrollbars. Gives a
+// function that sets the bar again after the grid changed.
+function panBar(term, bar) {
+  const sync = () => {
+    const all = term.scrollWidth, see = term.clientWidth;
+    bar.hidden = !(see > 0 && all > see + 1);
+    if (bar.hidden) return;
+    // The thumb is as wide as the part in view; a translate counts in its own width.
+    bar.firstElementChild.style.width = (see / all) * 100 + "%";
+    bar.firstElementChild.style.transform = `translateX(${(term.scrollLeft / see) * 100}%)`;
+  };
+  term.addEventListener("scroll", sync, { passive: true });
+  new ResizeObserver(sync).observe(term);
+  return sync;
 }
 function chipEl(c) {
   const b = document.createElement("button");
@@ -160,8 +171,8 @@ const waitEl = (word) => {
 // The terminal pane: lines, the question card and the answer chips. Chips only fill the reply
 // field; Send sends. After a reply, a chip leads to the next waiting task.
 // needs() says whether the terminal on screen waits for the user.
-function pane({ term, lines, chipsEl, fol, fx, task, needs, others, sent, fresh }) {
-  const p = { q: null };
+function pane({ term, lines, bar, chipsEl, fol, fx, task, needs, others, sent, fresh }) {
+  const p = { q: null }, pan = panBar(term, bar);
   let cell = 6; // px of one grid column; app.js sets it from the font (fitFont)
   const lineNode = (x, play) => { const d = R.lineEl(x, cell); if (play) fx.anim(d, "ln-in"); return d; };
   function renderChips() {
@@ -191,6 +202,7 @@ function pane({ term, lines, chipsEl, fol, fx, task, needs, others, sent, fresh 
     markCard([...lines.children], p.q);
     renderChips();
     fol.sync();
+    pan();
   };
   p.show = (t) => {
     lines.replaceChildren(...t.term.map((x) => lineNode(x, false)));
@@ -212,7 +224,7 @@ function pane({ term, lines, chipsEl, fol, fx, task, needs, others, sent, fresh 
   // A new font: the runs keep their columns, and a view that follows the end stays there.
   p.cell = (c) => {
     if (c === cell) return;
-    cell = c; R.widen(lines, c);
+    cell = c; R.widen(lines, c); pan();
     if (fol.follow) fol.end(true);
   };
   // The screen was redrawn or edited in place: show it as it is, with no per-line motion.

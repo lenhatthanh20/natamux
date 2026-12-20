@@ -130,16 +130,16 @@ test("parse: yn comes from the last question row only", () => {
   assert.deepEqual([q.qs, q.qi, q.yn], [0, 1, false]);
 });
 
-test("markCard: dim rows, question rows and card edges; a second call clears the old marks", () => {
+test("markCard: only the question rows get a mark; a second call clears the old marks", () => {
   const els = Array.from({ length: 6 }, () => {
     const set = new Set();
     return { set, classList: { add: (...c) => c.forEach((x) => set.add(x)), remove: (...c) => c.forEach((x) => set.delete(x)) } };
   });
   const marks = () => els.map((e) => [...e.set].sort().join(" "));
   term.markCard(els, { qs: 2, qi: 3, end: 4 });
-  assert.deepEqual(marks(), ["ln-dim", "ln-dim", "ln-q q-ask q-first", "ln-q q-ask", "ln-q q-last", ""]);
+  assert.deepEqual(marks(), ["", "", "ln-q", "ln-q", "ln-q", ""]);
   term.markCard(els, { qs: 3, qi: 3, end: 5 });
-  assert.deepEqual(marks(), ["ln-dim", "ln-dim", "ln-dim", "ln-q q-ask q-first", "ln-q", "ln-q q-last"]);
+  assert.deepEqual(marks(), ["", "", "", "ln-q", "ln-q", "ln-q"]);
   term.markCard(els, null);
   assert.deepEqual(marks(), ["", "", "", "", "", ""]);
 });
@@ -335,7 +335,7 @@ test("caption: the age of the screen; no size case", () => {
   assert.equal(term.caption.length, 3);
 });
 
-test("parse: an option soft-wrapped onto 2 grid rows keeps its first row as the chip; the card covers both", () => {
+test("parse: an option soft-wrapped onto 2 grid rows keeps its first row as the chip; the mark covers both", () => {
   const lines = ["work", "", "Pick a branch?", "", "  1. main", "  2. a long branch name that the terminal soft wr",
     "aps onto the next row", "", "esc to cancel"];
   const q = term.parse(lines);
@@ -347,7 +347,7 @@ test("parse: an option soft-wrapped onto 2 grid rows keeps its first row as the 
   });
   term.markCard(els, q);
   assert.deepEqual(els.map((e) => [...e.set].sort().join(" ")),
-    ["ln-dim", "ln-dim", "ln-q q-ask q-first", "ln-q", "ln-q", "ln-q", "ln-q q-last", "", ""]);
+    ["", "", "ln-q", "ln-q", "ln-q", "ln-q", "ln-q", "", ""]);
   // A blank row ends the option; a fifth option is not taken as the fourth one's second row.
   assert.equal(term.parse(["Go?", "", "  1. a", "", "  more"]).end, 2);
   assert.equal(term.parse(["Go?", "", "  1. a", "  2. b", "  3. c", "  4. d", "  5. e"]).end, 5);

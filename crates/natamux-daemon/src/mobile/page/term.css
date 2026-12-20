@@ -70,3 +70,14 @@
 .hold button{padding:4px 0;border:0;background:none;color:var(--accent);font-weight:600;cursor:pointer}
 /* ---- a hidden run of 10 cells in the lines' font gives the cell width (term.js fitFont) ---- */
 .gauge{position:absolute;visibility:hidden;white-space:pre;pointer-events:none}
+/* ---- Lilex, the built-in font of the desktop terminal, so the phone draws the same letters ---- */
+@font-face{font-family:Lilex;src:url("lilex-regular.ttf") format("truetype");font-display:swap}
+@font-face{font-family:Lilex;font-weight:700;src:url("lilex-bold.ttf") format("truetype");font-display:swap}
+@font-face{font-family:Lilex;font-style:italic;src:url("lilex-italic.ttf") format("truetype");font-display:swap}
+@font-face{font-family:Lilex;font-weight:700;font-style:italic;src:url("lilex-bolditalic.ttf") format("truetype");
+ font-display:swap}
+/* ---- a thin bar for the sideways pan of a wide grid: phones hide their own scrollbars ---- */
+.panbar{position:absolute;z-index:3;left:max(20px,var(--sal));right:max(20px,var(--sar));
+ bottom:calc(var(--ch,100px) + 5px);height:3px;border-radius:2px;overflow:hidden;pointer-events:none;
+ background:color-mix(in srgb,var(--term-fg) 10%,transparent)}
+.panbar i{display:block;height:100%;border-radius:2px;background:color-mix(in srgb,var(--term-fg) 36%,transparent)}
