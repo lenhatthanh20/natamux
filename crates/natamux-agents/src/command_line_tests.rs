@@ -141,6 +141,56 @@ fn finds_no_agent_in_a_command_line_that_is_none() {
     }
 }
 
+// Regression (T-0502): on Windows the command lines quote paths with spaces, so an agent
+// started by hand there was never found.
+#[test]
+fn finds_the_agent_of_a_windows_command_line() {
+    for (line, agent) in [
+        (
+            r#""C:\Program Files\nodejs\node.exe" "C:\Users\Dev User\AppData\Roaming\npm\node_modules\@openai\codex\bin\codex.js""#,
+            "codex",
+        ),
+        (
+            r#"C:\Users\me\AppData\Roaming\npm\node_modules\@openai\codex\vendor\x86_64-pc-windows-msvc\codex\codex.exe"#,
+            "codex",
+        ),
+        (
+            r#""C:\Program Files\nodejs\node.exe" C:\Users\me\AppData\Roaming\npm\node_modules\opencode-ai\bin\opencode"#,
+            "opencode",
+        ),
+        (r#""C:\Users\me\bin\opencode.exe" --port 0"#, "opencode"),
+    ] {
+        assert_eq!(agent_of_command(line, defaults), Some(agent), "{line}");
+    }
+    for line in [
+        r#""C:\Program Files\PowerShell\7\pwsh.exe" -NoLogo"#,
+        r#""C:\Program Files\Git\cmd\git.exe" log"#,
+        r#"\??\C:\Windows\system32\conhost.exe 0xffffffff -ForceV1"#,
+        r#""C:\Program Files\nodejs\node.exe" "C:\work\server.js""#,
+    ] {
+        assert_eq!(agent_of_command(line, defaults), None, "{line}");
+    }
+}
+
+// T-0502: the Windows word split must not change the answers on macOS and Linux, where `ps`
+// prints a quote or a backslash only when an argument has one.
+#[test]
+fn keeps_the_unix_answers_for_lines_with_a_quote_or_a_backslash() {
+    for (line, agent) in [
+        (r#"claude "fix it"#, Some("claude-code")),
+        (
+            r#"node /usr/lib/node_modules/@openai/codex/bin/codex.js -c 'a="b c"'"#,
+            Some("codex"),
+        ),
+        (r"claude --add-dir /tmp/my\ work", Some("claude-code")),
+        (r"node /opt/homebrew/bin/gemini -i fix\it", Some("gemini")),
+        (r"node /tmp/odd\name.js", None),
+        (r#"bash -c "echo hi""#, None),
+    ] {
+        assert_eq!(agent_of_command(line, defaults), agent, "{line}");
+    }
+}
+
 #[test]
 fn knows_an_agent_by_the_program_configured_for_it() {
     let program_of = |agent: &str| {

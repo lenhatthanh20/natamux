@@ -297,3 +297,60 @@ fn keeps_the_same_agents_through_many_restarts_killed_or_stopped_opened_or_not()
         ]
     );
 }
+
+/// Windows: `agent_runs` of a hand agent (noted by a hook, no launch) reads the process table
+/// with PowerShell. The exit check must not run on the timer thread that flushes every shell.
+#[test]
+fn the_exit_check_of_a_noted_agent_does_not_hold_the_timer_thread() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    use natamux_daemon::shared::scheduler::Scheduler;
+    use natamux_daemon::terminals::open_shells::AgentRuns;
+
+    use super::fixture::setup_on;
+
+    let dir = TempDir::new();
+    let listed = Arc::new(AtomicBool::new(true));
+    let still = Arc::clone(&listed);
+    let (asked, asks) = mpsc::channel();
+    let agent_runs: Arc<AgentRuns> = Arc::new(move |_, _| {
+        let _ = asked.send(());
+        std::thread::sleep(Duration::from_millis(500));
+        still.load(Ordering::SeqCst)
+    });
+    let scheduler = Scheduler::real();
+    let s = setup_on(
+        dir.path(),
+        &[],
+        None,
+        Arc::clone(&scheduler),
+        Some(agent_runs),
+    );
+    s.terminals.start_shell(T, "1");
+    // No program in the foreground: on Windows `in_foreground` is always false.
+    s.shells.note_session(T, "1", "claude-code", "a-1");
+
+    let wait = Duration::from_millis(EXIT_CONFIRM_MS + 3000);
+    asks.recv_timeout(wait).unwrap();
+    let (flushed, flush) = mpsc::channel();
+    let start = Instant::now();
+    scheduler.after(4, move || flushed.send(Instant::now()).unwrap());
+    let at = flush.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert!(at.duration_since(start) < Duration::from_millis(250));
+
+    // Listed: still active after the check.
+    asks.recv_timeout(wait).unwrap();
+    assert!(s.shells.was_running(T, "1"));
+
+    // Gone: plain after the next check.
+    listed.store(false, Ordering::SeqCst);
+    let end = Instant::now() + wait * 2;
+    while s.shells.was_running(T, "1") {
+        assert!(Instant::now() < end, "the agent never went plain");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    s.shells.stop();
+    scheduler.stop();
+}

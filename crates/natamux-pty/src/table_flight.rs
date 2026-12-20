@@ -5,6 +5,22 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::process_table::ProcessTable;
+
+/// Each agent pane asks for the commands of its shell on a timer, so one read serves them all for
+/// a moment.
+const PROCESS_TABLE_TTL: Duration = Duration::from_secs(2);
+
+/// The table every shell shares, and when it was read.
+static PROCESS_TABLE: Flight<ProcessTable> = Flight::new();
+
+/// One table read at a time, by the platform's `read`: the callers that come meanwhile share the
+/// next one. `fresh`: a kill or a leftover check needs the processes of now, from a read that
+/// started after it asked.
+pub fn shared_table(fresh: bool, read: fn() -> ProcessTable) -> Arc<ProcessTable> {
+    PROCESS_TABLE.get(fresh, PROCESS_TABLE_TTL, read)
+}
+
 pub struct Flight<T> {
     state: Mutex<State<T>>,
     ended: Condvar,

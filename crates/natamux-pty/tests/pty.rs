@@ -257,3 +257,53 @@ fn a_dashboard_that_answers_da1_adds_no_input() {
     assert_eq!(answered, 0, "{text:?}");
     assert!(!text.contains("1;2c"), "{text:?}");
 }
+
+// Regression (T-0502): Windows listed no process under a shell, so an agent started by hand there
+// was never found. A copy of PowerShell named codex.exe stands in for the agent.
+#[cfg(windows)]
+#[test]
+fn lists_the_command_lines_of_the_programs_under_a_windows_shell() {
+    let mut plain = shell("commands-plain", &[]);
+    plain.run("Write-Output ('plain' + '-ok')");
+    plain.wait_for("plain-ok\r");
+    let commands = plain.pty.commands().unwrap();
+    assert!(
+        !commands.iter().any(|line| line.contains("codex")),
+        "{commands:?}"
+    );
+
+    let mut shell = shell("commands", &[]);
+    let root = std::env::var("SystemRoot").unwrap();
+    let agent = shell.home.join("codex.exe");
+    std::fs::copy(
+        format!(r"{root}\System32\WindowsPowerShell\v1.0\powershell.exe"),
+        &agent,
+    )
+    .unwrap();
+    shell.run(&format!(
+        "& '{}' -NoProfile -Command Start-Sleep 60",
+        agent.display()
+    ));
+    let start = Instant::now();
+    loop {
+        let commands = shell.pty.commands().unwrap();
+        if commands.iter().any(|line| line.contains("codex.exe")) {
+            break;
+        }
+        assert!(start.elapsed() < WAIT, "{commands:?} {}", shell.text());
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // The shared table the daemon reads lists it too.
+    let read = shell.pty.processes().unwrap();
+    let start = Instant::now();
+    while !shell
+        .pty
+        .commands_in(&read(false))
+        .unwrap()
+        .iter()
+        .any(|line| line.contains("codex.exe"))
+    {
+        assert!(start.elapsed() < WAIT, "not in the shared table");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}

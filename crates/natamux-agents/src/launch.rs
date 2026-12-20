@@ -67,15 +67,12 @@ fn is_runtime(name: &str) -> bool {
     ["node", "bun", "deno"].contains(&name) || SHELL_PROGRAMS.contains(&name)
 }
 
-/// `/usr/lib/node_modules/@openai/codex/bin/codex.js` names the program `codex`.
+/// `/usr/lib/node_modules/@openai/codex/bin/codex.js` names the program `codex`. Windows paths
+/// count on every OS, so tests of Windows process tables run everywhere.
 fn program_name(word: &str) -> &str {
     let trimmed = word.trim_end_matches(['/']);
     let base = trimmed.rsplit('/').next().unwrap_or("");
-    let base = if cfg!(windows) {
-        base.rsplit('\\').next().unwrap_or("")
-    } else {
-        base
-    };
+    let base = base.rsplit('\\').next().unwrap_or("");
     for suffix in [".js", ".cjs", ".mjs", ".exe"] {
         if let Some(stem) = base.strip_suffix(suffix) {
             return stem;
@@ -84,14 +81,34 @@ fn program_name(word: &str) -> &str {
     base
 }
 
+/// The words of a command line. Windows quotes a path with spaces
+/// (`"C:\Program Files\nodejs\node.exe"`), so a quoted part stays in one word, with no quotes.
+fn command_words(line: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quoted = false;
+    for c in js_trim(line).chars() {
+        if c == '"' {
+            quoted = !quoted;
+        } else if !quoted && is_js_space(c) {
+            if !word.is_empty() {
+                words.push(std::mem::take(&mut word));
+            }
+        } else {
+            word.push(c);
+        }
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words
+}
+
 /// The agent a command line runs, by its program: the one configured for an agent or the default.
 /// After a runtime, the script counts.
 pub fn agent_of_command(line: &str, program_of: impl Fn(&str) -> String) -> Option<&'static str> {
-    let words: Vec<&str> = js_trim(line)
-        .split(is_js_space)
-        .filter(|word| !word.is_empty())
-        .collect();
-    let first = program_name(words.first().copied().unwrap_or(""));
+    let words = command_words(line);
+    let first = program_name(words.first().map_or("", String::as_str));
     let script = words.iter().skip(1).find(|word| !word.starts_with('-'));
     let name = match script {
         Some(script) if is_runtime(first) => program_name(script),

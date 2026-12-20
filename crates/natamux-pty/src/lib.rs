@@ -17,7 +17,7 @@ mod sandbox_landlock;
 pub mod sandbox_plan;
 pub mod sandbox_sweep;
 pub mod shell_command;
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 mod table_flight;
 #[cfg(unix)]
 mod unix;

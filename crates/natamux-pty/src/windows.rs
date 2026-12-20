@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::io::{self, ErrorKind, Read, Write};
+use std::os::windows::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,15 +15,26 @@ use alacritty_terminal::event::{OnResize, WindowSize};
 use alacritty_terminal::tty::{self, ChildEvent, EventedPty, EventedReadWrite, Options, Shell};
 
 use crate::da1::{DA1_ANSWER, Da1Filter};
+use crate::process_table::{ProcessTable, TableReader};
 use crate::pty::{Pty, PtyEvents, Signal, SpawnOptions};
 use crate::queued_input::{Input, take_queued};
 use crate::shell_command::shell_command;
+use crate::table_flight::shared_table;
 
 /// The ConPTY output pipe does not block, and waiting on it needs a poller. A short sleep when it
 /// is empty keeps one shell cheap. shortcut: up to IDLE_POLL of extra delay on the first output
 /// after a quiet moment; use alacritty's poller if typing feels slow on Windows.
 const BUSY_POLL: Duration = Duration::from_millis(1);
 const IDLE_POLL: Duration = Duration::from_millis(5);
+/// No console window flashes up for the table read.
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+/// Prints the process table in the `ps -o pid=,ppid=,stat=,args=` format of `ProcessTable::parse`.
+const TABLE_SCRIPT: &str = concat!(
+    "[Console]::OutputEncoding=[Text.Encoding]::UTF8; ",
+    "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} S {2}' -f ",
+    "$_.ProcessId,$_.ParentProcessId,",
+    r"($(if ($_.CommandLine) {$_.CommandLine} else {$_.Name}) -replace '[\r\n]',' ') }",
+);
 
 pub fn spawn(options: SpawnOptions) -> io::Result<Box<dyn Pty>> {
     if options.isolation.is_some() {
@@ -101,6 +113,49 @@ impl Pty for WindowsPty {
                 .stderr(Stdio::null())
                 .status();
         }
+    }
+
+    /// A fresh table: a one-off caller wants what runs now. The daemon shares one through
+    /// `processes`.
+    fn commands(&self) -> Option<Vec<String>> {
+        self.commands_in(&read_processes(true))
+    }
+
+    fn commands_in(&self, table: &ProcessTable) -> Option<Vec<String>> {
+        let pid = i32::try_from(self.pid?).ok()?;
+        Some(table.commands_under(pid))
+    }
+
+    /// Only the agent lookups read a table here. A kill is `taskkill /T` and needs none, so a
+    /// fresh read (a close) gets an empty table at once instead of waiting for PowerShell.
+    fn processes(&self) -> Option<TableReader> {
+        Some(Arc::new(|fresh| {
+            if fresh {
+                Arc::new(ProcessTable::default())
+            } else {
+                read_processes(false)
+            }
+        }))
+    }
+}
+
+fn read_processes(fresh: bool) -> Arc<ProcessTable> {
+    shared_table(fresh, read_table)
+}
+
+/// A failed read gives an empty table: no agent is found, nothing breaks.
+fn read_table() -> ProcessTable {
+    let out = Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", TABLE_SCRIPT])
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output();
+    match out {
+        Ok(out) if out.status.success() => {
+            ProcessTable::parse(&String::from_utf8_lossy(&out.stdout))
+        }
+        _ => ProcessTable::default(),
     }
 }
 

@@ -36,7 +36,8 @@ pub struct EchoPty {
     pub written: Arc<Mutex<Vec<String>>>,
     pub sizes: Arc<Mutex<Vec<(u16, u16)>>>,
     killed: Arc<AtomicBool>,
-    /// The program in the foreground; "bash" until a test sets another.
+    /// The program in the foreground; "bash" until a test sets another. Empty: none is known, as
+    /// on Windows.
     program: Arc<Mutex<String>>,
     commands: Arc<Mutex<Option<Vec<String>>>>,
     events: Sender<Event>,
@@ -121,7 +122,8 @@ impl Pty for EchoSide {
     }
 
     fn foreground(&self) -> Option<String> {
-        Some(self.handle.program.lock().unwrap().clone())
+        let program = self.handle.program.lock().unwrap().clone();
+        (!program.is_empty()).then_some(program)
     }
 
     fn commands(&self) -> Option<Vec<String>> {

@@ -2,6 +2,7 @@
 //! of `open-shells.ts`).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use natamux_agents::custom::agent_kind;
 
@@ -273,17 +274,28 @@ impl OpenShells {
                     return;
                 }
             }
-            let quit = this
-                .options
-                .agent_runs
-                .as_ref()
-                .is_some_and(|runs| !runs(&task, &name));
-            if quit {
-                this.lock().active.remove(&timer_key);
-                this.set(&task, &name, PLAIN);
-            } else {
-                this.watch_exit(&task, &name);
-            }
+            // On Windows `agent_runs` may read the process table with PowerShell: never on the
+            // timer thread, which flushes the output of every shell.
+            let scheduler = Arc::clone(&this.options.scheduler);
+            scheduler.off_thread(move || {
+                let quit = this
+                    .options
+                    .agent_runs
+                    .as_ref()
+                    .is_some_and(|runs| !runs(&task, &name));
+                // A note while the check ran started a newer watch: that one decides.
+                let state = this.lock();
+                if state.stopped || state.exit_timers.contains_key(&timer_key) {
+                    return;
+                }
+                drop(state);
+                if quit {
+                    this.lock().active.remove(&timer_key);
+                    this.set(&task, &name, PLAIN);
+                } else {
+                    this.watch_exit(&task, &name);
+                }
+            });
         });
         state.exit_timers.insert(key, timer);
     }

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use natamux_daemon::shared::event_bus::{DaemonMessage, EventBus};
 use natamux_daemon::shared::scheduler::Scheduler;
 use natamux_daemon::terminals::open_shells::{
-    AgentIn, OpenShells, OpenShellsOptions, SaveShells, ShellsView,
+    AgentIn, AgentRuns, OpenShells, OpenShellsOptions, SaveShells, ShellsView,
 };
 use natamux_daemon::terminals::shell_files::{
     OpenShell, open_shells_path, read_open_shells, save_open_shells,
@@ -186,7 +186,17 @@ pub fn setup(dir: &Path) -> Setup {
 }
 
 pub fn setup_with(dir: &Path, ended_tasks: &[&str], agent_in: Option<Arc<AgentIn>>) -> Setup {
-    let scheduler = Scheduler::manual();
+    setup_on(dir, ended_tasks, agent_in, Scheduler::manual(), None)
+}
+
+/// `agent_runs` None: an agent runs where a program other than the shell is in the foreground.
+pub fn setup_on(
+    dir: &Path,
+    ended_tasks: &[&str],
+    agent_in: Option<Arc<AgentIn>>,
+    scheduler: Arc<Scheduler>,
+    agent_runs: Option<Arc<AgentRuns>>,
+) -> Setup {
     let bus = EventBus::new();
     let terminals = Arc::new(FakeTerminals {
         bus: Arc::clone(&bus),
@@ -219,13 +229,14 @@ pub fn setup_with(dir: &Path, ended_tasks: &[&str], agent_in: Option<Arc<AgentIn
             asks.fetch_add(1, Ordering::SeqCst);
             ended_check.lock().unwrap().iter().any(|t| t == task)
         }),
-        // An agent runs where a program other than the shell is in the foreground.
-        agent_runs: Some(Arc::new(move |task, terminal| {
-            running
-                .programs
-                .lock()
-                .unwrap()
-                .contains_key(&format!("{task}/{terminal}"))
+        agent_runs: Some(agent_runs.unwrap_or_else(|| -> Arc<AgentRuns> {
+            Arc::new(move |task: &str, terminal: &str| {
+                running
+                    .programs
+                    .lock()
+                    .unwrap()
+                    .contains_key(&format!("{task}/{terminal}"))
+            })
         })),
         agent_in,
         save: Some(save),

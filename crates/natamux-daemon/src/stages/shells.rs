@@ -191,7 +191,8 @@ impl StageRun {
     /// A prompt goes into a running agent only. Pasted into a shell, its lines would run as
     /// commands. An agent runs when the program in the foreground is not a shell (an agent
     /// started here, by hand, or before a restart), or for a short time after this daemon
-    /// started one.
+    /// started one. Windows names no foreground program, so there a known agent under the shell
+    /// counts. May run `ps` on Windows.
     pub fn agent_runs(&self, task_id: &str, terminal: &str) -> bool {
         let shell = key(task_id, terminal);
         if !self.options.terminals.is_open(task_id, terminal) {
@@ -211,7 +212,10 @@ impl StageRun {
             return true;
         }
         let Some(at) = launched_at else {
-            return false;
+            // Gated on Windows: a failed foreground read elsewhere keeps its answer.
+            return self.options.windows
+                && program.is_none()
+                && self.agent_in(task_id, terminal).is_some();
         };
         // Some platforms name only the shell (Windows does), so an agent started here counts.
         program.is_none() || self.options.windows || self.now() - at < LAUNCH_GRACE_MS

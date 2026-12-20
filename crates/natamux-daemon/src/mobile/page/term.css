@@ -26,8 +26,10 @@
 .sb{font-weight:600}.si{font-style:italic}.su{text-decoration:underline}.ss{text-decoration:line-through}
 .su.ss{text-decoration:underline line-through}
 /* ---- a run is as wide as its grid columns (runs.js sets the width), so a column is at the same place
-   in every row whatever font draws a character; full row height, so the backgrounds of rows touch ---- */
-.run{display:inline-block;box-sizing:content-box;height:1.3em;vertical-align:top;overflow:hidden;
+   in every row whatever font draws a character; full row height, so the backgrounds of rows touch.
+   The height comes from the line box, not 1.3em: with a minimum font size, em stays the asked size
+   while the row follows the drawn one, and page colour showed between rows (T-0502) ---- */
+.run{display:inline-block;box-sizing:content-box;height:auto;vertical-align:top;overflow:hidden;
  padding:0 1px 1px 0;margin:0 -1px -1px 0}
 /* The 1 px of padding lies under the next run and the next row, so no line of the page colour shows
    where two backgrounds meet at a part of a pixel. The last run of a row adds no width to the grid. */
