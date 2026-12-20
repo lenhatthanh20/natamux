@@ -13,7 +13,11 @@ const FONT: &str = "font/ttf";
 
 macro_rules! lilex {
     ($face:literal) => {
-        concat!("../../../natamux-app/assets/fonts/lilex/Lilex-", $face, ".ttf")
+        concat!(
+            "../../../natamux-app/assets/fonts/lilex/Lilex-",
+            $face,
+            ".ttf"
+        )
     };
 }
 

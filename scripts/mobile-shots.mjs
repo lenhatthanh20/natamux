@@ -2135,9 +2135,11 @@ const gridLook = (page) => page.evaluate(() => {
       bg: runs.some((x) => x.style.backgroundColor !== "") };
   });
   const g = { font: parseFloat(getComputedStyle(document.querySelector("#lines")).fontSize),
-    cell: document.querySelector("#gauge").getBoundingClientRect().width / 10, pan: term.scrollWidth > term.clientWidth + 1,
+    cell: 0, pan: term.scrollWidth > term.clientWidth + 1,
     left: term.scrollLeft, tl: t.left, tr: t.right,
     bar: document.querySelector("#panbar").hidden ? 0 : document.querySelector("#panbar").getBoundingClientRect().height, chips: document.querySelectorAll("#chips .qchip").length, rows };
+  const gauge = document.querySelector("#gauge"); // drawn at its own fixed font size
+  g.cell = gauge.getBoundingClientRect().width / 10 / parseFloat(getComputedStyle(gauge).fontSize) * g.font;
   term.scrollTo({ left: 200, behavior: "instant" });
   g.moved = term.scrollLeft > 0;
   term.scrollTo({ left: 0, behavior: "instant" });

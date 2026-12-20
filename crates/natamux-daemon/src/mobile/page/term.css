@@ -68,8 +68,10 @@
 .hold{margin:8px 2px 0;padding:8px 10px;border-radius:10px;background:var(--warn-bg);color:var(--warn);font-size:12px}
 .hold b{display:block}
 .hold button{padding:4px 0;border:0;background:none;color:var(--accent);font-weight:600;cursor:pointer}
-/* ---- a hidden run of 10 cells in the lines' font gives the cell width (term.js fitFont) ---- */
-.gauge{position:absolute;visibility:hidden;white-space:pre;pointer-events:none}
+/* ---- a hidden run of 10 cells in the lines' font gives the cell width (term.js fitFont) ----
+   At a fixed 40 px: at the small grid font, Chrome on Linux rounds each letter to a whole px. */
+.lines.gauge{position:absolute;height:0;overflow:hidden;visibility:hidden;white-space:pre;pointer-events:none;
+ font-size:40px}
 /* ---- Lilex, the built-in font of the desktop terminal, so the phone draws the same letters ---- */
 @font-face{font-family:Lilex;src:url("lilex-regular.ttf") format("truetype");font-display:swap}
 @font-face{font-family:Lilex;font-weight:700;src:url("lilex-bold.ttf") format("truetype");font-display:swap}
