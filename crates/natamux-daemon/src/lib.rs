@@ -57,6 +57,7 @@ pub mod http {
         pub mod support;
         pub mod tasks;
         pub mod terminals;
+        pub mod workspace_body;
         pub mod workspace_files;
         pub mod workspace_rights;
         pub mod workspace_search;

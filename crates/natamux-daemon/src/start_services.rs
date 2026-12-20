@@ -3,17 +3,22 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
+use natamux_agents::hooks::Signal;
 use natamux_git::gh::default_run_gh;
 use natamux_proto::tasks::task::Task;
+use natamux_pty::Env;
 use natamux_store::task_index::TaskIndex;
 use serde_json::{Value, json};
 
-use super::TaskStore;
+use super::{Cells, TaskStore};
 use crate::agents::generic_signals::GenericSignals;
+use crate::agents::hook_service::{HookOptions, HookService};
 use crate::agents::idle_pause::{IdlePause, IdlePauseOptions, PausableShells};
 use crate::agents::runner::AgentRunner;
-use crate::config::Config;
+use crate::agents::usage_service::{UsageOptions, UsageService};
+use crate::config::{Config, home_of};
 use crate::github::issue_importer::{IssueImporter, IssueImporterOptions};
 use crate::github::issue_linker::{IssueLinker, IssueLinkerOptions, LinkError};
 use crate::github::pull_request_watcher::{PullRequestWatcher, PullRequestWatcherOptions};
@@ -291,4 +296,61 @@ pub(super) fn task_store(config: &Config) -> std::io::Result<TaskStore> {
         jobs,
         bus,
     })
+}
+
+/// Agents write the last model call of a turn to their file just after its hook: seen up to 1 s
+/// later on real Claude Code and Copilot files.
+const USAGE_READ_DELAY: Duration = Duration::from_secs(2);
+
+/// The hook service and the usage service it tells of each turn.
+pub(super) fn hook_services(
+    config: &Config,
+    env: &Env,
+    store: &TaskStore,
+    stages: &StageRunner,
+    open_shells: &Arc<OpenShells>,
+    cells: &Cells,
+) -> (Arc<HookService>, Arc<UsageService>) {
+    let home = home_of(env);
+    let usage = Arc::new(UsageService::new(UsageOptions {
+        data_dir: config.data_dir.clone(),
+        bus: Some(Arc::clone(&store.bus)),
+        home: home.clone(),
+        read_delay: USAGE_READ_DELAY,
+    }));
+    let noted = Arc::clone(open_shells);
+    let seen = Arc::clone(&usage);
+    let changed = Arc::clone(&cells.workspaces);
+    let idle = Arc::clone(&cells.idle);
+    let hooks = Arc::new(HookService::new(
+        store.tasks.clone(),
+        Arc::new(stages.clone()),
+        HookOptions {
+            bus: Some(Arc::clone(&store.bus)),
+            workspace_changed: Some(Arc::new(move |task_id: &str| {
+                if let Some(workspaces) = changed.get() {
+                    workspaces.touch(task_id);
+                }
+            })),
+            session_seen: Some(Arc::new(
+                move |task: &str, terminal: &str, agent: &str, session: &str| {
+                    noted.note_session(task, terminal, agent, session);
+                },
+            )),
+            signal_seen: Some(Arc::new(
+                move |task: &str, terminal: &str, signal: Signal| {
+                    if let Some(idle) = idle.get() {
+                        idle.note_signal(task, terminal, signal);
+                    }
+                },
+            )),
+            usage_seen: Some(Arc::new(
+                move |task: &str, stage: Option<&str>, agent: &str, transcript: &str| {
+                    seen.seen(task, stage, agent, transcript);
+                },
+            )),
+            home,
+        },
+    ));
+    (hooks, usage)
 }

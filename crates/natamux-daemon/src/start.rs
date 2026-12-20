@@ -3,12 +3,10 @@
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::Duration;
 
 use natamux_agents::hook_files::{
     WorkspaceHooks, claude_code_status_line, gemini_hook_settings, hook_file_text_of,
 };
-use natamux_agents::hooks::Signal;
 use natamux_agents::trust::trust_paths;
 use natamux_core::agents::hook_settings::claude_code_hook_settings;
 use natamux_core::workspaces::private_dir::private_dir;
@@ -17,10 +15,10 @@ use natamux_stages::ci_check::GhCi;
 use tokio::task::JoinHandle;
 
 use crate::agents::generic_signals::GenericSignals;
-use crate::agents::hook_service::{HookOptions, HookService};
+use crate::agents::hook_service::HookService;
 use crate::agents::idle_pause::IdlePause;
 use crate::agents::runner::{AgentLaunch, AgentRunner, AgentRunnerOptions};
-use crate::agents::usage_service::{UsageOptions, UsageService};
+use crate::agents::usage_service::UsageService;
 use crate::config::{Config, home_dir, home_of, shell_env};
 use crate::http::server::{AppState, bind, serve};
 use crate::projects::repos::Repos;
@@ -261,63 +259,6 @@ fn open_shells(
     })
 }
 
-/// Agents write the last model call of a turn to their file just after its hook: seen up to 1 s
-/// later on real Claude Code and Copilot files.
-const USAGE_READ_DELAY: Duration = Duration::from_secs(2);
-
-/// The hook service and the usage service it tells of each turn.
-fn hook_services(
-    config: &Config,
-    env: &Env,
-    store: &TaskStore,
-    stages: &StageRunner,
-    open_shells: &Arc<OpenShells>,
-    cells: &Cells,
-) -> (Arc<HookService>, Arc<UsageService>) {
-    let home = home_of(env);
-    let usage = Arc::new(UsageService::new(UsageOptions {
-        data_dir: config.data_dir.clone(),
-        bus: Some(Arc::clone(&store.bus)),
-        home: home.clone(),
-        read_delay: USAGE_READ_DELAY,
-    }));
-    let noted = Arc::clone(open_shells);
-    let seen = Arc::clone(&usage);
-    let changed = Arc::clone(&cells.workspaces);
-    let idle = Arc::clone(&cells.idle);
-    let hooks = Arc::new(HookService::new(
-        store.tasks.clone(),
-        Arc::new(stages.clone()),
-        HookOptions {
-            bus: Some(Arc::clone(&store.bus)),
-            workspace_changed: Some(Arc::new(move |task_id: &str| {
-                if let Some(workspaces) = changed.get() {
-                    workspaces.touch(task_id);
-                }
-            })),
-            session_seen: Some(Arc::new(
-                move |task: &str, terminal: &str, agent: &str, session: &str| {
-                    noted.note_session(task, terminal, agent, session);
-                },
-            )),
-            signal_seen: Some(Arc::new(
-                move |task: &str, terminal: &str, signal: Signal| {
-                    if let Some(idle) = idle.get() {
-                        idle.note_signal(task, terminal, signal);
-                    }
-                },
-            )),
-            usage_seen: Some(Arc::new(
-                move |task: &str, stage: Option<&str>, agent: &str, transcript: &str| {
-                    seen.seen(task, stage, agent, transcript);
-                },
-            )),
-            home,
-        },
-    ));
-    (hooks, usage)
-}
-
 /// `env`: the daemon's own environment, the base of the shells' one.
 pub async fn start(
     config: &Config,
@@ -380,7 +321,8 @@ pub async fn start(
     );
     let _ = cells.workspaces.set(Arc::clone(&workspaces));
     workspaces.index_all();
-    let (hooks, usage) = hook_services(config, env, &store, &stages, &open_shells, &cells);
+    let (hooks, usage) =
+        services::hook_services(config, env, &store, &stages, &open_shells, &cells);
     let _ = cells.hooks.set(Arc::clone(&hooks));
     let idle_pause = services::idle_pause(
         config,

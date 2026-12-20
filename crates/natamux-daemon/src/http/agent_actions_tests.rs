@@ -77,6 +77,7 @@ fn product(options: &[Vec<String>]) -> Vec<Vec<String>> {
 fn every_route_of_the_router_is_classified_or_denied_never_both() {
     let mut routes = routes_in(include_str!("server.rs"));
     routes.extend(routes_in(include_str!("routes/workspace_rights.rs")));
+    routes.extend(routes_in(include_str!("routes/workspace_body.rs")));
     assert!(routes.len() > 80, "the parser found only {}", routes.len());
     for (method, parts) in routes {
         let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
