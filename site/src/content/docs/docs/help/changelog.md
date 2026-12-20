@@ -7,6 +7,11 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.7.2 (2026-12-20)
+
+- The phone never changes the size of a terminal. It draws the terminal as the computer has it, scaled to the phone width, and scrolls sideways when it is wider. "Fit to phone" is gone.
+- The phone terminal draws in Lilex, shows an agent's question and input area like the terminal, uses solid run backgrounds, and has ligatures off.
+
 ## v1.7.1 (2026-12-20)
 
 - While the phone shows a terminal, the terminal fits the phone screen. The Mac takes the size back.
