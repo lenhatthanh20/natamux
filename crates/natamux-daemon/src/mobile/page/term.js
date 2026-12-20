@@ -19,6 +19,9 @@ const askRow = (line) => askText(line).endsWith("?");
 
 // The plain text of screen lines (runs.js `line`), for the rules below.
 const texts = (lines) => lines.map((l) => l.text);
+// The texts the question rules read: a task's lines without the agent's input area, the last `tail`
+// rows (app.js loadScreen). The area is drawn, but its box and status rows are no question or footer.
+const asks = (t) => texts(t.tail ? t.term.slice(0, Math.max(0, t.term.length - t.tail)) : t.term);
 
 // The first row of the question that ends at row qi. Agents wrap a long reply with hard rows, so
 // the rows above belong to it up to a blank row, an option, or a row indented less (its first row).
@@ -54,6 +57,8 @@ function parse(lines) {
     options.push({ send: m[1], num: m[1], text: m[2].trim() });
     end = Math.max(end, i); // a blank line may sit between the question and its options
   }
+  // A long option wraps onto the next grid row: the card covers it; the chip keeps the first row.
+  while (end + 1 < lines.length && !isBlank(lines[end + 1]) && !OPTION.test(unbox(lines[end + 1]).trimEnd())) end++;
   // ctx: all screen text up to the menu (the screen holds at most 80 lines), so any changed line counts.
   const ctx = [];
   for (let i = end; i >= 0; i--) if (!isBlank(lines[i])) ctx.unshift(lines[i].trim());
@@ -92,14 +97,25 @@ function lastText(lines) {
 const questionLast = (lines, q) => !!q && q.end >= lastText(lines);
 
 // DOM builders for the terminal pane. Text only ever goes through textContent.
-// While the agent waits, its question and options become one card; older lines step back.
+// The rows of the agent's question get a mark and no look of their own: the terminal reads as on
+// the desktop (T-0498). The pill stays off these rows, and the chips answer them.
 function markCard(els, q) {
-  els.forEach((e) => e.classList.remove("ln-q", "q-first", "q-ask", "q-last", "ln-dim"));
-  if (!q) return;
-  els.forEach((e, i) => { if (i < q.qs) e.classList.add("ln-dim"); else if (i <= q.end) e.classList.add("ln-q"); });
-  els[q.qs].classList.add("q-first");
-  for (let i = q.qs; i <= q.qi; i++) els[i].classList.add("q-ask");
-  els[q.end].classList.add("q-last");
+  els.forEach((e, i) => e.classList[q && i >= q.qs && i <= q.end ? "add" : "remove"]("ln-q"));
+}
+// A thin bar for the sideways pan of a wide grid: phones hide their own scrollbars. Gives a
+// function that sets the bar again after the grid changed.
+function panBar(term, bar) {
+  const sync = () => {
+    const all = term.scrollWidth, see = term.clientWidth;
+    bar.hidden = !(see > 0 && all > see + 1);
+    if (bar.hidden) return;
+    // The thumb is as wide as the part in view; a translate counts in its own width.
+    bar.firstElementChild.style.width = (see / all) * 100 + "%";
+    bar.firstElementChild.style.transform = `translateX(${(term.scrollLeft / see) * 100}%)`;
+  };
+  term.addEventListener("scroll", sync, { passive: true });
+  new ResizeObserver(sync).observe(term);
+  return sync;
 }
 function chipEl(c) {
   const b = document.createElement("button");
@@ -158,9 +174,10 @@ const waitEl = (word) => {
 // The terminal pane: lines, the question card and the answer chips. Chips only fill the reply
 // field; Send sends. After a reply, a chip leads to the next waiting task.
 // needs() says whether the terminal on screen waits for the user.
-function pane({ term, lines, chipsEl, fol, fx, task, needs, others, sent, fresh }) {
-  const p = { q: null };
-  const lineNode = (x, play) => { const d = R.lineEl(x); if (play) fx.anim(d, "ln-in"); return d; };
+function pane({ term, lines, bar, chipsEl, fol, fx, task, needs, others, sent, fresh }) {
+  const p = { q: null }, pan = panBar(term, bar);
+  let cell = 6; // px of one grid column; app.js sets it from the font (fitFont)
+  const lineNode = (x, play) => { const d = R.lineEl(x, cell); if (play) fx.anim(d, "ln-in"); return d; };
   function renderChips() {
     const t = task();
     let items = [], key = "", next = 0;
@@ -184,10 +201,11 @@ function pane({ term, lines, chipsEl, fol, fx, task, needs, others, sent, fresh 
     els.forEach((b, i) => { b.style.animationDelay = i * 30 * fx.M() + "ms"; fx.anim(b, "pop"); });
   }
   p.refresh = () => {
-    p.q = needs() ? parse(texts(task().term)) : null;
+    p.q = needs() ? parse(asks(task())) : null;
     markCard([...lines.children], p.q);
     renderChips();
     fol.sync();
+    pan();
   };
   p.show = (t) => {
     lines.replaceChildren(...t.term.map((x) => lineNode(x, false)));
@@ -205,6 +223,12 @@ function pane({ term, lines, chipsEl, fol, fx, task, needs, others, sent, fresh 
     }
     p.refresh();
     if (follow) fol.end(); else fol.note(arr.length);
+  };
+  // A new font: the runs keep their columns, and a view that follows the end stays there.
+  p.cell = (c) => {
+    if (c === cell) return;
+    cell = c; R.widen(lines, c); pan();
+    if (fol.follow) fol.end(true);
   };
   // The screen was redrawn or edited in place: show it as it is, with no per-line motion.
   p.rebuild = (next) => {
@@ -396,31 +420,36 @@ function applyRow(t, a) {
     waits: a.waits === "approve" ? "approve" : null });
 }
 
-// The grid that fits the terminal area (T-0496): the shell takes this size while the phone shows it.
-// null when the area is not laid out (hidden), so no size is sent.
+// The font that fits the shell's grid to the width of the terminal area: the phone never sets the
+// grid (T-0498). per: the cell width per px of font. Under 7 px the grid pans sideways instead.
+// null when the area is not laid out (hidden).
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-function fitGrid(width, height, cell, lineH) {
-  if (!(width > 0 && height > 0 && cell > 0 && lineH > 0)) return null;
-  return { cols: clamp(Math.floor(width / cell), 20, 200), rows: clamp(Math.floor(height / lineH), 8, 120) };
+function fontFor(width, cols, per) {
+  if (!(width > 0 && cols > 0 && per > 0)) return null;
+  const font = clamp(Math.floor((width / (cols * per)) * 100) / 100, 7, 13);
+  return { font, pan: cols * per * font > width + 0.5 };
 }
-// The grid of the terminal area between header and composer, in cells of the lines' font. The
-// gauge is a hidden run of 10 cells in that font.
-function measure(term, lines, gauge) {
-  const cs = getComputedStyle(term), pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-  return fitGrid(lines.clientWidth, term.clientHeight - pad, gauge.getBoundingClientRect().width / 10,
-    parseFloat(getComputedStyle(lines).lineHeight));
+// Sets --term-font on the terminal area for a grid of `cols` columns; gives the cell width in px,
+// or null. The gauge is a hidden run of 10 cells in the lines' font.
+function fitFont(term, lines, gauge, cols) {
+  // A view that slides in is scaled: the rect has the scale, clientWidth has not.
+  const scale = lines.offsetWidth > 0 ? lines.getBoundingClientRect().width / lines.offsetWidth || 1 : 1;
+  const per = gauge.getBoundingClientRect().width / scale / 10 / parseFloat(getComputedStyle(gauge).fontSize);
+  const f = fontFor(lines.clientWidth, cols, per);
+  if (!f) return null;
+  term.style.setProperty("--term-font", f.font + "px");
+  return per * f.font;
 }
-// The line over the terminal. taken: the Mac took the size back, so "Fit to phone" shows (fit).
-function caption(noShell, capAt, taken, now) {
-  if (noShell) return { text: "The terminal is not open on the Mac", fit: false };
-  if (!capAt) return { text: "Loading the screen", fit: false };
-  if (taken) return { text: "Sized for the Mac \u00b7 ", fit: true };
+// The line over the terminal.
+function caption(noShell, capAt, now) {
+  if (noShell) return "The terminal is not open on the Mac";
+  if (!capAt) return "Loading the screen";
   const c = Math.floor((now - capAt) / 1000);
-  return { text: "Last 80 lines, updated " + (c < 2 ? "just now" : c + " s ago"), fit: false };
+  return "Last 80 lines, updated " + (c < 2 ? "just now" : c + " s ago");
 }
 
 const api = {
-  fitGrid, measure, caption, applyTasks, applyRow, arrivals, texts, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
+  fontFor, fitFont, caption, applyTasks, applyRow, arrivals, texts, asks, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
   h, ic, age, waitWord, stateEl, projEl, waitEl, fileRows, pane, listView,
 };
 if (typeof module !== "undefined") module.exports = api;

@@ -6,7 +6,6 @@ import fs from "node:fs";
 
 const runs = createRequire(import.meta.url)("../../src/mobile/page/runs.js");
 const plan = (...rs) => runs.plan(runs.line(rs));
-const texts = (p) => p.parts.map((x) => (x.rule ? "<rule>" : x.t));
 
 test("line: plain text and a key of text and style; bad runs are dropped", () => {
   const l = runs.line([{ t: "ab", fg: 1 }, null, { t: 5 }, { t: "c" }]);
@@ -23,6 +22,14 @@ test("screenLines: the last 80 lines, no empty lines at the end; a bad answer ha
   assert.equal(lines[79].text, "line 199");
   assert.deepEqual(runs.screenLines([[], []]), []);
   assert.deepEqual(runs.screenLines(undefined), []);
+});
+
+test("screenLines: rows with only a background stay; on the alternate screen every row stays", () => {
+  const block = [[{ t: "> fix it", bg: 8 }], [{ t: "        ", bg: 8 }], [{ t: "  ", x: true }], [], [{ t: "  " }]];
+  assert.deepEqual(runs.screenLines(block).map((l) => l.text), ["> fix it", "        ", "  "]);
+  const full = [[{ t: "head" }], [], [{ t: "  " }], [{ t: "footer" }], [], []];
+  assert.equal(runs.screenLines(full, true).length, 6);
+  assert.equal(runs.screenLines(full, false).length, 4);
 });
 
 test("css: theme colours, the 256 colour cube, the gray ramp and hex", () => {
@@ -58,43 +65,56 @@ test("look: inverse swaps the colours, dim is 70 % of the text colour", () => {
     { cls: "", color: "color-mix(in srgb,var(--t3,var(--a3)) 70%,transparent)", back: null });
 });
 
-test("plan: a row of box characters is one rule in its colour", () => {
-  assert.deepEqual(plan({ t: "╭──────────╮", fg: 8 }), { rule: true, bx: "var(--a8)", parts: [] });
-  assert.deepEqual(plan({ t: "  ────────  " }), { rule: true, bx: null, parts: [] });
-  assert.equal(plan({ t: "├────┼────┤", fg: "#405060" }).bx, "#405060");
-  // The empty row of a frame is a row with a border, not a second rule.
-  const empty = plan({ t: "│        │", fg: 8 });
-  assert.equal(empty.rule, false);
-  assert.equal(empty.box, true);
+test("plan: box characters stay text, one part per run, never a rule or a flex row", () => {
+  const p = plan({ t: "── Plan ", b: true }, { t: "──────────────", fg: 8 }, { t: " long text after the rule" });
+  assert.deepEqual(p.map((x) => x.t), ["── Plan ", "──────────────", " long text after the rule"]);
+  assert.deepEqual(p.map((x) => x.w), [8, 14, 25]);
+  for (const x of p) assert.deepEqual(Object.keys(x).sort(), ["back", "cls", "color", "t", "w"]);
+  assert.deepEqual(plan({ t: "error", fg: 9, b: true }, { t: ": mismatched types" }), [
+    { t: "error", w: 5, cls: "f9 sb", color: null, back: null },
+    { t: ": mismatched types", w: 18, cls: "", color: null, back: null }]);
 });
 
-test("plan: 4 or more box characters inside text become a rule that fills the line", () => {
-  const p = plan({ t: "── Plan ", b: true }, { t: "──────────────", fg: 8 });
-  assert.equal(p.flex, true);
-  assert.deepEqual(texts(p), ["── Plan ", "<rule>"]);
-  assert.equal(p.parts[1].bx, "var(--a8)");
-  assert.deepEqual(texts(plan({ t: "ab ───── cd ──── ef" })), ["ab ", "<rule>", " cd ", "<rule>", " ef"]);
-  assert.equal(plan({ t: "a ─── b" }).flex, false); // 3 fit on a line as text
+test("plan: the columns of a run are w when sent, else its code points", () => {
+  assert.equal(plan({ t: "Tiếng Việt" })[0].w, 10); // precomposed letters: one code point, one column
+  assert.equal(plan({ t: "日本", w: 4 })[0].w, 4);
+  assert.equal(plan({ t: "e\u0301", w: 1 })[0].w, 1);
+  assert.equal(plan({ t: "\u{1f600}" })[0].w, 1); // one code point, not two UTF-16 units
+  assert.equal(plan({ t: "ab", w: -1 })[0].w, 2); // a bad w is not used
+  assert.equal(plan({ t: "ab", w: 1.5 })[0].w, 2);
+  assert.equal(plan({ t: "" })[0].w, 0);
 });
 
-test("plan: a bar at the start or the end becomes a left border", () => {
-  const p = plan({ t: "│", fg: 8 }, { t: " > Fix login timeout      " }, { t: "│", fg: 8 });
-  assert.equal(p.box, true);
-  assert.equal(p.bx, "var(--a8)");
-  assert.equal(p.parts.map((x) => x.t).join("").trimEnd(), " > Fix login timeout");
-  const one = plan({ t: "│ quoted text" });
-  assert.equal(one.box, true);
-  assert.equal(one.parts.map((x) => x.t).join(""), " quoted text");
-  // A bar inside the text stays text.
-  const mid = plan({ t: "a │ b" });
-  assert.equal(mid.box, false);
-  assert.deepEqual(texts(mid), ["a │ b"]);
+// A small stand-in for the DOM lineEl uses: createElement, append, style, textContent.
+function fakeDom() {
+  globalThis.document = {
+    documentElement: {},
+    createElement: (tag) => ({ tag, className: "", style: {}, kids: [], textContent: "", append(...k) { this.kids.push(...k); } }),
+  };
+  globalThis.matchMedia = () => ({ matches: false });
+  globalThis.getComputedStyle = () => ({ getPropertyValue: () => "" });
+}
+
+test("lineEl: one row element, every run a span as wide as its columns", () => {
+  fakeDom();
+  const row = runs.lineEl(runs.line([{ t: "────" }, { t: " Tiếng Việt", fg: 2 }, { t: "日本", w: 4, bg: 8 }]), 6.5);
+  assert.equal(row.tag, "div");
+  assert.equal(row.className, "ln");
+  assert.deepEqual(row.kids.map((k) => k.tag), ["span", "span", "span"]);
+  assert.deepEqual(row.kids.map((k) => k.className), ["run", "run f2", "run b8"]);
+  assert.deepEqual(row.kids.map((k) => k.textContent), ["────", " Tiếng Việt", "日本"]);
+  assert.deepEqual(row.kids.map((k) => k.style.width), ["26px", "71.5px", "26px"]);
+  // A new font: the same columns at the new cell width.
+  runs.widen({ querySelectorAll: () => row.kids }, 7);
+  assert.deepEqual(row.kids.map((k) => k.style.width), ["28px", "77px", "28px"]);
 });
 
-test("plan: plain and styled text keeps its runs", () => {
-  const p = plan({ t: "error", fg: 9, b: true }, { t: ": mismatched types" });
-  assert.deepEqual(p, { rule: false, box: false, bx: null, flex: false, parts: [
-    { t: "error", cls: "f9 sb", color: null, back: null }, { t: ": mismatched types", cls: "", color: null, back: null }] });
+test("no rule, flex or box drawing is left in the page", () => {
+  const src = ["runs.js", "term.js", "term.css", "app.css", "index.html", "app.js"]
+    .map((f) => fs.readFileSync(new URL(`../../src/mobile/page/${f}`, import.meta.url), "utf8")).join("\n");
+  const gone = ["ln-flex", "ln-rule", "rule-in", "ln-box", "cutBars", "cap-fit", "fit=1", "cols=$", "Fit to phone",
+    "Sized for the Mac"];
+  for (const g of gone) assert.ok(!src.includes(g), g);
 });
 
 // The desktop raises the contrast of named text colours (natamux-app terminals/term/contrast.rs);

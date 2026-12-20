@@ -535,7 +535,13 @@ async fn the_page_files_load_no_outside_url() {
         "/newtask.css",
         "/manifest.webmanifest",
     ];
-    for path in files.into_iter().chain(["/icon.png"]) {
+    let fonts = [
+        "/lilex-regular.ttf",
+        "/lilex-bold.ttf",
+        "/lilex-italic.ttf",
+        "/lilex-bolditalic.ttf",
+    ];
+    for path in files.into_iter().chain(["/icon.png"]).chain(fonts) {
         let answer = phone.send(Method::GET, path, &[], None).await;
         assert_eq!(answer.status, 200, "{path}");
     }

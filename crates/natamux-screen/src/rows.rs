@@ -95,7 +95,7 @@ pub(crate) fn ends_wrapped(grid: &Grid<Cell>, row: i32) -> bool {
 /// The columns up to the last cell that is not empty as alacritty counts it. Its reflow drops the
 /// empty cells at the end of a line and keeps the others, so a row written up to here wraps again
 /// at another width as alacritty wraps it.
-fn content_end(grid: &Grid<Cell>, row: i32) -> usize {
+pub(crate) fn content_end(grid: &Grid<Cell>, row: i32) -> usize {
     let cells = &grid[Line(row)];
     let shown = Flags::INVERSE
         | Flags::ALL_UNDERLINES
@@ -262,10 +262,12 @@ impl RunStyle {
 pub struct Run {
     pub text: String,
     pub style: RunStyle,
+    /// The grid columns of the run: a wide character takes 2, a zero-width mark none.
+    pub cols: usize,
 }
 
 /// Adds the cells of a row to `line` as runs: a wrapped row whole, any other up to its last cell
-/// that shows something. A row after a wrapped one goes on in the same `line`.
+/// that shows something.
 pub(crate) fn push_runs(line: &mut Vec<Run>, grid: &Grid<Cell>, row: i32) {
     let cells = &grid[Line(row)];
     for column in 0..row_end(grid, row) {
@@ -281,10 +283,16 @@ pub(crate) fn push_runs(line: &mut Vec<Run>, grid: &Grid<Cell>, row: i32) {
             line.push(Run {
                 text: String::new(),
                 style,
+                cols: 0,
             });
         }
         let Some(run) = line.last_mut() else {
             continue;
+        };
+        run.cols += if cell.flags.contains(Flags::WIDE_CHAR) {
+            2
+        } else {
+            1
         };
         let hidden = cell.flags.contains(Flags::HIDDEN);
         run.text.push(match cell.c {

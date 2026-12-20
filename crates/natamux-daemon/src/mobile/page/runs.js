@@ -1,11 +1,8 @@
 "use strict";
-// The lines of a screen answer: each line is a list of runs, a run is text with a style. `plan` says
-// how a line is drawn and has no DOM, so Node tests can load this file; `lineEl` builds the element.
+// The lines of a screen answer: each line is a list of runs, a run is text with a style and the grid
+// columns it covers. `plan` says how a line is drawn and has no DOM, so Node tests can load this
+// file; `lineEl` builds the element.
 (() => {
-const BOX = "\\u2500-\\u257f";
-const BOX_ONLY = new RegExp(`^[${BOX} ]+$`), BOX_RUN = new RegExp(`([${BOX}]{4,})`);
-// A row of only these is the empty row of a frame, not a rule.
-const BARS = "│┃║", BARS_ONLY = /^[│┃║ ]*$/;
 const named = (c) => Number.isInteger(c) && c >= 0 && c < 16;
 
 // A line: its runs, its plain text (the question rules read it) and a key of text and style (merge).
@@ -13,10 +10,13 @@ function line(runs) {
   const rs = (Array.isArray(runs) ? runs : []).filter((r) => r && typeof r.t === "string");
   return { runs: rs, text: rs.map((r) => r.t).join(""), key: JSON.stringify(rs) };
 }
-// The last 80 lines of a screen answer, without empty lines at the end.
-function screenLines(lines) {
+// A row with a background shows even with no text: the empty rows of a coloured block.
+const empty = (l) => l.text.trim() === "" && !l.runs.some((r) => r.bg != null || r.x === true);
+// The last 80 lines of a screen answer, without empty lines at the end. On the alternate screen
+// (alt) every row is kept, so the footer of a full-screen program stays last.
+function screenLines(lines, alt) {
   const all = (Array.isArray(lines) ? lines : []).map(line);
-  while (all.length && all[all.length - 1].text.trim() === "") all.pop();
+  while (!alt && all.length && empty(all[all.length - 1])) all.pop();
   return all.slice(-80);
 }
 
@@ -110,45 +110,11 @@ function look(r, pal) {
   if (r.s) cls.push("ss");
   return { cls: cls.join(" "), color, back };
 }
-// The text colour of a run as a CSS value, for a rule drawn in its place. null: the default.
-const ink = (r) => { const k = look({ ...r, d: false }); return k.color || (named(r.fg) && !r.x ? css(r.fg) : null); };
-
-// A bar at the start or the end of a line is not drawn: the line gets a left border in its colour.
-function cutBars(runs) {
-  const rs = runs.map((r) => ({ ...r }));
-  let bar = null;
-  const first = rs.find((r) => r.t.trim() !== "");
-  if (first && BARS.includes(first.t.trimStart()[0])) {
-    const at = first.t.search(/\S/);
-    bar = first;
-    first.t = first.t.slice(0, at) + first.t.slice(at + 1);
-  }
-  const last = rs.findLast((r) => r.t.trim() !== "");
-  if (last && BARS.includes(last.t.trimEnd().slice(-1))) {
-    bar = bar || last;
-    last.t = last.t.trimEnd().slice(0, -1).trimEnd();
-    rs.length = rs.indexOf(last) + 1; // only blanks came after the bar
-  }
-  return { rs, bar };
-}
-// How a line is drawn. Box characters never reach the screen as rows of text, so they cannot wrap:
-//  - only box characters: one thin rule ({ rule: true });
-//  - 4 or more in a row inside other text: a rule that fills the rest of the line (a part with rule: true);
-//  - a bar at the start or end: a left border (box: true).
-// bx is the colour of the rule or border (null: the default colour).
-function plan(l, pal) {
-  const boxRun = l.runs.find((r) => new RegExp(`[${BOX}]`).test(r.t));
-  if (boxRun && BOX_ONLY.test(l.text) && !BARS_ONLY.test(l.text)) return { rule: true, bx: ink(boxRun), parts: [] };
-  const { rs, bar } = boxRun ? cutBars(l.runs) : { rs: l.runs, bar: null };
-  const parts = [];
-  for (const r of rs) {
-    const k = look(r, pal);
-    r.t.split(BOX_RUN).forEach((t, i) => {
-      if (i % 2) parts.push({ rule: true, bx: ink(r) }); else if (t) parts.push({ t, ...k });
-    });
-  }
-  return { rule: false, box: !!bar, bx: bar ? ink(bar) : null, flex: parts.some((p) => p.rule), parts };
-}
+// The grid columns of a run: `w` from the daemon (wide characters, marks), else its code points.
+const cols = (r) => (Number.isInteger(r.w) && r.w >= 0 ? r.w : [...r.t].length);
+// How a line is drawn: one part per run, with its columns. Box characters stay text: each run has
+// the fixed width of its columns, so a column is at the same place in every row and nothing wraps.
+const plan = (l, pal) => l.runs.map((r) => ({ t: r.t, w: cols(r), ...look(r, pal) }));
 
 // The colours of the theme on screen, read from the page's CSS variables.
 // shortcut: a line drawn before the phone changes between light and dark keeps its fixed colours
@@ -163,27 +129,28 @@ function palette() {
   }
   return pal;
 }
-// DOM: text only ever goes through textContent.
-function lineEl(l) {
-  const p = plan(l, palette()), d = document.createElement("div");
-  d.className = "ln" + (p.rule ? " ln-rule" : "") + (p.box ? " ln-box" : "") + (p.flex ? " ln-flex" : "");
-  if (p.bx) d.style.setProperty("--bx", p.bx);
-  for (const part of p.parts) {
-    if (!part.rule && !part.cls && !part.color && !part.back && !p.flex) { d.append(part.t); continue; }
+// DOM: text only ever goes through textContent. cell: the width of one grid column in px.
+function lineEl(l, cell) {
+  const d = document.createElement("div");
+  d.className = "ln";
+  for (const p of plan(l, palette())) {
     const s = document.createElement("span");
-    if (part.rule) { s.className = "rule-in"; if (part.bx) s.style.setProperty("--bx", part.bx); }
-    else {
-      if (part.cls) s.className = part.cls;
-      if (part.color) s.style.color = part.color;
-      if (part.back) s.style.backgroundColor = part.back;
-      s.textContent = part.t;
-    }
+    s.className = p.cls ? "run " + p.cls : "run";
+    if (p.color) s.style.color = p.color;
+    if (p.back) s.style.backgroundColor = p.back;
+    s._c = p.w;
+    s.style.width = p.w * cell + "px";
+    s.textContent = p.t;
     d.append(s);
   }
   return d;
 }
+// A new font: every run of the drawn lines keeps its columns.
+function widen(root, cell) {
+  for (const s of root.querySelectorAll(".run")) s.style.width = s._c * cell + "px";
+}
 
-const api = { line, screenLines, css, contrast, look, plan, lineEl };
+const api = { line, screenLines, css, contrast, look, plan, lineEl, widen };
 if (typeof module !== "undefined") module.exports = api;
 else window.NxRuns = api;
 })();

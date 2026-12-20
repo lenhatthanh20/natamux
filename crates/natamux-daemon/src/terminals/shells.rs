@@ -15,7 +15,6 @@ use super::limits::{
 };
 use super::screen_files::{read_screen, save_screen};
 use super::service::TerminalOptions;
-use super::service_phone::holds;
 use super::session_input::set_size;
 use super::session_lifecycle::{
     NewSession, close_session, parse_in_turns, session_key, shell_exited, spawn_session,
@@ -99,10 +98,7 @@ impl Detach {
             .find(|(_, state)| state.claimed)
             .map(|(_, state)| state.size);
         if let Some(size) = last {
-            // During a phone hold the size waits: the hold's end picks the claimed size again.
-            if !holds(&guard) {
-                set_size(&mut guard, size);
-            }
+            set_size(&mut guard, size);
         } else if guard.clients.is_empty() {
             start_unwatched(&mut guard);
             inner.close_when_idle(&mut guard);

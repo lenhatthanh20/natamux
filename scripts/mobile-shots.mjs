@@ -16,7 +16,7 @@ const OUT = path.resolve(process.argv[2] || "mobile-shots");
 const { chromium } = createRequire(path.join(process.env.PLAYWRIGHT_DIR || root, "x.js"))("playwright");
 
 /* ---------- fixture server: the page files, and fixture answers for the mobile routes ---------- */
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; "
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; "
   + "manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"], "/app.css": ["app.css", "text/css; charset=utf-8"],
@@ -29,6 +29,8 @@ const FILES = {
   "/banner.js": ["banner.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
+  ...Object.fromEntries(["Regular", "Bold", "Italic", "BoldItalic"].map((face) => [`/lilex-${face.toLowerCase()}.ttf`,
+    [`../../../../natamux-app/assets/fonts/lilex/Lilex-${face}.ttf`, "font/ttf"]])),
   ...NEW_FILES,
 };
 const SCREENS = { "T-0412": "claude-menu", "T-0431": "claude-cursor", "T-0388": "yn" };
@@ -50,9 +52,29 @@ const stageCalls = [];
 let stageFail = null, stageGate = null, approved = false, approveDetail = APPROVE;
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), "utf8");
 // Terminals: the list of a task (terms(id), else one agent in terminal 1), a screen per terminal
-// (text, lines, or { lines, cursor }), and every screen read with its query.
-let terms = null, termScreens = {}, screenTaken = false;
-const screenReads = [];
+// (text, lines, or { lines, cursor, cols, rows, alt }), and every screen read with its query.
+// sizedReads: reads that named a size (T-0498: the phone never sends one); never cleared.
+let terms = null, termScreens = {};
+const screenReads = [], sizedReads = [];
+// The grid of a fixture: the columns of the Mac pane it came from. Claude Code draws its box full width.
+const COLS = { "claude-menu": 64 };
+// The daemon sends one entry per grid row, so a fixture line wider than the grid becomes more rows.
+// shortcut: cuts by code points, so a line with `w` runs (wide characters) must fit its grid.
+const gridRows = (lines, cols) => lines.flatMap((l) => {
+  if (l.some((r) => r.w !== undefined) || l.reduce((n, r) => n + [...r.t].length, 0) <= cols) return [l];
+  const rows = [[]];
+  let used = 0;
+  for (const r of l) {
+    const cps = [...r.t];
+    for (let i = 0; i < cps.length;) {
+      if (used === cols) { rows.push([]); used = 0; }
+      const take = Math.min(cols - used, cps.length - i);
+      rows.at(-1).push({ ...r, t: cps.slice(i, i + take).join("") });
+      i += take; used += take;
+    }
+  }
+  return rows;
+});
 const tm = (name, stage, group = "idle", agent = "claude") => ({ name, stage, agent: stage ? agent : null, state: "running", group });
 // A screen is styled lines: screen-<name>.json when it exists, else the text file, one plain run a line.
 const plain = (text) => text.replace(/\s+$/, "").split("\n").map((t) => (t ? [{ t }] : []));
@@ -63,19 +85,16 @@ function fixtureLines(name) {
 // The answer of a screen read; null when that terminal is not open. The same rev gets no lines.
 function screenAnswer(id, url) {
   const asked = url.searchParams.get("terminal"), terminal = asked || "1", rev = url.searchParams.get("rev");
-  const q = (k) => url.searchParams.get(k);
-  screenReads.push({ id, terminal: asked, rev, cols: q("cols"), rows: q("rows"), fit: q("fit"), at: Date.now() });
+  screenReads.push({ id, terminal: asked, rev, at: Date.now() });
+  if (/[?&](cols|rows|fit)=/.test(url.search)) sizedReads.push(url.search);
   const open = terms && terms(id);
   if (open && !open.some((x) => x.name === terminal)) return null;
-  const own = termScreens[terminal], cursor = own && own.lines ? own.cursor : undefined;
-  const lines = screenText !== null ? plain(screenText) : own ? (typeof own === "string" ? plain(own) : own.lines || own)
-    : [...fixtureLines(SCREENS[id] || "none"), ...(screenTail ? plain(screenTail) : [])];
+  const own = termScreens[terminal], grid = own && own.lines ? own : {}, cursor = grid.cursor;
+  const name = own ? null : SCREENS[id] || "none", cols = grid.cols || COLS[name] || 74;
+  const lines = gridRows(screenText !== null ? plain(screenText) : own ? (typeof own === "string" ? plain(own) : own.lines || own)
+    : [...fixtureLines(name), ...(screenTail ? plain(screenTail) : [])], cols);
   const now = createHash("sha1").update(terminal + JSON.stringify(lines)).digest("hex").slice(0, 12);
-  // T-0496: a read with the phone's grid holds the shell at it, unless the Mac took it back.
-  const phone = !!q("cols") && (!screenTaken || q("fit") === "1");
-  if (q("fit") === "1") screenTaken = false;
-  const size = phone ? { cols: +q("cols"), rows: +q("rows"), phone, taken: false }
-    : { cols: 120, rows: 32, phone: false, taken: screenTaken };
+  const size = { cols, rows: grid.rows || 32, alt: grid.alt === true };
   return rev === now ? { terminal, rev: now, same: true, size }
     : { terminal, rev: now, lines, size, ...(cursor !== undefined && { cursor }) };
 }
@@ -284,7 +303,7 @@ const LAYOUT = {
     [".sec-needs", 16, 202, 358, 268], [".sec-needs .row", 16, 227, 358, null]],
   task: [["[data-view=task] .back", 8, 47, null, 44], ["#t-title", 20, 95, 350, 23], ["#t-meta", 20, 124, 350, 22],
     ["[data-view=task] .seg", 20, 162, 350, 36], ["#composer", 0, 644, 390, 200], ["#chips", 10, 653, 370, 102],
-    ["#chips .qchip", 10, 655, null, 44], [".ln:not(.ln-q):not(.ln-rule)", 20, null, 350, null], [".ln-q", 10, null, 370, null], ["#reply", 10, 763, 322, 41], ["#send", 340, 764, 40, 40]],
+    ["#chips .qchip", 10, 655, null, 44], [".ln", 20, null, 350, null], ["#reply", 10, 763, 322, 41], ["#send", 340, 764, 40, 40]],
 };
 for (const [name, rows] of Object.entries(LAYOUT)) {
   await inState(name, {}, async (page) => {
@@ -297,9 +316,10 @@ for (const [name, rows] of Object.entries(LAYOUT)) {
       want.forEach((w, i) => { if (w !== null && Math.abs(got[i] - w) > 2) bad.push(`${sel} ${"xywh"[i]} ${got[i].toFixed(1)} want ${w}`); });
     }
     if (name === "task") bad.push(...await page.evaluate(() => {
-      // A terminal line is whole lines of 15 px (10 px text, line height 1.5).
-      const h = document.querySelector(".ln:not(.ln-q):not(.ln-rule)").getBoundingClientRect().height;
-      return Math.abs(h / 15 - Math.round(h / 15)) * 15 > 2 || h < 14 ? [`.ln h ${h} is not a multiple of 15`] : [];
+      // A terminal row is one grid row: line height 1.3 of the grid font, never wrapped (T-0498).
+      const e = document.querySelector(".ln"), h = e.getBoundingClientRect().height;
+      const want = 1.3 * parseFloat(getComputedStyle(e).fontSize);
+      return Math.abs(h - want) > 0.5 ? [`.ln h ${h} want ${want.toFixed(2)}`] : [];
     }));
     check(17, `layout ${name} (${rows.length} rows)`, !bad.length, bad.join("; "));
   });
@@ -369,7 +389,7 @@ for (const name of Object.keys(STATES)) {
 /* ---------- 19: terminal and chip rows never scroll sideways ---------- */
 for (const width of [360, 390]) {
   await inState("task", { width, height: 800 }, async (page) => {
-    // The question card sticks out of #lines on purpose, so check #lines against the terminal's box.
+    // Every row, a question row too, stays inside the terminal's box.
     const wide = await page.evaluate(() => {
       const t = document.querySelector("#term").getBoundingClientRect();
       const bad = [...document.querySelectorAll("#term, #chips")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.id);
@@ -1643,16 +1663,18 @@ for (const scheme of ["light", "dark"]) {
     const first = await pillState(page);
     const box = await page.evaluate(() => {
       const [a, b] = [...document.querySelectorAll(".tp")].map((e) => e.getBoundingClientRect());
-      const run = document.querySelector("#lines .f2"), rule = document.querySelector("#lines .ln-rule");
+      const run = document.querySelector("#lines .f2");
+      const rule = [...document.querySelectorAll("#lines .ln")].find((e) => e.textContent.startsWith("╭──"));
       return { h: a.height, gap: b.left - a.right, green: !!run && getComputedStyle(run).color,
-        rule: !!rule && rule.getBoundingClientRect().height };
+        rule: !!rule && [...rule.textContent].length, rh: rule && rule.getBoundingClientRect().height,
+        lh: rule && 1.3 * parseFloat(getComputedStyle(rule).fontSize) };
     });
     check("-", "three terminals: the agent that needs you opens; pills in state order, 32 px high, 6 px apart",
       first.shown && first.names === "2,3,1" && first.on === "2" && first.labels === "Review|Implement|Terminal 1"
       && /Waiting/.test(first.meta) && first.chips > 0 && !first.all && Math.abs(box.h - 32) < 1 && Math.abs(box.gap - 6) < 1,
     JSON.stringify({ first, box }));
-    check("-", "styled runs: a named colour comes from the theme, a row of box characters is one thin rule",
-      box.green === "rgb(54, 129, 53)" && box.rule !== false && box.rule <= 2, JSON.stringify(box));
+    check("-", "styled runs: a named colour comes from the theme, a row of box characters stays text one row high",
+      box.green === "rgb(54, 129, 53)" && box.rule === 64 && Math.abs(box.rh - box.lh) <= 0.5, JSON.stringify(box));
     await pickTerm(page, "1", "$ ls");
     const shell = await pillState(page);
     check("-", "a plain shell: its screen shows, the reply is off with a note, no answer chips",
@@ -1760,38 +1782,41 @@ await withPage({}, async (page) => {
   await page.waitForFunction((x) => document.querySelector("#lines").textContent.includes(x), XSS);
   const m = await page.evaluate(() => {
     const spans = [...document.querySelectorAll("#lines span")];
+    // Every run has its grid width (T-0498); the rest of the style is what the screen asked for.
     return { pill: document.querySelector(".tp").textContent, imgs: document.querySelectorAll("img").length,
-      styles: spans.map((e) => e.getAttribute("style") || "").join("|") };
+      widths: spans.every((e) => /^\d+(\.\d+)?px$/.test(e.style.width)),
+      styles: spans.map((e) => (e.getAttribute("style") || "").replace(/\s*width: [\d.]+px;/, "").trim()).filter(Boolean).join("|") };
   });
   check("-", "terminal names and runs are text; only a checked colour reaches the style",
-    m.pill === XSS && m.imgs === 0 && dialogs === 0 && m.styles === "color: rgb(0, 255, 0);", JSON.stringify(m));
+    m.pill === XSS && m.imgs === 0 && dialogs === 0 && m.widths && m.styles === "color: rgb(0, 255, 0);", JSON.stringify(m));
 });
 
-/* ---------- terminals: an agent's own input area is cut; a plain shell keeps it ---------- */
+/* ---------- terminals: an agent's own input area is drawn, as on the desktop (T-0498) ---------- */
 const withCursor = (name) => JSON.parse(fixture(`screen-${name}.json`));
 const openWith = async (page, has) => {
   await page.click('li[data-id="T-0412"] .row');
   await page.waitForFunction((x) => document.querySelector("#lines").textContent.includes(x), has);
   await settle(page, 600);
   return page.evaluate(() => ({ ln: [...document.querySelectorAll("#lines .ln")].map((e) => e.textContent),
-    ask: document.querySelectorAll("#lines .q-ask").length, off: document.querySelector("#reply").disabled }));
+    ask: document.querySelectorAll("#lines .ln-q").length, off: document.querySelector("#reply").disabled }));
 };
 for (const scheme of ["light", "dark"]) {
   terms = () => [tm("1", "implement", "working", "cursor-agent")];
   termScreens = { 1: withCursor("prompt-cursor-working") };
   await inState("list", { scheme }, async (page) => {
     const m = await openWith(page, "Thinking");
-    await page.screenshot({ path: path.join(OUT, `${scheme}-9-input-band-cut.png`) });
-    check("-", `${scheme}: an agent's band input and the status rows under it are cut; the reply field is on`,
-      !m.ln.some((t) => t.includes("Add a follow-up")) && /Thinking/.test(m.ln.at(-1)) && !m.off, JSON.stringify(m.ln.slice(-3)));
+    await page.screenshot({ path: path.join(OUT, `${scheme}-9-input-band.png`) });
+    check("-", `${scheme}: an agent's band input and the status rows under it show; the reply field is on`,
+      m.ln.some((t) => t.includes("Add a follow-up")) && m.ln.some((t) => /Thinking/.test(t)) && !m.off, JSON.stringify(m.ln.slice(-3)));
   });
   terms = () => [tm("1", "review", "needs-you")];
   termScreens = { 1: withCursor("prompt-claude") };
   await inState("list", { scheme }, async (page) => {
     const m = await openWith(page, "Worked for");
-    await page.screenshot({ path: path.join(OUT, `${scheme}-10-input-box-cut.png`) });
-    check("-", `${scheme}: a question over 2 rows is one card; the input box and status rows are cut`,
-      m.ask === 2 && !m.ln.some((t) => t.includes("edits on") || t.trim() === "❯"), JSON.stringify({ ask: m.ask, ln: m.ln.slice(-3) }));
+    await page.screenshot({ path: path.join(OUT, `${scheme}-10-input-box.png`) });
+    const boxAsk = await page.evaluate(() => [...document.querySelectorAll("#lines .ln-q")].some((e) => e.textContent.includes("edits on") || e.textContent.trim() === "❯"));
+    check("-", `${scheme}: a question over 2 rows keeps both rows; the input box and status rows show and are no question rows`,
+      m.ask >= 2 && !boxAsk && m.ln.some((t) => t.includes("edits on")) && m.ln.some((t) => t.trim() === "❯"), JSON.stringify({ ask: m.ask, boxAsk, ln: m.ln.slice(-3) }));
   });
 }
 terms = () => [tm("1", null)];
@@ -1809,8 +1834,8 @@ await inState("list", {}, async (page) => {
   terms = () => [tm("1", null)];
   await settle(page, 6000);
   const off = await look();
-  check("-", "an agent that starts or exits in the open terminal switches the cut and the reply after the next list poll",
-    !on.box && !on.off && off.box && off.off, JSON.stringify({ on, off }));
+  check("-", "an agent that starts or exits in the open terminal keeps the input box on screen and switches the reply after the next list poll",
+    on.box && !on.off && off.box && off.off, JSON.stringify({ on, off }));
 });
 terms = null; termScreens = {};
 
@@ -1982,7 +2007,7 @@ await inState("list", {}, async (page) => {
     && after.bar === "Ready for approval: Implement" && after.toast !== "true" && after.same && !stageCalls.length,
     JSON.stringify({ before, after }));
 });
-// C11: a review task whose agent sits at its input box: the box is cut, the bar and reply field show, no answer chips.
+// C11: a review task whose agent sits at its input box: the box shows, the bar and reply field show, no answer chips.
 for (const box of [true, false]) {
   resetApprove();
   terms = () => [tm("1", "review", "needs-you")];
@@ -1994,9 +2019,9 @@ for (const box of [true, false]) {
     const m = await page.evaluate(() => ({ ln: [...document.querySelectorAll("#lines .ln")].map((e) => e.textContent),
       bar: document.querySelector("#apbar").hidden ? null : document.querySelector("#ap-t").textContent,
       chips: document.querySelectorAll("#chips .qchip").length, reply: !document.querySelector("#reply").hidden }));
-    check("-", `a review task ${box ? "with" : "without"} the agent's input box shows the bar and the reply field, no chips${box ? ", the box cut" : ""}`,
+    check("-", `a review task ${box ? "with" : "without"} the agent's input box shows the bar and the reply field, no chips${box ? ", the box on screen" : ""}`,
       m.bar === "Ready for approval: Implement" && m.chips === 0 && m.reply
-      && !m.ln.some((t) => t.includes("edits on") || t.trim() === "❯"), JSON.stringify({ ...m, ln: m.ln.slice(-3) }));
+      && m.ln.some((t) => t.includes("edits on") || t.trim() === "❯") === box, JSON.stringify({ ...m, ln: m.ln.slice(-3) }));
   });
 }
 terms = null; termScreens = {};
@@ -2036,123 +2061,145 @@ await inState("list", {}, async (page) => {
 });
 patchList = null; approved = false;
 
-/* ---------- T-0496: the phone sends its grid; Fit to phone after the Mac took the size back ---------- */
-for (const scheme of ["light", "dark"]) {
-  await inState("list", { scheme }, async (page) => {
-    screenReads.length = 0;
-    await page.click('li[data-id="T-0412"] .row');
-    await page.waitForSelector(".ln-q");
-    const sized = screenReads.find((r) => r.id === "T-0412" && r.cols);
-    check("-", `a screen read sends the phone's grid (${scheme})`,
-      !!sized && +sized.cols >= 20 && +sized.cols <= 200 && +sized.rows >= 8 && +sized.rows <= 120, JSON.stringify(sized));
-    screenTaken = true;
-    await repoll(page);
-    await page.waitForFunction(() => !document.querySelector("#cap-fit").hidden, null, { timeout: 4000 }).catch(() => {});
-    const cap = await page.evaluate(() => document.querySelector("#cap").textContent);
-    await page.evaluate(() => { document.querySelector("#term").scrollTop = 0; });
-    await settle(page, 300);
-    await page.screenshot({ path: path.join(OUT, `${scheme}-sized-for-mac.png`) });
-    check("-", `the caption offers Fit to phone when the Mac took the size (${scheme})`,
-      cap === "Sized for the Mac \u00b7 Fit to phone", cap);
-    await page.click("#cap-fit");
-    await page.waitForFunction(() => document.querySelector("#cap-fit").hidden, null, { timeout: 4000 }).catch(() => {});
-    const fit = screenReads.some((r) => r.fit === "1" && r.cols);
-    const back = await page.evaluate(() => document.querySelector("#cap").textContent);
-    check("-", `Fit to phone asks for the phone size again (${scheme})`, fit && back.startsWith("Last 80 lines"), back);
-    screenTaken = false;
+/* ---------- T-0498: the phone draws the shell's own grid, row for row, in a font that fits ---------- */
+// Fixtures as the daemon sends them: one entry per grid row, `w` on runs with wide characters or marks.
+const pad = (t, n) => t + " ".repeat(Math.max(0, n - [...t].length));
+const boxRow = (t, n) => [{ t: "│", fg: 8 }, { t: pad(t, n - 2) }, { t: "│", fg: 8 }];
+const OPT3 = "  3. Retry with a backoff of 1, 2 and 4 seconds between tries, then stop, show the sign-in page again"
+  + " and keep the draft of the form the user typed, so nothing they wrote is lost when the session ends";
+const FOOT = "  enter send   shift+enter newline   ctrl+c quit      100% context left";
+const ALT = [
+  [{ t: "─".repeat(74), fg: 8 }],
+  [{ t: "› ", b: true }, { t: "Ask Codex to do anything", d: true }],
+  [{ t: "─".repeat(74), fg: 8 }],
+  [],
+  [{ t: "• ", fg: 6 }, { t: "Plan: read the loader, then fix the double read." }],
+  [{ t: "  └ Read src/config/loader.rs" }],
+  [{ t: "  └ Edited src/config/loader.rs (+4 -9)" }],
+  [],
+  [{ t: "• ", fg: 6 }, { t: "The loader now reads the file once and keeps the parsed copy." }],
+  [],
+  [],
+  [{ t: FOOT, d: true }],
+];
+const GRID = {
+  // An entered prompt: 3 rows with a background, the middle one with no text.
+  block: { who: tm("1", "implement", "working"), has: "keep the old name", cols: 74, lines: [
+    [{ t: "⏺", fg: 15 }, { t: " Reading the config files." }],
+    [],
+    [{ t: " > please ", bg: 237 }, { t: "rename", bg: 237, b: true }, { t: " the config -> loader and ", bg: 237 },
+      { t: "keep", bg: 237, i: true }, { t: pad(" the old name", 74 - 46), bg: 237 }],
+    [{ t: " ".repeat(74), bg: 237 }],
+    [{ t: pad("   and update the docs", 74), bg: 237 }],
+    [],
+    [{ t: "⏺", fg: 15 }, { t: " Renamed the loader." }],
+  ] },
+  // Codex: a box of rule characters, then Vietnamese text; a decomposed letter and an emoji carry `w`.
+  codex: { who: tm("1", "implement", "working", "codex"), has: "Tiếp theo", cols: 74, lines: [
+    [{ t: "╭" + "─".repeat(72) + "╮", fg: 8 }],
+    boxRow(" >_ OpenAI Codex (v0.50.0)", 74),
+    boxRow(" model: gpt-5-codex   /model to change", 74),
+    [{ t: "╰" + "─".repeat(72) + "╯", fg: 8 }],
+    [],
+    [{ t: "• ", fg: 6 }, { t: "Đã đọc tệp cấu hình và sửa lỗi đọc hai lần trong trình nạp." }],
+    [{ t: "  └ " }, { t: "Kiểm tra: ", b: true }, { t: "Vie\u0302\u0323t", w: 4 }, { t: " nam " }, { t: "\u2705", w: 2 },
+      { t: " xong" }],
+    [{ t: "─".repeat(74), fg: 8 }],
+    [{ t: pad("› Tiếp theo: chạy lại bộ kiểm thử và cập nhật tài liệu hướng dẫn", 74) }],
+  ] },
+  // A 154-column Mac pane with a question; OPT3 is wider than the grid, so the server wraps it to 2 rows.
+  wide: { who: tm("1", "review", "needs-you"), has: "Which retry limit", cols: 154, lines: [
+    [{ t: "─".repeat(154), fg: 8 }],
+    [{ t: "●", fg: 2 }, { t: " Bash(cargo test -p shop-api-auth --locked --no-fail-fast -- --nocapture session_refresh_after_expiry)" }],
+    [{ t: "  ⎿  test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 41 filtered out; finished in 0.42s" }],
+    [],
+    [{ t: "●", fg: 2 }, { t: " Which retry limit should I use for the refresh call?" }],
+    [],
+    [{ t: "  1. 3 tries (current)" }],
+    [{ t: "  2. 5 tries" }],
+    [{ t: OPT3 }],
+  ] },
+  // A full-screen agent that draws its input box first, on the alternate screen and off it (Windows).
+  alt: { who: tm("1", "implement", "working", "codex"), has: "context left", cols: 74, rows: 12, alt: true,
+    cursor: { line: 1, shown: true }, lines: ALT },
+  altOff: { who: tm("1", "implement", "working", "codex"), has: "context left", cols: 74, rows: 12, alt: false,
+    cursor: { line: 1, shown: true }, lines: ALT },
+};
+// What the page drew: the grid font, the cell width from the gauge, the pan, and each row's box.
+const gridLook = (page) => page.evaluate(() => {
+  const term = document.querySelector("#term"), t = term.getBoundingClientRect();
+  const rows = [...document.querySelectorAll("#lines .ln")].map((e) => {
+    const b = e.getBoundingClientRect(), runs = [...e.querySelectorAll(".run")], r = runs.map((x) => x.getBoundingClientRect());
+    return { text: e.textContent, q: e.classList.contains("ln-q"),
+      top: b.top, bottom: b.bottom, h: b.height, left: b.left, right: b.right, sw: e.scrollWidth - e.clientWidth,
+      cols: runs.reduce((n, x) => n + x._c, 0), x0: r.length ? r[0].left : 0, x1: r.length ? r.at(-1).right : 0,
+      // A run reaches 1 px under the next row (term.css `.run`), so no line shows between two backgrounds.
+      fill: r.every((x) => Math.abs(x.top - b.top) < 0.25 && Math.abs(x.bottom - b.bottom - 1) < 0.25),
+      // Each run but the last reaches 1 px under the next run, and the next run starts at its own column.
+      lap: r.every((x, i) => i === 0 || Math.abs(r[i - 1].right - x.left - 1) < 0.25),
+      bg: runs.some((x) => x.style.backgroundColor !== "") };
   });
-}
-
-// B6: a new size while a read is in flight is read when that read ends, not at the 3 s poll.
-// B7: one more read 400 ms after an answer with a new size. B5: no grid on the Files tab or a hidden page.
-await inState("list", {}, async (page) => {
-  await page.click('li[data-id="T-0412"] .row');
-  await page.waitForSelector(".ln-q");
-  await settle(page, 800);
-  const old = screenReads.filter((r) => r.cols).at(-1);
-  let release;
-  screenGate = new Promise((ok) => { release = ok; });
-  screenReads.length = 0;
-  await page.evaluate(() => dispatchEvent(new Event("resize"))); // starts a read with the old grid; held
-  await settle(page, 200);
-  await page.setViewportSize({ width: 320, height: 640 }); // the new size comes while that read runs
-  await settle(page, 200);
-  const freed = Date.now();
-  release();
-  await settle(page, 1200);
-  const fresh = screenReads.filter((r) => r.at >= freed && r.cols && r.cols !== (old || {}).cols);
-  check("-", "a resize while a screen read runs is read with the new grid when that read ends (B6)",
-    !!fresh[0] && fresh[0].at - freed < 1000, JSON.stringify({ old, reads: screenReads }));
-  const gap = fresh[1] && fresh[1].at - fresh[0].at;
-  check("-", "an answer with a new size gets one more read about 400 ms later (B7)",
-    fresh.length >= 2 && gap >= 350 && gap < 1000, JSON.stringify({ gap, fresh }));
-  await page.click('[data-seg="files"]');
-  await settle(page, 300);
-  screenReads.length = 0;
-  await page.setViewportSize({ width: 360, height: 640 });
-  await repoll(page);
-  await settle(page, 600);
-  const onFiles = screenReads.filter((r) => r.id === "T-0412");
-  await page.click('[data-seg="term"]');
-  await page.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true }));
-  screenReads.length = 0;
-  await page.evaluate(() => dispatchEvent(new Event("resize"))); // a read now, from the open page code
-  await settle(page, 600);
-  const hidden = screenReads.filter((r) => r.id === "T-0412");
-  check("-", "no grid is sent on the Files tab or from a hidden page (B5)",
-    onFiles.length > 0 && onFiles.every((r) => !r.cols) && hidden.length > 0 && hidden.every((r) => !r.cols),
-    JSON.stringify({ onFiles, hidden }));
+  const g = { font: parseFloat(getComputedStyle(document.querySelector("#lines")).fontSize),
+    cell: 0, pan: term.scrollWidth > term.clientWidth + 1, over: term.scrollWidth - term.clientWidth,
+    lig: getComputedStyle(document.querySelector("#lines")).fontVariantLigatures,
+    left: term.scrollLeft, tl: t.left, tr: t.right,
+    bar: document.querySelector("#panbar").hidden ? 0 : document.querySelector("#panbar").getBoundingClientRect().height, chips: document.querySelectorAll("#chips .qchip").length, rows };
+  const gauge = document.querySelector("#gauge"); // drawn at its own fixed font size
+  g.cell = gauge.getBoundingClientRect().width / 10 / parseFloat(getComputedStyle(gauge).fontSize) * g.font;
+  term.scrollTo({ left: 200, behavior: "instant" });
+  g.moved = term.scrollLeft > 0;
+  term.scrollTo({ left: 0, behavior: "instant" });
+  return g;
 });
-screenGate = null;
-
-// B15: at the phone grid, a question card row of exactly `cols` mono cells stays one line.
-// Many widths, so some leave under 2 px between cols * cell and the #lines width.
-await inState("list", {}, async (page) => {
-  await page.click('li[data-id="T-0412"] .row');
-  await page.waitForSelector(".ln-q");
-  const fill = (t, cols) => (t + " " + "x".repeat(cols)).slice(0, cols);
-  const menus = {
-    claude: (cols) => fixtureLines("claude-menu").map((l) => {
-      const t = l.map((r) => r.t).join("");
-      return /^\s+\d\. /.test(t) ? [{ t: fill(t, cols) }] : l;
-    }),
-    codex: (cols) => plain(fixture("screen-codex-menu.txt")).map((l) => {
-      const t = l.map((r) => r.t).join("");
-      return /^\s*(\u203a\s*)?\d\. /.test(t) ? [{ t: fill(t, cols) }] : l;
-    }),
-  };
-  const bad = [];
-  let seen = 0;
-  for (let width = 360; width < 376; width++) {
-    screenReads.length = 0;
-    await page.setViewportSize({ width, height: 800 });
-    await settle(page, 300);
-    await repoll(page);
-    await settle(page, 300);
-    const cols = +((screenReads.filter((r) => r.cols).at(-1) || {}).cols || 0);
-    if (!cols) { bad.push({ width, why: "no grid read" }); continue; }
-    for (const [agent, make] of Object.entries(menus)) {
-      termScreens = { 1: make(cols) };
-      await repoll(page);
-      await page.waitForFunction((n) => [...document.querySelectorAll(".ln-q")].some((e) => e.textContent.length === n
-        && e.textContent.endsWith("x")), cols, { timeout: 4000 }).catch(() => {});
-      const rows = await page.evaluate((n) => [...document.querySelectorAll(".ln-q:not(.q-ask)")]
-        .filter((e) => e.textContent.length === n).map((e) => {
-          const cs = getComputedStyle(e);
-          return { text: e.textContent, h: e.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
-            lh: parseFloat(cs.lineHeight) };
-        }), cols);
-      seen += rows.length;
-      if (!rows.length) bad.push({ width, agent, cols, why: "no full-width card row" });
-      for (const r of rows) if (r.h > r.lh * 1.5) bad.push({ width, agent, cols, ...r });
+const near = (a, b, d) => Math.abs(a - b) <= d;
+const GRID_CHECKS = {
+  block: ["the runs of a background block lap over the next run and row, the block is as wide as the grid, no ligatures", (g) => {
+    const b = g.rows.filter((r) => r.bg);
+    return b.length === 3 && b[1].text.trim() === "" && b.every((r) => r.fill && r.lap && near(r.x1 - r.x0, 74 * g.cell, 1))
+      && near(b[1].top, b[0].bottom, 0.25) && near(b[2].top, b[1].bottom, 0.25) && !g.pan && g.bar === 0
+      && g.lig === "none";
+  }],
+  codex: ["every row is one line high and each full row ends at cols x cell", (g) => {
+    const full = g.rows.filter((r) => r.cols === 74);
+    return full.length === 6 && full.every((r) => near(r.x1 - r.x0, 74 * g.cell, 1))
+      && g.rows.every((r) => near(r.h, 1.3 * g.font, 0.5)) && !g.pan;
+  }],
+  wide: ["154 columns pan at 7 px under a 3 px pan bar; the question rows are grid rows, the chips answer", (g) => {
+    const q = g.rows.filter((r) => r.q);
+    return g.font === 7 && g.pan && g.moved && g.left === 0 && g.bar === 3 && g.chips === 3 && q.length === 6
+      && q.at(-1).text === OPT3.slice(154) && q.at(-2).text === OPT3.slice(0, 154)
+      && g.rows.every((r) => near(r.h, 1.3 * g.font, 0.5));
+  }],
+  alt: ["a full-screen agent shows every row, its footer last", (g) => g.rows.length === ALT.length
+    && g.rows.at(-1).text === FOOT && g.rows[0].text.startsWith("───") && !g.pan],
+};
+GRID_CHECKS.altOff = GRID_CHECKS.alt;
+for (const [name, fx] of Object.entries(GRID)) {
+  for (const width of [360, 412]) {
+    for (const scheme of ["light", "dark"]) {
+      terms = () => [fx.who];
+      termScreens = { 1: fx };
+      await inState("list", { scheme, width, height: 800 }, async (page) => {
+        await page.click('li[data-id="T-0412"] .row');
+        await page.waitForFunction((x) => document.querySelector("#lines").textContent.includes(x), fx.has, { timeout: 6000 })
+          .catch(() => {}); // an empty area must fail the check below, not stop the run
+        if (fx.who.group === "needs-you") await page.waitForSelector("#chips .qchip", { timeout: 4000 }).catch(() => {});
+        await settle(page, 600);
+        const g = await gridLook(page);
+        await page.screenshot({ path: path.join(OUT, `${scheme}-grid-${name}-${width}.png`) });
+        const [says, ok] = GRID_CHECKS[name];
+        check("-", `${name} at ${width} px, ${scheme}: ${says}`, ok(g), JSON.stringify({ ...g, rows: g.rows.map((r) =>
+          [r.text.slice(0, 12), +r.h.toFixed(2), r.cols, +(r.x1 - r.x0).toFixed(2), r.q, +r.left.toFixed(1), +r.right.toFixed(1)]) }));
+      });
     }
   }
-  check("-", "a question card row as wide as the phone grid stays one line (B15)", !bad.length && seen > 0,
-    JSON.stringify(bad.slice(0, 4)));
-  termScreens = {};
-});
+}
+terms = null; termScreens = {};
 
 await newTaskChecks({ inState, check, settle, OUT });
+// T-0498: the phone never sets the shell's size, so no read of the whole run names one.
+check("-", "no screen read carries cols=, rows= or fit=", screenReads.length > 0 && !sizedReads.length,
+  sizedReads.slice(0, 3).join(" "));
 
 check("-", "no script errors, CSP violations or outside requests", !problems.length, [...new Set(problems)].join(" | "));
 await browser.close();

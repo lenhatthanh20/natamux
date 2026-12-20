@@ -3,7 +3,6 @@
 use natamux_screen::Run;
 
 use super::service::TerminalService;
-use super::service_phone::{holds, phone_read};
 use super::shells::lock;
 use super::types::Size;
 
@@ -16,21 +15,13 @@ pub struct ScreenRows {
     pub cursor: Option<usize>,
     /// The terminal shows its cursor. Only read with `lines`.
     pub cursor_shown: bool,
-    /// The shell's size now, whether the phone holds it, and whether the Mac took it back.
+    /// The grid of the screen that gave the rows: the page draws in it.
     pub size: Size,
-    pub phone: bool,
-    pub taken: bool,
+    /// The screen shows the alternate screen (a full-screen program).
+    pub alt: bool,
 }
 
 impl TerminalService {
-    /// A phone read with the grid that fits the phone, see `service_phone`. `fit`: the user asked
-    /// for the phone size after the Mac took it back.
-    pub fn phone_size(&self, task_id: &str, terminal: &str, size: Size, fit: bool) {
-        if let Some(session) = self.inner.get(task_id, terminal) {
-            phone_read(&mut lock(&session), size, fit);
-        }
-    }
-
     /// The last rows of a shell with their styles, or only the `rev` when it is `have`. None
     /// when the shell is not open.
     pub fn screen_rows(
@@ -51,9 +42,8 @@ impl TerminalService {
             lines: None,
             cursor: None,
             cursor_shown: false,
-            size: guard.size,
-            phone: holds(&guard),
-            taken: guard.phone.taken,
+            size: Size { cols, rows },
+            alt: guard.screen.alt_screen(),
         };
         if have != Some(read.rev.as_str()) {
             let (lines, cursor) = guard.screen.last_rows_cursor(max_rows);

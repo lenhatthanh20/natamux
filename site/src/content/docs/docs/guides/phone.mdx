@@ -117,7 +117,7 @@ The saved setting stays on, but the listener does not start again while Strict i
 | Start a task in an approved project, with the fields of **Start a task** | Add to backlog, use templates, approve a project |
 | Read the stage files of a task (text, up to 512 KB) | Edit files |
 | Approve a stage that waits for you, or send it back with a reason | Skip, start or move stages in other ways |
-| Read the last 80 lines of any open terminal of the task, with its colours and text styles, at the phone's width | Open or close terminals, type keys |
+| Read the last 80 lines of any open terminal of the task, with its colours and text styles | Open or close terminals, type keys |
 | Reply: text of 1 to 4000 characters, sent to the agent in the terminal on screen (refused when only a shell runs there) | Use git, GitHub or settings |
 | Sign out | Get push notifications |
 
@@ -137,10 +137,11 @@ The saved setting stays on, but the listener does not start again while Strict i
 - When the pills do not fit, a count button (**7 ▾**) opens a sheet with every terminal, grouped by **Needs you**, **Working** and **Idle**.
 - A reply goes to the terminal on screen. In a plain shell the reply field is off: **No agent runs in this terminal**.
 - If the terminal on screen closes on the computer while you type, your text is kept and is not sent. The note names the terminal now on screen, and **Send to …** sends the text there.
-- While the phone shows a terminal, that terminal takes the phone's width and height, so an agent draws its screen for the phone: rows do not wrap and status lines stay aligned. The computer gets its size back 15 s after you leave the terminal, lock the phone or switch tab, or at once when you type in or resize the terminal on the computer. Lines printed before the resize keep their old width.
-- After the computer took the size back, the line over the terminal says **Sized for the Mac · Fit to phone**. Tap **Fit to phone** to give the terminal the phone's size again. If you come back after more than 15 s, the phone takes the size with no tap.
-- The lines keep the colours, bold, dim, italic, underline and inverse of the terminal. Frames of box characters are drawn as thin lines, so they do not break into rows of dashes on a narrow screen. The screen is read every 3 s, and unchanged lines are not sent again.
-- The agent's own input box and the status rows under it are not shown, because the reply field takes their place. They stay on screen when the page cannot tell them from a menu or a question, and in a plain shell.
+- The phone shows the terminal as the computer has it, and never changes its size. Each row of the terminal is one row on the phone, and a row never wraps. The text is scaled to fit the phone's width, down to a small limit. A terminal that is wider than that scrolls sideways, and a thin bar over the reply field shows where you are.
+- The terminal uses Lilex, the built-in font of the terminal on the computer. A font you picked in the settings of the computer is not used on the phone.
+- An agent's question shows as the terminal shows it. Its choices are also buttons under the terminal.
+- The lines keep the colours, bold, dim, italic, underline and inverse of the terminal. Box characters stay text, and every character keeps its column. The screen is read every 3 s, and unchanged lines are not sent again.
+- The agent's own input box and the status rows under it show as on the computer, for every agent. To answer, use the reply field of the page.
 
 <PhoneShots
   shots={[

@@ -6,7 +6,7 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::Duration;
 
@@ -15,6 +15,7 @@ use alacritty_terminal::tty::{self, ChildEvent, EventedPty, EventedReadWrite, Op
 
 use crate::da1::{DA1_ANSWER, Da1Filter};
 use crate::pty::{Pty, PtyEvents, Signal, SpawnOptions};
+use crate::queued_input::{Input, take_queued};
 use crate::shell_command::shell_command;
 
 /// The ConPTY output pipe does not block, and waiting on it needs a poller. A short sleep when it
@@ -22,11 +23,6 @@ use crate::shell_command::shell_command;
 /// after a quiet moment; use alacritty's poller if typing feels slow on Windows.
 const BUSY_POLL: Duration = Duration::from_millis(1);
 const IDLE_POLL: Duration = Duration::from_millis(5);
-
-enum Input {
-    Write(Vec<u8>),
-    Resize(u16, u16),
-}
 
 pub fn spawn(options: SpawnOptions) -> io::Result<Box<dyn Pty>> {
     if options.isolation.is_some() {
@@ -119,12 +115,8 @@ fn run(mut pty: tty::Pty, inputs: Receiver<Input>, events: PtyEvents, paused: &A
     let mut exited: Option<Option<i32>> = None;
     loop {
         let mut busy = false;
-        loop {
-            match inputs.try_recv() {
-                Ok(Input::Write(data)) => pending.extend(data),
-                Ok(Input::Resize(cols, rows)) => pty.on_resize(size(cols, rows)),
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
-            }
+        if let Some((cols, rows)) = take_queued(&inputs, &mut pending) {
+            pty.on_resize(size(cols, rows));
         }
         while !pending.is_empty() {
             match pty.writer().write(&pending) {

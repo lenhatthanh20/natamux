@@ -10,6 +10,8 @@ pub mod no_proxy;
 pub mod process_table;
 pub mod process_tree;
 mod pty;
+#[cfg(any(windows, test))]
+mod queued_input;
 #[cfg(target_os = "linux")]
 mod sandbox_landlock;
 pub mod sandbox_plan;

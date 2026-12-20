@@ -15,13 +15,12 @@ use natamux_screen::frames::whole_chars;
 
 use super::limits::{EXIT_WAIT_MS, KILL_GRACE_MS, PARSE_TURN_BYTES};
 use super::screen_files::RESTORED_LINE;
-use super::service_phone::{HoldEnd, end_hold};
 use super::session_input::set_paused;
 use super::session_output::{flush_output, queue_output};
 use super::session_snapshot::{
     catch_up_at_exit, end_snapshots, frame_parsed, snapshot_after_removal,
 };
-use super::types::{Frame, Phone, Session, SessionRef, Size, TerminalError};
+use super::types::{Frame, Session, SessionRef, Size, TerminalError};
 use crate::shared::scheduler::Scheduler;
 use crate::shared::turns::Turns;
 
@@ -120,7 +119,6 @@ pub fn spawn_session(new: NewSession<'_>) -> Result<SessionRef, TerminalError> {
             traced_at: None,
             partial: Vec::new(),
             program,
-            phone: Phone::default(),
             scheduler: Arc::clone(new.scheduler),
             this: this.clone(),
         })
@@ -219,7 +217,6 @@ pub fn shell_exited(session: &mut Session, code: Option<i32>, table: Option<&Pro
         stop_kill_timer(session);
     }
     session.exited = true;
-    end_hold(session, HoldEnd::Closed);
     let scheduler = Arc::clone(&session.scheduler);
     scheduler.clear(&mut session.idle_timer);
     scheduler.clear(&mut session.write_timer);
@@ -242,7 +239,6 @@ fn stop_kill_timer(session: &mut Session) {
 /// Ends a shell that the service already forgot. `strong` keeps the session alive until the
 /// SIGKILL went out or is not needed. Each client gets `farewell`: `exit`, or `paused`.
 pub fn close_session(session: &mut Session, strong: SessionRef, farewell: ServerMessage) {
-    end_hold(session, HoldEnd::Closed);
     let scheduler = Arc::clone(&session.scheduler);
     scheduler.clear(&mut session.idle_timer);
     scheduler.clear(&mut session.write_timer);

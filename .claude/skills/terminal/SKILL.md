@@ -168,6 +168,7 @@ A dropped socket does not end the shell. The client comes back by itself and get
 - Detach: the last client in the map that claimed gives its size back. No claiming client left: size stays; with no client at all, the idle close may start.
 - `setSize` tells the pty only when the size really changes (a resize makes programs redraw). Each real resize writes `terminal <task>/<name>: resize 210x50 -> 172x50` to `daemon.log` (T-0403): read these first when output repeats.
 - **Start size.** A shell that `run` starts with no client (a stage, an agent) takes the size a client claimed last, for any shell in this daemon run (`Inner.claimed_size`); `DEFAULT_SIZE` (120x32) only before any claim. So its first viewer usually needs no resize. A hidden attach and a resume do not set it.
+- The phone page never claims a size: `GET /screen` only reads (T-0498; the T-0496 hold is gone). It ignores `cols`, `rows` and `fit`.
 - Client side: `claimed` starts as the page visibility at `start`. `sendSize` sets it when a resize goes out. `sendInput` claims first when not claimed. A textarea focus claims (`claimSize`). `sendVisible(true)` claimed with the size in the web client; the native client holds every size back after a show until the layout confirmed it (see Native app below).
 - Native app (`natamux-client` `protocol.rs`, `natamux-app` `remote_terminal.rs`, T-0173):
   - A new grid size goes out only once two size checks in a row (100 ms apart) saw it (`size_step`). The first connect does not wait; a grid with 0 columns or rows does nothing.
@@ -199,6 +200,19 @@ A dropped socket does not end the shell. The client comes back by itself and get
   - Focus on the terminal view claims (`claim_size`); during a catch-up it claims at its end.
   - The terminal list has `closing`: the shells of ended stages that wait for their agent's turn end (`StageRun::closing_shells`). `ShellPanes` leaves them out (`without_closing`, never Terminal 1). Kept, a new stage terminal first took their place, then changed width when they closed, and Claude Code printed its prompt again (T-0234).
   - A visible resume sends its size when the catch-up ends, unless its `snapshot` came at that same size. Hidden: nothing.
+
+## Phone view (T-0498)
+
+- `GET /screen` gives one entry per grid row (`last_rows_cursor`, no join of wrapped rows). On the alternate screen it gives the bottom rows, footer last.
+- A run has `t` (text) and `w` (grid columns) only when `w` differs from the number of code points (wide char 2, zero-width mark 0). `size` is `{cols, rows, alt}`.
+- The page makes one `.ln` per row, `white-space:pre`, and one fixed-width `.run` span per run, so a column is at the same place in every row.
+- Font size = terminal area width / (`size.cols` x cell width), clamped to 7-13 px (`--term-font`). A grid still wider pans sideways, under a 3 px bar the page draws (`term.js` `panBar`).
+- The font is Lilex, served by the daemon from the app's font files (`page_files.rs`). The cell width is measured again when the font has loaded.
+- A question's rows are plain grid rows with the mark `ln-q` (no style; the pill stays off them). Only the chips under the terminal are extra.
+- The agent's input area (its input box and status rows) is drawn, for every agent. `prompt.js` still finds it, but only so the question rules and the chips skip it (`app.js` `tail`, `term.js` `asks`). Not on the alternate screen.
+- A `.run` has 1 px of padding under the next run and the next row (`term.css`), with a negative margin so the grid keeps its size. Without it a headed browser shows thin lines where two backgrounds meet at a part of a pixel; headless Chromium does not show them.
+- Ligatures are off (`font-variant-ligatures:none` on `.lines`), as in the desktop pane.
+- Windows: `natamux-pty` `windows.rs` applies only the newest of several queued `Resize`, because ConPTY paints its whole view again at each resize.
 
 ## Resize repaint (T-0446)
 

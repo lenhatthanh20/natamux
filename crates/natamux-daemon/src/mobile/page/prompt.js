@@ -1,16 +1,19 @@
 "use strict";
 // The input area a program draws at the end of its screen (its input box and the status rows under
-// it). The phone has its own reply field, so the page leaves that area out. One rule for every
-// program: an anchor (the cursor, or a drawn caret when the cursor is hidden) inside a closed shape
-// (rules above and below, or a background band). When not sure, nothing is cut. No DOM: Node tests
-// load this file.
+// it). The page draws that area as the desktop does (T-0498); only the question rules and the chips
+// leave it out (app.js `tail`). One rule for every program: an anchor (the cursor, or a drawn caret
+// when the cursor is hidden) inside a closed shape (rules above and below, or a background band).
+// When not sure, nothing is cut. No DOM: Node tests load this file.
 (() => {
 const T = typeof module !== "undefined" ? require("./term.js") : window.NxTerm;
 const RULE_RUN = /[─━═╌╍┄┅┈┉▀▄]{8,}/;
 const NEAR = 8, BAND_MAX = 12, TAIL = 12, LOOK = 12;
 
 const cells = (t) => [...t].length;
-const isBox = (c) => (c >= "\u2500" && c <= "\u257f") || c === "▀" || c === "▄";
+// Box drawing and block elements.
+const isBox = (c) => c >= "\u2500" && c <= "\u259f";
+// A row with a character that is neither blank nor a frame or block character.
+const hasText = (line) => [...line.text].some((c) => c.trim() !== "" && !isBox(c));
 // A drawn line: 8 or more rule characters in a row, and box characters are 70 % of the ink.
 function ruleRow(text) {
   if (!RULE_RUN.test(text)) return false;
@@ -69,13 +72,16 @@ function block(lines, cursor) {
   }
   return null;
 }
-// The lines to show: all up to the input area, without blank lines at the end. No area: the same array.
+// The lines the question rules read: all up to the input area, without blank lines at the end. No area, or no row
+// with text left (a full-screen program may draw its input box first, under frame or block rows
+// only): the same array.
 function cut(lines, cursor) {
   const b = block(lines, cursor);
   if (!b) return lines;
   let end = b.top;
   while (end > 0 && lines[end - 1].text.trim() === "") end--;
-  return lines.slice(0, end);
+  const kept = lines.slice(0, end);
+  return kept.some(hasText) ? kept : lines;
 }
 
 const api = { block, cut, ruleRow };
