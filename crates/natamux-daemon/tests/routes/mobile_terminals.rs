@@ -57,6 +57,7 @@ async fn the_screen_of_a_named_terminal_has_styles_and_a_rev() {
         json!({
             "terminal": "2", "rev": rev, "same": true,
             "size": { "cols": 80, "rows": 24, "alt": false },
+            "max": 300,
         })
     );
     // New output: the old rev gets the rows again, under a new rev.
@@ -162,6 +163,49 @@ async fn a_reply_goes_to_the_terminal_it_names() {
     })
     .await;
     assert!(d.ptys()[0].written().is_empty());
+}
+
+/// T-0508: a read sends at most 300 lines, the newest last, and says so in `max`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_screen_read_sends_the_last_300_lines_and_its_max() {
+    let d = daemon("mobile-screen-300", true).await;
+    let phone = turn_on(&d).await;
+    let (token, _) = pair(&d, &phone).await;
+    let mut desk = d.open("cols=80&rows=24").await;
+    desk.until(|socket| socket.replayed()).await;
+    let path = "/tasks/T-0001/screen";
+
+    // A short shell: fewer lines, the same max.
+    d.ptys()[0].emit("short-1\r\nshort-2");
+    let mut short = Value::Null;
+    for _ in 0..50 {
+        short = phone.get(path, &token).await.json();
+        if screen_text(&short).contains("short-2") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(screen_text(&short).contains("short-2"), "{short}");
+    assert!(short["lines"].as_array().unwrap().len() < 300, "{short}");
+    assert_eq!(short["max"], 300);
+
+    // No newline after the last line, so no blank cursor row follows it.
+    let many: Vec<String> = (1..=400).map(|n| format!("line-{n:03}")).collect();
+    d.ptys()[0].emit(&format!("\r\n{}", many.join("\r\n")));
+    let mut body = Value::Null;
+    for _ in 0..50 {
+        body = phone.get(path, &token).await.json();
+        if screen_text(&body).ends_with("line-400") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let text = screen_text(&body);
+    let rows: Vec<&str> = text.lines().collect();
+    assert_eq!(rows.len(), 300, "{body}");
+    assert_eq!(rows.first().map(|r| r.trim_end()), Some("line-101"));
+    assert_eq!(rows.last().map(|r| r.trim_end()), Some("line-400"));
+    assert_eq!(body["max"], 300);
 }
 
 /// T-0498: a phone read never sizes the shell. A page from before sends its grid and `fit`: they

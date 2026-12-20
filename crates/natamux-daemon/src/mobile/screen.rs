@@ -3,6 +3,7 @@
 
 use hyper::StatusCode;
 use natamux_proto::tasks::task::Task;
+use natamux_proto::terminals::history::DAEMON_HOT_HISTORY_ROWS;
 use natamux_proto::terminals::messages::MAIN_TERMINAL;
 use natamux_screen::{Run, RunColor};
 use serde_json::{Map, Value, json};
@@ -12,7 +13,11 @@ use crate::http::routes::terminals::{agent_shells, lane_of, terminal_issues};
 use crate::http::server::{AppState, query_value};
 use crate::terminals::service_rows::ScreenRows;
 
-pub(super) const SCREEN_ROWS: usize = 80;
+/// The rows the phone shows. The page reads this number from each `/screen` answer (`max`).
+pub(super) const SCREEN_ROWS: usize = 300;
+
+// Past the hot rows, a read rebuilds the whole history from snapshot bytes (`all_as_cells`).
+const _: () = assert!(SCREEN_ROWS * 2 <= DAEMON_HOT_HISTORY_ROWS);
 
 /// The terminal a request names, "1" when it names none. The name rule of the desktop routes.
 pub(super) fn terminal_name(given: Option<&Value>) -> Result<String, Box<Answer>> {
@@ -69,11 +74,14 @@ fn run_json(run: &Run) -> Value {
     Value::Object(out)
 }
 
-/// The answer of a screen read: the rows, or `same` when the page has this `rev`.
-pub(super) fn screen_body(terminal: &str, read: &ScreenRows) -> Value {
+/// The answer of a screen read: the rows, or `same` when the page has this `rev`. `max`: the most
+/// rows a read sends, so the page needs no number of its own.
+pub(super) fn screen_body(terminal: &str, read: &ScreenRows, max: usize) -> Value {
     let size = json!({ "cols": read.size.cols, "rows": read.size.rows, "alt": read.alt });
     let Some(lines) = &read.lines else {
-        return json!({ "terminal": terminal, "rev": read.rev, "same": true, "size": size });
+        return json!({
+            "terminal": terminal, "rev": read.rev, "same": true, "size": size, "max": max,
+        });
     };
     let lines: Vec<Vec<Value>> = lines
         .iter()
@@ -85,6 +93,7 @@ pub(super) fn screen_body(terminal: &str, read: &ScreenRows) -> Value {
         "lines": lines,
         "cursor": { "line": read.cursor, "shown": read.cursor_shown },
         "size": size,
+        "max": max,
     })
 }
 
@@ -207,10 +216,10 @@ mod tests {
             alt: true,
         };
         assert_eq!(
-            screen_body("2", &same),
+            screen_body("2", &same, 300),
             json!({
                 "terminal": "2", "rev": "s1.10.80x24", "same": true,
-                "size": { "cols": 80, "rows": 24, "alt": true },
+                "size": { "cols": 80, "rows": 24, "alt": true }, "max": 300,
             })
         );
         let mut read = ScreenRows {
@@ -222,19 +231,46 @@ mod tests {
             alt: false,
         };
         assert_eq!(
-            screen_body("1", &read),
+            screen_body("1", &read, 300),
             json!({
                 "terminal": "1", "rev": "s1.12.80x24", "lines": [[], [{ "t": "" }]],
                 "cursor": { "line": 1, "shown": true },
-                "size": { "cols": 80, "rows": 24, "alt": false },
+                "size": { "cols": 80, "rows": 24, "alt": false }, "max": 300,
             })
         );
         read.cursor = None;
         read.cursor_shown = false;
         assert_eq!(
-            screen_body("1", &read)["cursor"],
+            screen_body("1", &read, 300)["cursor"],
             json!({ "line": null, "shown": false })
         );
+    }
+
+    /// Measure only (T-0508): the size of a full 300-row answer of a coloured shell.
+    #[test]
+    fn a_full_screen_answer_stays_small() {
+        let mut screen = natamux_screen::Screen::new(120, 40);
+        let fill = "x".repeat(60);
+        let output: String = (0..10_000)
+            .map(|line| {
+                let fg = line % 8;
+                format!("\x1b[3{fg}mline {line:05}\x1b[0m \x1b[1;34mbold\x1b[0m {fill}\r\n")
+            })
+            .collect();
+        screen.write(output.as_bytes());
+        let (lines, cursor) = screen.last_rows_cursor(SCREEN_ROWS);
+        assert_eq!(lines.len(), SCREEN_ROWS);
+        let read = ScreenRows {
+            rev: "s1.1.120x40".into(),
+            lines: Some(lines),
+            cursor,
+            cursor_shown: true,
+            size: Size { cols: 120, rows: 40 },
+            alt: false,
+        };
+        let bytes = screen_body("1", &read, SCREEN_ROWS).to_string().len();
+        println!("phone screen answer: {SCREEN_ROWS} rows, {bytes} bytes");
+        assert!(bytes < 150 * 1024, "{bytes} bytes");
     }
 
     #[test]

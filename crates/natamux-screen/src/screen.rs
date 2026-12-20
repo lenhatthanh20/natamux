@@ -299,7 +299,7 @@ impl Screen {
     }
 
     /// The hot rows and the screen hold the last `max` lines, as `last_lines` counts them.
-    fn hot_holds(&self, max: usize) -> bool {
+    pub(crate) fn hot_holds(&self, max: usize) -> bool {
         let grid = self.term.grid();
         let rows = text_end(grid) - grid.topmost_line().0;
         usize::try_from(rows).is_ok_and(|rows| rows >= max)

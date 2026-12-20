@@ -28,6 +28,9 @@ const TUI_REDRAWS: usize = 300;
 const FLOOD_PIECES_PER_TURN: usize = 8;
 const TASK: &str = "T-0001";
 const PARSE_RUNS: usize = 5;
+/// The rows the phone reads (`SCREEN_ROWS` of `mobile/screen.rs`), and the reads timed.
+const PHONE_ROWS: usize = 300;
+const PHONE_READS: usize = 100;
 /// The small-write row: pieces of a few bytes, as a program that prints with many `write` calls.
 const SMALL_PIECE_CHARS: usize = 64;
 const SMALL_PARSE_BYTES: usize = 4 * 1024 * 1024;
@@ -283,6 +286,29 @@ fn resize_case() -> Value {
     json!({ "measure": "resize", "resizeMs": times[times.len() / 2] })
 }
 
+/// One phone read of a shell with a full SGR history, in ms with 3 decimals: the median of
+/// `PHONE_READS`. No `rev`, so each read builds the rows.
+fn phone_read_case() -> Value {
+    let (service, sink) = setup();
+    attach(&service, &Arc::default(), 120).detach();
+    for part in pieces(&history(120, "sgr"), PIECE_CHARS) {
+        emit(&sink, part);
+    }
+    service.settled(TASK, "1");
+    let mut times: Vec<f64> = (0..PHONE_READS)
+        .map(|_| {
+            let start = Instant::now();
+            let read = service.screen_rows(TASK, "1", PHONE_ROWS, None).unwrap();
+            let elapsed = start.elapsed();
+            assert_eq!(read.lines.map(|lines| lines.len()), Some(PHONE_ROWS));
+            (elapsed.as_nanos() as f64 / 1_000.0).round() / 1_000.0
+        })
+        .collect();
+    service.close_all();
+    times.sort_by(f64::total_cmp);
+    json!({ "measure": "phone-read", "rows": PHONE_ROWS, "readMs": times[times.len() / 2] })
+}
+
 fn live_case(measure: &str, chunks: &[String]) -> Value {
     let (service, sink) = setup();
     let client: Arc<Timed> = Arc::default();
@@ -344,6 +370,7 @@ fn flat(results: &[Value]) -> Value {
             "parse" => vec![(format!("parse_{}_mb_s", text("style")), "mbPerSecond")],
             "parse-small" => vec![("parse_small_writes_mb_s".to_string(), "mbPerSecond")],
             "resize" => vec![("screen_resize_full_history_ms".to_string(), "resizeMs")],
+            "phone-read" => vec![("phone_read_ms".to_string(), "readMs")],
             live => {
                 // "tui-redraw" is `tui`.
                 let case = live.split('-').next().unwrap_or(live);
@@ -371,6 +398,7 @@ fn the_flat_numbers_name_each_case() {
         json!({ "measure": "parse", "style": "plain", "megabytes": 16.8, "mbPerSecond": 80.5 }),
         json!({ "measure": "parse-small", "style": "plain", "mbPerSecond": 12.5 }),
         json!({ "measure": "resize", "resizeMs": 3.25 }),
+        json!({ "measure": "phone-read", "rows": 300, "readMs": 0.42 }),
         json!({
             "measure": "flood", "frames": 3, "bytesPerFrame": 4096, "wireOverRaw": 1.001,
             "framesPerSecond": 60.0,
@@ -385,6 +413,7 @@ fn the_flat_numbers_name_each_case() {
         "snapshot_120_sgr_bytes": 9, "snapshot_120_sgr_serialize_ms": 1.5,
         "parse_plain_mb_s": 80.5,
         "parse_small_writes_mb_s": 12.5, "screen_resize_full_history_ms": 3.25,
+        "phone_read_ms": 0.42,
         "flood_frames_per_s": 60.0, "flood_bytes_per_frame": 4096, "flood_wire_over_raw": 1.001,
         "tui_frames_per_s": 30.0, "tui_bytes_per_frame": 100, "tui_wire_over_raw": 1.02,
     });
@@ -410,6 +439,7 @@ fn terminal_benchmark() {
         SMALL_PARSE_BYTES,
     ));
     results.push(resize_case());
+    results.push(phone_read_case());
     let flood: String = (1..=FLOOD_LINES)
         .map(|index| format!("{index}\r\n"))
         .collect();

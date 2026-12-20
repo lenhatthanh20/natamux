@@ -12,12 +12,15 @@ function line(runs) {
 }
 // A row with a background shows even with no text: the empty rows of a coloured block.
 const empty = (l) => l.text.trim() === "" && !l.runs.some((r) => r.bg != null || r.x === true);
-// The last 80 lines of a screen answer, without empty lines at the end. On the alternate screen
+// The most lines a task view keeps before the first screen answer, or from a daemon whose answer
+// has no `max` (before T-0508).
+const FALLBACK_MAX = 80;
+// The last `max` lines of a screen answer, without empty lines at the end. On the alternate screen
 // (alt) every row is kept, so the footer of a full-screen program stays last.
-function screenLines(lines, alt) {
+function screenLines(lines, alt, max = FALLBACK_MAX) {
   const all = (Array.isArray(lines) ? lines : []).map(line);
   while (!alt && all.length && empty(all[all.length - 1])) all.pop();
-  return all.slice(-80);
+  return all.slice(-max);
 }
 
 // The CSS colour of a colour value: a theme colour for 0-15, the xterm cube and gray ramp for
@@ -150,7 +153,7 @@ function widen(root, cell) {
   for (const s of root.querySelectorAll(".run")) s.style.width = s._c * cell + "px";
 }
 
-const api = { line, screenLines, css, contrast, look, plan, lineEl, widen };
+const api = { FALLBACK_MAX, line, screenLines, css, contrast, look, plan, lineEl, widen };
 if (typeof module !== "undefined") module.exports = api;
 else window.NxRuns = api;
 })();
