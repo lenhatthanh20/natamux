@@ -68,7 +68,10 @@ async fn cuts_a_long_summary_and_refuses_one_that_is_not_text() {
     let kept = body["task"]["summary"].as_str().unwrap();
     assert_eq!(kept, format!("{}…", "y".repeat(599)));
     let events = events(&d).await;
-    let event = events.iter().find(|e| e["type"] == "task.summarized").unwrap();
+    let event = events
+        .iter()
+        .find(|e| e["type"] == "task.summarized")
+        .unwrap();
     assert_eq!(event["payload"]["cut"], true);
 }
 
@@ -84,7 +87,12 @@ async fn a_client_may_not_send_the_summary_event() {
         .send(Method::POST, "/tasks/T-0001/events", Some(TOKEN), &body)
         .await;
     assert_eq!(status, 400);
-    assert!(events(&d).await.iter().all(|e| e["type"] != "task.summarized"));
+    assert!(
+        events(&d)
+            .await
+            .iter()
+            .all(|e| e["type"] != "task.summarized")
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -115,5 +123,10 @@ async fn another_action_takes_a_summary_and_ignores_it() {
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["task"]["state"], "failed", "{body}");
     assert!(body["task"].get("summary").is_none(), "{body}");
-    assert!(events(&d).await.iter().all(|e| e["type"] != "task.summarized"));
+    assert!(
+        events(&d)
+            .await
+            .iter()
+            .all(|e| e["type"] != "task.summarized")
+    );
 }

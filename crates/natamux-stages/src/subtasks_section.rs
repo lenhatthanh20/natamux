@@ -32,7 +32,10 @@ pub fn subtasks_section(subtasks: &[Task]) -> String {
         text.push_str("(no subtasks)\n");
     }
     for task in sorted {
-        let summary = task.summary.as_deref().map_or("(no summary)".into(), one_line);
+        let summary = task
+            .summary
+            .as_deref()
+            .map_or("(no summary)".into(), one_line);
         text.push_str(&format!(
             "- {} {}: {}{}\n  {summary}\n",
             task.id,

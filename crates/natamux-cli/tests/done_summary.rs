@@ -51,7 +51,10 @@ fn sends_no_summary_key_without_the_option() {
 #[test]
 fn says_the_summary_is_cut_only_past_600_characters() {
     let long = format!("  {}  ", "é".repeat(601));
-    let result = run(&["done", "--task", "T-8", "--summary", long.as_str()], reply);
+    let result = run(
+        &["done", "--task", "T-8", "--summary", long.as_str()],
+        reply,
+    );
     assert!(
         result
             .stdout
@@ -63,8 +66,15 @@ fn says_the_summary_is_cut_only_past_600_characters() {
     assert_eq!(body(&result)["summary"], json!(long));
 
     let exact = format!("  {}  ", "é".repeat(600));
-    let result = run(&["done", "--task", "T-8", "--summary", exact.as_str()], reply);
-    assert!(!result.stdout.contains("Summary cut"), "{:?}", result.stdout);
+    let result = run(
+        &["done", "--task", "T-8", "--summary", exact.as_str()],
+        reply,
+    );
+    assert!(
+        !result.stdout.contains("Summary cut"),
+        "{:?}",
+        result.stdout
+    );
     assert!(!result.stderr.contains("Summary cut"));
 }
 
@@ -72,7 +82,14 @@ fn says_the_summary_is_cut_only_past_600_characters() {
 fn puts_the_cut_notice_on_stderr_with_json() {
     let long = "x".repeat(700);
     let result = run(
-        &["done", "--task", "T-8", "--summary", long.as_str(), "--json"],
+        &[
+            "done",
+            "--task",
+            "T-8",
+            "--summary",
+            long.as_str(),
+            "--json",
+        ],
         reply,
     );
     assert_eq!(result.stderr, "Summary cut to 600 characters.\n");

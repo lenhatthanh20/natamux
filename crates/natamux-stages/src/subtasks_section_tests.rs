@@ -112,7 +112,10 @@ fn replaces_a_section_in_the_middle_and_keeps_the_rest() {
 #[test]
 fn replaces_a_section_at_the_end_without_a_trailing_line_break() {
     let text = "# Goal\n\n## Subtasks\n\n- T-1 old: done\n  (no summary)";
-    assert_eq!(replace_section(text, SECTION), format!("# Goal\n\n{SECTION}"));
+    assert_eq!(
+        replace_section(text, SECTION),
+        format!("# Goal\n\n{SECTION}")
+    );
 }
 
 #[test]

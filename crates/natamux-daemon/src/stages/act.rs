@@ -72,7 +72,9 @@ impl StageRun {
         // Kept even when the report is refused below: the agent's words still help.
         if let Some(summary) = &input.summary {
             let named = stage.as_ref().ok().map(|stage| stage.id.as_str());
-            let stage_id = named.or(input.stage.as_deref()).unwrap_or(task.stage.as_str());
+            let stage_id = named
+                .or(input.stage.as_deref())
+                .unwrap_or(task.stage.as_str());
             self.record_summary(&task.id, summary, stage_id, source);
         }
         let stage = stage?;

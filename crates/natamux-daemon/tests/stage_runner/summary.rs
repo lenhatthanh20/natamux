@@ -105,7 +105,10 @@ fn keeps_the_summary_of_a_refused_report_and_a_later_one_replaces_it() {
             .is_err()
     );
     let last = summaries(&f, &task.id).pop().unwrap();
-    assert_eq!(last, json!({ "summary": "Third.", "stage": "nope", "cut": false }));
+    assert_eq!(
+        last,
+        json!({ "summary": "Third.", "stage": "nope", "cut": false })
+    );
 
     // A blank summary records nothing and keeps the field.
     let count = summaries(&f, &task.id).len();
@@ -141,7 +144,11 @@ fn a_summary_the_store_refuses_still_reports_and_checks_the_stage() {
         title: "Edited by hand".into(),
         ..f.task(&task.id)
     };
-    fs::write(task_file_path(&f.data_dir, &task.id), serialize_task(&edited)).unwrap();
+    fs::write(
+        task_file_path(&f.data_dir, &task.id),
+        serialize_task(&edited),
+    )
+    .unwrap();
 
     let after = f
         .runner
@@ -183,8 +190,10 @@ fn pass_fail_and_back_ignore_a_summary() {
         by_agent: true,
         ..StageActionInput::default()
     };
+    // The only stage has none before it, so the send back names it.
     let reason = StageActionInput {
         reason: Some("Again".into()),
+        to: Some("implement".into()),
         ..StageActionInput::default()
     };
 
@@ -196,7 +205,12 @@ fn pass_fail_and_back_ignore_a_summary() {
     both(&plain2, &summed2, StageAction::Report, report.clone());
     both(&plain2, &summed2, StageAction::Reopen, reason);
     both(&plain2, &summed2, StageAction::Report, report);
-    both(&plain2, &summed2, StageAction::Pass, StageActionInput::default());
+    both(
+        &plain2,
+        &summed2,
+        StageAction::Pass,
+        StageActionInput::default(),
+    );
 
     for task in [&summed, &summed2] {
         assert!(summaries(&f, &task.id).is_empty());
@@ -349,7 +363,10 @@ fn makes_the_file_in_the_archive_folder_and_writes_it_again_after_the_context() 
     let child = f.created(json!({ "title": "Part A", "parentId": parent.id }));
     let line = format!("- {} Part A: ", child.id);
     let text = context_of(&f, &parent.id);
-    assert!(text.starts_with("# Export\n\n(No notes.)\n\n## Subtasks\n"), "{text}");
+    assert!(
+        text.starts_with("# Export\n\n(No notes.)\n\n## Subtasks\n"),
+        "{text}"
+    );
     assert!(text.contains(&line), "{text}");
 
     // Sent back to its context: the new file gets the section again.
@@ -393,7 +410,11 @@ fn a_task_without_subtasks_gets_no_section() {
         .record_summary(&other.id, "Did it.", "implement", false, "agent")
         .unwrap();
     f.bus.deliver_all();
-    assert!(!archive_dir(&f.data_dir, &other.id).join("context.md").exists());
+    assert!(
+        !archive_dir(&f.data_dir, &other.id)
+            .join("context.md")
+            .exists()
+    );
     // The person's old section stays until a subtask changes.
     assert!(read(&parent).contains("old\n"));
 }
@@ -413,7 +434,10 @@ fn leaves_a_context_over_the_limit_alone_and_the_subtask_still_changes() {
 
     assert_eq!(read(&parent), big);
     assert_eq!(f.task(&child.id).summary.as_deref(), Some("Did it."));
-    assert_eq!(f.task(&child.id).parent_id.as_deref(), Some(parent.id.as_str()));
+    assert_eq!(
+        f.task(&child.id).parent_id.as_deref(),
+        Some(parent.id.as_str())
+    );
 }
 
 #[test]
