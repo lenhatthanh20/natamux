@@ -191,3 +191,38 @@ async fn a_screen_read_never_resizes_the_shell() {
     }
     assert_eq!(d.ptys()[0].sizes(), before);
 }
+
+// Regression (T-0502): on Windows no foreground program is known, so an agent a person started in
+// a terminal they opened by hand showed "No agent runs in this terminal" and took no reply.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn on_windows_an_agent_started_by_hand_is_listed_and_takes_a_reply() {
+    let d = daemon("mobile-windows-hand", true).await;
+    let phone = turn_on(&d).await;
+    let (token, _) = pair(&d, &phone).await;
+    let mut first = d.open("cols=80&rows=24").await;
+    first.until(|socket| socket.replayed()).await;
+    let mut second = d.open("cols=80&rows=24&terminal=2").await;
+    second.until(|socket| socket.replayed()).await;
+    let (shell, agent) = (d.ptys()[0].clone(), d.ptys()[1].clone());
+    shell.set_program("");
+    shell.set_commands(&[r#""C:\Program Files\Git\cmd\git.exe" log"#]);
+    agent.set_program("");
+    agent.set_commands(&[
+        r#""C:\Program Files\nodejs\node.exe" "C:\Users\me\AppData\Roaming\npm\node_modules\@openai\codex\bin\codex.js""#,
+    ]);
+
+    let task = phone.get("/tasks/T-0001", &token).await.json();
+    let terminals = task["terminals"].as_array().unwrap();
+    assert_eq!(terminals[0]["agent"], Value::Null, "{task}");
+    assert_eq!(terminals[1]["agent"], "codex", "{task}");
+
+    let reply = |text: &str, terminal: &str| json!({ "text": text, "terminal": terminal });
+    let path = "/tasks/T-0001/reply";
+    let refused = phone.post(path, &token, &reply("hello", "1")).await;
+    assert_eq!(refused.status, 409);
+    let sent = phone.post(path, &token, &reply("ANSWER-ON-WINDOWS", "2")).await;
+    assert_eq!(sent.status, 200);
+    eventually(|| agent.written().join("").contains("ANSWER-ON-WINDOWS")).await;
+    assert!(shell.written().is_empty());
+}

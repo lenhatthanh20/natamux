@@ -167,6 +167,18 @@ mod tests {
         assert!(table.still_running(&[]).is_empty());
     }
 
+    // The lines the PowerShell read of `windows.rs` prints: quoted paths with spaces.
+    #[test]
+    fn reads_the_lines_of_the_windows_table() {
+        let codex = r#""C:\Program Files\nodejs\node.exe" "C:\Users\me\AppData\Roaming\npm\node_modules\@openai\codex\bin\codex.js""#;
+        let text = format!(
+            "4 0 S System\r\n1000 900 S \"C:\\Program Files\\PowerShell\\7\\pwsh.exe\"\r\n1234 1000 S {codex}\r\n1300 1000 S conhost.exe\r\n"
+        );
+        let table = ProcessTable::parse(&text);
+        assert_eq!(table.commands_under(1000), [codex, "conhost.exe"]);
+        assert_eq!(table.still_running(&[1234]), [1234]);
+    }
+
     #[test]
     fn skips_lines_it_cannot_read() {
         let table = ProcessTable::parse("garbage\n\n 5 1 S sleep 9\n");

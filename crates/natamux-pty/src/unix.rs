@@ -23,14 +23,11 @@ use crate::pty::{Pty, PtyEvents, Signal, SpawnOptions};
 use crate::sandbox_plan::{IsolationPlan, prepare};
 use crate::sandbox_sweep::{holders, sweep};
 use crate::shell_command::shell_command;
-use crate::table_flight::Flight;
+use crate::table_flight::shared_table;
 
 /// After the shell ended, how long the reader may take to hand over the last output before the
 /// exit is told. A job that keeps the pty open must not hold the exit back.
 const DRAIN_WAIT: Duration = Duration::from_millis(200);
-/// Each agent pane asks for the commands of its shell on a timer, so one `ps` serves them all for
-/// a moment.
-const PROCESS_TABLE_TTL: Duration = Duration::from_secs(2);
 
 pub fn spawn(options: SpawnOptions) -> io::Result<Box<dyn Pty>> {
     let (file, mut args) = shell_command(&options.env, false, &|path| {
@@ -315,13 +312,8 @@ fn ps(args: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// The table every shell shares, and when it was read.
-static PROCESS_TABLE: Flight<ProcessTable> = Flight::new();
-
-/// One `ps` at a time: the callers that come meanwhile share the next one. `fresh`: a kill or a
-/// leftover check needs the processes of now, from a `ps` that started after it asked.
 fn read_processes(fresh: bool) -> Arc<ProcessTable> {
-    PROCESS_TABLE.get(fresh, PROCESS_TABLE_TTL, read_table)
+    shared_table(fresh, read_table)
 }
 
 fn read_table() -> ProcessTable {

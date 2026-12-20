@@ -210,7 +210,7 @@ await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 /* ---------- browser helpers ---------- */
-const browser = await chromium.launch();
+let browser = await chromium.launch();
 const results = [], problems = [];
 let dialogs = 0;
 const check = (id, name, ok, detail = "") => {
@@ -2192,6 +2192,69 @@ for (const [name, fx] of Object.entries(GRID)) {
           [r.text.slice(0, 12), +r.h.toFixed(2), r.cols, +(r.x1 - r.x0).toFixed(2), r.q, +r.left.toFixed(1), +r.right.toFixed(1)]) }));
       });
     }
+  }
+}
+terms = null; termScreens = {};
+
+/* ---------- T-0502: a browser minimum font size draws the grid bigger than asked ---------- */
+// A Codex prompt block on Windows: background rows, Vietnamese text in several runs, 76 columns.
+const MIN_FONT = { who: tm("1", "implement", "working", "codex"), has: "kiểm thử", cols: 76, lines: [
+  [{ t: "• ", fg: 6 }, { t: "Đã đọc tệp cấu hình và sửa lỗi đọc hai lần." }],
+  [],
+  [{ t: "› ", bg: 236, b: true }, { t: pad("Sửa lỗi đọc hai lần trong trình nạp cấu hình", 74), bg: 236 }],
+  [{ t: " ".repeat(76), bg: 236 }],
+  [{ t: "  ", bg: 236 }, { t: "Kiểm tra", bg: 236, b: true }, { t: pad(": chạy lại bộ kiểm thử", 66), bg: 236 }],
+  [{ t: "  run the tests ", bg: 236 }, { t: "again", bg: 236, i: true }, { t: pad(" and update the docs", 55), bg: 236 }],
+  [],
+  [{ t: FOOT, d: true }],
+] };
+// Each background row: its runs and the drawn width of the text of its plain ASCII runs.
+const minFontLook = (page) => page.evaluate(() => {
+  const font = parseFloat(getComputedStyle(document.querySelector("#lines")).fontSize);
+  const rows = [...document.querySelectorAll("#lines .ln")].map((e) => {
+    const b = e.getBoundingClientRect(), runs = [...e.querySelectorAll(".run")];
+    return { text: e.textContent.slice(0, 16), top: b.top, bottom: b.bottom, h: b.height,
+      bg: runs.some((x) => x.style.backgroundColor !== ""),
+      runs: runs.map((x) => {
+        const r = x.getBoundingClientRect(), range = document.createRange();
+        range.selectNodeContents(x);
+        return { top: r.top, bottom: r.bottom, w: parseFloat(getComputedStyle(x).width), c: x._c,
+          ascii: /^[ -~]+$/.test(x.textContent), drawn: range.getBoundingClientRect().width };
+      }) };
+  });
+  return { font, rows };
+});
+const minFontOk = (g) => {
+  const b = g.rows.filter((r) => r.bg), cell = (r) => r.w / r.c;
+  const ascii = b.flatMap((r) => r.runs).filter((x) => x.ascii);
+  return b.length === 4 && b.every((r) => r.runs.every((x) => x.bottom >= r.bottom - 0.01))
+    && b.every((r, i) => i === 0 || near(r.top, b[i - 1].bottom, 0.25))
+    && ascii.length > 0 && ascii.every((x) => near(x.drawn, x.w, 0.1) && near(cell(x), cell(ascii[0]), 0.01))
+    && g.rows.every((r) => near(r.h, 1.3 * g.font, 0.5)) && g.font >= 11;
+};
+{
+  const plainBrowser = browser;
+  browser = await chromium.launch({ args: ["--blink-settings=minimumFontSize=11"] });
+  try {
+    for (const scheme of ["light", "dark"]) {
+      terms = () => [MIN_FONT.who];
+      termScreens = { 1: MIN_FONT };
+      await inState("list", { scheme, width: 412, height: 915 }, async (page) => {
+        await page.click('li[data-id="T-0412"] .row');
+        await page.waitForFunction((x) => document.querySelector("#lines").textContent.includes(x), MIN_FONT.has,
+          { timeout: 6000 }).catch(() => {});
+        await settle(page, 600);
+        const g = await minFontLook(page);
+        await page.screenshot({ path: path.join(OUT, `${scheme}-grid-min-font-412.png`) });
+        check("-", `minimum font size 11 px, ${scheme}: background rows touch, runs reach the row bottom, `
+          + "run width = drawn text, one line a row", minFontOk(g), JSON.stringify({ font: g.font, rows: g.rows.map((r) =>
+          [r.text, +r.top.toFixed(2), +r.bottom.toFixed(2), r.runs.map((x) => [+x.bottom.toFixed(2), +x.w.toFixed(2),
+            +x.drawn.toFixed(2), x.c])]) }));
+      });
+    }
+  } finally {
+    await browser.close();
+    browser = plainBrowser;
   }
 }
 terms = null; termScreens = {};

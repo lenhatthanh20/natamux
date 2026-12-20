@@ -81,7 +81,7 @@ fn starts_the_agent_again_when_it_ended_and_only_the_shell_is_left() {
 }
 
 /// A runner and agent runner on the Windows platform, in place of the fixture's.
-fn windows_runner(f: &mut Fixture) {
+pub(crate) fn windows_runner(f: &mut Fixture) {
     f.runner.stop();
     let modes = Arc::clone(&f.settings);
     let home = f.home.clone();

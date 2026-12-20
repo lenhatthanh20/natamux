@@ -363,16 +363,21 @@ test("parse: an option soft-wrapped onto 2 grid rows keeps its first row as the 
   assert.equal(term.parse(["Go?", "", "  1. a", "", "  more"]).end, 2);
   assert.equal(term.parse(["Go?", "", "  1. a", "  2. b", "  3. c", "  4. d", "  5. e"]).end, 5);
 });
-test("fitFont: a browser's minimum font size sets the cell, not the 7 px that was asked", () => {
-  // min: the browser's minimum font size in px (0: none). The gauge is 10 cells at 40 px.
-  const fit = (min) => {
+test("fitFont: a browser's minimum font size or autosizing sets the cell, not the 7 px that was asked", () => {
+  // min: the browser's minimum font size in px (0: none). draw: the advance of one letter the
+  // browser draws at a size it was asked for. The gauge is 10 cells at 40 px, or at the grid font
+  // while fitFont measures the drawn cell.
+  const fit = (min, draw = (px) => 0.6 * px, cols = 154) => {
     const vars = {};
     const termEl = { style: { setProperty: (k, v) => (vars[k] = v) } };
     const lines = { offsetWidth: 320, clientWidth: 320, getBoundingClientRect: () => ({ width: 320 }) };
-    const gauge = { getBoundingClientRect: () => ({ width: 240 }) };
+    const gauge = { style: { fontSize: "" } };
+    gauge.getBoundingClientRect = () => ({ width: 10 * draw(Math.max(min, parseFloat(gauge.style.fontSize) || 40)) });
     globalThis.getComputedStyle = (e) => ({ fontSize: e === gauge ? "40px" : Math.max(min, parseFloat(vars["--term-font"])) + "px" });
     try {
-      return { cell: term.fitFont(termEl, lines, gauge, 154), font: vars["--term-font"] };
+      const cell = term.fitFont(termEl, lines, gauge, cols);
+      assert.equal(gauge.style.fontSize, "", "the gauge is back at 40 px");
+      return { cell, font: vars["--term-font"] };
     } finally {
       delete globalThis.getComputedStyle;
     }
@@ -382,4 +387,14 @@ test("fitFont: a browser's minimum font size sets the cell, not the 7 px that wa
   assert.ok(Math.abs(plain.cell - 4.2) < 1e-9);
   assert.equal(big.font, "12px");
   assert.ok(Math.abs(big.cell - 7.2) < 1e-9);
+  // T-0502: autosizing draws 1.25 times the grid font while the computed size stays 7 px.
+  const boosted = fit(0, (px) => 0.6 * (px === 40 ? px : px * 1.25));
+  assert.ok(Math.abs(parseFloat(boosted.font) - 8.75) < 1e-9, boosted.font);
+  assert.ok(Math.abs(boosted.cell - 5.25) < 1e-9);
+  // Whole-px letters (Chrome on Linux) are no bigger font: the cell stays the fitted one. At 71
+  // columns the font is 7.51 px and a letter of 4.506 px is drawn 5 px wide.
+  for (const cols of [154, 71, 41]) {
+    const fitted = fit(0, (px) => 0.6 * px, cols), rounded = fit(0, (px) => (px === 40 ? 24 : Math.round(0.6 * px)), cols);
+    assert.deepEqual(rounded, fitted, String(cols));
+  }
 });

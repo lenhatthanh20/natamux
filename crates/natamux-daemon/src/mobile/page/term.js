@@ -434,13 +434,19 @@ function fontFor(width, cols, per) {
 function fitFont(term, lines, gauge, cols) {
   // A view that slides in is scaled: the rect has the scale, clientWidth has not.
   const scale = lines.offsetWidth > 0 ? lines.getBoundingClientRect().width / lines.offsetWidth || 1 : 1;
-  const per = gauge.getBoundingClientRect().width / scale / 10 / parseFloat(getComputedStyle(gauge).fontSize);
+  const cellOf = () => gauge.getBoundingClientRect().width / scale / 10;
+  const per = cellOf() / parseFloat(getComputedStyle(gauge).fontSize);
   const f = fontFor(lines.clientWidth, cols, per);
   if (!f) return null;
   term.style.setProperty("--term-font", f.font + "px");
-  // A browser with a minimum font size draws bigger letters than asked: the cells follow the
-  // drawn size, or the runs cut their text.
-  const drawn = parseFloat(getComputedStyle(lines).fontSize);
+  // A minimum font size or text autosizing draws bigger letters than asked, and the computed size
+  // may not say so: the cells follow the drawn size, or the runs cut their text. Up to half a px a
+  // cell is whole-px rounding of each letter (Chrome on Linux), not a bigger font.
+  gauge.style.fontSize = f.font + "px";
+  const cell = cellOf();
+  gauge.style.fontSize = "";
+  const seen = cell - per * f.font > 0.6 ? cell / per : 0;
+  const drawn = Math.max(parseFloat(getComputedStyle(lines).fontSize), seen);
   if (!(drawn > f.font + 0.01)) return per * f.font;
   term.style.setProperty("--term-font", drawn + "px");
   return per * drawn;

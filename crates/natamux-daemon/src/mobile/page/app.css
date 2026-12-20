@@ -50,7 +50,9 @@
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{color-scheme:light dark}
+/* Android text autosizing draws the grid bigger than its computed size, so cells would not match the
+   letters (T-0502). */
+html{color-scheme:light dark;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--page);color:var(--text);
  font:15px/1.4 system-ui,-apple-system,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",sans-serif;
  -webkit-font-smoothing:antialiased}
