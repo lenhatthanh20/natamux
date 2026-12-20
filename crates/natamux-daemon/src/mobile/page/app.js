@@ -240,13 +240,14 @@ function recut(t) {
   Object.assign(t, { rev: null, wn: (t.wn || 0) + 1 });
   return true;
 }
+const fillSummary = (t) => { const e = $("#t-summary"); e.textContent = t.summary || ""; e.hidden = !t.summary; };
 function fillMeta() {
   const t = S.cur, m = $("#t-meta"), v = face(t);
   $("#t-title").textContent = $("#f-title").textContent = t.title;
   m.replaceChildren(v.state === "needs" ? waitEl(waitWord(t)) : stateEl(v), h("span", "tid", t.id),
     h("span", "stage", v.stage), projEl(t));
   if (m._k && m._k !== v.state) anim(m.firstElementChild, "pop");
-  m._k = v.state; t._k = metaKey(t);
+  m._k = v.state; t._k = metaKey(t); fillSummary(t);
   if ($(".age", m)) $(".age", m).textContent = age(t);
 }
 function setTab(k) {
@@ -323,12 +324,12 @@ async function loadTask(t) {
   if (r.status === 401) return unauth();
   t.filesErr = !r.ok || !r.j;
   t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : []; // on a failed read an old list must not look current
-  if (!t.filesErr) t.approve = r.j.approve || null;
+  if (!t.filesErr) Object.assign(t, { approve: r.j.approve || null, summary: r.j.summary || "" });
   if (S.cur !== t) return;
   // The list poll reloads every 5 s: redraw the rows only when they changed.
   const fk = JSON.stringify([t.files, t.filesErr]);
   if (t.fk !== fk || t.fv !== vis) { Object.assign(t, { fk, fv: vis }); renderFiles(t); }
-  ap.paint();
+  ap.paint(); fillSummary(t);
   if (!t.filesErr) setTerms(t, r.j.terminals);
 }
 // Header and composer float over the terminal; keep its padding in step with their height.

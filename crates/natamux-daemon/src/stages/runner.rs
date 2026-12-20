@@ -87,6 +87,7 @@ impl StageRunner {
 
 impl StageRun {
     fn on_message(&self, message: &DaemonMessage) {
+        self.refresh_for(message);
         match message {
             DaemonMessage::TaskDeleted { task_id } => {
                 self.finish(task_id, false);

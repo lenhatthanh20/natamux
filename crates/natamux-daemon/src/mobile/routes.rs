@@ -318,6 +318,9 @@ async fn task(state: Arc<AppState>, id: String) -> Answer {
         if let Some(approve) = approve_view(&state, &task) {
             body["approve"] = approve;
         }
+        if let Some(summary) = &task.summary {
+            body["summary"] = json!(summary);
+        }
         Ok::<_, Box<Answer>>(body)
     })
     .await;

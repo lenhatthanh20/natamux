@@ -69,9 +69,12 @@ impl DetailsPanel {
         let mut parts = vec![
             self.title_block(task, &waiting, &on, cx).into_any_element(),
             self.notes(task, cx).into_any_element(),
-            self.context_section(task, cx).into_any_element(),
-            self.workspace(task, &on, cx).into_any_element(),
         ];
+        if let Some(summary) = &task.summary {
+            parts.push(self.summary(summary, cx).into_any_element());
+        }
+        parts.push(self.context_section(task, cx).into_any_element());
+        parts.push(self.workspace(task, &on, cx).into_any_element());
         if task.pr.is_some() {
             parts.push(self.pull_request(task, &on, cx).into_any_element());
         }
@@ -237,6 +240,17 @@ impl DetailsPanel {
             self.fold("notes", cx),
         )
         .child(Label::new(text).size(LabelSize::Small).color(color))
+    }
+
+    /// The agent's words from `natamux done --summary`.
+    fn summary(&self, summary: &str, cx: &mut Context<Self>) -> impl IntoElement {
+        DetailSection::new(
+            "summary",
+            "Summary",
+            self.open_of("summary", true, cx),
+            self.fold("summary", cx),
+        )
+        .child(Label::new(summary.to_owned()).size(LabelSize::Small))
     }
 
     fn workspace(&self, task: &Task, on: &OnCommand, cx: &mut Context<Self>) -> impl IntoElement {

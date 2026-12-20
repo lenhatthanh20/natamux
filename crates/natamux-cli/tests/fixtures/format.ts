@@ -63,6 +63,7 @@ Options:
                         stage ci: the stage to change
   --to <id>             stage back: the stage to go back to (default: the last agent stage)
   --reason <text>       stage back, stage fail: why, for the agent and the log
+  --summary <text>      done: what was done, found and left (cut at 600 characters)
   --issue <key>         task link: the issue or ticket, such as #42 or ABC-123
   --url <address>       task link: its address
   --provider <name>     task link: github, jira, … (default: from the address)

@@ -205,6 +205,8 @@ pub struct StageRun {
     state: Mutex<State>,
     pending: Arc<Pending>,
     pub(crate) subscription: Mutex<Option<u64>>,
+    /// Held around each read-modify-write of a parent's `## Subtasks` section.
+    context_lock: Mutex<()>,
     this: Weak<StageRun>,
 }
 
@@ -244,8 +246,15 @@ impl StageRun {
             state: Mutex::new(State::default()),
             pending: Arc::default(),
             subscription: Mutex::new(None),
+            context_lock: Mutex::new(()),
             this: this.clone(),
         })
+    }
+
+    pub(crate) fn context_lock(&self) -> MutexGuard<'_, ()> {
+        self.context_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn state(&self) -> MutexGuard<'_, State> {

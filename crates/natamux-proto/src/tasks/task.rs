@@ -178,6 +178,9 @@ pub struct Task {
     pub context: Option<TaskContext>,
     #[serde(default)]
     pub issue: Option<IssueLink>,
+    /// From the newest `task.summarized`: what the agent did, found and left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
     #[serde(default)]
     pub created_at: String,
     /// ISO 8601 in UTC, so it sorts as text. Absent in the subtask view an agent gets.

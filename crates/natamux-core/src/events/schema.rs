@@ -98,7 +98,7 @@ mod tests {
              \"stage.ci-set\"|\"stage.ci-started\"|\"stage.skip-set\"|\"workspace.failed\"|\
              \"agent.paused\"|\"workspace.warning\"|\"workspace.branch-changed\"|\
              \"stage.ci-approved\"|\"stage.ci-approval-needed\"|\"stage.ci-blocked\"|\
-             \"agent.policy-blocked\"; at: \
+             \"agent.policy-blocked\"|\"task.summarized\"; at: \
              Invalid input: expected string, received undefined"
         );
     }

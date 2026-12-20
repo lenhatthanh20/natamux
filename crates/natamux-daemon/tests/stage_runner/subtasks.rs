@@ -80,6 +80,15 @@ fn starts_a_new_stage_once_its_open_subtasks_are_done() {
     );
     assert!(f.ptys().is_empty());
 
+    // A summary does not end the subtask: the parent still waits.
+    f.tasks
+        .record_summary(&child.id, "Did part A.", "implement", false, "agent")
+        .unwrap();
+    f.bus.deliver_all();
+    f.settle();
+    assert_eq!(f.task(&parent.id).state, TaskState::Draft);
+    assert!(f.ptys().is_empty());
+
     finish(&f, &child.id);
 
     assert_eq!(f.task(&parent.id).state, TaskState::Running);
