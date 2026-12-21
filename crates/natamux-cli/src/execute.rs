@@ -107,6 +107,10 @@ pub(crate) fn read_attachments(paths: &[String]) -> Result<Vec<AttachmentUpload>
         .collect()
 }
 
+#[path = "execute_done.rs"]
+mod done;
+use done::report_done;
+
 /// What each command needs to run and print.
 pub(crate) struct Ctx<'a, T> {
     pub(crate) client: &'a DaemonClient<T>,
@@ -212,9 +216,12 @@ async fn agent_or_stage<T: Transport>(
             let (prompt, base, branch) = (prompt.as_deref(), base.as_deref(), branch.as_deref());
             start_agent(id, agent, prompt, [base, branch], *json, cx).await
         }
-        Command::AgentDone { id, stage, json } => {
-            report_done(id.as_deref().unwrap_or_default(), stage, *json, cx).await
-        }
+        Command::AgentDone {
+            id,
+            stage,
+            summary,
+            json,
+        } => report_done(id.as_deref().unwrap_or_default(), stage, summary, *json, cx).await,
         Command::StageAct {
             id,
             action,
@@ -229,6 +236,7 @@ async fn agent_or_stage<T: Transport>(
                 terminal: terminal_of(cx.env, id),
                 to: to.clone(),
                 reason: reason.clone(),
+                summary: None,
             };
             act_on_stage(id, &request, *json, cx).await
         }
@@ -338,28 +346,6 @@ async fn start_agent<T: Transport>(
         .await?;
     output(cx.io, json, &task, || {
         format!("Started {agent} in the terminal of {}\n", task.id)
-    });
-    Ok(())
-}
-
-async fn report_done<T: Transport>(
-    id: &str,
-    stage: &Option<String>,
-    json: bool,
-    cx: &mut Ctx<'_, T>,
-) -> Result<(), String> {
-    let request = StageActionRequest {
-        action: "report".into(),
-        stage: stage.clone(),
-        terminal: terminal_of(cx.env, id),
-        ..StageActionRequest::default()
-    };
-    let task = cx.client.stage_action(id, &request, None).await?;
-    output(cx.io, json, &task, || {
-        format!(
-            "Reported done; the checks run now.\n{}\n",
-            format_task(&task)
-        )
     });
     Ok(())
 }

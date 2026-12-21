@@ -65,6 +65,7 @@ Options:
                         stage ci: the stage to change
   --to <id>             stage back: the stage to go back to (default: the last agent stage)
   --reason <text>       stage back, stage fail: why, for the agent and the log
+  --summary <text>      done: what was done, found and left (cut at 600 characters)
   --issue <key>         task link: the issue or ticket, such as #42 or ABC-123
   --url <address>       task link: its address
   --provider <name>     task link: github, jira, … (default: from the address)
@@ -185,6 +186,13 @@ fn lane_state(value: &Value) -> String {
     }
 }
 
+/// The notice `natamux done --summary` prints when the daemon will cut the summary.
+pub fn summary_cut_notice(summary: Option<&str>) -> Option<&'static str> {
+    // Same limit as natamux_stages::subtasks_section::MAX_SUMMARY_CHARS (the daemon cuts).
+    let long = summary.is_some_and(|text| text.trim().chars().count() > 600);
+    long.then_some("Summary cut to 600 characters.\n")
+}
+
 pub fn format_task(task: &Task) -> String {
     let lanes = if task.lanes.is_empty() {
         String::new()
@@ -218,9 +226,12 @@ pub fn format_task(task: &Task) -> String {
         ),
         format!("Repo:       {}", task.repo.as_deref().unwrap_or("default")),
         format!("Depends on: {}", joined_or_dash(&task.depends_on)),
-        format!("Created:    {}", task.created_at),
-        format!("Updated:    {}", task.updated_at),
     ];
+    if let Some(summary) = &task.summary {
+        lines.push(format!("Summary:    {summary}"));
+    }
+    lines.push(format!("Created:    {}", task.created_at));
+    lines.push(format!("Updated:    {}", task.updated_at));
     if !task.description.is_empty() {
         lines.push(String::new());
         lines.push(task.description.clone());

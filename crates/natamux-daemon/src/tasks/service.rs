@@ -421,6 +421,17 @@ impl TaskService {
         self.with(|store| store.link_issue(task_id, raw, source))
     }
 
+    pub fn record_summary(
+        &self,
+        task_id: &str,
+        summary: &str,
+        stage: &str,
+        cut: bool,
+        source: &str,
+    ) -> TaskResult<Task> {
+        self.with(|store| store.record_summary(task_id, summary, stage, cut, source))
+    }
+
     pub fn set_workflow(&self, task_id: &str, stage_id: &str, on: bool) -> TaskResult<Task> {
         self.with(|store| store.set_workflow(task_id, stage_id, on))
     }

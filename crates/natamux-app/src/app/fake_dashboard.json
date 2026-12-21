@@ -35,6 +35,7 @@
       "pr": "https://github.com/lenhatthanh20/natamux/pull/425",
       "prStatus": { "state": "open", "checks": "passing" },
       "description": "A coupon larger than the cart total gives a negative amount at checkout.",
+      "summary": "Capped the coupon at the cart total, so checkout never shows a negative amount. Found the same sum in the refund path and fixed it too. Left: a note in the docs.",
       "priority": "high", "labels": ["bug"], "paths": { "kind": "bug" },
       "stages": ["context","spec",{"id":"kind","paths":[{"id":"bug","stages":[{"id":"triage","parallel":["reproduce","investigate"]}]},{"id":"feature","stages":["plan"]}]},{"id":"build","parallel":["test-spec","implement"]},"agent-review","security","review","release"],
       "stageSince": "2026-10-22T08:10:00.000Z",

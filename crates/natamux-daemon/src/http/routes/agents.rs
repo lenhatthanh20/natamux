@@ -245,7 +245,9 @@ pub async fn start_agent(state: Arc<AppState>, id: String, body: Option<Value>) 
             let made = workspaces.create(&id, base.as_deref(), branch.as_deref());
             if let Err(error) = &made {
                 // The failure stays in the task's log, as for a new task's workspace (design 6.6).
-                let _ = state.tasks.record_workspace_failure(&id, &error.to_string());
+                let _ = state
+                    .tasks
+                    .record_workspace_failure(&id, &error.to_string());
             }
             made.map(|_| ()).map_err(workspace_failure)
         };

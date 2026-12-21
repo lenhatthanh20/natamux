@@ -67,6 +67,7 @@ const OPTIONS: &[Spec] = &[
     spec("host", Kind::Texts),
     spec("start", Kind::Flag),
     spec("stages", Kind::Text),
+    spec("summary", Kind::Text),
 ];
 
 #[derive(Debug, Default, PartialEq, Eq)]

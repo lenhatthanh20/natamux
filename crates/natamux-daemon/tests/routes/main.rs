@@ -15,6 +15,7 @@ mod changes;
 mod ci_approve;
 #[cfg(unix)]
 mod custom_agents;
+mod done_summary;
 mod edge_hosts;
 #[cfg(unix)]
 mod fake_tools;
