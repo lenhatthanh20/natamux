@@ -140,6 +140,8 @@ fn a_summary_the_store_refuses_still_reports_and_checks_the_stage() {
     let f = Fixture::new();
     let task = implementing(&f);
     // The file checks wait for the fixture clock, which stands: only the store sees this edit.
+    // The watcher must not read it first either: on a slow Windows runner it did.
+    f.tasks.close();
     let edited = Task {
         title: "Edited by hand".into(),
         ..f.task(&task.id)
