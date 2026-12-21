@@ -104,7 +104,7 @@ pub fn terminal_at_start(steps: &[Step], stage_id: &str, pinned: &PinnedTerminal
 }
 
 /// A testing stage with a command runs it in a terminal of its own, not in its lane's.
-fn runs_a_command(stage: &Stage) -> bool {
+pub fn runs_a_command(stage: &Stage) -> bool {
     stage.kind == StageKind::Testing && stage.command.is_some()
 }
 

@@ -181,8 +181,9 @@ fn runs_a_stage_command_as_one_unit_in_the_same_terminal_each_time() {
     assert_eq!(text, expected);
     // Security T-0224 (S-01): the script's one-time ticket lets this stage's pass through once.
     let tickets = &f.runner.run.options.stage_tickets;
-    assert!(tickets.redeem(&task.id, "testing", &ticket));
-    assert!(!tickets.redeem(&task.id, "testing", &ticket));
+    assert!(tickets.holds(&task.id, "testing", &ticket));
+    tickets.spend(&task.id, &ticket);
+    assert!(!tickets.holds(&task.id, "testing", &ticket));
 
     act_to(&f, &task.id, StageAction::Reopen, Some("testing"), None);
 
@@ -248,4 +249,27 @@ fn keeps_the_name_of_a_closed_command_terminal_from_a_new_terminal() {
     assert!(!f.pty(hand).killed());
     assert_eq!(f.pty(hand).written(), ["vim\r"]);
     assert_eq!(f.terminals.list(&task.id), ["2", "3"]);
+}
+
+/// T-0512: a command stage is pinned to Terminal 1, but its command runs in a terminal of its
+/// own. Hooks of the task's agent in Terminal 1 are not the stage's hooks.
+#[test]
+fn a_command_stage_is_the_lane_of_no_terminal() {
+    let f = fixture();
+    let testing = Stage {
+        command: Some("make test".into()),
+        ..Stage::new("testing", StageKind::Testing, Gate::Auto)
+    };
+    set_stages(
+        &f,
+        vec![
+            testing,
+            Stage::new("release", StageKind::Release, Gate::Manual),
+        ],
+    );
+    let task = started(&f, json!({}));
+
+    assert_eq!(task.stage, "testing");
+    assert_eq!(f.runner.run.lane_for(&task, Some("1")).unwrap(), None);
+    assert_eq!(f.runner.run.lane_for(&task, None).unwrap(), None);
 }

@@ -28,17 +28,29 @@ impl StageTickets {
         ticket
     }
 
-    /// True once for the ticket of that task and stage: a match uses it up.
-    pub fn redeem(&self, task_id: &str, stage_id: &str, ticket: &str) -> bool {
+    /// Whether this is the ticket of that task and stage. It does not use it up: a report the
+    /// runner refuses keeps it, so the script can report again (T-0512).
+    pub fn holds(&self, task_id: &str, stage_id: &str, ticket: &str) -> bool {
+        self.by_task()
+            .get(task_id)
+            .is_some_and(|(stage, known)| stage == stage_id && same(known, ticket))
+    }
+
+    /// Uses up the ticket after an accepted report. A newer ticket of the task, issued by the
+    /// stage that report started, stays.
+    pub fn spend(&self, task_id: &str, ticket: &str) {
         let mut by_task = self.by_task();
-        let matches = by_task.get(task_id).is_some_and(|(stage, known)| {
-            stage == stage_id && bool::from(known.as_bytes().ct_eq(ticket.as_bytes()))
-        });
-        if matches {
+        if by_task
+            .get(task_id)
+            .is_some_and(|(_, known)| same(known, ticket))
+        {
             by_task.remove(task_id);
         }
-        matches
     }
+}
+
+fn same(known: &str, given: &str) -> bool {
+    bool::from(known.as_bytes().ct_eq(given.as_bytes()))
 }
 
 #[cfg(test)]
@@ -46,14 +58,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_ticket_passes_once_for_its_task_and_stage_only() {
+    fn a_ticket_holds_for_its_task_and_stage_until_spent() {
         let tickets = StageTickets::default();
         let ticket = tickets.issue("T-1", "testing");
-        assert!(!tickets.redeem("T-2", "testing", &ticket));
-        assert!(!tickets.redeem("T-1", "release", &ticket));
-        assert!(!tickets.redeem("T-1", "testing", "wrong"));
-        assert!(tickets.redeem("T-1", "testing", &ticket));
-        assert!(!tickets.redeem("T-1", "testing", &ticket));
+        assert!(!tickets.holds("T-2", "testing", &ticket));
+        assert!(!tickets.holds("T-1", "release", &ticket));
+        assert!(!tickets.holds("T-1", "testing", "wrong"));
+        assert!(tickets.holds("T-1", "testing", &ticket));
+        assert!(tickets.holds("T-1", "testing", &ticket));
+        tickets.spend("T-1", &ticket);
+        assert!(!tickets.holds("T-1", "testing", &ticket));
+    }
+
+    #[test]
+    fn spending_an_old_ticket_keeps_the_new_one() {
+        let tickets = StageTickets::default();
+        let old = tickets.issue("T-1", "testing");
+        let new = tickets.issue("T-1", "release");
+        tickets.spend("T-1", &old);
+        assert!(tickets.holds("T-1", "release", &new));
     }
 
     #[test]
@@ -62,7 +85,7 @@ mod tests {
         let old = tickets.issue("T-1", "testing");
         let new = tickets.issue("T-1", "testing");
         assert_ne!(old, new);
-        assert!(!tickets.redeem("T-1", "testing", &old));
-        assert!(tickets.redeem("T-1", "testing", &new));
+        assert!(!tickets.holds("T-1", "testing", &old));
+        assert!(tickets.holds("T-1", "testing", &new));
     }
 }

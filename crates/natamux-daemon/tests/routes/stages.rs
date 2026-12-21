@@ -295,6 +295,14 @@ async fn may_not_change_the_marks_of_a_stage() {
     );
 }
 
+/// At Implement with its agent running: after `skip_context` the task is only ready.
+async fn running_at_implement() -> TestDaemon {
+    let d = running().await;
+    skip_context(&d).await;
+    send_event(&d, "agent.started").await;
+    d
+}
+
 /// `natamux stage pass` as a command stage's script sends it, with its one-time ticket.
 async fn pass_with(d: &TestDaemon, token: &str, ticket: &str) -> u16 {
     let body = json!({ "action": "pass", "stage": "implement" });
@@ -326,4 +334,62 @@ async fn passes_a_stage_only_with_its_one_time_ticket() {
         "{events:?}"
     );
     assert_eq!(pass_with(&d, agent_token, &ticket).await, 403);
+}
+
+// T-0512: a ticketed pass the runner refuses (409) keeps the ticket, so the same ticket passes
+// once the state is fixed, and only once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_ticketed_pass_keeps_its_ticket() {
+    let d = running_at_implement().await;
+    let agent_token: &str = &d.agent_token("T-0001");
+    let tickets = &d.daemon.state.stages.run.options.stage_tickets;
+    let ticket = tickets.issue("T-0001", "implement");
+    // A pass refused for no or a wrong ticket (403) spends nothing either.
+    let pass = json!({ "action": "pass", "stage": "implement" });
+    assert_eq!(stage(&d, agent_token, pass).await.0, 403);
+    assert_eq!(pass_with(&d, agent_token, "wrong").await, 403);
+    send_event(&d, "agent.finished").await;
+
+    assert_eq!(pass_with(&d, agent_token, &ticket).await, 409);
+    send_event(&d, "agent.resumed").await;
+    assert_eq!(pass_with(&d, agent_token, &ticket).await, 200);
+    assert_eq!(pass_with(&d, agent_token, &ticket).await, 403);
+}
+
+/// `natamux stage fail` as a command stage's script sends it, with its one-time ticket.
+async fn fail_with(d: &TestDaemon, token: &str, ticket: &str) -> u16 {
+    let body = json!({ "action": "fail", "stage": "implement" });
+    let headers = [("x-natamux-stage-ticket", ticket)];
+    let path = "/tasks/T-0001/stage";
+    d.exchange_with(Method::POST, path, Some(token), &headers, Some(&body))
+        .await
+        .0
+}
+
+// T-0512: an accepted fail report spends the ticket, so a pass with it later is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_accepted_ticketed_fail_spends_its_ticket() {
+    let d = running_at_implement().await;
+    let agent_token: &str = &d.agent_token("T-0001");
+    let tickets = &d.daemon.state.stages.run.options.stage_tickets;
+    let ticket = tickets.issue("T-0001", "implement");
+    assert_eq!(fail_with(&d, agent_token, &ticket).await, 200);
+
+    send_event(&d, "agent.resumed").await;
+    assert_eq!(pass_with(&d, agent_token, &ticket).await, 403);
+}
+
+// T-0512: a fail the runner refuses (409, the task is not running) keeps the ticket, so the
+// script can still pass with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_ticketed_fail_keeps_its_ticket() {
+    let d = running_at_implement().await;
+    let agent_token: &str = &d.agent_token("T-0001");
+    let tickets = &d.daemon.state.stages.run.options.stage_tickets;
+    let ticket = tickets.issue("T-0001", "implement");
+    send_event(&d, "agent.finished").await;
+
+    assert_eq!(fail_with(&d, agent_token, &ticket).await, 409);
+    send_event(&d, "agent.resumed").await;
+    assert_eq!(pass_with(&d, agent_token, &ticket).await, 200);
 }

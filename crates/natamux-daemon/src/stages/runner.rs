@@ -11,7 +11,7 @@ use natamux_core::events::schema::validate_task_event;
 use natamux_core::js::iso_from_millis;
 use natamux_core::security::{CiMode, ci_mode};
 use natamux_core::stages::lanes::terminal_lane;
-use natamux_core::stages::terminal_lane::stage_of_terminal;
+use natamux_core::stages::terminal_lane::{runs_a_command, stage_of_terminal};
 use natamux_git::worktrees::tracks_path;
 use natamux_proto::events::task_event::{RECORD_ONLY_EVENT_TYPES, TaskEvent};
 use natamux_proto::stages::schema::{Stage, StageKind, Step};
@@ -423,6 +423,8 @@ impl StageRun {
 
     /// The stage a hook from this terminal is about, and its state. None for a shell that no
     /// stage uses, where the user started an agent by hand. Part 4's hook service calls it.
+    /// None also for a command stage: it is pinned to Terminal 1, but its command runs in a
+    /// terminal of its own, so hooks of the task's agent there are not its hooks (T-0512).
     pub fn lane_for(
         &self,
         task: &Task,
@@ -431,7 +433,8 @@ impl StageRun {
         let steps = self.steps(task)?;
         let step = step_in(task, &steps)?;
         let pinned = self.pinned(&task.id);
-        let stage = stage_of_terminal(&steps, &step, terminal.unwrap_or(MAIN_TERMINAL), &pinned);
+        let stage = stage_of_terminal(&steps, &step, terminal.unwrap_or(MAIN_TERMINAL), &pinned)
+            .filter(|stage| !runs_a_command(stage));
         Ok(stage.map(|stage| {
             let state = lane_state(task, &step, &stage.id);
             (stage.id, state)

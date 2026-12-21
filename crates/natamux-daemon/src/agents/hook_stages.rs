@@ -8,7 +8,8 @@ use crate::stages::runner::StageRunner;
 pub type Lane = (String, TaskState);
 
 /// What the hook service needs to know about stages: which stage a terminal works on (None for
-/// none), and whether a turn end in a terminal follows a report (see `StageRun`).
+/// none, and for a command stage, whose command runs in a terminal of its own), and whether a
+/// turn end in a terminal follows a report (see `StageRun`).
 pub trait StageLookup: Send + Sync {
     fn lane_for(&self, task: &Task, terminal: Option<&str>) -> Result<Option<Lane>, String>;
     fn take_report(&self, task_id: &str, terminal: &str) -> bool;
