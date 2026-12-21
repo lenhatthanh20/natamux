@@ -38,6 +38,7 @@ Natamux is an agent development environment (ADE). It gives each task its own gi
 - **Coordinate agents.** Use Claude Code, Codex, Gemini CLI, GitHub Copilot CLI, Cursor, OpenCode, Qwen Code, Factory Droid, Amp, Kimi, Goose, Aider, Crush, Cline, Kiro, Muse Code, or another terminal agent.
 - **Make progress visible.** Track stages and terminals, and see what needs your attention.
 - **Review before shipping.** Inspect diffs, send feedback, commit, push, and open a pull request from the task.
+- **Delegate to subtasks.** A task's agent starts subtasks, hears when they finish or get stuck, and answers their questions.
 - **Share the process.** Commit `.natamux.json` so the team uses the same workflow.
 
 <table>

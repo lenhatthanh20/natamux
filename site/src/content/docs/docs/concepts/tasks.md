@@ -151,6 +151,8 @@ Add a subtask in one of these ways:
 
 A task has at most 5 open subtasks. A sixth is refused until one is done or cancelled.
 
+For the whole flow, with notices to the parent, questions and summaries, see [Delegate work to subtasks](/docs/guides/delegation/).
+
 A new subtask is a draft. You start it yourself, unless it was made with `--start`. Then:
 
 - Its `context.md` ends with a `## Parent task` section: the id, title and notes of the parent, and the folder of the parent's stage files, so the agent can read the spec and the plan.

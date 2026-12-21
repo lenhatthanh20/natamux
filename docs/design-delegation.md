@@ -1,6 +1,6 @@
 # Design: delegation with checks
 
-Status: design. Not built yet. Tasks 2 to 5 build it (section 9).
+Status: built. PRs #832 (agent-started subtask), #833 (done summary), #835 (ask parent), #836 (parent notice).
 
 Deviation (task 2): after a daemon restart, an idle receiver whose main shell waits to come back
 with its agent holds owed lines instead of recording `how: "none"`. The agent's first hook event
