@@ -384,6 +384,7 @@ impl TerminalService {
         }
         trace(&mut guard, Step::Recv, data);
         guard.last_typed_at = Some(guard.now());
+        guard.draft_chars = super::service_typing::draft_after(guard.draft_chars, data);
         write(&mut guard, data);
     }
 

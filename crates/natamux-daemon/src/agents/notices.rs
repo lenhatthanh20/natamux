@@ -30,6 +30,10 @@ pub trait NoticeShells: Send + Sync {
     fn agent_here(&self, task_id: &str) -> AgentHere;
     /// The owner's last key in the main terminal.
     fn last_typed_at(&self, task_id: &str) -> Option<u64>;
+    /// The owner left unsent text in the main terminal's line.
+    fn has_draft(&self, task_id: &str) -> bool;
+    /// When the agent in the main terminal is ready for typed text; None: ready now.
+    fn ready_at(&self, task_id: &str) -> Option<u64>;
     /// Pastes the line and presses Enter.
     fn paste(&self, task_id: &str, line: &str) -> Result<(), String>;
     /// Wakes the paused agent with the line as its prompt. False when none is paused there.
@@ -195,8 +199,20 @@ impl NoticeQueue {
             TaskState::Idle | TaskState::NeedsInput => self.options.shells.agent_here(receiver),
             _ => AgentHere::None,
         };
-        let act = decide(task.state, agent, answer_waited_for(&events, &owed));
-        if matches!(act, Act::Paste | Act::Wake) && self.held_by_typing(receiver) {
+        let waited_for = answer_waited_for(&events, &owed);
+        let act = decide(task.state, agent, waited_for);
+        let would_type = decide(task.state, AgentHere::Running, waited_for) == Act::Paste;
+        if agent == AgentHere::Waiting && would_type {
+            // No bus message may come when the agent is back and ready, so try again then.
+            let now = self.options.scheduler.now();
+            let ready = self.options.shells.ready_at(receiver).filter(|at| *at > now);
+            self.try_at(receiver, ready.unwrap_or(now + HOLD_MS));
+            return;
+        }
+        if matches!(act, Act::Paste | Act::Wake)
+            && let Some(at) = self.held_by_owner(receiver)
+        {
+            self.try_at(receiver, at);
             return;
         }
         self.act(receiver, act, &owed);
@@ -226,20 +242,27 @@ impl NoticeQueue {
             .collect()
     }
 
-    /// The owner typed in the last 3 s: one timer for 3 s after that key, which tries again.
-    fn held_by_typing(&self, receiver: &str) -> bool {
-        let Some(at) = self.options.shells.last_typed_at(receiver) else {
-            return false;
-        };
-        let scheduler = &self.options.scheduler;
-        let free_at = at.saturating_add(HOLD_MS);
-        let now = scheduler.now();
-        if now >= free_at {
-            return false;
+    /// When the owner's typing lets a line through: 3 s after the last key. Unsent text holds
+    /// too, as a paste would join it and Enter would send both: the queue looks again every 3 s.
+    /// None: not held.
+    fn held_by_owner(&self, receiver: &str) -> Option<u64> {
+        let shells = &self.options.shells;
+        let now = self.options.scheduler.now();
+        let typed = shells.last_typed_at(receiver);
+        let free_at = typed.map(|at| at.saturating_add(HOLD_MS)).filter(|at| *at > now);
+        if shells.has_draft(receiver) {
+            return Some(free_at.unwrap_or(now + HOLD_MS));
         }
+        free_at
+    }
+
+    /// One timer per receiver, which tries again at `at`.
+    fn try_at(&self, receiver: &str, at: u64) {
+        let scheduler = &self.options.scheduler;
+        let now = scheduler.now();
         let this = self.this.clone();
         let id = receiver.to_string();
-        let timer = scheduler.after(free_at - now, move || {
+        let timer = scheduler.after(at.saturating_sub(now), move || {
             if let Some(this) = this.upgrade() {
                 this.state().timers.remove(&id);
                 this.later(&id);
@@ -251,7 +274,6 @@ impl NoticeQueue {
         } else if let Some(old) = state.timers.insert(receiver.to_string(), timer) {
             scheduler.cancel(old);
         }
-        true
     }
 
     /// Types first and records right after; a failed paste or wake records nothing, so the line

@@ -65,6 +65,20 @@ fn an_idle_receiver_with_a_paused_agent_is_woken() {
 }
 
 #[test]
+fn a_paused_agent_waiting_in_the_restore_list_is_paused() {
+    assert_eq!(agent_here(true, true, false, false), AgentHere::Paused);
+    assert_eq!(agent_here(true, false, false, false), AgentHere::Paused);
+}
+
+#[test]
+fn a_shell_coming_back_or_loading_waits() {
+    assert_eq!(agent_here(false, true, false, false), AgentHere::Waiting);
+    assert_eq!(agent_here(false, false, true, true), AgentHere::Waiting);
+    assert_eq!(agent_here(false, false, true, false), AgentHere::Running);
+    assert_eq!(agent_here(false, false, false, false), AgentHere::None);
+}
+
+#[test]
 fn a_receiver_that_needs_input_holds() {
     assert_eq!(
         decide(TaskState::NeedsInput, AgentHere::Running, false),

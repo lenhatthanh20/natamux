@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use natamux_proto::events::task_event::TaskEvent;
@@ -33,6 +33,8 @@ pub(super) type PasteHook = Box<dyn Fn() + Send>;
 pub(super) struct FakeShells {
     pub(super) agents: Mutex<HashMap<String, AgentHere>>,
     pub(super) typed_at: Mutex<HashMap<String, u64>>,
+    pub(super) drafts: Mutex<HashSet<String>>,
+    pub(super) ready_at: Mutex<HashMap<String, u64>>,
     pub(super) pasted: Mutex<Vec<(String, String)>>,
     pub(super) woken: Mutex<Vec<(String, String)>>,
     pub(super) fail: Mutex<bool>,
@@ -47,6 +49,14 @@ impl NoticeShells for FakeShells {
 
     fn last_typed_at(&self, task_id: &str) -> Option<u64> {
         guard(&self.typed_at).get(task_id).copied()
+    }
+
+    fn has_draft(&self, task_id: &str) -> bool {
+        guard(&self.drafts).contains(task_id)
+    }
+
+    fn ready_at(&self, task_id: &str) -> Option<u64> {
+        guard(&self.ready_at).get(task_id).copied()
     }
 
     fn paste(&self, task_id: &str, line: &str) -> Result<(), String> {
@@ -355,6 +365,27 @@ fn a_new_key_before_the_hold_ends_moves_the_timer() {
     assert!(f.pasted().is_empty());
     f.scheduler.advance(1);
     assert_eq!(f.pasted(), line(DONE_LINE));
+}
+
+/// T-0510 M6: the owner's unsent text holds the line, also after the 3 s; it goes once the line
+/// is empty, with no bus message.
+#[test]
+fn unsent_text_holds_the_line_until_the_line_is_empty() {
+    let f = fixture();
+    f.start();
+    let now = f.scheduler.now();
+    guard(&f.shells.typed_at).insert(PARENT.into(), now - 1_000);
+    guard(&f.shells.drafts).insert(PARENT.into());
+    f.moved(CHILD, TaskState::Done, "stage.passed");
+    f.scheduler.advance(2_000);
+    assert!(f.pasted().is_empty());
+    f.scheduler.advance(HOLD_MS * 3);
+    assert!(f.pasted().is_empty());
+    assert!(f.hows(PARENT).is_empty());
+    guard(&f.shells.drafts).clear();
+    f.scheduler.advance(HOLD_MS);
+    assert_eq!(f.pasted(), line(DONE_LINE));
+    assert_eq!(f.hows(PARENT), ["paste"]);
 }
 
 #[test]

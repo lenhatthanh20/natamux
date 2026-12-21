@@ -49,10 +49,10 @@ When Natamux types:
 
 - Only while the parent is idle. A paused agent is woken with the line as its prompt.
 - Never during a turn, and never while the parent waits for you (needs input). The line waits until the turn ends.
-- Never in the 3 seconds after your last key in that terminal, so the line does not join what you type.
+- Never in the 3 seconds after your last key in that terminal, and never while you left text in its prompt without sending it, so the line does not join what you type. Send or clear your text (Enter, Ctrl+C or Backspace) and the line comes.
 - Several lines owed at once become one line, joined by ` | `.
 
-A parent with no agent gets nothing typed: the line shows only in the activity list. A daemon restart loses nothing: owed lines come from the task logs, and a typed line is not typed again.
+A parent with no agent gets nothing typed: the line shows only in the activity list. A daemon restart loses nothing: owed lines come from the task logs, and a typed line is not typed again. After a restart the line waits until the parent's agent is back and has loaded.
 
 ## Ask the parent
 

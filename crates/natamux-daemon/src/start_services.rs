@@ -10,7 +10,7 @@ use natamux_git::gh::default_run_gh;
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::Task;
 use natamux_pty::Env;
-use natamux_stages::notices::{AgentHere, NOTICE_TYPED};
+use natamux_stages::notices::{AgentHere, NOTICE_TYPED, agent_here};
 use natamux_store::task_index::TaskIndex;
 use serde_json::{Value, json};
 
@@ -429,32 +429,33 @@ struct MainShells {
 
 impl NoticeShells for MainShells {
     fn agent_here(&self, task_id: &str) -> AgentHere {
-        if self.stages.run.agent_runs(task_id, MAIN_TERMINAL) {
-            return AgentHere::Running;
-        }
-        let paused = self
+        let run = &self.stages.run;
+        let agent = self.open_shells.agent_of(task_id, MAIN_TERMINAL);
+        let paused = agent.is_some_and(|agent| {
+            run.paused_session(task_id, MAIN_TERMINAL, &agent)
+                .is_some()
+        });
+        let comes_back = self
             .open_shells
-            .agent_of(task_id, MAIN_TERMINAL)
-            .and_then(|agent| {
-                self.stages
-                    .run
-                    .paused_session(task_id, MAIN_TERMINAL, &agent)
-            });
-        let restoring = self.open_shells.restoring(task_id);
-        let comes_back = restoring
+            .restoring(task_id)
             .iter()
             .any(|(name, agent)| name == MAIN_TERMINAL && agent.is_some());
-        if paused.is_some() {
-            AgentHere::Paused
-        } else if comes_back {
-            AgentHere::Waiting
-        } else {
-            AgentHere::None
-        }
+        let runs = run.agent_runs(task_id, MAIN_TERMINAL);
+        // A paste while the agent loads is lost (T-0510 M9).
+        let loading = self.terminals.ready_at(task_id, MAIN_TERMINAL).is_some();
+        agent_here(paused, comes_back, runs, loading)
     }
 
     fn last_typed_at(&self, task_id: &str) -> Option<u64> {
         self.terminals.last_typed_at(task_id, MAIN_TERMINAL)
+    }
+
+    fn has_draft(&self, task_id: &str) -> bool {
+        self.terminals.has_draft(task_id, MAIN_TERMINAL)
+    }
+
+    fn ready_at(&self, task_id: &str) -> Option<u64> {
+        self.terminals.ready_at(task_id, MAIN_TERMINAL)
     }
 
     fn paste(&self, task_id: &str, line: &str) -> Result<(), String> {

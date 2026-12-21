@@ -30,7 +30,7 @@ The terminals of each task get that task's own token, the agent token, in `NATAM
 Every route has a name for what it does (for example `task.read.own` or `git.push.own`). A route without one answers 403 to the agent token, so a new route stays closed until it gets one. The agent token of a task may call only:
 
 - the routes under `/tasks/<its id>` that have a name, so not `DELETE`, `fan-out` or `ci-approve`;
-- reads of its direct subtasks: `GET /tasks/<id>` gives only `id`, `title`, `state`, `stage`, `parentId`, `pr`, `prStatus`, `stageSince` and `branch`; the events, review comments, files and attachments of the subtask are readable as for the desktop;
+- reads of its direct subtasks: `GET /tasks/<id>` gives only `id`, `title`, `state`, `stage`, `parentId`, `pr`, `prStatus`, `stageSince`, `branch` and `summary`; the events, review comments, files and attachments of the subtask are readable as for the desktop;
 - `GET /tasks`: its own task in full and its direct subtasks in the short form above. Other tasks are not listed;
 - `GET /jobs`, `/activity`, `/usage`, `/diffstats` and `/workspaces/preparing`, with only the rows of its own task;
 - `GET /repos`: only the id and name of its own task's project, no folders. `GET /repos/:id/settings`, `/repos/:id/skills`, `/git/branches` and `/git/remote-branches` only for that project; another project answers 403;

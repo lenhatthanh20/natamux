@@ -60,7 +60,7 @@ async fn lists_the_own_task_and_its_subtask_view_and_only_the_own_project() {
     let (status, child) = d.call(Method::GET, "/tasks/T-0003", Some(&a)).await;
     assert_eq!(status, 200, "{child}");
     let keys: Vec<&String> = child["task"].as_object().unwrap().keys().collect();
-    assert_eq!(keys.len(), 9, "{keys:?}");
+    assert_eq!(keys.len(), 10, "{keys:?}");
     assert_eq!(child["task"]["parentId"], "T-0001");
     assert!(child["task"].get("description").is_none());
     assert_eq!(d.call(Method::GET, "/tasks/T-0002", Some(&a)).await.0, 403);
