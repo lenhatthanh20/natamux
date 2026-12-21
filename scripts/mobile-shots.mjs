@@ -8,6 +8,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { NEW_FILES, newTaskChecks, newTaskRoute, withMade } from "./mobile-shots-newtask.mjs";
+import { themeChecks } from "./mobile-shots-theme.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGE = path.join(root, "crates/natamux-daemon/src/mobile/page");
@@ -27,6 +28,7 @@ const FILES = {
   "/approve.js": ["approve.js", "text/javascript; charset=utf-8"],
   "/prompt.js": ["prompt.js", "text/javascript; charset=utf-8"],
   "/banner.js": ["banner.js", "text/javascript; charset=utf-8"],
+  "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
   ...Object.fromEntries(["Regular", "Bold", "Italic", "BoldItalic"].map((face) => [`/lilex-${face.toLowerCase()}.ttf`,
@@ -101,13 +103,13 @@ function screenAnswer(id, url) {
   return rev === now ? { terminal, rev: now, same: true, size }
     : { terminal, rev: now, lines, size, ...(cursor !== undefined && { cursor }) };
 }
-// "-120s" in since and updatedAt means 120 s ago, so wait ages stay the same on every run.
+// "-120s" in since, createdAt and updatedAt means 120 s ago, so wait ages stay the same on every run.
 let clock = Date.now(); // one clock per scenario, so an unchanged task keeps its updatedAt between polls
 const fresh = (v) => {
   if (Array.isArray(v)) return v.map(fresh);
   if (v && typeof v === "object") {
     return Object.fromEntries(Object.entries(v).map(([k, x]) => [k,
-      /^(since|updatedAt)$/.test(k) && /^-\d+s$/.test(x) ? new Date(clock + 1000 * parseInt(x)).toISOString() : fresh(x)]));
+      /^(since|createdAt|updatedAt)$/.test(k) && /^-\d+s$/.test(x) ? new Date(clock + 1000 * parseInt(x)).toISOString() : fresh(x)]));
   }
   return v;
 };
@@ -348,13 +350,12 @@ for (const [name, rows] of Object.entries(LAYOUT)) {
   });
 }
 
-// The row table is for a row with a title of two lines (height 87); the first needs-you row of the
-// fixture has one line, so take the first needs-you row whose title wraps. Offsets are from the row top.
+// The row table is for a row with a title of two lines (height 87): T-0388, whose id, stage and project
+// widths set the x offsets. Rows sort by created time, so pick it by id. Offsets are from the row top.
 await inState("list", {}, async (page) => {
   const got = await page.evaluate(() => {
-    const row = [...document.querySelectorAll(".sec-needs .row")]
-      .find((r) => r.querySelector(".row-title").getBoundingClientRect().height > 30);
-    if (!row) return null;
+    const row = document.querySelector('.sec-needs li[data-id="T-0388"] .row');
+    if (!row || row.querySelector(".row-title").getBoundingClientRect().height <= 30) return null;
     const top = row.getBoundingClientRect(), box = (sel) => {
       const r = row.querySelector(sel).getBoundingClientRect();
       return { x: r.x, y: r.y - top.y, w: r.width, h: r.height };
@@ -464,7 +465,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title, file name and summary show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 14 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
+    && m.imgs === 0 && m.scripts === 15 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
     && m.summary === "<b>x</b> done." && m.bolds === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
@@ -685,9 +686,10 @@ await inState("list", {}, async (page) => {
   await page.waitForFunction(() => document.querySelector("#toast-d").textContent === "T-0454, T-0409, T-0412", null, { timeout: 4000 }).catch(() => {});
   const got = await bannerText(page);
   const rowsOrder = await page.evaluate(() => [...document.querySelectorAll("#list-scroll li[data-id]")].map((li) => li.dataset.id).filter((id) => ["T-0409", "T-0454", "T-0412"].includes(id)));
-  check("-", "a refresh that moves T-0409 ahead of T-0412 keeps T-0454 first and shows that order in the banner and live region, and the longest wait first in the rows",
+  // T-0513: rows sort newest created first (fixture createdAt), so a new wait time does not move them.
+  check("-", "a refresh that moves T-0409 ahead of T-0412 keeps T-0454 first and shows that order in the banner and live region, and the rows stay newest created first",
     first.d === "T-0454, T-0412, T-0409" && got.d === "T-0454, T-0409, T-0412" && got.live === "3 tasks need you: T-0454, T-0409, T-0412"
-      && got.on === "true" && rowsOrder.join() === "T-0412,T-0409,T-0454", JSON.stringify({ first, got, rowsOrder }));
+      && got.on === "true" && rowsOrder.join() === "T-0454,T-0412,T-0409", JSON.stringify({ first, got, rowsOrder }));
   patchList = null;
 });
 
@@ -721,10 +723,12 @@ for (const reduced of [false, true]) {
 /* ---------- the last arrival at the scroll limit: nothing follows it, the banner still clears it ---------- */
 // Same set-up as the trio: the first arrival sits in the top banner spot and the last in the bottom spot, so both
 // spots are blocked before placement. The page then has to take the bottom spot, scroll and reserve the padding.
+// Rows sort newest created first, so T-0454 gets the oldest created time to be the last row.
 await inState("list", { height: 520 }, async (page) => {
-  const pair = ["T-0409", "T-0454"];
+  const pair = ["T-0409", "T-0454"], oldest = new Date(Date.now() - 1000 * 200000).toISOString();
   const ends = (all) => {
     all.tasks = all.tasks.filter((t) => t.id !== "T-0395" && t.id !== "T-0450"); // no project section after T-0454
+    for (const t of all.tasks) if (t.id === "T-0454") t.createdAt = oldest;
     return all;
   };
   const working = (all) => {
@@ -794,12 +798,13 @@ await inState("list", { height: 520 }, async (page) => {
 });
 
 /* ---------- a poll that only moves the announced row: the banner leaves its old place ---------- */
-// One announced row. Only its wait time changes, so it sorts into the old banner rectangle. Without placement
-// the banner would stay there, so the final check fails when the placement call is removed.
+// One announced row. Only its created time changes (rows sort newest created first), so it sorts into the old
+// banner rectangle. Without placement the banner would stay there, so the final check fails when the placement
+// call is removed.
 await inState("list", { height: 520 }, async (page) => {
   const id = "T-0454";
   const since = (secs) => (all) => {
-    for (const t of needs(id)(all).tasks) if (t.id === id) t.since = new Date(Date.now() - 1000 * secs).toISOString();
+    for (const t of needs(id)(all).tasks) if (t.id === id) t.createdAt = new Date(Date.now() - 1000 * secs).toISOString();
     return all;
   };
   const rowState = (s) => page.waitForFunction(([i, want]) => document.querySelector(`li[data-id="${i}"] .row`)?.dataset.s === want, [id, s], { timeout: 4000 });
@@ -810,7 +815,7 @@ await inState("list", { height: 520 }, async (page) => {
     return [r.top - dy - sc.getBoundingClientRect().top + sc.scrollTop, r.height];
   }, id);
   const spots = [];
-  for (const secs of [1, 3600]) {
+  for (const secs of [1, 200000]) {
     patchList = since(secs);
     await repoll(page);
     await rowState("needs");
@@ -819,7 +824,7 @@ await inState("list", { height: 520 }, async (page) => {
   }
   spots.sort((a, b) => a.off - b.off);
   const [from, to] = spots;
-  if (to.off - from.off < 40) throw new Error("the wait time does not move the row: " + JSON.stringify(spots));
+  if (to.off - from.off < 40) throw new Error("the created time does not move the row: " + JSON.stringify(spots));
   patchList = (all) => { for (const t of all.tasks) if (t.id === id) Object.assign(t, { state: "running", group: "working" }); return all; };
   await repoll(page);
   await rowState("working");
@@ -859,8 +864,10 @@ await inState("list", { height: 520 }, async (page) => {
 await inState("list", { height: 700 }, async (page) => {
   const id = "T-0454";
   // Eight Working rows after it, so the list can scroll far enough to put the row under the top banner.
+  // The oldest created time makes it the last needs-you row (rows sort newest created first), so the banner starts at the top.
   patchList = (all) => {
     needs(id)(all);
+    for (const t of all.tasks) if (t.id === id) t.createdAt = new Date(Date.now() - 1000 * 200000).toISOString();
     const base = all.tasks.find((t) => t.id === "T-0409");
     for (let n = 0; n < 8; n++) all.tasks.push({ ...base, id: `T-09${n}0`, title: `Filler ${n}` });
     return all;
@@ -2285,6 +2292,7 @@ const minFontOk = (g) => {
 terms = null; termScreens = {};
 
 await newTaskChecks({ inState, check, settle, OUT });
+await themeChecks({ inState, check, settle, OUT, setPatch: (f) => { patchList = f; } });
 // T-0498: the phone never sets the shell's size, so no read of the whole run names one.
 check("-", "no screen read carries cols=, rows= or fit=", screenReads.length > 0 && !sizedReads.length,
   sizedReads.slice(0, 3).join(" "));

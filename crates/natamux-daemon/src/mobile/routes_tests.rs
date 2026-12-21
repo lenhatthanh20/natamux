@@ -28,7 +28,15 @@ fn task(id: &str, state: TaskState, repo: Option<&str>, at: &str) -> Task {
     }
 }
 
-/// The phone list is the same as before C7: names, groups, order and keys.
+fn made(created: &str, task: Task) -> Task {
+    Task {
+        created_at: created.into(),
+        ..task
+    }
+}
+
+/// The phone list keeps its names, groups and keys. T-0513: needs-you first, then newest created
+/// (ties by id desc), as the desktop's `newest_first`; the update time does not move a row.
 #[test]
 fn the_task_list_keeps_its_shape_and_order() {
     let names = HashMap::from([
@@ -36,9 +44,16 @@ fn the_task_list_keeps_its_shape_and_order() {
         ("other".to_string(), "Other".to_string()),
     ]);
     let rows = [
-        task("T-0001", TaskState::Running, None, "t10"),
-        task("T-0002", TaskState::NeedsInput, Some("other"), "t09"),
-        task("T-0003", TaskState::Running, Some("gone"), "t11"),
+        made("c05", task("T-0001", TaskState::Running, None, "t10")),
+        made(
+            "c01",
+            task("T-0002", TaskState::NeedsInput, Some("other"), "t09"),
+        ),
+        made(
+            "c05",
+            task("T-0003", TaskState::Running, Some("gone"), "t01"),
+        ),
+        made("c07", task("T-0004", TaskState::Running, None, "t02")),
     ]
     .iter()
     .map(row_of)
@@ -48,17 +63,22 @@ fn the_task_list_keeps_its_shape_and_order() {
         {
             "id": "T-0002", "title": "Title T-0002", "project": "Other",
             "stage": "implement", "state": "needs-input", "group": "needs-you", "waits": null,
-            "since": "t09", "updatedAt": "t09",
+            "since": "t09", "createdAt": "c01", "updatedAt": "t09",
+        },
+        {
+            "id": "T-0004", "title": "Title T-0004", "project": "Main",
+            "stage": "implement", "state": "running", "group": "working", "waits": null,
+            "since": "t02", "createdAt": "c07", "updatedAt": "t02",
         },
         {
             "id": "T-0003", "title": "Title T-0003", "project": "",
             "stage": "implement", "state": "running", "group": "working", "waits": null,
-            "since": "t11", "updatedAt": "t11",
+            "since": "t01", "createdAt": "c05", "updatedAt": "t01",
         },
         {
             "id": "T-0001", "title": "Title T-0001", "project": "Main",
             "stage": "implement", "state": "running", "group": "working", "waits": null,
-            "since": "t10", "updatedAt": "t10",
+            "since": "t10", "createdAt": "c05", "updatedAt": "t10",
         },
     ] });
     assert_eq!(body, want);

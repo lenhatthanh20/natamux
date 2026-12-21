@@ -35,6 +35,7 @@ pub(super) fn static_file(path: &str) -> Option<Answer> {
         "/" => text(HTML, include_str!("page/index.html")),
         "/app.js" => text(JS, include_str!("page/app.js")),
         "/term.js" => text(JS, include_str!("page/term.js")),
+        "/theme.js" => text(JS, include_str!("page/theme.js")),
         "/runs.js" => text(JS, include_str!("page/runs.js")),
         "/pick.js" => text(JS, include_str!("page/pick.js")),
         "/motion.js" => text(JS, include_str!("page/motion.js")),

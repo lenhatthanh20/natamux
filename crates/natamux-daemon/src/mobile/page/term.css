@@ -8,12 +8,12 @@
   --a8:#000000; --a9:#da2e25; --a10:#368135; --a11:#8d6f30; --a12:#2f5af3; --a13:#a00095; --a14:#0b7c86;
   --a15:#727272;
 }
-@media (prefers-color-scheme:dark){:root{
+:root[data-theme=dark]{
   --a0:#282c34; --a1:#e17079; --a2:#98c379; --a3:#e5c07b; --a4:#61afef; --a5:#c678dd; --a6:#56b6c2; --a7:#abb2bf;
   --a8:#8b95a6; --a9:#ea858b; --a10:#aad581; --a11:#ffd885; --a12:#85c1ff; --a13:#d398eb; --a14:#6ed5de;
   --a15:#fafafa;
   --t0:#999ea8; --t1:#c09396; --t5:#bc8eca; --t8:#969fae;
-}}
+}
 /* ---- runs: a named colour is a class; other colours are set by runs.js ---- */
 .f0{color:var(--t0,var(--a0))} .f1{color:var(--t1,var(--a1))} .f2{color:var(--t2,var(--a2))} .f3{color:var(--t3,var(--a3))} .f4{color:var(--t4,var(--a4))}
 .f5{color:var(--t5,var(--a5))} .f6{color:var(--t6,var(--a6))} .f7{color:var(--t7,var(--a7))} .f8{color:var(--t8,var(--a8))} .f9{color:var(--t9,var(--a9))}
@@ -89,3 +89,10 @@
  bottom:calc(var(--ch,100px) + 5px);height:3px;border-radius:2px;overflow:hidden;pointer-events:none;
  background:color-mix(in srgb,var(--term-fg) 10%,transparent)}
 .panbar i{display:block;height:100%;border-radius:2px;background:color-mix(in srgb,var(--term-fg) 36%,transparent)}
+/* The vertical bar, drawn as .panbar: from under the header to above the composer; term.js sets
+   the thumb. .up: the sideways bar shows, so this one ends above it. */
+.vbar{position:absolute;z-index:3;right:max(5px,var(--sar));top:calc(var(--hh,180px) + 6px);
+ bottom:calc(var(--ch,100px) + 6px);width:3px;border-radius:2px;overflow:hidden;pointer-events:none;
+ background:color-mix(in srgb,var(--term-fg) 10%,transparent)}
+.vbar.up{bottom:calc(var(--ch,100px) + 14px)}
+.vbar i{display:block;width:100%;border-radius:2px;background:color-mix(in srgb,var(--term-fg) 36%,transparent)}

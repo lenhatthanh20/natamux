@@ -119,16 +119,15 @@ const cols = (r) => (Number.isInteger(r.w) && r.w >= 0 ? r.w : [...r.t].length);
 // the fixed width of its columns, so a column is at the same place in every row and nothing wraps.
 const plan = (l, pal) => l.runs.map((r) => ({ t: r.t, w: cols(r), ...look(r, pal) }));
 
-// The colours of the theme on screen, read from the page's CSS variables.
-// shortcut: a line drawn before the phone changes between light and dark keeps its fixed colours
-// until the screen is drawn again; redraw on the media query change if that shows.
-let pal = null, palDark = null;
+// The colours of the theme on screen, read from the page's CSS variables. data-theme (theme.js)
+// names the theme; app.js redraws the terminal when it changes.
+let pal = null, palTheme = null;
 function palette() {
-  const dark = matchMedia("(prefers-color-scheme:dark)").matches;
-  if (!pal || dark !== palDark) {
+  const theme = document.documentElement.dataset.theme;
+  if (!pal || theme !== palTheme) {
     const cs = getComputedStyle(document.documentElement), seen = {};
     pal = (n) => (seen[n] ??= cs.getPropertyValue("--" + n).trim());
-    palDark = dark;
+    palTheme = theme;
   }
   return pal;
 }

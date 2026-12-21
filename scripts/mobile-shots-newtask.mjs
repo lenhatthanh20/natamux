@@ -5,7 +5,7 @@ import path from "node:path";
 // Test hooks: the answer of POST /workspaces (a status; "net" is ended in the browser), every body sent, rows made.
 export const nt = { post: 202, bodies: [], made: [] };
 const NEW_ROW = (title) => ({ id: "T-0502", title, project: "natamux", stage: "Spec", state: "running",
-  group: "working", since: "-1s", updatedAt: "-1s" });
+  group: "working", since: "-1s", createdAt: "-1s", updatedAt: "-1s" });
 
 // The new routes. Gives true when it answered.
 export async function newTaskRoute(req, url, parts, { json, readBody, fixture }) {
