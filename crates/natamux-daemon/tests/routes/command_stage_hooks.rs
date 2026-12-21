@@ -34,10 +34,12 @@ async fn at_testing(name: &str, stages: Value) -> TestDaemon {
     d
 }
 
-/// A testing stage with a command (no `ownShell`), then an agent stage.
+/// An agent stage, a testing stage with a command (no `ownShell`), then an agent stage. The
+/// stage after the context stage must be an agent stage.
 async fn at_command_stage() -> TestDaemon {
     let stages = json!([
         { "id": "context", "kind": "context", "gate": "auto" },
+        { "id": "implement", "kind": "agent", "gate": "auto" },
         { "id": "testing", "kind": "testing", "gate": "auto", "command": "make test" },
         { "id": "release", "kind": "agent", "gate": "auto" },
     ]);
@@ -133,6 +135,7 @@ fn ticket_in_script(d: &TestDaemon, stage: &str) -> String {
 async fn an_accepted_pass_keeps_the_ticket_of_the_next_command_stage() {
     let stages = json!([
         { "id": "context", "kind": "context", "gate": "auto" },
+        { "id": "implement", "kind": "agent", "gate": "auto" },
         { "id": "testing", "kind": "testing", "gate": "auto", "command": "make test" },
         { "id": "lint", "kind": "testing", "gate": "auto", "command": "make lint" },
         { "id": "release", "kind": "agent", "gate": "auto" },
