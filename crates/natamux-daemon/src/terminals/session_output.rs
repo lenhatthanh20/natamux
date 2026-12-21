@@ -57,6 +57,7 @@ pub fn queue_output(session: &mut Session, bytes: &[u8]) {
         return;
     }
     let now = session.now();
+    session.last_output_at = Some(now);
     session.recent.push_back((now, bytes.len() as u64));
     session.recent_bytes += bytes.len() as u64;
     drop_old_output(session, now);

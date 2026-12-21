@@ -1,10 +1,20 @@
 # Design: delegation with checks
 
-Status: design. Not built yet. Tasks 2 to 5 build it (section 9).
+Status: built. PRs #832 (agent-started subtask), #833 (done summary), #835 (ask parent), #836 (parent notice).
 
 Deviation (task 2): after a daemon restart, an idle receiver whose main shell waits to come back
 with its agent holds owed lines instead of recording `how: "none"`. The agent's first hook event
 after it is back tries again (3.6, row "Daemon restart").
+
+Deviations (manual test of T-0510):
+
+- A shell that started less than 10 s ago, or printed in the last 1.5 s within its first 30 s,
+  counts as `Waiting`: Claude Code drops keys while it loads, so a line pasted then was recorded
+  but lost. While `Waiting`, the queue tries again at that ready time, or every 3 s, with no bus
+  message needed (`TerminalService::ready_at`).
+- Unsent owner text holds a line too, not only the last 3 s of keys (3.3).
+- `task show` of a subtask from the parent's agent prints the subtask's `summary`: the subtask
+  view has it (F6 view, `task_view`).
 
 ## 1. Goal
 
@@ -106,6 +116,10 @@ set it too. `TerminalService::typed_within(task, terminal, ms)` answers the chec
 
 When the owner typed in the receiver's terminal in the last 3 s, the queue does not type. It sets
 one timer for the moment 3 s after that key and tries again then.
+
+While the owner left text in the line and did not send it, the queue also holds, and looks again
+every 3 s. `Session.draft_chars` guesses that text from the owner's keys (`draft_after`): Enter,
+Ctrl-C and Ctrl-U empty it, Backspace takes one character, escape sequences change nothing.
 
 **Change from the default: the whole paste waits, not only Enter.** Pasting into a line the owner
 is typing would join the two texts, and the Enter would then send the owner's half-typed draft.

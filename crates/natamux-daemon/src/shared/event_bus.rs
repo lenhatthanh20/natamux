@@ -100,7 +100,7 @@ pub fn task_view(task: &Task) -> Value {
     json!({
         "id": task.id, "title": task.title, "state": task.state, "stage": task.stage,
         "parentId": task.parent_id, "pr": task.pr, "prStatus": task.pr_status,
-        "stageSince": task.stage_since, "branch": task.branch,
+        "stageSince": task.stage_since, "branch": task.branch, "summary": task.summary,
     })
 }
 

@@ -70,6 +70,20 @@ pub enum AgentHere {
     None,
 }
 
+/// Where the receiver's main agent is. `paused` wins over `comes_back`: a paused shell also
+/// waits in the restore list with its agent, and only a wake brings it back.
+pub fn agent_here(paused: bool, comes_back: bool, runs: bool, loading: bool) -> AgentHere {
+    if paused {
+        AgentHere::Paused
+    } else if comes_back || (runs && loading) {
+        AgentHere::Waiting
+    } else if runs {
+        AgentHere::Running
+    } else {
+        AgentHere::None
+    }
+}
+
 /// What a try does with an owed line (3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {

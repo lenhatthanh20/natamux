@@ -1,0 +1,156 @@
+---
+title: Delegate work to subtasks
+description: Let a task's agent split its work into subtasks, hear how they end, answer their questions and read their summaries.
+sidebar:
+  order: 7.5
+---
+
+A task's agent can split its work into subtasks and hand each one to its own agent. The stage checks of each subtask keep it honest. The parent's agent stays in the loop: it hears when a subtask ends or gets stuck, answers the subtask's questions, and reads a short summary of each result.
+
+The parent's agent does all of this with `natamux` commands in its terminal. You only step in when a subtask waits for you.
+
+## Start subtasks
+
+The parent's agent runs, once per subtask:
+
+```sh
+natamux task create "<title>" --parent <own id> --start --stages implement,review
+```
+
+- `--start` makes the subtask's workspace and starts its agent at once. Add `--agent <name>` for another agent than the parent's.
+- The subtask starts from the parent's branch. Its pull request goes into the parent's branch.
+- `--stages` runs only those stages of the project, in project order, whatever order you write them in.
+- A task has at most 5 open subtasks. A sixth is refused with:
+
+  ```text
+  T-0500 has 5 open subtasks, the most a task may have. Wait until one is done or cancelled.
+  ```
+
+- In Strict mode, the agent needs the `subtask.start` grant to start a subtask. See [HTTP API](/docs/reference/http-api/).
+
+See [Subtasks](/docs/concepts/tasks/#subtasks) for the rest, and [Commands](/docs/reference/cli/#task) for every flag.
+
+## What the parent hears
+
+When a subtask is done, fails, is cancelled or waits for you, Natamux types one line into the parent's Terminal 1, as a prompt for its agent:
+
+| Event | Example line |
+|---|---|
+| Done | `Subtask T-0512 done. Spec written. Run natamux task show T-0512.` |
+| Done, pull request merged | `Subtask T-0512 done (PR #830 merged). Added the retry flag; docs left. Run natamux task show T-0512.` |
+| Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Run natamux task show T-0513.` |
+| Cancelled | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
+| Waits for you: a question | `Subtask T-0515 waits for the owner at Spec: Which database should I use?.` |
+| Waits for you: checks failed twice | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
+
+The summary and the reason are cut to 200 characters. A line without a summary or a reason leaves that part out.
+
+When Natamux types:
+
+- Only while the parent is idle. A paused agent is woken with the line as its prompt.
+- Never during a turn, and never while the parent waits for you (needs input). The line waits until the turn ends.
+- Never in the 3 seconds after your last key in that terminal, and never while you left text in its prompt without sending it, so the line does not join what you type. Send or clear your text (Enter, Ctrl+C or Backspace) and the line comes.
+- Several lines owed at once become one line, joined by ` | `.
+
+A parent with no agent gets nothing typed: the line shows only in the activity list. A daemon restart loses nothing: owed lines come from the task logs, and a typed line is not typed again. After a restart the line waits until the parent's agent is back and has loaded.
+
+## Ask the parent
+
+A subtask's agent asks its parent instead of you:
+
+```sh
+natamux ask --to parent "Keep the old flag?"
+```
+
+The command prints the question id, such as `T-0512/q3`. The parent gets this line:
+
+```text
+Subtask T-0512 asks you (T-0512/q3): Keep the old flag? Answer with natamux reply T-0512/q3 "<answer>".
+```
+
+The parent's agent answers:
+
+```sh
+natamux reply T-0512/q3 "Yes, keep it until v2."
+```
+
+The subtask gets the answer as its next prompt:
+
+```text
+Answer to T-0512/q3 from T-0500: Yes, keep it until v2.
+```
+
+The question comes to you instead, in **Needs me**, with `--escalate`, when the parent is done or cancelled, when the parent has no agent, or when no answer comes within `agents.askParentMinutes` (default 15). The first answer wins. See [Ask the parent task](/docs/reference/cli/#ask-the-parent-task) for the details.
+
+## Done summary
+
+A subtask's agent reports its stage with a short summary of what it did, found and left:
+
+```sh
+natamux done --summary "Added the retry flag. Docs left for the parent."
+```
+
+The summary is cut at 600 characters. It shows in:
+
+- the task details, under **Summary**;
+- `natamux task show`;
+- the phone page;
+- the parent's notice line (cut to 200 characters);
+- the parent's `## Subtasks` section of `context.md`.
+
+## The parent's Subtasks section
+
+Natamux keeps a `## Subtasks` section at the end of the parent's `.natamux-task/context.md`. The parent's agent reads it at each stage, so it has every result without a command:
+
+```text
+## Subtasks
+
+Kept by Natamux; edits here are replaced.
+
+- T-0512 Add the retry flag: done (PR #830 merged)
+  Added the retry flag. Docs left for the parent.
+- T-0513 Update the client: running
+  (no summary)
+```
+
+Natamux rewrites only this section, when a subtask is made, changes state, reports a summary or gets its pull request merged. Your edits inside it are replaced. The rest of the file stays as it is.
+
+## When the parent goes on
+
+The parent's next stage starts when every open subtask is done or cancelled. See [Subtasks](/docs/concepts/tasks/#subtasks).
+
+## Limits
+
+- One level only: a subtask cannot have subtasks.
+- An agent cannot [fan out](/docs/guides/fan-out/) a task. Only you can.
+- An agent acts only on its own task and its direct subtasks.
+- Only the parent's Terminal 1 gets lines.
+
+## Example
+
+The parent's prompt, written by you:
+
+```text
+Split this task into three parts: the API, the client and the docs.
+Start a subtask for each with implement and review stages.
+Answer their questions. When all are done, check the results in context.md.
+```
+
+The commands, in order:
+
+```sh
+# The parent starts three subtasks.
+natamux task create "API" --parent T-0500 --start --stages implement,review
+natamux task create "Client" --parent T-0500 --start --stages implement,review
+natamux task create "Docs" --parent T-0500 --start --stages implement,review
+
+# The client subtask asks, the parent answers.
+natamux ask --to parent "Which API should the client use?"   # in T-0502
+natamux reply T-0502/q1 "Use the REST API."                  # in T-0500
+
+# Each subtask reports its stage with a summary.
+natamux done --summary "Client uses the REST API. Tests added."   # in T-0502
+
+# The parent reports its own stage. Its next stage waits for the subtasks.
+natamux done                                                      # in T-0500
+```

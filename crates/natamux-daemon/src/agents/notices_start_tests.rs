@@ -47,6 +47,33 @@ fn a_main_shell_that_waits_after_a_restart_holds_until_its_agent_is_back() {
     assert_eq!(f.hows(PARENT), ["paste"]);
 }
 
+/// T-0510 M9: after a restart the agent loads in a new shell; the line waits until it is ready
+/// and is typed then, with no bus message.
+#[test]
+fn a_line_owed_at_a_restart_is_typed_once_the_new_agent_is_ready() {
+    let f = fixture();
+    f.agent(PARENT, AgentHere::Waiting);
+    f.start();
+    f.moved(CHILD, TaskState::Done, "stage.passed");
+    f.scheduler.advance(HOLD_MS);
+    assert!(f.pasted().is_empty());
+    assert!(f.tasks.typed(PARENT).is_empty());
+
+    // The agent runs but still loads.
+    let ready = f.scheduler.now() + 5_000;
+    guard(&f.shells.ready_at).insert(PARENT.into(), ready);
+    f.scheduler.advance(HOLD_MS);
+    assert!(f.pasted().is_empty());
+    f.agent(PARENT, AgentHere::Running);
+    guard(&f.shells.ready_at).clear();
+    f.scheduler.advance(ready - f.scheduler.now());
+    let text = "Subtask T-0512 done. Run natamux task show T-0512.";
+    assert_eq!(f.pasted(), [(PARENT.to_string(), text.to_string())]);
+    assert_eq!(f.hows(PARENT), ["paste"]);
+    f.scheduler.advance(HOLD_MS * 2);
+    assert_eq!(f.pasted().len(), 1);
+}
+
 #[test]
 fn the_first_start_records_a_baseline_and_types_no_old_state() {
     let dir = temp_dir();

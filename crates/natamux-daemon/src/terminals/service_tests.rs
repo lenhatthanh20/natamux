@@ -421,3 +421,52 @@ fn only_a_client_input_counts_as_the_owners_typing() {
     assert!(!service.typed_within("T-0001", "1", 3_000));
     assert!(!service.typed_within("T-0001", "2", 3_000));
 }
+
+// T-0510 M6: an unsent draft holds a notice until Enter or Backspace empties the line.
+#[test]
+fn the_owners_unsent_text_counts_as_a_draft() {
+    let service = service();
+    let _detach = attach_one(&service, "1");
+    assert!(!service.has_draft("T-0001", "1"));
+    service.input("T-0001", "1", None, "kk");
+    assert!(service.has_draft("T-0001", "1"));
+    service.paste("T-0001", "a notice", "1").unwrap();
+    assert!(service.has_draft("T-0001", "1"));
+    service.input("T-0001", "1", None, "\r");
+    assert!(!service.has_draft("T-0001", "1"));
+    service.input("T-0001", "1", None, "k\x7f");
+    assert!(!service.has_draft("T-0001", "1"));
+    assert!(!service.has_draft("T-0001", "2"));
+}
+
+// T-0510 M9: an agent that starts again in a new shell (a daemon restart) drops keys typed while
+// it loads, so typed text waits for the shell's age and quiet output, at most 30 s.
+#[test]
+fn a_new_shell_is_ready_after_its_start_time_and_quiet_output() {
+    use crate::terminals::service_typing::{AGENT_START_MS, READY_LATEST_MS, SETTLE_MS};
+    use crate::terminals::session_output::queue_output;
+
+    let service = service();
+    let scheduler = &service.inner.options.scheduler;
+    scheduler.advance(1_000);
+    let _detach = attach_one(&service, "1");
+    let started = 1_000;
+    assert_eq!(
+        service.ready_at("T-0001", "1"),
+        Some(started + AGENT_START_MS)
+    );
+    scheduler.advance(AGENT_START_MS);
+    assert_eq!(service.ready_at("T-0001", "1"), None);
+
+    queue_output(&mut lock(&service.inner.get("T-0001", "1").unwrap()), b"x");
+    let now = started + AGENT_START_MS;
+    assert_eq!(service.ready_at("T-0001", "1"), Some(now + SETTLE_MS));
+    scheduler.advance(SETTLE_MS);
+    assert_eq!(service.ready_at("T-0001", "1"), None);
+
+    // Output that never stops holds no longer than READY_LATEST_MS after the start.
+    scheduler.advance(started + READY_LATEST_MS - scheduler.now());
+    queue_output(&mut lock(&service.inner.get("T-0001", "1").unwrap()), b"x");
+    assert_eq!(service.ready_at("T-0001", "1"), None);
+    assert_eq!(service.ready_at("T-0001", "2"), None);
+}

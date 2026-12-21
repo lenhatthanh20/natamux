@@ -175,6 +175,10 @@ pub struct Session {
     /// The owner's last key, from a client `input`. `last_write` cannot serve: daemon writes set
     /// it too.
     pub last_typed_at: Option<u64>,
+    /// A guess of the characters in the owner's unsent line, see `draft_after`.
+    pub draft_chars: usize,
+    pub started_at: u64,
+    pub last_output_at: Option<u64>,
     pub write_timer: Option<TimerId>,
     /// `NATAMUX_INPUT_TRACE=1`, see `input_trace`, and when it last logged a line.
     pub trace_input: bool,

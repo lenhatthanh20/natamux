@@ -7,6 +7,8 @@ sidebar:
 
 Agents do not give the same answer twice. **Fan out** copies a task so that several agents try the same work at once, each in its own workspace. You compare the results and keep one.
 
+To split work into parts instead of trying it twice, see [Delegate work to subtasks](/docs/guides/delegation/).
+
 ## Run more tries
 
 1. Select the task in the table, or open its workspace, so that its details show.

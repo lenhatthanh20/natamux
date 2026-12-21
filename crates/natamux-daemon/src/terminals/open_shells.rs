@@ -306,6 +306,15 @@ impl OpenShells {
         self.publish_changed(task_id);
     }
 
+    /// The shell waits for its stage to start its agent again (`load` with `skip`): not open yet,
+    /// and not in `restoring`, until it starts or `release_held` lets it wait.
+    pub fn is_held(&self, task_id: &str, terminal: &str) -> bool {
+        self.lock()
+            .held
+            .get(task_id)
+            .is_some_and(|names| names.iter().any(|name| name == terminal))
+    }
+
     pub fn waiting(&self, task_id: &str) -> Vec<String> {
         self.lock()
             .waiting

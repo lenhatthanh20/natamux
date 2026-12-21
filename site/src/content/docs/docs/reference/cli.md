@@ -73,6 +73,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--to <id>` | `stage back` | The stage to go back to. Default: the last agent stage |
 | `--to parent` | `ask` | Ask the parent task, not you. `parent` is the only value |
 | `--escalate` | `ask --to parent` | Also ask you at once: the subtask goes to needs input |
+| `--summary <text>` | `done` | What the stage did, found and left. Cut at 600 characters, with a note. Shown in the task details, `task show`, the phone page, the parent's notice line and the parent's `context.md` |
 | `--reason <text>` | `stage back`, `stage fail` | Why, for the agent and the log |
 | `--issue <key>` | `task link` | The issue or ticket, such as `#42` or `ABC-123` |
 | `--url <address>` | `task link` | Its address |
@@ -129,6 +130,7 @@ Run these from an agent, inside a task's terminal.
 natamux ask "Keep the old CSV columns, or drop them?"
 natamux done
 natamux done --stage implement
+natamux done --summary "Added the retry flag. Docs left for the parent."
 ```
 
 - `ask` sends an `agent.asked` event with your question. The task moves to needs input.
@@ -153,6 +155,7 @@ natamux reply T-0512/q3 "Use the REST API."
   - no answer comes within `agents.askParentMinutes` (default 15, see [Configuration](/docs/reference/configuration/#agents)).
 - `reply` answers from the parent's agent or from you. The first answer wins: a later `reply` sends nothing and says who answered. Typing the answer in the subtask's terminal also counts, once the question came to you.
 - A task without a parent cannot ask one: use `natamux ask`.
+- For the lines the parent and the subtask get, see [Delegate work to subtasks](/docs/guides/delegation/#ask-the-parent).
 
 ## stage
 

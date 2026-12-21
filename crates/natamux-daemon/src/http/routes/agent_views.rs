@@ -198,14 +198,16 @@ mod tests {
     fn a_subtask_view_has_only_the_status_fields() {
         let task: Task = serde_json::from_value(json!({
             "id": "T-3", "title": "C", "description": "SECRET-MARK", "repo": "other",
-            "workspace": "/w/T-3", "parentId": "T-1", "updatedAt": "2026-11-23T00:00:00.000Z",
+            "workspace": "/w/T-3", "parentId": "T-1", "updatedAt": "2026-11-23T00:00:00.000Z", "summary": "A is fine",
         }))
         .unwrap();
         let view = task_view(&task);
         let keys: Vec<&String> = view.as_object().unwrap().keys().collect();
-        assert_eq!(keys.len(), 9, "{keys:?}");
+        assert_eq!(keys.len(), 10, "{keys:?}");
         assert!(!view.to_string().contains("SECRET-MARK"));
         assert!(view.get("workspace").is_none() && view.get("repo").is_none());
         assert_eq!(view["parentId"], "T-1");
+        // T-0510 M2: the parent reads the subtask's summary with `task show`.
+        assert_eq!(view["summary"], "A is fine");
     }
 }

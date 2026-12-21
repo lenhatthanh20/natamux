@@ -234,8 +234,13 @@ pub fn format_task(task: &Task) -> String {
     if let Some(summary) = &task.summary {
         lines.push(format!("Summary:    {summary}"));
     }
-    lines.push(format!("Created:    {}", task.created_at));
-    lines.push(format!("Updated:    {}", task.updated_at));
+    // The subtask view an agent gets has no dates.
+    if !task.created_at.is_empty() {
+        lines.push(format!("Created:    {}", task.created_at));
+    }
+    if !task.updated_at.is_empty() {
+        lines.push(format!("Updated:    {}", task.updated_at));
+    }
     if !task.description.is_empty() {
         lines.push(String::new());
         lines.push(task.description.clone());

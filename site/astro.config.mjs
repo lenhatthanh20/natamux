@@ -52,6 +52,7 @@ export default defineConfig({
             { slug: 'docs/concepts/review-loop' },
             { slug: 'docs/guides/mix-agents' },
             { slug: 'docs/guides/fan-out' },
+            { slug: 'docs/guides/delegation' },
             { slug: 'docs/guides/project-settings' },
             { slug: 'docs/concepts/agents-and-hooks' },
           ],
