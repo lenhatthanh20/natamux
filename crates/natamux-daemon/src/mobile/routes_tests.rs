@@ -45,8 +45,14 @@ fn the_task_list_keeps_its_shape_and_order() {
     ]);
     let rows = [
         made("c05", task("T-0001", TaskState::Running, None, "t10")),
-        made("c01", task("T-0002", TaskState::NeedsInput, Some("other"), "t09")),
-        made("c05", task("T-0003", TaskState::Running, Some("gone"), "t01")),
+        made(
+            "c01",
+            task("T-0002", TaskState::NeedsInput, Some("other"), "t09"),
+        ),
+        made(
+            "c05",
+            task("T-0003", TaskState::Running, Some("gone"), "t01"),
+        ),
         made("c07", task("T-0004", TaskState::Running, None, "t02")),
     ]
     .iter()

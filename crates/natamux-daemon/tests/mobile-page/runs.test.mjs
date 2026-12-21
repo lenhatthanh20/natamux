@@ -94,7 +94,7 @@ test("plan: the columns of a run are w when sent, else its code points", () => {
 // A small stand-in for the DOM lineEl uses: createElement, append, style, textContent.
 function fakeDom() {
   globalThis.document = {
-    documentElement: {},
+    documentElement: { dataset: {} },
     createElement: (tag) => ({ tag, className: "", style: {}, kids: [], textContent: "", append(...k) { this.kids.push(...k); } }),
   };
   globalThis.matchMedia = () => ({ matches: false });
