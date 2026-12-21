@@ -205,7 +205,11 @@ impl NoticeQueue {
         if agent == AgentHere::Waiting && would_type {
             // No bus message may come when the agent is back and ready, so try again then.
             let now = self.options.scheduler.now();
-            let ready = self.options.shells.ready_at(receiver).filter(|at| *at > now);
+            let ready = self
+                .options
+                .shells
+                .ready_at(receiver)
+                .filter(|at| *at > now);
             self.try_at(receiver, ready.unwrap_or(now + HOLD_MS));
             return;
         }
@@ -249,7 +253,9 @@ impl NoticeQueue {
         let shells = &self.options.shells;
         let now = self.options.scheduler.now();
         let typed = shells.last_typed_at(receiver);
-        let free_at = typed.map(|at| at.saturating_add(HOLD_MS)).filter(|at| *at > now);
+        let free_at = typed
+            .map(|at| at.saturating_add(HOLD_MS))
+            .filter(|at| *at > now);
         if shells.has_draft(receiver) {
             return Some(free_at.unwrap_or(now + HOLD_MS));
         }

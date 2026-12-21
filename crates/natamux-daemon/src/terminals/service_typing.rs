@@ -75,7 +75,9 @@ impl TerminalService {
         let session = self.inner.get(task_id, terminal)?;
         let guard = lock(&session);
         let started = guard.started_at;
-        let quiet_at = guard.last_output_at.map_or(0, |at| at.saturating_add(SETTLE_MS));
+        let quiet_at = guard
+            .last_output_at
+            .map_or(0, |at| at.saturating_add(SETTLE_MS));
         let quiet_at = quiet_at.min(started.saturating_add(READY_LATEST_MS));
         let at = quiet_at.max(started.saturating_add(AGENT_START_MS));
         (at > guard.now()).then_some(at)

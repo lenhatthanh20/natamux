@@ -431,10 +431,8 @@ impl NoticeShells for MainShells {
     fn agent_here(&self, task_id: &str) -> AgentHere {
         let run = &self.stages.run;
         let agent = self.open_shells.agent_of(task_id, MAIN_TERMINAL);
-        let paused = agent.is_some_and(|agent| {
-            run.paused_session(task_id, MAIN_TERMINAL, &agent)
-                .is_some()
-        });
+        let paused =
+            agent.is_some_and(|agent| run.paused_session(task_id, MAIN_TERMINAL, &agent).is_some());
         let comes_back = self
             .open_shells
             .restoring(task_id)

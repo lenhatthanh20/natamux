@@ -54,7 +54,11 @@ fn task_show_prints_the_summary_of_a_subtask_view_and_no_blank_dates() {
         json_reply(json!({ "task": view }))
     });
     assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
-    assert!(result.stdout.contains("Summary:    A is fine"), "{}", result.stdout);
+    assert!(
+        result.stdout.contains("Summary:    A is fine"),
+        "{}",
+        result.stdout
+    );
     assert!(!result.stdout.contains("Created:"), "{}", result.stdout);
     assert!(!result.stdout.contains("Updated:"), "{}", result.stdout);
 }

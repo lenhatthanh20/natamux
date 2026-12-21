@@ -451,7 +451,10 @@ fn a_new_shell_is_ready_after_its_start_time_and_quiet_output() {
     scheduler.advance(1_000);
     let _detach = attach_one(&service, "1");
     let started = 1_000;
-    assert_eq!(service.ready_at("T-0001", "1"), Some(started + AGENT_START_MS));
+    assert_eq!(
+        service.ready_at("T-0001", "1"),
+        Some(started + AGENT_START_MS)
+    );
     scheduler.advance(AGENT_START_MS);
     assert_eq!(service.ready_at("T-0001", "1"), None);
 
