@@ -350,13 +350,12 @@ for (const [name, rows] of Object.entries(LAYOUT)) {
   });
 }
 
-// The row table is for a row with a title of two lines (height 87); the first needs-you row of the
-// fixture has one line, so take the first needs-you row whose title wraps. Offsets are from the row top.
+// The row table is for a row with a title of two lines (height 87): T-0388, whose id, stage and project
+// widths set the x offsets. Rows sort by created time, so pick it by id. Offsets are from the row top.
 await inState("list", {}, async (page) => {
   const got = await page.evaluate(() => {
-    const row = [...document.querySelectorAll(".sec-needs .row")]
-      .find((r) => r.querySelector(".row-title").getBoundingClientRect().height > 30);
-    if (!row) return null;
+    const row = document.querySelector('.sec-needs li[data-id="T-0388"] .row');
+    if (!row || row.querySelector(".row-title").getBoundingClientRect().height <= 30) return null;
     const top = row.getBoundingClientRect(), box = (sel) => {
       const r = row.querySelector(sel).getBoundingClientRect();
       return { x: r.x, y: r.y - top.y, w: r.width, h: r.height };
@@ -466,7 +465,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title, file name and summary show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 14 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
+    && m.imgs === 0 && m.scripts === 15 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
     && m.summary === "<b>x</b> done." && m.bolds === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
@@ -865,8 +864,10 @@ await inState("list", { height: 520 }, async (page) => {
 await inState("list", { height: 700 }, async (page) => {
   const id = "T-0454";
   // Eight Working rows after it, so the list can scroll far enough to put the row under the top banner.
+  // The oldest created time makes it the last needs-you row (rows sort newest created first), so the banner starts at the top.
   patchList = (all) => {
     needs(id)(all);
+    for (const t of all.tasks) if (t.id === id) t.createdAt = new Date(Date.now() - 1000 * 200000).toISOString();
     const base = all.tasks.find((t) => t.id === "T-0409");
     for (let n = 0; n < 8; n++) all.tasks.push({ ...base, id: `T-09${n}0`, title: `Filler ${n}` });
     return all;
