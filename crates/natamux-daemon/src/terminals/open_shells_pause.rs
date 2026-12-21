@@ -58,6 +58,34 @@ impl OpenShells {
         self.publish_changed(task_id);
     }
 
+    /// Drops one terminal of a task: its entry with the agent and session, and its waiting,
+    /// held, paused and pausing marks. A kept stage shell that closes while it is not open
+    /// (paused, or waiting after a restart) must not bring back the agent of a stage that is over.
+    pub fn forget_terminal(&self, task_id: &str, terminal: &str) {
+        let key = key_of(task_id, terminal);
+        {
+            let mut guard = self.lock();
+            let state = &mut *guard;
+            if let Some(shells) = state.entries.get_mut(task_id) {
+                shells.remove(terminal);
+            }
+            for names in [state.waiting.get_mut(task_id), state.held.get_mut(task_id)]
+                .into_iter()
+                .flatten()
+            {
+                names.retain(|name| name != terminal);
+            }
+            for keys in [&mut state.active, &mut state.paused, &mut state.pausing] {
+                keys.remove(&key);
+            }
+            if let Some(timer) = state.exit_timers.remove(&key) {
+                self.options.scheduler.cancel(timer);
+            }
+            self.write(state, task_id);
+        }
+        self.publish_changed(task_id);
+    }
+
     pub fn is_paused(&self, task_id: &str, terminal: &str) -> bool {
         self.lock().paused.contains(&key_of(task_id, terminal))
     }

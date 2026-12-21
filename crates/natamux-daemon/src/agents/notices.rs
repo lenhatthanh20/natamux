@@ -1,6 +1,7 @@
 //! The typing queue (docs/design-delegation.md, sections 3.2, 3.3, 3.6): types the notice,
-//! question and answer lines a receiver task is owed into its main terminal, only when it is idle
-//! and the owner did not type there in the last 3 s, and records each line as one `notice.typed`.
+//! question and answer lines a receiver task is owed into its receiver terminal (3.7), only when
+//! that terminal's agent is idle and the owner did not type there in the last 3 s, and records
+//! each line as one `notice.typed`.
 //! What is owed comes from the event logs at each try (`natamux_stages::notices`), never from
 //! memory.
 
@@ -10,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::notice_terminal::recorded_terminal;
 use natamux_stages::notices::{
     Act, AgentHere, NOTICE_TYPED, Owed, answer_waited_for, baseline_payload, decide, fold,
     owed_for_parent, owed_for_subtask, typed_payload,
@@ -25,19 +27,29 @@ pub const HOLD_MS: u64 = 3_000;
 /// Written once the first start with the queue recorded its baseline.
 pub const BASELINE_FILE: &str = "delegation-baseline";
 
-/// What the queue needs of a receiver's main terminal: the daemon's services, or a fake in tests.
+/// The terminal a receiver's lines go to, and the state that decides (3.7): the lane state of
+/// that terminal's stage when it is in the current step, else the task state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Receiver {
+    pub terminal: String,
+    pub state: TaskState,
+}
+
+/// What the queue needs of a receiver's terminals: the daemon's services, or a fake in tests.
 pub trait NoticeShells: Send + Sync {
-    fn agent_here(&self, task_id: &str) -> AgentHere;
-    /// The owner's last key in the main terminal.
-    fn last_typed_at(&self, task_id: &str) -> Option<u64>;
-    /// The owner left unsent text in the main terminal's line.
-    fn has_draft(&self, task_id: &str) -> bool;
-    /// When the agent in the main terminal is ready for typed text; None: ready now.
-    fn ready_at(&self, task_id: &str) -> Option<u64>;
+    /// Checks the recorded terminal (none: Terminal 1) and picks the receiver terminal.
+    fn receiver(&self, task: &Task, recorded: Option<&str>) -> Receiver;
+    fn agent_here(&self, task_id: &str, terminal: &str) -> AgentHere;
+    /// The owner's last key in the terminal.
+    fn last_typed_at(&self, task_id: &str, terminal: &str) -> Option<u64>;
+    /// The owner left unsent text in the terminal's line.
+    fn has_draft(&self, task_id: &str, terminal: &str) -> bool;
+    /// When the agent in the terminal is ready for typed text; None: ready now.
+    fn ready_at(&self, task_id: &str, terminal: &str) -> Option<u64>;
     /// Pastes the line and presses Enter.
-    fn paste(&self, task_id: &str, line: &str) -> Result<(), String>;
+    fn paste(&self, task_id: &str, terminal: &str, line: &str) -> Result<(), String>;
     /// Wakes the paused agent with the line as its prompt. False when none is paused there.
-    fn wake(&self, task_id: &str, line: &str) -> Result<bool, String>;
+    fn wake(&self, task_id: &str, terminal: &str, line: &str) -> Result<bool, String>;
 }
 
 /// What the queue needs of the tasks: the task service, or a fake in tests.
@@ -191,47 +203,35 @@ impl NoticeQueue {
             return;
         };
         let events = tasks.events(receiver);
-        let owed = self.owed(&task, &events);
+        let subtasks = self.with_events(receiver);
+        let owed = owed_of(&task, &events, &subtasks);
         if owed.is_empty() {
             return;
         }
-        let agent = match task.state {
-            TaskState::Idle | TaskState::NeedsInput => self.options.shells.agent_here(receiver),
+        let shells = &self.options.shells;
+        let recorded = recorded_terminal(&events, &subtasks, &owed);
+        let Receiver { terminal, state } = shells.receiver(&task, recorded.as_deref());
+        let agent = match state {
+            TaskState::Idle | TaskState::NeedsInput => shells.agent_here(receiver, &terminal),
             _ => AgentHere::None,
         };
         let waited_for = answer_waited_for(&events, &owed);
-        let act = decide(task.state, agent, waited_for);
-        let would_type = decide(task.state, AgentHere::Running, waited_for) == Act::Paste;
+        let act = decide(state, agent, waited_for);
+        let would_type = decide(state, AgentHere::Running, waited_for) == Act::Paste;
         if agent == AgentHere::Waiting && would_type {
             // No bus message may come when the agent is back and ready, so try again then.
             let now = self.options.scheduler.now();
-            let ready = self
-                .options
-                .shells
-                .ready_at(receiver)
-                .filter(|at| *at > now);
+            let ready = shells.ready_at(receiver, &terminal).filter(|at| *at > now);
             self.try_at(receiver, ready.unwrap_or(now + HOLD_MS));
             return;
         }
         if matches!(act, Act::Paste | Act::Wake)
-            && let Some(at) = self.held_by_owner(receiver)
+            && let Some(at) = self.held_by_owner(receiver, &terminal)
         {
             self.try_at(receiver, at);
             return;
         }
-        self.act(receiver, act, &owed);
-    }
-
-    fn owed(&self, task: &Task, events: &[StoredEvent]) -> Owed {
-        let mut owed = Owed::default();
-        if task.parent_id.is_some() {
-            owed.extend(owed_for_subtask(task, events));
-        }
-        let subtasks = self.with_events(&task.id);
-        if !subtasks.is_empty() {
-            owed.extend(owed_for_parent(events, &subtasks));
-        }
-        owed
+        self.act(receiver, &terminal, act, &owed);
     }
 
     /// The subtasks of a task, each with its log.
@@ -249,14 +249,14 @@ impl NoticeQueue {
     /// When the owner's typing lets a line through: 3 s after the last key. Unsent text holds
     /// too, as a paste would join it and Enter would send both: the queue looks again every 3 s.
     /// None: not held.
-    fn held_by_owner(&self, receiver: &str) -> Option<u64> {
+    fn held_by_owner(&self, receiver: &str, terminal: &str) -> Option<u64> {
         let shells = &self.options.shells;
         let now = self.options.scheduler.now();
-        let typed = shells.last_typed_at(receiver);
+        let typed = shells.last_typed_at(receiver, terminal);
         let free_at = typed
             .map(|at| at.saturating_add(HOLD_MS))
             .filter(|at| *at > now);
-        if shells.has_draft(receiver) {
+        if shells.has_draft(receiver, terminal) {
             return Some(free_at.unwrap_or(now + HOLD_MS));
         }
         free_at
@@ -284,15 +284,15 @@ impl NoticeQueue {
 
     /// Types first and records right after; a failed paste or wake records nothing, so the line
     /// stays owed for the next trigger.
-    fn act(&self, receiver: &str, act: Act, owed: &Owed) {
+    fn act(&self, receiver: &str, terminal: &str, act: Act, owed: &Owed) {
         let Some(how) = act.how() else {
             return;
         };
         let line = fold(owed);
         let shells = &self.options.shells;
         let typed = match act {
-            Act::Paste => shells.paste(receiver, &line).map(|()| true),
-            Act::Wake => shells.wake(receiver, &line),
+            Act::Paste => shells.paste(receiver, terminal, &line).map(|()| true),
+            Act::Wake => shells.wake(receiver, terminal, &line),
             Act::Record | Act::Hold => Ok(true),
         };
         match typed {
@@ -302,7 +302,9 @@ impl NoticeQueue {
                     eprintln!("The notice typed into {receiver} is not logged: {error}");
                 }
             }
-            Ok(false) => eprintln!("No paused agent in {receiver} took the notice; it waits"),
+            Ok(false) => {
+                eprintln!("No paused agent in {receiver}/{terminal} took the notice; it waits")
+            }
             Err(error) => eprintln!("The notice for {receiver} is not typed: {error}"),
         }
     }
@@ -336,6 +338,18 @@ impl NoticeQueue {
     }
 }
 
+/// What a receiver is owed: answers as a subtask, notices and questions as a parent.
+fn owed_of(task: &Task, events: &[StoredEvent], subtasks: &[(Task, Vec<StoredEvent>)]) -> Owed {
+    let mut owed = Owed::default();
+    if task.parent_id.is_some() {
+        owed.extend(owed_for_subtask(task, events));
+    }
+    if !subtasks.is_empty() {
+        owed.extend(owed_for_parent(events, subtasks));
+    }
+    owed
+}
+
 #[cfg(test)]
 #[path = "notices_tests.rs"]
 mod tests;
@@ -351,3 +365,7 @@ mod store_tests;
 #[cfg(test)]
 #[path = "notices_questions_tests.rs"]
 mod questions_tests;
+
+#[cfg(test)]
+#[path = "notices_terminal_tests.rs"]
+mod terminal_tests;

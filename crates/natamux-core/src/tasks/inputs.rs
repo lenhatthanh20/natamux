@@ -5,7 +5,7 @@ use natamux_proto::events::task_event::{EVENT_SOURCES, EVENT_TYPES, RECORD_ONLY_
 use natamux_proto::tasks::task::{TASK_PRIORITIES, TASK_STATES};
 use serde_json::{Map, Value, json};
 
-use crate::formats::{MODEL, REPO_ID, TASK_ID, TEMPLATE_ID};
+use crate::formats::{MODEL, REPO_ID, TASK_ID, TEMPLATE_ID, TERMINAL};
 use crate::js::js_trim;
 use crate::tasks::task::{
     defaulted, input_labels, input_labels_keeping, nullable, task_context, task_ids, title,
@@ -91,6 +91,12 @@ pub fn create_task_input(value: Option<&Value>) -> Result<Map<String, Value>, Zo
             string(Some(v), &path("parentId"), &TASK_ID, issues).map(Value::from)
         });
         put(out, "parentId", parent);
+        // Who made the subtask; the daemon uses it only with a parent.
+        if let Some(terminal) = map.get("terminal") {
+            let rule = [Rule::Regex(TERMINAL)];
+            let value = string(Some(terminal), &path("terminal"), &rule, issues);
+            put(out, "terminal", value.map(Value::from));
+        }
         let repo = nullable(map.get("repo"), |v| {
             string(Some(v), &path("repo"), &REPO_ID, issues).map(Value::from)
         });

@@ -7,10 +7,8 @@ use std::time::Duration;
 
 use natamux_agents::hooks::Signal;
 use natamux_git::gh::default_run_gh;
-use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::Task;
 use natamux_pty::Env;
-use natamux_stages::notices::{AgentHere, NOTICE_TYPED, agent_here};
 use natamux_store::task_index::TaskIndex;
 use serde_json::{Value, json};
 
@@ -18,8 +16,8 @@ use super::{Cells, TaskStore};
 use crate::agents::generic_signals::GenericSignals;
 use crate::agents::hook_service::{HookOptions, HookService};
 use crate::agents::idle_pause::{IdlePause, IdlePauseOptions, PausableShells};
-use crate::agents::notices::{NoticeOptions, NoticeQueue, NoticeShells, NoticeTasks};
-use crate::agents::question_rules::ParentReach;
+use crate::agents::notice_shells::MainShells;
+use crate::agents::notices::{NoticeOptions, NoticeQueue};
 use crate::agents::questions::{Questions, QuestionsOptions};
 use crate::agents::runner::AgentRunner;
 use crate::agents::usage_service::{UsageOptions, UsageService};
@@ -370,7 +368,7 @@ pub(super) fn questions(
     scheduler: &Arc<Scheduler>,
 ) -> Arc<Questions> {
     let settings = Arc::clone(&store.repos);
-    let (runs, open, shells) = (stages.clone(), Arc::clone(open_shells), terminals.clone());
+    let shells = main_shells(store, terminals, open_shells, stages);
     Questions::new(QuestionsOptions {
         tasks: store.tasks.clone(),
         bus: Arc::clone(&store.bus),
@@ -383,17 +381,7 @@ pub(super) fn questions(
                 .agents
                 .ask_parent_minutes()
         }),
-        reach_of: Arc::new(move |parent: &str| {
-            let paused = open.agent_of(parent, MAIN_TERMINAL).is_some_and(|agent| {
-                runs.run
-                    .paused_session(parent, MAIN_TERMINAL, &agent)
-                    .is_some()
-            });
-            ParentReach {
-                has_agent: paused || runs.run.agent_runs(parent, MAIN_TERMINAL),
-                main_open: shells.is_open(parent, MAIN_TERMINAL),
-            }
-        }),
+        reach_of: Arc::new(move |parent: &str| shells.reach_of(parent)),
     })
 }
 
@@ -410,86 +398,22 @@ pub(super) fn notice_queue(
     NoticeQueue::new(NoticeOptions {
         scheduler: Arc::clone(scheduler),
         bus: Arc::clone(&store.bus),
-        shells: Arc::new(MainShells {
-            terminals: terminals.clone(),
-            open_shells: Arc::clone(open_shells),
-            stages: stages.clone(),
-        }),
+        shells: Arc::new(main_shells(store, terminals, open_shells, stages)),
         tasks: Arc::new(store.tasks.clone()),
         data_dir: config.data_dir.clone(),
     })
 }
 
-/// The main terminal of a task, for the typing queue.
-struct MainShells {
-    terminals: TerminalService,
-    open_shells: Arc<OpenShells>,
-    stages: StageRunner,
-}
-
-impl NoticeShells for MainShells {
-    fn agent_here(&self, task_id: &str) -> AgentHere {
-        let run = &self.stages.run;
-        let agent = self.open_shells.agent_of(task_id, MAIN_TERMINAL);
-        let paused =
-            agent.is_some_and(|agent| run.paused_session(task_id, MAIN_TERMINAL, &agent).is_some());
-        // A held shell has no shell and no agent yet, but its stage starts the agent again
-        // (T-0510 M9: a line owed at a restart was recorded as `none`, never typed).
-        let comes_back = self.open_shells.is_held(task_id, MAIN_TERMINAL)
-            || self
-                .open_shells
-                .restoring(task_id)
-                .iter()
-                .any(|(name, agent)| name == MAIN_TERMINAL && agent.is_some());
-        let runs = run.agent_runs(task_id, MAIN_TERMINAL);
-        // A paste while the agent loads is lost (T-0510 M9).
-        let loading = self.terminals.ready_at(task_id, MAIN_TERMINAL).is_some();
-        agent_here(paused, comes_back, runs, loading)
-    }
-
-    fn last_typed_at(&self, task_id: &str) -> Option<u64> {
-        self.terminals.last_typed_at(task_id, MAIN_TERMINAL)
-    }
-
-    fn has_draft(&self, task_id: &str) -> bool {
-        self.terminals.has_draft(task_id, MAIN_TERMINAL)
-    }
-
-    fn ready_at(&self, task_id: &str) -> Option<u64> {
-        self.terminals.ready_at(task_id, MAIN_TERMINAL)
-    }
-
-    fn paste(&self, task_id: &str, line: &str) -> Result<(), String> {
-        let pasted = self.terminals.paste(task_id, line, MAIN_TERMINAL);
-        pasted.map_err(|error| error.to_string())
-    }
-
-    fn wake(&self, task_id: &str, line: &str) -> Result<bool, String> {
-        let woken = self.stages.run.wake_paused(task_id, MAIN_TERMINAL, line);
-        woken.map_err(|error| error.to_string())
-    }
-}
-
-impl NoticeTasks for TaskService {
-    fn task(&self, task_id: &str) -> Option<Task> {
-        self.get_task(task_id).ok()
-    }
-
-    fn tasks(&self) -> Vec<Task> {
-        self.list_tasks(None).unwrap_or_default()
-    }
-
-    fn subtasks(&self, task_id: &str) -> Vec<Task> {
-        self.subtasks_of(task_id).unwrap_or_default()
-    }
-
-    fn events(&self, task_id: &str) -> Vec<StoredEvent> {
-        self.list_events(task_id).unwrap_or_default()
-    }
-
-    fn record(&self, task_id: &str, payload: Value) -> Result<(), String> {
-        // The app reads `updated_at` as the last activity and a finished task's end time.
-        let logged = self.record_note(task_id, NOTICE_TYPED, payload, "system");
-        logged.map(|_| ()).map_err(|error| error.to_string())
+fn main_shells(
+    store: &TaskStore,
+    terminals: &TerminalService,
+    open_shells: &Arc<OpenShells>,
+    stages: &StageRunner,
+) -> MainShells {
+    MainShells {
+        terminals: terminals.clone(),
+        open_shells: Arc::clone(open_shells),
+        stages: stages.clone(),
+        tasks: store.tasks.clone(),
     }
 }

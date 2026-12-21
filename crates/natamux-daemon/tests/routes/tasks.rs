@@ -350,3 +350,43 @@ async fn answers_400_for_an_unknown_stage_and_makes_no_task() {
     );
     assert!(ids(&get(&d, "/tasks").await.1).is_empty());
 }
+
+async fn created_payload(d: &TestDaemon, id: &str) -> Value {
+    let (_, body) = d
+        .call(Method::GET, &format!("/tasks/{id}/events"), Some(TOKEN))
+        .await;
+    body["events"][0]["event"]["payload"].clone()
+}
+
+/// T-0511 7: the terminal of the agent that made a subtask is kept in its `task.created`.
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_the_terminal_of_the_maker_in_the_created_event_of_a_subtask() {
+    let d = bare("parent-terminal").await;
+    d.set_simple_pipeline();
+    create(&d, json!({ "title": "Parent" })).await;
+
+    let sub = json!({ "title": "Sub", "parentId": "T-0001", "terminal": "8" });
+    let (status, body) = create(&d, sub).await;
+    let (_, plain) = create(&d, json!({ "title": "Plain", "parentId": "T-0001" })).await;
+    let (_, top) = create(&d, json!({ "title": "Top", "terminal": "8" })).await;
+
+    assert_eq!(status, 201, "{body}");
+    assert_eq!(created_payload(&d, "T-0002").await, json!({ "parentTerminal": "8" }));
+    assert_eq!(created_payload(&d, plain["task"]["id"].as_str().unwrap()).await, json!({}));
+    assert_eq!(created_payload(&d, top["task"]["id"].as_str().unwrap()).await, json!({}));
+}
+
+/// T-0511 7: a bad terminal is a 400 at `terminal` and makes no task.
+#[tokio::test(flavor = "multi_thread")]
+async fn answers_400_for_a_bad_terminal() {
+    let d = bare("parent-terminal-400").await;
+    create(&d, json!({ "title": "Parent" })).await;
+
+    for bad in [json!("0"), json!("1000"), json!("x"), json!(8)] {
+        let body = json!({ "title": "Sub", "parentId": "T-0001", "terminal": bad });
+        let (status, answer) = create(&d, body).await;
+        assert_eq!(status, 400, "{answer}");
+        assert!(answer.to_string().contains("terminal"), "{answer}");
+    }
+    assert_eq!(ids(&get(&d, "/tasks").await.1), ["T-0001"]);
+}

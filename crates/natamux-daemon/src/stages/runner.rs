@@ -92,6 +92,7 @@ impl StageRun {
             DaemonMessage::TaskDeleted { task_id } => {
                 self.finish(task_id, false);
                 // A deleted subtask no longer holds its parent.
+                self.close_all_freed_shells();
                 self.start_waiting();
             }
             DaemonMessage::TaskCreated { task } => self.on_created(task),
@@ -146,6 +147,9 @@ impl StageRun {
         let ended = task.state.is_finished();
         if ended && !RECORD_ONLY_EVENT_TYPES.contains(&event.kind.as_str()) {
             self.finish(&task.id, true);
+        }
+        if ended && let Some(parent_id) = &task.parent_id {
+            self.close_freed_shells(parent_id);
         }
         // A cancelled subtask no longer holds its parent.
         if ended || event.kind == "task.edited" {
@@ -254,6 +258,7 @@ impl StageRun {
                 .is_none_or(|held| held.waiting_on.is_empty() && held.open_subtasks.is_empty());
             if free {
                 self.state().waiting_for_tasks.remove(&id);
+                self.close_kept_shells(&id);
                 if blockers.is_some() {
                     self.start_in_background(&id, &[TaskState::Ready, TaskState::Draft], None);
                 }

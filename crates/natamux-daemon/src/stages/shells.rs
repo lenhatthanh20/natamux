@@ -7,9 +7,11 @@ use natamux_agents::launch::agent_of_command;
 use natamux_core::stages::terminal_lane::{ends_shell1, terminal_of_stage_pinned};
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::stages::capabilities::can_end_shell;
-use natamux_proto::stages::position::step_to_run;
+use natamux_proto::stages::position::{step_index, step_to_run};
 use natamux_proto::stages::schema::{Stage, StageKind, Step};
-use natamux_proto::tasks::task::Task;
+use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::actions::lane_state;
+use natamux_stages::notice_terminal::parent_terminal;
 use serde_json::Value;
 
 use crate::shared::scheduler::TimerId;
@@ -89,27 +91,140 @@ impl StageRun {
     /// Ends the agent or command of a stage set to end its shell, and closes the shell. Shell 1
     /// keeps the task's agent and is never closed. An agent that ended the stage itself, by
     /// `natamux done` or a send back, still runs that command: its shell closes at the turn end.
-    fn close_stage_shell(&self, task_id: &str, steps: &[Step], stage: &Stage) {
+    /// The shell an open subtask was made from stays open (`kept_terminals`). True when it closes.
+    pub(super) fn close_stage_shell(&self, task_id: &str, steps: &[Step], stage: &Stage) -> bool {
         let pinned = self.pinned(task_id);
         if stage.end_shell != Some(true)
             || !can_end_shell(stage)
             || ends_shell1(steps, stage, &pinned)
         {
-            return;
+            return false;
         }
         let command = stage.kind == StageKind::Testing && stage.command.is_some();
         let terminal = if command {
             self.state().command_terminals.remove(task_id)
         } else {
-            Some(terminal_of_stage_pinned(steps, &stage.id, &pinned))
+            let terminal = terminal_of_stage_pinned(steps, &stage.id, &pinned);
+            let kept = self.kept_terminals(task_id).contains(&terminal);
+            (!kept).then_some(terminal)
         };
         let Some(terminal) = terminal else {
-            return;
+            return false;
         };
         if self.state().reported.contains_key(&key(task_id, &terminal)) {
             self.close_at_turn_end(task_id, &terminal);
         } else {
             self.close_shell_now(task_id, &terminal);
+        }
+        true
+    }
+
+    /// The terminals the open subtasks of a task were made from: the agent there waits for their
+    /// lines (docs/design-delegation.md, 3.7), so `endShell` keeps them open. Read from the
+    /// subtasks' logs each time, so a restart changes nothing.
+    pub(super) fn kept_terminals(&self, task_id: &str) -> Vec<String> {
+        let tasks = &self.options.tasks;
+        let subtasks = tasks.subtasks_of(task_id).unwrap_or_default();
+        let mut names: Vec<String> = subtasks
+            .into_iter()
+            .filter(|subtask| !subtask.state.is_finished())
+            .filter_map(|subtask| {
+                let events = tasks.list_events(&subtask.id).unwrap_or_default();
+                parent_terminal(&events).map(String::from)
+            })
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// The last open subtask of a task is gone: each stage shell that is over, set to end its
+    /// shell and still open or known to the open shells closes now. Only a kept shell is left in
+    /// that state (`close_stage_shell` closes the others when their stage ends). Derived from the
+    /// pipeline and the shells, not from the subtasks: a deleted subtask leaves no trace, and a
+    /// restart changes nothing. A kept shell that is not open (paused, or waiting after a restart)
+    /// is dropped from the open shells, so opening the pane does not bring back the agent of a
+    /// stage that is over. A finished task is left to `finish`.
+    pub fn close_kept_shells(&self, task_id: &str) {
+        let Ok(task) = self.options.tasks.get_task(task_id) else {
+            return;
+        };
+        if task.state.is_finished() {
+            return;
+        }
+        let Ok(steps) = self.steps(&task) else {
+            return;
+        };
+        let Some(current_index) = step_index(&steps, &task.stage) else {
+            return;
+        };
+        let pinned = self.pinned(task_id);
+        let current = step_to_run(&steps, &task.stage);
+        // Terminals of the lanes at work, also when an over stage shares one (pinned).
+        let busy: Vec<String> = current
+            .iter()
+            .flat_map(|step| {
+                step.stages()
+                    .into_iter()
+                    .filter(|each| lane_state(&task, step, &each.id) != TaskState::Done)
+                    .map(|each| terminal_of_stage_pinned(&steps, &each.id, &pinned))
+            })
+            .collect();
+        let kept = self.kept_terminals(task_id);
+        // Only steps up to the current one have started.
+        let stages = steps[..=current_index].iter().flat_map(|step| step.stages());
+        for stage in stages {
+            let command = stage.kind == StageKind::Testing && stage.command.is_some();
+            if stage.end_shell != Some(true) || command {
+                continue;
+            }
+            let terminal = terminal_of_stage_pinned(&steps, &stage.id, &pinned);
+            let closing = self.state().closing.contains_key(&key(task_id, &terminal));
+            if closing || busy.contains(&terminal) || kept.contains(&terminal) {
+                continue;
+            }
+            let open = self.options.terminals.is_open(task_id, &terminal);
+            if !open && !self.known_shell(task_id, &terminal) {
+                continue;
+            }
+            if self.close_stage_shell(task_id, &steps, stage)
+                && !open
+                && let Some(open_shells) = &self.options.open_shells
+            {
+                open_shells.forget_terminal(task_id, &terminal);
+            }
+        }
+    }
+
+    /// The open shells still list this terminal: it waits, comes back or is paused.
+    fn known_shell(&self, task_id: &str, terminal: &str) -> bool {
+        let Some(open) = &self.options.open_shells else {
+            return false;
+        };
+        let restoring = open.restoring(task_id);
+        open.was_running(task_id, terminal)
+            || open.is_paused(task_id, terminal)
+            || open.waiting(task_id).iter().any(|name| name == terminal)
+            || restoring.iter().any(|(name, _)| name == terminal)
+    }
+
+    /// A subtask of `parent_id` ended. A parent outside `waiting_for_tasks` can hold a kept
+    /// shell too: a group lane is done while another lane still works. The waiting ones are left
+    /// to `start_waiting`.
+    pub(super) fn close_freed_shells(&self, parent_id: &str) {
+        if !self.state().waiting_for_tasks.contains(parent_id) {
+            self.close_kept_shells(parent_id);
+        }
+    }
+
+    /// A deleted task carries no parent id: every open task with a workspace is checked. Deletes
+    /// are rare, so the list read is fine.
+    pub(super) fn close_all_freed_shells(&self) {
+        let tasks = self.options.tasks.list_tasks(None).unwrap_or_default();
+        for task in tasks {
+            if task.workspace.is_some() && !task.state.is_finished() {
+                self.close_freed_shells(&task.id);
+            }
         }
     }
 
@@ -145,7 +260,8 @@ impl StageRun {
             }
             mine
         };
-        if mine {
+        // The agent made a subtask after `natamux done`, in the same turn: its shell stays.
+        if mine && !self.kept_terminals(task_id).contains(&terminal.to_string()) {
             self.close_shell_now(task_id, terminal);
         }
     }

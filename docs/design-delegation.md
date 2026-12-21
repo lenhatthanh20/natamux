@@ -46,8 +46,9 @@ machines, bots and scheduled triggers.
 | Subtask | A task whose `parent_id` is the parent. One level only (`check_parent`). |
 | Main terminal | Terminal `1` (`MAIN_TERMINAL`) of a task: where its stage agent runs. |
 | Open subtask | A subtask whose state is not `done` or `cancelled` (`open_of`, `natamux-core/src/tasks/dependencies.rs`). |
-| Receiver | The task whose main terminal gets a typed line: the parent for a notice or a question, the subtask for an answer. |
-| Has an agent | An agent runs in the receiver's terminal (`StageRun::agent_runs`), or a paused one can be woken there (`StageRun::wake_paused` finds a session). |
+| Receiver | The task whose terminal gets a typed line: the parent for a notice or a question, the subtask for an answer. |
+| Receiver terminal | The terminal of the receiver that gets the line: the one of the agent that made the subtasks (`parentTerminal`) or that asked (`terminal` of `question.asked`). Else the main terminal. Picked as in 3.7. |
+| Has an agent | An agent runs in the receiver terminal (`StageRun::agent_runs`), or a paused one can be woken there (`StageRun::wake_paused` finds a session). |
 | Question id | `<subtask id>/q<n>`, for example `T-0512/q3`. `n` counts the subtask's `question.asked` events, from 1. |
 
 ## 3. Typing into an agent (shared by features 1 and 3)
@@ -108,13 +109,27 @@ point. `ready` holds because the parent's next stage may be waiting for its subt
 (`waiting_for_tasks` in `launcher.rs`); when that stage starts and its first turn ends, the parent
 is `idle` and gets the notices then.
 
+**Why `ready` still holds, and the agent waits.** The parent's agent is told not to run
+`natamux done` before its subtasks are `done` or `cancelled` (the output line of 6.1). It then stays
+`idle` in its stage, so notices and questions reach it at once. In `ready` a question would wait for
+the `askParentMinutes` timeout and go to the owner. The agent can also read the subtask results and
+fix or merge, and the stage checks and gate cover that work. If the agent runs `natamux done`
+anyway, lines are held in `ready` and the next stage waits for the subtasks as before; the stage
+shell stays open until the last subtask ends (11).
+
+**Lane state.** When the receiver terminal's stage is in the task's current step, the queue decides
+on the state of that stage's lane (`lane_state`), not on `task.state`. In a group `task.state` is the
+most urgent lane, so a running `test-spec` beside `implement` would hold every line for the
+Implement agent. `done` and `cancelled` of the task still win. A lane that is `done` (its agent ran
+`natamux done` while the step goes on) counts as `ready`: the line is held, not recorded as `none`.
+
 ### 3.3 Owner typing
 
 `Session` (`crates/natamux-daemon/src/terminals/types.rs`) gets `last_typed_at: Option<u64>`, set
 when a client `input` message reaches the shell. `last_write` cannot serve: the daemon's own writes
 set it too. `TerminalService::typed_within(task, terminal, ms)` answers the check.
 
-When the owner typed in the receiver's terminal in the last 3 s, the queue does not type. It sets
+When the owner typed in the receiver terminal in the last 3 s (the hold is per terminal), the queue does not type. It sets
 one timer for the moment 3 s after that key and tries again then.
 
 While the owner left text in the line and did not send it, the queue also holds, and looks again
@@ -174,9 +189,9 @@ Folded example:
 | Case | Behavior |
 |---|---|
 | Parent has no agent (never started, `without_agent`, agent exited) | Owed lines are recorded with `how: "none"` once the parent is `idle` or `needs-input`; they show in its activity list. Questions are escalated at once (5.3). |
-| Main terminal closed | Same as "no agent", unless a paused session exists: then the agent is woken. |
+| Receiver terminal closed (for a stage at work: the owner closed it with the x button) | Same as "no agent", unless a paused session exists: then the agent is woken. Lines show in the activity list and questions go to the owner. They do not move to Terminal 1. |
 | Parent done or cancelled | `how: "none"`, never typed. Open questions to it are escalated at once. |
-| Agent paused (`agent.paused`) | `wake_paused` starts it on its last session with the line as its prompt. |
+| Agent paused (`agent.paused`) | `wake_paused` starts it on its last session with the line as its prompt. It uses the `agent`, `args` and stage of the stage that runs in that terminal, so a terminal with its own agent settings keeps them. `restore_shell` does the same. |
 | Paste or wake fails (terminal error) | Nothing is recorded, so the line stays owed; the next trigger tries again. |
 | Daemon restart | Owed lines are derived from the logs at start (3.1), so nothing is lost. A line is typed first and recorded right after, under the receiver's lock; a clean stop waits for the lock. Only a hard kill between the two writes can repeat one line once. |
 | Subtask deleted | Its log is gone, so nothing is owed for it. |
@@ -185,6 +200,26 @@ Folded example:
 subtask state. On the first daemon start with this feature (no file `<data dir>/delegation-baseline`),
 the daemon records one `notice.typed` with `how: "baseline"` for each parent, listing the current
 (state, mark) of each subtask and every old question as seen, types nothing, then writes the file.
+
+### 3.7 Receiver terminal
+
+- **Parent receiver** (notices, questions): the `parentTerminal` of its newest open subtask that
+  has one; else of its newest subtask that has one (the last done line goes to the same agent);
+  else `1`.
+- **Subtask receiver** (answers): the `terminal` of the `question.asked` of its newest owed answer;
+  else `1`.
+- The daemon then checks the recorded terminal (`NoticeShells::receiver`):
+  1. Only stage terminals count. A hand terminal or a bad value is ignored (step 3). Why: a plain
+     shell would record `none`, and a program such as a dev server would take the paste.
+  2. Its stage is at work: it is the receiver terminal, with or without an agent. Without one the
+     line is recorded `how: "none"` and a question goes to the owner. Why not Terminal 1: the idle
+     agent of another stage would get the line.
+  3. Its stage is over: it is the receiver terminal only while an agent is there (open, paused,
+     held or being restored). Else the next step.
+  4. Fallback: the terminal of the current step's first stage at work; else `1`.
+- The owner hold of 3.3 is per receiver terminal. The ask-parent reach check (5.3) uses the same
+  receiver terminal, so a parent whose Implement agent is there, running or paused, is not
+  escalated as `parent-no-agent`.
 
 ## 4. Feature 1: parent notice
 
@@ -299,7 +334,14 @@ to the parent that is not escalated stays open until `natamux reply` records `qu
 
 `natamux task create "<title>" --parent <own task> [--start] [--stages <id,id,…>] [--agent <name>]`
 
-- The CLI posts `POST /tasks` with `parentId`, and `stages` when given.
+- The CLI posts `POST /tasks` with `parentId`, and `stages` when given. It also sends `terminal`
+  (`NATAMUX_TERMINAL`) when `NATAMUX_TASK_ID` is the parent id. The body accepts an optional
+  `terminal` (a terminal name, `^[1-9]\d{0,2}$`; a bad value is a 400), used only with `parentId`.
+  The daemon stores it in the subtask's `task.created` payload as `{ "parentTerminal": "8" }`.
+  Without it the payload stays `{}`.
+- In text output, run from the parent's terminal, the CLI adds a line: `Notices for <subtask> come
+  to this terminal. Run natamux done only after your subtasks are done or cancelled.` JSON output
+  does not change.
 - With `--start` it then posts `POST /tasks/<new id>/agent` with the agent. `start_agent` makes the
   workspace first when there is none. Its base is the parent's branch (`local_start` in
   `workspaces/create.rs` already prefers it for a subtask), and the pull request goes into the
@@ -335,11 +377,22 @@ frees its place.
 
 `stages` is an ordered list of step ids, for example `["implement", "review"]`.
 
-- Each id must be the id of a top-level step of the project's active steps (`active_steps` of
-  `.natamux.json`; a group or branch id takes the whole group or branch). Else 400:
-  `Unknown stage "x". Stages of this project: context, spec, implement, review, release.`
-- The ids keep the project order and appear once. Else 400:
-  `Stages must keep the project order: context, spec, implement, review, release.`
+- Each id must be the id of a step of the project's active steps (`active_steps` of
+  `.natamux.json`) or of a stage inside a group or branch:
+  - A top-level id (stage, group, branch) takes that step whole.
+  - A stage inside a group is picked alone and runs as a plain stage, with its own `agent`, `args`,
+    `endShell` and checks. Two or more stages of the same group stay parallel, as that group with
+    only the picked stages.
+  - A stage inside a branch path is picked alone, as a plain stage. The path condition is dropped:
+    the caller picked it, so it always runs. A group inside a path is taken whole.
+  - A path id is not a stage id.
+- Else 400 `Unknown stage "x". Stages of this project: context, spec, build (test-spec, implement), review, release.`
+  The list writes a group or branch as `id (a, b)` with its stages flat inside the brackets.
+- A stage that is off (`enabled: false`, or left out of a group or path) gives 400
+  `Stage "x" is off in this project. Stages of this project: <list>.`
+- The ids keep the project order (top-level place, then place inside the group or branch) and
+  appear once. A top-level id together with an id inside it is a repeat. Else 400:
+  `Stages must keep the project order: context, spec, build (test-spec, implement), review, release.`
 - The task's steps are then `resolve_steps` of those refs, in `new_task` (`store_create.rs`).
 - `mode: "single-agent"` and `stages` together: 400
   `Give stages or single-agent mode, not both.` Single-agent mode is a fixed pair (context, agent);
@@ -558,8 +611,16 @@ they ship.
 - **A half-typed draft.** After the 3 s hold, a pasted line joins a draft the owner left in the
   input box. Claude Code shows the joined text before Enter only for a moment. A later version
   could read the screen's input line and hold while it is not empty.
-- **More than one notice terminal.** Only the main terminal gets lines. A parent whose agent runs
-  in another terminal gets them only when the main one has an agent.
+- **One notice terminal per parent.** Lines go to one terminal: the one of the agent that made the
+  newest subtask. Two agents of one parent that both make subtasks share it.
+- **Kept shell.** A stage shell with `endShell: true` stays open while an open subtask names its
+  terminal as `parentTerminal`. It is checked again when the last subtask ends, also when the
+  parent's step still works (a group lane is done while another lane runs). The check reads the
+  pipeline and the open shells, not memory, so a restart or a deleted subtask changes nothing. A
+  kept shell that is paused or waiting after a restart is dropped from `OpenShells`, so no agent
+  of a finished stage comes back.
+- **`parentTerminal` that no longer maps to a stage.** After a change of `.natamux.json` the name
+  may be a hand terminal or gone. It is ignored and the fallback of 3.7 applies.
 - **A subset without `context`.** A subtask with `--stages implement,review` has no `context.md`
   of its own beyond the parent section; its Implement prompt has the title and notes only.
 - **Cap for persons.** The cap of 5 also holds in the app. If owners need more, it can become

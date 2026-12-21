@@ -164,6 +164,7 @@ The parent waits for its open subtasks, as it does for [dependencies](#dependenc
 
 - The next stage of the parent starts when the last open subtask is done or cancelled, or is deleted.
 - A stage that is already running keeps running. A stage that resumes after a restart does not wait.
+- A stage shell with `endShell: true` stays open while a subtask made from that terminal is open. It closes when the last one ends.
 - Before the agent starts, if a subtask is done, Natamux runs `git pull --ff-only` in the worktree of the parent. This brings in the merged work. A branch with no upstream is not pulled.
 - If the pull fails, the stage fails with `Could not pull the work of the subtasks: <git message>`. Fix the branch, then retry.
 

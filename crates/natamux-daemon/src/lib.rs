@@ -21,6 +21,7 @@ pub mod agents {
     pub mod launch_guard;
     pub mod launch_policy_check;
     mod launch_text;
+    pub mod notice_shells;
     pub mod notices;
     pub mod pasted_prompt;
     pub mod question_rules;
@@ -160,6 +161,7 @@ pub mod start_privacy;
 pub mod tasks {
     pub mod errors;
     pub mod helpers;
+    mod picked_steps;
     pub mod purge;
     pub mod records;
     mod records_ci;

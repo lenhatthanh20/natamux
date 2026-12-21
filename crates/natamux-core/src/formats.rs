@@ -2,6 +2,7 @@
 //! out as JS prints them, as zod puts them in its issues.
 
 use natamux_proto::agents::model::{MODEL_NAME_ERROR, is_model_name};
+use natamux_proto::terminals::query::is_terminal_name;
 
 use crate::js::js_trim;
 use crate::zod::{Pattern, Rule};
@@ -29,6 +30,13 @@ pub fn is_slug(text: &str) -> bool {
 }
 
 const SLUG_SOURCE: &str = "/^[a-z0-9]+(-[a-z0-9]+)*$/";
+
+/// The terminal of a stage action or of a subtask's maker.
+pub const TERMINAL: Pattern = Pattern {
+    test: is_terminal_name,
+    source: "^[1-9]\\d{0,2}$",
+    message: None,
+};
 
 /// `taskIdSchema`.
 pub const TASK_ID: [Rule; 2] = [
