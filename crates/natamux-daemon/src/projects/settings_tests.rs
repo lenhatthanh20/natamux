@@ -453,6 +453,31 @@ fn reads_the_idle_pause_minutes_and_writes_them_only_when_set() {
 }
 
 #[test]
+fn reads_the_ask_parent_minutes_and_writes_them_only_when_set() {
+    let setup = setup();
+    let minutes = || setup.repos.settings_of(None).agents.ask_parent_minutes();
+    assert_eq!(minutes(), 15);
+    assert!(
+        setup.load()["settings"]["agents"]
+            .get("askParentMinutes")
+            .is_none()
+    );
+
+    write(setup.file(), r#"{ "agents": { "askParentMinutes": 5 } }"#).unwrap();
+    touch(&setup.file(), 1);
+    setup.later(1000);
+    assert_eq!(minutes(), 5);
+    assert_eq!(setup.load()["settings"]["agents"]["askParentMinutes"], 5);
+
+    write(setup.file(), r#"{ "agents": { "askParentMinutes": 0 } }"#).unwrap();
+    touch(&setup.file(), 2);
+    setup.later(1000);
+    let loaded = setup.load();
+    assert!(error_of(&loaded).contains("agents.askParentMinutes: 1 to 1440"));
+    assert_eq!(minutes(), 15);
+}
+
+#[test]
 fn gives_tasks_of_a_removed_repository_the_defaults_but_does_not_load_or_save_it() {
     let setup = setup();
     assert_eq!(setup.repos.settings_of(Some("gone")), default_settings());

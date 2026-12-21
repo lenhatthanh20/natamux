@@ -73,10 +73,13 @@ pub enum Command {
         json: bool,
     },
     /// For an agent without hooks: it waits for the user. Without --task, NATAMUX_TASK_ID.
+    /// `to_parent`: the question goes to the parent task instead, `escalate` also to the user.
     AgentAsk {
         id: Option<String>,
         question: String,
         stage: Option<String>,
+        to_parent: bool,
+        escalate: bool,
         json: bool,
     },
     /// The stage this terminal works on is done; the daemon then checks it.
@@ -152,6 +155,12 @@ pub enum Command {
     Mobile(crate::mobile_command::MobileCommand),
     SupportBundle(crate::support_command::SupportCommand),
     PurgeData(crate::purge_data_command::PurgeCommand),
+    /// The answer to a subtask's question, sent to its parent.
+    Reply {
+        question: String,
+        answer: String,
+        json: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -238,7 +247,7 @@ pub(crate) struct Line<'a> {
     /// `rest` without its first word, the task id of most commands.
     pub(crate) after_first: &'a [String],
     /// Every word after the group.
-    words: &'a [String],
+    pub(crate) words: &'a [String],
     pub(crate) values: &'a Parsed,
     pub(crate) json: bool,
 }
@@ -253,7 +262,7 @@ impl Line<'_> {
     }
 
     /// `--task`, checked as a task id.
-    fn task_option(&self) -> Result<Option<String>, UsageError> {
+    pub(crate) fn task_option(&self) -> Result<Option<String>, UsageError> {
         self.values
             .text("task")
             .map(|id| task_id(Some(id)))
@@ -290,7 +299,8 @@ pub fn parse_command(argv: &[String]) -> Result<Command, UsageError> {
         "task" => crate::task_command::task_command(&line),
         "event" => event_command(&line),
         "agent" => agent_command(&line),
-        "ask" => ask_command(&line),
+        "ask" => crate::ask_command::ask_command(&line),
+        "reply" => crate::ask_command::reply_command(&line),
         "done" => {
             no_extra_arguments(line.words)?;
             Ok(Command::AgentDone {
@@ -386,19 +396,6 @@ fn agent_command(line: &Line) -> Result<Command, UsageError> {
         prompt: line.text("prompt"),
         base: line.text("base"),
         branch: line.text("branch"),
-        json: line.json,
-    })
-}
-
-fn ask_command(line: &Line) -> Result<Command, UsageError> {
-    let question = line.words.join(" ").trim().to_string();
-    if question.is_empty() {
-        return usage("A question is required: natamux ask \"Which database should I use?\"");
-    }
-    Ok(Command::AgentAsk {
-        id: line.task_option()?,
-        question,
-        stage: line.text("stage"),
         json: line.json,
     })
 }

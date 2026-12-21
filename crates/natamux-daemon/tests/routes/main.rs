@@ -29,6 +29,7 @@ mod mobile_approve;
 mod mobile_new_task;
 mod mobile_terminals;
 mod privacy;
+mod questions;
 mod raw_client;
 mod repo_trust;
 mod repos;

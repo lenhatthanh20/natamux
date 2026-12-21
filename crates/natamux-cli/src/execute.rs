@@ -8,6 +8,7 @@ use natamux_proto::stages::actions::STAGE_TICKET_ENV;
 use natamux_proto::tasks::attachments::attachment_limit_error;
 use serde::Serialize;
 
+use crate::ask_command::{Ask, ask_owner, ask_parent, reply};
 use crate::command::{Command, TaskChanges};
 use crate::daemon::{
     AttachmentUpload, DaemonClient, SendEventRequest, StageActionRequest, TaskChangesBody,
@@ -256,16 +257,34 @@ async fn agent_or_stage<T: Transport>(
             id,
             question,
             stage,
+            to_parent,
+            escalate,
             json,
         } => {
-            ask_question(
-                id.as_deref().unwrap_or_default(),
+            let id = id.as_deref().unwrap_or_default();
+            let ask = Ask {
+                id,
                 question,
-                stage,
-                *json,
-                cx,
-            )
-            .await
+                stage: stage.as_deref(),
+                terminal: terminal_of(cx.env, id),
+                escalate: *escalate,
+            };
+            let text = if *to_parent {
+                ask_parent(&ask, *json, cx.client).await?
+            } else {
+                ask_owner(&ask, *json, cx.client).await?
+            };
+            cx.io.stdout(&text);
+            Ok(())
+        }
+        Command::Reply {
+            question,
+            answer,
+            json,
+        } => {
+            let text = reply(question, answer, *json, cx.client).await?;
+            cx.io.stdout(&text);
+            Ok(())
         }
         _ => Ok(()),
     }
@@ -409,29 +428,6 @@ async fn link_issue<T: Transport>(
     let task = cx.client.link_issue(id, provider, key, url).await?;
     output(cx.io, json, &task, || format!("{}\n", format_task(&task)));
     Ok(())
-}
-
-async fn ask_question<T: Transport>(
-    id: &str,
-    question: &str,
-    stage: &Option<String>,
-    json: bool,
-    cx: &mut Ctx<'_, T>,
-) -> Result<(), String> {
-    let mut payload = serde_json::Map::new();
-    payload.insert("question".into(), question.into());
-    if let Some(stage) = stage {
-        payload.insert("stage".into(), stage.clone().into());
-    }
-    if let Some(terminal) = terminal_of(cx.env, id) {
-        payload.insert("terminal".into(), terminal.into());
-    }
-    let request = SendEventRequest {
-        source: "agent".into(),
-        kind: "agent.asked".into(),
-        payload,
-    };
-    send_event(id, &request, json, cx).await
 }
 
 async fn create_workspace<T: Transport>(

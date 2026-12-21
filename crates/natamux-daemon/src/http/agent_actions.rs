@@ -31,6 +31,8 @@ pub enum AgentAction {
     TasksList,
     /// A dashboard read cut to the agent's own rows. No Strict grant gives it.
     GlobalRead,
+    QuestionAskOwn,
+    QuestionAnswerOwn,
     /// Making the workspace of a direct subtask or starting its agent.
     SubtaskStart,
 }
@@ -63,6 +65,8 @@ impl AgentAction {
             RepoReadOwn => "repo.read.own",
             TasksList => "tasks.list",
             GlobalRead => "global.read",
+            QuestionAskOwn => "question.ask.own",
+            QuestionAnswerOwn => "question.answer.own",
             SubtaskStart => "subtask.start",
         }
     }
@@ -222,6 +226,9 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
         ("POST", ["push"]) => (GitPushOwn, Scope::Own),
         ("POST", ["pull-request"]) => (PrCreateOwn, Scope::Own),
         ("POST", ["issue"]) => (IssueCreateOwn, Scope::Own),
+        ("POST", ["questions"]) => (QuestionAskOwn, Scope::Own),
+        // The id is the parent: the agent answers its own subtask's question.
+        ("POST", ["answers"]) => (QuestionAnswerOwn, Scope::Own),
         _ => return None,
     };
     Some(classified)

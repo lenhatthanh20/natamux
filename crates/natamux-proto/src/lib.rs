@@ -42,6 +42,7 @@ pub mod tasks {
     pub mod job;
     pub mod label_names;
     pub mod ports;
+    pub mod question;
     pub mod task;
     pub mod template;
 }

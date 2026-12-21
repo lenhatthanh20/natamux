@@ -20,9 +20,10 @@ use super::edge_rules;
 use super::errors::{Answer, json_answer, not_found, unauthorized};
 use super::health::health_body;
 use super::routes::stages::Mark;
+use super::routes::workspace_body::workspace_body_route;
 use super::routes::{
-    agent_views, agents, github, launch_check, mobile, projects, review_comments, security, stages,
-    support, tasks, terminals, workspace_files, workspace_rights, workspace_search,
+    agent_views, agents, github, launch_check, mobile, projects, questions, review_comments,
+    security, stages, support, tasks, terminals, workspace_files, workspace_rights,
     workspace_symbols, workspaces,
 };
 use super::{event_socket, terminal_socket};
@@ -79,6 +80,7 @@ pub struct AppState {
     pub idle_pause: Arc<IdlePause>,
     pub security: Arc<SecurityStore>,
     pub mobile: Arc<crate::mobile::listener::MobileState>,
+    pub questions: Arc<crate::agents::questions::Questions>,
 }
 
 /// Serves for ever; a failed accept is logged and waited out. Each connection runs on its own task.
@@ -261,6 +263,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::PUT, ["tasks", _, "files", _])
         | (&Method::POST, ["tasks", _, "agent"])
         | (&Method::POST, ["tasks", _, "agent", "message"])
+        | (&Method::POST, ["tasks", _, "questions" | "answers"])
         | (&Method::POST, ["limits", _])
         | (&Method::PUT, ["custom-agents"])
         | (&Method::PUT, ["security"])
@@ -443,6 +446,12 @@ async fn with_body(
         (&Method::POST, ["tasks", id, "agent", "message"]) => {
             agents::message(state, id.to_string(), body).await
         }
+        (&Method::POST, ["tasks", id, "questions"]) => {
+            questions::ask(state, id.to_string(), body, by_agent).await
+        }
+        (&Method::POST, ["tasks", id, "answers"]) => {
+            questions::answer(state, id.to_string(), body, by_agent).await
+        }
         (&Method::POST, ["tasks", id, "launch-check"]) => {
             launch_check::launch_check(state, id.to_string(), body).await
         }
@@ -463,43 +472,6 @@ async fn with_body(
             projects::repo_body_route(&method, &parts, state, request, by_agent).await
         }
         _ => workspace_body_route(&method, &parts, state, query, head.headers, body).await,
-    }
-}
-
-/// The workspace and GitHub routes that read a JSON body.
-async fn workspace_body_route(
-    method: &Method,
-    parts: &[&str],
-    state: Arc<AppState>,
-    query: String,
-    headers: hyper::HeaderMap,
-    body: Option<Value>,
-) -> Answer {
-    match (method, parts) {
-        (&Method::POST, ["tasks", id, "workspace"]) => {
-            workspaces::create(state, id.to_string(), body).await
-        }
-        (&Method::POST, ["tasks", id, "commit"]) => {
-            workspaces::commit(state, id.to_string(), body).await
-        }
-        (&Method::POST, ["tasks", id, "rollback"]) => {
-            workspaces::rollback(state, id.to_string(), body).await
-        }
-        (&Method::POST, ["tasks", id, "fan-out"]) => {
-            workspaces::fan_out_tries(state, id.to_string(), body).await
-        }
-        (&Method::POST, ["workspaces"]) => workspaces::start_workspace(state, body).await,
-        (&Method::POST, ["tasks", id, "search"]) => {
-            workspace_search::search(state, id.to_string(), body).await
-        }
-        (&Method::POST, ["tasks", id, "replace"]) => {
-            workspace_search::replace(state, id.to_string(), body).await
-        }
-        (&Method::PUT, ["tasks", id, "file"]) => {
-            workspace_files::write_file(state, id.to_string(), query, headers, body).await
-        }
-        (&Method::POST, ["github", "issues", "import"]) => github::import_issues(state, body).await,
-        _ => not_found(method.as_str(), &parts.join("/")),
     }
 }
 

@@ -7,7 +7,7 @@ use super::agent_actions::AgentAction;
 use AgentAction::*;
 
 /// What every agent needs to do its own work.
-pub const MINIMUM: [AgentAction; 12] = [
+pub const MINIMUM: [AgentAction; 14] = [
     TaskReadOwn,
     TaskUpdateOwn,
     EventPostOwn,
@@ -20,6 +20,8 @@ pub const MINIMUM: [AgentAction; 12] = [
     FilesRwOwn,
     WorkspaceCommitOwn,
     AgentMessageOwn,
+    QuestionAskOwn,
+    QuestionAnswerOwn,
 ];
 
 /// What `agentApi.grants` may add by name.

@@ -239,6 +239,9 @@ pub fn settings_json(settings: &ProjectSettings) -> Value {
     if let Some(minutes) = settings.agents.pause_idle_after_minutes {
         agents.insert("pauseIdleAfterMinutes".into(), json!(minutes));
     }
+    if let Some(minutes) = settings.agents.ask_parent_minutes {
+        agents.insert("askParentMinutes".into(), json!(minutes));
+    }
     let mut json = json!({
         "stages": stages,
         "context": { "sources": sources },

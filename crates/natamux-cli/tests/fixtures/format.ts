@@ -23,6 +23,8 @@ Commands:
   task link <id>             Link the task to its issue or ticket (--issue, --url)
   agent start <id>           Start an agent in the task's terminal (default: claude-code)
   ask <question>             For an agent: say the task waits for the user
+  ask --to parent <question> For a subtask's agent: ask the parent task instead
+  reply <question id> <text> Answer a subtask's question, such as T-0512/q3
   done                       For an agent: say its stage is done, so the daemon checks it
   stage <command> <id>       approve, back, skip, pass, fail or start the task's stage
   stage workflow <id> on|off Run a stage as a workflow (Claude Code; needs --stage)
@@ -65,8 +67,10 @@ Options:
   --attach <path>       task create: a file for the agents to read (repeat for more)
   --stage <id>          stage, done, ask: the stage, when two run side by side; stage workflow,
                         stage ci: the stage to change
-  --to <id>             stage back: the stage to go back to (default: the last agent stage)
+  --to <id>             stage back: the stage to go back to (default: the last agent stage);
+                        ask: parent, to ask the parent task
   --reason <text>       stage back, stage fail: why, for the agent and the log
+  --escalate            ask --to parent: also ask the user at once
   --summary <text>      done: what was done, found and left (cut at 600 characters)
   --issue <key>         task link: the issue or ticket, such as #42 or ABC-123
   --url <address>       task link: its address

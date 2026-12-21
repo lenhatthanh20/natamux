@@ -4,7 +4,7 @@
 
 use serde_json::{Map, Value};
 
-use super::repo::PAUSE_IDLE_MINUTES;
+use super::repo::{ASK_PARENT_MINUTES, PAUSE_IDLE_MINUTES};
 
 /// The first problem line of the settings in `raw` that is not about `stages`, or None.
 pub fn other_settings_problem(raw: &Map<String, Value>) -> Option<String> {
@@ -45,6 +45,7 @@ pub fn other_settings_problem(raw: &Map<String, Value>) -> Option<String> {
             &mut found,
         );
         idle_minutes(agents.get("pauseIdleAfterMinutes"), &mut found);
+        ask_parent_minutes(agents.get("askParentMinutes"), &mut found);
     }
     if let Some(git) = object(raw.get("git"), "git", &mut found) {
         branch_name(git.get("branchName"), &mut found);
@@ -125,6 +126,20 @@ fn idle_minutes(value: Option<&Value>, found: &mut Vec<String>) {
         && !PAUSE_IDLE_MINUTES.contains(&minutes)
     {
         found.push(format!("{path}: 0 (off) or 5 to 1440"));
+    }
+}
+
+/// `agents.askParentMinutes`: a whole number in `ASK_PARENT_MINUTES`.
+fn ask_parent_minutes(value: Option<&Value>, found: &mut Vec<String>) {
+    let path = "agents.askParentMinutes";
+    let before = found.len();
+    count(value, path, found);
+    let minutes = value.and_then(Value::as_u64);
+    if found.len() == before
+        && let Some(minutes) = minutes
+        && !ASK_PARENT_MINUTES.contains(&minutes)
+    {
+        found.push(format!("{path}: 1 to 1440"));
     }
 }
 
@@ -359,6 +374,28 @@ mod tests {
         assert_eq!(
             wrong(json!("30")).as_deref(),
             Some("agents.pauseIdleAfterMinutes: Invalid input: expected number, received string")
+        );
+    }
+
+    #[test]
+    fn takes_1_to_1440_minutes_before_a_question_to_the_parent_goes_to_the_owner() {
+        let ask = |value: Value| problem(json!({"agents": {"askParentMinutes": value}}));
+        for good in [json!(1), json!(15), json!(1440)] {
+            assert_eq!(ask(good), None);
+        }
+        for out in [json!(0), json!(1441)] {
+            assert_eq!(
+                ask(out).as_deref(),
+                Some("agents.askParentMinutes: 1 to 1440")
+            );
+        }
+        assert_eq!(
+            ask(json!(1.5)).as_deref(),
+            Some("agents.askParentMinutes: Invalid input: expected int, received number")
+        );
+        assert_eq!(
+            ask(json!("5")).as_deref(),
+            Some("agents.askParentMinutes: Invalid input: expected number, received string")
         );
     }
 

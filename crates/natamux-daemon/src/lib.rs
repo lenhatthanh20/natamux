@@ -22,6 +22,8 @@ pub mod agents {
     pub mod launch_policy_check;
     mod launch_text;
     pub mod pasted_prompt;
+    pub mod question_rules;
+    pub mod questions;
     pub mod runner;
     pub mod task_access;
     mod usage_file;
@@ -51,12 +53,14 @@ pub mod http {
         pub mod launch_check;
         pub mod mobile;
         pub mod projects;
+        pub mod questions;
         pub mod review_comments;
         pub mod security;
         pub mod stages;
         pub mod support;
         pub mod tasks;
         pub mod terminals;
+        pub mod workspace_body;
         pub mod workspace_files;
         pub mod workspace_rights;
         pub mod workspace_search;

@@ -27,6 +27,8 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `task link <id>` | Link the task to its issue or ticket |
 | `agent start <id>` | Start an agent in the task's terminal |
 | `ask <question>` | For an agent: say the task waits for you |
+| `ask --to parent <question>` | For the agent of a subtask: ask the parent task instead of you |
+| `reply <question id> <answer>` | Answer a subtask's question, such as `T-0512/q3` |
 | `done` | For an agent: say the stage is done, so the daemon checks it |
 | `stage <command> <id>` | `approve`, `back`, `skip`, `pass`, `fail` or `start` the task's stage |
 | `stage workflow <id> on\|off` | Run a stage as a workflow the next time it starts (needs `--stage`) |
@@ -69,6 +71,8 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--stage <id>` | `stage`, `done`, `ask` | The stage, when two run side by side. For `stage workflow` and `stage ci`: the stage to change |
 | `--tree <id>` | `stage ci-approve` | The tree id shown in the approval |
 | `--to <id>` | `stage back` | The stage to go back to. Default: the last agent stage |
+| `--to parent` | `ask` | Ask the parent task, not you. `parent` is the only value |
+| `--escalate` | `ask --to parent` | Also ask you at once: the subtask goes to needs input |
 | `--reason <text>` | `stage back`, `stage fail` | Why, for the agent and the log |
 | `--issue <key>` | `task link` | The issue or ticket, such as `#42` or `ABC-123` |
 | `--url <address>` | `task link` | Its address |
@@ -130,6 +134,25 @@ natamux done --stage implement
 - `ask` sends an `agent.asked` event with your question. The task moves to needs input.
 - `done` reports that the stage is done. The daemon then runs the stage's checks.
 - Without `--task`, the task comes from `NATAMUX_TASK_ID`. If neither is set, the command exits with code 2.
+
+### Ask the parent task
+
+The agent of a subtask can ask the agent of its parent task instead of you:
+
+```sh
+natamux ask --to parent "Which API should the client use?"
+natamux ask --to parent --escalate "Delete the old table?"
+natamux reply T-0512/q3 "Use the REST API."
+```
+
+- `ask --to parent` prints the question id, such as `T-0512/q3`, and tells the agent to end its turn. The subtask does not wait for you, so it stays out of **Needs me**.
+- The question comes to you (the subtask moves to needs input) when:
+  - you pass `--escalate`;
+  - the parent task is done or cancelled;
+  - the parent has no agent, and none can come back in its first terminal;
+  - no answer comes within `agents.askParentMinutes` (default 15, see [Configuration](/docs/reference/configuration/#agents)).
+- `reply` answers from the parent's agent or from you. The first answer wins: a later `reply` sends nothing and says who answered. Typing the answer in the subtask's terminal also counts, once the question came to you.
+- A task without a parent cannot ask one: use `natamux ask`.
 
 ## stage
 
