@@ -292,13 +292,11 @@ impl TaskView {
         let start_for = self.dashboard.clone();
         let actions = h_flex()
             .gap_2()
-            .child(
-                div().debug_selector(|| "tasks-empty-add".into()).child(
-                    Self::key_button("tasks-empty-add", "Add task", "plus", "task.new").on_click(
-                        move |_, window, cx| add_task_dialog::open(&add_for, None, window, cx),
-                    ),
+            .child(div().debug_selector(|| "tasks-empty-add".into()).child(
+                Self::key_button("tasks-empty-add", "Add task", "plus", "task.new").on_click(
+                    move |_, window, cx| add_task_dialog::open(&add_for, None, window, cx),
                 ),
-            )
+            ))
             .child(
                 div().debug_selector(|| "tasks-empty-start".into()).child(
                     Self::key_button(
