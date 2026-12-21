@@ -14,8 +14,13 @@ const TERMINAL_1: [(&str, &str); 2] = [("x-natamux-task", "T-0001"), ("x-natamux
 /// set by hand.
 async fn at_testing(name: &str, stages: Value) -> TestDaemon {
     let d = bare(name).await;
-    let file = d.root.join("repo/.natamux.json");
-    std::fs::write(file, json!({ "stages": stages }).to_string()).unwrap();
+    // A save by the user: the daemon sees a written file only a second later, and the save also
+    // approves the commands (repo trust).
+    let body = json!({ "stages": stages });
+    let (status, answer) = d
+        .send(Method::PUT, "/repos/default/settings", Some(TOKEN), &body)
+        .await;
+    assert_eq!(status, 200, "{answer}");
     d.make_task("Example").await;
     d.give_workspace("T-0001");
     let body = json!({
@@ -133,17 +138,8 @@ async fn an_accepted_pass_keeps_the_ticket_of_the_next_command_stage() {
         { "id": "release", "kind": "agent", "gate": "auto" },
     ]);
     let d = at_testing("command-stage-next-ticket", stages).await;
-    // A command of a project runs only once its commands are approved.
-    let (status, trust) = d
-        .call(Method::GET, "/repos/default/trust", Some(TOKEN))
-        .await;
-    assert_eq!(status, 200, "{trust}");
-    let approve = json!({ "hash": trust["hash"] });
-    let (status, answer) = d
-        .send(Method::POST, "/repos/default/trust", Some(TOKEN), &approve)
-        .await;
-    assert_eq!(status, 200, "{answer}");
     d.start_runner();
+    tokio::task::block_in_place(|| d.daemon.state.stages.settle());
 
     let tickets = &d.daemon.state.stages.run.options.stage_tickets;
     let old = tickets.issue("T-0001", "testing");
