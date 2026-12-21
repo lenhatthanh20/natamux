@@ -262,7 +262,10 @@ impl DialogFrame {
                 .size(note_size)
                 .color(Color::Muted)
                 .truncate();
-            div().min_w_0().child(label)
+            div()
+                .debug_selector(|| "DIALOG_NOTE".into())
+                .min_w_0()
+                .child(label)
         });
         let left = h_flex().min_w_0().flex_1().gap_2().children(start);
         let left = if fill {

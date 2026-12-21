@@ -373,8 +373,9 @@ impl Render for AddTaskDialog {
             "Add a task",
             cx.listener(|_, _, _, cx| cx.emit(DismissEvent)),
         );
-        if self.no_projects(cx) {
-            frame = frame.footer_note("Add a project first");
+        // Why Add is off, as Start a task says it (T-0514 M2).
+        if let Some(reason) = blocked {
+            frame = frame.footer_note(reason);
         }
         let frame = frame
             .footer(start)

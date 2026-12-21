@@ -465,6 +465,10 @@ pub(crate) mod flow_tests;
 #[path = "window_menu_tests.rs"]
 mod menu_tests;
 
+#[cfg(test)]
+#[path = "window_welcome_tests.rs"]
+mod welcome_tests;
+
 pub fn open(
     options: &Options,
     source: Result<Arc<Source>, StartProblem>,

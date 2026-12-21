@@ -33,6 +33,13 @@ Sandbox: `$TMPDIR/natamux-manual/<branch slug>`, or `NATAMUX_MANUAL_DIR`. `start
 
 - Find click points from the last shot: window points = pixels / 2 on a Retina screen.
 - An event the app ignores: retry once with `--front`. It refuses when another app's window is in front; then stop and record the case as blocked.
+- Shot window points: the shot is 2x the window points. A shown image may be scaled; map back with the scale note, then divide by 2.
+- Click ignored, hover works: do not block yet. Prove the input path first.
+  - Click a control you know works (a sidebar row, the top `+` menu) with `--front`.
+  - Known controls work, but the target does not: the target is a product bug. Record Fail with shots. Do not record Blocked.
+  - Nothing works: record Blocked and why.
+- Open dialogs by the top `+` menu when a screen button ignores the click, and note that route in the result.
+- Before a case: read the full list of controls on the screen. Test each route to the same dialog (button, key, menu) as its own case.
 
 ## Rules
 

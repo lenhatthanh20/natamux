@@ -253,6 +253,28 @@ fn a_typed_label_over_the_limit_blocks_add_and_start(cx: &mut TestAppContext) {
     assert!(is_focused(&input, cx));
 }
 
+/// Regression (T-0514 M2): Enter with an empty title added nothing and said nothing. The footer
+/// says why Add is off, as Start a task does, and goes once a title is typed.
+#[gpui::test]
+fn an_empty_title_says_why_add_is_off(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    let before = dashboard.read_with(cx, |dashboard, _| dashboard.data.tasks.len());
+    press(cx, "enter");
+    cx.run_until_parked();
+    assert!(cx.update(|_, cx| DialogLayer::is_open(cx)));
+    assert_eq!(
+        dialog.read_with(cx, |dialog, cx| dialog.blocked_reason(cx)),
+        Some("Type a title first")
+    );
+    assert!(cx.debug_bounds("DIALOG_NOTE").is_some(), "no note");
+    let after = dashboard.read_with(cx, |dashboard, _| dashboard.data.tasks.len());
+    assert_eq!(after, before);
+    type_text(cx, "Fix it");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("DIALOG_NOTE").is_none(), "the note stays");
+}
+
 #[test]
 fn the_title_box_matches_the_labels_box() {
     // T-0493: same height, radius and padding as the Labels box, and the focus border.

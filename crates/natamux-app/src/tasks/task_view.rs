@@ -7,12 +7,15 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{Entity, FocusHandle, Focusable, PathPromptOptions, StyleRefinement, Subscription};
+use gpui::{
+    Entity, FocusHandle, Focusable, KeyContext, PathPromptOptions, StyleRefinement, Subscription,
+};
 use natamux_proto::projects::repo::AddRepo;
 use natamux_proto::tasks::task::TaskState;
 use ui::prelude::*;
 
 use super::add_subtask_dialog;
+use super::add_task_dialog;
 use super::frozen_order::{HOLD_MS, freeze_order, is_frozen};
 use super::label_filter_rules::LabelFilter;
 use super::task_attention::{filter_task_refs, next_row_change_ms};
@@ -26,7 +29,7 @@ use crate::app::commands_stages::ShowTasksProgress;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Link, Part, Seen};
 use crate::app::settings_reads;
-use crate::app::shortcuts::{AddProject, NewTask, NewWorkspace, ShowBoard, ShowTable};
+use crate::app::shortcuts::{AddProject, ShowBoard, ShowTable};
 use crate::app::source::reason;
 use crate::app::update_install::request_restart;
 use crate::app::view_state::Layout;
@@ -38,6 +41,7 @@ use crate::projects::repo_trust_dialog::review;
 use crate::projects::welcome::Welcome;
 use crate::projects::welcome_rules::added_text;
 use crate::stages::progress_board::ProgressBoard;
+use crate::workspaces::new_workspace_dialog;
 
 pub use crate::app::clock::now_ms;
 
@@ -279,32 +283,40 @@ impl TaskView {
             .key_binding(key_hint(shortcut_of(command).unwrap_or_default(), false))
     }
 
+    /// Takes the list's focus handle and key context, so `n` and `c` work here (T-0514 W1). The
+    /// buttons open their dialogs directly: no action that needs the focus.
     fn render_welcome(&self, cx: &mut Context<Self>) -> AnyElement {
-        let dashboard = self.dashboard.clone();
         let this = cx.entity().downgrade();
-        let settings = dashboard.clone();
+        let settings = self.dashboard.clone();
+        let add_for = self.dashboard.clone();
+        let start_for = self.dashboard.clone();
         let actions = h_flex()
             .gap_2()
             .child(
-                Self::key_button("tasks-empty-add", "Add task", "plus", "task.new").on_click(
-                    |_, window, cx| {
-                        window.dispatch_action(Box::new(NewTask), cx);
-                    },
+                div().debug_selector(|| "tasks-empty-add".into()).child(
+                    Self::key_button("tasks-empty-add", "Add task", "plus", "task.new").on_click(
+                        move |_, window, cx| add_task_dialog::open(&add_for, None, window, cx),
+                    ),
                 ),
             )
             .child(
-                Self::key_button(
-                    "tasks-empty-start",
-                    "Start a task",
-                    "square-terminal",
-                    "workspace.new",
-                )
-                .on_click(|_, window, cx| {
-                    window.dispatch_action(Box::new(NewWorkspace), cx);
-                }),
+                div().debug_selector(|| "tasks-empty-start".into()).child(
+                    Self::key_button(
+                        "tasks-empty-start",
+                        "Start a task",
+                        "square-terminal",
+                        "workspace.new",
+                    )
+                    .on_click(move |_, window, cx| {
+                        new_workspace_dialog::open(&start_for, None, window, cx)
+                    }),
+                ),
             );
-        Welcome {
-            repos: dashboard.read(cx).data.repos.clone(),
+        let mut context = KeyContext::default();
+        context.add("NatamuxList");
+        context.add("not_editing");
+        let welcome = Welcome {
+            repos: self.dashboard.read(cx).data.repos.clone(),
             adding: self.adding_project,
             on_choose: Rc::new(move |window, cx| {
                 this.update(cx, |this, cx| this.choose_folder(window, cx))
@@ -317,8 +329,13 @@ impl TaskView {
                 settings.update(cx, |dashboard, cx| dashboard.open_project_settings(&id, cx));
             }),
             actions: actions.into_any_element(),
-        }
-        .into_any_element()
+        };
+        div()
+            .size_full()
+            .key_context(context)
+            .track_focus(&self.focus_handle(cx))
+            .child(welcome)
+            .into_any_element()
     }
 
     /// "Choose folder…": the system picker, then the project is added at once. A cancel does
