@@ -12,6 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
+<script src="theme.js"></script>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="term.css">
 <link rel="stylesheet" href="newtask.css">
@@ -82,6 +83,13 @@ a1.5 1.5 0 0 1-2.2-2.2l6.7-6.7" fill="none" stroke="currentColor" stroke-width="
  stroke-linejoin="round"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.4"
  stroke-linecap="round"/></symbol>
+<symbol id="i-sys" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor"
+ stroke-width="2"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor"
+ stroke-width="2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8
+M16.9 7.1l1.8-1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" fill="none"
+ stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.2v.1" fill="none" stroke="currentColor"
  stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </defs></svg>
@@ -155,7 +163,7 @@ It works once and ends in 5 minutes.</p>
 <button class="tab-plus" type="button" id="t-new" aria-label="New task" aria-haspopup="dialog"
  aria-expanded="false"><span><svg class="ic"><use href="#i-plus"/></svg></span></button>
 <button class="tab" type="button" id="refresh"><svg class="ic"><use href="#i-refresh"/></svg>Refresh</button>
-<button class="tab" type="button" id="logout" aria-label="This phone: sign out"><svg class="ic"><use
+<button class="tab" type="button" id="logout" aria-label="This phone: theme and sign out"><svg class="ic"><use
  href="#i-phone"/></svg>This phone</button>
 </div></nav>
 </div>
@@ -170,6 +178,7 @@ It works once and ends in 5 minutes.</p>
 <p class="cap" id="cap"><span id="cap-t">Last lines</span></p><span class="lines gauge" id="gauge"
  aria-hidden="true">0000000000</span><div class="lines" id="lines"></div></div>
 <div class="panbar" id="panbar" aria-hidden="true" hidden><i></i></div>
+<div class="vbar" id="vbar" aria-hidden="true" hidden><i></i></div>
 </section>
 <section class="pane pane-files" data-pane="files" data-on="false" role="tabpanel" id="pane-files"
  aria-labelledby="tab-files"><h2 class="files-h">Stage files</h2><ul class="rows" id="files"></ul></section>
@@ -280,9 +289,14 @@ It works once and ends in 5 minutes.</p>
  class="toast-2" id="toast-t"></span><span class="toast-3" id="toast-d"></span></span></button>
 <div class="sr" role="status" id="toast-live"></div>
 <div class="scrim" id="scrim" data-on="false"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t">
-<div class="sh-grp glass"><div class="sh-msg"><h2 id="sh-t">Sign out this phone?</h2>
-<p id="sh-note">You will need a new pairing code to come back.</p></div>
-<button class="sh-btn sh-danger" type="button" id="sh-yes">Sign out</button></div>
+<div class="sh-grp glass"><h2 class="ph-h" id="sh-t">This phone</h2>
+<p class="ph-note" id="sh-note">Sign out needs a new pairing code to come back.</p>
+<p class="ph-l" id="ap-l">Appearance</p>
+<div class="ap-seg" id="ap-seg" role="radiogroup" aria-labelledby="ap-l"><button type="button" role="radio"
+ data-k="system" aria-checked="true"><svg class="ic"><use href="#i-sys"/></svg>System</button><button type="button"
+ role="radio" data-k="light" aria-checked="false"><svg class="ic"><use href="#i-sun"/></svg>Light</button><button
+ type="button" role="radio" data-k="dark" aria-checked="false"><svg class="ic"><use href="#i-moon"/></svg>Dark</button></div>
+<button class="sh-btn sh-danger ph-out" type="button" id="sh-yes">Sign out this phone</button></div>
 <div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="sh-no">Cancel</button></div>
 </div></div>
 <div class="scrim" id="ascrim" data-on="false"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="as-t">

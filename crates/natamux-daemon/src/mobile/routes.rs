@@ -202,6 +202,7 @@ struct Row {
     repo: Option<String>,
     stage: String,
     state: TaskState,
+    created_at: String,
     updated_at: String,
 }
 
@@ -212,6 +213,7 @@ fn row_of(task: &Task) -> Row {
         repo: task.repo.clone(),
         stage: task.stage.clone(),
         state: task.state,
+        created_at: task.created_at.clone(),
         updated_at: task.updated_at.clone(),
     }
 }
@@ -227,6 +229,7 @@ fn row_json(project: &str, row: &Row) -> Value {
         "waits": (row.state == TaskState::Review).then_some("approve"),
         // No "waiting since" field exists: the last change of the task is the wait age.
         "since": row.updated_at,
+        "createdAt": row.created_at,
         "updatedAt": row.updated_at,
     })
 }
@@ -240,14 +243,15 @@ pub(super) fn view(state: &AppState, task: &Task) -> Value {
     row_json(&project, &row_of(task))
 }
 
-/// The open tasks as the phone list shows them: needs-you first, then the newest change.
+/// The open tasks as the phone list shows them: needs-you first, then newest created, as the
+/// desktop sidebar's default sort (`newest_first` in natamux-app).
 fn list_body(rows: Vec<Row>, names: &HashMap<String, String>) -> Value {
     let mut open = rows;
     open.sort_by(|a, b| {
         (group(b.state) == "needs-you")
             .cmp(&(group(a.state) == "needs-you"))
-            .then_with(|| b.updated_at.cmp(&a.updated_at))
-            .then_with(|| a.id.cmp(&b.id))
+            .then_with(|| b.created_at.cmp(&a.created_at))
+            .then_with(|| b.id.cmp(&a.id))
     });
     let list: Vec<Value> = open
         .iter()

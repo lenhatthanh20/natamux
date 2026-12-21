@@ -411,3 +411,32 @@ test("fitFont: a browser's minimum font size or autosizing sets the cell, not th
     assert.deepEqual(rounded, fitted, String(cols));
   }
 });
+
+// T-0513: the list sorts newest created first, as the desktop's newest_first; an update never moves a row.
+test("newest: created time desc, ties by id desc, update time ignored", () => {
+  const m = new Map();
+  const list = (upd) => ({ tasks: [
+    { id: "T-1", group: "working", state: "running", createdAt: "2026-12-01T00:00:00Z", updatedAt: upd },
+    { id: "T-3", group: "working", state: "running", createdAt: "2026-12-03T00:00:00Z", updatedAt: "2026-12-03T00:00:00Z" },
+    { id: "T-2", group: "working", state: "running", createdAt: "2026-12-03T00:00:00Z", updatedAt: "2026-12-04T00:00:00Z" },
+  ] });
+  term.applyTasks(m, list("2026-12-01T00:00:00Z"), true);
+  const order = () => [...m.values()].sort(term.newest).map((t) => t.id);
+  assert.deepEqual(order(), ["T-3", "T-2", "T-1"]);
+  term.applyTasks(m, list("2026-12-09T00:00:00Z"), false); // T-1 changed last: keeps its place
+  assert.deepEqual(order(), ["T-3", "T-2", "T-1"]);
+  // A missing or bad createdAt sorts last instead of breaking the sort.
+  term.applyTasks(m, { tasks: [{ id: "T-9", group: "idle", state: "idle", updatedAt: "2026-12-09T00:00:00Z" }] }, false);
+  assert.equal(m.get("T-9").made, 0);
+});
+
+// T-0513: the thumb of the terminal's vertical bar.
+test("vThumb: size follows the part in view, min 24 px, ends touch the track ends", () => {
+  assert.deepEqual(term.vThumb(400, 500, 1000, 0), { size: 200, at: 0 });
+  assert.deepEqual(term.vThumb(400, 500, 1000, 500), { size: 200, at: 200 }); // at the end: bottom = track bottom
+  assert.deepEqual(term.vThumb(400, 500, 1000, 250), { size: 200, at: 100 });
+  assert.equal(term.vThumb(400, 100, 100000, 0).size, 24);
+  assert.equal(term.vThumb(400, 100, 100000, 99900).at, 376);
+  assert.equal(term.vThumb(400, 500, 1000, 900).at, 200); // iOS overscroll past the end stays in the track
+  assert.equal(term.vThumb(400, 500, 1000, -40).at, 0);
+});

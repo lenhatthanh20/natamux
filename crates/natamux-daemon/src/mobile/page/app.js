@@ -263,11 +263,13 @@ function setTab(k) {
 }
 const pane = NxTerm.pane({
   // An approval is answered with the bar, not with answer chips.
-  term, lines: linesEl, bar: $("#panbar"), chipsEl, fol, fx: NxMotion, task: () => S.cur, sent: () => S.justSent,
+  term, lines: linesEl, bar: $("#panbar"), vbar: $("#vbar"), chipsEl, fol, fx: NxMotion, task: () => S.cur, sent: () => S.justSent,
   needs: () => needs(S.cur) && S.cur.waits !== "approve",
   others: () => needsList().filter((x) => x !== S.cur).length, fresh: () => !!S.cur.fresh,
 });
 const refresh = pane.refresh;
+// Runs with a colour of their own got it from the old theme (runs.js look): draw the lines again.
+NxTheme.onChange(() => { if (S.cur && S.depth > 0) pane.rebuild(S.cur.term); });
 // A task's screen is "fresh" only after a read answered since it was opened; until then its cached
 // question must not offer answer chips. busy and the check in loadScreen are per opening and per wait.
 // No read is made before the visit has picked its terminal (t.pv): it would show another terminal.

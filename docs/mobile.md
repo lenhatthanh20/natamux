@@ -3,3 +3,7 @@
 The user guide moved to the site: https://natamux.dev/docs/guides/phone/
 
 Data files: see `mobile/settings.json`, `mobile/devices.json` and `mobile/audit.log` in [data-inventory.md](data-inventory.md).
+
+The phone page keeps one value in the phone's browser: `localStorage["natamux-theme"]` (`system`, `light` or `dark`), the theme picked in **This phone**. It is per phone and never sent to the Mac.
+
+The task list sorts needs-you first, then newest created first (ties by id), as the desktop sidebar's default **Newest** sort. An update never moves a row.

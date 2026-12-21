@@ -29,7 +29,8 @@
   --d-xs:calc(120ms*var(--m)); --d-s:calc(160ms*var(--m)); --d-m:calc(200ms*var(--m));
   --d-l:calc(240ms*var(--m)); --d-xl:calc(320ms*var(--m)); --d-2xl:calc(360ms*var(--m));
 }
-@media (prefers-color-scheme:dark){:root{
+/* theme.js sets data-theme from the phone's choice (System follows prefers-color-scheme). */
+:root[data-theme=dark]{
   --page:#1d1f23; --card:#2f343e; --card-2:#3b414d; --press:#454a56; --sep:#363c46; --border:#464b57;
   --text:#dce0e5; --muted:#b5bbc4; --ph:#999ca4; --accent:#7cb3ea; --on-accent:#282c33; --focus:#8296c8;
   --err:#ff8f81; --err-bg:#3a1a17; --warn:#dec184; --warn-bg:#3a3326; --warn-line:#dec18447;
@@ -43,7 +44,8 @@
   --screen-under:#0d0e10;
   --s-needs:#F2B544; --s-work:#7FA8FF; --s-idle:#5a6070; --amber-ink:#F2B544;
   --seg-track:#22262e; --seg-on:#4f5768; --seg-sh:inset 0 1px 0 #ffffff24,0 0 0 1px #ffffff1a,0 2px 8px #00000066;
-}}
+  color-scheme:dark;
+}
 /* Reduced motion: nothing runs, so getAnimations() stays empty; state still changes at once. */
 @media (prefers-reduced-motion:reduce){
   :root{--m:0}
@@ -52,7 +54,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 /* Android text autosizing draws the grid bigger than its computed size, so cells would not match the
    letters (T-0502). */
-html{color-scheme:light dark;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+html{color-scheme:light;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--page);color:var(--text);
  font:15px/1.4 system-ui,-apple-system,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",sans-serif;
  -webkit-font-smoothing:antialiased}
@@ -352,6 +354,16 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
  padding:calc(var(--hh,180px) + 12px) max(20px,var(--sar)) calc(var(--ch,100px) + 16px) max(20px,var(--sal));
  overscroll-behavior:contain}
 .term:focus-visible{outline-offset:-2px}
+/* The terminal draws its own thin bars (term.css .panbar, .vbar). */
+.term{scrollbar-width:none}
+.term::-webkit-scrollbar{display:none}
+/* Other scroll areas keep the native bar, thin and in the bars' colour. */
+.scroll,.pane-files,.nt-body,.ts-list{scrollbar-width:thin;
+ scrollbar-color:color-mix(in srgb,var(--text) 36%,transparent) transparent}
+:is(.scroll,.pane-files,.nt-body,.ts-list)::-webkit-scrollbar{width:3px;height:3px}
+:is(.scroll,.pane-files,.nt-body,.ts-list)::-webkit-scrollbar-track{background:transparent}
+:is(.scroll,.pane-files,.nt-body,.ts-list)::-webkit-scrollbar-thumb{border-radius:2px;
+ background:color-mix(in srgb,var(--text) 36%,transparent)}
 .lines{font:var(--term-font,10px)/1.3 Lilex,ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
  white-space:pre;font-variant-ligatures:none}
 .ln:empty::before{content:"\00a0"}
@@ -478,6 +490,17 @@ html,body{height:100%;overflow:hidden;overscroll-behavior:none}
 .sh-go:disabled,.sh-cancel:disabled{cursor:default;opacity:.6}
 .sh-err{margin:0;padding:0 16px 12px;font-size:13px;color:var(--err);text-align:center}
 .sh-form{text-align:left}.sh-form h2{text-align:center}
+/* ---- This phone: Appearance (System, Light, Dark) and sign out ---- */
+.ph-h{margin:0;padding:14px 14px 4px;text-align:center;font-size:13px;font-weight:600;color:var(--muted)}
+.ph-note{margin:0;padding:0 14px;text-align:center;font-size:12px;color:var(--muted)}
+.ph-l{margin:0;padding:10px 14px 6px;font-size:12px;color:var(--muted)}
+.ap-seg{display:flex;gap:2px;margin:0 12px 12px;padding:2px;border-radius:10px;background:var(--seg-track)}
+.ap-seg button{flex:1;height:44px;border:0;border-radius:8px;background:none;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;gap:1px;font-size:12px;font-weight:600;color:var(--muted);cursor:pointer;
+ transition:background-color var(--d-s) var(--ease-out),color var(--d-s) var(--ease-out)}
+.ap-seg .ic{width:17px;height:17px}
+.ap-seg button[aria-checked=true]{background:var(--seg-on);color:var(--text);box-shadow:var(--seg-sh)}
+.ph-out{min-height:54px;font-size:17px;border-top:1px solid var(--sep)}
 .bs-to{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
 .bs-pill{min-height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--card-2);font-size:15px;cursor:pointer}
 .bs-pill[aria-checked=true]{background:var(--accent);color:var(--on-accent);font-weight:600}

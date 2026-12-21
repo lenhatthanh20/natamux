@@ -130,8 +130,8 @@ test("named text colours on the default background are the ones the desktop draw
   const css = read("../../src/mobile/page/term.css"), app = read("../../src/mobile/page/app.css");
   const golden = JSON.parse(read("../../../natamux-app/tests/golden/terminal/macos/contrast.json"));
   const vars = (block) => Object.fromEntries([...block.matchAll(/--([a-z-]+\d*):(#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]));
-  const [light, dark] = css.split("@media (prefers-color-scheme:dark)").map(vars);
-  const [appLight, appDark] = app.split("@media (prefers-color-scheme:dark)").map(vars);
+  const [light, dark] = css.split(":root[data-theme=dark]").map(vars);
+  const [appLight, appDark] = app.split(":root[data-theme=dark]").map(vars);
   for (const [theme, own, bg] of [["Natamux Light", light, appLight["term-bg"]],
     ["Natamux Dark", { ...light, ...dark }, appDark["term-bg"]]]) {
     const rows = golden.filter((r) => r[0] === theme);

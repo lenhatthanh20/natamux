@@ -1,6 +1,6 @@
 /* The tab bar of the list and the New task sheet (mockup A). Colours are theme tokens from app.css. */
 :root{--tab-h:62px;--thumb:#ffffff;--lc-l:32%;--lc-s:60%;--lc-bg:18%}
-@media (prefers-color-scheme:dark){:root{--lc-l:76%;--lc-s:80%;--lc-bg:22%}}
+:root[data-theme=dark]{--lc-l:76%;--lc-s:80%;--lc-bg:22%}
 
 /* ---- tab bar: glass, 5 slots, raised "+" ---- */
 .tabbar{position:absolute;z-index:20;left:0;right:0;bottom:0;padding:0 max(6px,var(--sar)) var(--sab) max(6px,var(--sal));

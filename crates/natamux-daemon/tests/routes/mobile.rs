@@ -483,6 +483,7 @@ async fn host_and_origin_are_checked_and_every_answer_has_the_headers() {
         phone.send(Method::GET, "/", &[], None).await,
         phone.send(Method::GET, "/tasks", &[], None).await,
         phone.send(Method::GET, "/app.js", &[], None).await,
+        phone.send(Method::GET, "/theme.js", &[], None).await,
     ] {
         for name in [
             "cache-control",
@@ -517,6 +518,7 @@ async fn the_page_files_load_no_outside_url() {
     let files = [
         "/",
         "/app.js",
+        "/theme.js",
         "/term.js",
         "/runs.js",
         "/pick.js",
@@ -555,6 +557,7 @@ async fn the_page_files_load_no_outside_url() {
     }
     let texts = [
         "/app.js",
+        "/theme.js",
         "/term.js",
         "/runs.js",
         "/pick.js",
@@ -598,6 +601,7 @@ async fn tasks_list_only_tasks_with_a_workspace_and_the_screen_shows_the_shell()
     assert_eq!(tasks[0]["id"], "T-0001");
     assert_eq!(tasks[0]["group"], "working");
     assert_eq!(tasks[0]["since"], tasks[0]["updatedAt"]);
+    assert!(tasks[0]["createdAt"].is_string(), "{list}");
     assert!(tasks[0]["project"].is_string());
     let hidden = phone.get(&format!("/tasks/{second}"), &token).await;
     assert_eq!(hidden.status, 200);

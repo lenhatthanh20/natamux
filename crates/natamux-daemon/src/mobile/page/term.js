@@ -102,16 +102,31 @@ const questionLast = (lines, q) => !!q && q.end >= lastText(lines);
 function markCard(els, q) {
   els.forEach((e, i) => e.classList[q && i >= q.qs && i <= q.end ? "add" : "remove"]("ln-q"));
 }
-// A thin bar for the sideways pan of a wide grid: phones hide their own scrollbars. Gives a
-// function that sets the bar again after the grid changed.
-function panBar(term, bar) {
+// The thumb of the vertical bar in px: as tall as the part in view (at least 24 px), and at the
+// track's top at scroll 0, at its bottom at the end.
+function vThumb(track, see, all, top) {
+  const size = Math.min(track, Math.max(24, (track * see) / all)), room = Math.max(0, all - see);
+  return { size, at: room ? ((track - size) * Math.min(room, Math.max(0, top))) / room : 0 };
+}
+// Thin bars for the sideways pan of a wide grid (bar) and for the vertical scroll (vbar): the
+// terminal hides its own scrollbars. Gives a function that sets the bars again after the grid changed.
+function panBar(term, bar, vbar) {
   const sync = () => {
     const all = term.scrollWidth, see = term.clientWidth;
     bar.hidden = !(see > 0 && all > see + 1);
-    if (bar.hidden) return;
-    // The thumb is as wide as the part in view; a translate counts in its own width.
-    bar.firstElementChild.style.width = (see / all) * 100 + "%";
-    bar.firstElementChild.style.transform = `translateX(${(term.scrollLeft / see) * 100}%)`;
+    if (!bar.hidden) {
+      // The thumb is as wide as the part in view; a translate counts in its own width.
+      bar.firstElementChild.style.width = (see / all) * 100 + "%";
+      bar.firstElementChild.style.transform = `translateX(${(term.scrollLeft / see) * 100}%)`;
+    }
+    if (!vbar) return;
+    const allH = term.scrollHeight, seeH = term.clientHeight;
+    vbar.hidden = !(seeH > 0 && allH > seeH + 1);
+    if (vbar.hidden) return;
+    vbar.classList.toggle("up", !bar.hidden); // ends above the sideways bar
+    const v = vThumb(vbar.clientHeight, seeH, allH, term.scrollTop);
+    vbar.firstElementChild.style.height = v.size + "px";
+    vbar.firstElementChild.style.transform = `translateY(${v.at}px)`;
   };
   term.addEventListener("scroll", sync, { passive: true });
   new ResizeObserver(sync).observe(term);
@@ -174,8 +189,8 @@ const waitEl = (word) => {
 // The terminal pane: lines, the question card and the answer chips. Chips only fill the reply
 // field; Send sends. After a reply, a chip leads to the next waiting task.
 // needs() says whether the terminal on screen waits for the user.
-function pane({ term, lines, bar, chipsEl, fol, fx, task, needs, others, sent, fresh }) {
-  const p = { q: null }, pan = panBar(term, bar);
+function pane({ term, lines, bar, vbar, chipsEl, fol, fx, task, needs, others, sent, fresh }) {
+  const p = { q: null }, pan = panBar(term, bar, vbar);
   let cell = 6; // px of one grid column; app.js sets it from the font (fitFont)
   const lineNode = (x, play) => { const d = R.lineEl(x, cell); if (play) fx.anim(d, "ln-in"); return d; };
   function renderChips() {
@@ -313,11 +328,11 @@ function listView({ main, tasks, depth, open, fx }) {
       if (li.offsetParent) before.set(li.dataset.id, li.getBoundingClientRect().top);
     });
     const projects = [...new Set(T.map((t) => t.project))].sort((a, b) => a.localeCompare(b));
-    const needs = T.filter((t) => t.state === "needs").sort((a, b) => a.at - b.at), want = { needs };
+    const needs = T.filter((t) => t.state === "needs").sort(newest), want = { needs };
     if (!secs.needs) makeSec("needs", "Needs you");
     projects.forEach((p) => {
       if (!secs[pkey(p)]) makeSec(pkey(p), p || "No project");
-      want[pkey(p)] = T.filter((t) => t.project === p && t.state !== "needs").sort((a, b) => b.at - a.at);
+      want[pkey(p)] = T.filter((t) => t.project === p && t.state !== "needs").sort(newest);
     });
     // Project groups stay in name order after the Needs-you block; nodes move only when the order changed.
     ["needs", ...projects.map(pkey)].forEach((k, i) => {
@@ -374,6 +389,10 @@ function arrivals(shown, arr, visible) {
     .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 
+// List order in every block: newest created first, ties by id desc, as the desktop's newest_first.
+// An update never moves a row.
+const newest = (a, b) => b.made - a.made || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+
 const KIND = { "needs-you": "needs", working: "working", idle: "idle" };
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, " ");
 // Merge a list answer into the task objects, one per id. Returns the tasks that just started to need you.
@@ -404,7 +423,8 @@ function applyTasks(byMap, j, first) {
     }
     t.key = key;
     const label = t.state === "working" ? "Working" : cap1(String(a.state || "idle"));
-    Object.assign(t, { title: a.title, project: a.project || "", stage: a.stage || "", label, at });
+    const made = Date.parse(a.createdAt) || 0;
+    Object.assign(t, { title: a.title, project: a.project || "", stage: a.stage || "", label, at, made });
     // A task that waits at a manual gate; its stage and Back to list come with the task read.
     t.waits = a.waits === "approve" ? "approve" : null;
     if (!t.waits) t.approve = null;
@@ -460,7 +480,7 @@ function caption(noShell, capAt, now, max) {
 }
 
 const api = {
-  fontFor, fitFont, caption, applyTasks, applyRow, arrivals, texts, asks, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
+  fontFor, fitFont, caption, applyTasks, newest, vThumb, applyRow, arrivals, texts, asks, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
   h, ic, age, waitWord, stateEl, projEl, waitEl, fileRows, pane, listView,
 };
 if (typeof module !== "undefined") module.exports = api;
