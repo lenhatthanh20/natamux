@@ -5,15 +5,22 @@ use natamux_agents::skill_resolve::{SkillResolution, resolve_skill};
 use natamux_proto::projects::repo::ContextSource;
 use natamux_proto::stages::schema::Stage;
 use natamux_proto::tasks::task::{Task, TaskState};
-use natamux_stages::files::{working_dir, write_stage_file};
+use natamux_stages::files::{read_stage_file, working_dir, write_stage_file};
 use natamux_stages::issue::{GhIssue, issue_context, parse_issue_ref};
 use natamux_stages::prompts::{context_prompt, manual_context, with_parent_section};
+use natamux_stages::subtasks_section::{
+    has_section, names_subtask, replace_section, subtasks_section,
+};
 use natamux_store::attachments::{list_attachments, with_attachment_section};
 use serde_json::{Map, json};
 
+use crate::shared::event_bus::DaemonMessage;
 use crate::stages::errors::{StageError, StageResult, action};
 use crate::stages::launcher::Prompt;
 use crate::stages::run::{EventInput, StageRun};
+
+/// The parent's file that holds the `## Subtasks` section.
+const CONTEXT_FILE: &str = "context.md";
 
 fn source(kind: &str, name: Option<&str>, skill: Option<&str>) -> ContextSource {
     ContextSource {
@@ -144,6 +151,10 @@ impl StageRun {
         let attachments = list_attachments(self.data_dir(), &task.id).unwrap_or_default();
         // The task may have got its workspace while the issue was read: write where it is now.
         let now = self.task(&task.id)?;
+        let subtasks = self.subtasks_of(&now.id);
+        // Held to the end of the section rewrite, so a refresh on another thread never writes
+        // back the file from before this one.
+        let _lock = self.context_lock();
         write_stage_file(
             self.data_dir(),
             &now.id,
@@ -151,7 +162,10 @@ impl StageRun {
             output,
             &with_attachment_section(&text, &attachments),
         )
-        .map_err(|error| StageError::File(error.to_string()))
+        .map_err(|error| StageError::File(error.to_string()))?;
+        // The new file has no `## Subtasks` section of a parent: write it again.
+        self.rewrite_section(&now, &subtasks);
+        Ok(())
     }
 
     fn read_issue(&self, task: &Task) -> StageResult<String> {
@@ -201,5 +215,94 @@ impl StageRun {
 
     pub fn is_agent_context(&self, task: &Task) -> bool {
         is_agent_source(&self.source_of(task))
+    }
+}
+
+/// The parent's `## Subtasks` section (docs/design-delegation.md, section 7). File errors are
+/// logged, never raised: the section must not stop any task.
+impl StageRun {
+    /// Rewrites the section of every parent this change may touch.
+    pub(crate) fn refresh_for(&self, message: &DaemonMessage) {
+        match message {
+            DaemonMessage::TaskCreated { task } => self.refresh_parent_of(task),
+            // Not only accepted ones: a refused `pr.merged` still sets the PR status.
+            DaemonMessage::TaskUpdated { task, event, .. } => {
+                self.refresh_parent_of(task);
+                if event.kind == "task.edited" {
+                    self.refresh_naming(&task.id);
+                }
+            }
+            DaemonMessage::TaskDeleted { task_id } => self.refresh_naming(task_id),
+            _ => {}
+        }
+    }
+
+    fn refresh_parent_of(&self, task: &Task) {
+        if let Some(parent_id) = &task.parent_id {
+            self.refresh_subtasks(parent_id);
+        }
+    }
+
+    pub(crate) fn refresh_subtasks(&self, parent_id: &str) {
+        let Ok(parent) = self.task(parent_id) else {
+            return;
+        };
+        let subtasks = self.subtasks_of(parent_id);
+        let _lock = self.context_lock();
+        self.rewrite_section(&parent, &subtasks);
+    }
+
+    /// For a task that may have left its parent (deleted, or `parentId` edited away): every
+    /// parent whose section still lists it. Both are rare, so reading each file is fine.
+    fn refresh_naming(&self, id: &str) {
+        for parent in self.all_tasks() {
+            if parent.parent_id.is_none()
+                && self
+                    .read_context(&parent)
+                    .is_some_and(|text| names_subtask(&text, id))
+            {
+                self.refresh_subtasks(&parent.id);
+            }
+        }
+    }
+
+    fn read_context(&self, parent: &Task) -> Option<String> {
+        let workspace = parent.workspace.as_deref();
+        read_stage_file(self.data_dir(), &parent.id, workspace, CONTEXT_FILE)
+            .map_err(|error| eprintln!("Could not read the context of {}: {error}", parent.id))
+            .ok()
+            .flatten()
+    }
+
+    fn subtasks_of(&self, parent_id: &str) -> Vec<Task> {
+        self.all_tasks()
+            .into_iter()
+            .filter(|task| task.parent_id.as_deref() == Some(parent_id))
+            .collect()
+    }
+
+    /// Call with `context_lock` held, and no task service call inside: each one sends the
+    /// queued messages, which would come back here on this thread. Writes only on a change.
+    fn rewrite_section(&self, parent: &Task, subtasks: &[Task]) {
+        let (id, workspace) = (parent.id.as_str(), parent.workspace.as_deref());
+        let old = match read_stage_file(self.data_dir(), id, workspace, CONTEXT_FILE) {
+            Ok(old) => old,
+            Err(error) => {
+                eprintln!("Could not read the context of {id}: {error}");
+                return;
+            }
+        };
+        // A task that never had a subtask never gets a section.
+        if subtasks.is_empty() && !old.as_deref().is_some_and(has_section) {
+            return;
+        }
+        let old = old.unwrap_or_default();
+        let new = replace_section(&old, &subtasks_section(subtasks));
+        if new == old {
+            return;
+        }
+        if let Err(error) = write_stage_file(self.data_dir(), id, workspace, CONTEXT_FILE, &new) {
+            eprintln!("Could not write the subtasks of {id}: {error}");
+        }
     }
 }

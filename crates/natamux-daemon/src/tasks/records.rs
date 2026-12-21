@@ -361,6 +361,26 @@ impl Store {
         self.record(updated, event)
     }
 
+    /// Records the agent's summary of a stage; a later one replaces it. Changes no state.
+    pub fn record_summary(
+        &mut self,
+        task_id: &str,
+        summary: &str,
+        stage: &str,
+        cut: bool,
+        source: &str,
+    ) -> TaskResult<Task> {
+        let task = self.get_task(task_id)?;
+        let payload = json!({ "summary": summary, "stage": stage, "cut": cut });
+        let event = self.event(task_id, source, "task.summarized", payload);
+        let updated = Task {
+            summary: Some(summary.to_string()),
+            updated_at: event.at.clone(),
+            ..task
+        };
+        self.record(updated, event)
+    }
+
     /// Marks a task as left to a person, or not. Only the stage runner reads it, so no event.
     pub fn set_without_agent(&mut self, task_id: &str, on: bool) -> TaskResult<()> {
         let task = self.get_task(task_id)?;

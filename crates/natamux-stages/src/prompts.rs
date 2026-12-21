@@ -14,7 +14,7 @@ use natamux_store::task_files::STAGE_DIR;
 use crate::issue::{ISSUE_NOTE, fenced, imported_url};
 
 /// A prompt of your own may say when not to run it, for example after a send back.
-pub const DONE: &str = "When you are done, run `natamux done`, unless the steps above say not to.";
+pub const DONE: &str = "When you are done, run `natamux done --summary \"<what you did, found and left, in 3 sentences>\"`, unless the steps above say not to.";
 
 /// Claude Code runs a workflow only when the prompt asks for one in words; "ultracode" is its
 /// keyword for that.

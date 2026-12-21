@@ -222,6 +222,7 @@ fn tail_fields(
         }),
     );
     put("issue", Some(caught_issue(get("issue"))));
+    put("summary", get("summary").filter(|v| v.is_string()).cloned());
     for key in ["createdAt", "updatedAt"] {
         put(
             key,

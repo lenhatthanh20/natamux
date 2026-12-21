@@ -13,3 +13,4 @@ pub mod git;
 pub mod issue;
 pub mod paths;
 pub mod prompts;
+pub mod subtasks_section;

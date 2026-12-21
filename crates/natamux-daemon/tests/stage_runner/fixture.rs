@@ -88,7 +88,8 @@ impl Fixture {
             bus: Arc::clone(&bus),
             now: None,
             settings_of: Some(Arc::new(move |_| stages.lock().unwrap().stages.clone())),
-            clock: None,
+            // Task file checks wait for this clock, so a test can edit a file only the store sees.
+            clock: Some(Arc::clone(&now)),
         });
         tasks.init().unwrap();
         let spawn_gate = SpawnGate::default();

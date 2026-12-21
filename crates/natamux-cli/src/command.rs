@@ -79,6 +79,7 @@ pub enum Command {
     AgentDone {
         id: Option<String>,
         stage: Option<String>,
+        summary: Option<String>,
         json: bool,
     },
     StageAct {
@@ -291,6 +292,7 @@ pub fn parse_command(argv: &[String]) -> Result<Command, UsageError> {
             Ok(Command::AgentDone {
                 id: line.task_option()?,
                 stage: line.text("stage"),
+                summary: line.text("summary"),
                 json: line.json,
             })
         }
