@@ -81,6 +81,7 @@ pub struct AppState {
     pub security: Arc<SecurityStore>,
     pub mobile: Arc<crate::mobile::listener::MobileState>,
     pub questions: Arc<crate::agents::questions::Questions>,
+    pub notices: Arc<crate::agents::notices::NoticeQueue>,
 }
 
 /// Serves for ever; a failed accept is logged and waited out. Each connection runs on its own task.

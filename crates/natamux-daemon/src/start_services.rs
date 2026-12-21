@@ -7,8 +7,10 @@ use std::time::Duration;
 
 use natamux_agents::hooks::Signal;
 use natamux_git::gh::default_run_gh;
+use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::Task;
 use natamux_pty::Env;
+use natamux_stages::notices::{AgentHere, NOTICE_TYPED};
 use natamux_store::task_index::TaskIndex;
 use serde_json::{Value, json};
 
@@ -16,6 +18,7 @@ use super::{Cells, TaskStore};
 use crate::agents::generic_signals::GenericSignals;
 use crate::agents::hook_service::{HookOptions, HookService};
 use crate::agents::idle_pause::{IdlePause, IdlePauseOptions, PausableShells};
+use crate::agents::notices::{NoticeOptions, NoticeQueue, NoticeShells, NoticeTasks};
 use crate::agents::question_rules::ParentReach;
 use crate::agents::questions::{Questions, QuestionsOptions};
 use crate::agents::runner::AgentRunner;
@@ -392,4 +395,99 @@ pub(super) fn questions(
             }
         }),
     })
+}
+
+/// The typing queue, which types notice, question and answer lines into a receiver's main
+/// terminal when it is idle.
+pub(super) fn notice_queue(
+    config: &Config,
+    store: &TaskStore,
+    terminals: &TerminalService,
+    open_shells: &Arc<OpenShells>,
+    stages: &StageRunner,
+    scheduler: &Arc<Scheduler>,
+) -> Arc<NoticeQueue> {
+    NoticeQueue::new(NoticeOptions {
+        scheduler: Arc::clone(scheduler),
+        bus: Arc::clone(&store.bus),
+        shells: Arc::new(MainShells {
+            terminals: terminals.clone(),
+            open_shells: Arc::clone(open_shells),
+            stages: stages.clone(),
+        }),
+        tasks: Arc::new(store.tasks.clone()),
+        data_dir: config.data_dir.clone(),
+    })
+}
+
+/// The main terminal of a task, for the typing queue.
+struct MainShells {
+    terminals: TerminalService,
+    open_shells: Arc<OpenShells>,
+    stages: StageRunner,
+}
+
+impl NoticeShells for MainShells {
+    fn agent_here(&self, task_id: &str) -> AgentHere {
+        if self.stages.run.agent_runs(task_id, MAIN_TERMINAL) {
+            return AgentHere::Running;
+        }
+        let paused = self
+            .open_shells
+            .agent_of(task_id, MAIN_TERMINAL)
+            .and_then(|agent| {
+                self.stages
+                    .run
+                    .paused_session(task_id, MAIN_TERMINAL, &agent)
+            });
+        let restoring = self.open_shells.restoring(task_id);
+        let comes_back = restoring
+            .iter()
+            .any(|(name, agent)| name == MAIN_TERMINAL && agent.is_some());
+        if paused.is_some() {
+            AgentHere::Paused
+        } else if comes_back {
+            AgentHere::Waiting
+        } else {
+            AgentHere::None
+        }
+    }
+
+    fn last_typed_at(&self, task_id: &str) -> Option<u64> {
+        self.terminals.last_typed_at(task_id, MAIN_TERMINAL)
+    }
+
+    fn paste(&self, task_id: &str, line: &str) -> Result<(), String> {
+        let pasted = self.terminals.paste(task_id, line, MAIN_TERMINAL);
+        pasted.map_err(|error| error.to_string())
+    }
+
+    fn wake(&self, task_id: &str, line: &str) -> Result<bool, String> {
+        let woken = self.stages.run.wake_paused(task_id, MAIN_TERMINAL, line);
+        woken.map_err(|error| error.to_string())
+    }
+}
+
+impl NoticeTasks for TaskService {
+    fn task(&self, task_id: &str) -> Option<Task> {
+        self.get_task(task_id).ok()
+    }
+
+    fn tasks(&self) -> Vec<Task> {
+        self.list_tasks(None).unwrap_or_default()
+    }
+
+    fn subtasks(&self, task_id: &str) -> Vec<Task> {
+        self.subtasks_of(task_id).unwrap_or_default()
+    }
+
+    fn events(&self, task_id: &str) -> Vec<StoredEvent> {
+        self.list_events(task_id).unwrap_or_default()
+    }
+
+    fn record(&self, task_id: &str, payload: Value) -> Result<(), String> {
+        // The app reads `updated_at` as the last activity and a finished task's end time.
+        let logged = self.record_note(task_id, NOTICE_TYPED, payload, "system");
+        logged.map(|_| ()).map_err(|error| error.to_string())
+    }
 }

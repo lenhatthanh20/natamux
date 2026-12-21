@@ -415,6 +415,19 @@ impl Store {
         self.record(updated, event)
     }
 
+    /// `record_event` that keeps `updated_at`: a line in the log, not a change of the task.
+    pub fn record_note(
+        &mut self,
+        task_id: &str,
+        kind: &str,
+        payload: Value,
+        source: &str,
+    ) -> TaskResult<Task> {
+        let task = self.get_task(task_id)?;
+        let event = self.event(task_id, source, kind, payload);
+        self.record(task, event)
+    }
+
     /// Moves the time of the last update of a running task to its agent's last sign of life, at
     /// most once per `min_interval_ms`; the first sign of life ends a wait for background work at
     /// once. No line in the log. Returns whether it changed anything.

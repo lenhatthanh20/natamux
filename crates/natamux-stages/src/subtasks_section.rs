@@ -105,7 +105,7 @@ fn one_line(text: &str) -> String {
     text.replace("\r\n", " ").replace(['\n', '\r'], " ")
 }
 
-fn merged_note(task: &Task) -> String {
+pub(crate) fn merged_note(task: &Task) -> String {
     let merged = task
         .pr_status
         .as_ref()

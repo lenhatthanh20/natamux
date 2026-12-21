@@ -39,6 +39,14 @@ impl Store {
         }
     }
 
+    /// The subtasks of a task in memory, from the lookups: no copy of every task.
+    pub fn subtasks(&self, task_id: &str) -> Vec<Task> {
+        let tasks = &self.sync.tasks;
+        let lookups = self.sync.lookups();
+        let children = lookups.children_of(task_id).filter_map(|id| tasks.get(id));
+        children.map(|child| (**child).clone()).collect()
+    }
+
     /// The id of the task whose workspace holds `cwd`, from the tasks in memory: the deepest
     /// folder first, as a worktree folder may be inside a main checkout.
     pub fn id_in_folder_known(&self, cwd: &str) -> Option<String> {

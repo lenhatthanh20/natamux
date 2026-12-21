@@ -99,7 +99,7 @@ mod tests {
              \"agent.paused\"|\"workspace.warning\"|\"workspace.branch-changed\"|\
              \"stage.ci-approved\"|\"stage.ci-approval-needed\"|\"stage.ci-blocked\"|\
              \"agent.policy-blocked\"|\"question.asked\"|\"question.escalated\"|\
-             \"question.answered\"|\"task.summarized\"; at: \
+             \"question.answered\"|\"task.summarized\"|\"notice.typed\"; at: \
              Invalid input: expected string, received undefined"
         );
     }

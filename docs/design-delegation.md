@@ -2,6 +2,10 @@
 
 Status: design. Not built yet. Tasks 2 to 5 build it (section 9).
 
+Deviation (task 2): after a daemon restart, an idle receiver whose main shell waits to come back
+with its agent holds owed lines instead of recording `how: "none"`. The agent's first hook event
+after it is back tries again (3.6, row "Daemon restart").
+
 ## 1. Goal
 
 A parent task's agent hands work to subtasks and stays in the loop, while the stage checks keep

@@ -397,3 +397,27 @@ fn an_attach_after_a_trim_gets_a_full_snapshot_and_no_resume() {
         lock(&session).screen.snapshot()
     );
 }
+
+// T-0509: a notice waits for the owner's typing; daemon writes are not the owner's.
+#[test]
+fn only_a_client_input_counts_as_the_owners_typing() {
+    let service = service();
+    let _detach = attach_one(&service, "1");
+    let size = Size { cols: 80, rows: 24 };
+    let scheduler = &service.inner.options.scheduler;
+    scheduler.advance(10_000);
+    assert!(!service.typed_within("T-0001", "1", 3_000));
+    service.run("T-0001", "ls", "1", size).unwrap();
+    service.paste("T-0001", "a notice", "1").unwrap();
+    write(&mut lock(&service.inner.get("T-0001", "1").unwrap()), "x");
+    assert_eq!(service.last_typed_at("T-0001", "1"), None);
+    assert!(!service.typed_within("T-0001", "1", 3_000));
+
+    service.input("T-0001", "1", None, "a");
+    assert_eq!(service.last_typed_at("T-0001", "1"), Some(10_000));
+    scheduler.advance(2_999);
+    assert!(service.typed_within("T-0001", "1", 3_000));
+    scheduler.advance(1);
+    assert!(!service.typed_within("T-0001", "1", 3_000));
+    assert!(!service.typed_within("T-0001", "2", 3_000));
+}
