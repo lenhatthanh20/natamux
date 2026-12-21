@@ -148,6 +148,33 @@ fn keeps_a_held_shell_through_a_sync_and_lets_it_wait_once_released() {
     assert!(s.messages.lock().unwrap().contains(&changed(T)));
 }
 
+// T-0510 M9: the typing queue asks this right after a restart, before resume_agents ran.
+#[test]
+fn counts_a_held_shell_as_held_until_its_stage_starts_it_or_it_is_released() {
+    let dir = TempDir::new();
+    let shells = [
+        open("1", Some("claude-code"), Some("a-1")),
+        open("2", Some("codex"), Some("x-2")),
+    ];
+    save_open_shells(dir.path(), T, &shells).unwrap();
+    let s = setup(dir.path());
+    s.shells.load(T, &["1".to_string()]);
+    assert!(s.shells.is_held(T, "1"));
+    assert!(!s.shells.is_held(T, "2"));
+    assert!(!s.shells.is_held("T-0999", "1"));
+
+    s.shells.release_held();
+    assert!(!s.shells.is_held(T, "1"));
+    assert_eq!(s.shells.waiting(T), ["2", "1"]);
+
+    let other = TempDir::new();
+    save_open_shells(other.path(), T, &shells).unwrap();
+    let started = setup(other.path());
+    started.shells.load(T, &["1".to_string()]);
+    started.terminals.start_shell(T, "1");
+    assert!(!started.shells.is_held(T, "1"));
+}
+
 #[test]
 fn leaves_a_held_shell_that_its_stage_started_alone() {
     let dir = TempDir::new();

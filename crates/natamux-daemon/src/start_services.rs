@@ -433,11 +433,14 @@ impl NoticeShells for MainShells {
         let agent = self.open_shells.agent_of(task_id, MAIN_TERMINAL);
         let paused =
             agent.is_some_and(|agent| run.paused_session(task_id, MAIN_TERMINAL, &agent).is_some());
-        let comes_back = self
-            .open_shells
-            .restoring(task_id)
-            .iter()
-            .any(|(name, agent)| name == MAIN_TERMINAL && agent.is_some());
+        // A held shell has no shell and no agent yet, but its stage starts the agent again
+        // (T-0510 M9: a line owed at a restart was recorded as `none`, never typed).
+        let comes_back = self.open_shells.is_held(task_id, MAIN_TERMINAL)
+            || self
+                .open_shells
+                .restoring(task_id)
+                .iter()
+                .any(|(name, agent)| name == MAIN_TERMINAL && agent.is_some());
         let runs = run.agent_runs(task_id, MAIN_TERMINAL);
         // A paste while the agent loads is lost (T-0510 M9).
         let loading = self.terminals.ready_at(task_id, MAIN_TERMINAL).is_some();
