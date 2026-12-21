@@ -75,7 +75,8 @@ setInterval(() => {
   $("#list-upd").textContent = S.conn === "ok" ? "Updated " + (s < 3 ? "just now" : s + " s ago")
     : S.conn === "off" ? "This phone is signed out"
       : "Last update " + (s < 60 ? s + " s" : Math.floor(s / 60) + " m") + " ago";
-  $("#cap-t").textContent = NxTerm.caption(S.noShell, S.capAt, Date.now());
+  const max = S.cur && S.cur.max || NxRuns.FALLBACK_MAX;
+  $("#cap-t").textContent = NxTerm.caption(S.noShell, S.capAt, Date.now(), max);
   // Choices read from an old screen go away when no read has confirmed the screen for 10 s.
   if (S.cur && S.cur.fresh && S.capAt && c > 10) { S.cur.fresh = false; refresh(); }
   if (S.cur && a && a.textContent !== age(S.cur)) {
@@ -302,12 +303,15 @@ async function loadScreen() {
   t.rev = typeof r.j.rev === "string" ? r.j.rev : null;
   const z = r.j.size || {}, alt = z.alt === true;
   if (Number.isInteger(z.cols) && z.cols > 0) { t.cols = z.cols; fitFont(); } // the lines below use its cell
+  // The daemon owns the line limit; a missing or bad `max` keeps the last one.
+  if (Number.isInteger(r.j.max) && r.j.max > 0) t.max = r.j.max;
+  const max = t.max || NxRuns.FALLBACK_MAX;
   if (r.j.same) { if (!was) refresh(); return; }
   // Every row is drawn, the agent's input area too. t.tail is the rows of that area at the end: the
-  // question rules skip them. More than 80 lines would shift the cursor index; the daemon never sends that.
-  const full = NxRuns.screenLines(r.j.lines, alt), cur = r.j.lines.length <= 80 ? r.j.cursor : null;
+  // question rules skip them. More than max lines would shift the cursor index; the daemon never sends that.
+  const full = NxRuns.screenLines(r.j.lines, alt, max), cur = r.j.lines.length <= max ? r.j.cursor : null;
   const cut = cutsInput(t, alt), tail = cut ? full.length - NxPrompt.cut(full, cur).length : 0, moved = tail !== t.tail;
-  Object.assign(t, { cut, alt, tail }); const m = NxTerm.merge(t.term, full, full.length >= 80);
+  Object.assign(t, { cut, alt, tail }); const m = NxTerm.merge(t.term, full, full.length >= max);
   if (m.mode === "append") pane.append(m.added); else if (m.mode === "rebuild") pane.rebuild(full);
   else if (!was || moved) refresh(); // same lines as the cache: the choices come back now
 }

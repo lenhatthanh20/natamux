@@ -1248,6 +1248,9 @@ jobs:
         env:
           NATAMUX_BENCH: "1"
         run: cargo test --release --locked -p natamux-daemon --test daemon_bench -- --nocapture
+      # T-0508: the JSON size of a full 300-row phone screen answer, for the PR description.
+      - name: Print the phone screen answer size
+        run: cargo test --release --locked -p natamux-daemon --lib a_full_screen_answer_stays_small -- --nocapture
       # T-0434: the code index of a generated repo (acceptance 10 and 11). Times and heap are
       # logged as `index_*` lines, not asserted; the echo with a build running is `index_build_echo_*`
       # in the daemon bench step above.

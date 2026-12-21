@@ -159,6 +159,18 @@ test("merge: a cut screen that slid still appends when the caller says so", () =
   assert.equal(term.merge(old, next).mode, "rebuild");
 });
 
+// T-0508: the window is the daemon's `max`; the caller says when it is full.
+test("merge: a full window of 300 lines that slid appends; under 300 it is a redraw", () => {
+  const full = Array.from({ length: 300 }, (_, i) => `l${i}`);
+  const slid = [...full.slice(2), "n1", "n2"];
+  assert.equal(slid.length, 300);
+  assert.deepEqual(term.merge(full, slid, slid.length >= 300), { mode: "append", added: ["n1", "n2"] });
+  // 80 lines is no full window any more: the old 80 default must not count it as slid.
+  const eighty = full.slice(0, 80), cut = [...eighty.slice(2), "n1", "n2"];
+  assert.equal(term.merge(eighty, cut, cut.length >= 300).mode, "rebuild");
+  assert.equal(term.merge(eighty, cut).mode, "rebuild");
+});
+
 // T-0498: the agent's input area is drawn; the question rules read the lines without it.
 test("asks: the texts without the last `tail` rows; no tail gives every row", () => {
   const term_ = ["Shall I go on?", "", "────────", "❯ ", "────────", "  accept edits on"].map((text) => ({ text }));
@@ -182,7 +194,7 @@ test("merge: same, append, window slide and redraw", () => {
   assert.deepEqual(term.merge(["a", "b"], ["a", "x"]).mode, "rebuild");
   const full = Array.from({ length: 80 }, (_, i) => `l${i}`);
   const slid = [...full.slice(2), "n1", "n2"];
-  assert.deepEqual(term.merge(full, slid), { mode: "append", added: ["n1", "n2"] });
+  assert.deepEqual(term.merge(full, slid, true), { mode: "append", added: ["n1", "n2"] });
 });
 
 test("merge: screen lines count by text and style", () => {
@@ -339,11 +351,12 @@ test("fontFor: 74 columns fit a phone at 7 to 13 px; 154 columns take 7 px and p
 
 test("caption: the age of the screen; no size case", () => {
   const now = 100000;
-  assert.equal(term.caption(true, now, now), "The terminal is not open on the Mac");
-  assert.equal(term.caption(false, 0, now), "Loading the screen");
-  assert.equal(term.caption(false, now - 1500, now), "Last 80 lines, updated just now");
-  assert.equal(term.caption(false, now - 7000, now), "Last 80 lines, updated 7 s ago");
-  assert.equal(term.caption.length, 3);
+  assert.equal(term.caption(true, now, now, 300), "The terminal is not open on the Mac");
+  assert.equal(term.caption(false, 0, now, 300), "Loading the screen");
+  assert.equal(term.caption(false, now - 1500, now, 300), "Last 300 lines, updated just now");
+  assert.equal(term.caption(false, now - 7000, now, 300), "Last 300 lines, updated 7 s ago");
+  assert.equal(term.caption(false, now - 7000, now, runs.FALLBACK_MAX), "Last 80 lines, updated 7 s ago");
+  assert.equal(term.caption.length, 4);
 });
 
 test("parse: an option soft-wrapped onto 2 grid rows keeps its first row as the chip; the mark covers both", () => {

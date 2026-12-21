@@ -381,7 +381,7 @@ async fn screen(state: Arc<AppState>, id: String, query: &str) -> Answer {
         state
             .terminals
             .screen_rows(&task.id, &terminal, SCREEN_ROWS, rev.as_deref())
-            .map(|read| screen_body(&terminal, &read))
+            .map(|read| screen_body(&terminal, &read, SCREEN_ROWS))
             .ok_or_else(|| {
                 Box::new(error_answer(
                     StatusCode::NOT_FOUND,

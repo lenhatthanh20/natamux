@@ -15,11 +15,17 @@ test("line: plain text and a key of text and style; bad runs are dropped", () =>
   assert.equal(runs.line("no list").text, "");
 });
 
-test("screenLines: the last 80 lines, no empty lines at the end; a bad answer has none", () => {
-  const many = Array.from({ length: 200 }, (_, i) => [{ t: `line ${i}` }]);
-  const lines = runs.screenLines([...many, [], [{ t: "  " }]]);
-  assert.equal(lines.length, 80);
-  assert.equal(lines[79].text, "line 199");
+test("screenLines: the last `max` lines, no empty lines at the end; a bad answer has none", () => {
+  const many = Array.from({ length: 400 }, (_, i) => [{ t: `line ${i}` }]);
+  const lines = runs.screenLines([...many, [], [{ t: "  " }]], false, 300);
+  assert.equal(lines.length, 300);
+  assert.equal(lines[0].text, "line 100");
+  assert.equal(lines[299].text, "line 399");
+  // No `max` (a daemon from before T-0508): the fallback.
+  assert.equal(runs.FALLBACK_MAX, 80);
+  const old = runs.screenLines(many);
+  assert.equal(old.length, 80);
+  assert.equal(old[79].text, "line 399");
   assert.deepEqual(runs.screenLines([[], []]), []);
   assert.deepEqual(runs.screenLines(undefined), []);
 });

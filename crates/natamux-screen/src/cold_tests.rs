@@ -311,3 +311,17 @@ fn the_daemon_screen_keeps_its_hot_rows_as_cells() {
     assert!(screen.cold_rows() > 4000);
     assert_eq!(screen.snapshot(), all.snapshot());
 }
+
+/// The phone reads 300 rows (T-0508). The daemon's hot rows hold them, so a read never rebuilds
+/// the whole history from cold rows.
+#[test]
+fn a_300_row_read_stays_on_the_hot_rows() {
+    let mut screen = Screen::new(80, 24);
+    let mut all = Screen::with_hot_rows(80, 24, usize::MAX);
+    let output = numbered(0, 6000);
+    screen.write(output.as_bytes());
+    all.write(output.as_bytes());
+    assert!(screen.cold_rows() > 0);
+    assert!(screen.hot_holds(300));
+    assert_eq!(screen.last_rows(300), all.last_rows(300));
+}

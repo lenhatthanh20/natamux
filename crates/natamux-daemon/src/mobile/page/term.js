@@ -59,7 +59,7 @@ function parse(lines) {
   }
   // A long option wraps onto the next grid row: the card covers it; the chip keeps the first row.
   while (end + 1 < lines.length && !isBlank(lines[end + 1]) && !OPTION.test(unbox(lines[end + 1]).trimEnd())) end++;
-  // ctx: all screen text up to the menu (the screen holds at most 80 lines), so any changed line counts.
+  // ctx: all screen text up to the menu (the screen holds at most `max` lines), so any changed line counts.
   const ctx = [];
   for (let i = end; i >= 0; i--) if (!isBlank(lines[i])) ctx.unshift(lines[i].trim());
   const qs = askStart(lines, qi), ask = lines.slice(qs, qi + 1).map(askText).join(" ");
@@ -74,14 +74,14 @@ function chips(q) {
 
 // How the new screen differs from the shown one: nothing, new lines at the end, or a redraw.
 // A screen line counts by its key (text and style), so the same text in a new colour is a change.
-// slid: the screen may have scrolled (a full window of lines); left out, a full `next` says so.
-function merge(old, next, slid = next.length >= 80) {
+// slid: the screen may have scrolled (a full window of `max` lines); the caller knows `max`.
+function merge(old, next, slid = false) {
   const key = (x) => (x && x.key !== undefined ? x.key : x), o = old.map(key), n = next.map(key);
   if (o.length === n.length && n.every((x, i) => x === o[i])) return { mode: "same", added: [] };
   let k = 0;
   while (k < o.length && !o.slice(k).every((x, i) => x === n[i])) k++;
   const added = next.slice(old.length - k);
-  // Append only when the old text is a prefix, or the 80-line window slid; anything else is a redraw.
+  // Append only when the old text is a prefix, or the `max`-line window slid; anything else is a redraw.
   const append = old.length && k < old.length && added.length && (k === 0 || slid);
   return append ? { mode: "append", added } : { mode: "rebuild", added: [] };
 }
@@ -213,9 +213,9 @@ function pane({ term, lines, bar, chipsEl, fol, fx, task, needs, others, sent, f
     p.refresh();
   };
   p.append = (arr) => {
-    const t = task(), follow = fol.follow || fol.atEnd();
+    const t = task(), follow = fol.follow || fol.atEnd(), max = t.max || R.FALLBACK_MAX;
     arr.forEach((x) => { t.term.push(x); lines.appendChild(lineNode(x, true)); });
-    while (lines.children.length > 80) {
+    while (lines.children.length > max) {
       const f = lines.firstChild, px = f.offsetHeight;
       f.remove();
       t.term.shift();
@@ -452,11 +452,11 @@ function fitFont(term, lines, gauge, cols) {
   return per * drawn;
 }
 // The line over the terminal.
-function caption(noShell, capAt, now) {
+function caption(noShell, capAt, now, max) {
   if (noShell) return "The terminal is not open on the Mac";
   if (!capAt) return "Loading the screen";
   const c = Math.floor((now - capAt) / 1000);
-  return "Last 80 lines, updated " + (c < 2 ? "just now" : c + " s ago");
+  return "Last " + max + " lines, updated " + (c < 2 ? "just now" : c + " s ago");
 }
 
 const api = {
