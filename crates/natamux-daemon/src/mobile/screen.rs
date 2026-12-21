@@ -265,7 +265,10 @@ mod tests {
             lines: Some(lines),
             cursor,
             cursor_shown: true,
-            size: Size { cols: 120, rows: 40 },
+            size: Size {
+                cols: 120,
+                rows: 40,
+            },
             alt: false,
         };
         let bytes = screen_body("1", &read, SCREEN_ROWS).to_string().len();
