@@ -375,3 +375,16 @@ fn names_the_question_its_text_and_who_answered_it() {
     }
     assert_eq!(describe("question.asked", json!({})), "Asked the parent");
 }
+
+#[test]
+fn a_typed_notice_reads_as_its_line() {
+    let line = "Subtask T-0514 cancelled. Run natamux task show T-0514.";
+    assert_eq!(
+        describe("notice.typed", json!({"text": line, "how": "paste"})),
+        line
+    );
+    assert_eq!(
+        describe("notice.typed", json!({"text": "", "how": "baseline"})),
+        "Notice typed"
+    );
+}

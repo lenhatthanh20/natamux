@@ -383,6 +383,7 @@ impl TerminalService {
             set_size(&mut guard, state.size);
         }
         trace(&mut guard, Step::Recv, data);
+        guard.last_typed_at = Some(guard.now());
         write(&mut guard, data);
     }
 

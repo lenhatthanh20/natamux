@@ -11,6 +11,7 @@ pub mod ci_check;
 pub mod files;
 pub mod git;
 pub mod issue;
+pub mod notices;
 pub mod paths;
 pub mod prompts;
 pub mod subtasks_section;

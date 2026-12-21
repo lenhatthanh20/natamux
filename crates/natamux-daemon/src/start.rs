@@ -342,6 +342,14 @@ pub async fn start(
         &stages,
         &scheduler,
     );
+    let notices = services::notice_queue(
+        config,
+        &store,
+        &terminals,
+        &open_shells,
+        &stages,
+        &scheduler,
+    );
     // Before the listen, so no dashboard attaches to a shell before it is known to wait.
     open_shells.start();
     stages.run.load_open_shells();
@@ -359,6 +367,7 @@ pub async fn start(
         issue_linker,
         idle_pause: Arc::clone(&idle_pause),
         questions: Arc::clone(&questions),
+        notices: Arc::clone(&notices),
     };
     let state = app_state(config, home_of(env), store, &scheduler, built);
     crate::agents::access_revoke::watch_tasks(&state);
@@ -370,6 +379,7 @@ pub async fn start(
     stages.run.background(|run| run.resume_agents());
     idle_pause.start();
     questions.start();
+    notices.start();
     Ok(Daemon {
         state,
         scheduler,
@@ -392,6 +402,7 @@ struct Built {
     issue_linker: Arc<crate::github::issue_linker::IssueLinker>,
     idle_pause: Arc<IdlePause>,
     questions: Arc<Questions>,
+    notices: Arc<crate::agents::notices::NoticeQueue>,
 }
 
 fn app_state(
@@ -434,6 +445,7 @@ fn app_state(
         issue_linker: built.issue_linker,
         idle_pause: built.idle_pause,
         questions: built.questions,
+        notices: built.notices,
         mobile: Arc::new(crate::mobile::listener::MobileState::open(&config.data_dir)),
     })
 }
@@ -446,6 +458,7 @@ impl Daemon {
         self.state.issue_linker.stop();
         self.state.idle_pause.stop();
         self.state.questions.stop();
+        self.state.notices.stop();
         self.state.mobile.stop();
         self.state.open_shells.stop();
         self.state.terminals.save_screens();

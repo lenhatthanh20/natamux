@@ -1,0 +1,325 @@
+//! The typing queue (docs/design-delegation.md, sections 3.2, 3.3, 3.6): types the notice,
+//! question and answer lines a receiver task is owed into its main terminal, only when it is idle
+//! and the owner did not type there in the last 3 s, and records each line as one `notice.typed`.
+//! What is owed comes from the event logs at each try (`natamux_stages::notices`), never from
+//! memory.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+
+use natamux_proto::events::task_event::StoredEvent;
+use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::notices::{
+    Act, AgentHere, NOTICE_TYPED, Owed, answer_waited_for, baseline_payload, decide, fold,
+    owed_for_parent, owed_for_subtask, typed_payload,
+};
+use serde_json::Value;
+
+use crate::shared::event_bus::{DaemonMessage, EventBus};
+use crate::shared::scheduler::{Scheduler, TimerId};
+
+/// How long the owner's last key holds a line.
+pub const HOLD_MS: u64 = 3_000;
+
+/// Written once the first start with the queue recorded its baseline.
+pub const BASELINE_FILE: &str = "delegation-baseline";
+
+/// What the queue needs of a receiver's main terminal: the daemon's services, or a fake in tests.
+pub trait NoticeShells: Send + Sync {
+    fn agent_here(&self, task_id: &str) -> AgentHere;
+    /// The owner's last key in the main terminal.
+    fn last_typed_at(&self, task_id: &str) -> Option<u64>;
+    /// Pastes the line and presses Enter.
+    fn paste(&self, task_id: &str, line: &str) -> Result<(), String>;
+    /// Wakes the paused agent with the line as its prompt. False when none is paused there.
+    fn wake(&self, task_id: &str, line: &str) -> Result<bool, String>;
+}
+
+/// What the queue needs of the tasks: the task service, or a fake in tests.
+pub trait NoticeTasks: Send + Sync {
+    /// None when the task is gone.
+    fn task(&self, task_id: &str) -> Option<Task>;
+    fn tasks(&self) -> Vec<Task>;
+    fn subtasks(&self, task_id: &str) -> Vec<Task>;
+    fn events(&self, task_id: &str) -> Vec<StoredEvent>;
+    /// Appends a `notice.typed` event to the task's log.
+    fn record(&self, task_id: &str, payload: Value) -> Result<(), String>;
+}
+
+pub struct NoticeOptions {
+    pub scheduler: Arc<Scheduler>,
+    pub bus: Arc<EventBus>,
+    pub shells: Arc<dyn NoticeShells>,
+    pub tasks: Arc<dyn NoticeTasks>,
+    pub data_dir: PathBuf,
+}
+
+#[derive(Default)]
+struct State {
+    subscription: Option<u64>,
+    /// The hold timer of each receiver (3.3).
+    timers: HashMap<String, TimerId>,
+    /// One lock per receiver: derive, decide, act and record happen under it.
+    gates: HashMap<String, Arc<Mutex<()>>>,
+    stopped: bool,
+}
+
+pub struct NoticeQueue {
+    options: NoticeOptions,
+    state: Mutex<State>,
+    this: Weak<NoticeQueue>,
+}
+
+fn guard<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+impl NoticeQueue {
+    pub fn new(options: NoticeOptions) -> Arc<NoticeQueue> {
+        Arc::new_cyclic(|this| NoticeQueue {
+            options,
+            state: Mutex::new(State::default()),
+            this: this.clone(),
+        })
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        guard(&self.state)
+    }
+
+    /// Records the baseline on the first start, listens to task changes, and tries every task
+    /// that may be owed something (the start pass).
+    pub fn start(&self) {
+        self.state().stopped = false;
+        self.baseline_once();
+        let this = self.this.clone();
+        let id = self.options.bus.subscribe(move |message| {
+            if let Some(this) = this.upgrade() {
+                this.on_message(message);
+            }
+        });
+        self.state().subscription = Some(id);
+        let mut receivers = BTreeSet::new();
+        for task in self.options.tasks.tasks() {
+            if let Some(parent) = task.parent_id {
+                receivers.insert(parent);
+                receivers.insert(task.id);
+            }
+        }
+        for receiver in receivers {
+            self.later(&receiver);
+        }
+    }
+
+    /// No try runs after this. Waits for a try that holds a receiver's lock, so a typed line is
+    /// recorded before the daemon exits (3.6).
+    pub fn stop(&self) {
+        let gates: Vec<Arc<Mutex<()>>> = {
+            let mut state = self.state();
+            state.stopped = true;
+            if let Some(id) = state.subscription.take() {
+                self.options.bus.unsubscribe(id);
+            }
+            for (_, timer) in state.timers.drain() {
+                self.options.scheduler.cancel(timer);
+            }
+            state.gates.values().cloned().collect()
+        };
+        for gate in gates {
+            drop(guard(&gate));
+        }
+    }
+
+    fn on_message(&self, message: &DaemonMessage) {
+        let DaemonMessage::TaskUpdated {
+            task,
+            event,
+            accepted: true,
+            ..
+        } = message
+        else {
+            return;
+        };
+        // The queue's own record changes nothing that is owed.
+        if event.kind == NOTICE_TYPED {
+            return;
+        }
+        self.later(&task.id);
+        if let Some(parent) = &task.parent_id {
+            self.later(parent);
+        }
+    }
+
+    /// A try off the caller's thread: a bus listener or a timer must not wait for a paste.
+    fn later(&self, receiver: &str) {
+        let this = self.this.clone();
+        let receiver = receiver.to_string();
+        self.options.scheduler.off_thread(move || {
+            if let Some(this) = this.upgrade() {
+                this.try_for(&receiver);
+            }
+        });
+    }
+
+    fn gate(&self, receiver: &str) -> Option<Arc<Mutex<()>>> {
+        let mut state = self.state();
+        if state.stopped {
+            return None;
+        }
+        let gate = state.gates.entry(receiver.to_string()).or_default();
+        Some(Arc::clone(gate))
+    }
+
+    /// One try for a receiver: derive what is owed, decide, type, record.
+    pub fn try_for(&self, receiver: &str) {
+        let Some(gate) = self.gate(receiver) else {
+            return;
+        };
+        let _held = guard(&gate);
+        if self.state().stopped {
+            return;
+        }
+        let tasks = &self.options.tasks;
+        let Some(task) = tasks.task(receiver) else {
+            return;
+        };
+        let events = tasks.events(receiver);
+        let owed = self.owed(&task, &events);
+        if owed.is_empty() {
+            return;
+        }
+        let agent = match task.state {
+            TaskState::Idle | TaskState::NeedsInput => self.options.shells.agent_here(receiver),
+            _ => AgentHere::None,
+        };
+        let act = decide(task.state, agent, answer_waited_for(&events, &owed));
+        if matches!(act, Act::Paste | Act::Wake) && self.held_by_typing(receiver) {
+            return;
+        }
+        self.act(receiver, act, &owed);
+    }
+
+    fn owed(&self, task: &Task, events: &[StoredEvent]) -> Owed {
+        let mut owed = Owed::default();
+        if task.parent_id.is_some() {
+            owed.extend(owed_for_subtask(task, events));
+        }
+        let subtasks = self.with_events(&task.id);
+        if !subtasks.is_empty() {
+            owed.extend(owed_for_parent(events, &subtasks));
+        }
+        owed
+    }
+
+    /// The subtasks of a task, each with its log.
+    fn with_events(&self, task_id: &str) -> Vec<(Task, Vec<StoredEvent>)> {
+        let tasks = &self.options.tasks;
+        let subtasks = tasks.subtasks(task_id).into_iter();
+        subtasks
+            .map(|subtask| {
+                let events = tasks.events(&subtask.id);
+                (subtask, events)
+            })
+            .collect()
+    }
+
+    /// The owner typed in the last 3 s: one timer for 3 s after that key, which tries again.
+    fn held_by_typing(&self, receiver: &str) -> bool {
+        let Some(at) = self.options.shells.last_typed_at(receiver) else {
+            return false;
+        };
+        let scheduler = &self.options.scheduler;
+        let free_at = at.saturating_add(HOLD_MS);
+        let now = scheduler.now();
+        if now >= free_at {
+            return false;
+        }
+        let this = self.this.clone();
+        let id = receiver.to_string();
+        let timer = scheduler.after(free_at - now, move || {
+            if let Some(this) = this.upgrade() {
+                this.state().timers.remove(&id);
+                this.later(&id);
+            }
+        });
+        let mut state = self.state();
+        if state.stopped {
+            scheduler.cancel(timer);
+        } else if let Some(old) = state.timers.insert(receiver.to_string(), timer) {
+            scheduler.cancel(old);
+        }
+        true
+    }
+
+    /// Types first and records right after; a failed paste or wake records nothing, so the line
+    /// stays owed for the next trigger.
+    fn act(&self, receiver: &str, act: Act, owed: &Owed) {
+        let Some(how) = act.how() else {
+            return;
+        };
+        let line = fold(owed);
+        let shells = &self.options.shells;
+        let typed = match act {
+            Act::Paste => shells.paste(receiver, &line).map(|()| true),
+            Act::Wake => shells.wake(receiver, &line),
+            Act::Record | Act::Hold => Ok(true),
+        };
+        match typed {
+            Ok(true) => {
+                let payload = typed_payload(owed, how);
+                if let Err(error) = self.options.tasks.record(receiver, payload) {
+                    eprintln!("The notice typed into {receiver} is not logged: {error}");
+                }
+            }
+            Ok(false) => eprintln!("No paused agent in {receiver} took the notice; it waits"),
+            Err(error) => eprintln!("The notice for {receiver} is not typed: {error}"),
+        }
+    }
+
+    /// The first start with the queue: each parent records its current subtask states and old
+    /// questions as seen, so no old state is typed (3.6). Then the file says it is done.
+    fn baseline_once(&self) {
+        let file = self.options.data_dir.join(BASELINE_FILE);
+        if file.exists() {
+            return;
+        }
+        let tasks = &self.options.tasks;
+        let parents: BTreeSet<String> = tasks
+            .tasks()
+            .into_iter()
+            .filter_map(|task| task.parent_id)
+            .filter(|parent| tasks.task(parent).is_some())
+            .collect();
+        let mut all_logged = true;
+        for parent in parents {
+            let subtasks = self.with_events(&parent);
+            if let Err(error) = tasks.record(&parent, baseline_payload(&subtasks)) {
+                eprintln!("The notice baseline of {parent} is not logged: {error}");
+                all_logged = false;
+            }
+        }
+        // A failed record tries the whole baseline again at the next start.
+        if all_logged && let Err(error) = std::fs::write(&file, "1\n") {
+            eprintln!("{} is not written: {error}", file.display());
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "notices_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "notices_start_tests.rs"]
+mod start_tests;
+
+#[cfg(test)]
+#[path = "notices_store_tests.rs"]
+mod store_tests;
+
+#[cfg(test)]
+#[path = "notices_questions_tests.rs"]
+mod questions_tests;

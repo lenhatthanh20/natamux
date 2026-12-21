@@ -114,6 +114,7 @@ pub fn spawn_session(new: NewSession<'_>) -> Result<SessionRef, TerminalError> {
             idle_timer: None,
             pending: VecDeque::new(),
             last_write: None,
+            last_typed_at: None,
             write_timer: None,
             trace_input: new.trace_input,
             traced_at: None,

@@ -41,4 +41,16 @@ impl TerminalService {
         submit(&mut guard);
         Ok(())
     }
+
+    /// Whether the owner typed in the shell in the last `ms`. Only a client `input` counts.
+    pub fn typed_within(&self, task_id: &str, terminal: &str, ms: u64) -> bool {
+        self.last_typed_at(task_id, terminal)
+            .is_some_and(|at| self.inner.now() < at.saturating_add(ms))
+    }
+
+    /// The owner's last key in the shell, None when never typed or the shell is gone.
+    pub fn last_typed_at(&self, task_id: &str, terminal: &str) -> Option<u64> {
+        let session = self.inner.get(task_id, terminal)?;
+        lock(&session).last_typed_at
+    }
 }

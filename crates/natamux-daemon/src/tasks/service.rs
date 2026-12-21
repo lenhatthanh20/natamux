@@ -268,6 +268,14 @@ impl TaskService {
         })
     }
 
+    pub fn subtasks_of(&self, task_id: &str) -> TaskResult<Vec<Task>> {
+        self.scan_folder();
+        self.with(|store| {
+            store.sync.check_folder();
+            Ok(store.subtasks(task_id))
+        })
+    }
+
     pub fn workspace_list(&self) -> TaskResult<Vec<crate::tasks::store::WorkspaceRef>> {
         self.scan_folder();
         self.with(|store| Ok(store.workspace_list()))
@@ -456,6 +464,16 @@ impl TaskService {
         source: &str,
     ) -> TaskResult<Task> {
         self.with(|store| store.record_event(task_id, kind, payload, source))
+    }
+
+    pub fn record_note(
+        &self,
+        task_id: &str,
+        kind: &str,
+        payload: Value,
+        source: &str,
+    ) -> TaskResult<Task> {
+        self.with(|store| store.record_note(task_id, kind, payload, source))
     }
 
     pub fn record_activity(&self, task_id: &str, options: ActivityOptions) -> TaskResult<bool> {

@@ -172,6 +172,9 @@ pub struct Session {
     pub idle_timer: Option<TimerId>,
     pub pending: VecDeque<Input>,
     pub last_write: Option<(u64, InputKind)>,
+    /// The owner's last key, from a client `input`. `last_write` cannot serve: daemon writes set
+    /// it too.
+    pub last_typed_at: Option<u64>,
     pub write_timer: Option<TimerId>,
     /// `NATAMUX_INPUT_TRACE=1`, see `input_trace`, and when it last logged a line.
     pub trace_input: bool,
