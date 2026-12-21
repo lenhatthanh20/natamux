@@ -283,7 +283,7 @@ fn group_lane_after_restart(end: impl Fn(&Fixture, &str)) {
 /// agent of a stage that was over came back.
 #[test]
 fn drops_the_kept_shell_of_a_group_lane_after_a_restart_when_its_subtask_is_done() {
-    group_lane_after_restart(|f, id| finish(f, id));
+    group_lane_after_restart(finish);
 }
 
 #[test]
