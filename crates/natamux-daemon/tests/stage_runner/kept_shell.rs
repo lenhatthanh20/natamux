@@ -289,10 +289,7 @@ fn drops_the_kept_shell_of_a_group_lane_after_a_restart_when_its_subtask_is_done
 #[test]
 fn drops_the_kept_shell_of_a_group_lane_after_a_restart_when_its_subtask_is_cancelled() {
     group_lane_after_restart(|f, id| {
-        f.apply(
-            id,
-            json!({ "source": "human", "type": "task.cancelled" }),
-        );
+        f.apply(id, json!({ "source": "human", "type": "task.cancelled" }));
     });
 }
 

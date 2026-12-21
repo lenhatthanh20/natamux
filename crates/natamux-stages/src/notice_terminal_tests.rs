@@ -81,8 +81,16 @@ fn no_subtask_with_a_terminal_records_none() {
 fn an_answer_goes_to_the_terminal_its_question_was_asked_from() {
     let events = vec![
         on(1, "task.created", json!({})),
-        on(2, "question.asked", json!({ "id": "T-0512/q1", "terminal": "8" })),
-        on(3, "question.asked", json!({ "id": "T-0512/q2", "terminal": "9" })),
+        on(
+            2,
+            "question.asked",
+            json!({ "id": "T-0512/q1", "terminal": "8" }),
+        ),
+        on(
+            3,
+            "question.asked",
+            json!({ "id": "T-0512/q2", "terminal": "9" }),
+        ),
         on(4, "question.asked", json!({ "id": "T-0512/q3" })),
     ];
     let mut owed = Owed::default();
@@ -98,5 +106,8 @@ fn an_answer_goes_to_the_terminal_its_question_was_asked_from() {
 fn notices_use_the_subtasks_terminal() {
     let subtasks = vec![made("T-0501", TaskState::Done, Some("8"))];
     let owed = Owed::default();
-    assert_eq!(recorded_terminal(&[], &subtasks, &owed).as_deref(), Some("8"));
+    assert_eq!(
+        recorded_terminal(&[], &subtasks, &owed).as_deref(),
+        Some("8")
+    );
 }

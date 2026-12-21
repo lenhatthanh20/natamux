@@ -225,7 +225,16 @@ fn keeps_the_project_order_inside_a_branch() {
     let branchy = branchy(&fx);
     let text = format!("Stages must keep the project order: {BRANCH_LIST}.");
 
-    assert_eq!(err_text(create_picked(&branchy, json!(["docs", "implement"]))), text);
-    assert_eq!(err_text(create_picked(&branchy, json!(["deep", "a"]))), text);
-    assert_eq!(err_text(create_picked(&branchy, json!(["after-plan", "docs"]))), text);
+    assert_eq!(
+        err_text(create_picked(&branchy, json!(["docs", "implement"]))),
+        text
+    );
+    assert_eq!(
+        err_text(create_picked(&branchy, json!(["deep", "a"]))),
+        text
+    );
+    assert_eq!(
+        err_text(create_picked(&branchy, json!(["after-plan", "docs"]))),
+        text
+    );
 }

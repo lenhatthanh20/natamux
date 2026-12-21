@@ -5,7 +5,9 @@ use std::collections::{HashMap, HashSet};
 
 use natamux_agents::launch::LAST_SESSION;
 use natamux_core::js::iso_from_millis;
-use natamux_core::stages::terminal_lane::{stage_agent, stage_of_terminal, terminal_of_stage_pinned};
+use natamux_core::stages::terminal_lane::{
+    stage_agent, stage_of_terminal, terminal_of_stage_pinned,
+};
 use natamux_proto::stages::position::step_to_run;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::ended::EndedShell;

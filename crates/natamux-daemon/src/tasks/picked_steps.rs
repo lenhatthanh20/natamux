@@ -119,7 +119,11 @@ fn refs_of(picks: &[Pick], active: &[Step]) -> Vec<StepRef> {
     let mut at = 0;
     while at < picks.len() {
         let top = picks[at].top;
-        let end = picks[at..].iter().take_while(|pick| pick.top == top).count() + at;
+        let end = picks[at..]
+            .iter()
+            .take_while(|pick| pick.top == top)
+            .count()
+            + at;
         let same = &picks[at..end];
         at = end;
         match (&active[top], &same[0].take) {

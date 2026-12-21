@@ -371,9 +371,18 @@ async fn keeps_the_terminal_of_the_maker_in_the_created_event_of_a_subtask() {
     let (_, top) = create(&d, json!({ "title": "Top", "terminal": "8" })).await;
 
     assert_eq!(status, 201, "{body}");
-    assert_eq!(created_payload(&d, "T-0002").await, json!({ "parentTerminal": "8" }));
-    assert_eq!(created_payload(&d, plain["task"]["id"].as_str().unwrap()).await, json!({}));
-    assert_eq!(created_payload(&d, top["task"]["id"].as_str().unwrap()).await, json!({}));
+    assert_eq!(
+        created_payload(&d, "T-0002").await,
+        json!({ "parentTerminal": "8" })
+    );
+    assert_eq!(
+        created_payload(&d, plain["task"]["id"].as_str().unwrap()).await,
+        json!({})
+    );
+    assert_eq!(
+        created_payload(&d, top["task"]["id"].as_str().unwrap()).await,
+        json!({})
+    );
 }
 
 /// T-0511 7: a bad terminal is a 400 at `terminal` and makes no task.

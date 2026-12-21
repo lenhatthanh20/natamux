@@ -102,10 +102,7 @@ fn an_over_stage_without_its_agent_falls_back_to_the_stage_at_work() {
 #[test]
 fn with_no_stage_at_work_the_fallback_is_terminal_1() {
     let task = parent("gone", TaskState::Idle, json!({}));
-    assert_eq!(
-        pick(&task, Some("8"), &[]),
-        receiver("1", TaskState::Idle)
-    );
+    assert_eq!(pick(&task, Some("8"), &[]), receiver("1", TaskState::Idle));
 }
 
 /// 11c: a hand terminal (the owner ran the command in Terminal 3 by hand) is never typed into.

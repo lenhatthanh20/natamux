@@ -172,7 +172,9 @@ impl StageRun {
             .collect();
         let kept = self.kept_terminals(task_id);
         // Only steps up to the current one have started.
-        let stages = steps[..=current_index].iter().flat_map(|step| step.stages());
+        let stages = steps[..=current_index]
+            .iter()
+            .flat_map(|step| step.stages());
         for stage in stages {
             let command = stage.kind == StageKind::Testing && stage.command.is_some();
             if stage.end_shell != Some(true) || command {
