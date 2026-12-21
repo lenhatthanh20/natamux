@@ -12,6 +12,7 @@ use crate::format::{DEFAULT_URL, usage};
 use crate::hook::run_hook_command;
 use crate::hooks::claude_code_hook_settings;
 use crate::statusline::run_statusline;
+use crate::task_execute::{NoAgent, take_parent_agent};
 
 pub const EXIT_OK: u8 = 0;
 pub const EXIT_FAILED: u8 = 1;
@@ -158,6 +159,17 @@ pub async fn run_cli<T: Transport>(
         return EXIT_FAILED;
     }
     let client = DaemonClient::new(&base_url, connect(&base_url, token));
+    match take_parent_agent(&mut command, &client).await {
+        Ok(()) => {}
+        Err(NoAgent::Failed(message)) => {
+            io.stderr(&format!("Error: {message}\n"));
+            return EXIT_FAILED;
+        }
+        Err(NoAgent::Usage(message)) => {
+            io.stderr(&format!("{message}\n"));
+            return EXIT_USAGE;
+        }
+    }
     match execute(&command, &client, io, env).await {
         Ok(()) => EXIT_OK,
         Err(message) => {

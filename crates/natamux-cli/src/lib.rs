@@ -16,6 +16,8 @@ pub mod run;
 pub mod security_command;
 mod statusline;
 pub mod support_command;
+mod task_command;
+mod task_execute;
 
 use std::io::{IsTerminal, Read, Write};
 use std::process::ExitCode;

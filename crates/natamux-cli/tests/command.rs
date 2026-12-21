@@ -97,6 +97,8 @@ fn reads_every_option() {
             repo: None,
             parent_id: None,
             json: true,
+            start: false,
+            stages: None,
         })
     );
 }

@@ -65,6 +65,8 @@ const OPTIONS: &[Spec] = &[
     spec("tree", Kind::Text),
     spec("port", Kind::Text),
     spec("host", Kind::Texts),
+    spec("start", Kind::Flag),
+    spec("stages", Kind::Text),
     spec("summary", Kind::Text),
 ];
 

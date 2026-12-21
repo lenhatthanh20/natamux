@@ -7,6 +7,7 @@
 
 mod agent_routes;
 mod agent_scope;
+mod agent_subtask_start;
 mod agents;
 mod blame;
 mod branch_names;
@@ -40,6 +41,7 @@ mod server;
 mod socket;
 mod stage_files;
 mod stages;
+mod subtask_agent;
 mod symbol_usages;
 mod task_events;
 mod task_extras;

@@ -10,6 +10,7 @@ mod apply_branch;
 mod apply_event;
 mod apply_group;
 mod broken_file;
+mod create_stages;
 mod create_task;
 mod event_log_files;
 mod init;

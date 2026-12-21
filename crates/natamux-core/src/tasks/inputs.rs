@@ -71,6 +71,18 @@ pub fn create_task_input(value: Option<&Value>) -> Result<Map<String, Value>, Zo
                 one_of(Some(mode), &path("mode"), &["single-agent"], issues).map(Value::from),
             );
         }
+        // Step ids of the project; the task service checks them against its settings.
+        if let Some(stages) = map.get("stages") {
+            let length = Length {
+                min: Some(1),
+                max: None,
+            };
+            let id = |each: &Value, at_path: &[Value], issues: &mut Issues| {
+                string(Some(each), at_path, &[Rule::Min(1)], issues)
+            };
+            let ids = array(Some(stages), &path("stages"), length, issues, id);
+            put(out, "stages", ids.map(Value::from));
+        }
         let depends_on = defaulted(map.get("dependsOn"), json!([]), |v| {
             task_ids(v, &path("dependsOn"), issues)
         });

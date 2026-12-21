@@ -1,0 +1,216 @@
+//! T-0506: `task create --start --stages` (design 6.1, 6.5, 6.6).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use natamux_cli::command::{Command, NewTask, parse_command};
+use natamux_cli::run::{EXIT_FAILED, EXIT_OK, EXIT_USAGE};
+use natamux_proto::tasks::task::Task;
+use serde_json::{Value, json};
+use support::*;
+
+const URL: &str = "http://127.0.0.1:4317";
+
+fn parsed(argv: &[&str]) -> NewTask {
+    let argv: Vec<String> = argv.iter().map(|arg| arg.to_string()).collect();
+    let Ok(Command::TaskCreate(task)) = parse_command(&argv) else {
+        panic!("not task.create: {argv:?}");
+    };
+    task
+}
+
+/// The parent T-0001 with `agent`, the new subtask T-0002, and its start.
+fn daemon(agent: Option<&'static str>) -> impl Fn(&Call) -> Reply {
+    move |call| match (call.method.as_str(), call.url.trim_start_matches(URL)) {
+        ("GET", "/tasks/T-0001") => {
+            let parent = make_task_with(|task| task.agent = agent.map(String::from));
+            task_reply(&parent)
+        }
+        ("POST", "/tasks") => task_created(&child()),
+        ("POST", "/tasks/T-0002/agent") => task_reply(&started()),
+        _ => json_status(404, json!({"message": "unexpected call"})),
+    }
+}
+
+fn child() -> Task {
+    make_task_with(|task| {
+        task.id = "T-0002".into();
+        task.title = "Part".into();
+        task.parent_id = Some("T-0001".into());
+    })
+}
+
+fn started() -> Task {
+    make_task_with(|task| {
+        task.id = "T-0002".into();
+        task.title = "Part".into();
+        task.agent = Some("gemini".into());
+        task.workspace = Some("/work/T-0002".into());
+    })
+}
+
+const START: [&str; 8] = [
+    "task",
+    "create",
+    "Part",
+    "--parent",
+    "T-0001",
+    "--start",
+    "--stages",
+    "implement,review",
+];
+
+/// L1.
+#[test]
+fn reads_start_and_stages() {
+    let task = parsed(&START);
+    assert!(task.start);
+    assert_eq!(
+        task.stages,
+        Some(vec!["implement".to_string(), "review".to_string()])
+    );
+    let task = parsed(&["task", "create", "x", "--stages", " implement , review "]);
+    assert_eq!(
+        task.stages,
+        Some(vec!["implement".to_string(), "review".to_string()])
+    );
+    let task = parsed(&["task", "create", "x"]);
+    assert!(!task.start);
+    assert_eq!(task.stages, None);
+}
+
+/// L1: an empty id is a usage error.
+#[test]
+fn refuses_an_empty_stage_id() {
+    let wanted = "Give stage ids: --stages implement,review";
+    for stages in ["a,,b", "implement,"] {
+        let result = run(&["task", "create", "x", "--stages", stages], |_| {
+            json_reply(json!({}))
+        });
+        assert_eq!(result.code, EXIT_USAGE, "{stages:?}");
+        assert!(
+            result.stderr.contains(wanted),
+            "{stages:?}: {}",
+            result.stderr
+        );
+        assert!(result.calls.is_empty());
+    }
+}
+
+/// L2: the parent's agent, the stages, then the start with no base or branch.
+#[test]
+fn starts_the_subtask_with_the_agent_of_its_parent() {
+    let result = run(&START, daemon(Some("gemini")));
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(
+        result.lines(),
+        [
+            format!("GET {URL}/tasks/T-0001"),
+            format!("POST {URL}/tasks"),
+            format!("POST {URL}/tasks/T-0002/agent"),
+        ]
+    );
+    let created = result.calls[1].json().unwrap();
+    assert_has(
+        &created,
+        &json!({
+            "parentId": "T-0001",
+            "agent": "gemini",
+            "stages": ["implement", "review"],
+        }),
+    );
+    let start = result.calls[2].json().unwrap();
+    assert_eq!(start, json!({"agent": "gemini"}));
+    assert_eq!(
+        result.stdout,
+        "Created T-0002  Part\nStarted gemini in the terminal of T-0002\n"
+    );
+}
+
+/// L3: `--agent` wins, and the parent is not read.
+#[test]
+fn an_agent_option_wins_over_the_parent() {
+    let mut argv = START.to_vec();
+    argv.extend(["--agent", "codex"]);
+    let result = run(&argv, daemon(Some("gemini")));
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(
+        result.lines(),
+        [
+            format!("POST {URL}/tasks"),
+            format!("POST {URL}/tasks/T-0002/agent"),
+        ]
+    );
+    assert_has(&result.calls[0].json().unwrap(), &json!({"agent": "codex"}));
+    assert_eq!(result.calls[1].json().unwrap(), json!({"agent": "codex"}));
+    let tail = "Started codex in the terminal of T-0002\n";
+    assert!(result.stdout.ends_with(tail));
+}
+
+/// L4: a parent with no agent and no `--agent`: nothing is made.
+#[test]
+fn a_parent_without_an_agent_is_a_usage_error() {
+    let result = run(&START, daemon(None));
+    assert_eq!(result.code, EXIT_USAGE);
+    assert_eq!(
+        result.stderr,
+        "T-0001 has no agent to copy. Add --agent <name>.\n"
+    );
+    assert_eq!(result.lines(), [format!("GET {URL}/tasks/T-0001")]);
+}
+
+/// L5: no parent and no `--agent`: no call.
+#[test]
+fn a_start_without_a_parent_needs_an_agent() {
+    let result = run(&["task", "create", "x", "--start"], |_| {
+        json_reply(json!({}))
+    });
+    assert_eq!(result.code, EXIT_USAGE);
+    let wanted = "Add --agent <name> to start a task that has no parent.";
+    assert!(result.stderr.contains(wanted));
+    assert!(result.calls.is_empty());
+}
+
+/// L6: the task is made, the start fails: exit 1 with how to start it by hand.
+#[test]
+fn says_how_to_start_a_task_that_did_not_start() {
+    let result = run(&START, |call| {
+        if call.url.ends_with("/agent") {
+            return json_status(409, json!({"message": "The branch is in use"}));
+        }
+        daemon(Some("gemini"))(call)
+    });
+    assert_eq!(result.code, EXIT_FAILED);
+    assert_eq!(result.stdout, "Created T-0002  Part\n");
+    assert_eq!(
+        result.stderr,
+        "Error: T-0002 was made but did not start: The branch is in use. \
+         Start it with natamux agent start T-0002 --agent gemini.\n"
+    );
+}
+
+/// L7: without `--start`, one call and no `stages` key.
+#[test]
+fn without_start_only_makes_the_task() {
+    let result = run(
+        &["task", "create", "Part", "--parent", "T-0001"],
+        daemon(Some("gemini")),
+    );
+    assert_eq!(result.code, EXIT_OK);
+    assert_eq!(result.lines(), [format!("POST {URL}/tasks")]);
+    let body = result.calls[0].json().unwrap();
+    assert!(body.get("stages").is_none());
+    assert!(body.get("agent").is_none());
+    assert_eq!(result.stdout, "Created T-0002  Part\n");
+}
+
+/// L8: `--json --start` prints the started task only.
+#[test]
+fn prints_the_started_task_with_json() {
+    let mut argv = START.to_vec();
+    argv.push("--json");
+    let result = run(&argv, daemon(Some("gemini")));
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    let printed: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(printed, serde_json::to_value(started()).unwrap());
+}

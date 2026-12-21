@@ -181,3 +181,27 @@ fn fails_the_stage_when_the_pull_fails() {
     );
     assert!(f.ptys().is_empty());
 }
+
+/// T-0506 F3 (design 6.6): `task create --start` makes the workspace, then the agent does not
+/// start. The start fails, the workspace stays and no agent runs.
+#[test]
+fn keeps_the_workspace_of_a_subtask_whose_agent_does_not_start() {
+    let f = Fixture::new();
+    let parent = f.created(json!({ "title": "Export", "agent": "claude-code" }));
+    let child = f.created(json!({ "title": "Part A", "parentId": parent.id }));
+    f.fail_spawn(|_, _| true);
+    let make = || {
+        f.with_workspace(&child.id);
+        Ok(())
+    };
+
+    let started = f
+        .runner
+        .run
+        .start_by_hand(&child.id, "claude-code", None, Some(&make));
+    f.settle();
+
+    assert!(started.is_err(), "{started:?}");
+    assert!(f.task(&child.id).workspace.is_some());
+    assert!(!f.runner.run.agent_runs(&child.id, "1"));
+}
