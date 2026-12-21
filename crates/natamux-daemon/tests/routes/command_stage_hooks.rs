@@ -62,7 +62,13 @@ async fn pass_with(d: &TestDaemon, stage: &str, ticket: &str) -> (u16, String) {
     let headers = [("x-natamux-stage-ticket", ticket)];
     let path = "/tasks/T-0001/stage";
     let (status, _, answer) = d
-        .exchange_with(Method::POST, path, Some(&agent_token), &headers, Some(&body))
+        .exchange_with(
+            Method::POST,
+            path,
+            Some(&agent_token),
+            &headers,
+            Some(&body),
+        )
         .await;
     (status, String::from_utf8_lossy(&answer).into_owned())
 }
@@ -128,7 +134,9 @@ async fn an_accepted_pass_keeps_the_ticket_of_the_next_command_stage() {
     ]);
     let d = at_testing("command-stage-next-ticket", stages).await;
     // A command of a project runs only once its commands are approved.
-    let (status, trust) = d.call(Method::GET, "/repos/default/trust", Some(TOKEN)).await;
+    let (status, trust) = d
+        .call(Method::GET, "/repos/default/trust", Some(TOKEN))
+        .await;
     assert_eq!(status, 200, "{trust}");
     let approve = json!({ "hash": trust["hash"] });
     let (status, answer) = d
