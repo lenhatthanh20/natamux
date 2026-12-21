@@ -44,7 +44,7 @@ pub(crate) fn output(
 
 /// The terminal the command runs in, when it is a terminal of that task. Inside a group it tells
 /// the daemon which stage the agent there works on.
-fn terminal_of(env: &Env, task_id: &str) -> Option<String> {
+pub(crate) fn terminal_of(env: &Env, task_id: &str) -> Option<String> {
     let terminal = env.trimmed("NATAMUX_TERMINAL")?;
     (env.trimmed("NATAMUX_TASK_ID") == Some(task_id)).then(|| terminal.to_string())
 }

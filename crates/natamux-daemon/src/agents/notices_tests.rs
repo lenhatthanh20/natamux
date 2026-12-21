@@ -29,6 +29,16 @@ pub(super) fn temp_dir() -> TempDir {
 
 pub(super) type PasteHook = Box<dyn Fn() + Send>;
 
+/// The key of a terminal in the fake's maps: the task id for Terminal 1, so the older tests read
+/// as before; `task@terminal` for any other.
+pub(super) fn at(task_id: &str, terminal: &str) -> String {
+    if terminal == "1" {
+        task_id.into()
+    } else {
+        format!("{task_id}@{terminal}")
+    }
+}
+
 #[derive(Default)]
 pub(super) struct FakeShells {
     pub(super) agents: Mutex<HashMap<String, AgentHere>>,
@@ -39,42 +49,58 @@ pub(super) struct FakeShells {
     pub(super) woken: Mutex<Vec<(String, String)>>,
     pub(super) fail: Mutex<bool>,
     pub(super) paste_hook: Mutex<Option<PasteHook>>,
+    /// The recorded terminal each try passed, by task.
+    pub(super) recorded: Mutex<Vec<(String, Option<String>)>>,
+    /// The state a receiver terminal decides on, by `at`; else the task state.
+    pub(super) lane_states: Mutex<HashMap<String, TaskState>>,
 }
 
 impl NoticeShells for FakeShells {
-    fn agent_here(&self, task_id: &str) -> AgentHere {
+    fn receiver(&self, task: &Task, recorded: Option<&str>) -> Receiver {
+        guard(&self.recorded).push((task.id.clone(), recorded.map(String::from)));
+        let terminal = recorded.unwrap_or("1").to_string();
+        let lanes = guard(&self.lane_states);
+        let state = lanes.get(&at(&task.id, &terminal)).copied();
+        Receiver {
+            state: state.unwrap_or(task.state),
+            terminal,
+        }
+    }
+
+    fn agent_here(&self, task_id: &str, terminal: &str) -> AgentHere {
         let agents = guard(&self.agents);
-        agents.get(task_id).copied().unwrap_or(AgentHere::None)
+        let agent = agents.get(&at(task_id, terminal)).copied();
+        agent.unwrap_or(AgentHere::None)
     }
 
-    fn last_typed_at(&self, task_id: &str) -> Option<u64> {
-        guard(&self.typed_at).get(task_id).copied()
+    fn last_typed_at(&self, task_id: &str, terminal: &str) -> Option<u64> {
+        guard(&self.typed_at).get(&at(task_id, terminal)).copied()
     }
 
-    fn has_draft(&self, task_id: &str) -> bool {
-        guard(&self.drafts).contains(task_id)
+    fn has_draft(&self, task_id: &str, terminal: &str) -> bool {
+        guard(&self.drafts).contains(&at(task_id, terminal))
     }
 
-    fn ready_at(&self, task_id: &str) -> Option<u64> {
-        guard(&self.ready_at).get(task_id).copied()
+    fn ready_at(&self, task_id: &str, terminal: &str) -> Option<u64> {
+        guard(&self.ready_at).get(&at(task_id, terminal)).copied()
     }
 
-    fn paste(&self, task_id: &str, line: &str) -> Result<(), String> {
+    fn paste(&self, task_id: &str, terminal: &str, line: &str) -> Result<(), String> {
         if let Some(hook) = guard(&self.paste_hook).as_ref() {
             hook();
         }
         if *guard(&self.fail) {
             return Err("no terminal".into());
         }
-        guard(&self.pasted).push((task_id.into(), line.into()));
+        guard(&self.pasted).push((at(task_id, terminal), line.into()));
         Ok(())
     }
 
-    fn wake(&self, task_id: &str, line: &str) -> Result<bool, String> {
+    fn wake(&self, task_id: &str, terminal: &str, line: &str) -> Result<bool, String> {
         if *guard(&self.fail) {
             return Err("no session".into());
         }
-        guard(&self.woken).push((task_id.into(), line.into()));
+        guard(&self.woken).push((at(task_id, terminal), line.into()));
         Ok(true)
     }
 }

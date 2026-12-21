@@ -19,7 +19,7 @@ natamux task create "<title>" --parent <own id> --start --stages implement,revie
 
 - `--start` makes the subtask's workspace and starts its agent at once. Add `--agent <name>` for another agent than the parent's.
 - The subtask starts from the parent's branch. Its pull request goes into the parent's branch.
-- `--stages` runs only those stages of the project, in project order, whatever order you write them in.
+- `--stages` runs only those stages of the project, in project order, whatever order you write them in. A group or branch id takes the whole group or branch. The id of a stage inside a group, such as `implement` in `build (test-spec, implement)`, takes only that stage.
 - A task has at most 5 open subtasks. A sixth is refused with:
 
   ```text
@@ -32,7 +32,7 @@ See [Subtasks](/docs/concepts/tasks/#subtasks) for the rest, and [Commands](/doc
 
 ## What the parent hears
 
-When a subtask is done, fails, is cancelled or waits for you, Natamux types one line into the parent's Terminal 1, as a prompt for its agent:
+When a subtask is done, fails, is cancelled or waits for you, Natamux types one line into the terminal of the agent that made the subtasks, as a prompt for that agent. That is Terminal 1 for a plain task, or the stage terminal where the agent ran `natamux task create`:
 
 | Event | Example line |
 |---|---|
@@ -51,6 +51,8 @@ When Natamux types:
 - Never during a turn, and never while the parent waits for you (needs input). The line waits until the turn ends.
 - Never in the 3 seconds after your last key in that terminal, and never while you left text in its prompt without sending it, so the line does not join what you type. Send or clear your text (Enter, Ctrl+C or Backspace) and the line comes.
 - Several lines owed at once become one line, joined by ` | `.
+
+If you close that terminal with the x button while its stage works, nothing is typed: the lines show in the activity list and the subtasks' questions come to you. They do not move to Terminal 1.
 
 A parent with no agent gets nothing typed: the line shows only in the activity list. A daemon restart loses nothing: owed lines come from the task logs, and a typed line is not typed again. After a restart the line waits until the parent's agent is back and has loaded.
 
@@ -117,6 +119,8 @@ Natamux rewrites only this section, when a subtask is made, changes state, repor
 
 ## When the parent goes on
 
+The parent's agent waits in its stage and runs `natamux done` only after its subtasks are done or cancelled. Natamux says so in the output of `natamux task create --parent`. While it waits, notices and questions reach it at once. If it runs `natamux done` earlier, lines are held until its next stage starts, and its stage shell stays open until the last subtask ends.
+
 The parent's next stage starts when every open subtask is done or cancelled. See [Subtasks](/docs/concepts/tasks/#subtasks).
 
 ## Limits
@@ -124,7 +128,7 @@ The parent's next stage starts when every open subtask is done or cancelled. See
 - One level only: a subtask cannot have subtasks.
 - An agent cannot [fan out](/docs/guides/fan-out/) a task. Only you can.
 - An agent acts only on its own task and its direct subtasks.
-- Only the parent's Terminal 1 gets lines.
+- Only one terminal of the parent gets lines: the one of the agent that made the newest subtask.
 
 ## Example
 
@@ -133,7 +137,7 @@ The parent's prompt, written by you:
 ```text
 Split this task into three parts: the API, the client and the docs.
 Start a subtask for each with implement and review stages.
-Answer their questions. When all are done, check the results in context.md.
+Answer their questions. Wait until all are done, then check the results in context.md and report.
 ```
 
 The commands, in order:
@@ -151,6 +155,6 @@ natamux reply T-0502/q1 "Use the REST API."                  # in T-0500
 # Each subtask reports its stage with a summary.
 natamux done --summary "Client uses the REST API. Tests added."   # in T-0502
 
-# The parent reports its own stage. Its next stage waits for the subtasks.
+# The parent waits until all three are done, then reports its own stage.
 natamux done                                                      # in T-0500
 ```

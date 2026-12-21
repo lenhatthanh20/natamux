@@ -4,8 +4,9 @@
 use std::sync::Arc;
 
 use hyper::StatusCode;
+use natamux_core::formats::TERMINAL;
 use natamux_core::tasks::inputs::task_id_param;
-use natamux_core::zod::{Issues, Pattern, Rule, ZodError, invalid_type, object, one_of, string};
+use natamux_core::zod::{Issues, Rule, ZodError, invalid_type, object, one_of, string};
 use natamux_proto::stages::actions::STAGE_TICKET_HEADER;
 use natamux_stages::actions::{AGENT_REFUSED_ACTIONS, STAGE_ACTIONS, StageAction};
 use natamux_stages::files::{
@@ -37,19 +38,6 @@ pub async fn stage_answer(
 fn to_value<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
-
-fn is_terminal_name(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    (1..=3).contains(&bytes.len())
-        && (b'1'..=b'9').contains(&bytes[0])
-        && bytes[1..].iter().all(u8::is_ascii_digit)
-}
-
-const TERMINAL: Pattern = Pattern {
-    test: is_terminal_name,
-    source: "^[1-9]\\d{0,2}$",
-    message: None,
-};
 
 fn optional_string(
     map: &serde_json::Map<String, Value>,

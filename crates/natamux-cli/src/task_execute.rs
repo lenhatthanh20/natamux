@@ -2,7 +2,7 @@
 
 use crate::command::{Command, NewTask};
 use crate::daemon::{ContextBody, CreateTaskRequest, DaemonClient, Transport};
-use crate::execute::{Ctx, output, project_of, read_attachments};
+use crate::execute::{Ctx, output, project_of, read_attachments, terminal_of};
 
 /// Why `take_parent_agent` stopped the command.
 pub(crate) enum NoAgent {
@@ -45,6 +45,11 @@ pub(crate) async fn create_task<T: Transport>(
         (None, None) => Some(project_of(cx.client, cx.env).await?),
         (None, Some(_)) => None,
     };
+    // Only the parent's own terminal: a hand terminal of another task is not the maker.
+    let terminal = task
+        .parent_id
+        .as_deref()
+        .and_then(|parent| terminal_of(cx.env, parent));
     let request = CreateTaskRequest {
         title: task.title.clone(),
         description: task.description.clone(),
@@ -60,9 +65,17 @@ pub(crate) async fn create_task<T: Transport>(
         repo,
         parent_id: task.parent_id.clone(),
         stages: task.stages.clone(),
+        terminal: terminal.clone(),
     };
     let created = cx.client.create_task(&request).await?;
-    let line = format!("Created {}  {}\n", created.id, created.title);
+    let mut line = format!("Created {}  {}\n", created.id, created.title);
+    if terminal.is_some() {
+        line.push_str(&format!(
+            "Notices for {} come to this terminal. \
+             Run natamux done only after your subtasks are done or cancelled.\n",
+            created.id
+        ));
+    }
     // The parser and `take_parent_agent` make sure a start has an agent.
     let (true, Some(agent)) = (task.start, task.agent.as_deref()) else {
         output(cx.io, task.json, &created, || line);

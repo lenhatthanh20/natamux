@@ -21,7 +21,7 @@ use crate::Fixture;
 use crate::context::{report, set_stages};
 use crate::resume_restart::{ev, script_has};
 
-fn shell(name: &str, agent: Option<&str>, session: Option<&str>) -> OpenShell {
+pub fn shell(name: &str, agent: Option<&str>, session: Option<&str>) -> OpenShell {
     OpenShell {
         name: name.into(),
         agent: agent.map(String::from),
@@ -30,7 +30,7 @@ fn shell(name: &str, agent: Option<&str>, session: Option<&str>) -> OpenShell {
     }
 }
 
-fn paused_shell(name: &str, agent: &str, session: &str) -> OpenShell {
+pub fn paused_shell(name: &str, agent: &str, session: &str) -> OpenShell {
     OpenShell {
         paused: true,
         ..shell(name, Some(agent), Some(session))
@@ -46,7 +46,7 @@ fn shells_of_t0075() -> Vec<OpenShell> {
 }
 
 /// The daemon starts again, with this list of the task's shells. The old shells are gone.
-fn restart(f: &mut Fixture, task_id: &str, list: &[OpenShell]) -> Arc<OpenShells> {
+pub fn restart(f: &mut Fixture, task_id: &str, list: &[OpenShell]) -> Arc<OpenShells> {
     f.terminals.close(task_id);
     f.runner.stop();
     save_open_shells(&f.data_dir, task_id, list).unwrap();

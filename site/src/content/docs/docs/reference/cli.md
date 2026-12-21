@@ -61,7 +61,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--depends-on <id>` | `task create`, `task edit` | A task that must finish first. Repeat for more |
 | `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks. Without `--repo`, it is in the project of the parent |
 | `--start` | `task create` | Make the task's workspace and start its agent at once. A subtask starts from the parent's branch. Without `--parent`, `--agent` is required. If the start fails, the task stays and the error says how to start it |
-| `--stages <ids>` | `task create` | Only these steps of the project, in project order, such as `implement,review`. A group or branch id takes the whole group or branch |
+| `--stages <ids>` | `task create` | Only these steps of the project, in project order, such as `implement,review`. A group or branch id takes the whole group or branch. The id of a stage inside a group or branch takes only that stage |
 | `--context <source>` | `task create` | Where the context comes from: `manual`, `github-issue`, `skill` or `mcp`, as `source` or `source:ref`, such as `github-issue:42` |
 | `--repo <id>` | `task create` | The project of the task. Default: the project of the `NATAMUX_TASK_ID` task, or the only project |
 | `--attach <path>` | `task create` | A file for the agents to read, such as a document or a screenshot. Repeat for more. At most 20 files, 20 MB each and 50 MB together |
@@ -107,6 +107,15 @@ natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
 ```
 
 - `task create` needs a title. All words after `create` form the title.
+- `--stages` errors name the stages of the project, with the stages of a group or branch in brackets:
+
+  ```text
+  Unknown stage "x". Stages of this project: context, spec, build (test-spec, implement), review, release.
+  Stage "x" is off in this project. Stages of this project: context, spec, build (test-spec, implement), review, release.
+  Stages must keep the project order: context, spec, build (test-spec, implement), review, release.
+  ```
+
+- `task create --parent` run from the parent's terminal prints one more line: `Notices for <subtask> come to this terminal. Run natamux done only after your subtasks are done or cancelled.`
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.
 - `task edit` needs at least one of `--title`, `--description`, `--priority`, `--label` or `--depends-on`.
 - `task show` without an id shows the task of this terminal (`NATAMUX_TASK_ID`).

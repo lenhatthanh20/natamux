@@ -4,7 +4,7 @@
 mod support;
 
 use natamux_cli::command::{Command, NewTask, parse_command};
-use natamux_cli::run::{EXIT_FAILED, EXIT_OK, EXIT_USAGE};
+use natamux_cli::run::{EXIT_FAILED, EXIT_OK, EXIT_USAGE, Env};
 use natamux_proto::tasks::task::Task;
 use serde_json::{Value, json};
 use support::*;
@@ -213,4 +213,58 @@ fn prints_the_started_task_with_json() {
     assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
     let printed: Value = serde_json::from_str(&result.stdout).unwrap();
     assert_eq!(printed, serde_json::to_value(started()).unwrap());
+}
+
+const MAKE: [&str; 5] = ["task", "create", "Part", "--parent", "T-0001"];
+
+fn env_of(task: &'static str, terminal: &'static str) -> Env {
+    Env::from([
+        ("NATAMUX_TOKEN", "secret"),
+        ("NATAMUX_TASK_ID", task),
+        ("NATAMUX_TERMINAL", terminal),
+    ])
+}
+
+/// T-0511 8: from the parent's own terminal the request names it, and the text says where the
+/// notices go.
+#[test]
+fn sends_the_terminal_of_the_parent_and_says_where_notices_come() {
+    let result = run_with(&MAKE, env_of("T-0001", "8"), b"", daemon(Some("gemini")));
+
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_has(
+        &result.calls[0].json().unwrap(),
+        &json!({"parentId": "T-0001", "terminal": "8"}),
+    );
+    assert_eq!(
+        result.stdout,
+        "Created T-0002  Part\n\
+         Notices for T-0002 come to this terminal. \
+         Run natamux done only after your subtasks are done or cancelled.\n"
+    );
+}
+
+/// T-0511 8: JSON output does not change.
+#[test]
+fn prints_no_notice_line_with_json() {
+    let mut argv = MAKE.to_vec();
+    argv.push("--json");
+    let result = run_with(&argv, env_of("T-0001", "8"), b"", daemon(Some("gemini")));
+
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    let printed: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(printed, serde_json::to_value(child()).unwrap());
+}
+
+/// T-0511 8: a terminal of another task, or no terminal, sends none and prints no line.
+#[test]
+fn sends_no_terminal_from_another_task_or_without_one() {
+    let other = run_with(&MAKE, env_of("T-0009", "8"), b"", daemon(Some("gemini")));
+    let none = run(&MAKE, daemon(Some("gemini")));
+
+    for result in [other, none] {
+        assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+        assert!(result.calls[0].json().unwrap().get("terminal").is_none());
+        assert_eq!(result.stdout, "Created T-0002  Part\n");
+    }
 }

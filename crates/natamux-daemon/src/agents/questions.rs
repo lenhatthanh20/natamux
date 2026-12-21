@@ -39,7 +39,7 @@ pub struct QuestionsOptions {
     pub now: Clock,
     /// `agents.askParentMinutes` of the subtask's project.
     pub minutes_of: Arc<MinutesOf>,
-    /// By the parent's id.
+    /// By the parent's id: the agent in its receiver terminal (docs/design-delegation.md, 3.7).
     pub reach_of: Arc<ReachOf>,
 }
 

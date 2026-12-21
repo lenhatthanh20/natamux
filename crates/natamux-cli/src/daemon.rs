@@ -79,6 +79,9 @@ pub struct CreateTaskRequest {
     pub parent_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stages: Option<Vec<String>>,
+    /// The terminal of the parent's agent that makes the subtask: its notices go there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub terminal: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

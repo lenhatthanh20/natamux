@@ -6,7 +6,7 @@ use natamux_core::stages::position::first_position;
 use natamux_core::tasks::inputs::create_task_input;
 use natamux_core::tasks::task::split_task_id;
 use natamux_proto::stages::resolve::{active_steps, resolve_steps, step_refs_of};
-use natamux_proto::stages::schema::{Step, StepRef};
+use natamux_proto::stages::schema::StepRef;
 use natamux_proto::tasks::task::Task;
 use natamux_store::attachments::{AttachmentFile, save_attachments};
 use natamux_store::event_log::LoggedEvent;
@@ -17,6 +17,7 @@ use super::{Store, event_at, logged, parse_task};
 use crate::shared::event_bus::DaemonMessage;
 use crate::tasks::errors::{TaskError, TaskResult};
 use crate::tasks::helpers::subtask_repo;
+use crate::tasks::picked_steps::picked_steps;
 
 /// The sidebar nests subtasks under their parent; more open rows stop being readable.
 pub const MAX_OPEN_SUBTASKS: usize = 5;
@@ -31,6 +32,8 @@ impl Store {
         split_id: bool,
     ) -> TaskResult<Task> {
         let mut input = create_task_input(raw)?;
+        // Only a subtask keeps it: the terminal of the stage agent that made it.
+        let terminal = input.remove("terminal");
         let parent_id = input
             .get("parentId")
             .and_then(Value::as_str)
@@ -62,7 +65,8 @@ impl Store {
         }
         let at = self.timestamp();
         let task = Arc::new(self.new_task(input, id, title, &at)?);
-        self.store_new_task(&task, attachments, &at)?;
+        let parent_terminal = terminal.filter(|_| task.parent_id.is_some());
+        self.store_new_task(&task, attachments, &at, parent_terminal)?;
         self.publish(DaemonMessage::TaskCreated {
             task: Arc::clone(&task),
         });
@@ -136,9 +140,14 @@ impl Store {
         task: &Arc<Task>,
         attachments: &[AttachmentFile],
         at: &str,
+        parent_terminal: Option<Value>,
     ) -> TaskResult<()> {
         let at = at.to_string();
-        let created = event_at(&task.id, "system", "task.created", json!({}), at.clone());
+        let payload = match parent_terminal {
+            Some(terminal) => json!({ "parentTerminal": terminal }),
+            None => json!({}),
+        };
+        let created = event_at(&task.id, "system", "task.created", payload, at.clone());
         self.sync
             .store(Arc::clone(task), &[logged(created, true)], true)?;
         save_attachments(&self.data_dir(), &task.id, attachments)?;
@@ -197,36 +206,6 @@ impl Store {
         };
         format!("T-{:04}", highest + 1)
     }
-}
-
-/// The active steps that `picked` names (top-level ids: a group or branch comes whole), kept in
-/// project order (design 6.4). A new order could break a stage that reads an earlier one's file.
-fn picked_steps(picked: &[String], settings: &[Step]) -> TaskResult<Vec<Step>> {
-    let active = active_steps(settings);
-    let known: Vec<&str> = active.iter().map(Step::id).collect();
-    let list = known.join(", ");
-    let mut places = Vec::new();
-    for id in picked {
-        let Some(place) = known.iter().position(|each| *each == id.as_str()) else {
-            return Err(TaskError::Edit(format!(
-                "Unknown stage \"{id}\". Stages of this project: {list}."
-            )));
-        };
-        places.push(place);
-    }
-    // A repeat is out of order too.
-    if places.windows(2).any(|pair| pair.first() >= pair.last()) {
-        return Err(TaskError::Edit(format!(
-            "Stages must keep the project order: {list}."
-        )));
-    }
-    let chosen: Vec<Step> = active
-        .into_iter()
-        .enumerate()
-        .filter(|(place, _)| places.contains(place))
-        .map(|(_, step)| step)
-        .collect();
-    Ok(resolve_steps(&step_refs_of(&chosen), settings))
 }
 
 /// The parent's next stage waits for its subtasks, so a subtask waiting for the parent would wait

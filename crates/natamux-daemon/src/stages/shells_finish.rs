@@ -5,7 +5,10 @@ use std::collections::{HashMap, HashSet};
 
 use natamux_agents::launch::LAST_SESSION;
 use natamux_core::js::iso_from_millis;
-use natamux_core::stages::terminal_lane::terminal_of_stage_pinned;
+use natamux_core::stages::terminal_lane::{
+    stage_agent, stage_of_terminal, terminal_of_stage_pinned,
+};
+use natamux_proto::stages::position::step_to_run;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::ended::EndedShell;
 use natamux_stages::actions::{RESUMED_STATES, lane_state};
@@ -237,10 +240,7 @@ impl StageRun {
             return;
         };
         let session = shell.session.unwrap_or_else(|| LAST_SESSION.into());
-        let own = OwnAgent {
-            restored: true,
-            ..OwnAgent::default()
-        };
+        let own = self.own_agent_in(task_id, terminal, true);
         let started =
             self.options
                 .agents
@@ -256,6 +256,33 @@ impl StageRun {
                     open.put_back(task_id, terminal);
                 }
             }
+        }
+    }
+
+    /// The own settings of the stage that works in a terminal, as `launch` gives them, so an
+    /// agent that comes back keeps its stage's `args` (T-0511). The current step first, then all
+    /// steps. No stage, or one with no own agent: the task's agent, as before.
+    fn own_agent_in(&self, task_id: &str, terminal: &str, restored: bool) -> OwnAgent {
+        let stage = self.task(task_id).ok().and_then(|task| {
+            let steps = self.steps(&task).ok()?;
+            let pinned = self.pinned(task_id);
+            let current = step_to_run(&steps, &task.stage);
+            current
+                .iter()
+                .chain(steps.iter())
+                .find_map(|step| stage_of_terminal(&steps, step, terminal, &pinned))
+        });
+        let own = stage.as_ref().map(stage_agent).unwrap_or_default();
+        match stage {
+            Some(stage) if own.agent.is_some() || own.args.is_some() => OwnAgent {
+                args: own.args,
+                stage: Some(stage.id),
+                restored,
+            },
+            _ => OwnAgent {
+                restored,
+                ..OwnAgent::default()
+            },
         }
     }
 
@@ -279,7 +306,7 @@ impl StageRun {
             Some(prompt),
             Some(terminal),
             Some(&session),
-            &OwnAgent::default(),
+            &self.own_agent_in(task_id, terminal, false),
         )?;
         self.note_launch(task_id, terminal, &agent);
         Ok(true)
