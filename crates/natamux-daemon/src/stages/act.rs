@@ -8,6 +8,7 @@ use natamux_proto::stages::position::path_of;
 use natamux_proto::stages::schema::{Stage, Step};
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{StageAction, agent_send_backs, lane_state, send_back_limit_reached};
+use natamux_stages::subtasks_section::summary_of;
 use serde_json::{Map, Value, json};
 
 use crate::stages::errors::{StageError, StageResult, action};
@@ -27,6 +28,8 @@ pub struct StageActionInput {
     pub reason: Option<String>,
     /// The request came with the agent token of a task shell.
     pub by_agent: bool,
+    /// report: what the agent did, found and left (`natamux done --summary`).
+    pub summary: Option<String>,
 }
 
 impl StageRun {
@@ -65,7 +68,16 @@ impl StageRun {
             step,
             input,
             &[TaskState::Running, TaskState::Idle, TaskState::NeedsInput],
-        )?;
+        );
+        // Kept even when the report is refused below: the agent's words still help.
+        if let Some(summary) = &input.summary {
+            let named = stage.as_ref().ok().map(|stage| stage.id.as_str());
+            let stage_id = named
+                .or(input.stage.as_deref())
+                .unwrap_or(task.stage.as_str());
+            self.record_summary(&task.id, summary, stage_id, source);
+        }
+        let stage = stage?;
         // Only the stage's script passes it, with its ticket; else the agent skips the command.
         if input.by_agent && stage.command.is_some() {
             return Err(action(format!(
@@ -80,6 +92,17 @@ impl StageRun {
         };
         self.report_and_check(&task.id, &stage.id, reporter, input.terminal.as_deref())?;
         self.task(&task.id)
+    }
+
+    /// A summary never fails the report: a store error is only logged.
+    fn record_summary(&self, task_id: &str, raw: &str, stage_id: &str, source: &str) {
+        let Some((summary, cut)) = summary_of(raw) else {
+            return;
+        };
+        let tasks = &self.options.tasks;
+        if let Err(error) = tasks.record_summary(task_id, &summary, stage_id, cut, source) {
+            eprintln!("Could not record the summary of {task_id}: {error}");
+        }
     }
 
     fn reopen(

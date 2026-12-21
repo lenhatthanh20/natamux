@@ -49,7 +49,8 @@ Options:
   --priority <name>     task create, task edit: {priorities}
   --label <name>        task create, task edit: label, stored in lower case (repeat for more);
                         at most 10 labels of 24 characters
-  --agent <name>        task create: agent that works on the task; agent start: which agent
+  --agent <name>        task create: agent that works on the task (with --start, default: the
+                        parent's agent); agent start: which agent
   --depends-on <id>     task create, task edit: task that must finish first (repeat for more)
   --prompt <text>       agent start: first prompt (default: the task title and notes)
   --task <id>           ask, done: the task (default: NATAMUX_TASK_ID); repo trust,
@@ -57,7 +58,10 @@ Options:
   --context <source>    task create: where its context comes from, such as github-issue:42
   --repo <id>           task create: the project (default: the project of NATAMUX_TASK_ID's
                         task, or the only project)
-  --parent <id>         task create: the parent task; makes a subtask
+  --parent <id>         task create: the parent task; makes a subtask (at most 5 open)
+  --start               task create: make its workspace and start its agent at once
+  --stages <ids>        task create: only these stages, in project order, such as
+                        implement,review
   --attach <path>       task create: a file for the agents to read (repeat for more)
   --stage <id>          stage, done, ask: the stage, when two run side by side; stage workflow,
                         stage ci: the stage to change
@@ -65,6 +69,7 @@ Options:
                         ask: parent, to ask the parent task
   --reason <text>       stage back, stage fail: why, for the agent and the log
   --escalate            ask --to parent: also ask the user at once
+  --summary <text>      done: what was done, found and left (cut at 600 characters)
   --issue <key>         task link: the issue or ticket, such as #42 or ABC-123
   --url <address>       task link: its address
   --provider <name>     task link: github, jira, … (default: from the address)
@@ -185,6 +190,13 @@ fn lane_state(value: &Value) -> String {
     }
 }
 
+/// The notice `natamux done --summary` prints when the daemon will cut the summary.
+pub fn summary_cut_notice(summary: Option<&str>) -> Option<&'static str> {
+    // Same limit as natamux_stages::subtasks_section::MAX_SUMMARY_CHARS (the daemon cuts).
+    let long = summary.is_some_and(|text| text.trim().chars().count() > 600);
+    long.then_some("Summary cut to 600 characters.\n")
+}
+
 pub fn format_task(task: &Task) -> String {
     let lanes = if task.lanes.is_empty() {
         String::new()
@@ -218,9 +230,12 @@ pub fn format_task(task: &Task) -> String {
         ),
         format!("Repo:       {}", task.repo.as_deref().unwrap_or("default")),
         format!("Depends on: {}", joined_or_dash(&task.depends_on)),
-        format!("Created:    {}", task.created_at),
-        format!("Updated:    {}", task.updated_at),
     ];
+    if let Some(summary) = &task.summary {
+        lines.push(format!("Summary:    {summary}"));
+    }
+    lines.push(format!("Created:    {}", task.created_at));
+    lines.push(format!("Updated:    {}", task.updated_at));
     if !task.description.is_empty() {
         lines.push(String::new());
         lines.push(task.description.clone());

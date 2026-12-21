@@ -7,6 +7,7 @@
 
 mod agent_routes;
 mod agent_scope;
+mod agent_subtask_start;
 mod agents;
 mod blame;
 mod branch_names;
@@ -14,6 +15,7 @@ mod changes;
 mod ci_approve;
 #[cfg(unix)]
 mod custom_agents;
+mod done_summary;
 mod edge_hosts;
 #[cfg(unix)]
 mod fake_tools;
@@ -40,6 +42,7 @@ mod server;
 mod socket;
 mod stage_files;
 mod stages;
+mod subtask_agent;
 mod symbol_usages;
 mod task_events;
 mod task_extras;

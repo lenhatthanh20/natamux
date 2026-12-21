@@ -25,7 +25,7 @@ pub const MINIMUM: [AgentAction; 14] = [
 ];
 
 /// What `agentApi.grants` may add by name.
-pub const OPT_IN: [AgentAction; 11] = [
+pub const OPT_IN: [AgentAction; 12] = [
     GitPushOwn,
     PrCreateOwn,
     IssueCreateOwn,
@@ -37,6 +37,7 @@ pub const OPT_IN: [AgentAction; 11] = [
     EventsSubscribe,
     RepoReadOwn,
     TasksList,
+    SubtaskStart,
 ];
 
 pub struct AgentGrants {
@@ -118,6 +119,16 @@ mod tests {
         assert!(!grants.allows(IssueCreateOwn));
         // No grant opens the dashboard reads.
         assert!(!grants.allows(GlobalRead));
+    }
+
+    /// T-0506: starting a subtask is an opt-in grant.
+    #[test]
+    fn subtask_start_is_opt_in() {
+        assert!(OPT_IN.contains(&SubtaskStart));
+        assert!(!MINIMUM.contains(&SubtaskStart));
+        let grants = AgentGrants::of(&strict(&["subtask.start"], true));
+        assert!(grants.allows(SubtaskStart));
+        assert!(!grants.allows(AgentStartOwn));
     }
 
     #[test]

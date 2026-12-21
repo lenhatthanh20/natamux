@@ -1,5 +1,7 @@
 //! The group 'subtasks'.
 
+use natamux_daemon::tasks::errors::TaskError;
+
 use super::*;
 
 #[test]
@@ -96,4 +98,64 @@ fn refuses_a_subtask_that_depends_on_its_parent() {
         .update_task(&child.id, Some(&json!({ "dependsOn": [other.id] })))
         .unwrap();
     assert_eq!(updated.depends_on, [other.id]);
+}
+
+const CAP_TEXT: &str = "T-0001 has 5 open subtasks, the most a task may have. \
+                        Wait until one is done or cancelled.";
+
+fn open_subtasks(service: &TaskService, parent: &str, count: usize) -> Vec<Task> {
+    (0..count)
+        .map(|number| {
+            create_with(
+                service,
+                json!({ "title": format!("Sub {number}"), "parentId": parent }),
+            )
+        })
+        .collect()
+}
+
+/// T-0506 C1: the sixth open subtask is a conflict and makes no task.
+#[test]
+fn refuses_a_sixth_open_subtask_with_a_conflict() {
+    let fx = Fixture::new();
+    let parent = create(&fx.service, "Release 1.0");
+    open_subtasks(&fx.service, &parent.id, 5);
+    let before = fx.service.list_tasks(None).unwrap().len();
+
+    let result = fx.service.create_task(
+        Some(&json!({ "title": "Sub 6", "parentId": parent.id })),
+        &[],
+        true,
+    );
+
+    let error = result.unwrap_err();
+    assert!(matches!(error, TaskError::Conflict(_)));
+    assert_eq!(error.to_string(), CAP_TEXT);
+    assert_eq!(fx.service.list_tasks(None).unwrap().len(), before);
+}
+
+/// T-0506 C2: a cancelled or a done subtask no longer counts toward the cap.
+#[test]
+fn makes_a_new_subtask_after_one_is_cancelled_or_done() {
+    for finish in ["cancelled", "done"] {
+        let fx = Fixture::new();
+        let parent = create(&fx.service, "Release 1.0");
+        let children = open_subtasks(&fx.service, &parent.id, 5);
+        if finish == "cancelled" {
+            human(&fx.service, &children[0].id, "task.cancelled");
+        } else {
+            override_to(&fx.service, &children[0].id, "done", None);
+        }
+
+        let sixth = create_with(
+            &fx.service,
+            json!({ "title": "Sub 6", "parentId": parent.id }),
+        );
+
+        assert_eq!(
+            sixth.parent_id.as_deref(),
+            Some(parent.id.as_str()),
+            "{finish}"
+        );
+    }
 }

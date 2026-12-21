@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 57] = [
+const EVENT_SENTENCE: [(&str, &str); 58] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -73,6 +73,7 @@ const EVENT_SENTENCE: [(&str, &str); 57] = [
     ("question.asked", "Asked the parent"),
     ("question.escalated", "Question went to the owner"),
     ("question.answered", "Question answered"),
+    ("task.summarized", "Summary written"),
 ];
 
 /// The name of a path of a branch by its id.

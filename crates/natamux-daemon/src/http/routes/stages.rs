@@ -80,6 +80,8 @@ fn stage_body(value: Option<&Value>) -> Result<(StageAction, StageActionInput), 
                 &mut issues,
             ),
             by_agent: false,
+            // No length rule: the report cuts a long summary, never refuses it.
+            summary: optional_string(map, "summary", &[], &mut issues),
         };
         parsed = what
             .and_then(|what| StageAction::parse(&what))

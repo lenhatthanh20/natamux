@@ -57,9 +57,11 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--description <text>` | `task create`, `task edit` | Notes |
 | `--priority <name>` | `task create`, `task edit` | `low`, `normal`, `high` or `urgent` |
 | `--label <name>` | `task create`, `task edit` | A label, normalised to lower case. Up to 10 labels of up to 24 characters. Repeat for more. `task edit` keeps labels the task already has, even over these limits |
-| `--agent <name>` | `task create`, `agent start` | The agent that works on the task, or the agent to start (default for `agent start`: `claude-code`) |
+| `--agent <name>` | `task create`, `agent start` | The agent that works on the task, or the agent to start (default for `agent start`: `claude-code`; for `task create --start` with `--parent`: the parent's agent) |
 | `--depends-on <id>` | `task create`, `task edit` | A task that must finish first. Repeat for more |
-| `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks. Without `--repo`, it is in the project of the parent |
+| `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks. Without `--repo`, it is in the project of the parent |
+| `--start` | `task create` | Make the task's workspace and start its agent at once. A subtask starts from the parent's branch. Without `--parent`, `--agent` is required. If the start fails, the task stays and the error says how to start it |
+| `--stages <ids>` | `task create` | Only these steps of the project, in project order, such as `implement,review`. A group or branch id takes the whole group or branch |
 | `--context <source>` | `task create` | Where the context comes from: `manual`, `github-issue`, `skill` or `mcp`, as `source` or `source:ref`, such as `github-issue:42` |
 | `--repo <id>` | `task create` | The project of the task. Default: the project of the `NATAMUX_TASK_ID` task, or the only project |
 | `--attach <path>` | `task create` | A file for the agents to read, such as a document or a screenshot. Repeat for more. At most 20 files, 20 MB each and 50 MB together |
@@ -95,6 +97,7 @@ natamux task create "Fix the login bug" --priority high --label bug
 natamux task create "Add export" --depends-on T-41 --context github-issue:42
 natamux task create "Update the docs" --repo my-app
 natamux task create "Part A" --parent T-42
+natamux task create "Part B" --parent T-42 --start --stages implement,review
 natamux task create "ABC-12: Fix the login bug"
 natamux task list --state running
 natamux task show T-42

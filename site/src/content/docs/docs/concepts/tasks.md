@@ -147,9 +147,11 @@ Add a subtask in one of these ways:
 
 - In the task details on the dashboard.
 - **Add subtask…** in the row menu of a task. A subtask has no such item.
-- `natamux task create "Part A" --parent T-0001`. An agent can use this to split its work. Without `--repo`, the subtask is in the project of the parent.
+- `natamux task create "Part A" --parent T-0001`. An agent can use this to split its work. Without `--repo`, the subtask is in the project of the parent. Add `--start` to make its workspace and start its agent at once (the parent's agent, unless `--agent` names another), and `--stages implement,review` to run only those stages, in project order.
 
-A new subtask is a draft. You start it yourself. Then:
+A task has at most 5 open subtasks. A sixth is refused until one is done or cancelled.
+
+A new subtask is a draft. You start it yourself, unless it was made with `--start`. Then:
 
 - Its `context.md` ends with a `## Parent task` section: the id, title and notes of the parent, and the folder of the parent's stage files, so the agent can read the spec and the plan.
 - Its workspace starts from the branch of the parent, when that branch exists. A base you choose wins.
@@ -220,7 +222,7 @@ natamux events T-0001
 natamux events T-0001 --json
 ```
 
-Some events only record a fact and change no state, such as `git.committed` and `workspace.created`. `workspace.branch-changed` is one of them: it records that the task now uses another branch, with `{ from, to }`. `agent.policy-blocked` records an agent start that failed because a word would turn off its approvals, with `{ word, source, reason }`.
+Some events only record a fact and change no state, such as `git.committed` and `workspace.created`. `workspace.branch-changed` is one of them: it records that the task now uses another branch, with `{ from, to }`. `agent.policy-blocked` records an agent start that failed because a word would turn off its approvals, with `{ word, source, reason }`. `task.summarized` records the summary of `natamux done --summary`, with `{ summary, stage, cut }`.
 
 You can send an event yourself. This is useful for tools that Natamux does not know.
 

@@ -184,7 +184,7 @@ natamux done --task T-0001 --stage implement
 
 Use `--stage` only when two stages run side by side and Natamux cannot tell which one you mean.
 
-`natamux done` in the terminal of a stage that does not run now is refused, for example from Review after it sent the task back. Implement stays running until its own agent reports. Every stage prompt ends with the line `When you are done, run natamux done, unless the steps above say not to.`
+`natamux done` in the terminal of a stage that does not run now is refused, for example from Review after it sent the task back. Implement stays running until its own agent reports. Every stage prompt ends with the line `When you are done, run natamux done --summary "<what you did, found and left, in 3 sentences>", unless the steps above say not to.`
 
 The turn end that follows `natamux done` does not count as "stopped early".
 

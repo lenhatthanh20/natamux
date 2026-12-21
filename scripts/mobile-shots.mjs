@@ -50,6 +50,9 @@ const APPROVE = { stage: "implement", name: "Implement", to: "implement",
   backTo: [{ id: "context", name: "Context" }, { id: "implement", name: "Implement" }] };
 const stageCalls = [];
 let stageFail = null, stageGate = null, approved = false, approveDetail = APPROVE;
+// The agent's summary the task answer gets (T-0505); null: the fixture as it is.
+const SUMMARY = "Added the export button and its tests. Found that big files time out. Left the docs page.";
+let detailSummary = null;
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), "utf8");
 // Terminals: the list of a task (terms(id), else one agent in terminal 1), a screen per terminal
 // (text, lines, or { lines, cursor, cols, rows, alt }), and every screen read with its query.
@@ -182,6 +185,7 @@ const server = http.createServer(async (req, res) => {
       task.files = Array.from({ length: 40 }, (_, i) => ({ name: `file-${i + 1}.md`, size: 100, modifiedAt: "2026-12-14T09:12:00Z" }));
     }
     if (task.waits === "approve" && approveDetail) task.approve = approveDetail;
+    if (detailSummary) task.summary = detailSummary;
     if (extraFile) task.files = [...(task.files || []), { name: extraFile, size: 10, modifiedAt: "2026-12-14T09:12:00Z" }];
     task.terminals = (terms && terms(id)) || task.terminals
       || [tm("1", String(task.stage || "").toLowerCase(), task.group || "idle")];
@@ -235,7 +239,7 @@ async function withPage(opts, fn) {
 const settle = (page, ms = 900) => page.waitForTimeout(ms);
 const front = (page, view) => page.waitForFunction((v) => document.querySelector(`[data-view=${v}]`).dataset.pos === "front", view);
 
-/* ---------- the 6 states ---------- */
+/* ---------- the 7 states ---------- */
 const STATES = {
   async pairing(page) {
     await page.goto(base + "/");
@@ -270,15 +274,20 @@ const STATES = {
     await page.goto(base + "/");
     await page.waitForSelector("#st-empty:not([hidden])");
   },
+  async summary(page) {
+    detailSummary = SUMMARY;
+    await STATES.task(page);
+    await page.waitForSelector("#t-summary:not([hidden])");
+  },
 };
 async function inState(name, opts, fn) {
-  mode = "list"; clock = Date.now();
+  mode = "list"; clock = Date.now(); detailSummary = null;
   await withPage({ ...opts, paired: name !== "pairing" }, async (page) => {
     await STATES[name](page);
     await settle(page, opts.settle ?? 900);
     await fn(page);
   });
-  mode = "list";
+  mode = "list"; detailSummary = null;
 }
 
 /* ---------- shots ---------- */
@@ -292,6 +301,20 @@ for (const name of Object.keys(STATES)) {
   }
 }
 console.log(`shots in ${OUT}`);
+
+/* ---------- the agent's summary in the task header (T-0505) ---------- */
+for (const name of ["task", "summary"]) {
+  await inState(name, {}, async (page) => {
+    const m = await page.evaluate(() => {
+      const e = document.querySelector("#t-summary"), r = e.getBoundingClientRect();
+      const seg = document.querySelector("[data-view=task] .seg").getBoundingClientRect();
+      return { hidden: e.hidden, text: e.textContent, h: r.height, bottom: r.bottom, segTop: seg.top };
+    });
+    const ok = name === "task" ? m.hidden && m.h === 0 && m.text === ""
+      : !m.hidden && m.text === SUMMARY && m.h > 0 && m.bottom <= m.segTop;
+    check("-", name === "task" ? "no summary: the line is hidden" : "summary shows above the tabs", ok, JSON.stringify(m));
+  });
+}
 
 /* ---------- 17: the Layout table of the spec, within 2 px ---------- */
 // [selector, x, y, w, h]; null skips a value (widths that follow the text depend on the font).
@@ -437,10 +460,12 @@ await withPage({}, async (page) => {
   const m = await page.evaluate(() => ({
     imgs: document.querySelectorAll("img").length, scripts: document.querySelectorAll("script").length,
     doc: document.querySelector("#doc").textContent, fname: document.querySelector("#f-name").textContent,
+    summary: document.querySelector("#t-summary").textContent, bolds: document.querySelectorAll("#t-summary *").length,
   }));
   await settle(page, 300);
-  check(24, "title and file name show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 14 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0,
+  check(24, "title, file name and summary show as text, no element made", title === XSS && name === XSS && m.fname === XSS
+    && m.imgs === 0 && m.scripts === 14 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
+    && m.summary === "<b>x</b> done." && m.bolds === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
 mode = "list";

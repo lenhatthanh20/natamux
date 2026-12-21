@@ -9,10 +9,10 @@ use natamux_proto::tasks::attachments::attachment_limit_error;
 use serde::Serialize;
 
 use crate::ask_command::{Ask, ask_owner, ask_parent, reply};
-use crate::command::{Command, NewTask, TaskChanges};
+use crate::command::{Command, TaskChanges};
 use crate::daemon::{
-    AttachmentUpload, ContextBody, CreateTaskRequest, DaemonClient, SendEventRequest,
-    StageActionRequest, TaskChangesBody, Transport,
+    AttachmentUpload, DaemonClient, SendEventRequest, StageActionRequest, TaskChangesBody,
+    Transport,
 };
 use crate::format::{
     format_event_log, format_event_result, format_task, format_task_list, format_workspace_created,
@@ -29,7 +29,12 @@ pub fn print_json(io: &mut dyn Io, data: &impl Serialize) {
 }
 
 /// The text is built only when the command does not ask for JSON.
-fn output(io: &mut dyn Io, json: bool, data: &impl Serialize, text: impl FnOnce() -> String) {
+pub(crate) fn output(
+    io: &mut dyn Io,
+    json: bool,
+    data: &impl Serialize,
+    text: impl FnOnce() -> String,
+) {
     if json {
         print_json(io, data);
     } else {
@@ -46,7 +51,7 @@ fn terminal_of(env: &Env, task_id: &str) -> Option<String> {
 
 /// The project of a new task that names none: the one of the task this terminal belongs to, or
 /// the only project. The daemon would pick the "default" project, which may not exist.
-async fn project_of<T: Transport>(
+pub(crate) async fn project_of<T: Transport>(
     client: &DaemonClient<T>,
     env: &Env,
 ) -> Result<Option<String>, String> {
@@ -70,7 +75,7 @@ async fn project_of<T: Transport>(
 
 /// Every file is checked before the first is read and before the task is made, so a missing file
 /// or one over a limit makes no task.
-fn read_attachments(paths: &[String]) -> Result<Vec<AttachmentUpload>, String> {
+pub(crate) fn read_attachments(paths: &[String]) -> Result<Vec<AttachmentUpload>, String> {
     let mut files = Vec::new();
     for path in paths {
         let size = std::fs::metadata(path)
@@ -103,11 +108,15 @@ fn read_attachments(paths: &[String]) -> Result<Vec<AttachmentUpload>, String> {
         .collect()
 }
 
+#[path = "execute_done.rs"]
+mod done;
+use done::report_done;
+
 /// What each command needs to run and print.
-struct Ctx<'a, T> {
-    client: &'a DaemonClient<T>,
-    io: &'a mut dyn Io,
-    env: &'a Env,
+pub(crate) struct Ctx<'a, T> {
+    pub(crate) client: &'a DaemonClient<T>,
+    pub(crate) io: &'a mut dyn Io,
+    pub(crate) env: &'a Env,
 }
 
 pub async fn execute<T: Transport>(
@@ -123,7 +132,7 @@ pub async fn execute<T: Transport>(
         | Command::HooksClaudeCode
         | Command::HooksFile(_)
         | Command::PurgeData(_) => Ok(()),
-        Command::TaskCreate(task) => create_task(task, cx).await,
+        Command::TaskCreate(task) => crate::task_execute::create_task(task, cx).await,
         Command::TaskList { state, json } => list_tasks(state.as_deref(), *json, cx).await,
         Command::TaskShow { id, json } => {
             show_task(id.as_deref().unwrap_or_default(), *json, cx).await
@@ -208,9 +217,12 @@ async fn agent_or_stage<T: Transport>(
             let (prompt, base, branch) = (prompt.as_deref(), base.as_deref(), branch.as_deref());
             start_agent(id, agent, prompt, [base, branch], *json, cx).await
         }
-        Command::AgentDone { id, stage, json } => {
-            report_done(id.as_deref().unwrap_or_default(), stage, *json, cx).await
-        }
+        Command::AgentDone {
+            id,
+            stage,
+            summary,
+            json,
+        } => report_done(id.as_deref().unwrap_or_default(), stage, summary, *json, cx).await,
         Command::StageAct {
             id,
             action,
@@ -225,6 +237,7 @@ async fn agent_or_stage<T: Transport>(
                 terminal: terminal_of(cx.env, id),
                 to: to.clone(),
                 reason: reason.clone(),
+                summary: None,
             };
             act_on_stage(id, &request, *json, cx).await
         }
@@ -275,36 +288,6 @@ async fn agent_or_stage<T: Transport>(
         }
         _ => Ok(()),
     }
-}
-
-async fn create_task<T: Transport>(task: &NewTask, cx: &mut Ctx<'_, T>) -> Result<(), String> {
-    let attachments = read_attachments(task.attach.as_deref().unwrap_or_default())?;
-    // A subtask has no repo of its own unless named: the daemon uses the parent's project.
-    let repo = match (&task.repo, &task.parent_id) {
-        (Some(repo), _) => Some(Some(repo.clone())),
-        (None, None) => Some(project_of(cx.client, cx.env).await?),
-        (None, Some(_)) => None,
-    };
-    let request = CreateTaskRequest {
-        title: task.title.clone(),
-        description: task.description.clone(),
-        priority: task.priority.clone(),
-        labels: task.labels.clone(),
-        agent: task.agent.clone(),
-        depends_on: task.depends_on.clone(),
-        context: task.context.as_ref().map(|context| ContextBody {
-            source: context.source.clone(),
-            reference: context.reference.clone(),
-        }),
-        attachments: (!attachments.is_empty()).then_some(attachments),
-        repo,
-        parent_id: task.parent_id.clone(),
-    };
-    let created = cx.client.create_task(&request).await?;
-    output(cx.io, task.json, &created, || {
-        format!("Created {}  {}\n", created.id, created.title)
-    });
-    Ok(())
 }
 
 async fn list_tasks<T: Transport>(
@@ -382,28 +365,6 @@ async fn start_agent<T: Transport>(
         .await?;
     output(cx.io, json, &task, || {
         format!("Started {agent} in the terminal of {}\n", task.id)
-    });
-    Ok(())
-}
-
-async fn report_done<T: Transport>(
-    id: &str,
-    stage: &Option<String>,
-    json: bool,
-    cx: &mut Ctx<'_, T>,
-) -> Result<(), String> {
-    let request = StageActionRequest {
-        action: "report".into(),
-        stage: stage.clone(),
-        terminal: terminal_of(cx.env, id),
-        ..StageActionRequest::default()
-    };
-    let task = cx.client.stage_action(id, &request, None).await?;
-    output(cx.io, json, &task, || {
-        format!(
-            "Reported done; the checks run now.\n{}\n",
-            format_task(&task)
-        )
     });
     Ok(())
 }

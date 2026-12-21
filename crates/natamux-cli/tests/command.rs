@@ -97,6 +97,8 @@ fn reads_every_option() {
             repo: None,
             parent_id: None,
             json: true,
+            start: false,
+            stages: None,
         })
     );
 }
@@ -522,6 +524,7 @@ fn reads_ask_and_done_with_or_without_task() {
         Command::AgentDone {
             id: text("T-3"),
             stage: None,
+            summary: None,
             json: false,
         }
     );

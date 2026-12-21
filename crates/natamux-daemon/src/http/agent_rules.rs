@@ -110,6 +110,12 @@ pub fn agent_decision(
             }
             action.on_child()
         }
+        (Scope::ChildAct, Some(id)) => {
+            if !is_child(id) {
+                return Err(Some(action));
+            }
+            AgentAction::SubtaskStart
+        }
         _ => return Err(Some(action)),
     };
     if AgentGrants::of(mode).allows(action) {
@@ -161,15 +167,17 @@ pub async fn audit_denied_later(state: &AppState, own: &str) {
 }
 
 /// The 403 for a route the agent token of `own` may not call. The subtask lookup reads the
-/// store, so it runs on a blocking thread, and only for a read of another task.
+/// store, so it runs on a blocking thread, and only for a read of another task or a route that
+/// may act on a direct subtask.
 pub async fn refusal(
     state: &Arc<AppState>,
     method: &Method,
     parts: &[&str],
     own: &str,
 ) -> Option<Answer> {
+    let child_act = matches!(classify(method, parts), Some((_, Scope::ChildAct)));
     let is_child = match parts {
-        ["tasks", id, ..] if *id != own && *method == Method::GET => {
+        ["tasks", id, ..] if *id != own && (*method == Method::GET || child_act) => {
             let (state, id, own) = (Arc::clone(state), id.to_string(), own.to_string());
             tokio::task::spawn_blocking(move || {
                 state
@@ -225,6 +233,34 @@ mod tests {
         assert!(!may(Method::GET, "/tasks/T-3"));
         assert!(!may(Method::POST, "/tasks/T-3/terminal/ticket"));
         assert!(!may(Method::POST, "/tasks/T-3/events"));
+    }
+
+    fn action(method: Method, path: &str, mode: &SecurityMode) -> Option<AgentAction> {
+        let parts: Vec<&str> = path.split('/').skip(1).collect();
+        agent_decision(&method, &parts, "T-1", |id| id == "T-2", mode).ok()
+    }
+
+    /// T-0506 (design 6.2): the own task keeps its action, a direct subtask's is `subtask.start`.
+    #[test]
+    fn starts_the_own_task_or_a_direct_subtask() {
+        use AgentAction::*;
+        let personal = SecurityMode::Personal;
+        let starts = [
+            ("/tasks/T-1/agent", Some(AgentStartOwn)),
+            ("/tasks/T-1/workspace", Some(WorkspaceCreateOwn)),
+            ("/tasks/T-2/agent", Some(SubtaskStart)),
+            ("/tasks/T-2/workspace", Some(SubtaskStart)),
+            ("/tasks/T-3/agent", None),
+            ("/tasks/T-3/workspace", None),
+        ];
+        for (path, want) in starts {
+            assert_eq!(action(Method::POST, path, &personal), want, "{path}");
+        }
+        // Other writes on a subtask stay closed, and fan-out stays denied.
+        assert!(!may(Method::POST, "/tasks/T-2/agent/message"));
+        assert!(!may(Method::POST, "/tasks/T-2/push"));
+        assert!(!may(Method::POST, "/tasks/T-2/fan-out"));
+        assert!(!may(Method::POST, "/tasks/T-1/fan-out"));
     }
 
     #[test]
@@ -340,6 +376,21 @@ mod tests {
             Method::POST,
             "/tasks/T-1/push"
         ));
+    }
+
+    /// T-0506: Strict scoped mode starts a subtask only with the `subtask.start` grant.
+    #[test]
+    fn strict_starts_a_subtask_only_with_its_grant() {
+        let start = |grants: &[&str], path: &str| strict_may(grants, Method::POST, path);
+        for path in ["/tasks/T-2/agent", "/tasks/T-2/workspace"] {
+            assert!(!start(&[], path), "{path}");
+            assert!(start(&["subtask.start"], path), "{path}");
+            assert!(!start(&["agent.start.own"], path), "{path}");
+        }
+        assert!(!start(&["subtask.start"], "/tasks/T-3/agent"));
+        // The grant does not open the own task's start.
+        assert!(!start(&["subtask.start"], "/tasks/T-1/agent"));
+        assert!(start(&["agent.start.own"], "/tasks/T-1/agent"));
     }
 
     #[test]

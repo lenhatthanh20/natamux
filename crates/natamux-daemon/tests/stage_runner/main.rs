@@ -53,6 +53,7 @@ mod skills;
 mod skip_marked;
 mod stage_files_removed;
 mod subtasks;
+mod summary;
 mod terminals_agents;
 mod windows_hand_agent;
 mod workflow;

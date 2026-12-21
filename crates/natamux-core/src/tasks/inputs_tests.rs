@@ -47,6 +47,28 @@ fn a_new_task_accepts_only_the_one_agent_mode() {
     assert!(error.describe().contains("mode:"));
 }
 
+/// T-0506 (design 6.4): `stages` is a list of at least one non-empty id; left out, no key.
+#[test]
+fn a_new_task_keeps_its_stage_ids() {
+    let body = json!({"title": "x", "stages": ["implement", "review"]});
+    let map = create_task_input(Some(&body)).unwrap();
+    assert_eq!(map["stages"], json!(["implement", "review"]));
+    let map = create_task_input(Some(&json!({"title": "x"}))).unwrap();
+    assert!(!map.contains_key("stages"));
+    let none = json!({"title": "x", "stages": []});
+    let error = failed(create_task_input(Some(&none)));
+    assert_eq!(
+        error.describe(),
+        "stages: Too small: expected array to have >=1 items"
+    );
+    let blank = json!({"title": "x", "stages": [""]});
+    let error = failed(create_task_input(Some(&blank)));
+    assert_eq!(error.describe(), format!("stages.0: {EMPTY}"));
+    let word = json!({"title": "x", "stages": "a"});
+    let error = failed(create_task_input(Some(&word)));
+    assert!(error.describe().starts_with("stages: "));
+}
+
 #[test]
 fn a_new_task_names_each_field_that_is_wrong() {
     let error = failed(create_task_input(Some(&json!({

@@ -137,6 +137,17 @@ fn reads_the_model_and_a_bad_value_as_none() {
 }
 
 #[test]
+fn keeps_a_text_summary_and_drops_any_other_value() {
+    let task = ok(json!({"summary": "Did it. Docs left."}));
+    assert_eq!(task.summary.as_deref(), Some("Did it. Docs left."));
+    for bad in [json!(null), json!(1), json!(["x"])] {
+        assert_eq!(ok(json!({"summary": bad})).summary, None);
+    }
+    let saved = serde_json::to_value(ok(json!({}))).unwrap();
+    assert!(saved.get("summary").is_none());
+}
+
+#[test]
 fn reads_whether_the_task_works_in_the_main_checkout_and_a_bad_value_as_not() {
     assert_eq!(ok(json!({"mainCheckout": true})).main_checkout, Some(true));
     assert_eq!(ok(json!({})).main_checkout, None);

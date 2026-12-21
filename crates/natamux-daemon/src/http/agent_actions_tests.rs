@@ -157,6 +157,11 @@ fn names_the_actions_as_the_strict_grants_do() {
     assert_eq!(FilesRwOwn.on_child(), SubtaskReadWorkspace);
     assert_eq!(TaskReadOwn.on_child(), SubtaskReadStatus);
     assert_eq!(GitPushOwn.name(), "git.push.own");
+    assert_eq!(SubtaskStart.name(), "subtask.start");
+    for path in ["tasks/T-1/agent", "tasks/T-1/workspace"] {
+        let scope = of(Method::POST, path).map(|(_, scope)| scope);
+        assert_eq!(scope, Some(Scope::ChildAct), "{path}");
+    }
     // T-0373 Part 6: an agent reads the security state, never writes it.
     assert_eq!(
         of(Method::GET, "security"),
