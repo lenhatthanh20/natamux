@@ -51,7 +51,10 @@ pub enum QuestionError {
     /// 409.
     NoParent(String),
     /// 404.
-    NoQuestion { question: String, parent: String },
+    NoQuestion {
+        question: String,
+        parent: String,
+    },
     /// 400.
     Invalid(String),
     Task(TaskError),
@@ -140,7 +143,9 @@ pub fn checked(value: &str, name: &str, most: usize) -> Result<String, QuestionE
     let trimmed = value.trim();
     let length = trimmed.encode_utf16().count();
     if length == 0 || length > most {
-        return Err(QuestionError::Invalid(format!("{name}: 1 to {most} characters")));
+        return Err(QuestionError::Invalid(format!(
+            "{name}: 1 to {most} characters"
+        )));
     }
     Ok(trimmed.to_string())
 }

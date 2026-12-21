@@ -192,7 +192,8 @@ impl AgentSettings {
 
     /// The minutes after which a question to the parent goes to the owner.
     pub fn ask_parent_minutes(&self) -> u64 {
-        self.ask_parent_minutes.unwrap_or(DEFAULT_ASK_PARENT_MINUTES)
+        self.ask_parent_minutes
+            .unwrap_or(DEFAULT_ASK_PARENT_MINUTES)
     }
 }
 

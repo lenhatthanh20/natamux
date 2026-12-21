@@ -48,7 +48,9 @@ pub(crate) fn reply_command(line: &Line) -> Result<Command, UsageError> {
     }
     let answer = words.join(" ").trim().to_string();
     if answer.is_empty() {
-        return usage(format!("An answer is required: natamux reply {question} \"<answer>\""));
+        return usage(format!(
+            "An answer is required: natamux reply {question} \"<answer>\""
+        ));
     }
     Ok(Command::Reply {
         question: question.clone(),
@@ -155,7 +157,9 @@ pub async fn reply<T: Transport>(
     let subtask = subtask_of(question).unwrap_or_default();
     let task = client.get_task(subtask).await?;
     let Some(parent) = task.parent_id else {
-        return Err(format!("{subtask} has no parent task, so {question} has no one to answer."));
+        return Err(format!(
+            "{subtask} has no parent task, so {question} has no one to answer."
+        ));
     };
     let path = format!("/tasks/{}/answers", encode(&parent));
     let request = Reply { question, answer };
@@ -172,5 +176,7 @@ pub async fn reply<T: Transport>(
     } else {
         "the owner"
     };
-    Ok(format!("{question} was already answered by {by}; nothing sent.\n"))
+    Ok(format!(
+        "{question} was already answered by {by}; nothing sent.\n"
+    ))
 }

@@ -265,7 +265,10 @@ fn escalates_at_once_when_the_parent_has_no_agent_and_none_comes_back() {
     ] {
         let setup = setup();
         let parent = &setup.parent;
-        setup.tasks.set_without_agent(parent, without_agent).unwrap();
+        setup
+            .tasks
+            .set_without_agent(parent, without_agent)
+            .unwrap();
         *setup.world.reach.lock().unwrap() = reach;
         let id = setup.ask("Which API?", false).unwrap();
         assert_escalated(&setup, &id, "parent-no-agent", true);

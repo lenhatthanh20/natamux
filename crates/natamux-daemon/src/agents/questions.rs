@@ -175,7 +175,8 @@ impl Questions {
             payload.insert("stage".into(), json!(stage));
         }
         let source = if ask.by_agent { "agent" } else { "human" };
-        let recorded = tasks.record_event(task_id, ASKED, Value::Object(payload.clone()), source)?;
+        let recorded =
+            tasks.record_event(task_id, ASKED, Value::Object(payload.clone()), source)?;
         let reason = if ask.escalate {
             Some("agent")
         } else {

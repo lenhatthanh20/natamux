@@ -384,7 +384,10 @@ mod tests {
             assert_eq!(ask(good), None);
         }
         for out in [json!(0), json!(1441)] {
-            assert_eq!(ask(out).as_deref(), Some("agents.askParentMinutes: 1 to 1440"));
+            assert_eq!(
+                ask(out).as_deref(),
+                Some("agents.askParentMinutes: 1 to 1440")
+            );
         }
         assert_eq!(
             ask(json!(1.5)).as_deref(),

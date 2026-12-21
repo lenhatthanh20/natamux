@@ -43,12 +43,7 @@ async fn run(
 }
 
 /// The asking task is `id`; the question goes to its parent.
-pub async fn ask(
-    state: Arc<AppState>,
-    id: String,
-    body: Option<Value>,
-    by_agent: bool,
-) -> Answer {
+pub async fn ask(state: Arc<AppState>, id: String, body: Option<Value>, by_agent: bool) -> Answer {
     let id = match task_id_param(&id) {
         Ok(id) => id,
         Err(error) => return zod_answer(&error),

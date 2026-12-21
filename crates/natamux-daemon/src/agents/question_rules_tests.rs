@@ -54,7 +54,10 @@ fn a_parent_has_no_agent_only_without_one_and_without_its_main_terminal_or_with_
     assert!(parent_has_no_agent(&parent(None), reach(false, false)));
     assert!(!parent_has_no_agent(&parent(None), reach(false, true)));
     // A paused session counts as an agent.
-    assert!(!parent_has_no_agent(&parent(Some(true)), reach(true, false)));
+    assert!(!parent_has_no_agent(
+        &parent(Some(true)),
+        reach(true, false)
+    ));
 }
 
 #[test]

@@ -352,9 +352,15 @@ fn leaves_out_the_agent_is_working_lines_and_says_so_when_there_is_no_activity()
 #[test]
 fn names_the_question_its_text_and_who_answered_it() {
     let asked = json!({"id": "T-2/q1", "to": "parent", "message": "Which API?"});
-    assert_eq!(describe("question.asked", asked), "Asked the parent: Which API?");
     assert_eq!(
-        describe("question.escalated", json!({"id": "T-2/q1", "reason": "timeout"})),
+        describe("question.asked", asked),
+        "Asked the parent: Which API?"
+    );
+    assert_eq!(
+        describe(
+            "question.escalated",
+            json!({"id": "T-2/q1", "reason": "timeout"})
+        ),
         "Question T-2/q1 went to the owner (timeout)"
     );
     for (by, who) in [
