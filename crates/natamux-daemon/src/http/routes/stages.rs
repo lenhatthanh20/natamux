@@ -153,14 +153,16 @@ pub async fn act(
     };
     let by_agent = who.is_agent();
     let tickets = &state.stages.run.options.stage_tickets;
-    // Any report of the stage's script spends its ticket, so one left after a fail cannot pass.
-    let redeemed = match (by_agent, ticket, input.stage.as_deref()) {
-        (true, Some(ticket), Some(stage)) => tickets.redeem(&id, stage, &ticket),
-        _ => false,
+    // Checked now, spent only once the runner accepts the report: a refused one (409) keeps it,
+    // so the script or a person can report again. Any accepted report spends it, so one left
+    // after a fail cannot pass.
+    let held = match (by_agent, ticket, input.stage.as_deref()) {
+        (true, Some(ticket), Some(stage)) => tickets.holds(&id, stage, &ticket).then_some(ticket),
+        _ => None,
     };
     // What only a person may do, so an agent cannot pass a manual gate by itself. The script of
     // a command stage passes with its ticket.
-    let ticketed_pass = what == StageAction::Pass && redeemed;
+    let ticketed_pass = what == StageAction::Pass && held.is_some();
     if by_agent && AGENT_REFUSED_ACTIONS.contains(&what) && !ticketed_pass {
         audit_denied_later(&state, &id).await;
         return forbidden(&format!("{} a stage", what.as_str()));
@@ -168,6 +170,9 @@ pub async fn act(
     input.by_agent = by_agent;
     stage_answer(StatusCode::OK, move || {
         let task = state.stages.run.act(&id, what, &input)?;
+        if let Some(ticket) = held {
+            state.stages.run.options.stage_tickets.spend(&id, &ticket);
+        }
         Ok(json!({ "task": to_value(&task) }))
     })
     .await

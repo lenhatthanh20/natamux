@@ -13,6 +13,7 @@ mod blame;
 mod branch_names;
 mod changes;
 mod ci_approve;
+mod command_stage_hooks;
 #[cfg(unix)]
 mod custom_agents;
 mod done_summary;
