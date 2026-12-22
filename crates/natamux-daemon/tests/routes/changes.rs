@@ -67,7 +67,7 @@ async fn reads_the_whole_branch_with_scope_branch_and_refuses_another_scope() {
     let done = ("done.txt".to_string(), "A".to_string());
     let notes = ("notes.txt".to_string(), "U".to_string());
     let last_commit = changes(&d, "?scope=uncommitted").await;
-    assert_eq!(status_of(&last_commit), [notes.clone()]);
+    assert_eq!(status_of(&last_commit), std::slice::from_ref(&notes));
     let branch = changes(&d, "?scope=branch").await;
     assert_eq!(status_of(&branch), [done, notes]);
 
