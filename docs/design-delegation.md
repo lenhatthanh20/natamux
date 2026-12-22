@@ -197,7 +197,7 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
 | done, PR closed | `Subtask <id> done, PR #<n> was closed, not merged. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
 | that open PR merges later | `Subtask <id>: PR #<n> is merged. Pull your branch to get its work.` | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
 | done, no PR | `Subtask <id> done. <summary> Run natamux task show <id>.` | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
-| failed | `Subtask <id> failed at <stage>: <reason>. Last output: <line>. Run natamux task show <id>. Start it again with natamux agent start <id> --agent <name>, or cancel it with natamux task cancel <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513 --agent codex, or cancel it with natamux task cancel T-0513.` |
+| failed | `Subtask <id> failed at <stage>: <reason>. Last output: <line>. Run natamux task show <id>. Start it again with natamux agent start <id>, or cancel it with natamux task cancel <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513, or cancel it with natamux task cancel T-0513.` |
 | cancelled | `Subtask <id> cancelled. Run natamux task show <id>.` | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | needs-input, question | `Subtask <id> waits for the owner at <stage>: <question>.` | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | needs-input, checks failed after the retry | `Subtask <id> waits for the owner at <stage>: checks failed twice (<first reason>).` | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
@@ -620,7 +620,7 @@ task, the subtask itself and a finished subtask are refused.
 | `natamux task tell <id> "<text>"` | `POST /tasks/:id/tell` | The message is owed to the subtask and typed at its next idle (3.1) | `task.messaged` `{ text, by, from? }` |
 | `natamux task tell --all "<text>"` | the same, once per open subtask | | |
 | `natamux task cancel <id>` | `POST /tasks/:id/cancel` | The subtask is `cancelled`, which frees its place in the cap | `task.cancelled` `{ by, from? }` |
-| `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place | `subtask.started` `{ by, from, agent }` |
+| `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place, with the agent it had or the one `--agent` names | `subtask.started` `{ by, from, agent? }` |
 
 - `by` is `parent` or `owner`, from the token, never from the body. `from` is the parent's id.
 - The source of a parent's event is `system`. `agent` in this log is the subtask's own agent: it would
@@ -744,7 +744,7 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `agent.resume-failed` | `{ stage, terminal, reason, lastOutput? }` | daemon, after a restart, or a Resume whose session is gone | the task |
 | `agent.not-restored` | `{ stage, terminal, reason }` | daemon, after a restart, for an agent with no adapter | the task |
 | `task.messaged` | `{ text, by: "parent" \| "owner", from? }` | daemon, for `POST /tell` | the subtask |
-| `subtask.started` | `{ agent, by: "parent", from }` | daemon, for the parent's `POST /agent` | the subtask |
+| `subtask.started` | `{ agent?, by: "parent", from }` | daemon, for the parent's `POST /agent` | the subtask |
 
 Existing events used with a new payload key: `agent.asked` gets `questionId` when it comes from an
 escalation (source `system`). `agent.failed` gets `lastOutput` and, for a plan limit, `resetsAt`.

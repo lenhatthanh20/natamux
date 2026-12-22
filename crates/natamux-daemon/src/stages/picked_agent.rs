@@ -1,0 +1,181 @@
+//! The agent a person picks for a stage that stopped. It takes the place of the one that worked
+//! there, also of the stage's own agent, until the stage starts anew. The pick travels in the
+//! `agent.resumed` event: the start runs later, on a thread of its own, and also after a restart.
+
+use natamux_agents::custom::agent_kind;
+use natamux_agents::launch::is_launchable;
+use natamux_core::stages::terminal_lane::{StageAgent, stage_agent};
+use natamux_proto::events::task_event::TaskEvent;
+use natamux_proto::stages::schema::Stage;
+use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::actions::{lane_state, run_by_agent};
+use serde_json::{Value, json};
+
+use crate::stages::errors::StageResult;
+use crate::stages::run::{EventInput, StageRun};
+use crate::stages::runner::payload_text;
+
+/// The agent of a task that names none.
+const DEFAULT_AGENT: &str = "claude-code";
+
+/// Goes after the stage prompt of an agent that takes the place of another one.
+pub const OTHER_AGENT_NOTE: &str = "Another agent worked on this stage before you. Its work is \
+in this folder: read git status, the diff and the stage files before you go on.";
+
+/// What a start by a person names. With no agent, each stage goes on with the one it has. With no
+/// stage, the agent is for every stage of the current step that stopped.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pick<'a> {
+    pub agent: Option<&'a str>,
+    pub stage: Option<&'a str>,
+}
+
+impl<'a> From<&'a str> for Pick<'a> {
+    fn from(agent: &'a str) -> Pick<'a> {
+        Pick {
+            agent: Some(agent),
+            stage: None,
+        }
+    }
+}
+
+impl<'a> Pick<'a> {
+    pub(super) fn agent_for(&self, stage_id: &str) -> Option<&'a str> {
+        let named = self.stage.is_none_or(|stage| stage == stage_id);
+        self.agent.filter(|_| named)
+    }
+}
+
+/// What a stage gives `agent` on its start. The stage's words are for its own agent, or for the
+/// task's when it has none: any other agent may not know them. An agent picked for one stage of a
+/// group does not become the task's: the other stages of the group go on with that one.
+pub(super) fn own_for(task: &Task, stage: &Stage, in_group: bool, agent: &str) -> StageAgent {
+    let own = stage_agent(stage);
+    let usual = own.agent.as_deref().or(task.agent.as_deref());
+    if usual.unwrap_or(DEFAULT_AGENT) == agent {
+        return own;
+    }
+    let named = in_group || own.agent.is_some() || own.args.is_some();
+    StageAgent {
+        agent: named.then(|| agent.to_string()),
+        args: None,
+    }
+}
+
+/// The agent of a launch in the terminal. One that came back in its shell after a restart is not
+/// a new start.
+fn launched_in<'a>(event: &'a TaskEvent, terminal: &str) -> Option<&'a str> {
+    let restored = event.payload.get("restored") == Some(&Value::Bool(true));
+    let here = event.kind == "agent.launched" && payload_text(event, "terminal") == Some(terminal);
+    payload_text(event, "agent").filter(|_| here && !restored)
+}
+
+impl StageRun {
+    /// The agent of a start that a person did not pick one for: the task's.
+    pub(super) fn agent_to_start(&self, task_id: &str, pick: Pick<'_>) -> StageResult<String> {
+        if let Some(agent) = pick.agent {
+            return Ok(agent.into());
+        }
+        let own = self.task(task_id)?.agent;
+        let own = own.filter(|agent| is_launchable(agent));
+        Ok(own.unwrap_or_else(|| DEFAULT_AGENT.into()))
+    }
+
+    /// The agent that Natamux started last in a terminal of a task.
+    pub(super) fn last_launched(&self, task_id: &str, terminal: &str) -> Option<String> {
+        let events = self.events(task_id);
+        let mut newest_first = events.iter().rev();
+        newest_first
+            .find_map(|stored| launched_in(&stored.event, terminal))
+            .map(String::from)
+    }
+
+    /// Whether an agent other than `agent` worked in a terminal: the last one Natamux started
+    /// there, unless a person runs `agent` there now, else one that a person runs there.
+    fn other_agent_in(&self, task_id: &str, terminal: &str, agent: &str) -> bool {
+        let Some(launched) = self.last_launched(task_id, terminal) else {
+            let runs = self.agent_in(task_id, terminal);
+            return runs.is_some_and(|runs| runs != agent);
+        };
+        if launched == agent {
+            return false;
+        }
+        // The processes of a custom agent show the agent it is based on.
+        agent_kind(&launched) == agent || self.agent_in(task_id, terminal).as_deref() != Some(agent)
+    }
+
+    /// The agent a person picked for this round of a stage. None once another one was started in
+    /// its terminal.
+    pub(super) fn picked_agent(
+        &self,
+        task_id: &str,
+        stage_id: &str,
+        terminal: &str,
+    ) -> Option<String> {
+        let events = self.events(task_id);
+        let mut launched = None;
+        for stored in events.iter().rev().filter(|stored| stored.accepted) {
+            let event = &stored.event;
+            launched = launched.or_else(|| launched_in(event, terminal));
+            if payload_text(event, "stage") != Some(stage_id) {
+                continue;
+            }
+            if event.kind == "stage.started" {
+                return None;
+            }
+            if event.kind == "agent.resumed"
+                && event.source != "agent"
+                && let Some(agent) = payload_text(event, "agent")
+            {
+                let stands = launched.is_none_or(|launched| launched == agent);
+                return stands.then(|| agent.to_string());
+            }
+        }
+        None
+    }
+
+    /// The stages of the current step whose agent failed go on where they stopped, as Resume
+    /// does, or with the agent that was picked for them. One that is idle or waits for input goes
+    /// on only when another agent takes over: for its own one there is Resume. False when no
+    /// stage goes on.
+    pub(super) fn go_on_by_hand(&self, task_id: &str, pick: Pick<'_>) -> StageResult<bool> {
+        let task = self.task(task_id)?;
+        let step = self.step_of(&task)?;
+        let mut resumed = Vec::new();
+        for stage in step.stages() {
+            if !run_by_agent(stage) {
+                continue;
+            }
+            let picked = pick.agent_for(&stage.id);
+            let goes_on = match (lane_state(&task, &step, &stage.id), picked) {
+                (TaskState::Failed, _) => true,
+                (TaskState::Idle | TaskState::NeedsInput, Some(agent)) => {
+                    let terminal = self.terminal_of(&task, &stage.id)?;
+                    self.other_agent_in(task_id, &terminal, agent)
+                }
+                _ => false,
+            };
+            if !goes_on {
+                continue;
+            }
+            let mut payload = json!({ "stage": stage.id });
+            if let Some(agent) = picked {
+                payload["agent"] = json!(agent);
+            }
+            resumed.push(payload);
+        }
+        for payload in &resumed {
+            let input = EventInput::new("human", "agent.resumed", payload.clone());
+            self.apply(task_id, &input)?;
+        }
+        Ok(!resumed.is_empty())
+    }
+
+    /// Before `agent` starts in a terminal: another one that still runs there ends, so no two
+    /// agents write in one worktree.
+    pub(super) fn end_other_agent(&self, task_id: &str, terminal: &str, agent: &str) {
+        if self.other_agent_in(task_id, terminal, agent) && self.agent_runs_now(task_id, terminal) {
+            self.close_shell_now(task_id, terminal);
+        }
+    }
+}

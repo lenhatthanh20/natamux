@@ -62,7 +62,7 @@ impl StartWait {
 }
 
 /// `--key` gave back a subtask that has a workspace, so an earlier call reached its start.
-pub fn made_before_next(task: &Task, agent: &str) -> String {
+pub fn made_before_next(task: &Task) -> String {
     let (id, state) = (&task.id, task.state.name());
     if task.state == TaskState::Ready && !task.depends_on.is_empty() {
         return format!(
@@ -72,7 +72,7 @@ pub fn made_before_next(task: &Task, agent: &str) -> String {
     }
     format!(
         "{id} was made before with this key and is {state}. If no agent works on it, start one \
-         with natamux agent start {id} --agent {agent}."
+         with natamux agent start {id}."
     )
 }
 
@@ -110,9 +110,9 @@ mod tests {
             ..Task::default()
         };
         assert_eq!(
-            made_before_next(&task, "codex"),
+            made_before_next(&task),
             "T-0002 was made before with this key and is running. If no agent works on it, start \
-             one with natamux agent start T-0002 --agent codex."
+             one with natamux agent start T-0002."
         );
         // A start by hand would be refused: the tasks it depends on hold it.
         let held = Task {
@@ -120,7 +120,7 @@ mod tests {
             depends_on: vec!["T-0001".into()],
             ..task
         };
-        let next = made_before_next(&held, "codex");
+        let next = made_before_next(&held);
         assert!(next.contains("starts by itself"), "{next}");
         assert!(!next.contains("agent start"), "{next}");
     }

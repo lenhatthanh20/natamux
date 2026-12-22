@@ -49,7 +49,7 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 | Done, pull request not merged yet | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
 | Done, pull request closed | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
 | The open pull request merges later | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
-| Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513 --agent codex, or cancel it with natamux task cancel T-0513.` |
+| Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513, or cancel it with natamux task cancel T-0513.` |
 | Cancelled | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | Waits for you: a question | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | Waits for you: checks failed twice | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
@@ -101,7 +101,7 @@ The parent's agent can act on its open subtasks, and so can you:
 ```sh
 natamux task tell T-0512 "The API field is now userId."   # one subtask
 natamux task tell --all "Rebase on the parent branch."    # every open subtask
-natamux agent start T-0513 --agent codex                  # start a failed one again
+natamux agent start T-0513                                # start a failed one again
 natamux task cancel T-0514                                # not needed any more
 ```
 

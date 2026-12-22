@@ -45,7 +45,8 @@ pub enum PanelCommand {
     Resume,
     /// The agent picker of a card.
     PickAgent(String),
-    StartStageAgent,
+    /// Starts the picked agent for this stage.
+    StartStageAgent(String),
     Toggle {
         kind: StageToggle,
         stage: String,

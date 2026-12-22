@@ -163,7 +163,7 @@ fn t24_resume_sends_agent_resumed(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn t24_start_agent_starts_the_task_agent_and_opens_the_task(cx: &mut TestAppContext) {
-    let seen = after_click(PanelCommand::StartStageAgent, cx);
+    let seen = after_click(PanelCommand::StartStageAgent(STAGE.into()), cx);
     assert_eq!(
         seen,
         [
@@ -213,7 +213,7 @@ fn t24_every_button_is_off_while_a_request_is_on_its_way(cx: &mut TestAppContext
             PanelCommand::Skip(STAGE.into()),
             PanelCommand::Report(STAGE.into()),
             PanelCommand::Start(STAGE.into()),
-            PanelCommand::StartStageAgent,
+            PanelCommand::StartStageAgent(STAGE.into()),
         ],
         cx,
     );
@@ -242,7 +242,11 @@ fn t24_the_agent_picker_picks_the_agent_that_starts(cx: &mut TestAppContext) {
     let agent = details.read_with(cx, |panel, _| {
         panel.shown.as_ref().and_then(|shown| shown.agent.clone())
     });
-    run(&details, vec![PanelCommand::StartStageAgent], cx);
+    run(
+        &details,
+        vec![PanelCommand::StartStageAgent(STAGE.into())],
+        cx,
+    );
     cx.run_until_parked();
     let seen = format!("picked {agent:?}; {}", task_line(&dashboard, cx));
     assert_eq!(

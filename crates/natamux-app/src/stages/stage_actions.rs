@@ -117,7 +117,7 @@ fn row_button(
         CardButton::StartAgent => button(
             act("start-agent", "Start agent"),
             on,
-            PanelCommand::StartStageAgent,
+            PanelCommand::StartStageAgent(stage.clone()),
             running,
         )
         .start_icon(button_icon("play"))

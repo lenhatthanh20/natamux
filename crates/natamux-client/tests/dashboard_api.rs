@@ -287,7 +287,8 @@ fn starts_an_agent() {
         client.start_agent(
             "T-0009",
             StartAgentInput {
-                agent: "codex".into(),
+                agent: Some("codex".into()),
+                stage: Some("spec".into()),
                 prompt: Some("Go".into()),
                 base: None,
                 branch: Some("ABC-12".into()),
@@ -296,7 +297,7 @@ fn starts_an_agent() {
     });
     assert_eq!(
         sent,
-        json!({"agent": "codex", "prompt": "Go", "branch": "ABC-12"})
+        json!({"agent": "codex", "stage": "spec", "prompt": "Go", "branch": "ABC-12"})
     );
 }
 

@@ -139,7 +139,7 @@ fn starts_the_picked_agent_with_the_stage_prompt_not_the_session_of_the_agent_be
                 "stage": "spec", "sessionId": "s-1",
             } }),
         );
-        let before = f.task(&task.id);
+        assert_eq!(f.task(&task.id).state, TaskState::Idle);
         f.pty(0).set_program(Some("zsh"));
         f.advance(LAUNCH_GRACE_MS + 1);
 
@@ -150,8 +150,8 @@ fn starts_the_picked_agent_with_the_stage_prompt_not_the_session_of_the_agent_be
         assert!(script.contains("Task: Export tasks"), "{picked}: {script}");
         assert!(!script.contains("'s-1'"), "{picked}: {script}");
         assert_eq!(
-            (after.stage, after.state),
-            (before.stage, before.state),
+            (after.stage.as_str(), after.state),
+            ("spec", TaskState::Running),
             "{picked}"
         );
         // The same agent started again goes on with its own session.

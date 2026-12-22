@@ -17,7 +17,8 @@ use crate::agents::lane_report::{NOT_RESTORED, RESUME_FAILED, report_lane};
 use crate::agents::runner::OwnAgent;
 use crate::stages::errors::{StageResult, action};
 use crate::stages::launcher::GO_ON_PROMPT;
-use crate::stages::run::{EventInput, StageRun};
+use crate::stages::picked_agent::{OTHER_AGENT_NOTE, Pick, own_for};
+use crate::stages::run::StageRun;
 use crate::terminals::limits::MAIN_TERMINAL;
 
 impl StageRun {
@@ -44,8 +45,11 @@ impl StageRun {
             return Ok(());
         };
         let terminal = self.terminal_of(&task, &stage.id)?;
+        if let Some(agent) = event.payload.get("agent").and_then(Value::as_str) {
+            self.end_other_agent(&task.id, &terminal, agent);
+        }
         if !self.agent_runs(&task.id, &terminal) {
-            self.relaunch(&task, &stage, false, false)?;
+            self.relaunch(&task, &stage, None, false, false)?;
         } else if self.ended_turn(&task.id, &stage.id) {
             self.options
                 .terminals
@@ -141,16 +145,18 @@ impl StageRun {
             return self.run_command_again(task, stage);
         }
         let working = RESUMED_STATES.contains(&state);
+        let terminal = self.terminal_of(task, &stage.id)?;
         // No agent Natamux started for it, or a task left to a person: a person runs their own
         // in the shell.
         let agent = if task.without_agent == Some(true) {
             None
         } else {
-            stage_agent(stage).agent.or_else(|| task.agent.clone())
+            self.picked_agent(&task.id, &stage.id, &terminal)
+                .or_else(|| stage_agent(stage).agent)
+                .or_else(|| task.agent.clone())
         };
         // An agent the person quit before the app closed stays quit; the stage can be resumed.
         // A paused agent waits until someone opens its task.
-        let terminal = self.terminal_of(task, &stage.id)?;
         let stays = self.options.open_shells.as_ref().is_some_and(|open| {
             !open.was_running(&task.id, &terminal) || open.is_paused(&task.id, &terminal)
         });
@@ -159,7 +165,7 @@ impl StageRun {
         };
         if has_adapter(&agent) {
             // In a group, the newest session of the folder may be the other stage's.
-            return self.relaunch(task, stage, !step.is_group(), true);
+            return self.relaunch(task, stage, None, !step.is_group(), true);
         }
         // Another CLI (no hooks, no sessions) is not started again.
         let at_work = matches!(state, TaskState::Running | TaskState::Idle);
@@ -209,9 +215,16 @@ impl StageRun {
     /// Starts the agent of a stage again when it is gone. It goes on with the last session it
     /// reported in its shell, else with its session of the stage; Claude Code with `newest` also
     /// with the newest of the folder. With none, it gets the stage prompt again. An agent a person
-    /// picked just now goes before the task's. At the daemon's start (`restart`) its pane shows a
-    /// spinner until the agent runs.
-    fn relaunch(&self, task: &Task, stage: &Stage, newest: bool, restart: bool) -> StageResult<()> {
+    /// picked, just now (`picked`) or for this round, goes before the stage's own and the task's.
+    /// At the daemon's start (`restart`) its pane shows a spinner until the agent runs.
+    fn relaunch(
+        &self,
+        task: &Task,
+        stage: &Stage,
+        picked: Option<&str>,
+        newest: bool,
+        restart: bool,
+    ) -> StageResult<()> {
         if !run_by_agent(stage) || task.workspace.is_none() {
             return Ok(());
         }
@@ -221,15 +234,14 @@ impl StageRun {
         {
             return Ok(());
         }
-        let own = stage_agent(stage);
-        let chosen = self.state().chosen_agents.get(&task.id).cloned();
-        let agent = own
-            .agent
-            .clone()
-            .or(chosen)
+        let agent = picked
+            .map(String::from)
+            .or_else(|| self.picked_agent(&task.id, &stage.id, &terminal))
+            .or_else(|| stage_agent(stage).agent)
             .or_else(|| self.picked_before_setup(&task.id))
             .or_else(|| task.agent.clone())
             .unwrap_or_else(|| "claude-code".into());
+        let own = own_for(task, stage, self.step_of(task)?.is_group(), &agent);
         let claude = agent_kind(&agent) == "claude-code";
         let session = self
             .options
@@ -241,7 +253,13 @@ impl StageRun {
         let text = match session {
             None => {
                 let prompt = (self.prompt_of(task, stage, None))(&agent).text;
-                self.work_told_before(task, stage).add_note(prompt)
+                let prompt = self.work_told_before(task, stage).add_note(prompt);
+                let before = self.last_launched(&task.id, &terminal);
+                if before.is_some_and(|before| before != agent) {
+                    format!("{prompt}\n\n{OTHER_AGENT_NOTE}")
+                } else {
+                    prompt
+                }
             }
             Some(_) => String::new(),
         };
@@ -314,47 +332,49 @@ impl StageRun {
     /// An agent started by a person: Start agent in the dashboard or the CLI. A stage that waits
     /// for its agent starts it, with the stage prompt; one whose agent is gone gets it back. An
     /// agent that runs already gets no second one beside it: the prompt of a stage that waits, or
-    /// the prompt given, goes to it instead. A task with no workspace gets one from
-    /// `make_workspace` first.
-    pub fn start_by_hand(
+    /// the prompt given, goes to it instead. Another agent picked for a stage that stopped takes
+    /// its place. A task with no workspace gets one from `make_workspace` first.
+    pub fn start_by_hand<'a>(
         &self,
         task_id: &str,
-        agent: &str,
+        pick: impl Into<Pick<'a>>,
         prompt: Option<&str>,
         make_workspace: Option<&dyn Fn() -> StageResult<()>>,
     ) -> StageResult<Task> {
+        let pick = pick.into();
         self.options.tasks.set_without_agent(task_id, false)?;
+        let agent = self.agent_to_start(task_id, pick)?;
         let mut made = false;
         if let Some(make) = make_workspace
             && self.task(task_id)?.workspace.is_none()
         {
             // The new workspace starts the stage that waits for it. It must start the agent
             // picked here, not the task's own.
-            self.start_in_new_workspace(task_id, agent, make)?;
+            self.start_in_new_workspace(task_id, &agent, make)?;
             made = true;
         }
         // A new workspace may be starting the stage right now.
         self.wait_for_start(task_id);
         // The setup script of the new worktree goes before the agent of a subtask.
-        if self.hold_start(task_id, agent, prompt, made)? {
+        if self.hold_start(task_id, &agent, prompt, made)? {
             return self.task(task_id);
         }
-        self.start_picked(task_id, agent, prompt)
+        self.start_picked(task_id, pick, prompt)
     }
 
     pub(super) fn start_picked(
         &self,
         task_id: &str,
-        agent: &str,
+        pick: Pick<'_>,
         prompt: Option<&str>,
     ) -> StageResult<Task> {
-        if prompt.is_none() && self.continue_failed(task_id)? {
+        if prompt.is_none() && self.go_on_by_hand(task_id, pick)? {
             return self.task(task_id);
         }
         self.forget_slot_wait(task_id);
         if prompt.is_none() {
             let finished = self.task(task_id)?.state.is_finished();
-            self.start_lanes_with(task_id, agent)?;
+            self.start_lanes_with(task_id, pick)?;
             let task = self.task(task_id)?;
             // A branch with no path to take ended the task: no agent is left to start. A stage
             // that waits for a slot starts its agent by itself.
@@ -362,7 +382,8 @@ impl StageRun {
                 return Ok(task);
             }
         }
-        self.prompt_or_start(task_id, agent, prompt)
+        let agent = self.agent_to_start(task_id, pick)?;
+        self.prompt_or_start(task_id, &agent, prompt)
     }
 
     fn start_in_new_workspace(
@@ -383,25 +404,24 @@ impl StageRun {
     }
 
     /// The stages that wait for an agent, or whose agent is gone, start the one a person picked.
-    pub(super) fn start_lanes_with(&self, task_id: &str, agent: &str) -> StageResult<()> {
-        self.state()
-            .chosen_agents
-            .insert(task_id.into(), agent.into());
+    pub(super) fn start_lanes_with(&self, task_id: &str, pick: Pick<'_>) -> StageResult<()> {
+        let agent = self.agent_to_start(task_id, pick)?;
+        self.state().chosen_agents.insert(task_id.into(), agent);
         // First the stages at work: one that fails to start now is not tried twice.
         let waiting = [TaskState::Draft, TaskState::Ready];
         let started = self
-            .relaunch_lanes(task_id)
+            .relaunch_lanes(task_id, pick)
             .and_then(|()| self.start_lanes(task_id, &waiting, None));
         self.state().chosen_agents.remove(task_id);
         started
     }
 
-    fn relaunch_lanes(&self, task_id: &str) -> StageResult<()> {
+    fn relaunch_lanes(&self, task_id: &str, pick: Pick<'_>) -> StageResult<()> {
         let task = self.task(task_id)?;
         let step = self.step_of(&task)?;
         for stage in step.stages() {
             if RESUMED_STATES.contains(&lane_state(&task, &step, &stage.id)) {
-                self.relaunch(&task, stage, false, false)?;
+                self.relaunch(&task, stage, pick.agent_for(&stage.id), false, false)?;
             }
         }
         Ok(())
@@ -450,25 +470,5 @@ impl StageRun {
                 .start(task_id, agent, prompt, None, None, &OwnAgent::default())?;
         self.note_launch(task_id, MAIN_TERMINAL, agent);
         Ok(task)
-    }
-
-    /// The stages of the current step whose agent failed go on where they stopped, as Resume
-    /// does. False when no such stage failed.
-    fn continue_failed(&self, task_id: &str) -> StageResult<bool> {
-        let task = self.task(task_id)?;
-        let step = self.step_of(&task)?;
-        let failed: Vec<String> = step
-            .stages()
-            .into_iter()
-            .filter(|stage| {
-                run_by_agent(stage) && lane_state(&task, &step, &stage.id) == TaskState::Failed
-            })
-            .map(|stage| stage.id.clone())
-            .collect();
-        for stage in &failed {
-            let input = EventInput::new("human", "agent.resumed", json!({ "stage": stage }));
-            self.apply(task_id, &input)?;
-        }
-        Ok(!failed.is_empty())
     }
 }

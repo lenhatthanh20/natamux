@@ -16,13 +16,13 @@ use natamux_proto::stages::schema::{Stage, Step};
 use natamux_proto::tasks::task::Task;
 use ui::prelude::*;
 
-use super::card_rules::{card_facts, node_agent};
+use super::card_rules::{agent_to_go_on, card_facts, node_agent};
 use super::ci_approval_rules::pending_ci_asks;
 use super::flow_rules::{CaretAt, NodeLinks};
 use super::stage_card::{ActionsInput, CardInput, FileChip, details_card, stage_card};
 use super::stage_choices::ChoiceBox;
 use super::stage_view_rules::{missing_skills, ran_with_workflow, waiting_for_ci};
-use crate::agents::agent_choices::{custom_agents, workflow_agent};
+use crate::agents::agent_choices::{agent_label, custom_agents, workflow_agent};
 use crate::tasks::details_commands::{OnCommand, PanelCommand, StageToggle};
 use crate::tasks::usage_rules::{stage_usage, usage_line};
 use natamux_proto::stages::capabilities::{can_run_workflow, offers_ci, offers_workflow};
@@ -54,7 +54,8 @@ pub struct ProgressInput {
     pub open_evidence: BTreeSet<String>,
     /// The focus of each node.
     pub card_focus: BTreeMap<String, gpui::FocusHandle>,
-    pub agent_label: String,
+    /// The agent picked on a card; None: each stage goes on with the one it has.
+    pub picked_agent: Option<String>,
     /// The task's workspace is open in main beside the panel: Answer in terminal can focus it.
     pub can_answer: bool,
     /// Not done or cancelled.
@@ -193,6 +194,8 @@ impl Ctx<'_> {
             input.can_act,
         );
         let done = task.state == natamux_proto::tasks::task::TaskState::Done;
+        let goes_on = agent_to_go_on(stage, &input.task_agent, &input.events);
+        let starts = input.picked_agent.as_deref().unwrap_or(goes_on);
         let card = CardInput {
             links,
             usage: stage_usage(input.usage.as_ref(), id)
@@ -214,7 +217,7 @@ impl Ctx<'_> {
                 .as_ref()
                 .map(|each| each.names.clone())
                 .unwrap_or_default(),
-            skills_agent: crate::agents::agent_choices::agent_label(
+            skills_agent: agent_label(
                 missing
                     .as_ref()
                     .and_then(|each| each.agent.as_deref())
@@ -230,7 +233,7 @@ impl Ctx<'_> {
                 busy: input.busy,
                 running: input.running.clone(),
                 resuming: input.resuming,
-                agent_label: input.agent_label.clone(),
+                agent_label: agent_label(Some(starts)),
             }),
             // A done task's pull request was merged: Release finishes when it is.
             pr: (release && task.pr.is_some()).then(|| (task.pr.clone().unwrap_or_default(), done)),

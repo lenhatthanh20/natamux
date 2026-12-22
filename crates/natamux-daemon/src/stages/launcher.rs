@@ -266,6 +266,11 @@ impl StageRun {
     ) -> Result<(), String> {
         // The agent of the stage before still ends its turn there; this stage needs a new one.
         self.close_pending_shell(task_id, terminal);
+        let none = own.agent.is_none() && own.args.is_none();
+        // One that a person picked for an earlier round must not get the prompt of this agent.
+        if !none {
+            self.end_other_agent(task_id, terminal, agent);
+        }
         let paused = self.paused_session(task_id, terminal, agent);
         let session = session.or(paused.as_deref());
         if text.is_empty() && session.is_none() && self.agent_runs(task_id, terminal) {
@@ -278,7 +283,6 @@ impl StageRun {
                 .paste(task_id, text, terminal)
                 .map_err(|error| error.to_string());
         }
-        let none = own.agent.is_none() && own.args.is_none();
         let own_agent = if none {
             OwnAgent::default()
         } else {

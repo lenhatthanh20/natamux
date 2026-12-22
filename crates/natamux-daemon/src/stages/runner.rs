@@ -143,7 +143,8 @@ impl StageRun {
             self.start_in_background(&task.id, &[TaskState::Ready], Some(event.clone()));
         } else if event.kind == "agent.resumed" && event.source != "agent" {
             let (task_id, event) = (task.id.clone(), event.clone());
-            self.background(move |run| run.resume_stage(&task_id, &event));
+            // As a start of the task, so a second start by hand waits for this one.
+            self.background_start(&task.id, move |run, _| run.resume_stage(&task_id, &event));
         }
         let ended = task.state.is_finished();
         if ended && !RECORD_ONLY_EVENT_TYPES.contains(&event.kind.as_str()) {

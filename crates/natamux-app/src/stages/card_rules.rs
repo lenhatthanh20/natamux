@@ -1,7 +1,8 @@
 //! What one stage card shows (`StageCard.tsx`, `StageActions`, `StageNotices`): its chip, its
 //! buttons in order, and its notices. Pure, so the views only draw what this says.
 
-use natamux_proto::events::task_event::WaitReason;
+use natamux_core::events::moves::payload_string;
+use natamux_proto::events::task_event::{TaskEvent, WaitReason};
 use natamux_proto::stages::progress::{StageProgress, StageStatus};
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::stages::terminal_lane::can_have_own_agent;
@@ -247,6 +248,28 @@ pub fn node_agent(stage: &Stage, task_agent: &str) -> Option<(String, bool)> {
         Some(agent) => Some((agent.clone(), false)),
         None => can_have_own_agent(stage).then(|| (task_agent.to_owned(), true)),
     }
+}
+
+/// The agent that goes on with a stage that stopped, when nobody picks one: the one a person put
+/// on it for this round, else its own or the task's.
+pub fn agent_to_go_on<'a>(
+    stage: &'a Stage,
+    task_agent: &'a str,
+    events: &'a [TaskEvent],
+) -> &'a str {
+    for event in events.iter().rev() {
+        if payload_string(event, "stage") != Some(stage.id.as_str()) {
+            continue;
+        }
+        if event.kind == "stage.started" {
+            break;
+        }
+        let names = ["agent.launched", "agent.resumed"].contains(&event.kind.as_str());
+        if let Some(agent) = payload_string(event, "agent").filter(|_| names) {
+            return agent;
+        }
+    }
+    stage.agent.as_deref().unwrap_or(task_agent)
 }
 
 /// The pick after a click on `clicked`: a click on the selected node closes it, any other node

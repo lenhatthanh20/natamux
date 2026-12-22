@@ -71,9 +71,11 @@ pub fn cancel(tasks: &TaskService, id: &str, parent: Option<&str>) -> TaskResult
 }
 
 /// Logs that the parent's agent started the agent of the subtask, for the first time or again.
-pub fn note_start(tasks: &TaskService, id: &str, agent: &str, parent: &str) {
+/// `agent`: the one it named, if any.
+pub fn note_start(tasks: &TaskService, id: &str, agent: Option<&str>, parent: &str) {
     let by = Some(parent);
-    let payload = signed(json!({ "agent": agent }), by);
+    let named = agent.map_or(json!({}), |agent| json!({ "agent": agent }));
+    let payload = signed(named, by);
     if let Err(error) = tasks.record_note(id, "subtask.started", payload, source_of(by)) {
         eprintln!("The start of {id} by {parent} is not logged: {error}");
     }

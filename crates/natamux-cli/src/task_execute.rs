@@ -125,12 +125,15 @@ async fn start_created<T: Transport>(
     // A new task has no workspace: `--key` gave back one that was started, maybe failed since.
     // A repeated create never starts it again.
     if created.workspace.is_some() {
-        let next = made_before_next(created, agent);
+        let next = made_before_next(created);
         print_receipt(created, "", Some(&next), json, cx);
         return Ok(());
     }
     // The daemon makes the workspace from the parent's branch first, then launches.
-    let started = cx.client.start_agent(id, agent, None, None, None).await;
+    let started = cx
+        .client
+        .start_agent(id, Some(agent), None, None, None)
+        .await;
     let and_here = |next: String| {
         if here {
             format!("{next} {START_NEXT}")

@@ -292,7 +292,7 @@ impl StageRun {
             .collect()
     }
 
-    fn close_shell_now(&self, task_id: &str, terminal: &str) {
+    pub(super) fn close_shell_now(&self, task_id: &str, terminal: &str) {
         self.options.terminals.close_one(task_id, terminal);
         self.forget_shell(task_id, terminal);
     }

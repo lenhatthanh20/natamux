@@ -295,9 +295,9 @@ impl StageRun {
         let prompt = start.prompt.as_deref();
         // As in a new workspace with no script: the stage prompt first, then the person's own.
         if setup.lanes && prompt.is_some() {
-            self.start_lanes_with(task_id, &start.agent)?;
+            self.start_lanes_with(task_id, start.agent.as_str().into())?;
         }
-        self.start_picked(task_id, &start.agent, prompt)?;
+        self.start_picked(task_id, start.agent.as_str().into(), prompt)?;
         Ok(())
     }
 

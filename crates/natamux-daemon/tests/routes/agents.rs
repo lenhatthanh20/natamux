@@ -172,6 +172,26 @@ async fn answers_404_for_an_agent_it_cannot_start_and_makes_a_missing_workspace(
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn starts_the_agent_of_the_task_when_the_body_names_none() {
+    let d = bare("start-own").await;
+    let body = json!({ "title": "Fix the bug", "agent": "codex" });
+    d.send(Method::POST, "/tasks", Some(TOKEN), &body).await;
+    d.give_workspace("T-0001");
+
+    for wrong in [json!({ "agent": "" }), json!({ "stage": 3 })] {
+        let (status, answer) = start(&d, wrong).await;
+        assert_eq!(status, 400, "{answer}");
+    }
+    assert!(d.ptys().is_empty());
+
+    let (status, answer) = start(&d, json!({})).await;
+
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["task"]["agent"], "codex");
+    assert_eq!(d.ptys().len(), 1);
+}
+
 // T-0001 is done; Claude Code ended in Terminal 1 on session s-1.
 async fn done_task(name: &str) -> TestDaemon {
     let d = with_workspace(name).await;

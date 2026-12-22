@@ -2,6 +2,7 @@
 //! double click sends one request; the stage settings and Resume have their own busy marks.
 
 use natamux_client::ClientError;
+use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::stages::actions::{StageAction, StageActionInput};
 use natamux_proto::tasks::task::Task;
 use ui::prelude::*;
@@ -83,11 +84,16 @@ impl DetailsPanel {
     }
 
     /// Start agent, Restart agent and the card's picker: the workspace opens on the agent.
-    pub(super) fn start_agent(&mut self, task: &Task, agent: String, cx: &mut Context<Self>) {
+    pub(super) fn start_agent(
+        &mut self,
+        task: &Task,
+        input: StartAgentInput,
+        cx: &mut Context<Self>,
+    ) {
         let (id, opened) = (task.id.clone(), task.id.clone());
         self.busy_call(
             cx,
-            move |dashboard, cx| dashboard.start_agent(&id, &agent, cx),
+            move |dashboard, cx| dashboard.start_agent(&id, input, cx),
             move |panel, cx| panel.dashboard.update(cx, |d, cx| d.open(&opened, cx)),
         );
     }

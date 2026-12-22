@@ -60,7 +60,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--description <text>` | `task create`, `task edit` | Notes |
 | `--priority <name>` | `task create`, `task edit` | `low`, `normal`, `high` or `urgent` |
 | `--label <name>` | `task create`, `task edit` | A label, normalised to lower case. Up to 10 labels of up to 24 characters. Repeat for more. `task edit` keeps labels the task already has, even over these limits |
-| `--agent <name>` | `task create`, `agent start` | The agent that works on the task, or the agent to start (default for `agent start`: `claude-code`; for `task create --start` with `--parent`: the parent's agent) |
+| `--agent <name>` | `task create`, `agent start` | The agent that works on the task, or the agent to start (default for `agent start`: the agent the task has, else `claude-code`; for `task create --start` with `--parent`: the parent's agent) |
 | `--depends-on <id>` | `task create`, `task edit` | A task that must finish first. Repeat for more |
 | `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks ([`agents.maxOpenSubtasks`](/docs/reference/configuration/#agents)). Without `--repo`, it is in the project of the parent |
 | `--parent <id>` | `task list` | Only the subtasks of this task, with their stage, summary and the ids of their unanswered questions |
@@ -144,7 +144,9 @@ natamux agent start T-42 --agent codex --prompt "Add tests for the parser"
 natamux agent start T-42 --base develop
 ```
 
-The agent is one of `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`, `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro` or `muse`. If the task has no workspace, `agent start` creates one first, from `--base` when you give it. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
+The agent is one of `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`, `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro` or `muse`. If the task has no workspace, `agent start` creates one first, from `--base` when you give it.
+
+Without `--agent`, the task goes on with the agent it has. On a stage that failed, is idle or needs input, another `--agent` takes over: the agent before it ends, and the new one starts in the same worktree with the prompt of the stage. With `--prompt`, the text goes to the agent that runs. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
 
 ## ask and done
 

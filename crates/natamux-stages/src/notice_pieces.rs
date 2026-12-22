@@ -101,14 +101,9 @@ pub(crate) fn failed_text(task: &Task, events: &[StoredEvent]) -> String {
         .rev()
         .find(|stored| matches!(stored.event.kind.as_str(), "agent.failed" | "stage.failed"))
         .map_or(String::new(), |stored| cause_of(id, stored));
-    // Without the name, `agent start` starts Claude Code.
-    let agent = task
-        .agent
-        .as_deref()
-        .map_or(String::new(), |agent| format!(" --agent {agent}"));
     format!(
         "Subtask {id} failed at {stage}{cause}. Run natamux task show {id}. Start it again with \
-         natamux agent start {id}{agent}, or cancel it with natamux task cancel {id}."
+         natamux agent start {id}, or cancel it with natamux task cancel {id}."
     )
 }
 

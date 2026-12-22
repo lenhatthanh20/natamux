@@ -244,7 +244,7 @@ fn gives_a_prompt_to_the_agent_that_runs_rather_than_starting_another() {
 }
 
 /// An API error ended the turn of the spec agent, as StopFailure reports it.
-fn failed_spec(f: &Fixture) -> Task {
+pub(crate) fn failed_spec(f: &Fixture) -> Task {
     let made = f.created(json!({ "title": "Export tasks", "agent": "claude-code" }));
     let task = f.with_workspace(&made.id);
     f.apply(
@@ -316,7 +316,7 @@ fn asks_the_agent_to_go_on_after_a_note_of_the_parent() {
     let task = failed_spec(&f);
     let pty = f.ptys().pop().unwrap();
     pty.set_program(Some("node"));
-    note_start(&f.tasks, &task.id, "claude-code", "T-0500");
+    note_start(&f.tasks, &task.id, Some("claude-code"), "T-0500");
     let written = pty.written().len();
 
     f.runner
@@ -373,23 +373,6 @@ fn starts_the_agent_again_on_the_session_of_the_stage_when_none_runs() {
     );
     assert_eq!(logged_after_failure(&f, &task.id), resumed("spec"));
     assert_eq!(f.terminals.list(&task.id), ["1"]);
-    assert!(f.launch_script(&task.id, "1").contains("--resume 's-1'"));
-}
-
-// As Resume does: the stage goes on where it stopped, with its own agent.
-#[test]
-fn goes_on_with_the_agent_of_the_stage_whichever_agent_the_person_picked() {
-    let f = Fixture::new();
-    let task = failed_spec(&f);
-    f.terminals.close(&task.id);
-
-    f.runner
-        .run
-        .start_by_hand(&task.id, "codex", None, None)
-        .unwrap();
-    f.settle();
-
-    assert_eq!(f.task(&task.id).state, TaskState::Running);
     assert!(f.launch_script(&task.id, "1").contains("--resume 's-1'"));
 }
 
