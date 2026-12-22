@@ -133,10 +133,44 @@ async fn the_prompt_of_a_parent_for_a_working_subtask_is_queued() {
     let of_kind = |kind: &str| events.iter().find(|each| each["event"]["type"] == kind);
     assert_eq!(
         of_kind("task.messaged").unwrap()["event"]["payload"],
-        json!({ "text": "Use the v2 API", "by": "parent", "from": "T-0001" })
+        json!({ "text": "Use the v2 API", "terminal": "1", "by": "parent", "from": "T-0001" })
     );
     // Nothing started.
+    assert!(answer["started"].is_null(), "{answer}");
     assert!(of_kind("subtask.started").is_none());
+}
+
+/// Regression test: the first start of a subtask was not in its log when its prompt was queued
+/// behind the stage prompt.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_start_with_a_prompt_logs_the_start_and_the_message() {
+    let d = git_daemon("subtask-first-prompt").await;
+    // Before the subtask is made, so its stage waits for a workspace.
+    d.start_runner();
+    with_subtask(&d).await;
+    tokio::task::block_in_place(|| d.daemon.state.bus.deliver_all());
+    settle(&d);
+    assert!(task(&d, "T-0002").await["workspace"].is_null());
+
+    let parent = d.agent_token("T-0001");
+    let body = json!({ "agent": "claude-code", "prompt": "Use the v2 API" });
+    let (status, answer) = d
+        .send(Method::POST, "/tasks/T-0002/agent", Some(&parent), &body)
+        .await;
+
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["queued"], true, "{answer}");
+    assert_eq!(answer["started"], true, "{answer}");
+    let events = d.get("/tasks/T-0002/events").await.1["events"].clone();
+    let events = events.as_array().unwrap();
+    let of_kind = |kind: &str| events.iter().find(|each| each["event"]["type"] == kind);
+    let started = &of_kind("subtask.started").unwrap()["event"]["payload"];
+    assert_eq!(
+        *started,
+        json!({ "agent": "claude-code", "by": "parent", "from": "T-0001" })
+    );
+    let message = &of_kind("task.messaged").unwrap()["event"]["payload"];
+    assert_eq!(message["text"], "Use the v2 API");
 }
 
 /// A parent's agent starts a failed subtask again: it goes on in its workspace, makes no new task

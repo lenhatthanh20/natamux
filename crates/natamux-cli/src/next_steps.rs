@@ -45,6 +45,8 @@ pub enum StartWait {
     Slot,
     /// An agent runs in the task already: only the prompt waits, for its next idle.
     Prompt,
+    /// As `Prompt`, but this start made the workspace, and its agent began with the stage.
+    FirstPrompt,
 }
 
 impl StartWait {
@@ -59,6 +61,9 @@ impl StartWait {
         if says("waitsForSlot") {
             return Some(StartWait::Slot);
         }
+        if says("queued") && says("started") {
+            return Some(StartWait::FirstPrompt);
+        }
         says("queued").then_some(StartWait::Prompt)
     }
 
@@ -67,6 +72,12 @@ impl StartWait {
             StartWait::Setup => "the setup script is done",
             StartWait::Slot => "fewer agents work (agents.maxRunningAgents)",
             StartWait::Prompt => return queued_next(id),
+            StartWait::FirstPrompt => {
+                return format!(
+                    "Started {agent} in the terminal of {id}. Your prompt is typed at its next \
+                     idle."
+                );
+            }
         };
         format!("{agent} starts in the terminal of {id} when {when}.")
     }

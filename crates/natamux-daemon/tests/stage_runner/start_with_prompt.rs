@@ -6,7 +6,11 @@ use std::sync::Arc;
 
 use natamux_daemon::shared::scheduler::Scheduler;
 use natamux_daemon::stages::start_prompt::Started;
+use natamux_proto::stages::schema::{Gate, Stage, StageGroup, StageKind, Step};
 use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::notice_messages::add_messages;
+use natamux_stages::notice_terminal::recorded_terminal;
+use natamux_stages::notices::Owed;
 use serde_json::{Value, json};
 
 use crate::context::payloads_of;
@@ -157,6 +161,39 @@ fn never_answers_an_open_dialog_with_the_prompt_of_a_person() {
 fn refuses_the_prompt_of_a_person_for_an_agent_that_never_tells_it_is_idle() {
     let at = at_work("muse");
     at.expect_refused(at.start(None), "cannot tell when it is idle");
+}
+
+/// Regression test: the queue typed the prompt into the lane that started last.
+#[test]
+fn queues_the_prompt_for_the_agent_it_picked_not_for_the_lane_that_started_last() {
+    let f = Fixture::new();
+    let docs = Stage {
+        agent: Some("codex".into()),
+        ..Stage::new("write-docs", StageKind::Agent, Gate::Auto)
+    };
+    f.settings.lock().unwrap().stages = vec![Step::Group(StageGroup {
+        id: "build".into(),
+        name: None,
+        parallel: vec![Stage::new("implement", StageKind::Agent, Gate::Auto), docs],
+    })];
+    let task = f.implementing("build");
+    let starts = payloads_of(&f, &task.id, "stage.started");
+    assert_eq!(starts.len(), 2);
+    assert_eq!(starts[0]["terminal"], "1");
+    assert_ne!(starts[1]["terminal"], "1");
+    let ended = json!({ "stage": "write-docs" });
+    ev(&f, &task.id, "agent", "agent.finished", ended);
+    assert_eq!(f.task(&task.id).lanes["write-docs"], "idle");
+
+    let run = &f.runner.run;
+    let started = run.start_by(&task.id, "claude-code", Some(PROMPT), None, None);
+
+    assert!(started.unwrap().queued);
+    let events = f.tasks.list_events(&task.id).unwrap();
+    let mut owed = Owed::default();
+    add_messages(&mut owed, &task, &events);
+    let recorded = recorded_terminal(&events, &[], &owed);
+    assert_eq!(recorded.as_deref(), Some("1"));
 }
 
 /// The queue types nothing into a failed stage, and its agent waits at its prompt.

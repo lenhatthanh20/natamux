@@ -275,15 +275,18 @@ pub async fn start_agent(
         let run = &state.stages.run;
         let started = run.start_by(&id, &agent, prompt, Some(&make), by)?;
         let mut answer = json!({ "task": to_value(&started.task) });
-        if started.queued {
-            // Nothing started: the log has the message instead.
-            answer["queued"] = json!(true);
-            return Ok(answer);
-        }
-        if let Some(parent) = &parent {
+        // A prompt for an agent that ran before started nothing: the log has the message instead.
+        if let Some(parent) = &parent
+            && (started.made || !started.queued)
+        {
             note_start(&state.tasks, &id, &agent, parent);
         }
-        if state.stages.run.waits_for_setup(&id) {
+        if started.queued {
+            answer["queued"] = json!(true);
+            if started.made {
+                answer["started"] = json!(true);
+            }
+        } else if state.stages.run.waits_for_setup(&id) {
             answer["waitsForSetup"] = json!(true);
         } else if state.stages.run.waits_for_slot(&id) {
             answer["waitsForSlot"] = json!(true);

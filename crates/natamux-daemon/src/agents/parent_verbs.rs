@@ -59,10 +59,18 @@ pub fn tell(
 }
 
 /// The prompt of a start, when an agent works in the task already: the typing queue types it as a
-/// message at the next idle. `by`: the task whose agent acts; None: the owner.
-pub fn queue_prompt(tasks: &TaskService, id: &str, text: &str, by: Option<&str>) -> TaskResult<()> {
+/// message at the next idle of the agent in `terminal`. `by`: the task whose agent acts; None: the
+/// owner.
+pub fn queue_prompt(
+    tasks: &TaskService,
+    id: &str,
+    terminal: &str,
+    text: &str,
+    by: Option<&str>,
+) -> TaskResult<()> {
     check_open(&tasks.get_task(id)?)?;
-    let mut payload = signed(json!({ "text": text.trim() }), by);
+    let message = json!({ "text": text.trim(), "terminal": terminal });
+    let mut payload = signed(message, by);
     if by == Some(id) {
         payload["by"] = json!("agent");
     }

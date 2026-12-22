@@ -8,13 +8,15 @@ use natamux_proto::stages::position::step_to_run;
 use natamux_proto::stages::schema::Stage;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{RESUMED_STATES, lane_state, run_by_agent};
+use serde_json::json;
 
 use crate::agents::notices::HOLD_MS;
 use crate::agents::parent_verbs::queue_prompt;
 use crate::agents::runner::OwnAgent;
-use crate::stages::errors::{StageResult, action};
+use crate::stages::errors::{StageError, StageResult, action};
 use crate::stages::run::StageRun;
 use crate::terminals::limits::MAIN_TERMINAL;
+use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
 
 /// What a start did.
 #[derive(Debug)]
@@ -22,12 +24,18 @@ pub struct Started {
     pub task: Task,
     /// An agent runs already, and the prompt waits for its next idle.
     pub queued: bool,
+    /// This start made the workspace, so its agent is new also when the prompt is queued.
+    pub made: bool,
 }
 
 impl StageRun {
     pub(super) fn started(&self, task_id: &str, queued: bool) -> StageResult<Started> {
         let task = self.task(task_id)?;
-        Ok(Started { task, queued })
+        Ok(Started {
+            task,
+            queued,
+            made: false,
+        })
     }
 
     /// The prompt goes to the agent that runs, else to one that is paused, which goes on with its
@@ -64,6 +72,7 @@ impl StageRun {
         Ok(Started {
             task,
             queued: false,
+            made: false,
         })
     }
 
@@ -124,7 +133,7 @@ impl StageRun {
                      prompt was not sent. Type it in the terminal of {id}"
                 )));
             }
-            queue_prompt(&self.options.tasks, id, prompt, by)?;
+            queue_prompt(&self.options.tasks, id, terminal, prompt, by)?;
             return Ok(true);
         }
         if state == TaskState::NeedsInput {
@@ -141,6 +150,16 @@ impl StageRun {
         }
         terminals.paste(id, prompt, terminal)?;
         Ok(false)
+    }
+
+    /// A start that waited failed long after its caller got an answer: the log tells why, and keeps
+    /// the prompt.
+    pub(super) fn log_unsent_prompt(&self, task_id: &str, prompt: &str, reason: &StageError) {
+        let message = format!("The prompt was not sent: {reason}. Prompt: {prompt}");
+        let warning = json!({ "kind": "prompt-not-sent", "message": message });
+        if let Err(error) = self.record(task_id, WORKSPACE_WARNING_EVENT, warning) {
+            eprintln!("The unsent prompt of {task_id} is not logged: {error}");
+        }
     }
 
     /// The state of the stage that works in a terminal, else of the task, as the typing queue

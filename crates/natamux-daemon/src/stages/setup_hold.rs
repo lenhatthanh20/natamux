@@ -296,11 +296,17 @@ impl StageRun {
         };
         let prompt = start.prompt.as_deref();
         // As in a new workspace with no script: the stage prompt first, then the person's own.
-        if setup.lanes && prompt.is_some() {
-            self.start_lanes_with(task_id, &start.agent)?;
+        let lanes = if setup.lanes && prompt.is_some() {
+            self.start_lanes_with(task_id, &start.agent)
+        } else {
+            Ok(())
+        };
+        let by = start.by.as_deref();
+        let started = lanes.and_then(|()| self.start_picked(task_id, &start.agent, prompt, by));
+        if let (Err(error), Some(prompt)) = (&started, prompt) {
+            self.log_unsent_prompt(task_id, prompt, error);
         }
-        self.start_picked(task_id, &start.agent, prompt, start.by.as_deref())?;
-        Ok(())
+        started.map(|_| ())
     }
 
     fn start_waiting_lanes(&self, task_id: &str) -> StageResult<()> {

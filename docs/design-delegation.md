@@ -273,8 +273,10 @@ the daemon records one `notice.typed` with `how: "baseline"` for each parent, li
   3. Its stage is over: it is the receiver terminal only while an agent is there (open, paused,
      held or being restored). Else the next step.
   4. Fallback: the terminal of the current step's first stage at work; else `1`.
-- **Messages** go to the terminal of the subtask's newest `stage.started`, when no answer is owed. With
-  no agent there they are not recorded: they wait for the next agent, as nobody read them.
+- **Messages**, when no answer is owed, go to the `terminal` of the newest owed one that has it: a
+  start with a prompt records the agent it picked. Else, as for `task tell`, to the terminal of the
+  task's newest `stage.started`. With no agent there they are not recorded: they wait for the next
+  agent, as nobody read them.
 - The owner hold of 3.3 is per receiver terminal. The ask-parent reach check (5.3) uses the same
   receiver terminal, so a parent whose Implement agent is there, running or paused, is not
   escalated as `parent-no-agent`.
@@ -643,6 +645,11 @@ task, the subtask itself and a finished subtask are refused.
 - A failed stage has no next idle and its agent waits at its prompt, so both are typed there at
   once, or refused while the terminal has unsent text.
 - A paused agent wakes on its session with the prompt (`wake_paused`), whoever gave it.
+- A first start with a prompt makes the workspace, and the stage starts with its own prompt. The
+  given one is a message then: the answer has `queued: true` and `started: true`, and the log has
+  both `subtask.started` and `task.messaged`.
+- A start that waited for the setup script has no caller left to refuse. A prompt that cannot be
+  sent then is a `workspace.warning` `prompt-not-sent` in the task's log.
 - A start while the setup script of the workspace runs answers `waitsForSetup: true`, and the CLI
   says that the agent starts when the script is done.
 
@@ -760,7 +767,7 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `agent.resume-failed` | `{ stage, terminal, reason, lastOutput? }` | daemon, after a restart, or a Resume whose session is gone | the task |
 | `agent.not-restored` | `{ stage, terminal, reason }` | daemon, after a restart, for an agent with no adapter | the task |
 | `agent.interrupted` | `{ stage, terminal, background? }` | daemon, after a restart that cut a turn, or ended the background work it waited for. The parent gets no line for this `needs-input` | the task |
-| `task.messaged` | `{ text, by: "parent" \| "owner" \| "agent", from? }` | daemon, for `POST /tell`, and for `POST /agent` with a prompt while an agent runs. `agent`: the task's own agent asked for it | the task |
+| `task.messaged` | `{ text, by: "parent" \| "owner" \| "agent", from?, terminal? }` | daemon, for `POST /tell`, and for `POST /agent` with a prompt while an agent runs. `agent`: the task's own agent asked for it. `terminal`: only for a start, the agent it picked (3.7) | the task |
 | `subtask.started` | `{ agent, by: "parent", from }` | daemon, for the parent's `POST /agent` | the subtask |
 
 Existing events used with a new payload key: `agent.asked` gets `questionId` when it comes from an
@@ -773,6 +780,7 @@ and these kinds, each with the `message` that the activity list shows:
 | `work-merged` | `{ stage, tasks, refs }` | the parent, for a merge commit only; the subtask, for each dependency that is in |
 | `work-not-merged` | `{ stage, tasks, refs, cause, files, moreFiles?, detail? }`, `cause`: `conflict`, `dirty`, `unfinished-merge`, `fetch`, `git` or `closed` | the task that starts |
 | `base-not-pushed` | `{ branch }` | the subtask |
+| `prompt-not-sent` | `{}`. The `message` has the reason and the prompt | the task whose start waited for the setup script |
 | `agent-slot` | `{ stage, agent?, reason? }`: the agent a person picked, the reason of a send back | the task that waits |
 
 The app's activity list gets one sentence per new event in `task_events_rules.rs`, for example

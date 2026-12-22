@@ -157,6 +157,8 @@ A task that has an agent already gets no second one. Its agent gets the `--promp
 | is [paused](/docs/guides/terminal/#an-idle-agent-pauses) | It goes on with its conversation, with your prompt |
 | works, and is one that Natamux follows only by its terminal, such as Aider or Amp | It is refused, as Natamux cannot tell when that agent is idle. Type it in the terminal |
 
+When the task had no workspace, its first stage starts with its own prompt, and yours is typed after that turn: `Started codex in the terminal of T-42. Your prompt is typed at its next idle.` When a start waited for the setup script and its prompt is refused after that, the activity list says why and keeps the prompt.
+
 A failed stage never gets an idle by itself, so a prompt for it is refused too while its terminal has unsent text. The prompt that an agent gives to its subtask is always queued, like `task tell`, unless the subtask failed or its agent is paused.
 
 ## ask and done

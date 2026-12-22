@@ -365,10 +365,12 @@ impl StageRun {
         // A new workspace may be starting the stage right now.
         self.wait_for_start(task_id);
         // The setup script of the new worktree goes before the agent of a subtask.
-        if self.hold_start(task_id, agent, prompt, made, by)? {
-            return self.started(task_id, false);
-        }
-        self.start_picked(task_id, agent, prompt, by)
+        let started = if self.hold_start(task_id, agent, prompt, made, by)? {
+            self.started(task_id, false)?
+        } else {
+            self.start_picked(task_id, agent, prompt, by)?
+        };
+        Ok(Started { made, ..started })
     }
 
     pub(super) fn start_picked(
@@ -390,10 +392,7 @@ impl StageRun {
             // A branch with no path to take ended the task: no agent is left to start. A stage
             // that waits for a slot starts its agent by itself.
             if (!finished && task.state.is_finished()) || self.waits_for_slot(task_id) {
-                return Ok(Started {
-                    task,
-                    queued: false,
-                });
+                return self.started(task_id, false);
             }
         }
         self.prompt_or_start(task_id, agent, prompt, by)
