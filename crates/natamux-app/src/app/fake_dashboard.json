@@ -1,5 +1,11 @@
 {
   "worktreesDir": "/work/.natamux/worktrees",
+  "githubFailures": {
+    "natamux": {
+      "error": "GitHub CLI failed: error connecting to api.github.com",
+      "lastGoodAt": "2026-10-22T08:39:00.000Z"
+    }
+  },
   "repos": [
     { "id": "natamux", "name": "natamux", "path": "/work/natamux" },
     { "id": "natamux-site", "name": "natamux-site", "path": "/work/natamux-site" }

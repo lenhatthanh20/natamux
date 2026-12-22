@@ -18,6 +18,39 @@ async fn asks_github_now_for_a_task_with_a_pull_request() {
     assert!(body["task"]["prStatus"].is_null());
 }
 
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_project_list_says_which_project_github_could_not_be_read_for() {
+    let d = bare("github-failures").await;
+    d.fake_gh();
+    d.make_task("Fix the bug").await;
+    let url = "https://github.com/o/r/pull/5";
+    let tasks = d.daemon.state.tasks.clone();
+    tasks
+        .record_git("T-0001", "pr.opened", json!({ "url": url }))
+        .unwrap();
+    let (_, before) = d.get("/repos").await;
+    assert!(before["githubFailures"].is_null(), "{before}");
+
+    // No answer for `pr view`: the fake fails.
+    let (status, _) = d.post_empty("/tasks/T-0001/pull-request/refresh").await;
+    assert_ne!(status, 200);
+    let (_, failed) = d.get("/repos").await;
+    let error = failed["githubFailures"]["default"]["error"].as_str();
+    assert!(
+        error.is_some_and(|text| text.starts_with("GitHub CLI failed: ")),
+        "{failed}"
+    );
+
+    d.gh_answer(
+        "pr view",
+        r#"{"state":"OPEN","isDraft":false,"statusCheckRollup":[]}"#,
+    );
+    d.post_empty("/tasks/T-0001/pull-request/refresh").await;
+    let (_, after) = d.get("/repos").await;
+    assert!(after["githubFailures"].is_null(), "{after}");
+}
+
 // What Node's stub answers for its watcher: the pull request is merged.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]

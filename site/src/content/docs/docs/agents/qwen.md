@@ -48,7 +48,7 @@ Qwen Code does not run project hooks until you approve them. It asks once per wo
 | `PreToolUse`, `PostToolUse`, `PostToolUseFailure` | The agent works | no change |
 | `PermissionRequest`, `Notification` (`permission_prompt`) | Qwen asks for permission | needs input |
 | `Stop` | The turn ended | idle |
-| `StopFailure` | The turn failed | failed |
+| `StopFailure` | The turn failed | failed. See [Why a turn failed](/docs/concepts/agents-and-hooks/#why-a-turn-failed) |
 
 ## Skills
 

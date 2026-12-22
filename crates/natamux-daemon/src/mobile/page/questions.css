@@ -1,4 +1,5 @@
-/* The questions that wait for a parent, and the subtasks under their parent's row (questions.js). */
+/* The questions that wait for a parent, the subtasks under their parent's row (questions.js), and the cause
+   of a failure in a row (term.js). */
 .sec-q{margin-top:18px}
 .sec-q .sec-h{color:var(--warn)}
 .sec-q .rows{background:linear-gradient(180deg,var(--needs-wash),transparent 70%) var(--needs-card);
@@ -17,6 +18,9 @@
 .q-late b{display:block;color:var(--err)}
 .q-late button{display:block;min-height:32px;padding:6px 0 0;border:0;background:none;color:var(--accent);
  font-size:13px;font-weight:600;cursor:pointer}
+/* Why a failed task failed: a line of its own under the row's meta, two lines at most. */
+.row-why{order:1;flex:0 0 100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+ overflow-wrap:anywhere;line-height:1.35;color:var(--err)}
 /* A parent's row: one state rail over the row and its subtasks. */
 .has-kids{padding-bottom:11px}
 .has-kids .row{min-height:0;padding-bottom:0}

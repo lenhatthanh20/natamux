@@ -11,6 +11,7 @@ mod adapter_list;
 mod background_work;
 mod basics;
 mod failed_group;
+mod failure_reason;
 mod pushed;
 mod resume_waits;
 mod sign_of_life;
