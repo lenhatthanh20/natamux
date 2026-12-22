@@ -2,6 +2,7 @@
 //! screens they are written to. A snapshot of a terminal that already showed a screen goes to a
 //! screen of its own (T-0210).
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use futures::channel::oneshot;
@@ -10,8 +11,9 @@ use natamux_client::{TerminalEvent, TerminalStatus};
 use ui::prelude::*;
 
 use super::screen::{DisplayOnlyWriter, GridArea, Terminal, TerminalView};
-use super::{RemoteTerminal, send_input};
+use super::{OnFileAsk, RemoteTerminal, send_input};
 use crate::app::app_log;
+use crate::terminals::term::links::FileAsk;
 use crate::terminals::terminal_parser::{Job, lane};
 
 impl RemoteTerminal {
@@ -204,6 +206,9 @@ pub(super) fn build_screen(
         }
     });
     subscriptions.push(menu);
+    subscriptions.push(cx.subscribe(&view, |this, _, ask: &FileAsk, cx| {
+        this.ask_files(ask.clone(), cx)
+    }));
     Screen {
         terminal,
         view,
@@ -219,6 +224,27 @@ impl RemoteTerminal {
             handle.claim();
         }
         self.set_focused(true, cx);
+    }
+
+    pub fn on_file_ask(&self) -> Option<&OnFileAsk> {
+        self.on_file_ask.as_ref()
+    }
+
+    pub fn set_on_file_ask(&mut self, run: OnFileAsk) {
+        self.on_file_ask = Some(run);
+    }
+
+    /// The files of the task's worktree, sorted: paths of these are links on the screen.
+    pub fn set_files(&self, files: Arc<Vec<String>>, cx: &mut Context<Self>) {
+        self.terminal
+            .update(cx, |terminal, cx| terminal.set_files(files, cx));
+    }
+
+    fn ask_files(&self, ask: FileAsk, cx: &mut Context<Self>) {
+        if let Some(run) = self.on_file_ask.clone() {
+            // Once this terminal is free again: the answer updates it.
+            cx.defer(move |cx| run(ask, cx));
+        }
     }
 }
 

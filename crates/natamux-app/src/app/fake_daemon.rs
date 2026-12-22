@@ -13,7 +13,7 @@ use natamux_proto::agents::custom::CustomAgent;
 use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::events::kind::PreparingMessage;
 use natamux_proto::events::task_event::{StoredEvent, TaskEventInput};
-use natamux_proto::projects::repo::{BranchList, Repo, SkillList};
+use natamux_proto::projects::repo::{BranchList, GitHubFailure, Repo, SkillList};
 use natamux_proto::tasks::job::Job;
 use natamux_proto::tasks::task::{DeleteTaskAnswer, NewTaskInput, Task, TaskState};
 use natamux_proto::tasks::template::TaskTemplate;
@@ -35,6 +35,7 @@ struct Data {
     tasks: Vec<Task>,
     repos: Vec<Repo>,
     worktrees_dir: Option<String>,
+    github_failures: BTreeMap<String, GitHubFailure>,
     jobs: Vec<Job>,
     activity: BTreeMap<String, TaskActivity>,
     usage: BTreeMap<String, TaskUsage>,
@@ -121,6 +122,7 @@ impl Data {
             tasks: part!(seed, "tasks"),
             repos: part!(seed, "repos"),
             worktrees_dir: part!(seed, "worktreesDir"),
+            github_failures: part!(seed, "githubFailures"),
             jobs: part!(seed, "jobs"),
             activity: part!(seed, "activity"),
             usage: part!(seed, "usage"),
@@ -188,6 +190,7 @@ impl Data {
         DashboardEvent::Repos {
             repos: self.repos.clone(),
             worktrees_dir: self.worktrees_dir.clone(),
+            github_failures: self.github_failures.clone(),
         }
     }
 

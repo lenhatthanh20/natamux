@@ -40,7 +40,8 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 ## Terminals
 
 - Terminal 1 is for the task's agent. The app shows up to 6 terminals per task. The split button in the header of a terminal adds one.
-- The daemon owns the terminals. Quitting the app ends them. After a restart, agents with hooks go on with their last conversation.
+- The daemon owns the terminals. Quitting the app ends them. After a restart, agents with hooks go on with their last conversation. **Restart to Update** ends them too: while a task is running it lists the tasks and asks first.
+- `Cmd+click` (`Ctrl+click` on Windows and Linux) on `path:line` in the output opens the file in the app's editor. The path must start at the root of the workspace and stand on one row, so print paths that way for the user.
 - An agent that is idle for 30 minutes and not on screen is paused. It starts again on the same conversation when it is shown or gets a prompt.
 
 ## Agents
@@ -51,7 +52,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 
 ## App settings (`Mod+,`)
 
-- **General**: notifications (on by default: a task that needs the user or is done while the app is not in front), menu bar item (macOS), updates (timed checks are off by default).
+- **General**: notifications (on by default: a task that needs the user or is done while the app is not in front), menu bar item (macOS), **Keep the Mac awake** (macOS, on by default: no idle sleep while an agent works, or while the phone page is on and a task needs the user; a closed lid on battery still sleeps), updates (timed checks are off by default).
 - **Appearance**: theme, UI size, terminal font, task ids in the sidebar.
 - **Editor**, **Agents**, **Security** (Strict mode), **Phone**, **Projects**.
 

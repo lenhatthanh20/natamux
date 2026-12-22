@@ -405,11 +405,16 @@ impl StageRun {
     /// The stages that wait for an agent, or whose agent is gone, start the one a person picked.
     pub(super) fn start_lanes_with(&self, task_id: &str, pick: Pick<'_>) -> StageResult<()> {
         let chosen = self.choose(task_id, pick)?;
+        let before = self.state().start_work.get(task_id).cloned();
         // First the stages at work: one that fails to start now is not tried twice.
         let waiting = [TaskState::Draft, TaskState::Ready];
         let started = self
             .relaunch_lanes(task_id, pick)
             .and_then(|()| self.start_lanes(task_id, &waiting, None));
+        // A stage that ends at once, as a context of the task's own text does, starts the next
+        // one on its own thread. That one launches the picked agent: a second launch of the
+        // shell at the same time fails on the launch script.
+        self.wait_for_new_start(task_id, before.as_ref());
         self.state().chosen_agents.remove(&chosen);
         started
     }

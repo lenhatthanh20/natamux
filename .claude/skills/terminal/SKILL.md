@@ -52,6 +52,7 @@ The daemon sections below were written for the Node daemon, so they use its name
 
 - **Find scan.** Terminal find scans in slices of 1,000 rows (`term/find_scan.rs`), with one lock per slice. It stops on a newer term (cancel flag) and at 10,000 matches. The scan starts 120 ms after the last edit of the term.
 - **Cell frame.** The cell frame keeps laid-out and shaped rows (`term/cell_rows.rs`). It reuses a row with the same cells, also when the row moved. Changed rows are found by a per-row cell compare, not by `term.damage()`.
+- **File links.** With the secondary key held, a path on one row is a link when the task's file list has it (`term/links.rs` `file_at`, `term/link_lookup.rs`). The view knows no task: it emits `FileAsk`, and `file_links.rs` gives the list or opens the editor. A file never goes through `open_link`.
 - **Primary selection.** On Linux the primary selection is written at mouse up.
 
 ## Protocol

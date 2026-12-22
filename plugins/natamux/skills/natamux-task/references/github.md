@@ -16,7 +16,7 @@ Natamux uses the `gh` command with the user's login (`gh auth login`). It has no
 - The pull request of a subtask goes into the branch of its parent.
 - With a linked issue, the body ends with `Closes #42`.
 - When the pull request is merged and the task is at its `review` or `release` stage or later, the task is done. The default Review by an agent does not count.
-- Natamux asks GitHub for the state only while the app is connected. **Check now** asks at once.
+- Natamux asks GitHub for the state only while the app is connected. **Check now** asks at once. When the last check failed, **Details** says why and when the last good one was, so the state above it may be old.
 
 ## Jira and other trackers
 

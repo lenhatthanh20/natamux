@@ -34,6 +34,20 @@ fn reads_projects_with_the_worktrees_folder() {
     let (list, _) = ok("GET /repos", body, |client| client.list_repos());
     assert_eq!(list.repos[0].worktrees_dir.as_deref(), Some("/wt"));
     assert_eq!(list.worktrees_dir.as_deref(), Some("/data/worktrees"));
+    assert!(list.github_failures.is_empty());
+}
+
+#[test]
+fn reads_why_github_could_not_be_read() {
+    let body = r#"{"repos":[],"githubFailures":{"shop":{"error":"HTTP 502","lastGoodAt":"2026-10-22T01:00:00.000Z"},"web":{"error":"HTTP 504"}}}"#;
+    let (list, _) = ok("GET /repos", body, |client| client.list_repos());
+    let failures = &list.github_failures;
+    assert_eq!(failures["shop"].error, "HTTP 502");
+    assert_eq!(
+        failures["shop"].last_good_at.as_deref(),
+        Some("2026-10-22T01:00:00.000Z")
+    );
+    assert_eq!(failures["web"].last_good_at, None);
 }
 
 #[test]

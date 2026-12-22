@@ -97,6 +97,29 @@ fn starts_the_agent_at_once_after_a_launch_that_failed() {
     assert_eq!(f.launch_script(&task.id, "1"), first);
 }
 
+// The context of the task's own text ends inside the start, so the next stage starts on a thread
+// of its own. The start did not wait for it and launched the shell a second time (HTTP 500).
+#[test]
+fn starts_one_agent_when_the_context_ends_inside_the_start() {
+    let f = Fixture::new();
+    // With the runner off, the context of the new task is not read yet.
+    f.runner.stop();
+    let made = f.created(json!({ "title": "Export tasks", "agent": "claude-code" }));
+    f.with_workspace(&made.id);
+    f.runner.start();
+
+    let after = start(&f, &made.id, "codex", None);
+
+    assert_eq!(
+        (after.stage.as_str(), after.state),
+        ("spec", TaskState::Running)
+    );
+    assert_eq!(launches(&f, &made.id).len(), 1);
+    let script = f.launch_script(&made.id, "1");
+    assert!(script.starts_with("codex "), "{script}");
+    assert!(script.contains("Task: Export tasks"), "{script}");
+}
+
 #[test]
 fn gives_a_running_stage_whose_agent_is_gone_its_prompt_again_not_the_title() {
     let f = Fixture::new();

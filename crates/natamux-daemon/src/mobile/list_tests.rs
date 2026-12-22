@@ -1,3 +1,5 @@
+use natamux_proto::tasks::task::PullRequestStatus;
+
 use super::*;
 
 fn task(id: &str, state: TaskState, repo: Option<&str>, at: &str) -> Task {
@@ -83,6 +85,32 @@ fn lists_only_tasks_the_sidebar_shows() {
     assert!(!listed(&task("T-0002", TaskState::Ready, None, "t1")));
     assert!(!listed(&with(TaskState::Done)));
     assert!(!listed(&with(TaskState::Cancelled)));
+}
+
+#[test]
+fn the_pull_request_has_a_link_only_over_https() {
+    let with = |url: &str, pr_status| Task {
+        pr: Some(url.into()),
+        pr_status,
+        ..task("T-0001", TaskState::Review, None, "t1")
+    };
+    let failing = PullRequestStatus {
+        state: "open".into(),
+        checks: "failing".into(),
+    };
+    let url = "https://github.com/o/r/pull/851";
+    assert_eq!(
+        pr_view(&with(url, Some(failing))),
+        Some(json!({ "number": 851, "url": url, "state": "open", "checks": "failing" }))
+    );
+    assert_eq!(
+        pr_view(&with("http://example.com/o/r", None)),
+        Some(json!({ "number": null, "url": null, "state": null, "checks": null }))
+    );
+    assert_eq!(
+        pr_view(&task("T-0002", TaskState::Review, None, "t1")),
+        None
+    );
 }
 
 /// T-0489: a task that waits for approval needs the user on the phone, first in the list.

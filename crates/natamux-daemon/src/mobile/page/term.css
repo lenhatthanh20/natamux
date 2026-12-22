@@ -68,6 +68,15 @@
  border-bottom:1px solid var(--sep);background:none;color:var(--text);font-size:15px;text-align:left;cursor:pointer}
 .ts-row b{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ts-row small{font-size:12px;color:var(--muted)}
+/* ---- the pull request of the task, under the meta row; a link when its address is https ---- */
+.pr-chip{position:relative;display:inline-flex;align-items:center;gap:5px;height:28px;margin-top:8px;padding:0 10px;
+ border-radius:14px;background:var(--card-2);color:var(--text);font-size:12px;font-weight:600;text-decoration:none}
+.pr-chip[data-checks=passing]{background:var(--ok-bg);color:var(--ok)}
+.pr-chip[data-checks=failing]{background:var(--err-bg);color:var(--err)}
+.pr-chip[data-checks=pending]{background:var(--warn-bg);color:var(--warn)}
+.pr-chip[href]::after{content:"\2197"}
+/* The 28 px chip gets a 44 px hit area. */
+.pr-chip::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
 /* ---- reply notes: no agent in this terminal; a draft kept after its terminal closed ---- */
 .composer[data-off] .comp-note{display:flex}
 .comp-input:disabled{opacity:.6}

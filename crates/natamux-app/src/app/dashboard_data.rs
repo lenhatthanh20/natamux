@@ -11,7 +11,7 @@ use natamux_proto::agents::activity::{TaskActivity, TaskUsage};
 use natamux_proto::agents::limits::AgentLimits;
 use natamux_proto::events::kind::PreparingMessage;
 use natamux_proto::events::task_event::StoredEvent;
-use natamux_proto::projects::repo::Repo;
+use natamux_proto::projects::repo::{GitHubFailure, Repo};
 use natamux_proto::tasks::job::Job;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::list::TerminalList;
@@ -105,6 +105,7 @@ pub struct DashboardData {
     deleting: BTreeMap<String, Arc<Task>>,
     pub repos: Vec<Repo>,
     pub worktrees_dir: Option<String>,
+    pub github_failures: BTreeMap<String, GitHubFailure>,
     pub jobs: Vec<Job>,
     pub activity: BTreeMap<String, TaskActivity>,
     pub usage: BTreeMap<String, TaskUsage>,
@@ -150,6 +151,7 @@ impl Default for DashboardData {
             deleting: BTreeMap::new(),
             repos: Vec::new(),
             worktrees_dir: None,
+            github_failures: BTreeMap::new(),
             jobs: Vec::new(),
             activity: BTreeMap::new(),
             usage: BTreeMap::new(),
@@ -219,9 +221,11 @@ impl DashboardData {
             DashboardEvent::Repos {
                 repos,
                 worktrees_dir,
+                github_failures,
             } => {
                 self.repos = repos;
                 self.worktrees_dir = worktrees_dir;
+                self.github_failures = github_failures;
             }
             DashboardEvent::Jobs(jobs) => self.jobs = jobs,
             DashboardEvent::Activity(activity) => self.activity = activity,

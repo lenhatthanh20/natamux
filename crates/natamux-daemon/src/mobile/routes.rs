@@ -16,7 +16,7 @@ use super::audit::{self, Event};
 use super::edge::{
     allowed_hosts, check_request, clear_cookie, cookie_token, device_cookie, security_headers,
 };
-use super::list::{tasks, view};
+use super::list::{pr_view, tasks, view};
 use super::new_task;
 use super::page_files::static_file;
 use super::pairing::PairError;
@@ -222,6 +222,9 @@ async fn task(state: Arc<AppState>, id: String) -> Answer {
         body["terminals"] = terminals(&state, &task);
         if let Some(approve) = approve_view(&state, &task) {
             body["approve"] = approve;
+        }
+        if let Some(pr) = pr_view(&task) {
+            body["pr"] = pr;
         }
         if let Some(summary) = &task.summary {
             body["summary"] = json!(summary);
