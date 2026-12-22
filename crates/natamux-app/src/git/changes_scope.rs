@@ -147,18 +147,15 @@ impl ChangesView {
             .child(switch);
         // Without a list the error takes the place of the files (`no_files`).
         let error = self.error.clone().filter(|_| self.list.is_some());
-        v_flex()
-            .flex_none()
-            .child(bar)
-            .children(error.map(|error| {
-                div()
-                    .debug_selector(|| "changes-scope-error".into())
-                    .px_2()
-                    .py_1()
-                    .border_b_1()
-                    .border_color(border)
-                    .child(Label::new(error).size(LabelSize::Small).color(Color::Error))
-            }))
+        v_flex().flex_none().child(bar).children(error.map(|error| {
+            div()
+                .debug_selector(|| "changes-scope-error".into())
+                .px_2()
+                .py_1()
+                .border_b_1()
+                .border_color(border)
+                .child(Label::new(error).size(LabelSize::Small).color(Color::Error))
+        }))
     }
 
     /// What shows in place of the files: why the read failed, the skeleton, or no changes. The
