@@ -1225,6 +1225,31 @@ for (const [state, word] of [["done", "Done"], ["cancelled", "Cancelled"]]) {
 }
 patchList = null; detailState = null;
 
+/* ---------- the shells of a finished task close before the list drops it: nothing on screen goes ---------- */
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await page.fill("#reply", "half a draft");
+  detailState = "done"; detailSummary = SUMMARY; terms = () => []; // the screen read answers 404
+  let release;
+  const held = detailGate = { p: new Promise((ok) => { release = ok; }) };
+  for (let n = 0; n < 80 && !held.hit; n++) await settle(page, 100); // until the server has a task read
+  await settle(page, 3600); // one screen poll passes with no shell and no task answer
+  const early = await page.evaluate(() => document.querySelectorAll("#lines .ln").length);
+  release();
+  await page.waitForFunction(() => document.querySelector("#t-meta").textContent.includes("Done"), null, { timeout: 4000 }).catch(() => {});
+  await settle(page, 3600); // another screen poll, and a list answer that still has the task
+  const seen = await page.evaluate(() => ({
+    meta: document.querySelector("#t-meta").textContent, summary: document.querySelector("#t-summary").textContent,
+    draft: document.querySelector("#reply").value, hold: !document.querySelector("#hold").hidden,
+    pills: !document.querySelector("#tpick").hidden, lines: document.querySelectorAll("#lines .ln").length,
+  }));
+  check("-", "a task whose shells close before the list drops it keeps its lines, Done, the summary and the typed text",
+    held.hit && early > 0 && seen.lines > 0 && seen.meta.includes("Done") && seen.summary === SUMMARY
+    && seen.draft === "half a draft" && !seen.hold && !seen.pills, JSON.stringify({ early, seen }));
+});
+terms = null; detailState = null; detailGate = null;
+
 /* ---------- each task keeps its unsent reply while the page lives ---------- */
 const openTaskRow = async (page, id) => {
   await page.click(`li[data-id="${id}"] .row`);

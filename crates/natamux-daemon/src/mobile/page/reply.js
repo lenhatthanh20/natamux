@@ -32,10 +32,12 @@ function chipRules({ S, ta, sendB, chipsEl, comp, counter, NOTE, idle, next }) {
 }
 
 // Unsent text, one per task and terminal, in this page's memory only: a reload drops it. Each keeps
-// the question it was typed for, so it is not offered as the answer of a newer one.
-function draftKeeper({ S, ta }) {
+// the question it was typed for, so it is not offered as the answer of a newer one. waits(): the
+// terminal on screen waits for the user, so the question of the task is its own.
+function draftKeeper({ S, ta, waits }) {
   const saved = new Map();
   let at = null, asked; // whose text the field holds; its question (undefined: the task was not read yet)
+  let names = new Set(); // every name the text in the field was kept under since it was put there
   // A chip's answer is not typed text: it fits one question and is never kept.
   const save = () => {
     if (!at || S.chip) return;
@@ -49,24 +51,33 @@ function draftKeeper({ S, ta }) {
     // The text moves with the view when its terminal closed (S.hold), or was not known while it was typed.
     if ((S.hold || at === `${t.id}/`) && ta.value.trim()) {
       if (there && there.text !== ta.value) ta.value += "\n" + there.text;
-      saved.delete(at); at = key; save();
+      saved.delete(at); at = key; names.add(key); save();
     } else {
-      at = key; S.chip = null;
+      at = key; names = new Set([key]); S.chip = null;
       ta.value = there ? there.text : ""; asked = there && there.asked;
     }
     return true;
   }
   return {
     follow,
-    at: () => at,
+    names: () => names,
     // An edit or a confirm: the text is for the question on screen now.
     typed() { asked = S.cur ? S.cur.question : undefined; save(); },
     stale() {
       const q = S.cur && S.cur.question;
-      return !S.chip && asked !== undefined && !!q && q !== asked && ta.value.trim() !== "";
+      return !S.chip && asked !== undefined && !!q && q !== asked && ta.value.trim() !== "" && waits();
     },
-    // Text that reached the Mac is no draft any more, also when the view moved on meanwhile.
-    sent(key, text) { if (saved.get(key)?.text.trim() === text) saved.delete(key); },
+    // Text that reached the Mac is no draft any more, also when it moved to another name (`under`
+    // is the set names() gave at the send, and it grows) or the user left and came back.
+    // true: the field still held it and lost it.
+    sent(under, text) {
+      for (const k of under) if (saved.get(k)?.text.trim() === text) saved.delete(k);
+      const v = ta.value.trim();
+      // A move onto a name with its own text adds that text after the sent one: it stays.
+      if (!under.has(at) || (v !== text && !(under.size > 1 && v.startsWith(text + "\n")))) return false;
+      ta.value = v.slice(text.length).trim(); save();
+      return true;
+    },
     // The open task changed: the field is no one's until follow().
     leave() { at = null; asked = undefined; },
     clear() { saved.clear(); },
@@ -96,15 +107,12 @@ function sender({ d, comp, ta, sendB, draft, setSend, counter, idle, off, dropCh
     setSend("sending");
     ta.readOnly = true;
     // question: the one the user saw, so an answer that comes second is refused, not typed as a new prompt.
-    const t = S.cur, sub = S.sub, ep = S.ep, key = t.key, to = draft.at();
+    const t = S.cur, sub = S.sub, ep = S.ep, key = t.key, under = draft.names();
     const body = { text: txt, terminal: t.tn || undefined, question: t.question || undefined };
     const r = await api(`/tasks/${enc(t.id)}/reply`, body);
     if (ep !== S.ep) return; // signed out or paired again: showPairing reset the composer
-    if (r.ok) {
-      draft.sent(to, txt);
-      // Also after leaving and coming back while it was sent: these words are not typed again.
-      if (draft.at() === to && ta.value.trim() === txt) { ta.value = ""; counter(); setSend(sendB.dataset.state); }
-    }
+    // A hold was for this text, so it goes with it.
+    if (r.ok && draft.sent(under, txt)) { S.hold = null; counter(); setSend(sendB.dataset.state); }
     const same = S.cur === t && S.sub === sub;
     if (r.status === 401) { if (same) { ta.readOnly = false; setSend("idle"); } return d.unauth(); }
     // Another open reset the composer already; this answer must not touch it.
@@ -128,10 +136,11 @@ function sender({ d, comp, ta, sendB, draft, setSend, counter, idle, off, dropCh
 
 // d.S is the page state (cur, chip, hold, sub, ep). d.canReply(): an agent runs in the terminal on
 // screen. d.target(): the label of that terminal, or null. d.many(): the task has several terminals.
+// d.waits(): that terminal waits for the user.
 // d.sent(t, key) and d.failed(t, r) run after the answer of a reply; d.next() opens the next waiting task.
 function composer(d) {
   const { S } = d, comp = $("#composer"), ta = $("#reply"), sendB = $("#send"), chipsEl = $("#chips");
-  const draft = draftKeeper({ S, ta });
+  const draft = draftKeeper({ S, ta, waits: d.waits });
   const idle = () => sendB.dataset.state === "idle";
   const over = () => !!NxTerm.overLimit(ta.value, MAX_REPLY);
   const off = () => ta.value.trim() === "" || over() || !d.canReply() || !!S.hold || draft.stale();

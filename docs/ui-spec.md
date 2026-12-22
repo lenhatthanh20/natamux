@@ -791,7 +791,7 @@ Shared shell:
   - Strict mode: warning alert "Off in Strict mode" ("Strict mode keeps task data on the Mac, so the phone page cannot run."); the switch, the fields and Pair phone are off and leave the Tab ring; Revoke still works. A failed read: warning alert "Could not read the phone settings" with **Retry**; 404 says "This daemon has no phone page. Update Natamux.".
 - Phone page, the open task (`natamux-daemon/src/mobile/page/`):
   - An unsent reply is kept per task and terminal, and a Send back reason per task and stage, in the page's memory only. Opening another task or terminal shows its own text. A text whose terminal closed moves to the terminal now on screen, with the hold note and **Send to <terminal>**.
-  - A reply typed for another question than the one that waits now shows with the hold note "The question changed. Your text is kept." and **Use it for this question**; Send is off until that or an edit. Nothing is sent by the button.
+  - A reply typed for another question than the one the terminal on screen waits for now shows with the hold note "The question changed. Your text is kept." and **Use it for this question**; Send is off until that or an edit. Nothing is sent by the button.
   - An open task that becomes Done or Cancelled keeps its view: the state word is **Done** or **Cancelled**, the summary shows, the lines last read stay, there are no answer chips and no approval bar, and the field is read-only with "This task is done. Nothing can be sent." A task that is deleted or loses its workspace goes back to the list.
 
 ---------------------------------------------------------------------

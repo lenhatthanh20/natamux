@@ -93,9 +93,10 @@ function setup(d) {
     sheet.spin(false);
     if (ep !== S.ep) { sheet.close(); return; }
     if (r.status === 401) { sheet.close(); d.unauth(); return; }
+    if (r.ok) reasons.delete(`${t.id}|${body.stage}`); // sent: not offered again, also when the user left
     if (S.cur !== t || vis !== S.vis) { sheet.close(); return; } // the user left this task meanwhile
     if (r.ok && r.j) {
-      sheet.close(); reasons.delete(`${t.id}|${body.stage}`);
+      sheet.close();
       if (r.j.task) NxTerm.applyRow(t, r.j.task); // state Working at once, and Next waiting when others wait
       Object.assign(t, { approve: null }); S.justSent = true;
       d.done(t); paint(); note(ok);

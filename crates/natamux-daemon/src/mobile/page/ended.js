@@ -5,6 +5,29 @@
 const WORD = { done: "Done", cancelled: "Cancelled" };
 const enc = encodeURIComponent;
 
+// A task answer that says done or cancelled ends the open view: the lines and the drafts stay, it
+// waits for nothing and has no terminals to pick. false: the task goes on.
+function end(S, t, j) {
+  const word = WORD[j.state];
+  if (!word) return false;
+  Object.assign(t, { ended: word, endedAt: Date.parse(j.updatedAt), state: "idle", label: word, waits: null,
+    approve: null, question: null, summary: j.summary || "", files: Array.isArray(j.files) ? j.files : [],
+    filesErr: false, terms: [] });
+  S.hold = null;
+  if (!t.term.length) S.noShell = true; // no read will bring lines
+  return true;
+}
+
+// The rows of a list answer, without those from before the end of an ended task: they would bring
+// its old state back. A newer row is a reopen and gets a new task object.
+const current = (byMap, rows) => rows.filter((a) => {
+  const t = byMap.get(a.id);
+  if (!t || !t.ended) return true;
+  const reopened = Date.parse(a.updatedAt) > t.endedAt;
+  if (reopened) byMap.delete(a.id);
+  return reopened;
+});
+
 // d.S is the page state. d.drop() clears the open task and shows the list; d.show(t) draws an ended
 // task; d.reopen(t) opens the task's new row. Returns a function that runs after each list answer.
 function watch(d) {
@@ -19,11 +42,7 @@ function watch(d) {
     if (ep !== S.ep || vis !== S.vis || S.cur !== t || byMap.has(t.id)) return; // the page moved on
     if (r.status === 401) return d.unauth();
     if (down(r)) return; // the next list poll asks again
-    const word = r.ok && r.j && WORD[r.j.state];
-    if (!word) return d.drop();
-    // An ended task waits for nothing, so no approval bar and no answer chips.
-    Object.assign(t, { ended: word, state: "idle", label: word, waits: null, approve: null, question: null,
-      summary: r.j.summary || "", files: Array.isArray(r.j.files) ? r.j.files : [], filesErr: false });
+    if (!(r.ok && r.j && end(S, t, r.j))) return d.drop();
     d.show(t);
   }
   return () => {
@@ -35,7 +54,7 @@ function watch(d) {
   };
 }
 
-const api = { watch };
+const api = { watch, end, current };
 if (typeof module !== "undefined") module.exports = api;
 else window.NxEnded = api;
 })();

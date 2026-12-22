@@ -95,9 +95,10 @@ function dropCur() {
   S.cur = null; resetReply(); ap.reset(); fol.reset();
   if (S.depth) { Object.assign(S, { depth: 0, hide: "sink" }); layout(); }
 }
-// The open task left the list (ended.js).
+// The open task finished, or left the list (ended.js).
+const showEnded = (t) => { renderFiles(t); ap.paint(); paintTerm(); };
 const leftList = NxEnded.watch({ S, byMap, api, down, unauth: () => unauth(), drop: dropCur, reopen: (t) => fillTask(t),
-  show(t) { renderFiles(t); ap.paint(); paintTerm(); } });
+  show: showEnded });
 let polling = null; // the session (S.ep) that has a poll in flight; an old one never blocks a new pairing
 async function pollList() {
   if (polling === S.ep || !S.paired || S.list === "unpaired") return;
@@ -106,7 +107,8 @@ async function pollList() {
   if (!S.paired || ep !== S.ep) return; // sign-out, a 401 or a new pairing came in meanwhile: this answer is old
   if (r.status === 401) return unauth();
   if (down(r) || !r.ok || !r.j) { setList("offline"); return; }
-  const arrivals = NxTerm.applyTasks(byMap, r.j, !S.everOk), wasOk = S.list === "ok";
+  const tasks = NxEnded.current(byMap, r.j.tasks || []);
+  const arrivals = NxTerm.applyTasks(byMap, { tasks }, !S.everOk), wasOk = S.list === "ok";
   T = [...byMap.values()]; foot.count(needsList().length); qs.update(r.j.questions || []);
   leftList();
   const cur = S.cur;
@@ -304,10 +306,14 @@ async function loadScreen() {
   if (S.noShell) {
     t.rev = null;
     if (t.ended) return; // the lines last read stay
-    if (tn) loadTask(t); // the terminal on screen closed: the list says which are left
-    if (t.term.length) pane.rebuild([]); else if (!was) refresh();
+    // The Mac closes the shells of a finished task at once: the old lines stay, without choices,
+    // until a task read sent from now on says that this task goes on.
+    if (t.term.length) t.fresh = false;
+    if (tn || t.term.length) { t.lost = true; loadTask(t); } // it also says which terminals are left
+    if (was !== t.fresh) refresh();
     return;
   }
+  t.lost = false;
   // A shell opened after the list said none was open (the read named none, so it was terminal 1).
   if (!tn && t.terms && !t.terms.length && typeof r.j.terminal === "string") { t.tn = r.j.terminal; loadTask(t); }
   t.rev = typeof r.j.rev === "string" ? r.j.rev : null;
@@ -332,7 +338,7 @@ const renderFiles = (t) => $("#files").replaceChildren(...fileRows(t.files, t.fi
 // One read gives the stage files and the terminals. A failed load is shown and retried by the
 // screen poll; busy and the result are per opening.
 async function loadTask(t) {
-  if (t.fbusy === S.vis) return; const ep = S.ep, vis = S.vis; t.fbusy = vis;
+  if (t.fbusy === S.vis) return; const ep = S.ep, vis = S.vis, lost = t.lost; t.fbusy = vis;
   const r = await api(`/tasks/${enc(t.id)}`); if (t.fbusy === vis) t.fbusy = 0;
   if (ep !== S.ep || vis !== S.vis) return;
   if (r.status === 401) return unauth();
@@ -341,6 +347,9 @@ async function loadTask(t) {
   t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : []; // on a failed read an old list must not look current
   if (!t.filesErr) Object.assign(t, { approve: r.j.approve || null, summary: r.j.summary || "", question: r.j.question || null });
   if (S.cur !== t) return;
+  if (!t.filesErr && NxEnded.end(S, t, r.j)) return showEnded(t);
+  // No shell was found before this read was sent, none since, and the task goes on.
+  if (lost && t.lost && !t.filesErr && t.term.length) pane.rebuild([]);
   // The list poll reloads every 5 s: redraw the rows only when they changed.
   const fk = JSON.stringify([t.files, t.filesErr]);
   if (t.fk !== fk || t.fv !== vis) { Object.assign(t, { fk, fv: vis }); renderFiles(t); }
@@ -472,6 +481,7 @@ $("#try-now").addEventListener("click", retryNow);
 /* ---------- reply (reply.js) ---------- */
 const reply = NxReply.composer({
   S, api, down, later, unauth, canReply: () => canReply(S.cur), many: () => !!S.cur && many(S.cur),
+  waits: () => needs(S.cur),
   target: () => { const x = S.cur && termOf(S.cur); return x ? NxPick.label(x) : null; },
   next: () => { const n = needsList().find((x) => x !== S.cur); if (n) switchTask(n.id); },
   sent(t, key) {

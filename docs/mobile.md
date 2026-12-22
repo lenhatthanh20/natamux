@@ -8,6 +8,6 @@ The phone page keeps one value in the phone's browser: `localStorage["natamux-th
 
 An unsent reply (one per task and terminal) and a Send back reason (one per task and stage) stay in the page's memory only, never in browser storage, as they may hold a secret. A reload drops them; sign out and a new pairing clear them.
 
-When the open task leaves the list, the page reads it once: a Done or Cancelled task keeps its view, anything else goes back to the list.
+An open task that is Done or Cancelled keeps its view. Any other open task that leaves the list goes back to the list.
 
 The task list sorts needs-you first, then newest created first (ties by id), as the desktop sidebar's default **Newest** sort. An update never moves a row.

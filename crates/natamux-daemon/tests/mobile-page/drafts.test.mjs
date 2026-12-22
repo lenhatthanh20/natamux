@@ -6,11 +6,11 @@ import { test } from "node:test";
 globalThis.matchMedia = () => ({ matches: false });
 const require = createRequire(import.meta.url);
 const { draftKeeper } = require("../../src/mobile/page/reply.js");
-const { watch } = require("../../src/mobile/page/ended.js");
+const { watch, end, current } = require("../../src/mobile/page/ended.js");
 
-const task = (id, tn = "1", question = null) => ({ id, tn, question });
-function keeper(first) {
-  const S = { cur: first, hold: null, chip: null }, ta = { value: "" }, draft = draftKeeper({ S, ta });
+const task = (id, tn = "1", question = null) => ({ id, tn, question, term: [] });
+function keeper(first, waits = () => true) {
+  const S = { cur: first, hold: null, chip: null }, ta = { value: "" }, draft = draftKeeper({ S, ta, waits });
   const show = (t) => { S.cur = t; return draft.follow(); };
   const type = (text) => { ta.value = text; draft.typed(); };
   draft.follow();
@@ -82,11 +82,49 @@ test("a chip answer is not kept, and a sent text is dropped", () => {
   show(b); show(a);
   assert.equal(ta.value, "");
   type("go on ");
-  const at = draft.at();
+  const under = draft.names();
   show(b); // the reply is still on its way
-  draft.sent(at, "go on");
+  assert.equal(draft.sent(under, "go on"), false);
   show(a);
   assert.equal(ta.value, "");
+});
+
+test("a sent text is dropped also when its terminal became known or closed during the send", () => {
+  for (const [from, to, closed] of [[null, "1", false], ["2", "1", true]]) {
+    const a = task("T-1", from), b = task("T-2"), { S, ta, draft, show, type } = keeper(a);
+    type("go on");
+    const under = draft.names();
+    if (closed) S.hold = { from: "Review" };
+    a.tn = to; show(a); // the reply is still on its way
+    assert.equal(ta.value, "go on");
+    assert.equal(draft.sent(under, "go on"), true);
+    assert.equal(ta.value, "");
+    S.hold = null; show(b); show(a);
+    assert.equal(ta.value, "");
+    a.tn = from; show(a);
+    assert.equal(ta.value, "");
+  }
+});
+
+test("a move onto a terminal with its own text keeps only that text after the send", () => {
+  const a = task("T-1", "1"), { S, ta, draft, show, type } = keeper(a);
+  type("own");
+  a.tn = "2"; show(a);
+  type("go on");
+  const under = draft.names();
+  S.hold = { from: "Review" }; a.tn = "1"; show(a);
+  assert.equal(draft.sent(under, "go on"), true);
+  assert.equal(ta.value, "own");
+});
+
+test("a question of another terminal does not hold the text of this one", () => {
+  let waits = false;
+  const a = task("T-1", "1", null), { draft, type } = keeper(a, () => waits);
+  type("do this next");
+  a.question = "q1"; // the agent in terminal 2 asks
+  assert.equal(draft.stale(), false);
+  waits = true; // now the terminal on screen waits
+  assert.equal(draft.stale(), true);
 });
 
 // One open task that just left the list, and what the page does with it.
@@ -112,6 +150,25 @@ test("a task that is done or cancelled keeps its view, with the word and the sum
     await t.run(); // the next poll asks nothing
     assert.deepEqual(t.calls, ["show"]);
   }
+});
+
+test("a task read that says done ends the view and leaves no terminal to pick", () => {
+  const S = { hold: { from: "Review" } }, t = { ...task("T-1"), term: ["last line"], terms: [{ name: "1" }] };
+  assert.equal(end(S, t, { state: "running" }), false);
+  assert.equal(t.terms.length, 1);
+  assert.equal(end(S, t, { state: "done", summary: "Added it.", updatedAt: "2026-12-15T10:00:05Z" }), true);
+  assert.deepEqual([t.ended, t.terms, t.tn, t.term, S.hold], ["Done", [], "1", ["last line"], null]);
+});
+
+test("a list row from before the end is dropped, a newer one opens the task again", () => {
+  const t = task("T-1"), byMap = new Map([["T-1", t]]);
+  end({}, t, { state: "done", updatedAt: "2026-12-15T10:00:05Z" });
+  const old = { id: "T-1", updatedAt: "2026-12-15T10:00:00Z" }, other = { id: "T-2" };
+  assert.deepEqual(current(byMap, [old, other]), [other]);
+  assert.equal(byMap.get("T-1"), t);
+  const reopened = { id: "T-1", updatedAt: "2026-12-15T10:01:00Z" };
+  assert.deepEqual(current(byMap, [reopened]), [reopened]);
+  assert.equal(byMap.has("T-1"), false);
 });
 
 test("a deleted task, or one with no workspace, goes back to the list", async () => {
