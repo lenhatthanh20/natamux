@@ -51,6 +51,7 @@ pub struct SettingsView {
     notify_background_focus: FocusHandle,
     flag_background_focus: FocusHandle,
     menu_bar_focus: FocusHandle,
+    keep_awake_focus: FocusHandle,
     sidebar_ids_focus: FocusHandle,
     clean_focus: FocusHandle,
     root_folder_focus: FocusHandle,
@@ -129,6 +130,7 @@ impl SettingsView {
             notify_background_focus: cx.focus_handle(),
             flag_background_focus: cx.focus_handle().tab_stop(true),
             menu_bar_focus: cx.focus_handle(),
+            keep_awake_focus: cx.focus_handle(),
             sidebar_ids_focus: cx.focus_handle(),
             clean_focus: cx.focus_handle(),
             root_folder_focus: cx.focus_handle(),
@@ -316,6 +318,9 @@ impl SettingsView {
                 if SettingRow::MenuBar.available() {
                     ring.push(self.menu_bar_focus.clone());
                 }
+                if SettingRow::KeepAwake.available() {
+                    ring.push(self.keep_awake_focus.clone());
+                }
                 ring.extend([self.check_focus.clone(), self.update_focus.clone()]);
             }
             SettingsPage::Editor => {
@@ -359,6 +364,7 @@ impl SettingsView {
             SettingRow::NotifyBackground => vec![self.notify_background_focus.clone()],
             SettingRow::FlagBackground => vec![self.flag_background_focus.clone()],
             SettingRow::MenuBar => vec![self.menu_bar_focus.clone()],
+            SettingRow::KeepAwake => vec![self.keep_awake_focus.clone()],
             SettingRow::UpdatesVersion => vec![self.check_focus.clone()],
             SettingRow::UpdatesAuto => vec![self.update_focus.clone()],
             SettingRow::EditorFontSize => self.editor_size.stops(cx),

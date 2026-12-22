@@ -60,11 +60,11 @@ GitHub Copilot CLI reads `.claude/settings.local.json` too. `natamux hook claude
 | Hook event | Meaning | Task state |
 |---|---|---|
 | `UserPromptSubmit` | A prompt was sent | running |
-| `PreToolUse`, `PostToolUse` | The agent works | no change (a tool that ran after a question moves the task back to running) |
+| `PreToolUse`, `PostToolUse`, `PostToolUseFailure` | The agent works | no change. A tool that ran, or failed, after a permission or an options dialog moves the task back to running. A tool of a subagent that did not ask does not: while the main agent or another subagent waits for you, the task keeps needing input |
 | `PermissionRequest` | Claude Code is about to ask for permission | needs input |
 | `Notification` (`permission_prompt`, `elicitation_dialog`, `agent_needs_input`) | Claude Code waits for you | needs input |
 | `Stop` | The agent finished its answer | idle. When background work is still running (a background shell, a monitor or a scheduled prompt), the agent only paused: the task stays running and says `Waiting for Bash: pnpm test`, until the work wakes the agent again. See [Waiting for background work](/docs/concepts/agents-and-hooks/#waiting-for-background-work) |
-| `StopFailure` | An API error ended the turn | failed. The session goes on: type to the agent, or click **Start agent**, and the stage runs again |
+| `StopFailure` | An API error ended the turn | failed. The session goes on: type to the agent, or click **Start agent**, and the stage runs again. See [Why a turn failed](/docs/concepts/agents-and-hooks/#why-a-turn-failed) |
 
 Other events are ignored. A stage is done only when the agent runs `natamux done` or you mark it done. See [Stages](/docs/concepts/stages/).
 

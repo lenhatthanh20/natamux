@@ -11,3 +11,5 @@ An unsent reply (one per task and terminal) and a Send back reason (one per task
 An open task that is Done or Cancelled keeps its view. Any other open task that leaves the list goes back to the list.
 
 The task list sorts needs-you first, then newest created first (ties by id), as the desktop sidebar's default **Newest** sort. An update never moves a row.
+
+A failed row of `GET /tasks` carries `reason`, the first line of the last failure's reason (at most 200 characters), or `null` when that failure has none. The page shows it as `Failed: <reason>` in the error colour, two lines at most. A subtask under its parent has the same text as its `note`.

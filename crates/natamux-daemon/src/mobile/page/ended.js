@@ -11,7 +11,7 @@ function end(S, t, j) {
   const word = WORD[j.state];
   if (!word) return false;
   Object.assign(t, { ended: word, endedAt: Date.parse(j.updatedAt), state: "idle", label: word, waits: null,
-    approve: null, question: null, summary: j.summary || "", files: Array.isArray(j.files) ? j.files : [],
+    approve: null, question: null, summary: j.summary || "", pr: j.pr || null, files: Array.isArray(j.files) ? j.files : [],
     filesErr: false, terms: [] });
   S.hold = null;
   if (!t.term.length) S.noShell = true; // no read will bring lines

@@ -17,6 +17,7 @@ The same with commands: `natamux mobile on --host mac.tail1234.ts.net`, `natamux
 
 - List the open tasks that have a workspace, the ones that need the user first.
 - Show the last 300 lines of each terminal, and the stage files.
+- Show the pull request of the open task and its checks, with a link to it. The state is as old as the last answer from GitHub, which needs the app open.
 - Reply to an agent, answer a question of a subtask, approve a stage that waits, or send it back.
 - Start a task in a project that is approved on the computer.
 - Keep an unsent reply for each task and terminal until the page is reloaded, and keep the open task on screen when it becomes Done or Cancelled.
@@ -25,6 +26,7 @@ It cannot delete tasks, edit files, type keys, use git, or change settings. It s
 
 ## Problems
 
+- No answer: the computer may sleep. On macOS, **Settings > General > Keep the Mac awake** holds off idle sleep while an agent works, or while the phone page is on and a task needs the user. A closed lid on battery still sleeps.
 - Lost phone: **Settings > Phone > Paired phones > Revoke**.
 - Strict mode keeps the page off.
 - 5 wrong codes: pairing is closed for 60 seconds.

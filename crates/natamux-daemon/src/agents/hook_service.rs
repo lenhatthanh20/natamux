@@ -13,7 +13,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::{Map, Value, json};
 
 use super::errors::HookError;
-use super::failure_cause::{ResetOf, tell_limit};
+use super::failure_cause::{ResetOf, tell_cause};
 use super::hook_activity::{Activities, changes_files, is_before_tool};
 pub use super::hook_stages::{Lane, NoStages, StageLookup};
 use super::hook_turns::Turns;
@@ -375,7 +375,8 @@ impl HookService {
             // Only the end of the log: a long task has thousands of events.
             let read = self.tasks.last_events(&task.id)?;
             let tail = |limit| read.read(limit).map_err(TaskError::Failed);
-            wait_at_end(tail, &stage, &task.stage, shell)?
+            let from = hook.details.get("agentId").and_then(Value::as_str);
+            wait_at_end(tail, &stage, &task.stage, shell, from)?
         } else {
             Wait::Answer
         };
@@ -398,7 +399,7 @@ impl HookService {
             let mut payload = planned.payload.clone();
             payload.insert("stage".into(), Value::String(stage.clone()));
             if planned.kind == "agent.failed" {
-                tell_limit(&mut payload, agent, self.resets.get());
+                tell_cause(&mut payload, agent, self.resets.get());
             }
             let input = json!({
                 "source": "agent",

@@ -48,12 +48,12 @@ Every agent has its own hook names. Natamux turns them into seven common signals
 | Signal | Meaning | Effect on the task |
 |---|---|---|
 | `prompt` | A prompt was sent to the agent. | A `draft` or `ready` task becomes `running`. A task in `idle`, `needs-input` or `review` becomes `running` again. |
-| `activity` | The agent ran a tool. | A task in `idle` becomes `running`. A task in `needs-input` because of a permission or an options dialog becomes `running`: you answered it. One that waits for your answer (`natamux ask`, a question) keeps waiting. Otherwise the dashboard shows that the agent is alive. |
+| `activity` | The agent ran a tool. | A task in `idle` becomes `running`. A task in `needs-input` because of a permission or an options dialog becomes `running`: you answered it. With Claude Code, a tool of a subagent does not count as your answer when the main agent or another subagent asked. One that waits for your answer (`natamux ask`, a question) keeps waiting. Otherwise the dashboard shows that the agent is alive. |
 | `asking` | The agent waits for you: a permission or a question. | A `running` or `idle` task becomes `needs-input`. |
 | `turn-ended` | The agent finished its turn. | A `running` task becomes `idle`, unless the agent ran `natamux done` first. The desktop app notifies once ("Finished its turn") and counts the task on the Dock until you open it; `idle` is not red. A task that waits for your answer stays `needs-input`; one that waited on a permission becomes `idle`. |
 | `turn-paused` | The agent finished its turn, but background work will wake it again. | The task stays `running`, and its summary says what the agent waits for, such as `Waiting for Bash: pnpm test`. It is not quiet. A task that waits for your answer stays `needs-input`; one that waited on a permission becomes `running`. |
 | `turn-asked` | The agent finished its turn on a question: its last line, or the line before the list of options it ends with, ends in `?` (Claude Code and Codex). | A `running` or `idle` task becomes `needs-input`, and the question is shown. |
-| `failed` | The agent stopped with an error. | A `running`, `idle` or `needs-input` task becomes `failed`. |
+| `failed` | The agent stopped with an error. | A `running`, `idle` or `needs-input` task becomes `failed`, and says why. See [Why a turn failed](#why-a-turn-failed). |
 
 A turn that ends without `natamux done` means the agent stopped early. The task is then `idle`, or `needs-input` when the turn ends on a question or after `natamux ask`; it waits until you answer. The stage is done only when the agent runs `natamux done`. Then the checks run. See [Stages](/docs/concepts/stages/).
 
@@ -62,6 +62,17 @@ A turn that ends without `natamux done` means the agent stopped early. The task 
 Some agents start work in the background, such as a test run in a background shell, a monitor or a scheduled prompt, and end their turn while it runs. That is not a question for you. The daemon logs `agent.waiting`, keeps the task `running` and shows `Waiting for …` with what the agent waits for, for example `Waiting for Bash: pnpm test and 1 more`. The task is not quiet and is not in **Needs you**. When the work wakes the agent, the usual hooks go on. Claude Code reports this today. See [Claude Code](/docs/agents/claude-code/#events-and-states).
 
 Hooks also send a one-line summary of what the agent does now, such as `Edit src/a.ts`. The dashboard shows it.
+
+### Why a turn failed
+
+A failed task shows its reason on its card, on the [phone page](/docs/guides/phone/) and in the notice to a parent task. When the hook of an agent reports the failure, the reason is the first of these:
+
+- **A plan or rate limit**, with the time it resets when Natamux knows it.
+- **The kind of error**, from Claude Code and Qwen Code. A known code shows in words: `authentication_failed` is **sign-in failed**, and `server_error` is **API server error or overload**. A code that Natamux does not know shows as the agent sent it.
+- **The error message**, from OpenCode, or from Qwen Code when it does not know the kind. It is cut to one line of 200 characters, with known secrets removed.
+- **Cursor reported an error**, from Cursor: its hook gives no cause. Read the terminal for more.
+
+Without any of these, the card says **The agent failed.** Read the terminal for the cause. That is always so for Copilot.
 
 ### How a hook finds its task
 

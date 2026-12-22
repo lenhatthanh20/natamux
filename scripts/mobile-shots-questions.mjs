@@ -134,5 +134,26 @@ export async function questionChecks({ inState, check, settle, OUT, setPatch }) 
     await page.waitForFunction(() => document.querySelector("[data-view=task]").dataset.pos === "front");
     check("Q11", "a tap on a subtask opens it", (await page.evaluate(() => document.querySelector("#f-id").textContent)) === "T-0503");
   });
+  const LONG_WHY = "No route to the model at https://models.example.com/v1/" + "very-long-path-".repeat(8);
+  setPatch(() => ({ questions: [], tasks: [
+    row("T-0600", "Fix login timeout", "failed", "needs-you", { reason: "sign-in failed" }),
+    row("T-0601", "Add a rate limit", "failed", "needs-you", { reason: LONG_WHY }),
+    row("T-0602", "Dark mode", "failed", "needs-you", { reason: null }),
+  ] }));
+  for (const [scheme, width] of [["light", 390], ["dark", 390], ["light", 360], ["dark", 360]]) {
+    await inState("list", { scheme, width }, async (page) => {
+      await shot(page, `${scheme}-${width}-failed-reason`);
+      const a = await page.evaluate(() => {
+        const why = (id) => document.querySelector(`li[data-id="${id}"] .row-why`);
+        return {
+          one: why("T-0600") && why("T-0600").textContent, none: why("T-0602"), lines: why("T-0601").getBoundingClientRect().height / 17,
+          say: document.querySelector('li[data-id="T-0600"] .row').getAttribute("aria-label"),
+          wide: document.documentElement.scrollWidth > innerWidth,
+        };
+      });
+      check("Q13", `a failed task says why in its row, two lines at most (${scheme}, ${width} px)`, a.one === "Failed: sign-in failed"
+        && a.none === null && a.lines < 2.5 && a.say.endsWith(", failed: sign-in failed") && !a.wide, JSON.stringify(a));
+    });
+  }
   setPatch(null);
 }

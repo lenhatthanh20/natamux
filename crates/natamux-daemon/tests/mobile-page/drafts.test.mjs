@@ -141,8 +141,10 @@ function left(answer, depth = 1) {
 
 test("a task that is done or cancelled keeps its view, with the word and the summary", async () => {
   for (const [state, word] of [["done", "Done"], ["cancelled", "Cancelled"]]) {
-    const t = left({ status: 200, ok: true, j: { state, summary: "Added it.", files: [] } });
+    const t = left({ status: 200, ok: true, j: { state, summary: "Added it.", files: [], pr: { state: "merged" } } });
+    t.cur.pr = { state: "open" };
     await t.run();
+    assert.equal(t.cur.pr.state, "merged");
     assert.deepEqual(t.calls, ["show"]);
     assert.equal(t.cur.label, word);
     assert.equal(t.cur.ended, word);

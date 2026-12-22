@@ -30,6 +30,7 @@ const FILES = {
   "/prompt.js": ["prompt.js", "text/javascript; charset=utf-8"],
   "/banner.js": ["banner.js", "text/javascript; charset=utf-8"],
   "/ended.js": ["ended.js", "text/javascript; charset=utf-8"],
+  "/pr.js": ["pr.js", "text/javascript; charset=utf-8"],
   "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
@@ -59,6 +60,9 @@ const SUMMARY = "Added the export button and its tests. Found that big files tim
 let detailSummary = null;
 // The state and the question id the task answer gets; null: the fixture as it is.
 let detailState = null, detailQuestion = null;
+// The pull request the task answer gets; null: the fixture as it is.
+const PR = { number: 851, url: "https://github.com/o/r/pull/851", state: "open", checks: "failing" };
+let detailPr = null;
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), "utf8");
 // Terminals: the list of a task (terms(id), else one agent in terminal 1), a screen per terminal
 // (text, lines, or { lines, cursor, cols, rows, alt }), and every screen read with its query.
@@ -195,6 +199,7 @@ const server = http.createServer(async (req, res) => {
     if (detailSummary) task.summary = detailSummary;
     if (detailState) task.state = detailState;
     if (detailQuestion) task.question = detailQuestion;
+    if (detailPr) task.pr = detailPr;
     if (extraFile) task.files = [...(task.files || []), { name: extraFile, size: 10, modifiedAt: "2026-12-14T09:12:00Z" }];
     task.terminals = (terms && terms(id)) || task.terminals
       || [tm("1", String(task.stage || "").toLowerCase(), task.group || "idle")];
@@ -288,15 +293,20 @@ const STATES = {
     await STATES.task(page);
     await page.waitForSelector("#t-summary:not([hidden])");
   },
+  async pr(page) {
+    detailPr = PR;
+    await STATES.task(page);
+    await page.waitForSelector("#t-pr:not([hidden])");
+  },
 };
 async function inState(name, opts, fn) {
-  mode = "list"; clock = Date.now(); detailSummary = null;
+  mode = "list"; clock = Date.now(); detailSummary = null; detailPr = null;
   await withPage({ ...opts, paired: name !== "pairing" }, async (page) => {
     await STATES[name](page);
     await settle(page, opts.settle ?? 900);
     await fn(page);
   });
-  mode = "list"; detailSummary = null;
+  mode = "list"; detailSummary = null; detailPr = null;
 }
 
 /* ---------- shots ---------- */
@@ -324,6 +334,24 @@ for (const name of ["task", "summary"]) {
     check("-", name === "task" ? "no summary: the line is hidden" : "summary shows above the tabs", ok, JSON.stringify(m));
   });
 }
+
+/* ---------- the pull request chip of the open task ---------- */
+await inState("pr", {}, async (page) => {
+  const chip = () => page.evaluate(() => {
+    const a = document.querySelector("#t-pr"), seg = document.querySelector("[data-view=task] .seg");
+    return { text: a.textContent, href: a.getAttribute("href"), target: a.target,
+      above: a.getBoundingClientRect().bottom <= seg.getBoundingClientRect().top };
+  });
+  const got = await chip();
+  check("-", "the open task links to its pull request, above the tabs",
+    got.text === "PR #851, checks failed" && got.href === PR.url && got.target === "_blank" && got.above, JSON.stringify(got));
+  detailPr = { ...PR, url: "javascript:alert(1)", checks: "passing" };
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(() => /passed/.test(document.querySelector("#t-pr").textContent), null, { timeout: 6000 }).catch(() => {});
+  const bad = await chip();
+  check("-", "new checks show on the next read; an address that is not https is no link",
+    bad.text === "PR #851, checks passed" && bad.href === null, JSON.stringify(bad));
+});
 
 /* ---------- 17: the Layout table of the spec, within 2 px ---------- */
 // [selector, x, y, w, h]; null skips a value (widths that follow the text depend on the font).
@@ -472,7 +500,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title, file name and summary show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 17 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
+    && m.imgs === 0 && m.scripts === 18 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
     && m.summary === "<b>x</b> done." && m.bolds === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });

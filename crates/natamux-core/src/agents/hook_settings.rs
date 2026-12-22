@@ -48,6 +48,9 @@ mod tests {
                 r#""timeout":5}"#
             )
         );
-        assert_eq!(settings["hooks"].as_object().map(Map::len), Some(7));
+        assert_eq!(
+            settings["hooks"].as_object().map(Map::len),
+            Some(CLAUDE_CODE_HOOK_EVENTS.len())
+        );
     }
 }
