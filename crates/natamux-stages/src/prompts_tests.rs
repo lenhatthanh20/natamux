@@ -68,6 +68,28 @@ fn asks_the_agent_to_commit_when_the_stage_needs_a_commit() {
     assert!(!prompt.contains("Do not commit"));
 }
 
+/// Subtasks obeyed "Do not commit", also when their parent asked for a commit, so their work
+/// never reached the parent.
+#[test]
+fn asks_the_agent_of_a_subtask_to_commit() {
+    let part = Task {
+        parent_id: Some("T-0001".into()),
+        ..task()
+    };
+    for id in ["implement", "testing"] {
+        let prompt = stage_prompt(&default_stage(id), &part, false);
+        assert!(prompt.contains(SUBTASK_COMMIT), "{prompt}");
+        assert!(!prompt.contains("Do not commit"), "{prompt}");
+    }
+}
+
+/// Without a spec stage, the notes of the task are only in context.md.
+#[test]
+fn tells_the_implement_agent_to_read_the_context() {
+    let prompt = stage_prompt(&default_stage("implement"), &task(), false);
+    assert!(prompt.contains(".natamux-task/context.md"), "{prompt}");
+}
+
 #[test]
 fn keeps_a_prompt_of_your_own_as_it_is() {
     let stage = with_prompt("implement", "Fix {title}. {commit}");

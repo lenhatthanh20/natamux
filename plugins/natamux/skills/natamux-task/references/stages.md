@@ -25,7 +25,7 @@ A task goes through a pipeline of stages. The default one: Context, Spec, Implem
 
 ## Commit or not
 
-- The default prompts say whether to commit. Implement leaves the changes uncommitted: the user reads them in **Changes** first.
+- The default prompts say whether to commit. Implement leaves the changes uncommitted: the user reads them in **Changes** first. In a subtask, they say to commit, as only commits reach the parent.
 - A prompt of the project's own gets no commit rule: do what it says.
 
 ## Send a task back
