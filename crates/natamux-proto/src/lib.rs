@@ -46,6 +46,7 @@ pub mod tasks {
     pub mod open_question;
     pub mod ports;
     pub mod question;
+    pub mod search;
     pub mod task;
     pub mod template;
 }
@@ -63,5 +64,6 @@ pub mod workspaces {
     pub mod review_comments;
     pub mod search;
     pub mod symbols;
+    pub mod viewed_files;
     pub mod workspace;
 }

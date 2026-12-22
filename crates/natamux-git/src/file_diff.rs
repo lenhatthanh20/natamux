@@ -131,6 +131,7 @@ pub fn read_file_diff(
         modified,
         binary,
         too_large,
+        content_id: None,
     };
 
     let mut original: Option<Vec<u8>> = None;

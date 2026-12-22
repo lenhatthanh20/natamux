@@ -7,6 +7,7 @@ use natamux_proto::terminals::ended::EndedShell;
 use serde_json::json;
 
 use crate::git_repo::git_daemon;
+use crate::mobile::{pair, turn_on};
 use crate::server::{TOKEN, TestDaemon, bare, daemon, eventually};
 
 const REOPEN: &str = "/tasks/T-0001/agent/reopen";
@@ -122,6 +123,43 @@ async fn sends_a_review_comment_to_the_agent_in_the_first_terminal() {
     let last = &events["events"].as_array().unwrap().last().unwrap()["event"];
     assert_eq!(last["type"], "review.commented");
     assert_eq!(last["payload"]["text"], "Rename the function");
+}
+
+async fn claude_hook(d: &TestDaemon, name: &str) {
+    let headers = [("x-natamux-task", "T-0001"), ("x-natamux-terminal", "1")];
+    let body = json!({ "hook_event_name": name });
+    let (status, _) = d
+        .hook("claude-code", "", &headers, Some(TOKEN), &body)
+        .await;
+    assert_eq!(status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_a_review_comment_out_of_a_permission_menu_that_a_phone_reply_answers() {
+    let d = daemon("comment-dialog", true).await;
+    let phone = turn_on(&d).await;
+    let (cookie, _) = pair(&d, &phone).await;
+    let mut socket = d.open("cols=80&rows=24").await;
+    socket.until(|socket| socket.replayed()).await;
+    d.ptys()[0].set_program("node");
+    claude_hook(&d, "PermissionRequest").await;
+
+    let (status, body) = message(&d, "Rename the function").await;
+
+    assert_eq!(status, 409, "{body}");
+    let why = body["message"].as_str().unwrap();
+    assert!(why.contains("waits on a dialog"), "{why}");
+    assert!(d.ptys()[0].written().is_empty());
+
+    let reply = json!({ "text": "1" });
+    let replied = phone.post("/tasks/T-0001/reply", &cookie, &reply).await;
+    assert_eq!(replied.status, 200);
+    let pty = d.ptys()[0].clone();
+    eventually(|| pty.written() == ["\x1b[200~1\x1b[201~", "\r"]).await;
+
+    claude_hook(&d, "PostToolUse").await;
+    let (status, body) = message(&d, "Rename the function").await;
+    assert_eq!(status, 200, "{body}");
 }
 
 async fn with_workspace(name: &str) -> TestDaemon {

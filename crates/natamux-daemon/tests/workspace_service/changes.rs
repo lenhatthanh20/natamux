@@ -112,6 +112,8 @@ fn gives_both_sides_of_a_changed_file() {
         modified: Some("hello\n".into()),
         binary: false,
         too_large: false,
+        // The sha256 of the file.
+        content_id: Some("5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03".into()),
     };
     assert_eq!(fx.ws.file_diff(&task.id, "notes.txt").unwrap(), expected);
 }

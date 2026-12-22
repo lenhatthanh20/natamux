@@ -65,6 +65,12 @@ Use the arrow keys to move in the list, `Left` and `Right` to fold folders, and 
 
 In a narrow window (under 720 px) the list becomes a **Changed file** picker above the diff.
 
+### Mark files as viewed
+
+When you have read a file, press `Shift+V` or click **Mark as viewed** (the check) in the toolbar above the diff. The file gets a check in the list, and the header counts your progress, such as "9 of 14 viewed". Do it again to take the mark away.
+
+When a viewed file changes, its check becomes a dot, **Changed since viewed**, and it no longer counts as viewed. Mark it again after you read the change. A mark is the same in **Uncommitted** and **Whole branch**, and a commit does not clear it.
+
 ### Read a diff
 
 Click a file to see its diff. The toolbar above it has these controls.
@@ -135,6 +141,8 @@ Each item in the file has its id, file and lines, the quoted code and your text.
 - A draft has **Edit** and **Delete**. A sent comment has **Resolve** and **Delete**.
 - You can comment on stage files such as `spec.md` too, and send every draft with a send back. See [Send back with comments](/docs/concepts/stages/#send-back-with-comments).
 - Send needs an agent in Terminal 1. Without one you get an error and the drafts stay drafts. A paused agent is woken with the prompt. See [Terminal](/docs/guides/terminal/).
+- While the agent shows a permission or option menu, **Send N comments** and **Send now** send nothing and show an error: the Enter after the text would pick an answer. Answer the menu in the terminal, then send again. If no menu is open, type a prompt in the terminal or resume the stage, then send again. A reply from the phone page still goes through.
+- Natamux knows of a menu from the agent's hooks, or from the terminal bell of an agent whose hooks cannot report one. It cannot tell for the menus of OpenCode.
 
 #### Send now
 

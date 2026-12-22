@@ -65,6 +65,7 @@ pub enum Command {
         parent_id: Option<String>,
         json: bool,
     },
+    TaskSearch(crate::search_command::SearchCommand),
     TaskEdit {
         id: String,
         changes: TaskChanges,

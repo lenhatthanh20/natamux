@@ -136,6 +136,7 @@ These work when a workspace is open.
 |---|---|
 | Previous changed file | `[` |
 | Next changed file | `]` |
+| Mark the shown file as viewed, or take the mark away | `Shift+V` |
 | Next change; twice at the last change, the next file | `F7` or `Alt+F5` |
 | Previous change; twice at the first change, the previous file | `Shift+F7` or `Shift+Alt+F5` |
 | Comment on the file or the selection for the agent | `Mod+Shift+A` |

@@ -235,6 +235,27 @@ async fn refuses_a_send_with_no_draft_or_no_agent_and_keeps_the_drafts() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn keeps_the_drafts_while_the_agent_shows_a_permission_menu() {
+    let (d, _) = ready("rc-dialog").await;
+    let _agent = with_agent(&d).await;
+    assert_eq!(add(&d, "new", 2, 2).await.0, 201);
+    let headers = [("x-natamux-task", "T-0001"), ("x-natamux-terminal", "1")];
+    for name in ["UserPromptSubmit", "PermissionRequest"] {
+        let body = json!({ "hook_event_name": name });
+        d.hook("claude-code", "", &headers, Some(TOKEN), &body)
+            .await;
+    }
+
+    let (status, answer) = d.post_empty(&format!("{BASE}/send")).await;
+
+    assert_eq!(status, 409, "{answer}");
+    let why = answer["message"].as_str().unwrap();
+    assert!(why.contains("waits on a dialog"), "{why}");
+    assert!(d.ptys()[0].written().is_empty());
+    assert_eq!(comments(&d).await[0]["state"], "draft");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn sends_every_draft_in_one_prompt_and_records_one_event() {
     let (d, workspace) = ready("rc-send").await;
     assert_eq!(add(&d, "new", 1, 2).await.0, 201);

@@ -16,8 +16,8 @@ use super::codex_turns::OpenTurns;
 use super::errors::HookError;
 use super::failure_cause::{ResetOf, tell_cause};
 use super::hook_activity::{Activities, changes_files, is_before_tool};
-use super::hook_stages::shell_state_of;
 pub use super::hook_stages::{Lane, NoStages, StageLookup};
+use super::hook_stages::{MenuShells, shell_state_of};
 use super::hook_turns::Turns;
 use super::hook_usage::{TurnStage, UsageStages};
 use super::hook_waits::wait_at_end;
@@ -99,6 +99,7 @@ pub struct HookService {
     changes: AtomicU64,
     resets: OnceLock<ResetOf>,
     pub(super) open_turns: OpenTurns,
+    pub(super) menus: MenuShells,
 }
 
 impl HookService {
@@ -112,6 +113,7 @@ impl HookService {
             changes: AtomicU64::new(0),
             resets: OnceLock::new(),
             open_turns: OpenTurns::default(),
+            menus: MenuShells::default(),
         }
     }
 
@@ -194,6 +196,11 @@ impl HookService {
             .get(task_id)
             .and_then(|states| states.get(terminal))
             .copied()
+    }
+
+    /// Whether the hooks of a Codex in this terminal say that its turn has not ended.
+    pub fn codex_works(&self, task_id: &str, terminal: &str) -> bool {
+        self.open_turns.is_open(task_id, terminal)
     }
 
     /// Called with the shells where an agent runs now. An agent started later in another shell
@@ -369,6 +376,7 @@ impl HookService {
         let Some((stage, state)) = lane else {
             // An agent on no stage of the step: one the user started by hand, or a reviewer that
             // sent the task back. It has a state of its own and leaves the task alone.
+            self.menus.note(&task.id, shell, hook.signal);
             self.set_shell_state(&task.id, shell, shell_state_of(hook.signal));
             return Ok(done(Vec::new()));
         };
@@ -381,7 +389,7 @@ impl HookService {
             let read = self.tasks.last_events(&task.id)?;
             let tail = |limit| read.read(limit).map_err(TaskError::Failed);
             let from = hook.details.get("agentId").and_then(Value::as_str);
-            wait_at_end(tail, &stage, &task.stage, shell, from)?
+            wait_at_end(tail, &stage, &task.stage, shell, from, false)?
         } else {
             Wait::Answer
         };

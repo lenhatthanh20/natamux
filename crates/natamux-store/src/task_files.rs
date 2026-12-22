@@ -18,6 +18,8 @@ pub use natamux_proto::stages::actions::STAGE_DIR;
 
 /// The review comments of a task, kept in its archive folder beside the stage file copies.
 pub const REVIEW_COMMENTS_STORE: &str = "review-comments.json";
+/// The files a person marked as viewed in the Changes tab, in the same folder.
+pub const VIEWED_FILES_STORE: &str = "viewed-files.json";
 
 pub fn tasks_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("tasks")

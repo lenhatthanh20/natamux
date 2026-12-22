@@ -1,5 +1,4 @@
-//! The HTTP server (`server.ts`): `/api` stripped, the token checked, then the route. Routes not
-//! ported yet answer 404 in Fastify's shape.
+//! The HTTP server: `/api` stripped, the token checked, then the route, or a 404 as Fastify's.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -185,13 +184,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         return answer;
     }
     let by_agent = who.is_agent();
-    let route = (
-        method.clone(),
-        parts
-            .iter()
-            .map(|part| part.to_string())
-            .collect::<Vec<_>>(),
-    );
+    let route = (method.clone(), segments.clone());
     if let Some(answer) = stage_route(&method, &parts, Arc::clone(&state)).await {
         return answer;
     }
@@ -232,6 +225,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
             agents::post_hook(request, state, who, agent.to_string(), query.to_string()).await
         }
         (&Method::GET, ["tasks"]) => tasks::list_tasks(state, query_value(query, "state")).await,
+        (&Method::GET, ["search"]) => tasks::search(state, query).await,
         (&Method::GET, ["templates"]) => tasks::list_templates(state).await,
         (&Method::GET, ["tasks", id]) => tasks::get_task(state, id.to_string()).await,
         (&Method::DELETE, ["tasks", id]) => tasks::delete_task(state, id.to_string(), query).await,
@@ -264,16 +258,13 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::POST, ["templates", _, "tasks"])
         | (&Method::PATCH, ["tasks", _])
         | (&Method::POST, ["tasks", _, "events"])
-        | (&Method::PUT, ["tasks", _, "issue"])
         | (&Method::POST, ["tasks", _, "stage" | "agent"])
-        | (&Method::PUT, ["tasks", _, "workflow" | "ci" | "skip"])
+        | (&Method::PUT, ["tasks", _, "issue" | "workflow" | "ci" | "skip"])
         | (&Method::PUT, ["tasks", _, "files", _])
         | (&Method::POST, ["tasks", _, "agent", "message"])
         | (&Method::POST, ["tasks", _, "questions" | "answers" | "tell" | "cancel"])
         | (&Method::POST, ["limits", _])
-        | (&Method::PUT, ["custom-agents"])
-        | (&Method::PUT, ["security"])
-        | (&Method::PUT, ["mobile"])
+        | (&Method::PUT, ["custom-agents" | "security" | "mobile"])
         | (&Method::POST, ["mobile", "pairing"])
         | (&Method::POST, ["tasks", _, "workspace" | "commit" | "rollback" | "fan-out"])
         | (&Method::POST, ["tasks", _, "search" | "replace"])
@@ -286,7 +277,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::POST, ["tasks", _, "launch-check"])
         | (&Method::POST, ["tasks", _, "stages", _, "ci-approve"])
         | (&Method::POST, ["github", "issues", "import"])
-        | (&Method::PUT, ["tasks", _, "file"]) => {
+        | (&Method::PUT, ["tasks", _, "file" | "viewed-files"]) => {
             with_body(request, state, route, query.to_string(), who).await
         }
         _ => not_found(method.as_str(), &url),
@@ -331,6 +322,12 @@ async fn workspace_route(
         }
         (&Method::GET, ["tasks", id, "changes", "image"]) => {
             workspace_files::changed_image(state, id.to_string(), query).await
+        }
+        (&Method::GET, ["tasks", id, "viewed-files"]) => {
+            workspace_files::viewed_files(state, id.to_string()).await
+        }
+        (&Method::GET, ["tasks", id, "ignored-files"]) => {
+            workspace_files::ignored_files(state, id.to_string()).await
         }
         (&Method::GET, ["tasks", id, "blame"]) => {
             workspace_files::blame(state, id.to_string(), query).await

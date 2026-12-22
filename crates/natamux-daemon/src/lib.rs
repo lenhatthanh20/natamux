@@ -28,6 +28,7 @@ pub mod agents {
     pub(crate) mod launch_text;
     pub mod notice_shells;
     pub mod notices;
+    mod open_dialog;
     pub mod parent_verbs;
     pub mod pasted_prompt;
     pub mod question_rules;
@@ -94,6 +95,7 @@ pub mod mobile {
     pub mod routes;
     mod screen;
     pub mod settings;
+    mod stop;
     mod subtasks;
 }
 pub mod projects {
@@ -185,6 +187,7 @@ pub mod tasks {
     pub mod records;
     mod records_ci;
     mod removal;
+    pub mod search;
     pub mod service;
     pub mod step_memo;
     pub mod store;
@@ -218,6 +221,7 @@ pub mod workspaces {
     pub mod service;
     pub mod setup_script;
     pub mod trash;
+    pub mod viewed_files;
     pub mod symbols {
         pub mod api;
         pub mod blobs;

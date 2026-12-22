@@ -90,6 +90,7 @@ fn modified(path: &str, before: String, after: String) -> FileDiff {
         modified: Some(after),
         binary: false,
         too_large: false,
+        content_id: None,
     }
 }
 

@@ -10,7 +10,8 @@ use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, NewReviewComment, ReviewComment, ReviewCommentPatch,
     SendBackWithComments, SendReviewAnswer,
 };
-use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
+use natamux_proto::workspaces::viewed_files::{MarkViewedInput, ViewedFile};
+use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph, IgnoredFiles};
 
 use crate::{Answer, Client, agents, workspaces};
 
@@ -25,6 +26,14 @@ impl Client {
         let task_id = task_id.to_string();
         self.with_config(move |config| async move {
             workspaces::api::list_changes(&config, &task_id, scope, fresh).await
+        })
+    }
+
+    /// What git ignores in the worktree and a removal deletes with it.
+    pub fn ignored_files(&self, task_id: &str) -> Answer<IgnoredFiles> {
+        let task_id = task_id.to_string();
+        self.with_config(move |config| async move {
+            workspaces::api::ignored_files(&config, &task_id).await
         })
     }
 
@@ -47,6 +56,30 @@ impl Client {
         let (task_id, path) = (task_id.to_string(), path.to_string());
         self.with_config(move |config| async move {
             workspaces::api::file_diff(&config, &task_id, scope, &path).await
+        })
+    }
+
+    pub fn viewed_files(&self, task_id: &str) -> Answer<Vec<ViewedFile>> {
+        let task_id = task_id.to_string();
+        self.with_config(move |config| async move {
+            workspaces::api::viewed_files(&config, &task_id).await
+        })
+    }
+
+    /// `seen`: the `content_id` of the diff the user looked at; None takes the mark away.
+    pub fn mark_viewed(
+        &self,
+        task_id: &str,
+        path: &str,
+        seen: Option<String>,
+    ) -> Answer<Vec<ViewedFile>> {
+        let task_id = task_id.to_string();
+        let input = MarkViewedInput {
+            path: path.to_string(),
+            content_id: seen,
+        };
+        self.with_config(move |config| async move {
+            workspaces::api::mark_viewed(&config, &task_id, &input).await
         })
     }
 

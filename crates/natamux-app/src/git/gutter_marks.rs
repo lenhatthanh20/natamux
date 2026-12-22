@@ -249,6 +249,7 @@ mod tests {
             modified: None,
             binary,
             too_large: false,
+            content_id: None,
         })
     }
 

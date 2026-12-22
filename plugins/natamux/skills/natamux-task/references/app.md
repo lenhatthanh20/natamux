@@ -10,6 +10,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 - `idle`: the agent ended its turn without `natamux done` and without a question. For Claude Code and Codex, the activity in **Details** shows the last line it wrote.
 - A task with `--depends-on` waits until those tasks are done, then starts by itself.
 - **Save as template** in the menu of a task keeps it as a template for **Add a task**.
+- To find an old task by its text, the user runs `natamux task search "<text>"` in their own shell. It looks in titles, notes, summaries and stage files. It answers 403 in a task terminal: do not search the task files of other tasks another way.
 - Files can be attached (20 files, 20 MB each). Agents find them in `.natamux-task/attachments/`.
 - **Run more tries...** in the menu of the task copies it 1 to 5 times and, when the user keeps the tick, starts Claude Code in each. **Keep this try** cancels the others. Only a person can do this.
 
@@ -18,7 +19,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 - Default: a git worktree and a branch per task. With **Create a worktree** off, the task works in the project folder, one open task at a time.
 - A new branch starts from the default branch as the remote has it, or from the base the user picks. A subtask starts from the branch of its parent.
 - Each task has a block of 10 ports. `PORT` is the first one.
-- Removing a workspace deletes the worktree with its ignored files. It is refused while files are uncommitted. The branch goes only when it is merged.
+- Removing a workspace deletes the worktree with its ignored files, such as an edited `.env`. The dialog of the app names up to five of them; the CLI does not. It is refused while files are uncommitted. The branch goes only when it is merged.
 
 ## Screens
 
@@ -28,7 +29,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 | **All tasks** | Table, board or progress view, with filters by state and label |
 | **Agents** | Up to 6 agent terminals of different tasks in one grid |
 | **Progress** (rail at the right) | The stages with **Approve**, **Send back**, **Skip**, **Run with a workflow**, **Check on CI** |
-| **Changes** (`2`) | The diff (**Uncommitted**, or **Whole branch** against its base), comments for the agent, commit, **Push**, **Create PR** |
+| **Changes** (`2`) | The diff (**Uncommitted**, or **Whole branch** against its base), files marked as viewed (`Shift+V`), comments for the agent, commit, **Push**, **Create PR** |
 | **History** (`3`) | The commits of the branch |
 | **Docs** (`4`) | The stage files, such as `spec.md`. The user can edit them before approving, or comment on their lines and send the task back with the comments |
 | **Files** | The worktree, with an editor |

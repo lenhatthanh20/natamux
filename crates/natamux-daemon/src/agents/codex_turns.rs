@@ -50,6 +50,11 @@ impl OpenTurns {
         }
     }
 
+    pub(super) fn is_open(&self, task_id: &str, terminal: &str) -> bool {
+        let key = (task_id.to_string(), terminal.to_string());
+        self.lock().contains_key(&key)
+    }
+
     pub(super) fn forget(&self, task_id: &str, terminal: &str) {
         let key = (task_id.to_string(), terminal.to_string());
         self.lock().remove(&key);

@@ -31,6 +31,7 @@ mod mobile_approve;
 mod mobile_changes;
 mod mobile_new_task;
 mod mobile_questions;
+mod mobile_stop;
 mod mobile_terminals;
 mod privacy;
 mod questions;
@@ -50,7 +51,9 @@ mod subtask_agent;
 mod symbol_usages;
 mod task_events;
 mod task_extras;
+mod task_search;
 mod tasks;
+mod viewed_files;
 mod workspaces;
 
 use hyper::Method;

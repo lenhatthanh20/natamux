@@ -101,6 +101,7 @@ Scope: tasks only. No sprints, no teams, no rosters, no diaries.
 | A GitHub issue for a task made in the app. Done: opened when the spec is approved (or with the pull request, or by hand), and the pull request body says `Closes #N`; `natamux task link` links a ticket elsewhere | v1 |
 | Import from Linear, Jira and others | Later |
 | Search and filter by state, label, agent | MVP |
+| Search the text of old tasks. Done: `natamux task search` scans the title, notes, summary and stage files, newest task first, with no index. For a person only, not for the agent token | v1 |
 
 State changes come from events first (agent finished, agent asked a question, CI failed, PR merged). A human can always override a state.
 
@@ -133,7 +134,7 @@ Goals:
 
 | Feature | Tag |
 |---|---|
-| Diff view per task (unified and split). Done: changed files list, a Monaco diff of uncommitted changes or of the whole branch, and a git graph of the task branch against its base. The native app reverts one change with its arrow, with Undo (`Mod+Z`) | MVP |
+| Diff view per task (unified and split). Done: changed files list, a Monaco diff of uncommitted changes or of the whole branch, files marked as viewed until they change, and a git graph of the task branch against its base. The native app reverts one change with its arrow, with Undo (`Mod+Z`) | MVP |
 | Inline comments that are sent back to the agent as a follow-up prompt. Done: a comment under the diff, about the file and the line the cursor is on, is pasted into the agent's terminal as its next prompt. Lines selected in the diff can be added, and are quoted to the agent | v1 |
 | Roll back uncommitted changes. Done: in the Changes tab, **Rollback…** on the list, on a file or folder row, or `Mod+Alt+Z` asks which files go back to the last commit; new files are deleted, conflicts are refused. A snapshot made first lets the toast **Undo** the last rollback | v1 |
 | Commit from the app with a message draft. Done: commit all changes with a message; **Generate** and **Commit…** draft the message with the task's agent, or the first installed agent that can answer once, with a simple draft when none can | v1 |

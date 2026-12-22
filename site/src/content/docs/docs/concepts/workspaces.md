@@ -195,7 +195,7 @@ Rules:
 - With `--delete-branch`, Natamux deletes the branch only when it is fully merged. Otherwise the branch stays, and the task keeps its branch name. The command output says whether the branch was deleted.
 
 :::caution
-Removing a workspace also deletes the files that git ignores, such as `node_modules`. Commits stay in the branch.
+Removing a workspace also deletes the files that git ignores, such as `node_modules` or an edited `.env`. Commits stay in the branch. The dialogs of the desktop app name up to five of these files, without build folders such as `node_modules`, links and the files Natamux writes itself. They only tell you: the button still removes the workspace. The CLI does not name them.
 :::
 
 After you remove a workspace, you can create a new one. If the branch stayed, the new workspace continues on it.

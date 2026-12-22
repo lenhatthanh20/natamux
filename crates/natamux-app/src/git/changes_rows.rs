@@ -11,6 +11,7 @@ use ui::{ContextMenu, Tooltip, prelude::*};
 
 use super::ChangesView;
 use super::files::FILES_LIMITS;
+use super::viewed::{Mark, mark_icon};
 use crate::app::dashboard_data::Part;
 use crate::app::layout_mode::effective_sidebar_width;
 use crate::components::colors::change_color;
@@ -132,7 +133,7 @@ impl ChangesView {
             .into_any_element()
     }
 
-    /// The picker's menu: each file in the panel's order, with its status letter.
+    /// The picker's menu: each file in the panel's order, with its status letter and its mark.
     fn picker_entries(&self, cx: &App) -> Vec<(String, String)> {
         let list = self.list.as_deref().unwrap_or_default();
         // Reversed, so the first entry of a path wins, as a search from the start finds it.
@@ -145,10 +146,11 @@ impl ChangesView {
             .iter()
             .filter_map(|path| by_path.get(path.as_str()))
             .map(|entry| {
-                (
-                    format!("{} {}", entry.status.letter(), entry.path),
-                    entry.path.clone(),
-                )
+                let mut text = format!("{} {}", entry.status.letter(), entry.path);
+                if let Some(mark) = self.viewed.mark(&entry.path) {
+                    text = format!("{text} \u{b7} {}", mark.label());
+                }
+                (text, entry.path.clone())
             })
             .collect()
     }
@@ -180,11 +182,12 @@ pub(super) fn counts_label(added: u64, removed: u64, cx: &App) -> impl IntoEleme
 }
 
 /// A file row: name in its status colour (struck through when deleted), the folder muted in
-/// the list, the counts when the panel is wide enough, and the status letter.
+/// the list, the viewed mark, the counts when the panel is wide enough, and the status letter.
 pub(super) fn file_row(
     entry: &ChangeEntry,
     mode: FileViewMode,
     counts_shown: bool,
+    mark: Option<Mark>,
     cx: &App,
 ) -> AnyElement {
     let (folder, name) = split_path(&entry.path);
@@ -224,6 +227,7 @@ pub(super) fn file_row(
             )
         })
         .child(div().flex_1())
+        .children(mark.map(|mark| mark_icon(&entry.path, mark)))
         .children(counts)
         .child(
             div()
