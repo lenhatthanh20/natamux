@@ -5,7 +5,9 @@
 use std::sync::Arc;
 
 use hyper::StatusCode;
-use natamux_core::security::{Egress, MACHINE_STRICT, NetworkSettings, SecurityState, network_in};
+use natamux_core::security::{
+    Egress, MACHINE_STRICT, NetworkSettings, REMOVE_MERGED_DAYS, SecurityState, data_in, network_in,
+};
 use serde_json::Value;
 
 use crate::http::errors::{Answer, error_answer, internal_error, json_answer};
@@ -25,8 +27,9 @@ pub async fn get_security(state: Arc<AppState>) -> Answer {
 }
 
 /// How shells are isolated in this daemon run (a change of the setting needs a restart), and
-/// where Natamux's own calls may go, and whether the machine file forces Strict mode.
-fn isolation_value(state: &AppState) -> (Value, Value, bool) {
+/// where Natamux's own calls may go, whether the machine file forces Strict mode, and the days
+/// after which the workspaces of merged tasks go.
+fn isolation_value(state: &AppState) -> (Value, Value, bool, u32) {
     let isolation = state.agents.isolation();
     let abi = isolation.as_ref().and_then(|it| it.support.clone().ok());
     // The daemon's own folder: a test daemon does not install its settings for the process.
@@ -44,18 +47,20 @@ fn isolation_value(state: &AppState) -> (Value, Value, bool) {
         serde_json::to_value(isolation_body(isolation.as_ref())).unwrap_or(Value::Null),
         serde_json::to_value(network).unwrap_or(Value::Null),
         state.security.source.machine_strict(),
+        data_in(&state.data_dir).remove_merged_days,
     )
 }
 
 fn with_isolation(
     now: &SecurityState,
-    (isolation, network, machine): (Value, Value, bool),
+    (isolation, network, machine, days): (Value, Value, bool, u32),
 ) -> Value {
     let mut body = security_body(now);
     if let Some(keys) = body.as_object_mut() {
         keys.insert("isolation".into(), isolation);
         keys.insert("network".into(), network);
         keys.insert("machineStrict".into(), Value::Bool(machine));
+        keys.insert(REMOVE_MERGED_DAYS.into(), days.into());
     }
     body
 }

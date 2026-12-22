@@ -69,6 +69,22 @@ async fn personal_without_a_file_and_strict_after_a_save_from_the_desktop() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_days_of_merged_tasks_are_off_until_a_save_and_an_outside_change_turns_them_off() {
+    let d = daemon("security-merged-days", false).await;
+    let (_, body) = d.call(Method::GET, "/security", Some(TOKEN)).await;
+    assert_eq!(body["removeMergedWorkspacesDays"], 0);
+    let on = json!({ "strict": false, "removeMergedWorkspacesDays": 14 });
+    let (status, body) = d.send(Method::PUT, "/security", Some(TOKEN), &on).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["removeMergedWorkspacesDays"], 14);
+
+    let outside = r#"{"strict": false, "removeMergedWorkspacesDays": 1}"#;
+    std::fs::write(d.root.join("data/security.json"), outside).unwrap();
+    let (_, body) = d.call(Method::GET, "/security", Some(TOKEN)).await;
+    assert_eq!(body["removeMergedWorkspacesDays"], 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_task_token_reads_but_never_writes_and_a_ticket_cannot_write() {
     let d = daemon("security-agent", true).await;
     d.send(

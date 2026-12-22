@@ -1,6 +1,7 @@
 //! The `data` key of `security.json`: how long finished tasks stay, how big a log may grow, and
 //! the audit log. Retention is never a default (0 = off); the audit log is on by default only in
-//! Strict mode, where turning it off is looser and ignored.
+//! Strict mode, where turning it off is looser and ignored. `removeMergedWorkspacesDays` is its own
+//! top-level key, so the app saves it without the rest of `data`, with the same guard.
 
 use std::path::Path;
 
@@ -8,6 +9,8 @@ use serde_json::Value;
 
 use super::source::{FILE_NAME, evaluate, read, written_in};
 
+/// The workspaces of merged tasks go after this many days. 0: never.
+pub const REMOVE_MERGED_DAYS: &str = "removeMergedWorkspacesDays";
 pub const DEFAULT_LOG_MAX_BYTES: u64 = 1024 * 1024;
 /// A smaller cap would cut a log to a few lines.
 const MIN_LOG_MAX_BYTES: u64 = 4 * 1024;
@@ -16,6 +19,8 @@ const MIN_LOG_MAX_BYTES: u64 = 4 * 1024;
 pub struct DataSettings {
     /// Finished tasks older than this many days are deleted. 0: never.
     pub retention_days: u32,
+    /// `REMOVE_MERGED_DAYS`.
+    pub remove_merged_days: u32,
     pub log_max_bytes: u64,
     pub audit_log: bool,
 }
@@ -24,22 +29,27 @@ impl DataSettings {
     pub fn defaults(strict: bool) -> DataSettings {
         DataSettings {
             retention_days: 0,
+            remove_merged_days: 0,
             log_max_bytes: DEFAULT_LOG_MAX_BYTES,
             audit_log: strict,
         }
     }
 }
 
-/// The `data` object of a `security.json` value. A bad value keeps the default: no deletion and
-/// the default cap.
+fn days_at(value: &Value, key: &str) -> Option<u32> {
+    let days = value.get(key).and_then(Value::as_u64)?;
+    Some(u32::try_from(days).unwrap_or(u32::MAX))
+}
+
+/// The `data` object and the days of a `security.json` value. A bad value keeps the default: no
+/// deletion and the default cap.
 pub fn data_of(value: &Value, strict: bool) -> DataSettings {
     let mut settings = DataSettings::defaults(strict);
+    settings.remove_merged_days = days_at(value, REMOVE_MERGED_DAYS).unwrap_or(0);
     let Some(data) = value.get("data") else {
         return settings;
     };
-    if let Some(days) = data.get("retentionDays").and_then(Value::as_u64) {
-        settings.retention_days = u32::try_from(days).unwrap_or(u32::MAX);
-    }
+    settings.retention_days = days_at(data, "retentionDays").unwrap_or(0);
     if let Some(max) = data.get("logMaxBytes").and_then(Value::as_u64) {
         settings.log_max_bytes = max.max(MIN_LOG_MAX_BYTES);
     }
@@ -75,6 +85,7 @@ fn data_with(data_dir: &Path, written: Option<Vec<u8>>) -> DataSettings {
         if file.is_some() && written.is_none() {
             return DataSettings {
                 retention_days: 0,
+                remove_merged_days: 0,
                 ..now
             };
         }
@@ -83,6 +94,7 @@ fn data_with(data_dir: &Path, written: Option<Vec<u8>>) -> DataSettings {
     let before = data_of(&value_of(written.as_deref()), strict);
     DataSettings {
         retention_days: 0,
+        remove_merged_days: 0,
         log_max_bytes: now.log_max_bytes.min(before.log_max_bytes),
         audit_log: now.audit_log || before.audit_log,
     }
@@ -107,6 +119,11 @@ mod tests {
         assert_eq!(set.retention_days, 30);
         assert_eq!(set.log_max_bytes, MIN_LOG_MAX_BYTES);
         assert!(set.audit_log);
+        assert_eq!(set.remove_merged_days, 0);
+        let merged = data_of(&json!({ "removeMergedWorkspacesDays": 14 }), false);
+        assert_eq!((merged.remove_merged_days, merged.retention_days), (14, 0));
+        let bad = data_of(&json!({ "removeMergedWorkspacesDays": "14" }), false);
+        assert_eq!(bad.remove_merged_days, 0);
         // Off is looser than Strict: ignored.
         assert!(data_of(&json!({ "data": { "auditLog": false } }), true).audit_log);
         assert_eq!(
@@ -121,19 +138,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(data_in(&dir), DataSettings::defaults(false));
-        let text = r#"{"strict":false,"data":{"retentionDays":7,"auditLog":true}}"#;
+        let text = r#"{"strict":false,"removeMergedWorkspacesDays":7,
+            "data":{"retentionDays":7,"auditLog":true}}"#;
         std::fs::write(dir.join(FILE_NAME), text).unwrap();
         let hand = data_in(&dir);
         assert_eq!((hand.retention_days, hand.audit_log), (0, true));
+        assert_eq!(hand.remove_merged_days, 0);
         std::fs::write(dir.join(WRITTEN_NAME), text).unwrap();
-        assert_eq!(data_in(&dir).retention_days, 7);
+        let own = data_in(&dir);
+        assert_eq!((own.retention_days, own.remove_merged_days), (7, 7));
         std::fs::write(
             dir.join(FILE_NAME),
-            r#"{"strict":false,"data":{"retentionDays":1}}"#,
+            r#"{"strict":false,"removeMergedWorkspacesDays":1,"data":{"retentionDays":1}}"#,
         )
         .unwrap();
         let changed = data_in(&dir);
         assert_eq!((changed.retention_days, changed.audit_log), (0, true));
+        assert_eq!(changed.remove_merged_days, 0);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -126,7 +126,7 @@ The `network` key of `security.json` (the daemon's data folder) gives finer cont
 
 - The app folder holds the token, prompts, saved screens, logs and worktrees. On Windows a new install keeps it in `%LOCALAPPDATA%\Natamux`, which a roaming profile does not copy. An older install that has `%APPDATA%\Natamux` and no `%LOCALAPPDATA%\Natamux\data` keeps using the old folder. To move it, see [Where things are](/docs/guides/desktop-app/#where-things-are).
 - The first prompt of a task is also on the agent's command line. On a shared Linux host other local accounts can read it in `/proc` unless `/proc` is mounted with `hidepid=2`. File mode `0600` on the launch script does not hide it.
-- Retention is off by default (`data.retentionDays` is `0`): finished tasks stay until the user deletes them. Set it in `security.json`.
+- Retention is off by default (`data.retentionDays` is `0`): finished tasks stay until the user deletes them. Set it in `security.json`. The [removal of the workspaces of merged tasks](/docs/concepts/workspaces/#remove-the-workspaces-of-merged-tasks-by-age) is off by default too.
 - Which agent programs a user may run is set by the company's software and network rules. A Natamux terminal is a plain shell, so a list of agents inside Natamux would stop nothing.
 - Every path, how private it is and how it goes away: [data inventory](https://github.com/lenhatthanh20/natamux/blob/main/docs/data-inventory.md).
 

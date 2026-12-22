@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use natamux_core::security::{
-    OUTSIDE_CHANGE_WARNING, SecurityState, Source, installed, isolation_of, isolation_value,
-    read_value, to_text, view_of,
+    OUTSIDE_CHANGE_WARNING, REMOVE_MERGED_DAYS, SecurityState, Source, installed, isolation_of,
+    isolation_value, read_value, to_text, view_of,
 };
 use serde_json::Value;
 
@@ -58,6 +58,7 @@ impl SecurityStore {
         let text = with_isolation_kept(checked_text(body)?, body, self.source.path());
         let text = with_network_kept(text, body, self.source.path());
         let text = with_key_kept(text, body, self.source.path(), "data");
+        let text = with_key_kept(text, body, self.source.path(), REMOVE_MERGED_DAYS);
         self.source
             .write(&text)
             .map_err(|error| format!("security.json could not be written: {error}"))
@@ -112,8 +113,8 @@ pub fn with_network_kept(text: String, body: &Value, file: &Path) -> String {
     with_key_kept(text, body, file, "network")
 }
 
-/// A top-level key the Security page does not show (`network`, `data`): the body's own, else the
-/// file's.
+/// A top-level key that a save may leave out (`network`, `data`, `REMOVE_MERGED_DAYS`): the
+/// body's own, else the file's.
 pub fn with_key_kept(text: String, body: &Value, file: &Path, key: &str) -> String {
     let kept = match body.get(key) {
         Some(set) => Some(set.clone()),

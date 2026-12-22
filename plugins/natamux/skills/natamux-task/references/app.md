@@ -19,6 +19,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 - A new branch starts from the default branch as the remote has it, or from the base the user picks. A subtask starts from the branch of its parent.
 - Each task has a block of 10 ports. `PORT` is the first one.
 - Removing a workspace deletes the worktree with its ignored files, such as an edited `.env`. The dialog of the app names up to five of them; the CLI does not. It is refused while files are uncommitted. The branch goes only when it is merged.
+- **Settings > Security > Remove workspaces of merged tasks** (off by default) does it for done tasks with a merged pull request after 7, 14 or 30 days without a change. The task stays. A workspace with uncommitted files, commits only its branch holds, ignored files that are no build output, a submodule or an open terminal is kept.
 
 ## Screens
 
@@ -55,7 +56,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 
 - **General**: notifications (on by default: a task that needs the user or is done while the app is not in front), **Run a command when a task needs you** (the user's own shell command; one JSON line on stdin with `task`, `state`, `stage`, `reason`; also with notifications off; 10 s limit; off in Strict mode), menu bar item (macOS), **Keep the Mac awake** (macOS, on by default: no idle sleep while an agent works, or while the phone page is on and a task needs the user; a closed lid on battery still sleeps), updates (timed checks are off by default).
 - **Appearance**: theme, UI size, terminal font, task ids in the sidebar.
-- **Editor**, **Agents**, **Security** (Strict mode), **Phone**, **Projects**.
+- **Editor**, **Agents**, **Security** (Strict mode, **Remove workspaces of merged tasks**), **Phone**, **Projects**.
 
 ## Command line outside a task
 

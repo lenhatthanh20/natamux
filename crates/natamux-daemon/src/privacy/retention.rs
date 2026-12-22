@@ -69,8 +69,9 @@ fn tips_of(state: &AppState, task: &Task) -> Option<(PathBuf, Vec<String>)> {
 }
 
 /// True when the delete would drop commits no other branch, remote branch or tag holds. A git
-/// error proves nothing, so it counts as true.
-pub fn has_unique_commits(state: &AppState, task: &Task) -> bool {
+/// error proves nothing, so it counts as true. `safe`: a commit that is kept elsewhere, with all
+/// before it.
+pub fn has_unique_commits(state: &AppState, task: &Task, safe: Option<&str>) -> bool {
     let Some((cwd, tips)) = tips_of(state, task) else {
         return false;
     };
@@ -94,11 +95,12 @@ pub fn has_unique_commits(state: &AppState, task: &Task) -> bool {
     // `--remotes` the pattern is matched without `refs/remotes/`.
     args.push("--branches");
     args.extend(["--exclude=*/natamux-ci/*", "--remotes", "--tags"]);
+    args.extend(safe);
     !git(&cwd, &args, None, &[]).is_ok_and(|count| count.trim() == "0")
 }
 
 fn delete_one(state: &AppState, task: &Task) -> bool {
-    if has_unique_commits(state, task) {
+    if has_unique_commits(state, task, None) {
         return false;
     }
     let deleted = state.workspaces.delete_task_and_workspace(&task.id, false);
@@ -138,7 +140,7 @@ pub fn run_once(state: &AppState, days: u32, now_ms: i64) -> RetentionReport {
     report
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -146,31 +148,34 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Runs now and every 24 h while the daemon lives. The days are read again each time, so a
+/// Runs now and every 24 h while the daemon lives. `run` reads its days again each time, so a
 /// change of the setting applies at the next run.
-pub fn start(state: &Arc<AppState>) {
+pub(crate) fn every_day(state: &Arc<AppState>, name: &'static str, run: fn(&AppState)) {
     let state = Arc::downgrade(state);
     let spawned = std::thread::Builder::new()
-        .name("retention".into())
+        .name(name.into())
         .spawn(move || {
-            loop {
-                let Some(state) = state.upgrade() else {
-                    return;
-                };
-                let days = data_in(&state.data_dir).retention_days;
-                let report = run_once(&state, days, now_ms());
-                if !report.deleted.is_empty() || !report.refused.is_empty() {
-                    eprintln!(
-                        "Retention deleted {} finished tasks and kept {} with work in them.",
-                        report.deleted.len(),
-                        report.refused.len()
-                    );
-                }
-                drop(state);
+            while let Some(alive) = state.upgrade() {
+                run(&alive);
+                drop(alive);
                 std::thread::sleep(EVERY);
             }
         });
     if let Err(error) = spawned {
-        eprintln!("Retention does not run: {error}");
+        eprintln!("The daily {name} does not run: {error}");
     }
+}
+
+pub fn start(state: &Arc<AppState>) {
+    every_day(state, "retention", |state| {
+        let days = data_in(&state.data_dir).retention_days;
+        let report = run_once(state, days, now_ms());
+        if !report.deleted.is_empty() || !report.refused.is_empty() {
+            eprintln!(
+                "Retention deleted {} finished tasks and kept {} with work in them.",
+                report.deleted.len(),
+                report.refused.len()
+            );
+        }
+    });
 }

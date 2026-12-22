@@ -456,12 +456,13 @@ See [SECURITY.md](https://github.com/lenhatthanh20/natamux/blob/main/SECURITY.md
 
 ### Data (`data` in `security.json`)
 
-Not set by Strict mode, except the audit log. Save it with `PUT /security` (a body with a `data` object); a save on the Security page keeps it. A hand-edited file never starts a retention delete.
+Not set by Strict mode, except the audit log. Save it with `PUT /security` (a body with a `data` object); a save on the Security page keeps it. A hand-edited file never deletes a task or removes a workspace.
 
 | Key | Values | Meaning |
 |---|---|---|
 | `data.retentionDays` | number, default `0` (off) | At daemon start and every 24 hours, Done and Cancelled tasks not changed for more than this many days are deleted through the normal delete. A task with uncommitted changes, or with commits only its branch holds, is kept; a `natamux-ci/*` copy on the remote does not count as pushed. Files that git ignores are not checked: they are deleted with the worktree. |
 | `data.logMaxBytes` | number, default `1048576` | Size cap of the audit, app, daemon and update logs (at least 4096). A full audit log moves to `audit.log.1` and a new file starts. |
+| `removeMergedWorkspacesDays` (beside `data`, not in it) | number, default `0` (off) | At daemon start and every 24 hours, a Done task whose pull request is merged and that did not change for more than this many days loses its workspace. The task stays. See [what is kept](/docs/concepts/workspaces/#remove-the-workspaces-of-merged-tasks-by-age). Set it in **Settings > Security**. |
 | `data.auditLog` | `true` or `false`; default `true` in Strict mode, else `false` | One JSON line per blocked action or security change in `logs/audit.log` of the data folder: `ts`, `event`, `id`, `result`, `settingsVersion` only. |
 
 See the [data inventory](https://github.com/lenhatthanh20/natamux/blob/main/docs/data-inventory.md) for every file Natamux keeps.

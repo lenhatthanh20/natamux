@@ -28,9 +28,10 @@ You can delete any of these folders at any time. Every path, how private it is a
 
 ## Data lifecycle
 
-The `data` key of `security.json` (saved through `PUT /security`):
+The `data` key of `security.json`, and `removeMergedWorkspacesDays` beside it (saved through `PUT /security`):
 
 - `retentionDays` (default `0`, off): finished tasks older than N days are deleted at daemon start and every 24 hours, through the normal delete. A task with uncommitted changes, or with commits only its branch holds, is kept. Both the worktree's `HEAD` and the task's branch are checked, and Natamux's own `natamux-ci/*` copies on the remote do not count as pushed. Files that git ignores are not checked: they are deleted with the worktree.
+- `removeMergedWorkspacesDays` (default `0`, off; **Settings > Security**): a Done task whose pull request is merged and that did not change for N days loses its worktree at daemon start and every 24 hours. The task and its files in the data folder stay. A worktree with uncommitted changes, with commits only its branch holds, with files that git ignores (build folders do not count), with a submodule or with an open terminal is kept.
 - `logMaxBytes` (default 1 MB): the size cap of the audit, app, daemon and update logs.
 - `auditLog` (on in Strict mode, off otherwise): `logs/audit.log` in the data folder gets one line per blocked action or security change (a full file moves to `logs/audit.log.1` and a new one starts), with only a time, the event, a task id or host, a result word and a hash of the settings. No titles, prompts, reasons or URLs.
 
