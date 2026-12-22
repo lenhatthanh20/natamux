@@ -1,8 +1,12 @@
 //! The keys and menu items of screen 6 that act on the open workspace: the Docs tab, the open
 //! file, the files of the worktree. And quitting, which always asks first: a slipped Mod+Q would
 //! end every agent. With edits not saved it names them, as the browser does before it closes a
-//! page with a draft (`useWarnOnUnsavedFiles`).
+//! page with a draft (`useWarnOnUnsavedFiles`). Restart to Update names the running tasks and
+//! those edits, and else does not ask.
 
+use std::sync::Arc;
+
+use natamux_proto::tasks::task::{Task, TaskState};
 use ui::prelude::*;
 
 use super::{Root, Tool};
@@ -17,6 +21,7 @@ use crate::files::file_drafts::QuitQuestion;
 use crate::files::file_picker::open_file_picker;
 use crate::files::file_search::{SearchMode, open_file_search};
 use crate::git::code_target::FindTarget;
+use crate::sidebar::sidebar_tree::lane_state;
 
 impl Root {
     pub(super) fn show_docs_tab(
@@ -183,25 +188,38 @@ impl Root {
     /// ask, so it asks only when there are edits to lose.
     fn ask_before_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let plain = matches!(self.tool, Tool::None);
-        self.ask_before_quit_with(plain, window, cx, |_, cx| cx.quit())
+        let drafts = DraftStore::global(cx).read(cx).quit_question();
+        let Some(text) = quit_text(drafts, plain) else {
+            return false;
+        };
+        ask(text, window, cx, |_, cx| cx.quit());
+        true
     }
 
-    /// `plain`: ask also when no edits would be lost.
-    pub(super) fn ask_before_quit_with(
+    /// Opens the question of Restart to Update; true when it did.
+    pub(super) fn ask_before_restart(
         &mut self,
-        plain: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
         after: impl Fn(&mut Window, &mut App) + 'static,
     ) -> bool {
         let drafts = DraftStore::global(cx).read(cx).quit_question();
-        let Some(text) = quit_text(drafts, plain) else {
+        let Some(text) = restart_text(drafts, &self.dashboard.read(cx).data.tasks) else {
             return false;
         };
-        let confirm = Confirm::new(text.title, text.description, "Quit", after).rows(text.rows);
-        window.defer(cx, move |window, cx| confirm.open(window, cx));
+        ask(text, window, cx, after);
         true
     }
+}
+
+fn ask(
+    text: QuitText,
+    window: &mut Window,
+    cx: &mut App,
+    after: impl Fn(&mut Window, &mut App) + 'static,
+) {
+    let confirm = Confirm::new(text.title, text.description, text.confirm, after).rows(text.rows);
+    window.defer(cx, move |window, cx| confirm.open(window, cx));
 }
 
 /// What the quit question says.
@@ -209,7 +227,9 @@ impl Root {
 struct QuitText {
     title: SharedString,
     description: SharedString,
-    /// (task, path) of each draft.
+    /// The label of the main button.
+    confirm: &'static str,
+    /// (task, path) of each draft, or (task, title) of each task that a restart cuts off.
     rows: Vec<(SharedString, SharedString)>,
 }
 
@@ -222,6 +242,7 @@ fn quit_text(drafts: Option<QuitQuestion>, plain: bool) -> Option<QuitText> {
         return plain.then(|| QuitText {
             title: "Quit Natamux?".into(),
             description: PLAIN_QUIT.into(),
+            confirm: "Quit",
             rows: Vec::new(),
         });
     };
@@ -236,8 +257,57 @@ fn quit_text(drafts: Option<QuitQuestion>, plain: bool) -> Option<QuitText> {
     Some(QuitText {
         title: question.title.into(),
         description: "These edits are not saved. Quitting drops them.".into(),
+        confirm: "Quit",
         rows,
     })
+}
+
+/// What Restart to Update asks. None when it cuts off no agent and drops no edit.
+fn restart_text(drafts: Option<QuitQuestion>, tasks: &[Arc<Task>]) -> Option<QuitText> {
+    let edits = quit_text(drafts, false).map(|text| text.rows);
+    let running: Vec<(SharedString, SharedString)> = tasks
+        .iter()
+        .filter(|task| is_at_work(task))
+        .map(|task| (task.id.clone().into(), task.title.clone().into()))
+        .collect();
+    let (title, description) = match (&edits, running.is_empty()) {
+        (None, true) => return None,
+        (None, false) => (
+            "Restart to update?",
+            "These tasks are running. Restarting stops their agents, and a turn that is cut off \
+             does not go on by itself.",
+        ),
+        (Some(_), true) => (
+            "Restart and drop your changes?",
+            "These edits are not saved. Restarting drops them.",
+        ),
+        (Some(_), false) => (
+            "Restart and drop your changes?",
+            "These edits are not saved and these tasks are running. Restarting drops the edits \
+             and stops the agents.",
+        ),
+    };
+    let mut rows = edits.unwrap_or_default();
+    rows.extend(running);
+    Some(QuitText {
+        title: title.into(),
+        description: description.into(),
+        confirm: "Restart now",
+        rows,
+    })
+}
+
+/// An agent of the task may be in a turn: the task or one of its parallel stages runs, or it
+/// waits for background work, which also shows while another stage needs the user.
+fn is_at_work(task: &Task) -> bool {
+    let running = Some(TaskState::Running);
+    !task.state.is_finished()
+        && (task.state == TaskState::Running
+            || task.background_since.is_some()
+            || task
+                .lanes
+                .keys()
+                .any(|stage| lane_state(task, stage) == running))
 }
 
 #[cfg(test)]

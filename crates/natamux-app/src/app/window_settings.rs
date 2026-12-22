@@ -30,10 +30,10 @@ use crate::terminals::terminal_cache::{Owner, TerminalCache};
 
 impl Root {
     /// Restart to Update, from the menu, the dialog, the toast or the status bar. Asks first when
-    /// an editor has unsaved drafts.
+    /// a task is running or an editor has unsaved drafts.
     pub(super) fn restart_to_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let restart = crate::app::update_install::restart;
-        if !self.ask_before_quit_with(false, window, cx, move |_, cx| restart(cx)) {
+        if !self.ask_before_restart(window, cx, move |_, cx| restart(cx)) {
             restart(cx);
         }
     }
