@@ -387,11 +387,16 @@ impl StageRun {
         self.state()
             .chosen_agents
             .insert(task_id.into(), agent.into());
+        let before = self.state().start_work.get(task_id).cloned();
         // First the stages at work: one that fails to start now is not tried twice.
         let waiting = [TaskState::Draft, TaskState::Ready];
         let started = self
             .relaunch_lanes(task_id)
             .and_then(|()| self.start_lanes(task_id, &waiting, None));
+        // A stage that ends at once, as a context of the task's own text does, starts the next
+        // one on its own thread. That one launches the picked agent: a second launch of the
+        // shell at the same time fails on the launch script.
+        self.wait_for_new_start(task_id, before.as_ref());
         self.state().chosen_agents.remove(task_id);
         started
     }
