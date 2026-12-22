@@ -38,6 +38,7 @@ fn a_saved_view_reads_back_the_same() {
         notify_background_results: true,
         notify_command: "~/bin/notify.sh \"x\"".into(),
         menu_bar: false,
+        keep_awake: false,
         flag_background_after_minutes: 60,
         tabs: vec![
             ("T-1".into(), WorkspaceTab::Changes),
@@ -130,6 +131,12 @@ fn there_is_no_notify_command_by_default() {
 fn the_menu_bar_item_is_on_by_default() {
     assert!(ViewState::parse("{}").menu_bar);
     assert!(!ViewState::parse(r#"{"menuBar": false}"#).menu_bar);
+}
+
+#[test]
+fn the_mac_is_kept_awake_by_default() {
+    assert!(ViewState::parse("{}").keep_awake);
+    assert!(!ViewState::parse(r#"{"keepAwake": false}"#).keep_awake);
 }
 
 #[test]

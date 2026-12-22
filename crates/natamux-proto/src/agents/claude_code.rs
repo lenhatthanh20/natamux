@@ -1,10 +1,11 @@
 //! How Claude Code reports to the daemon.
 
 /// The hook events Natamux listens to, in core's order.
-pub const CLAUDE_CODE_HOOK_EVENTS: [&str; 7] = [
+pub const CLAUDE_CODE_HOOK_EVENTS: [&str; 8] = [
     "UserPromptSubmit",
     "PreToolUse",
     "PostToolUse",
+    "PostToolUseFailure",
     "PermissionRequest",
     "Notification",
     "Stop",

@@ -75,6 +75,10 @@ The code is 10 letters and digits. It works once and ends after 5 minutes. After
   caption="The first screen on a new phone."
 />
 
+### Keep the computer awake
+
+The phone gets no answer while the computer sleeps. On macOS the app holds off idle sleep while an agent works, or while the phone page is on and a task needs you. A closed lid on battery still sleeps. See [Keep the Mac awake](/docs/guides/desktop-app/#keep-the-mac-awake). On Windows and Linux, change the sleep time in the settings of the system.
+
 ### Add to the home screen
 
 - iPhone: Safari, **Share**, **Add to Home Screen**.
@@ -116,6 +120,7 @@ The saved setting stays on, but the listener does not start again while Strict i
 | Read open tasks with a workspace (not Done or Cancelled), needs-you first, then newest created first | Delete tasks |
 | Start a task in an approved project, with the fields of **Start a task** | Add to backlog, use templates, approve a project |
 | Read the stage files of a task (text; a file over 512 KB shows only its start, with a notice) | Edit files |
+| See the [pull request](#pull-request-of-a-task) of the open task and its checks, and open it | Merge a pull request |
 | Approve a stage that waits for you, or send it back with a reason | Skip, start or move stages in other ways |
 | Read the last 300 lines of any open terminal of the task, with its colours and text styles | Open or close terminals, type keys |
 | Reply: text of 1 to 4000 characters, sent to the agent in the terminal on screen (refused when only a shell runs there) | Use git, GitHub or settings |
@@ -129,6 +134,8 @@ The saved setting stays on, but the listener does not start again while Strict i
   ]}
   caption="Task list, task view with the terminal tail and the reply field, and a stage file. Made-up test data."
 />
+
+A failed task in the list says why under its name, such as **Failed: sign-in failed**. See [Why a turn failed](/docs/concepts/agents-and-hooks/#why-a-turn-failed).
 
 ### Terminals of a task
 
@@ -149,6 +156,12 @@ The saved setting stays on, but the listener does not start again while Strict i
   ]}
   caption="A task with three terminals. The agent that needs you is on screen. Made-up test data."
 />
+
+### Pull request of a task
+
+When the open task has a pull request, a chip under its title shows it, such as **PR #851, checks failed**, **PR #851, checks passed** or **PR #851 merged**. Tap it to open the pull request in the browser, or in the GitHub app when the phone has it.
+
+The computer asks GitHub only while the Natamux app is open, so with the app closed the chip shows what it last heard. Offline mode stops the questions too. The task list does not show the chip.
 
 ### Questions for a parent
 

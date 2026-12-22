@@ -7,3 +7,5 @@ Data files: see `mobile/settings.json`, `mobile/devices.json` and `mobile/audit.
 The phone page keeps one value in the phone's browser: `localStorage["natamux-theme"]` (`system`, `light` or `dark`), the theme picked in **This phone**. It is per phone and never sent to the Mac.
 
 The task list sorts needs-you first, then newest created first (ties by id), as the desktop sidebar's default **Newest** sort. An update never moves a row.
+
+A failed row of `GET /tasks` carries `reason`, the first line of the last failure's reason (at most 200 characters), or `null` when that failure has none. The page shows it as `Failed: <reason>` in the error colour, two lines at most. A subtask under its parent has the same text as its `note`.

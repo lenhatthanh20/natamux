@@ -261,6 +261,16 @@ impl StageRun {
         }
     }
 
+    /// `wait_for_start` for a start listed after `before` was read. A caller that is itself the
+    /// listed start would else wait for itself.
+    pub(super) fn wait_for_new_start(&self, task_id: &str, before: Option<&Arc<Work>>) {
+        let now = self.state().start_work.get(task_id).cloned();
+        let Some(now) = now else { return };
+        if before.is_none_or(|before| !Arc::ptr_eq(&now, before)) {
+            self.wait_for_start(task_id);
+        }
+    }
+
     /// Whether a new stage of the task waits for its subtasks: the open ones, and with
     /// `agents.waitForMergedSubtasks` also the done ones whose pull request is open.
     pub(super) fn waits_for_subtasks(&self, task: &Task, blockers: &Blockers) -> bool {

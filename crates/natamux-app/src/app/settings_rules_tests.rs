@@ -58,6 +58,7 @@ fn rows_sit_on_their_pages() {
         SettingRow::NotifyCommand,
         SettingRow::FlagBackground,
         SettingRow::MenuBar,
+        SettingRow::KeepAwake,
         SettingRow::UpdatesVersion,
         SettingRow::UpdatesAuto,
     ] {
@@ -135,7 +136,7 @@ fn finds_the_editor_font_rows_by_their_words() {
             "{query}"
         );
     }
-    assert_eq!(SettingRow::ALL.len(), 23);
+    assert_eq!(SettingRow::ALL.len(), 24);
     assert_eq!(SettingRow::EditorFontSize.group(), "Font");
     assert_eq!(SettingRow::EditorFontSize.label(), "Font size");
     assert_eq!(SettingRow::EditorLineHeight.label(), "Line height");
@@ -143,11 +144,8 @@ fn finds_the_editor_font_rows_by_their_words() {
 
 #[test]
 fn finds_a_row_by_a_keyword() {
-    let found = search("dark", &[]);
-    assert_eq!(
-        found.map(|found| found.rows),
-        Some(vec![SettingRow::Theme, SettingRow::DarkTheme])
-    );
+    let rows = search("dark", &[]).map(|found| found.rows);
+    assert_eq!(rows, Some(vec![SettingRow::Theme, SettingRow::DarkTheme]));
 }
 
 #[test]
@@ -252,26 +250,27 @@ fn finds_the_version_row_by_check() {
 
 #[test]
 fn app_pages_draw_their_rows_in_groups() {
-    let mut notifications = vec![
-        SettingRow::Notify,
-        SettingRow::NotifyAlways,
-        SettingRow::NotifyBackground,
-        SettingRow::NotifyCommand,
-        SettingRow::FlagBackground,
+    let mut general = vec![
+        (
+            "Notifications",
+            vec![
+                SettingRow::Notify,
+                SettingRow::NotifyAlways,
+                SettingRow::NotifyBackground,
+                SettingRow::NotifyCommand,
+                SettingRow::FlagBackground,
+            ],
+        ),
+        (
+            "Updates",
+            vec![SettingRow::UpdatesVersion, SettingRow::UpdatesAuto],
+        ),
     ];
     if cfg!(target_os = "macos") {
-        notifications.push(SettingRow::MenuBar);
+        general[0].1.push(SettingRow::MenuBar);
+        general.insert(1, ("Power", vec![SettingRow::KeepAwake]));
     }
-    assert_eq!(
-        page_groups(&SettingsPage::General),
-        vec![
-            ("Notifications", notifications),
-            (
-                "Updates",
-                vec![SettingRow::UpdatesVersion, SettingRow::UpdatesAuto]
-            ),
-        ]
-    );
+    assert_eq!(page_groups(&SettingsPage::General), general);
     assert_eq!(
         page_groups(&SettingsPage::Editor),
         vec![
