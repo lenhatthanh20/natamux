@@ -19,6 +19,7 @@ The same with commands: `natamux mobile on --host mac.tail1234.ts.net`, `natamux
 - Show the last 300 lines of each terminal, and the stage files.
 - Reply to an agent, answer a question of a subtask, approve a stage that waits, or send it back.
 - Start a task in a project that is approved on the computer.
+- Keep an unsent reply for each task and terminal until the page is reloaded, and keep the open task on screen when it becomes Done or Cancelled.
 
 It cannot delete tasks, edit files, type keys, use git, or change settings. It sends no push notifications.
 

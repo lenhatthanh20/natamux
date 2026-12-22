@@ -90,11 +90,14 @@ setInterval(() => {
 }, 1000);
 
 /* ---------- task list poll ---------- */
-// The open task left the list (done or cancelled on the Mac): clear it and its reply, back to the list.
+// Clears the open task and goes back to the list. Its draft stays (reply.js).
 function dropCur() {
   S.cur = null; resetReply(); ap.reset(); fol.reset();
   if (S.depth) { Object.assign(S, { depth: 0, hide: "sink" }); layout(); }
 }
+// The open task left the list (ended.js).
+const leftList = NxEnded.watch({ S, byMap, api, down, unauth: () => unauth(), drop: dropCur, reopen: (t) => fillTask(t),
+  show(t) { renderFiles(t); ap.paint(); paintTerm(); } });
 let polling = null; // the session (S.ep) that has a poll in flight; an old one never blocks a new pairing
 async function pollList() {
   if (polling === S.ep || !S.paired || S.list === "unpaired") return;
@@ -105,14 +108,14 @@ async function pollList() {
   if (down(r) || !r.ok || !r.j) { setList("offline"); return; }
   const arrivals = NxTerm.applyTasks(byMap, r.j, !S.everOk), wasOk = S.list === "ok";
   T = [...byMap.values()]; foot.count(needsList().length); qs.update(r.j.questions || []);
-  if (S.cur && !byMap.has(S.cur.id)) dropCur();
+  leftList();
   const cur = S.cur;
   Object.assign(S, { everOk: true, listAt: Date.now() });
   if (!T.length && !qs.any()) { list.clear(); setList("empty"); }
   else if (!wasOk) setList("ok"); else { renderList(); setConn("ok"); }
   if (S.depth === 0) blip();
   // Metadata follows any shown field; the chips also follow how many tasks wait.
-  if (cur && S.depth >= 1) {
+  if (cur && byMap.get(cur.id) === cur && S.depth >= 1) {
     const key = metaKey(cur) + needsList().length + "/" + (cur.wn || 0); // a changed wait refreshes the chips
     if (cur._k !== metaKey(cur)) fillMeta();
     if (S.pk !== key) { S.pk = key; refresh(); }
@@ -186,14 +189,14 @@ const many = (t) => (t.terms || []).length > 1;
 const GROUP = { "needs-you": "needs", working: "working", idle: "idle" };
 // The header and the chips follow the terminal on screen; with one terminal the task state is used.
 function face(t) {
-  const x = many(t) && termOf(t);
+  const x = !t.ended && many(t) && termOf(t);
   if (!x) return { state: t.state, label: t.label, stage: t.stage };
   const state = GROUP[x.group], label = state === "working" ? "Working" : x.agent ? "Idle" : "Shell";
   return { state, label, stage: x.agent && x.stage ? cap1(x.stage) : t.stage };
 }
 const needs = (t) => face(t).state === "needs";
 // A reply goes to an agent only. No terminal known yet, or none open: as before, the daemon decides.
-const canReply = (t) => !t || !(t.terms || []).length || !!(termOf(t) && termOf(t).agent);
+const canReply = (t) => !t || (!t.ended && (!(t.terms || []).length || !!(termOf(t) && termOf(t).agent)));
 const cutsInput = (t, alt) => NxPick.cuts(termOf(t), alt);
 const tp = NxPick.picker({
   els: { box: $("#tpick"), row: $("#tp-row"), all: $("#tp-all"), allDot: $("#tp-all-dot"), allN: $("#tp-all-n"),
@@ -227,7 +230,7 @@ function setTerms(t, list) {
   const now = termOf(t), gone = !!had && !!t.tn && !now;
   if (t.repick || gone || !t.tn) {
     // Text typed for a terminal that closed is kept, and is not sent until the user confirms.
-    if (gone && !t.repick && ta.value.trim()) S.hold = { from: was ? NxPick.label(was) : "Terminal " + t.tn };
+    if (gone && ta.value.trim()) S.hold = { from: was ? NxPick.label(was) : "Terminal " + t.tn };
     const first = t.pv !== S.vis; // the visit has its terminal from here on: screen reads may start
     t.repick = false; t.pv = S.vis; showTerm(t, NxPick.pick(t.terms, t.stage));
     if (recut(t) || first) loadScreen();
@@ -300,6 +303,7 @@ async function loadScreen() {
   const was = t.fresh; t.fresh = true; S.capAt = Date.now(); blip("#dot-t");
   if (S.noShell) {
     t.rev = null;
+    if (t.ended) return; // the lines last read stay
     if (tn) loadTask(t); // the terminal on screen closed: the list says which are left
     if (t.term.length) pane.rebuild([]); else if (!was) refresh();
     return;
@@ -332,6 +336,7 @@ async function loadTask(t) {
   const r = await api(`/tasks/${enc(t.id)}`); if (t.fbusy === vis) t.fbusy = 0;
   if (ep !== S.ep || vis !== S.vis) return;
   if (r.status === 401) return unauth();
+  if (t.ended) return; // an answer from before the end
   t.filesErr = !r.ok || !r.j;
   t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : []; // on a failed read an old list must not look current
   if (!t.filesErr) Object.assign(t, { approve: r.j.approve || null, summary: r.j.summary || "", question: r.j.question || null });
@@ -496,7 +501,7 @@ const ap = NxApprove.setup({
 /* ---------- pairing and sign out (session.js) ---------- */
 function showPairing() {
   Object.assign(S, { paired: false, depth: 0, hide: "sink", everOk: false, cur: null, ep: S.ep + 1 });
-  resetReply(); ap.reset(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); nt.close(); foot.count(0);
+  resetReply(); reply.clear(); ap.clear(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); nt.close(); foot.count(0);
   layout();
 }
 const sess = NxSession.setup({
