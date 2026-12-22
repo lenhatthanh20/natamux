@@ -134,15 +134,7 @@ pub async fn execute<T: Transport>(
         | Command::HooksFile(_)
         | Command::PurgeData(_) => Ok(()),
         Command::TaskCreate(task) => crate::task_execute::create_task(task, cx).await,
-        Command::TaskList {
-            state,
-            parent_id: Some(parent),
-            json,
-        } => list_subtasks(parent, state.as_deref(), *json, cx).await,
-        Command::TaskList { state, json, .. } => list_tasks(state.as_deref(), *json, cx).await,
-        Command::TaskShow { id, json } => {
-            show_task(id.as_deref().unwrap_or_default(), *json, cx).await
-        }
+        Command::TaskList { .. } | Command::TaskShow { .. } => read_tasks(command, cx).await,
         Command::EventSend {
             id,
             kind,
@@ -203,6 +195,21 @@ pub async fn execute<T: Transport>(
             Ok(())
         }
         _ => agent_or_stage(command, cx).await,
+    }
+}
+
+async fn read_tasks<T: Transport>(command: &Command, cx: &mut Ctx<'_, T>) -> Result<(), String> {
+    match command {
+        Command::TaskList {
+            state,
+            parent_id: Some(parent),
+            json,
+        } => list_subtasks(parent, state.as_deref(), *json, cx).await,
+        Command::TaskList { state, json, .. } => list_tasks(state.as_deref(), *json, cx).await,
+        Command::TaskShow { id, json } => {
+            show_task(id.as_deref().unwrap_or_default(), *json, cx).await
+        }
+        _ => Ok(()),
     }
 }
 
