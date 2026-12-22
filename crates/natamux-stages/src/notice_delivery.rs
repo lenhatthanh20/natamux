@@ -21,6 +21,8 @@ pub struct Pair {
     pub mark: u64,
     /// Done with an open pull request: the parent is owed one more line when it merges.
     pub pr_open: bool,
+    /// The turn a stall notice told the parent about (`notice_stalls`).
+    pub stalled: Option<u64>,
 }
 
 fn pair_in(payload: &Value) -> Option<Pair> {
@@ -28,6 +30,7 @@ fn pair_in(payload: &Value) -> Option<Pair> {
         state: payload.get("state")?.as_str()?.into(),
         mark: payload.get("mark")?.as_u64()?,
         pr_open: payload.get("prOpen").and_then(Value::as_bool) == Some(true),
+        stalled: payload.get("stalled").and_then(Value::as_u64),
     })
 }
 
@@ -39,6 +42,17 @@ struct Line<'a> {
 
 /// The `notice.typed` events of a log, newest first.
 pub struct Lines<'a>(Vec<Line<'a>>);
+
+impl Line<'_> {
+    fn pair(&self, subtask_id: &str) -> Option<Pair> {
+        pair_in(self.payload.get("subtasks")?.get(subtask_id)?)
+    }
+
+    /// How much of `MOST_TRIES` the line used up: all of it when the agent took it.
+    fn tries(&self) -> usize {
+        if self.lost { 1 } else { MOST_TRIES }
+    }
+}
 
 impl<'a> Lines<'a> {
     pub fn of(events: &'a [StoredEvent]) -> Lines<'a> {
@@ -64,7 +78,7 @@ impl<'a> Lines<'a> {
         for line in &self.0 {
             let ids = line.payload.get(name).and_then(Value::as_array);
             for id in ids.into_iter().flatten().filter_map(Value::as_str) {
-                *tries.entry(id).or_default() += if line.lost { 1 } else { MOST_TRIES };
+                *tries.entry(id).or_default() += line.tries();
             }
         }
         tries
@@ -79,8 +93,7 @@ impl<'a> Lines<'a> {
     pub fn last_pair(&self, subtask_id: &str) -> Option<Pair> {
         let mut lost: Vec<Pair> = Vec::new();
         for line in &self.0 {
-            let subtasks = line.payload.get("subtasks");
-            let pair = subtasks.and_then(|subtasks| pair_in(subtasks.get(subtask_id)?));
+            let pair = line.pair(subtask_id);
             if !line.lost {
                 return pair;
             }
@@ -93,6 +106,17 @@ impl<'a> Lines<'a> {
             }
         }
         None
+    }
+
+    /// Whether the stall notice of this turn is not owed any more. Counted by turn, as the mark of
+    /// the subtask may move in it. A line lists the turn only when it said it, or a line before
+    /// it told it.
+    pub fn stall_told(&self, subtask_id: &str, turn: u64) -> bool {
+        let said = self.0.iter().filter(|line| {
+            let pair = line.pair(subtask_id);
+            pair.is_some_and(|pair| pair.stalled == Some(turn))
+        });
+        said.map(Line::tries).sum::<usize>() >= MOST_TRIES
     }
 }
 

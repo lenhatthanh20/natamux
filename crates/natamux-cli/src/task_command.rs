@@ -1,4 +1,5 @@
-//! The `task` commands of the command line: create, list, show, edit and link.
+//! The `task` commands of the command line: create, list, show, edit and link. tell and cancel are
+//! in `subtask_command.rs`.
 
 use natamux_proto::tasks::task::TASK_STATES;
 
@@ -31,8 +32,10 @@ pub(crate) fn task_command(line: &Line) -> Result<Command, UsageError> {
             })
         }
         Some("edit") => task_edit(line),
+        Some("tell") => crate::subtask_command::tell_command(line),
+        Some("cancel") => crate::subtask_command::cancel_command(line),
         _ => usage(format!(
-            "Unknown task command \"{}\". Use create, list, show, edit or link",
+            "Unknown task command \"{}\". Use create, list, show, edit, link, tell or cancel",
             line.second.unwrap_or_default()
         )),
     }
@@ -76,11 +79,11 @@ fn task_create(line: &Line) -> Result<Command, UsageError> {
     }))
 }
 
-/// `--stages implement,review`.
+/// `--stages implement,agent-review`.
 fn stage_ids(value: &str) -> Result<Vec<String>, UsageError> {
     let ids: Vec<String> = value.split(',').map(|id| id.trim().to_string()).collect();
     if ids.iter().any(String::is_empty) {
-        return usage("Give stage ids: --stages implement,review");
+        return usage("Give stage ids: --stages implement,agent-review");
     }
     Ok(ids)
 }

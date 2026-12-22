@@ -2,7 +2,7 @@ use natamux_proto::tasks::task::PullRequestStatus;
 
 use super::*;
 
-pub(super) fn event(seq: u64, accepted: bool, kind: &str, payload: Value) -> StoredEvent {
+pub(crate) fn event(seq: u64, accepted: bool, kind: &str, payload: Value) -> StoredEvent {
     serde_json::from_value(json!({
         "seq": seq,
         "accepted": accepted,
@@ -17,11 +17,11 @@ pub(super) fn event(seq: u64, accepted: bool, kind: &str, payload: Value) -> Sto
     .unwrap()
 }
 
-pub(super) fn on(seq: u64, kind: &str, payload: Value) -> StoredEvent {
+pub(crate) fn on(seq: u64, kind: &str, payload: Value) -> StoredEvent {
     event(seq, true, kind, payload)
 }
 
-pub(super) fn subtask(id: &str, state: TaskState) -> Task {
+pub(crate) fn subtask(id: &str, state: TaskState) -> Task {
     Task {
         id: id.into(),
         state,
@@ -31,7 +31,7 @@ pub(super) fn subtask(id: &str, state: TaskState) -> Task {
     }
 }
 
-pub(super) fn started() -> Vec<StoredEvent> {
+pub(crate) fn started() -> Vec<StoredEvent> {
     vec![
         on(1, "task.created", json!({})),
         on(2, "stage.started", json!({})),

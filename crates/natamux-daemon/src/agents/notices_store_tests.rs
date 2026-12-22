@@ -66,6 +66,7 @@ impl Setup {
             shells,
             tasks,
             data_dir: self.dir.0.clone(),
+            stalls: None,
         });
         queue.start();
         self.scheduler.advance(0);

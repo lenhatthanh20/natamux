@@ -35,6 +35,9 @@ pub enum AgentAction {
     QuestionAnswerOwn,
     /// Making the workspace of a direct subtask or starting its agent.
     SubtaskStart,
+    /// A message for the agent of a direct subtask.
+    SubtaskTell,
+    SubtaskCancel,
 }
 
 impl AgentAction {
@@ -68,6 +71,8 @@ impl AgentAction {
             QuestionAskOwn => "question.ask.own",
             QuestionAnswerOwn => "question.answer.own",
             SubtaskStart => "subtask.start",
+            SubtaskTell => "subtask.tell",
+            SubtaskCancel => "subtask.cancel",
         }
     }
 
@@ -91,6 +96,8 @@ pub enum Scope {
     Global,
     /// `/tasks/<own>/…`, or a write on a direct subtask, which becomes `SubtaskStart`.
     ChildAct,
+    /// A write on a direct subtask only, never on the own task.
+    ChildOnly,
 }
 
 /// The routes no agent token may call, as `METHOD path` with `*` for one segment. A test checks
@@ -232,6 +239,8 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
         ("POST", ["questions"]) => (QuestionAskOwn, Scope::Own),
         // The id is the parent: the agent answers its own subtask's question.
         ("POST", ["answers"]) => (QuestionAnswerOwn, Scope::Own),
+        ("POST", ["tell"]) => (SubtaskTell, Scope::ChildOnly),
+        ("POST", ["cancel"]) => (SubtaskCancel, Scope::ChildOnly),
         _ => return None,
     };
     Some(classified)

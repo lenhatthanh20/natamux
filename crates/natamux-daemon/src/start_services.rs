@@ -19,7 +19,7 @@ use crate::agents::generic_signals::GenericSignals;
 use crate::agents::hook_service::{HookOptions, HookService};
 use crate::agents::idle_pause::{IdlePause, IdlePauseOptions, PausableShells};
 use crate::agents::notice_shells::MainShells;
-use crate::agents::notices::{NoticeOptions, NoticeQueue};
+use crate::agents::notices::{NoticeOptions, NoticeQueue, Stalls};
 use crate::agents::questions::{Questions, QuestionsOptions};
 use crate::agents::runner::AgentRunner;
 use crate::agents::usage_service::{UsageOptions, UsageService};
@@ -471,6 +471,7 @@ pub(super) fn notice_queue(
         shells: Arc::new(main_shells(store, terminals, open_shells, stages)),
         tasks: Arc::new(store.tasks.clone()),
         data_dir: config.data_dir.clone(),
+        stalls: Some(Stalls::of_projects(&store.repos, config.idle_minute_ms)),
     })
 }
 

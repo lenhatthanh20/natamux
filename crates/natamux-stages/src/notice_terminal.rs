@@ -48,8 +48,18 @@ pub fn answer_terminal(events: &[StoredEvent], owed: &Owed) -> Option<String> {
         .map(String::from)
 }
 
+/// The terminal of the stage that a subtask started last: a message goes to the agent there.
+fn stage_terminal(events: &[StoredEvent]) -> Option<String> {
+    events
+        .iter()
+        .rev()
+        .filter(|stored| stored.accepted && stored.event.kind == "stage.started")
+        .find_map(|stored| text_in(stored, "terminal"))
+        .map(String::from)
+}
+
 /// The recorded terminal of a receiver with lines `owed`: answers go back to the asking agent,
-/// notices and questions to the agent that made the subtasks.
+/// messages to the agent at work, notices and questions to the agent that made the subtasks.
 pub fn recorded_terminal(
     events: &[StoredEvent],
     subtasks: &[(Task, Vec<StoredEvent>)],
@@ -57,6 +67,9 @@ pub fn recorded_terminal(
 ) -> Option<String> {
     if !owed.answers.is_empty() {
         return answer_terminal(events, owed);
+    }
+    if !owed.messages.is_empty() {
+        return stage_terminal(events);
     }
     recorded_terminal_of_parent(subtasks)
 }

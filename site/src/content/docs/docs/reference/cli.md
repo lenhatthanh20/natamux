@@ -25,6 +25,8 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `task show [id]` | Show one task |
 | `task edit <id>` | Change the title, notes, priority, labels or dependencies |
 | `task link <id>` | Link the task to its issue or ticket |
+| `task tell <id> <text>` | Queue a message for the agent of a subtask, typed at its next idle. `--all` in place of the id: every open subtask |
+| `task cancel <id>` | Cancel a subtask |
 | `agent start <id>` | Start an agent in the task's terminal |
 | `ask <question>` | For an agent: say the task waits for you |
 | `ask --to parent <question>` | For the agent of a subtask: ask the parent task instead of you |
@@ -62,7 +64,8 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks. Without `--repo`, it is in the project of the parent |
 | `--parent <id>` | `task list` | Only the subtasks of this task, with their stage, summary and the ids of their unanswered questions |
 | `--start` | `task create` | Make the task's workspace and start its agent at once. A subtask starts from the parent's branch. Without `--parent`, `--agent` is required. If the start fails, the task stays and the error says how to start it |
-| `--stages <ids>` | `task create` | Only these steps of the project, in project order, such as `implement,review`. A group or branch id takes the whole group or branch. The id of a stage inside a group or branch takes only that stage |
+| `--stages <ids>` | `task create` | Only these steps of the project, in project order, such as `implement,agent-review` in the default pipeline. A group or branch id takes the whole group or branch. The id of a stage inside a group or branch takes only that stage |
+| `--all` | `task tell` | Every open subtask of the task of this terminal, or of `--parent` |
 | `--key <text>` | `task create --parent` | A name of your own for the subtask, 1 to 100 characters. While that subtask is open, the same call again gives it back and makes no second one. Another title with that key is refused |
 | `--context <source>` | `task create` | Where the context comes from: `manual`, `github-issue`, `skill` or `mcp`, as `source` or `source:ref`, such as `github-issue:42` |
 | `--repo <id>` | `task create` | The project of the task. Default: the project of the `NATAMUX_TASK_ID` task, or the only project |
@@ -100,13 +103,16 @@ natamux task create "Fix the login bug" --priority high --label bug
 natamux task create "Add export" --depends-on T-41 --context github-issue:42
 natamux task create "Update the docs" --repo my-app
 natamux task create "Part A" --parent T-42
-natamux task create "Part B" --parent T-42 --start --stages implement,review
+natamux task create "Part B" --parent T-42 --start --stages implement,agent-review
 natamux task create "ABC-12: Fix the login bug"
 natamux task list --state running
 natamux task list --parent T-42
 natamux task show T-42
 natamux task edit T-42 --title "Fix the login redirect" --label auth
 natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
+natamux task tell T-43 "The API field is now userId."
+natamux task tell --all "Rebase on the parent branch."
+natamux task cancel T-43
 ```
 
 - `task create` needs a title. All words after `create` form the title.
@@ -121,6 +127,8 @@ natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
 - `task create --parent` run from the parent's terminal prints one more line: `Notices for <subtask> come to this terminal. Run natamux done only after your subtasks are done or cancelled.` With `--start`, it also says to end the turn after the last start.
 - `task create --start` in a task's terminal first checks the security mode. In Strict mode without the `subtask.start` grant it makes nothing.
 - `task create --start` of a task that depends on one that is not done exits with 0 and prints, for example, `T-0513 waits for T-0512 to be done. It starts by itself then.`
+- `task create --start` and `agent start` of a workspace whose setup script still runs print, for example, `codex starts in the terminal of T-0513 when the setup script is done.`
+- `task tell` and `task cancel` are for an open subtask, from the agent of its parent or from you. A message has at most 4000 characters. The answer `Queued for T-43. Typed at the next idle of its agent.` says that the message is stored, not that the agent read it. In Strict mode, an agent needs the grants `subtask.tell` and `subtask.cancel`. See [Steer a subtask](/docs/guides/delegation/#steer-a-subtask).
 - With `--key`, a subtask that was already started is not started again: the command prints its state.
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.
 - `task edit` needs at least one of `--title`, `--description`, `--priority`, `--label` or `--depends-on`.

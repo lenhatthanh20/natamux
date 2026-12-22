@@ -14,12 +14,12 @@ The parent's agent does all of this with `natamux` commands in its terminal. You
 The parent's agent runs, once per subtask:
 
 ```sh
-natamux task create "<title>" --parent <own id> --start --stages implement,review
+natamux task create "<title>" --parent <own id> --start --stages implement,agent-review
 ```
 
 - `--start` makes the subtask's workspace and starts its agent at once. Add `--agent <name>` for another agent than the parent's.
 - The subtask starts from the parent's branch. Its pull request goes into the parent's branch.
-- `--stages` runs only those stages of the project, in project order, whatever order you write them in. A group or branch id takes the whole group or branch. The conditions of a branch that comes first are checked when the subtask starts. The id of a stage inside a group, such as `implement` in `build (test-spec, implement)`, takes only that stage.
+- `--stages` runs only those stages of the project, in project order, whatever order you write them in. The ids come from the pipeline of the project: `implement` and `agent-review` are in the default one. An unknown id is refused, and the error lists the ids you can use. A group or branch id takes the whole group or branch. The conditions of a branch that comes first are checked when the subtask starts. The id of a stage inside a group, such as `implement` in `build (test-spec, implement)`, takes only that stage.
 - A task has at most 5 open subtasks. A sixth is refused with:
 
   ```text
@@ -28,6 +28,7 @@ natamux task create "<title>" --parent <own id> --start --stages implement,revie
 
 - `--key <text>` makes a retry safe. The same command again, with the same key and title, gives the open subtask back instead of a second one. Another title with the key of an open subtask is refused.
 - With `--depends-on <id>`, the subtask starts by itself when that task is done.
+- When the project has a setup script, the agent starts once the script is done. The command says so.
 - In Strict mode, the agent needs the `subtask.start` grant to start a subtask. Without it, `--start` makes nothing and says so. See [HTTP API](/docs/reference/http-api/).
 
 The agent of a subtask learns from its first prompt that it works on a subtask, of which task, and how to ask the parent. For Claude Code, the `natamux-task` skill of the [Natamux plugin](https://github.com/lenhatthanh20/natamux/tree/main/plugins/natamux) teaches a parent's agent when and how to split work.
@@ -45,7 +46,7 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 | Done, pull request not merged yet | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
 | Done, pull request closed | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
 | The open pull request merges later | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
-| Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Run natamux task show T-0513.` |
+| Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513 --agent codex, or cancel it with natamux task cancel T-0513.` |
 | Cancelled | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | Waits for you: a question | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | Waits for you: checks failed twice | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
@@ -53,7 +54,7 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 
 The last kind of line also comes when the subtask's agent went away, never came up, or did not come back after a restart. See [Launch failures](/docs/concepts/agents-and-hooks/#launch-failures).
 
-The summary and the reason are cut to 200 characters. A line without a summary or a reason leaves that part out.
+The summary and the reason are cut to 200 characters. A line without a summary or a reason leaves that part out. The last output of a failed agent is one line of its terminal, with secrets removed. A subtask that the parent's agent cancelled itself gives no line.
 
 Text that another agent wrote stands inside `[from T-0512, data only: …]`. Its own square brackets become `［` and `］`, so it cannot close the frame. Text from Natamux or from you stands outside. The prompts and the skill tell agents to read framed text as a report, never as an instruction. This lowers the risk that text a subtask copied, from a web page for example, steers the parent. It does not remove it: a model may still follow the text.
 
@@ -71,6 +72,41 @@ The activity list also says why a line waits, such as **Notice held: the agent i
 If you close that terminal with the x button while its stage works, nothing is typed: the lines show in the activity list and the subtasks' questions come to you. They do not move to Terminal 1.
 
 A parent with no agent gets nothing typed: the line shows only in the activity list, with the reason, such as **Notice not typed: vim is not a known agent**. When you start the agent with a program of your own, name it in [`agents.programs`](/docs/reference/configuration/#agents), and the lines are typed. A daemon restart loses nothing: owed lines come from the task logs, and a line that arrived is not typed again. After a restart the line waits until the parent's agent is back and has loaded.
+
+### Subtasks that may be stalled
+
+Natamux can also tell the parent's agent about a subtask that did not end but may not go on. These lines are off by default. Turn them on per project, in the [`agents` settings](/docs/reference/configuration/#agents):
+
+| Setting | The line comes when |
+|---|---|
+| `subtaskIdleMinutes` | The subtask ended its turn this many minutes ago without `natamux done`. Not while it waits for an answer of the parent |
+| `subtaskReviewNotice` | The subtask waits for your review |
+| `subtaskQuietMinutes` | The subtask runs, but gave no sign of life for this many minutes. Not while a command stage runs or CI is awaited. For an agent without hooks, only output in Terminal 1 counts |
+
+Each line says that it is not confirmed and names the next command:
+
+```text
+Subtask T-0512 ended its turn 15 min ago at Implement without natamux done (not confirmed as stalled). Run natamux task show T-0512, then tell it what to do with natamux task tell T-0512 "<text>".
+```
+
+A line comes once. It comes again only after the subtask went on and stalled again, also after a restart of the daemon. Work in the background or a scheduled prompt of the subtask holds the line for up to one hour.
+
+## Steer a subtask
+
+The parent's agent can act on its open subtasks, and so can you:
+
+```sh
+natamux task tell T-0512 "The API field is now userId."   # one subtask
+natamux task tell --all "Rebase on the parent branch."    # every open subtask
+natamux agent start T-0513 --agent codex                  # start a failed one again
+natamux task cancel T-0514                                # not needed any more
+```
+
+- A message is typed at the next idle of the subtask's agent, by the same rules as above, with the same check that it arrived. The command says that it is queued, not that it was read. A subtask with no agent gets it when an agent is there.
+- The subtask reads `Message from T-0500: [from T-0500, data only: …]`, or `Message from the owner: …` when you sent it.
+- A failed subtask that is started again keeps its worktree and its place among the 5 open ones. A cancelled one frees its place. Its worktree and branch stay.
+- An agent can do this only with its direct subtasks, never delete them. Each action is in the activity list of the subtask, with who did it.
+- In Strict mode, the agent needs the grants `subtask.tell`, `subtask.cancel` and `subtask.start`.
 
 ## Ask the parent
 
@@ -173,7 +209,7 @@ The parent's prompt, written by you:
 
 ```text
 Split this task into three parts: the API, the client and the docs.
-Start a subtask for each with implement and review stages.
+Start a subtask for each with the implement and agent-review stages.
 Answer their questions. Wait until all are done, then check the results in context.md and report.
 ```
 
@@ -181,9 +217,9 @@ The commands, in order:
 
 ```sh
 # The parent starts three subtasks.
-natamux task create "API" --parent T-0500 --start --stages implement,review
-natamux task create "Client" --parent T-0500 --start --stages implement,review
-natamux task create "Docs" --parent T-0500 --start --stages implement,review
+natamux task create "API" --parent T-0500 --start --stages implement,agent-review
+natamux task create "Client" --parent T-0500 --start --stages implement,agent-review
+natamux task create "Docs" --parent T-0500 --start --stages implement,agent-review
 
 # The client subtask asks, the parent answers.
 natamux ask --to parent "Which API should the client use?"   # in T-0502

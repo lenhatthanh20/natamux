@@ -111,3 +111,21 @@ fn notices_use_the_subtasks_terminal() {
         Some("8")
     );
 }
+
+/// Terminal 1 may belong to an earlier stage with an agent still in it.
+#[test]
+fn a_message_goes_to_the_terminal_of_the_stage_that_started_last() {
+    let events = [
+        on(1, "stage.started", json!({ "terminal": "1" })),
+        on(2, "stage.started", json!({ "terminal": "3" })),
+    ];
+    let mut owed = Owed {
+        messages: vec![answer("T-0512/m4", 4)],
+        ..Owed::default()
+    };
+    let recorded = recorded_terminal(&events, &[], &owed);
+    assert_eq!(recorded.as_deref(), Some("3"));
+    // An answer in the same line goes back to the agent that asked.
+    owed.answers = vec![answer("T-0512/q1", 5)];
+    assert_eq!(recorded_terminal(&events, &[], &owed), None);
+}

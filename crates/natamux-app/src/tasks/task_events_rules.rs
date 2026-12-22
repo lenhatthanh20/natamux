@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 65] = [
+const EVENT_SENTENCE: [(&str, &str); 67] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -80,6 +80,8 @@ const EVENT_SENTENCE: [(&str, &str); 65] = [
     ("agent.unconfirmed", "Agent start not confirmed"),
     ("agent.resume-failed", "Agent did not come back"),
     ("agent.not-restored", "Agent not started again"),
+    ("task.messaged", "Message to the agent"),
+    ("subtask.started", "Started by the parent"),
     ("notice.unconfirmed", "Notice not confirmed"),
     ("notice.held", "Notice held"),
 ];
@@ -100,8 +102,13 @@ pub fn event_sentence(kind: &str) -> Option<&'static str> {
 /// A CI send back can go to the stage it came from, so "an earlier stage" would be wrong for it.
 /// An event that chose a path of a branch ends with "-> <path name>"; without a name the id is
 /// shown. A kind with no sentence reads as its own name.
-pub fn describe_event(kind: &str, payload: &Map<String, Value>, path_names: &PathNames) -> String {
-    if let Some(sentence) = question_sentence(kind, payload) {
+pub fn describe_event(
+    kind: &str,
+    source: &str,
+    payload: &Map<String, Value>,
+    path_names: &PathNames,
+) -> String {
+    if let Some(sentence) = delegation_sentence(kind, source, payload) {
         return sentence;
     }
     if kind == "agent.paused"
@@ -146,8 +153,9 @@ fn not_typed(payload: &Map<String, Value>) -> Option<String> {
     text("reason").map(|reason| reason_text(reason).to_string())
 }
 
-/// The sentences of the ask-parent events name the question, its text, or who answered it.
-fn question_sentence(kind: &str, payload: &Map<String, Value>) -> Option<String> {
+/// The sentences of the events between a subtask and its parent name the question or the message,
+/// or who acted.
+fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -> Option<String> {
     let text = |key: &str| payload.get(key).and_then(Value::as_str);
     match kind {
         "question.asked" => Some(format!("Asked the parent: {}", text("message")?)),
@@ -163,6 +171,17 @@ fn question_sentence(kind: &str, payload: &Map<String, Value>) -> Option<String>
                 _ => "typing in the terminal",
             };
             Some(format!("Question {} answered by {by}", text("id")?))
+        }
+        "task.messaged" => {
+            let by = match text("by")? {
+                "parent" => "the parent",
+                _ => "the owner",
+            };
+            Some(format!("Message from {by}: {}", text("text")?))
+        }
+        // An agent that cancels its own task may send any `by`.
+        "task.cancelled" if source != "agent" && text("by") == Some("parent") => {
+            Some("Cancelled by the parent".into())
         }
         _ => None,
     }
@@ -303,7 +322,7 @@ pub fn group_events<'a>(
         let event = &stored.event;
         let actor = actor_of(&event.source);
         let detail = detail_of(event);
-        let sentence = describe_event(&event.kind, &event.payload, path_names);
+        let sentence = describe_event(&event.kind, &event.source, &event.payload, path_names);
         match lines.last_mut() {
             Some(last)
                 if last.sentence == sentence

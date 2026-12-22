@@ -8,6 +8,7 @@
 mod agent_routes;
 mod agent_scope;
 mod agent_subtask_start;
+mod agent_subtask_verbs;
 mod agents;
 mod blame;
 mod branch_names;

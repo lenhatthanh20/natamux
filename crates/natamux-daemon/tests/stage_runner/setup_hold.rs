@@ -84,7 +84,10 @@ fn keeps_the_agent_a_start_by_hand_picked_until_the_script_is_done() {
     run.start_by_hand(&child.id, "codex", None, None).unwrap();
     f.settle();
     assert!(launches(&f, &child.id).is_empty());
+    // The answer of the start says so: the CLI printed "Started" for an agent that waits.
+    assert!(run.waits_for_setup(&child.id));
     script_ends(&f, &child.id, 0);
+    assert!(!run.waits_for_setup(&child.id));
 
     let started = launches(&f, &child.id);
     assert_eq!(started.len(), 1);

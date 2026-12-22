@@ -314,6 +314,7 @@ impl<T: Transport> DaemonClient<T> {
     }
 
     /// A task with no workspace gets one first, from `base` and `branch` when they are given.
+    /// Also whether the agent waits for the setup script of that workspace.
     pub async fn start_agent(
         &self,
         id: &str,
@@ -321,7 +322,7 @@ impl<T: Transport> DaemonClient<T> {
         prompt: Option<&str>,
         base: Option<&str>,
         branch: Option<&str>,
-    ) -> Result<Task, String> {
+    ) -> Result<(Task, bool), String> {
         #[derive(Serialize)]
         struct Start<'a> {
             agent: &'a str,
@@ -340,7 +341,9 @@ impl<T: Transport> DaemonClient<T> {
             branch,
         };
         let body = self.call(Method::POST, &path, Some(&start)).await?;
-        field(body, "task", "started agent")
+        let setup = body.as_ref().and_then(|body| body.get("waitsForSetup"));
+        let waits = setup == Some(&Value::Bool(true));
+        Ok((field(body, "task", "started agent")?, waits))
     }
 
     /// `ticket`: the one-time result ticket of a command stage, which lets its script pass.

@@ -11,7 +11,7 @@ fn payload(value: Value) -> Map<String, Value> {
 }
 
 fn describe(kind: &str, value: Value) -> String {
-    describe_event(kind, &payload(value), &PathNames::new())
+    describe_event(kind, "system", &payload(value), &PathNames::new())
 }
 
 fn stored(seq: u64, kind: &str, source: &str, accepted: bool, value: Value) -> StoredEvent {
@@ -111,7 +111,7 @@ fn ends_with_an_arrow_and_the_name_of_the_path_an_event_chose() {
     let names = PathNames::from([("small".to_string(), "Small change".to_string())]);
     let path = payload(json!({"stage": "plan", "path": "small"}));
     assert_eq!(
-        describe_event("stage.approved", &path, &names),
+        describe_event("stage.approved", "system", &path, &names),
         "Stage approved → Small change"
     );
 }
@@ -125,7 +125,7 @@ fn names_the_path_by_its_id_when_no_name_is_known_and_adds_nothing_without_a_pat
     let names = PathNames::from([("small".to_string(), "Small change".to_string())]);
     let plain = payload(json!({"stage": "plan"}));
     assert_eq!(
-        describe_event("stage.approved", &plain, &names),
+        describe_event("stage.approved", "system", &plain, &names),
         "Stage approved"
     );
 }
@@ -404,6 +404,26 @@ fn names_the_question_its_text_and_who_answered_it() {
         );
     }
     assert_eq!(describe("question.asked", json!({})), "Asked the parent");
+}
+
+#[test]
+fn says_what_a_parent_did_with_its_subtask() {
+    let message = json!({"by": "parent", "from": "T-1", "text": "Use userId."});
+    assert_eq!(
+        describe("task.messaged", message),
+        "Message from the parent: Use userId."
+    );
+    let cancelled = describe("task.cancelled", json!({"by": "parent", "from": "T-1"}));
+    assert_eq!(cancelled, "Cancelled by the parent");
+    assert_eq!(describe("task.cancelled", json!({})), "Cancelled");
+    let own = payload(json!({"by": "parent"}));
+    let own = describe_event("task.cancelled", "agent", &own, &PathNames::new());
+    assert_eq!(own, "Cancelled");
+    let started = json!({"by": "parent", "from": "T-1", "agent": "codex"});
+    assert_eq!(
+        describe("subtask.started", started),
+        "Started by the parent"
+    );
 }
 
 #[test]

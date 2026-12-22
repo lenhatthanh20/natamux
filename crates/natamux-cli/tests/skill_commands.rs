@@ -3,8 +3,16 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use natamux_cli::command::{Command, parse_command};
+use natamux_proto::stages::catalog::default_pipeline;
 
 const SKILL: &str = include_str!("../../../plugins/natamux/skills/natamux-task/SKILL.md");
+
+/// The skill as an agent runs it: with its task id for the variable.
+fn skill() -> String {
+    SKILL
+        .replace('\r', "")
+        .replace("$NATAMUX_TASK_ID", "T-0001")
+}
 
 /// The words of each command line in `text`, as a shell reads them: double quotes hold spaces
 /// and line breaks.
@@ -48,10 +56,7 @@ fn commands_in(markdown: &str) -> Vec<Vec<String>> {
 
 #[test]
 fn every_command_in_the_skill_parses() {
-    let skill = SKILL
-        .replace('\r', "")
-        .replace("$NATAMUX_TASK_ID", "T-0001");
-    let commands = commands_in(&skill);
+    let commands = commands_in(&skill());
     for words in &commands {
         let parsed = parse_command(words);
         assert!(
@@ -61,12 +66,43 @@ fn every_command_in_the_skill_parses() {
         );
     }
     // The commands of the delegation section are read at all.
-    for word in ["--parent", "--start", "--key", "--depends-on", "reply"] {
+    for word in [
+        "--parent",
+        "--start",
+        "--key",
+        "--depends-on",
+        "reply",
+        "tell",
+        "cancel",
+    ] {
         assert!(
             commands.iter().flatten().any(|said| said == word),
             "the skill does not teach {word}"
         );
     }
+}
+
+/// Regression test: the example named the stage `review`, which the default pipeline does not have,
+/// so an agent that copied it got an error.
+#[test]
+fn the_stages_in_the_skill_are_in_the_default_pipeline() {
+    let steps = default_pipeline();
+    let known: Vec<&str> = steps
+        .iter()
+        .flat_map(|step| step.stages())
+        .map(|stage| stage.id.as_str())
+        .collect();
+    let mut read = 0;
+    for words in commands_in(&skill()) {
+        let Ok(Command::TaskCreate(task)) = parse_command(&words) else {
+            continue;
+        };
+        for id in task.stages.unwrap_or_default() {
+            assert!(known.contains(&id.as_str()), "{id} is not in {known:?}");
+            read += 1;
+        }
+    }
+    assert!(read > 0, "the skill has no --stages example");
 }
 
 #[test]

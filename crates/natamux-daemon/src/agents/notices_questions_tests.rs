@@ -53,6 +53,7 @@ fn services(dir: &Path) -> Services {
         shells: Arc::clone(&shells) as Arc<dyn NoticeShells>,
         tasks: Arc::new(service.clone()),
         data_dir: dir.to_path_buf(),
+        stalls: None,
     });
     queue.start();
     scheduler.advance(0);

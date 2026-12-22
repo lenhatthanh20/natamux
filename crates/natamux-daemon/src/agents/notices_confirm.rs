@@ -82,7 +82,9 @@ impl NoticeQueue {
             return;
         };
         let events = with_line_lost(tasks.events(receiver));
-        let owed = owed_of(&task, &events, &self.with_events(receiver));
+        let subtasks = self.with_events(receiver);
+        let mut owed = owed_of(&task, &events, &subtasks);
+        self.add_stalls(&mut owed, &events, &subtasks);
         let mut newest_first = events.iter().rev();
         let line = newest_first.find(|stored| stored.event.kind == NOTICE_TYPED);
         // Something else may be owed too, which that line did not say.

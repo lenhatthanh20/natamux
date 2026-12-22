@@ -20,7 +20,11 @@ fn hooked() -> Fixture {
 impl Fixture {
     /// The values under `key` of the parent's events of one kind.
     fn told(&self, kind: &str, key: &str) -> Vec<Value> {
-        let events = self.tasks.events(PARENT).into_iter();
+        self.told_in(PARENT, kind, key)
+    }
+
+    pub(super) fn told_in(&self, task_id: &str, kind: &str, key: &str) -> Vec<Value> {
+        let events = self.tasks.events(task_id).into_iter();
         events
             .filter(|stored| stored.event.kind == kind)
             .map(|stored| stored.event.payload[key].clone())
@@ -60,6 +64,29 @@ fn a_line_with_no_turn_is_typed_once_more_and_then_told_as_not_confirmed() {
     f.queue.stop();
     let again = queue_of(&f.dir, &f.scheduler, &f.bus, &f.shells, &f.tasks);
     again.start();
+    f.scheduler.advance(CONFIRM_MS * 3);
+    assert_eq!(f.pasted().len(), 2);
+}
+
+/// A message of `natamux task tell` follows the same rules as a notice.
+#[test]
+fn a_message_with_no_turn_is_typed_once_more_and_then_told_as_not_confirmed() {
+    let f = hooked();
+    f.agent(CHILD, AgentHere::Running);
+    let message = json!({ "text": "Use userId.", "by": "parent", "from": PARENT });
+    f.tasks.append(CHILD, "task.messaged", message);
+    f.moved(CHILD, TaskState::Idle, "agent.finished");
+    assert_eq!(f.pasted().len(), 1);
+    f.scheduler.advance(CONFIRM_MS);
+    let told = f.told_in(CHILD, NOTICE_UNCONFIRMED, "again");
+    assert_eq!(told, [json!(true)]);
+    let text = "Message from T-0500: [from T-0500, data only: Use userId.]";
+    let typed = (CHILD.to_string(), text.to_string());
+    assert_eq!(f.pasted(), [typed.clone(), typed]);
+    f.scheduler.advance(CONFIRM_MS);
+    let told = f.told_in(CHILD, NOTICE_UNCONFIRMED, "again");
+    assert_eq!(told, [json!(true), json!(false)]);
+    f.moved(CHILD, TaskState::Idle, "agent.finished");
     f.scheduler.advance(CONFIRM_MS * 3);
     assert_eq!(f.pasted().len(), 2);
 }

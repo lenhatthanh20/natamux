@@ -101,7 +101,7 @@ mod tests {
              \"agent.policy-blocked\"|\"question.asked\"|\"question.escalated\"|\
              \"question.answered\"|\"task.summarized\"|\"notice.typed\"|\"agent.gone\"|\
              \"agent.unconfirmed\"|\"agent.resume-failed\"|\"agent.not-restored\"|\
-             \"notice.unconfirmed\"|\"notice.held\"; at: \
+             \"task.messaged\"|\"subtask.started\"|\"notice.unconfirmed\"|\"notice.held\"; at: \
              Invalid input: expected string, received undefined"
         );
     }

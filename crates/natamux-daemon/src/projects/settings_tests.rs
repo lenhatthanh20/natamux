@@ -498,6 +498,31 @@ fn reads_wait_for_merged_subtasks_and_writes_it_only_when_on() {
 }
 
 #[test]
+fn reads_the_stall_notices_and_writes_them_only_when_set() {
+    let setup = setup();
+    let agents = setup.load()["settings"]["agents"].clone();
+    assert!(agents.get("subtaskIdleMinutes").is_none());
+    assert!(agents.get("subtaskReviewNotice").is_none());
+
+    let on = json!({
+        "subtaskIdleMinutes": 15,
+        "subtaskQuietMinutes": 30,
+        "subtaskReviewNotice": true,
+    });
+    write(setup.file(), json!({ "agents": on }).to_string()).unwrap();
+    touch(&setup.file(), 1);
+    setup.later(1000);
+    let read = setup.repos.settings_of(None).agents;
+    assert_eq!(read.subtask_idle_minutes, Some(15));
+    assert_eq!(read.subtask_quiet_minutes, Some(30));
+    assert!(read.subtask_review_notice);
+    let agents = setup.load()["settings"]["agents"].clone();
+    assert_eq!(agents["subtaskIdleMinutes"], 15);
+    assert_eq!(agents["subtaskQuietMinutes"], 30);
+    assert_eq!(agents["subtaskReviewNotice"], true);
+}
+
+#[test]
 fn gives_tasks_of_a_removed_repository_the_defaults_but_does_not_load_or_save_it() {
     let setup = setup();
     assert_eq!(setup.repos.settings_of(Some("gone")), default_settings());

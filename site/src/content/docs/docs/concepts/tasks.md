@@ -147,7 +147,7 @@ Add a subtask in one of these ways:
 
 - In the task details on the dashboard.
 - **Add subtask…** in the row menu of a task. A subtask has no such item.
-- `natamux task create "Part A" --parent T-0001`. An agent can use this to split its work. Without `--repo`, the subtask is in the project of the parent. Add `--start` to make its workspace and start its agent at once (the parent's agent, unless `--agent` names another), and `--stages implement,review` to run only those stages, in project order.
+- `natamux task create "Part A" --parent T-0001`. An agent can use this to split its work. Without `--repo`, the subtask is in the project of the parent. Add `--start` to make its workspace and start its agent at once (the parent's agent, unless `--agent` names another), and `--stages implement,agent-review` to run only those stages of the project, in its order.
 
 A task has at most 5 open subtasks. A sixth is refused until one is done or cancelled.
 

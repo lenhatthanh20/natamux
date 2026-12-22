@@ -57,6 +57,7 @@ pub struct NewTask {
 pub enum Command {
     Help,
     TaskCreate(NewTask),
+    Subtask(crate::subtask_command::SubtaskCommand),
     TaskList {
         state: Option<String>,
         /// Only the subtasks of this task.

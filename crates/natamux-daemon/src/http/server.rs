@@ -269,7 +269,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::PUT, ["tasks", _, "files", _])
         | (&Method::POST, ["tasks", _, "agent"])
         | (&Method::POST, ["tasks", _, "agent", "message"])
-        | (&Method::POST, ["tasks", _, "questions" | "answers"])
+        | (&Method::POST, ["tasks", _, "questions" | "answers" | "tell" | "cancel"])
         | (&Method::POST, ["limits", _])
         | (&Method::PUT, ["custom-agents"])
         | (&Method::PUT, ["security"])
@@ -450,16 +450,14 @@ async fn with_body(
             stages::ci_approve(state, id.to_string(), stage.to_string(), body, by_agent).await
         }
         (&Method::POST, ["tasks", id, "agent"]) => {
-            agents::start_agent(state, id.to_string(), body).await
+            agents::start_agent(state, id.to_string(), body, &who).await
         }
         (&Method::POST, ["tasks", id, "agent", "message"]) => {
             agents::message(state, id.to_string(), body).await
         }
-        (&Method::POST, ["tasks", id, "questions"]) => {
-            questions::ask(state, id.to_string(), body, by_agent).await
-        }
-        (&Method::POST, ["tasks", id, "answers"]) => {
-            questions::answer(state, id.to_string(), body, by_agent).await
+        (&Method::POST, ["tasks", id, verb @ ("questions" | "answers")])
+        | (&Method::POST, ["tasks", id, verb @ ("tell" | "cancel")]) => {
+            questions::route(state, verb, id.to_string(), body, &who).await
         }
         (&Method::POST, ["tasks", id, "launch-check"]) => {
             launch_check::launch_check(state, id.to_string(), body).await
