@@ -132,7 +132,7 @@ pub(crate) const TEXTS: [Text; 29] = [
         description: "Writes the tests first, then the code that makes them pass.",
         prompt: Some(concat!(
             "Task: {title}\n",
-            "Read {dir}/spec.md and {dir}/plan.md when they are there.\n",
+            "Read {dir}/context.md, {dir}/spec.md and {dir}/plan.md when they are there.\n",
             "Write the tests first, then the code that makes them pass. {commit}",
         )),
         needs_command: false,
@@ -152,7 +152,7 @@ pub(crate) const TEXTS: [Text; 29] = [
         description: "Writes the data or schema migration, and how to roll it back.",
         prompt: Some(concat!(
             "Task: {title}\n",
-            "Read {dir}/spec.md and {dir}/plan.md when they are there.\n",
+            "Read {dir}/context.md, {dir}/spec.md and {dir}/plan.md when they are there.\n",
             "Write the data or schema migration this task needs, with a way to roll it back, and a test for both. {commit}",
         )),
         needs_command: false,

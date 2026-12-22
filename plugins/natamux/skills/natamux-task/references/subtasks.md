@@ -7,7 +7,6 @@ Run this once per piece:
 ```sh
 natamux task create '<title>' --parent "$NATAMUX_TASK_ID" --start --stages context,implement,agent-review --key part-1 --description 'Files: <the files it may change>
 Limits: <what it must not do or change>
-Commit your work on your branch, also when the stage prompt says not to.
 Done when: <the proof it gives in its --summary>'
 # A piece that needs the result of T-0512:
 natamux task create '<title>' --parent "$NATAMUX_TASK_ID" --start --key part-2 --depends-on T-0512
@@ -36,9 +35,11 @@ natamux task create '<title>' --parent "$NATAMUX_TASK_ID" --start --key part-2 -
 
 ## Get the work of a subtask
 
-- Only commits move between tasks. Uncommitted files of a subtask stay in its worktree.
+- Only commits move between tasks. The default prompts tell the agent of a subtask to commit. A project prompt that forbids it wins over your brief: ask the user before you create the subtasks.
 - A subtask with a `release` stage: its pull request goes into your branch. After the merge, Natamux brings the work in before your next stage.
-- A subtask without one, as in the example: no pull request opens by itself. When it is done, `natamux task show T-0512` names its branch: read the commits, then run `git merge` with that branch in your worktree. Commit your own changes first; when your stage says not to commit, ask the user.
+- A subtask without one, as in the example: no pull request opens by itself. When it is done, `natamux task show T-0512` names its branch: read the commits, then bring them into your worktree.
+  - Your stage may commit: commit your own changes, then run `git merge` with that branch.
+  - Your stage says not to commit: run `git merge --squash` with that branch, then `git reset`. The work stays uncommitted, for review. No need to ask the user.
 - A subtask with `--depends-on` gets the commits of the subtask it waited for by itself.
 
 ## When you work on a subtask

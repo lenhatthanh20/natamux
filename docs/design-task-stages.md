@@ -74,7 +74,7 @@ Every stage has a kind. The kind decides what runs and when the stage ends.
 | `spec` | agent | manual | Read `context.md`. Write `spec.md`: goal, scope, out of scope, acceptance criteria. Do not change code |
 | `plan` | agent | manual | Read `context.md` and `spec.md`. Write `plan.md`: the steps, the files to change, the tests to add. Do not change code |
 | `test-spec` (parallel) | agent | manual | Read `context.md` and `spec.md`, not the code. Write `test-spec.md`: under a Cases heading, test cases with input, expected result and edge cases. Do not change code |
-| `implement` (parallel) | agent | auto | Read `spec.md` and `plan.md`. Write the tests first, then the code that makes them pass. Do not commit: you read the changes first |
+| `implement` (parallel) | agent | auto | Read `context.md`, `spec.md` and `plan.md`. Write the tests first, then the code that makes them pass. Do not commit: you read the changes first. A subtask commits: only commits reach its parent |
 | `review` | review | manual | — |
 | `testing` | testing | auto | An agent turns each case in `test-spec.md` into a test that is not there yet, then the project's test command runs all tests. The agent does not commit |
 | `release` | release | manual | — |
