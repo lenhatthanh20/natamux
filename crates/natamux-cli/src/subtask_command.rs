@@ -3,7 +3,7 @@
 
 use natamux_client::Method;
 use natamux_proto::terminals::query::encode;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::command::{Command, Line, UsageError, no_extra_arguments, task_id, usage};
 use crate::daemon::{DaemonClient, Transport};
@@ -85,8 +85,17 @@ pub(crate) async fn run<T: Transport>(
             let path = format!("/tasks/{}/cancel", encode(id));
             let none = json!({});
             let body = cx.client.call(Method::POST, &path, Some(&none)).await?;
-            let task = body.and_then(|body| body.get("task").cloned());
-            output(cx.io, *json, &task, || format!("Cancelled {id}.\n"));
+            let body = body.unwrap_or_default();
+            // Sent when open tasks depend on the cancelled one.
+            let next = body.get("next").and_then(Value::as_str);
+            let mut task = body.get("task").cloned();
+            if let (Some(next), Some(Value::Object(task))) = (next, task.as_mut()) {
+                task.insert("next".into(), next.into());
+            }
+            output(cx.io, *json, &task, || match next {
+                Some(next) => format!("Cancelled {id}.\n{next}\n"),
+                None => format!("Cancelled {id}.\n"),
+            });
         }
     }
     Ok(())

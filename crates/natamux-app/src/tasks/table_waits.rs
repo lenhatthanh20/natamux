@@ -5,6 +5,7 @@
 use std::borrow::Borrow;
 use std::collections::HashMap;
 
+use natamux_core::tasks::dependencies::waited_name;
 use natamux_proto::tasks::task::{Task, TaskState};
 
 use crate::tasks::task_changes::task_of;
@@ -42,8 +43,7 @@ pub fn waits_for_in(
     let mut waits: Vec<String> = task
         .depends_on
         .iter()
-        .filter(|id| state_of(id).is_some_and(|state| state != TaskState::Done))
-        .cloned()
+        .filter_map(|id| waited_name(id, state_of(id)?))
         .collect();
     if matches!(task.state, TaskState::Ready | TaskState::Draft) {
         waits.extend(open.get(&task.id).into_iter().flatten().cloned());
@@ -94,5 +94,18 @@ mod tests {
         );
         assert_eq!(open.get("T-1").map(Vec::len), Some(2));
         assert!(!open.contains_key("T-4"));
+    }
+
+    #[test]
+    fn names_a_cancelled_dependency_as_cancelled() {
+        let tasks = vec![
+            task("T-1", TaskState::Cancelled, None, &[]),
+            task("T-2", TaskState::Ready, None, &["T-1"]),
+        ];
+        let open = open_subtasks(&tasks);
+        let state_of = |id: &str| tasks.iter().find(|task| task.id == id).map(|t| t.state);
+        let waits = waits_for_in(&tasks[1], state_of, &open);
+        assert_eq!(waits, ["T-1 (was cancelled)"]);
+        assert_eq!(waits, waits_for(&tasks[1], &tasks));
     }
 }

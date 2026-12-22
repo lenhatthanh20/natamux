@@ -5,6 +5,8 @@
 
 use std::collections::BTreeMap;
 
+/// Nothing when the task waits for no one.
+pub use natamux_core::tasks::dependencies::waits_sentence as waits_for_text;
 use natamux_proto::projects::repo::{BranchList, GitHubFailure};
 use natamux_proto::stages::progress::StageProgress;
 use natamux_proto::tasks::task::{Task, TaskState};
@@ -70,11 +72,6 @@ pub fn quiet_banner(updated_at: &str, now_ms: i64, offset_minutes: i32) -> Strin
 pub fn background_quiet_banner(updated_at: &str, now_ms: i64, offset_minutes: i32) -> String {
     let age = format_age(updated_at, now_ms, AgeStyle::Short, offset_minutes);
     format!("Background work with no sign of life for {age}. It may hang.")
-}
-
-/// Nothing when the task waits for no one.
-pub fn waits_for_text(waiting_for: &[String]) -> Option<String> {
-    (!waiting_for.is_empty()).then(|| format!("Waits for {} to be done", waiting_for.join(", ")))
 }
 
 /// The branch a new workspace starts from: the parent's branch when it is in the list, else the

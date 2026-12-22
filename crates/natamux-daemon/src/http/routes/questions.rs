@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use hyper::StatusCode;
+use natamux_core::tasks::dependencies::stuck_note;
 use natamux_core::tasks::inputs::task_id_param;
 use serde_json::{Value, json};
 
@@ -133,7 +134,12 @@ async fn cancel(state: Arc<AppState>, id: String, who: &Caller) -> Answer {
     let parent = parent_of_call(who, &id);
     run(StatusCode::OK, move || {
         let task = parent_verbs::cancel(&state.tasks, &id, parent.as_deref())?;
-        Ok(json!({ "task": task }))
+        // The task is cancelled by now, so a failed read of the list only drops the advice.
+        let all = state.tasks.list_tasks(None).unwrap_or_default();
+        Ok(match stuck_note(&id, &all) {
+            Some(next) => json!({ "task": task, "next": next }),
+            None => json!({ "task": task }),
+        })
     })
     .await
 }

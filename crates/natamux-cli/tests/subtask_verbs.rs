@@ -100,6 +100,21 @@ fn cancels_a_subtask() {
 }
 
 #[test]
+fn prints_who_waits_for_the_cancelled_subtask() {
+    let cancelled = subtask("T-0512", TaskState::Cancelled);
+    let advice = "T-0514 waits for T-0512 and will not start.";
+    let handler = move |_: &Call| json_reply(json!({ "task": cancelled, "next": advice }));
+    let argv = ["task", "cancel", "T-0512"];
+    let result = run_with(&argv, parent_env(), b"", handler.clone());
+    assert_eq!(result.stdout, format!("Cancelled T-0512.\n{advice}\n"));
+    let argv = ["task", "cancel", "T-0512", "--json"];
+    let result = run_with(&argv, parent_env(), b"", handler);
+    let printed: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(printed["id"], "T-0512");
+    assert_eq!(printed["next"], advice);
+}
+
+#[test]
 fn refuses_a_missing_id_or_message() {
     for argv in [
         vec!["task", "tell"],
