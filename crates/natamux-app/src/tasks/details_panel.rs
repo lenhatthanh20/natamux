@@ -92,6 +92,12 @@ pub struct DetailsPanel {
     /// The Files tab showed in the last draw: a hidden tree reads again when it shows.
     pub(super) tree_shown: ShowWatch,
     pub(super) subtask: TextBox,
+    /// The answer box that is open. One at a time; it stays while other tasks show.
+    pub(super) answer: Option<questions::AnswerBox>,
+    /// The caret of the answer box in the last draw.
+    answer_focus: Option<FocusHandle>,
+    /// The question whose row the next draw brings into view.
+    pub(super) seek: Option<String>,
     pub(super) mode: DetailsMode,
     /// A request that needs the window: done on the next draw.
     pending: Option<PanelRequest>,
@@ -154,6 +160,9 @@ impl DetailsPanel {
             files: None,
             tree_shown: ShowWatch::default(),
             subtask,
+            answer: None,
+            answer_focus: None,
+            seek: None,
             mode: DetailsMode::Docked,
             pending: None,
             center: None,
@@ -189,6 +198,9 @@ impl DetailsPanel {
         if matches!(change, DashboardChange::Tasks(None)) {
             let dashboard = self.dashboard.read(cx);
             self.cache.retain(|id| dashboard.data.task(id).is_some());
+        }
+        if matches!(change, DashboardChange::Tasks(_)) {
+            self.follow_answer(cx);
         }
         if !self.is_open(cx) {
             // The next time it shows, the panel reads everything again, the tree too.
@@ -272,7 +284,7 @@ impl DetailsPanel {
     /// A request opens once the window is there; Send back waits until the stages are read.
     fn take_pending(&mut self, task: &Task, window: &mut Window, cx: &mut Context<Self>) {
         let ready = match self.pending {
-            Some(PanelRequest::Edit) => true,
+            Some(PanelRequest::Edit | PanelRequest::Question) => true,
             Some(PanelRequest::SendBack) => self.progress(task, cx).is_some(),
             None => false,
         };
@@ -284,6 +296,7 @@ impl DetailsPanel {
             PanelRequest::SendBack => {
                 panel.send_back_waiting(window, cx);
             }
+            PanelRequest::Question => panel.seek_question(cx),
         });
     }
 
@@ -333,6 +346,7 @@ impl DetailsPanel {
     fn editing(&self, window: &Window, cx: &App) -> bool {
         self.edit.is_some()
             || self.subtask.is_focused(window, cx)
+            || self.answer_focused(window, cx)
             || self.workspace.read(cx).changes_editing(window, cx)
     }
 }
@@ -356,6 +370,7 @@ impl Render for DetailsPanel {
             self.read_all(cx);
         }
         self.take_pending(&task, window, cx);
+        self.follow_answer_focus(window, cx);
         self.follow_times(&task, cx);
         let view = self.view(cx);
         let mut context = KeyContext::new_with_defaults();
@@ -451,6 +466,12 @@ mod tab;
 
 #[path = "details_lists.rs"]
 mod lists;
+
+#[path = "details_questions.rs"]
+mod questions;
+
+#[path = "details_subtasks.rs"]
+mod subtasks;
 
 #[path = "details_files.rs"]
 mod files;

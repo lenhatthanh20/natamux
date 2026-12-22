@@ -14,6 +14,7 @@ use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::events::task_event::{StoredEvent, TaskEventInput};
 use natamux_proto::projects::repo::{BranchList, LoadedSettings, RemoteBranchList, SkillList};
 use natamux_proto::stages::actions::{StageActionInput, StageFile};
+use natamux_proto::tasks::open_question::AnsweredQuestion;
 use natamux_proto::tasks::task::{DeleteTaskAnswer, NewTaskInput, Task, TaskChanges};
 use natamux_proto::tasks::template::{TaskTemplate, TemplateInput};
 use natamux_proto::terminals::ended::EndedShell;
@@ -311,6 +312,18 @@ impl Source {
 
     pub fn create_issue(&self, task_id: &str) -> Answer<Task> {
         self.ask(|c| c.create_issue(task_id), |f| f.create_issue(task_id))
+    }
+
+    pub fn answer_question(
+        &self,
+        parent: &str,
+        question: &str,
+        answer: &str,
+    ) -> Answer<AnsweredQuestion> {
+        self.ask(
+            |c| c.answer_question(parent, question, answer),
+            |f| f.answer_question(question, answer),
+        )
     }
 
     pub fn refresh_pull_request(&self, task_id: &str) -> Answer<Task> {

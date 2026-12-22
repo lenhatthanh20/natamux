@@ -53,6 +53,7 @@ use natamux_proto::projects::repo::{
 };
 use natamux_proto::stages::actions::{StageActionInput, StageFile};
 use natamux_proto::tasks::job::Job;
+use natamux_proto::tasks::open_question::AnsweredQuestion;
 use natamux_proto::tasks::task::{
     DeleteTaskAnswer, NewTaskInput, Task, TaskChanges, TemplateTaskInput,
 };
@@ -212,6 +213,19 @@ impl Client {
         self.with_config(
             move |config| async move { tasks::api::create_issue(&config, &task_id).await },
         )
+    }
+
+    pub fn answer_question(
+        &self,
+        parent: &str,
+        question: &str,
+        answer: &str,
+    ) -> Answer<AnsweredQuestion> {
+        let (parent, question) = (parent.to_string(), question.to_string());
+        let answer = answer.to_string();
+        self.with_config(move |config| async move {
+            tasks::api::answer_question(&config, &parent, &question, &answer).await
+        })
     }
 
     pub fn stage_action(&self, task_id: &str, input: StageActionInput) -> Answer<Task> {

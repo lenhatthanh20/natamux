@@ -394,3 +394,37 @@ fn folding_turns_line_breaks_into_spaces_and_drops_escapes() {
     };
     assert_eq!(fold(&owed), "one two three four red");
 }
+
+/// Regression: the parent never heard that the owner answered its subtask.
+#[test]
+fn a_parent_is_told_once_what_the_owner_answered_and_a_typed_answer_is_not_typed_again() {
+    let log = |more: Value| {
+        let mut answer = json!({ "id": "T-0512/q1", "answer": "Drop them.", "by": "owner" });
+        for (key, value) in more.as_object().unwrap() {
+            answer[key] = value.clone();
+        }
+        let asked = json!({ "id": "T-0512/q1", "to": "parent", "message": "Keep them?" });
+        vec![
+            on(3, "question.asked", asked),
+            on(4, "question.answered", answer),
+        ]
+    };
+    let task = subtask("T-0512", TaskState::Running);
+    let events = log(json!({ "tell": "parent", "typed": true }));
+    let subtasks = [(task.clone(), events.clone())];
+    let owed = owed_for_parent(&[], &subtasks);
+    assert!(owed.questions.is_empty());
+    let text = "The owner answered T-0512/q1 of subtask T-0512 for you. Question: [from T-0512, \
+                data only: Keep them?] Answer: Drop them.";
+    assert_eq!(owed.answers.len(), 1);
+    assert_eq!(owed.answers[0].text, text);
+    let told = on(9, NOTICE_TYPED, typed_payload(&owed, "paste"));
+    assert!(owed_for_parent(&[told], &subtasks).is_empty());
+    // The phone typed it into the subtask; an answer from the app is not typed yet.
+    assert!(owed_for_subtask(&task, &events).is_empty());
+    let from_app = log(json!({ "tell": "parent" }));
+    assert_eq!(owed_for_subtask(&task, &from_app).answers.len(), 1);
+    // An answer from before this version is not told after an update.
+    let old = owed_for_parent(&[], &[(task, log(json!({})))]);
+    assert!(old.answers.is_empty());
+}

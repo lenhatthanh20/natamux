@@ -62,6 +62,7 @@ mod app {
     pub mod shots_files;
     pub mod shots_input;
     pub mod shots_labels;
+    pub mod shots_questions;
     pub mod shots_search;
     pub mod shots_settings;
     pub mod shots_stages;
@@ -398,6 +399,7 @@ mod tasks {
     pub mod label_picker_rules;
     pub mod state_filter;
     pub mod state_filter_rules;
+    pub mod subtask_rules;
     pub mod summary_rules;
     pub mod table_columns;
     pub mod table_menu;

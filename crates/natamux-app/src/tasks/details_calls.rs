@@ -15,7 +15,7 @@ use crate::tasks::details_rules::command_runs;
 type Written<T> = gpui::Task<Result<T, ClientError>>;
 
 impl DetailsPanel {
-    fn busy(&self) -> bool {
+    pub(super) fn busy(&self) -> bool {
         self.shown.as_ref().is_some_and(|shown| shown.busy)
     }
 

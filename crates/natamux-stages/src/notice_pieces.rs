@@ -6,6 +6,7 @@ use natamux_proto::stages::capabilities::stage_name_of_id;
 use natamux_proto::tasks::task::Task;
 
 use crate::data_frame::data_frame;
+use crate::notices::Piece;
 
 /// The longest reason or summary in a notice, in characters.
 pub const MAX_PIECE_CHARS: usize = 200;
@@ -21,6 +22,32 @@ pub(crate) fn of_kind<'a>(
     events
         .iter()
         .filter(move |stored| stored.event.kind == kind)
+}
+
+/// What the owner answered in the place of a parent, for the parent's agent.
+pub(crate) fn owner_answers<'a>(
+    subtask_id: &'a str,
+    events: &'a [StoredEvent],
+) -> impl Iterator<Item = Piece> + 'a {
+    of_kind(events, "question.answered")
+        .filter(|stored| text_of(stored, "tell") == Some("parent"))
+        .filter_map(move |stored| {
+            let id = text_of(stored, "id")?;
+            let question = of_kind(events, "question.asked")
+                .find(|asked| text_of(asked, "id") == Some(id))
+                .and_then(|asked| text_of(asked, "message"))
+                .unwrap_or_default();
+            Some(Piece {
+                id: id.into(),
+                text: format!(
+                    "The owner answered {id} of subtask {subtask_id} for you. Question: {} \
+                     Answer: {}",
+                    data_frame(subtask_id, &cut(question)),
+                    cut(text_of(stored, "answer").unwrap_or_default())
+                ),
+                order: stored.seq,
+            })
+        })
 }
 
 /// Cut to MAX_PIECE_CHARS characters, the last one an ellipsis.

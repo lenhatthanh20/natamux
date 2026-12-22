@@ -1,7 +1,7 @@
 //! Chips and badges (docs/ui-spec.md 4.11): the state chip, the count badge, the label chip, the
 //! task label tag with its icon and its `+N`, the Kbd key chip, and a tooltip that shows a command's keys (4.16).
 
-use gpui::{AnyElement, AnyView, FontWeight, Hsla, InteractiveElement, MouseDownEvent};
+use gpui::{AnyElement, AnyView, Div, FontWeight, Hsla, InteractiveElement, MouseDownEvent};
 use natamux_proto::tasks::task::TaskState;
 use ui::{Chip, Tooltip, prelude::*, tooltip_container};
 
@@ -206,6 +206,35 @@ pub fn more_tag(count: usize, hidden: Vec<String>, cx: &App) -> AnyElement {
         )
         .when(!tip.is_empty(), |this| this.tooltip(Tooltip::text(tip)))
         .into_any_element()
+}
+
+/// The line and the fill of what waits for an answer: the ask chip and the answer box.
+pub fn ask_look(this: Div, cx: &App) -> Div {
+    let warning = cx.theme().status().warning;
+    this.border_1()
+        .border_color(warning.opacity(0.35))
+        .bg(warning.opacity(0.1))
+}
+
+/// A question that waits for an answer, as a chip: "1 question", "Asks the parent · 12m".
+pub fn ask_chip(text: impl Into<SharedString>, cx: &App) -> Div {
+    ask_look(h_flex(), cx)
+        .flex_none()
+        .h(rems_from_px(TAG_HEIGHT))
+        .px(rems_from_px(TAG_PAD))
+        .gap(rems_from_px(TAG_ICON_GAP))
+        .rounded(rems_from_px(TAG_RADIUS))
+        .child(
+            Icon::new(IconName::Chat)
+                .size(IconSize::XSmall)
+                .color(Color::Warning),
+        )
+        .child(
+            Label::new(text)
+                .size(LabelSize::Custom(rems_from_px(TAG_TEXT)))
+                .color(Color::Warning)
+                .single_line(),
+        )
 }
 
 /// A key chip for a command's keys from the command registry ("mod-k"), in this system's form:

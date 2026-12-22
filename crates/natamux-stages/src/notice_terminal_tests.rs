@@ -103,9 +103,12 @@ fn an_answer_goes_to_the_terminal_its_question_was_asked_from() {
 }
 
 #[test]
-fn notices_use_the_subtasks_terminal() {
+fn notices_and_the_owners_answers_use_the_subtasks_terminal() {
     let subtasks = vec![made("T-0501", TaskState::Done, Some("8"))];
-    let owed = Owed::default();
+    let owed = Owed {
+        answers: vec![answer("T-0501/q1", 5)],
+        ..Owed::default()
+    };
     assert_eq!(
         recorded_terminal(&[], &subtasks, &owed).as_deref(),
         Some("8")

@@ -7,6 +7,7 @@ use crate::sidebar::sidebar_tree::subtask_counts;
 use crate::sidebar::snapshot_memo::{RowsKey, Snapshot};
 use crate::sidebar::tree_model::{Line, TaskLook};
 use crate::sidebar::workspace_tree::{WorkspaceTree, now_ms};
+use crate::tasks::subtask_rules::question_counts;
 
 impl WorkspaceTree {
     /// The snapshot for the next draw: the last one with the rows that changed read again, or a
@@ -34,6 +35,13 @@ impl WorkspaceTree {
         snapshot.attention = dashboard.attention(now);
         snapshot.now_ms = now;
         snapshot.focused = self.focus.contains_focused(window, cx);
+        // Outside the row memo: a question changes the subtask, and the parent's card counts it.
+        let questions = question_counts(&data.tasks);
+        if snapshot.questions != questions {
+            // The count adds a line to a closed card, and its list line stays equal.
+            self.list.remeasure_items(0..self.list.item_count());
+            snapshot.questions = questions;
+        }
         let counts = subtask_counts(&data.tasks);
         let Some(model) = self.model.as_ref() else {
             return snapshot;

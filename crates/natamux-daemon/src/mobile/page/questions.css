@@ -1,0 +1,40 @@
+/* The questions that wait for a parent, and the subtasks under their parent's row (questions.js). */
+.sec-q{margin-top:18px}
+.sec-q .sec-h{color:var(--warn)}
+.sec-q .rows{background:linear-gradient(180deg,var(--needs-wash),transparent 70%) var(--needs-card);
+ box-shadow:var(--lift),inset 0 0 0 1px var(--warn-line)}
+.sec-q .rows>li+li::before{background:var(--warn-line)}
+.sec-q .stage{background:color-mix(in srgb,var(--s-needs) 16%,var(--card-2))}
+.q-li{padding:11px 14px 11px 16px}
+.q-li::after,.has-kids::after{content:"";position:absolute;left:6px;top:13px;bottom:13px;width:3px;border-radius:2px;
+ background:var(--s-needs);pointer-events:none}
+.q-text{margin:8px 0 10px;font-size:15px;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere}
+.q-note{margin:6px 12px 0;font-size:12px;color:var(--muted)}
+.q-li[data-err] .q-note{color:var(--err)}
+.q-closed{flex:none;font-size:12px;line-height:20px;font-weight:600;color:var(--muted)}
+.q-late{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:var(--err-bg);font-size:13px;line-height:1.4;
+ overflow-wrap:anywhere}
+.q-late b{display:block;color:var(--err)}
+.q-late button{display:block;min-height:32px;padding:6px 0 0;border:0;background:none;color:var(--accent);
+ font-size:13px;font-weight:600;cursor:pointer}
+/* A parent's row: one state rail over the row and its subtasks. */
+.has-kids{padding-bottom:11px}
+.has-kids .row{min-height:0;padding-bottom:0}
+.has-kids .row::before{content:none}
+.has-kids::after{background:var(--s-idle)}
+.has-kids[data-s=needs]::after{background:var(--s-needs)}
+.has-kids[data-s=working]::after{background:var(--s-work)}
+.kids{margin:9px 14px 0 20px;padding:0 0 0 12px;list-style:none;border-left:1.5px solid var(--border)}
+.kids li+li{border-top:1px solid var(--sep)}
+.kid{display:block;width:100%;padding:6px 0;border:0;background:none;color:inherit;text-align:left;font-size:13px;
+ line-height:1.35}
+button.kid{cursor:pointer}
+button.kid:active{opacity:.55}
+.kid-t{flex:1;min-width:0;font-size:14px;font-weight:600;line-height:1.3;letter-spacing:-.01em;overflow:hidden;
+ text-overflow:ellipsis;white-space:nowrap}
+.k2{display:block;color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.k-state{flex:none;font-size:12px;line-height:20px;font-weight:600;color:var(--muted)}
+.k-state[data-s=done]{color:var(--ok)}
+.k-state[data-s=running],.has-kids .state[data-s=running]{color:var(--info)}
+.k-state[data-s=failed]{color:var(--err)}
+.k-state:is([data-s=needs-input],[data-s=review],[data-s=blocked]){color:var(--warn)}

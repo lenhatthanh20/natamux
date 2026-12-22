@@ -12,6 +12,7 @@ use crate::app::read_pace::{Pace, ReadPace, pace_ms, wait_of};
 use crate::app::settings_reads::SettingsReads;
 use crate::app::source::reason;
 use crate::tasks::details_rules::details_wait;
+use crate::tasks::subtask_rules::questions_about;
 use crate::workspaces::wrap_up_rules::is_finished_state;
 
 /// The kinds of read that follow the task's log.
@@ -68,6 +69,11 @@ impl DetailsPanel {
         let now = now_ms();
         let attention = self.dashboard.read(cx).attention(now);
         let computed = self.progress(task, cx);
+        let tasks = &self.dashboard.read(cx).data.tasks;
+        let asked: Vec<String> = questions_about(task, tasks)
+            .into_iter()
+            .map(|question| question.at.clone())
+            .collect();
         let progress: &[StageProgress] = computed.as_ref().map_or(&[], |c| c.progress.as_slice());
         let Some(shown) = self.shown.as_mut() else {
             return;
@@ -76,7 +82,8 @@ impl DetailsPanel {
         let times = events
             .into_iter()
             .flatten()
-            .map(|stored| stored.event.at.as_str());
+            .map(|stored| stored.event.at.as_str())
+            .chain(asked.iter().map(String::as_str));
         let wait = details_wait(task, times, progress, attention);
         shown.clock.set_for(wait.map(|wait| now + wait));
         let wait = shown.clock.at.map(|at| at - now);

@@ -18,6 +18,7 @@ use super::options::{CodeLang, Shot};
 use super::shortcuts::{FindInTerminal, OpenRowMenu};
 use super::shots_files;
 use super::shots_labels;
+use super::shots_questions;
 use super::shots_search;
 use super::shots_settings;
 use super::shots_stages;
@@ -130,6 +131,7 @@ pub fn prepare(shot: Shot) {
         // The seed has fewer tasks, so every copy is Done: far over the 50 a column draws.
         fake_daemon::shared().grow_tasks(GROWN, GROWN);
     }
+    shots_questions::prepare(shot);
     shots_settings::prepare(shot);
     shots_terminal::prepare(shot);
     shots_text::prepare(shot);
@@ -187,6 +189,10 @@ async fn steps(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) -> boo
     }
     if shots_files::is_files_shot(shot) {
         shots_files::run(handle, shot, cx).await;
+        return true;
+    }
+    if shots_questions::is_question_shot(shot) {
+        shots_questions::run(handle, shot, cx).await;
         return true;
     }
     if shots_search::is_search_shot(shot) {
