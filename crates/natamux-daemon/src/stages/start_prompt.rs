@@ -14,7 +14,7 @@ use crate::agents::notices::HOLD_MS;
 use crate::agents::parent_verbs::queue_prompt;
 use crate::agents::runner::OwnAgent;
 use crate::stages::errors::{StageError, StageResult, action};
-use crate::stages::picked_agent::Pick;
+use crate::stages::picked_agent::{Pick, is_stopped};
 use crate::stages::run::StageRun;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
@@ -51,16 +51,24 @@ impl StageRun {
         by: Option<&str>,
     ) -> StageResult<Option<Started>> {
         let task = self.task(task_id)?;
-        // A task at an unknown stage has no lane, and still takes a prompt.
-        if pick.agent.is_none() || prompt.trim().is_empty() || self.step_of(&task).is_err() {
+        let Some(agent) = pick.agent.filter(|_| !prompt.trim().is_empty()) else {
             return Ok(None);
-        }
+        };
+        // A task at an unknown stage has no lane, and still takes a prompt.
+        let Ok(step) = self.step_of(&task) else {
+            return Ok(None);
+        };
         // One agent gets the prompt, so the other stages of a group keep theirs.
-        let stage = pick.stage.map(String::from);
-        let stage = stage.or_else(|| self.stage_for_prompt(&task));
+        let stage = match pick.stage {
+            Some(stage) => Some(stage.to_string()),
+            None => self.stage_to_take_over(&task, &step, agent)?,
+        };
+        let Some(stage) = stage else {
+            return Ok(None);
+        };
         let pick = Pick {
-            agent: pick.agent,
-            stage: stage.as_deref(),
+            agent: Some(agent),
+            stage: Some(&stage),
         };
         let before = self.state().start_work.get(task_id).cloned();
         let taken = self.resume_stopped(task_id, pick, false)?;
@@ -80,6 +88,32 @@ impl StageRun {
             new_agent: true,
             ..started
         }))
+    }
+
+    /// The one stage that a pick with a prompt is for: the one whose agent would get the prompt
+    /// now, unless that stage is over, else the first one that stopped with another agent.
+    fn stage_to_take_over(
+        &self,
+        task: &Task,
+        step: &Step,
+        agent: &str,
+    ) -> StageResult<Option<String>> {
+        let asked = self.stage_for_prompt(task).filter(|stage| {
+            let state = lane_state(task, step, stage);
+            state == TaskState::Running || is_stopped(state)
+        });
+        if asked.is_some() {
+            return Ok(asked);
+        }
+        for stage in step.stages() {
+            if run_by_agent(stage) && is_stopped(lane_state(task, step, &stage.id)) {
+                let terminal = self.terminal_of(task, &stage.id)?;
+                if self.gives_way(&task.id, &terminal, agent) {
+                    return Ok(Some(stage.id.clone()));
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// The stage whose agent would get a prompt now. None when no agent of the step is there.
@@ -131,13 +165,20 @@ impl StageRun {
     }
 
     /// Shell 1 when `fits` says so, else the shell of a stage at work: a stage can have a shell of
-    /// its own, so Shell 1 alone does not tell whether the task has an agent.
+    /// its own, so Shell 1 alone does not tell whether the task has an agent. Shell 1 is never
+    /// closed at a stage's end, so one whose stage in a group is done comes last.
     fn shell_where(&self, task: &Task, fits: &dyn Fn(&str) -> bool) -> Option<String> {
-        if fits(MAIN_TERMINAL) {
-            return Some(MAIN_TERMINAL.to_string());
+        let main = fits(MAIN_TERMINAL).then(|| MAIN_TERMINAL.to_string());
+        let done =
+            |(step, stage): (Step, Stage)| lane_state(task, &step, &stage.id) == TaskState::Done;
+        let over = self.stage_in(task, MAIN_TERMINAL).is_some_and(done);
+        if main.is_some() && !over {
+            return main;
         }
         // A task at an unknown stage has no lane, and still takes a prompt.
-        let step = self.step_of(task).ok()?;
+        let Ok(step) = self.step_of(task) else {
+            return main;
+        };
         let at_work = |stage: &&Stage| {
             run_by_agent(stage) && RESUMED_STATES.contains(&lane_state(task, &step, &stage.id))
         };
@@ -146,6 +187,7 @@ impl StageRun {
             .filter(at_work)
             .filter_map(|stage| self.terminal_of(task, &stage.id).ok())
             .find(|terminal| fits(terminal))
+            .or(main)
     }
 
     fn agent_paused(&self, task_id: &str, terminal: &str) -> bool {

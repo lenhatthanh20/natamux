@@ -654,7 +654,10 @@ task, the subtask itself and a finished subtask are refused.
   both `subtask.started` and `task.messaged`.
 - A start with a prompt that names another agent for a stage that stopped goes the same way: the
   picked agent takes over with the stage prompt, and the given one waits for its next idle. In a
-  group, only the stage whose agent would get the prompt changes its agent.
+  group, only one stage changes its agent: the one whose agent would get the prompt, or, when that
+  stage is done or has no agent left, the first one that stopped with another agent.
+- In a group, the agent in Terminal 1 whose stage is done gets a prompt only when no agent of a
+  stage at work is there.
 - A start that waited for the setup script has no caller left to refuse. A prompt that cannot be
   sent then is a `workspace.warning` `prompt-not-sent` in the task's log.
 - A start while the setup script of the workspace runs answers `waitsForSetup: true`, and the CLI

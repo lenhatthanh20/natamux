@@ -48,11 +48,12 @@ impl StageRun {
         };
         let terminal = self.terminal_of(&task, &stage.id)?;
         let cut = self.cut_prompt(&task.id, &stage.id);
-        if let Some(agent) = event.payload.get("agent").and_then(Value::as_str) {
-            self.end_other_agent(&task.id, &terminal, agent);
-        }
+        let picked = event.payload.get("agent").and_then(Value::as_str);
+        let ended = picked.is_some_and(|agent| self.end_for_pick(&task.id, &terminal, agent));
         if !self.agent_runs(&task.id, &terminal) {
-            let go_on = cut.unwrap_or_default();
+            // The session of the picked agent does not know what the ended one did.
+            let go_on = cut.or(ended.then_some(OTHER_AGENT_NOTE));
+            let go_on = go_on.unwrap_or_default();
             self.relaunch(&task, &stage, None, false, false, go_on)?;
         } else if cut.is_some() {
             self.go_on_after_cut(&task.id, &stage.id, &terminal, clicked_at)?;
@@ -310,6 +311,12 @@ impl StageRun {
         let pinned = self.pinned(&task.id);
         let shell_of =
             |id: &str| find_step(&steps, id).map(|_| terminal_of_stage_pinned(&steps, id, &pinned));
+        // An agent that a person started by hand there has no launch, only its hooks.
+        let by_hand = self.options.open_shells.as_ref().and_then(|open| {
+            let there = open.agent_of(&task.id, terminal)?;
+            let session = open.session_of(&task.id, terminal, &there);
+            session.filter(|_| agent_kind(&there) != agent_kind(agent))
+        });
         let mut found: Option<String> = None;
         for stored in self.events(&task.id).iter().rev() {
             let event = &stored.event;
@@ -334,6 +341,7 @@ impl StageRun {
             let from_stage = event.source == "agent" && launch_stage == Some(stage_id);
             if let (true, None, Some(session)) = (from_stage, &found, session)
                 && !session.is_empty()
+                && by_hand.as_deref() != Some(session)
             {
                 found = Some(session.into());
             }

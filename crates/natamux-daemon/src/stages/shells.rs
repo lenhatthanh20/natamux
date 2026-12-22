@@ -91,7 +91,8 @@ impl StageRun {
     }
 
     /// Ends the agent or command of a stage set to end its shell, and closes the shell. Shell 1
-    /// keeps the task's agent and is never closed. An agent that ended the stage itself, by
+    /// keeps the task's agent: only another agent that takes over a stage ends the one there, and
+    /// starts in the same shell (`picked_agent.rs`). An agent that ended the stage itself, by
     /// `natamux done` or a send back, still runs that command: its shell closes at the turn end.
     /// The shell an open subtask was made from stays open (`kept_terminals`). True when it closes.
     pub(super) fn close_stage_shell(&self, task_id: &str, steps: &[Step], stage: &Stage) -> bool {

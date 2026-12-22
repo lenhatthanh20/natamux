@@ -191,6 +191,81 @@ fn keeps_the_picked_agent_that_a_person_started_in_the_terminal() {
     assert!(launches_of(&f, &task.id, "codex").is_empty());
 }
 
+// The pick was ignored: Natamux had started Claude Code last, so it looked like the same agent.
+#[test]
+fn a_pick_takes_over_from_another_agent_that_a_person_started_by_hand() {
+    for kind in ["agent.finished", "agent.failed"] {
+        let f = Fixture::new();
+        let task = spec(&f);
+        let payload = json!({ "stage": "spec", "sessionId": "s-1" });
+        ev(&f, &task.id, "agent", kind, payload);
+        f.pty(0).state().command_lines = Some(vec!["node /usr/local/bin/codex".into()]);
+
+        let after = start(&f, &task.id, "claude-code");
+
+        assert_eq!(after.state, TaskState::Running, "{kind}");
+        assert!(f.pty(0).killed(), "{kind}");
+        let script = f.launch_script(&task.id, "1");
+        assert!(script.starts_with("claude "), "{kind}: {script}");
+        assert!(script.contains("--resume 's-1'"), "{kind}: {script}");
+        assert!(script.contains(OTHER_AGENT_NOTE), "{kind}: {script}");
+        assert_eq!(launches_of(&f, &task.id, "claude-code").len(), 2, "{kind}");
+    }
+}
+
+// Its hooks name no agent, so its session read as the one of Claude Code.
+#[test]
+fn a_pick_does_not_resume_the_session_of_the_agent_started_by_hand() {
+    let mut f = Fixture::new();
+    let task = spec(&f);
+    let session = |id: &str| json!({ "stage": "spec", "sessionId": id });
+    ev(&f, &task.id, "agent", "agent.finished", session("s-1"));
+    let open = [shell("1", Some("claude-code"), Some("s-1"))];
+    let shells = restart(&mut f, &task.id, &open);
+    f.runner.run.resume_agents();
+    f.settle();
+    let pty = f.ptys().pop().unwrap();
+    pty.set_program(Some("node"));
+    pty.state().command_lines = Some(vec!["node /usr/local/bin/codex".into()]);
+    shells.note_session(&task.id, "1", "codex", "x-1");
+    ev(&f, &task.id, "agent", "agent.resumed", session("x-1"));
+    ev(&f, &task.id, "agent", "agent.finished", session("x-1"));
+
+    start(&f, &task.id, "claude-code");
+
+    assert!(pty.killed());
+    let script = f.launch_script(&task.id, "1");
+    assert!(script.contains("--resume 's-1'"), "{script}");
+}
+
+// The second start waited only for the stage that was resumed last, and launched the other again.
+#[test]
+fn a_second_start_waits_for_each_stage_that_the_first_one_resumed() {
+    let f = Fixture::new();
+    let task = f.implementing("build");
+    for stage in ["implement", "test-spec"] {
+        let payload = json!({ "stage": stage, "sessionId": "s-1" });
+        ev(&f, &task.id, "agent", "agent.failed", payload);
+    }
+    f.terminals.close(&task.id);
+    // Test spec is resumed first. Its shell takes longer to start.
+    f.fail_spawn(|_, terminal| {
+        if terminal == "2" {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+        false
+    });
+
+    let run = &f.runner.run;
+    run.start_by_hand(&task.id, "codex", None, None).unwrap();
+    run.start_by_hand(&task.id, "codex", None, None).unwrap();
+    f.settle();
+
+    let running = json!({ "implement": "running", "test-spec": "running" });
+    assert_eq!(lanes_of(&f, &task.id), running);
+    assert_eq!(launches_of(&f, &task.id, "codex").len(), 2);
+}
+
 #[test]
 fn a_pick_for_one_stage_of_a_group_leaves_the_other_with_its_agent() {
     let f = Fixture::new();

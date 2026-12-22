@@ -2,6 +2,8 @@
 //! there, also of the stage's own agent, until the stage starts anew. The pick travels in the
 //! `agent.resumed` event: the start runs later, on a thread of its own, and also after a restart.
 
+use std::sync::Arc;
+
 use natamux_agents::custom::agent_kind;
 use natamux_agents::launch::is_launchable;
 use natamux_core::stages::terminal_lane::{StageAgent, stage_agent};
@@ -12,7 +14,7 @@ use natamux_stages::actions::{lane_state, run_by_agent};
 use serde_json::{Value, json};
 
 use crate::stages::errors::StageResult;
-use crate::stages::run::{EventInput, StageRun, key};
+use crate::stages::run::{EventInput, StageRun, Work, key};
 use crate::stages::runner::payload_text;
 
 /// The agent of a task that names none.
@@ -88,6 +90,15 @@ pub(super) fn own_for(task: &Task, stage: &Stage, in_group: bool, agent: &str) -
         agent: named.then(|| agent.to_string()),
         args: None,
     }
+}
+
+/// A stage in this state waits for a person: its agent works on nothing, and another one can take
+/// its place.
+pub(super) fn is_stopped(state: TaskState) -> bool {
+    matches!(
+        state,
+        TaskState::Failed | TaskState::Idle | TaskState::NeedsInput
+    )
 }
 
 /// The agent of a launch in the terminal. One that came back in its shell after a restart is not
@@ -182,6 +193,15 @@ impl StageRun {
         agent_kind(&launched) == agent || self.agent_in(task_id, terminal).as_deref() != Some(agent)
     }
 
+    /// Whether a pick by a person changes the agent of a terminal: as `other_agent_in`, and also
+    /// when a person quit the picked agent and runs another one there now. The start of a stage
+    /// asks `other_agent_in`: it leaves an agent that was started by hand.
+    pub(super) fn gives_way(&self, task_id: &str, terminal: &str, agent: &str) -> bool {
+        let other = |runs: String| agent_kind(&runs) != agent_kind(agent);
+        self.other_agent_in(task_id, terminal, agent)
+            || self.agent_in(task_id, terminal).is_some_and(other)
+    }
+
     /// The agent a person picked for this round of a stage. None once another one was started in
     /// its terminal.
     pub(super) fn picked_agent(
@@ -247,8 +267,8 @@ impl StageRun {
             let terminal = self.terminal_of(&task, &stage.id)?;
             let goes_on = match (lane_state(&task, &step, &stage.id), picked) {
                 (TaskState::Failed, _) if own_too => true,
-                (TaskState::Failed | TaskState::Idle | TaskState::NeedsInput, Some(agent)) => {
-                    self.other_agent_in(task_id, &terminal, agent)
+                (state, Some(agent)) if is_stopped(state) => {
+                    self.gives_way(task_id, &terminal, agent)
                 }
                 _ => false,
             };
@@ -262,11 +282,36 @@ impl StageRun {
             resumed.push(payload);
             terminals.push(terminal);
         }
+        let mut starts = Vec::new();
         for payload in &resumed {
+            let before = self.state().start_work.get(task_id).cloned();
             let input = EventInput::new("human", "agent.resumed", payload.clone());
             self.apply(task_id, &input)?;
+            let now = self.state().start_work.get(task_id).cloned();
+            let new = |now: &Arc<Work>| before.as_ref().is_none_or(|old| !Arc::ptr_eq(now, old));
+            starts.extend(now.filter(new));
+        }
+        // Each start is listed in place of the one before it. A second start by hand waits for the
+        // listed one only, and would launch the agent of an earlier stage again.
+        if starts.len() > 1 {
+            self.background_start(task_id, move |_, _| {
+                for start in starts {
+                    start.wait();
+                }
+            });
         }
         Ok(terminals)
+    }
+
+    /// Before the agent that a person picked starts in a terminal, the one it takes the place of
+    /// ends. True when one ended.
+    pub(super) fn end_for_pick(&self, task_id: &str, terminal: &str, agent: &str) -> bool {
+        let ends =
+            self.gives_way(task_id, terminal, agent) && self.agent_runs_now(task_id, terminal);
+        if ends {
+            self.close_shell_now(task_id, terminal);
+        }
+        ends
     }
 
     /// Before `agent` starts in a terminal: another one that still runs there ends, so no two

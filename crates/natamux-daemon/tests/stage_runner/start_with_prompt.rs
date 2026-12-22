@@ -13,8 +13,8 @@ use natamux_stages::notice_terminal::recorded_terminal;
 use natamux_stages::notices::Owed;
 use serde_json::{Value, json};
 
-use crate::context::{launches_of, payloads_of};
-use crate::resume_helpers::{ev, script_has};
+use crate::context::{launches_of, payloads_of, report};
+use crate::resume_helpers::{ev, lanes_of, script_has};
 use crate::shells_come_back::{paused_shell, restart};
 use crate::{FakePty, Fixture, expect_submitted};
 
@@ -246,6 +246,69 @@ fn a_pick_with_a_prompt_for_an_agent_at_work_leaves_the_stopped_stage_beside_it(
     assert!(launches_of(&f, &task.id, "codex").is_empty());
     let messages = payloads_of(&f, &task.id, "task.messaged");
     assert_eq!(messages[0]["terminal"], "1");
+}
+
+/// Terminal 1 keeps the agent of a stage that is done. It got the prompt, and the pick was lost.
+#[test]
+fn a_pick_with_a_prompt_passes_by_the_agent_of_a_stage_that_is_done() {
+    let f = Fixture::new();
+    let task = f.implementing("build");
+    let id = task.id.as_str();
+    for pty in f.ptys() {
+        pty.set_program(Some("node"));
+    }
+    report(&f, id, "1");
+    f.settle();
+    let failed = json!({ "stage": "test-spec", "sessionId": "s-2" });
+    ev(&f, id, "agent", "agent.failed", failed);
+    let lanes = json!({ "implement": "done", "test-spec": "failed" });
+    assert_eq!(lanes_of(&f, id), lanes);
+    assert!(f.runner.run.agent_runs(id, "1"));
+
+    let run = &f.runner.run;
+    let started = run.start_by(id, "codex", Some(PROMPT), None, None);
+
+    let started = started.unwrap();
+    assert!(started.queued && started.new_agent);
+    assert!(f.launch_script(id, "2").starts_with("codex "));
+    assert!(f.runner.run.agent_runs(id, "1"));
+
+    // Codex works now, and gets the next prompt too.
+    let started = run.start_by(id, "codex", Some(PROMPT), None, None);
+
+    let started = started.unwrap();
+    assert!(started.queued && !started.new_agent);
+    assert_eq!(launches_of(&f, id, "codex").len(), 1);
+    let messages = payloads_of(&f, id, "task.messaged");
+    assert_eq!(messages.len(), 2);
+    assert!(messages.iter().all(|message| message["terminal"] == "2"));
+    let typed = |pty: &FakePty| pty.written().concat().contains(PROMPT);
+    assert!(!f.ptys().iter().any(typed));
+}
+
+/// The pick took both stages, and the prompt was lost when the first one was not up yet.
+#[test]
+fn a_pick_with_a_prompt_takes_one_stage_when_no_agent_of_the_group_is_left() {
+    let f = Fixture::new();
+    let task = f.implementing("build");
+    let id = task.id.as_str();
+    for stage in ["implement", "test-spec"] {
+        let failed = json!({ "stage": stage, "sessionId": "s-1" });
+        ev(&f, id, "agent", "agent.failed", failed);
+    }
+    f.terminals.close(id);
+
+    let run = &f.runner.run;
+    let started = run.start_by(id, "codex", Some(PROMPT), None, None);
+
+    let started = started.unwrap();
+    assert!(started.queued && started.new_agent);
+    let lanes = json!({ "implement": "failed", "test-spec": "running" });
+    assert_eq!(lanes_of(&f, id), lanes);
+    assert_eq!(launches_of(&f, id, "codex").len(), 1);
+    let messages = payloads_of(&f, id, "task.messaged");
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0]["terminal"], "2");
 }
 
 /// The queue types nothing into a failed stage, and its agent waits at its prompt.

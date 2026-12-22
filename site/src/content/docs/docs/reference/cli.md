@@ -148,7 +148,7 @@ natamux agent start T-42 --base develop
 
 The agent is one of `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`, `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro` or `muse`. If the task has no workspace, `agent start` creates one first, from `--base` when you give it.
 
-Without `--agent`, the task goes on with the agent it has. On a stage that failed, is idle or needs input, another `--agent` takes over: the agent before it ends, and the new one starts in the same worktree with the prompt of the stage. A `--prompt` waits for the first idle of the new agent. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
+Without `--agent`, the task goes on with the agent it has. On a stage that failed, is idle or needs input, another `--agent` takes over: the agent before it ends, and the new one starts in the same worktree with the prompt of the stage. A `--prompt` waits for the first idle of the new agent, and then only one stage of a group changes its agent. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
 
 A task that has an agent already gets no second one. Its agent gets the `--prompt`, and never in the middle of a turn, in an open question or in text you did not send:
 
