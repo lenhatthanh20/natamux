@@ -28,6 +28,7 @@ fn accepts_any_plain_file_name() {
         "spec.md\n",
         "spec.md.tmp",
         "review-comments.json",
+        "viewed-files.json",
         "",
     ] {
         assert!(check_file_name(name).is_err(), "{name:?}");

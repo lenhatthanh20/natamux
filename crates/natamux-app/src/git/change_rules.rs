@@ -31,6 +31,14 @@ pub fn count_label(count: usize) -> String {
     }
 }
 
+/// The header of the file list: the count of the files, or how many of them are viewed.
+pub fn viewed_label(viewed: usize, count: usize) -> String {
+    match viewed {
+        0 => count_label(count),
+        _ => format!("{viewed} of {count} viewed"),
+    }
+}
+
 /// A file that is new or gone is not a diff. It is shown whole, as all added or all removed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WholeKind {

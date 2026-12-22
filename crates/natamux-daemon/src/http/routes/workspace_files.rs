@@ -111,6 +111,51 @@ pub async fn changed_file(state: Arc<AppState>, id: String, query: &str) -> Answ
     .await
 }
 
+/// The files a person marked as viewed, and which of them changed since.
+pub async fn viewed_files(state: Arc<AppState>, id: String) -> Answer {
+    let id = match param(&id) {
+        Ok(id) => id,
+        Err(answer) => return *answer,
+    };
+    answer(StatusCode::OK, move || {
+        let files = state.workspaces.viewed_files(&id)?;
+        Ok(json!({ "files": to_value(&files) }))
+    })
+    .await
+}
+
+/// A path and the `contentId` of the diff the person read; null takes the mark away.
+fn mark_body(body: Option<&Value>, issues: &mut Issues) -> Option<(String, Option<String>)> {
+    let map = object(body, &[], issues)?;
+    let rules = [Rule::Min(1), Rule::Max(1024)];
+    let path = string(map.get("path"), &[json!("path")], &rules, issues);
+    let content_id = match map.get("contentId") {
+        Some(Value::Null) => Some(None),
+        id => {
+            let rules = [Rule::Min(1), Rule::Max(100)];
+            string(id, &[json!("contentId")], &rules, issues).map(Some)
+        }
+    };
+    path.zip(content_id)
+}
+
+/// Marks one file as viewed, or takes its mark away. Answers every mark, as the read does.
+pub async fn mark_viewed(state: Arc<AppState>, id: String, body: Option<Value>) -> Answer {
+    let id = match param(&id) {
+        Ok(id) => id,
+        Err(answer) => return *answer,
+    };
+    let (path, content_id) = match parsed(|issues| mark_body(body.as_ref(), issues)) {
+        Ok(mark) => mark,
+        Err(answer) => return *answer,
+    };
+    answer(StatusCode::OK, move || {
+        let files = state.workspaces.mark_viewed(&id, &path, content_id)?;
+        Ok(json!({ "files": to_value(&files) }))
+    })
+    .await
+}
+
 /// What git ignores in the worktree and a removal deletes with it, for the Remove dialogs.
 pub async fn ignored_files(state: Arc<AppState>, id: String) -> Answer {
     let id = match param(&id) {

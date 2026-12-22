@@ -3,11 +3,13 @@
 
 use std::cmp::Ordering;
 use std::path::{Component, Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use natamux_core::workspaces::safe_write::write_inside;
 use natamux_git::changes::locale_compare;
 use natamux_git::exec::OutsideWorkspaceError;
 use natamux_git::file_diff::{FileInWorktree, MAX_FILE_BYTES, looks_binary, read_inside};
+use natamux_proto::workspaces::changes::MAX_IMAGE_BYTES;
 use natamux_proto::workspaces::files::{EntryKind, SavedFile, TreeEntry, WorkspaceFile};
 use sha2::{Digest, Sha256};
 
@@ -16,6 +18,22 @@ use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 /// `versionOf`: the SHA-256 of the bytes, in hex.
 pub fn version_of(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
+}
+
+/// Stands for the content of a changed file now, for the viewed marks: the version of its bytes,
+/// `none` for a file that is gone. The marks are compared on each read of the Changes tab, so a
+/// file too large to show is not read: its size and time stand for it.
+pub fn content_id(workspace: &Path, path: &str) -> String {
+    let file = match read_inside(workspace, path) {
+        Ok(Some(file)) if file.is_file => file,
+        _ => return "none".into(),
+    };
+    if file.size > MAX_IMAGE_BYTES {
+        let since = file.mtime.and_then(|at| at.duration_since(UNIX_EPOCH).ok());
+        return format!("{}-{}", file.size, since.unwrap_or_default().as_nanos());
+    }
+    file.read()
+        .map_or_else(|_| "none".into(), |bytes| version_of(&bytes))
 }
 
 // Any case: macOS and Windows find `.GIT` too.

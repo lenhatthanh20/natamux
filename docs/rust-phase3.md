@@ -157,7 +157,7 @@ The fake daemon's pipeline stands in for the storefront one: Context, Spec, the 
 | `workspace-changes-diff` | The same, the cursor in the second change ("2 of 2") |
 | `workspace-changes-ask` | The same file inline, lines 5 to 6 picked and Ask agent pressed: the "Lines 5–6" chip (T-0117; no reference shot) |
 | `workspace-changes-comments` | The Changes tab with 3 review comments on 2 files (2 drafts, 1 sent, 1 outdated): blocks under their lines and the Comments list (T-0203; no reference shot) |
-| `workspace-changes-branch` | The Changes tab on Whole branch: the committed file and the files not committed, no commit box and no Rollback (no reference shot) |
+| `workspace-changes-branch` | The Changes tab on Whole branch: the committed file and the files not committed, no commit box and no Rollback; one file is viewed and one changed since viewed (no reference shot) |
 | `rollback` | The Roll back changes dialog over T-0143: both files checked, "1 new file will be deleted." |
 | `image-diff` | T-0147 on Changes: the new `public/banner.png`, After only, on the checkerboard, with its size |
 | `workspace-history` | T-0143's History over the terminals at full width, from the rail's History, which closes the panel (T-0351; was a panel view, T-0183): the summary, the lanes, the ref chips with "+1", author, hash and age columns, the Terminals button |

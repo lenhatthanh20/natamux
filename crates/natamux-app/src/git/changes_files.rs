@@ -24,7 +24,7 @@ use crate::components::toast_rules::ToastTone;
 use crate::components::toasts::toast;
 use crate::files::file_icon_view::folder_icon;
 use crate::files::file_tree_menu::copy_path_items;
-use crate::git::change_rules::{count_label, status_tone};
+use crate::git::change_rules::{status_tone, viewed_label};
 use crate::git::change_tree::{FileViewMode, total_counts};
 use crate::git::diff_rules::COUNTS_FROM;
 use crate::git::rollback_dialog;
@@ -380,7 +380,7 @@ impl ChangesView {
             .border_b_1()
             .border_color(cx.theme().colors().border)
             .child(
-                Label::new(count_label(list.len()))
+                Label::new(viewed_label(self.viewed.count(list), list.len()))
                     .size(LabelSize::Small)
                     .color(Color::Muted),
             )
@@ -428,7 +428,10 @@ impl ChangesView {
             0.
         };
         let content = match &row.node {
-            RowNode::File(file) => file_row(&file.entry, self.mode(cx), counts_shown, cx),
+            RowNode::File(file) => {
+                let mark = self.viewed.mark(&file.entry.path);
+                file_row(&file.entry, self.mode(cx), counts_shown, mark, cx)
+            }
             RowNode::Folder(folder) => {
                 let counts = (!row.expanded)
                     .then(|| folder.added.zip(folder.removed))

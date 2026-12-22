@@ -258,16 +258,13 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::POST, ["templates", _, "tasks"])
         | (&Method::PATCH, ["tasks", _])
         | (&Method::POST, ["tasks", _, "events"])
-        | (&Method::PUT, ["tasks", _, "issue"])
         | (&Method::POST, ["tasks", _, "stage" | "agent"])
-        | (&Method::PUT, ["tasks", _, "workflow" | "ci" | "skip"])
+        | (&Method::PUT, ["tasks", _, "issue" | "workflow" | "ci" | "skip"])
         | (&Method::PUT, ["tasks", _, "files", _])
         | (&Method::POST, ["tasks", _, "agent", "message"])
         | (&Method::POST, ["tasks", _, "questions" | "answers" | "tell" | "cancel"])
         | (&Method::POST, ["limits", _])
-        | (&Method::PUT, ["custom-agents"])
-        | (&Method::PUT, ["security"])
-        | (&Method::PUT, ["mobile"])
+        | (&Method::PUT, ["custom-agents" | "security" | "mobile"])
         | (&Method::POST, ["mobile", "pairing"])
         | (&Method::POST, ["tasks", _, "workspace" | "commit" | "rollback" | "fan-out"])
         | (&Method::POST, ["tasks", _, "search" | "replace"])
@@ -280,7 +277,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::POST, ["tasks", _, "launch-check"])
         | (&Method::POST, ["tasks", _, "stages", _, "ci-approve"])
         | (&Method::POST, ["github", "issues", "import"])
-        | (&Method::PUT, ["tasks", _, "file"]) => {
+        | (&Method::PUT, ["tasks", _, "file" | "viewed-files"]) => {
             with_body(request, state, route, query.to_string(), who).await
         }
         _ => not_found(method.as_str(), &url),
@@ -325,6 +322,9 @@ async fn workspace_route(
         }
         (&Method::GET, ["tasks", id, "changes", "image"]) => {
             workspace_files::changed_image(state, id.to_string(), query).await
+        }
+        (&Method::GET, ["tasks", id, "viewed-files"]) => {
+            workspace_files::viewed_files(state, id.to_string()).await
         }
         (&Method::GET, ["tasks", id, "ignored-files"]) => {
             workspace_files::ignored_files(state, id.to_string()).await

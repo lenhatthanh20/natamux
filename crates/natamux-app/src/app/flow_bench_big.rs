@@ -169,6 +169,7 @@ pub(super) async fn diff_open(handle: WindowHandle<Root>, cx: &mut AsyncApp) -> 
             modified: Some(modified),
             binary: false,
             too_large: false,
+            content_id: None,
         },
     );
     handle.update(cx, |root, _, cx| {

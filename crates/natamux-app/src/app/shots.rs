@@ -82,6 +82,7 @@ const SITE: &str = "natamux-site";
 const CLEAN: &str = "T-0144";
 const IMAGE: &str = "T-0147";
 pub(super) const CHANGED_FILE: &str = "src/checkout.ts";
+const COMMITTED_FILE: &str = "src/cart.ts";
 /// The term of the diff's find shot.
 const FOUND_IN_DIFF: &str = "total";
 /// The lines Ask agent quotes: the new body of the function.
@@ -121,6 +122,9 @@ pub fn prepare(shot: Shot) {
     fake_daemon::shared().set_up(link, tasks, repos);
     if shot == Shot::WorkspaceChangesComments {
         fake_daemon::shared().show_review_comments(REVIEWED);
+    }
+    if shot == Shot::WorkspaceChangesBranch {
+        fake_daemon::shared().show_viewed_marks(REVIEWED, COMMITTED_FILE, CHANGED_FILE);
     }
     if shot == Shot::WorkspacePreparing {
         fake_daemon::shared().set_preparing(NO_WORKSPACE, PreparingStep::Fetch);

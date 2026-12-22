@@ -53,6 +53,7 @@ mod task_events;
 mod task_extras;
 mod task_search;
 mod tasks;
+mod viewed_files;
 mod workspaces;
 
 use hyper::Method;

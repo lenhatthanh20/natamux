@@ -123,7 +123,7 @@ impl EditorFind {
         self.field.set_text(term, window, cx);
     }
 
-    fn term(&self, cx: &App) -> String {
+    pub(super) fn term(&self, cx: &App) -> String {
         self.field.text(cx)
     }
 

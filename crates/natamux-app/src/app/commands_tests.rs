@@ -323,6 +323,7 @@ fn has_the_keys_of_the_changes_tab() {
     assert_eq!(keys_of("tab.changes"), Some(&["2"][..]));
     assert_eq!(keys_of("tab.history"), Some(&["3"][..]));
     assert_eq!(keys_of("changes.refresh"), Some(&["Shift+R"][..]));
+    assert_eq!(keys_of("diff.viewed"), Some(&["Shift+V"][..]));
     assert_eq!(keys_of("diff.next-change"), Some(&["Alt+F5", "F7"][..]));
     assert_eq!(
         keys_of("diff.prev-change"),

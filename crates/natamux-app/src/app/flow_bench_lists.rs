@@ -159,6 +159,7 @@ fn claim() -> FileDiff {
         modified: Some("b\n".to_owned()),
         binary: false,
         too_large: false,
+        content_id: None,
     }
 }
 

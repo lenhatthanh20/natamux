@@ -1,6 +1,6 @@
 //! The keys of the Changes tab (`lib/commands`): Refresh (Shift+R), the previous and next file
-//! (`[`, `]`), the previous and next change (Shift+F7, F7, Shift+Alt+F5, Alt+F5; on into the
-//! next file at the edge), comment or Ask agent
+//! (`[`, `]`), mark the shown file as viewed (Shift+V), the previous and next change (Shift+F7,
+//! F7, Shift+Alt+F5, Alt+F5; on into the next file at the edge), comment or Ask agent
 //! (Mod+Shift+A), roll back the shown file (Mod+Alt+Z) and draft the commit message
 //! (Mod+Shift+G in the commit box), add a review comment (Mod+Enter in the comment box) and
 //! send them (Mod+Alt+Enter), and undo the last revert arrow (Mod+Z in the diff).
@@ -10,7 +10,7 @@ use ui::prelude::*;
 use super::ChangesView;
 use crate::app::shortcuts::{
     AddReviewComment, CommentOnDiff, DraftCommit, NextChange, NextFile, PrevChange, PrevFile,
-    RefreshChanges, RollbackFile, SendReviewComments, UndoMove,
+    RefreshChanges, RollbackFile, SendReviewComments, ToggleViewed, UndoMove,
 };
 use crate::components::toast_rules::ToastTone;
 use crate::components::toasts::toast;
@@ -92,6 +92,7 @@ impl ChangesView {
         root.on_action(cx.listener(|view, _: &RefreshChanges, _, cx| view.refresh(cx)))
             .on_action(cx.listener(|view, _: &PrevFile, _, cx| view.step_file(Step::Prev, cx)))
             .on_action(cx.listener(|view, _: &NextFile, _, cx| view.step_file(Step::Next, cx)))
+            .on_action(cx.listener(|view, _: &ToggleViewed, _, cx| view.toggle_viewed(cx)))
             .on_action(cx.listener(|view, _: &NextChange, window, cx| {
                 view.step_change(Step::Next, window, cx)
             }))

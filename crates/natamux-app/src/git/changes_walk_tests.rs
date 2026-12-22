@@ -36,6 +36,7 @@ fn file(path: &str, status: ChangeStatus, original: Option<String>, modified: St
         modified: Some(modified),
         binary: false,
         too_large: false,
+        content_id: None,
     }
 }
 

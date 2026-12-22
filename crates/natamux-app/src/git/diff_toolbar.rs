@@ -1,7 +1,7 @@
 //! The toolbar over the diff (docs/ui-spec.md 4.24, `DiffToolbar.tsx`): the path with Copy path
 //! and the new or deleted badge at the left; the counts, the change navigator, Side by side or
-//! Inline (Stacked for images), the toggles, and the previous and next file at the right, then the
-//! Terminals button that shows the terminals again (T-0183).
+//! Inline (Stacked for images), the toggles, the viewed mark, and the previous and next file at the
+//! right, then the Terminals button that shows the terminals again (T-0183).
 //!
 //! Ignore whitespace and Show whitespace are toggles here (T-0316); the web's "Show moved code"
 //! is not, as Zed's `buffer_diff` has no moves.
@@ -61,6 +61,7 @@ impl ChangesView {
                     .then(|| self.layout_toggle(kind, options.side_by_side, blocked, compact)),
             )
             .children(self.toggles(&entry.path, kind, options.wrap, cx))
+            .child(self.viewed_toggle(&entry.path, cx))
             .child(self.file_steps(cx))
             .child(terminals_button("changes-terminals").on_click(cx.listener(
                 |this, _: &ClickEvent, _, cx| {
