@@ -128,6 +128,16 @@ pub fn agent_of_command(line: &str, program_of: impl Fn(&str) -> String) -> Opti
     })
 }
 
+/// Whether a command line runs `program`, as itself or as the script of a shell or a runtime.
+pub fn runs_program(line: &str, program: &str) -> bool {
+    let program = command_words(program);
+    let name = program_name(program.first().map_or("", String::as_str));
+    let words = command_words(line);
+    let script = words.iter().skip(1).find(|word| !word.starts_with('-'));
+    let mut candidates = words.first().into_iter().chain(script);
+    !name.is_empty() && candidates.any(|word| program_name(word) == name)
+}
+
 /// The flags of the `auto` permission mode. Only Claude Code checks each action in it; the others'
 /// closest flag lets them run (almost) anything. Goose gets `GOOSE_MODE=auto` in `launch_command`.
 pub const AUTO_FLAGS: [(&str, &[&str]); 15] = [

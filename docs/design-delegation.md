@@ -495,7 +495,7 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `task.summarized` | `{ summary, stage, cut }` | daemon, for the agent's `natamux done --summary` | the task |
 | `agent.gone` | `{ stage, terminal, reason: "exited" \| "never-started" }` | daemon, once a minute, for a lane at work with no agent | the task |
 | `agent.unconfirmed` | `{ stage, terminal, lastOutput? }` | daemon, when no hook came since the prompt | the task |
-| `agent.resume-failed` | `{ stage, terminal, reason }` | daemon, after a restart | the task |
+| `agent.resume-failed` | `{ stage, terminal, reason, lastOutput? }` | daemon, after a restart, or a Resume whose session is gone | the task |
 | `agent.not-restored` | `{ stage, terminal, reason }` | daemon, after a restart, for an agent with no adapter | the task |
 
 Existing events used with a new payload key: `agent.asked` gets `questionId` when it comes from an

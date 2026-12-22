@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use natamux_agents::hook_files::WorkspaceHooks;
 use natamux_agents::trust::trust_paths;
-use natamux_daemon::agents::runner::{AgentRunner, AgentRunnerOptions};
+use natamux_daemon::agents::runner::{AgentLaunch, AgentRunner, AgentRunnerOptions};
 use natamux_daemon::shared::event_bus::{DaemonMessage, EventBus};
 use natamux_daemon::shared::jobs::{Clock, Jobs};
 use natamux_daemon::shared::scheduler::Scheduler;
@@ -42,6 +42,8 @@ pub struct Fixture {
     pub tasks: TaskService,
     pub terminals: TerminalService,
     pub agents: Arc<AgentRunner>,
+    /// What the watchers of agents are told, in order.
+    pub launched: Arc<Mutex<Vec<AgentLaunch>>>,
     pub runner: StageRunner,
     pub bus: Arc<EventBus>,
     pub messages: Arc<Mutex<Vec<DaemonMessage>>>,
@@ -97,6 +99,8 @@ impl Fixture {
         let terminals = fake_terminals(&tasks, spawn, &bus);
         let home = dir.0.join("home");
         let modes = Arc::clone(&settings);
+        let launched: Arc<Mutex<Vec<AgentLaunch>>> = Arc::default();
+        let noted = Arc::clone(&launched);
         let agents = Arc::new(AgentRunner::new(AgentRunnerOptions {
             tasks: tasks.clone(),
             terminals: terminals.clone(),
@@ -108,7 +112,9 @@ impl Fixture {
             windows: false,
             launch_dir: None,
             bin_dir: None,
-            on_launch: None,
+            on_launch: Some(Arc::new(move |launch: &AgentLaunch| {
+                noted.lock().unwrap().push(launch.clone());
+            })),
             // Cursor and Copilot trust the workspace in their config, which must not be the real one.
             trust_paths: trust_paths(|_| None, &home),
             permission_mode_of: Arc::new(move |_| {
@@ -131,6 +137,7 @@ impl Fixture {
             tasks,
             terminals,
             agents,
+            launched,
             bus,
             messages,
             ptys,

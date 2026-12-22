@@ -20,11 +20,20 @@ pub const NOT_RESTORED: &str = "agent.not-restored";
 /// No agent started in a lane, because the setup script of its worktree failed. Only a reason: the
 /// event with the facts is a `workspace.warning`.
 pub const SETUP_FAILED: &str = "setup-failed";
+/// No agent started in a lane yet, because the setup script still runs. Only a reason too.
+pub const SETUP_SLOW: &str = "setup-slow";
 
 /// Whether an `agent.asked` with this reason came from the daemon. The agent never asked it, so
 /// any later hook of the agent ends the wait.
 pub(super) fn is_lane_report(reason: &str) -> bool {
-    let reasons = [GONE, UNCONFIRMED, RESUME_FAILED, NOT_RESTORED, SETUP_FAILED];
+    let reasons = [
+        GONE,
+        UNCONFIRMED,
+        RESUME_FAILED,
+        NOT_RESTORED,
+        SETUP_FAILED,
+        SETUP_SLOW,
+    ];
     reasons.contains(&reason)
 }
 

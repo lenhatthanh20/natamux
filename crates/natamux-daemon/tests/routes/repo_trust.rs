@@ -156,6 +156,7 @@ async fn a_failed_setup_script_holds_the_agent_of_a_subtask() {
     let (status, _) = approve(&d, &shown["hash"]).await;
     assert_eq!(status, 200);
     d.make_task("Export").await;
+    d.start_runner();
     let part = json!({ "title": "Part A", "parentId": "T-0001", "agent": "claude-code" });
     let (status, made) = d.post("/tasks", &part).await;
     assert_eq!(status, 201, "{made}");

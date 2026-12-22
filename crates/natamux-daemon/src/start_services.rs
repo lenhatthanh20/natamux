@@ -101,6 +101,9 @@ pub(super) fn github_services(
     (issues, linker, pull_requests)
 }
 
+/// How long the agent of a subtask waits for the setup script before the owner is asked.
+const SETUP_SLOW_MS: u64 = 15 * 60_000;
+
 /// The workspace service, which ends and types into the terminals and asks the agents for their
 /// programs.
 pub(super) fn workspace_service(
@@ -126,10 +129,13 @@ pub(super) fn workspace_service(
     let typing = terminals.clone();
     let (trust, logging) = (Arc::clone(&store.repos), store.tasks.clone());
     let (holding, trusted) = (stages.clone(), Arc::clone(&store.repos));
+    let timers = Arc::clone(scheduler);
     options.before_created = Some(Arc::new(move |task: &Task, worktree: &Path| {
         let has_script = setup_command(worktree, &task.id, cfg!(windows)).is_some();
         if has_script && trusted.is_trusted_in(task.repo.as_deref(), worktree) {
             holding.run.setup_starts(task);
+            let (slow, task_id) = (holding.clone(), task.id.clone());
+            timers.after(SETUP_SLOW_MS, move || slow.run.setup_slow(&task_id));
         }
     }));
     let running = stages.clone();
@@ -154,12 +160,7 @@ pub(super) fn workspace_service(
 
 /// Types the setup script of a new worktree into its first terminal, and says whether it did. A
 /// project whose commands are not approved gets a line in the task's log instead.
-fn run_setup(
-    task: &Task,
-    terminals: &TerminalService,
-    repos: &Repos,
-    tasks: &TaskService,
-) -> bool {
+fn run_setup(task: &Task, terminals: &TerminalService, repos: &Repos, tasks: &TaskService) -> bool {
     let Some(workspace) = task.workspace.as_deref().map(Path::new) else {
         return false;
     };
@@ -263,12 +264,16 @@ pub(super) fn agent_gone(
     scheduler: &Arc<Scheduler>,
 ) -> Arc<AgentGone> {
     let (runs, open, shown) = (stages.clone(), Arc::clone(open_shells), terminals.clone());
+    let processes = terminals.clone();
     AgentGone::new(AgentGoneOptions {
         scheduler: Arc::clone(scheduler),
         minute_ms: config.idle_minute_ms,
         tasks: store.tasks.clone(),
         agent_runs: Arc::new(move |task_id: &str, terminal: &str| {
             runs.run.agent_runs(task_id, terminal)
+        }),
+        commands: Arc::new(move |task_id: &str, terminal: &str| {
+            processes.commands(task_id, terminal)
         }),
         asleep: Arc::new(move |task_id: &str, terminal: &str| {
             open.is_paused(task_id, terminal)

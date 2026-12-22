@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::Fixture;
 use crate::context::payloads_of;
 use crate::resume_helpers::resume;
+use crate::shells_come_back::{restart, shell};
 
 /// A subtask in a new worktree whose setup script runs in Terminal 1.
 fn in_setup(f: &Fixture) -> Task {
@@ -148,6 +149,72 @@ fn asks_when_a_restart_ended_the_script() {
     assert_eq!(f.task(&child.id).state, TaskState::NeedsInput);
     assert!(launches(&f, &child.id).is_empty());
     assert_eq!(asked(&f, &child.id)["reason"], "setup-failed");
+}
+
+fn script_is_slow(f: &Fixture, id: &str) {
+    f.runner.run.setup_slow(id);
+    f.settle();
+}
+
+// A script that waited for input held its subtask for ever, and nobody was told.
+#[test]
+fn asks_about_a_script_that_does_not_end_and_starts_the_agent_when_it_does() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+
+    script_is_slow(&f, &child.id);
+    script_is_slow(&f, &child.id);
+
+    assert_eq!(f.task(&child.id).state, TaskState::NeedsInput);
+    assert!(launches(&f, &child.id).is_empty());
+    assert_eq!(payloads_of(&f, &child.id, "agent.asked").len(), 1);
+    let question = asked(&f, &child.id);
+    assert_eq!(question["reason"], "setup-slow");
+    let message = question["message"].as_str().unwrap();
+    assert!(message.contains("still runs"), "{message}");
+
+    script_ends(&f, &child.id, 0);
+    assert_eq!(f.task(&child.id).state, TaskState::Running);
+    assert_eq!(launches(&f, &child.id).len(), 1);
+
+    // The time is up after the script ended: nothing to ask.
+    script_is_slow(&f, &child.id);
+    assert_eq!(f.task(&child.id).state, TaskState::Running);
+}
+
+#[test]
+fn asks_again_when_a_slow_script_fails_or_a_restart_ends_it() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+    script_is_slow(&f, &child.id);
+    script_ends(&f, &child.id, 130);
+    assert_eq!(f.task(&child.id).state, TaskState::NeedsInput);
+    assert_eq!(asked(&f, &child.id)["reason"], "setup-failed");
+
+    let mut f = Fixture::new();
+    let child = in_setup(&f);
+    script_is_slow(&f, &child.id);
+    f.runner.run.forget_setups();
+    restart(&mut f, &child.id, &[shell("1", None, None)]);
+    f.runner.run.resume_agents();
+    f.settle();
+    assert_eq!(f.task(&child.id).state, TaskState::NeedsInput);
+    assert_eq!(asked(&f, &child.id)["reason"], "setup-failed");
+    assert!(launches(&f, &child.id).is_empty());
+}
+
+#[test]
+fn a_person_goes_on_without_waiting_for_a_slow_script() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+    script_is_slow(&f, &child.id);
+
+    resume(&f, &child.id, json!({}));
+    assert_eq!(launches(&f, &child.id).len(), 1);
+    script_ends(&f, &child.id, 0);
+
+    assert_eq!(launches(&f, &child.id).len(), 1);
+    assert_eq!(f.task(&child.id).state, TaskState::Running);
 }
 
 #[test]

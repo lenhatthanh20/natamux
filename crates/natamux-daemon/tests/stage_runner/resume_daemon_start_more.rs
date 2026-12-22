@@ -1,5 +1,8 @@
 //! The second half of `describe('when the daemon starts')`.
 
+use natamux_daemon::agents::generic_signals::GenericSignals;
+use natamux_daemon::shared::jobs::system_clock;
+
 use super::*;
 
 #[test]
@@ -20,6 +23,31 @@ fn records_the_reason_for_each_agent_that_cannot_start() {
     assert_eq!(asked.payload["reason"], "agent.resume-failed");
     let message = asked.payload["message"].as_str().unwrap();
     assert!(message.contains("back: No shell"), "{message}");
+}
+
+// The CLI started and ended at once: its session was gone. That failed the task.
+#[test]
+fn asks_for_you_when_the_agent_cannot_find_its_session_after_a_restart() {
+    let f = Fixture::new();
+    let task = running_after_restart(&f, "s-gone", "claude-code");
+    resume_all(&f);
+    assert!(script_has(&f, &task.id, "1", "--resume 's-gone'"));
+
+    // The launch is after the task's own events.
+    let clock = system_clock();
+    let later = std::sync::Arc::new(move || clock() + 1_000);
+    let signals = GenericSignals::with_platform(f.tasks.clone(), Some(later), false);
+    let launch = f.launched.lock().unwrap().last().cloned().unwrap();
+    signals.watch_launch(&launch);
+    let ended = "No conversation found\r\n\x1b]2;natamux-agent-failed 1\x07$ ";
+    signals.on_output(&task.id, "1", ended.as_bytes());
+    signals.settle();
+
+    assert_eq!(f.task(&task.id).state, TaskState::NeedsInput);
+    let failed = f.last_of(&task.id, "agent.resume-failed").unwrap();
+    assert_eq!(failed.payload["stage"], "spec");
+    assert_eq!(failed.payload["lastOutput"], "No conversation found");
+    assert!(f.last_of(&task.id, "agent.failed").is_none());
 }
 
 #[test]

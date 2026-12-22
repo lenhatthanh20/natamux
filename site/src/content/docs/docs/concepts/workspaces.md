@@ -131,6 +131,7 @@ Rules:
 - If the script fails, the workspace stays. The terminal shows the error, with a line that names the task and the exit code, and the task's activity list has it too.
 - The agent of a task you start yourself does not wait for the script.
 - The agent of a [subtask](/docs/guides/delegation/) starts when the script is done. If the script fails, no agent starts: the subtask goes to `needs-input` and says why. Fix it in Terminal 1, then resume the stage.
+- If the script of a subtask still runs after 15 minutes, for example because it waits for input or starts a server, the subtask goes to `needs-input` too. When the script ends without an error, the agent starts.
 - Without a script file, nothing runs.
 
 ## Ports

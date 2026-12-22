@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
+use natamux_agents::launch::runs_program;
 use natamux_core::privacy::redact::redact_text;
 use natamux_proto::tasks::task::TaskState;
 use serde_json::json;
@@ -21,6 +22,7 @@ use crate::agents::runner::AgentLaunch;
 use crate::shared::scheduler::{Scheduler, TimerId};
 use crate::tasks::service::TaskService;
 
+pub type CommandsIn = dyn Fn(&str, &str) -> Option<Vec<String>> + Send + Sync;
 pub type ScreenOf = dyn Fn(&str, &str) -> Option<String> + Send + Sync;
 
 pub struct AgentGoneOptions {
@@ -30,6 +32,8 @@ pub struct AgentGoneOptions {
     pub tasks: TaskService,
     /// From the shared process list: a timer must not start a `ps` of its own per shell.
     pub agent_runs: Arc<AgentRunsIn>,
+    /// The command lines under a shell, from the same list.
+    pub commands: Arc<CommandsIn>,
     /// Whether the shell is paused, or waits to come back: its agent is gone on purpose.
     pub asleep: Arc<AgentRunsIn>,
     /// The last lines the shell shows.
@@ -196,7 +200,7 @@ impl AgentGone {
             watched.missing = false;
             return Some(watched);
         }
-        if (options.agent_runs)(task_id, terminal) {
+        if (options.agent_runs)(task_id, terminal) || self.program_runs(&watched.launch) {
             watched.ran = true;
             watched.missing = false;
             if self.is_silent(&watched) {
@@ -219,6 +223,14 @@ impl AgentGone {
         }
         self.tell_gone(&watched, &stage);
         None
+    }
+
+    /// Whether the program of the agent runs under the shell. An agent that is a shell script shows
+    /// only a shell in the foreground while it works.
+    fn program_runs(&self, launch: &AgentLaunch) -> bool {
+        let commands = (self.options.commands)(&launch.task_id, &launch.terminal);
+        let mut lines = commands.iter().flatten();
+        lines.any(|line| runs_program(line, &launch.program))
     }
 
     /// Only an agent with hooks can be silent: the others never tell of a turn.
@@ -262,9 +274,8 @@ impl AgentGone {
         } else {
             ("never-started", "never came up")
         };
-        let message = format!(
-            "The agent in Terminal {terminal} {what}. Resume the stage to start it again"
-        );
+        let message =
+            format!("The agent in Terminal {terminal} {what}. Resume the stage to start it again");
         let facts = json!({ "reason": reason });
         let lane = (stage, terminal.as_str());
         report_lane(tasks, task_id, lane, GONE, facts, &message);

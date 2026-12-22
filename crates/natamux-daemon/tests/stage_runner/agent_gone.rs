@@ -31,7 +31,7 @@ fn watch(agent: &str, prompted: bool) -> Watch {
     assert_eq!(task.state, TaskState::Running);
     last_pty(&f).set_program(Some("node"));
     let scheduler = Scheduler::manual();
-    let runs = f.runner.clone();
+    let (runs, processes) = (f.runner.clone(), f.terminals.clone());
     let asleep = Arc::new(AtomicBool::new(false));
     let screen = Arc::new(Mutex::new(String::from("Working")));
     let (sleeps, shown) = (Arc::clone(&asleep), Arc::clone(&screen));
@@ -41,6 +41,9 @@ fn watch(agent: &str, prompted: bool) -> Watch {
         tasks: f.tasks.clone(),
         agent_runs: Arc::new(move |task_id: &str, terminal: &str| {
             runs.run.agent_runs(task_id, terminal)
+        }),
+        commands: Arc::new(move |task_id: &str, terminal: &str| {
+            processes.commands(task_id, terminal)
         }),
         asleep: Arc::new(move |_: &str, _: &str| sleeps.load(Ordering::SeqCst)),
         screen_of: Arc::new(move |_: &str, _: &str| Some(shown.lock().unwrap().clone())),
@@ -130,6 +133,25 @@ fn says_that_an_agent_never_came_up() {
     let gone = w.f.last_of(&w.task.id, "agent.gone").unwrap();
     assert_eq!(gone.payload["reason"], "never-started");
     assert_eq!(w.state(), TaskState::NeedsInput);
+}
+
+// The CLI under an agent that is a shell script leaves only a shell in the foreground.
+#[test]
+fn leaves_an_agent_that_is_a_shell_script_while_it_runs() {
+    let w = watch("copilot", true);
+    w.agent_ends();
+    let shows = |lines: &[&str]| {
+        let lines = lines.iter().map(|line| line.to_string()).collect();
+        last_pty(&w.f).state().command_lines = Some(lines);
+    };
+    shows(&["/bin/bash /usr/local/bin/copilot --banner", "sleep 60"]);
+    w.minutes_pass(3);
+    assert_eq!(w.told("agent.gone"), 0);
+
+    // What the agent or the shell left there is not the agent.
+    shows(&["sleep 60"]);
+    w.minutes_pass(2);
+    assert_eq!(w.told("agent.gone"), 1);
 }
 
 #[test]

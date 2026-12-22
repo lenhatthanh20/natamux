@@ -482,3 +482,17 @@ fn puts_task_before_a_prompt_that_starts_with_a_dash_so_it_is_no_option() {
         );
     }
 }
+
+#[test]
+fn finds_the_program_of_an_agent_in_a_command_line() {
+    for (line, program, runs) in [
+        ("/bin/bash /usr/local/bin/my-agent.sh -p x", "my-agent.sh", true),
+        ("sh -e ./my-agent.sh", "/opt/my-agent.sh --fast", true),
+        ("/opt/my-agent", "my-agent", true),
+        ("sleep 60", "my-agent.sh", false),
+        ("vim -p notes.md my-agent.sh", "my-agent.sh", false),
+        ("", "", false),
+    ] {
+        assert_eq!(runs_program(line, program), runs, "{line}");
+    }
+}

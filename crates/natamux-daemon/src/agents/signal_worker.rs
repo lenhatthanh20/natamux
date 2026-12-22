@@ -131,8 +131,11 @@ impl Worker {
                     self.exited(&task_id, &launch, code, output);
                 }
                 _ if self.reported_since(&task_id, at) => {}
-                // A restored agent goes on with an old session: one it cannot find is no failure.
-                _ if launch.restored => self.not_resumed(&task_id, &launch, code, output),
+                // It went on with an old session, after a restart or a Resume: one it cannot find
+                // is no failure.
+                _ if launch.restored || !launch.prompted => {
+                    self.not_resumed(&task_id, &launch, code, output);
+                }
                 _ => self.ended(&task_id, &launch, line.as_deref(), output),
             },
             Job::Exited {
@@ -171,7 +174,7 @@ impl Worker {
         self.failed(task_id, launch, &reason, Some(&stage), output);
     }
 
-    /// Asks the owner about a stage whose agent came back in its shell and ended at once.
+    /// Asks the owner about a stage whose agent went on with its session and ended at once.
     fn not_resumed(
         &self,
         task_id: &str,

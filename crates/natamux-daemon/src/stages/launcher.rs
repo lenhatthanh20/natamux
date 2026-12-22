@@ -307,7 +307,7 @@ impl StageRun {
         );
         started.map_err(|error| error.to_string())?;
         self.note_launch(task_id, terminal, agent);
-        self.setups.forget_failed(task_id);
+        self.setups.forget_asked(task_id);
         // The list read for the start of the shell may have come before the note, with no agent
         // in the shell: its pane would have no stage (T-0420).
         self.options.bus.publish(DaemonMessage::ShellsChanged {
