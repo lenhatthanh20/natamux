@@ -1,7 +1,8 @@
-//! Links the app opens outside itself. One check, so a file or an agent cannot start a program
-//! through another scheme.
+//! What the app opens or shows outside itself: links, HTML stage files and the file manager. One
+//! place, so a file or an agent cannot start a program.
 
-use std::path::Path;
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
 
 use gpui::App;
 
@@ -40,6 +41,38 @@ pub fn open_local_html(path: &Path, cx: &App) -> bool {
     }
     cx.open_with_system(path);
     true
+}
+
+/// What the menu item calls the system's file manager.
+pub const REVEAL_LABEL: &str = if cfg!(target_os = "macos") {
+    "Reveal in Finder"
+} else if cfg!(windows) {
+    "Reveal in File Explorer"
+} else {
+    "Open Containing Folder"
+};
+
+/// The path the file manager can select: the daemon is on this machine, so its paths are paths
+/// here, and the path is still there. None turns the menu item off.
+pub fn revealable(daemon_url: Option<&str>, path: Option<&str>) -> Option<PathBuf> {
+    let path = PathBuf::from(path.filter(|_| daemon_url.is_some_and(on_this_machine))?);
+    path.symlink_metadata().is_ok().then_some(path)
+}
+
+fn on_this_machine(daemon_url: &str) -> bool {
+    let rest = daemon_url.strip_prefix("http://").unwrap_or(daemon_url);
+    let authority = rest.split('/').next().unwrap_or_default();
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next(),
+        None => authority.split(':').next(),
+    }
+    .unwrap_or_default();
+    host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Selects the path in the file manager. It never opens the file, so it cannot start a program.
+pub fn reveal_in_file_manager(path: &Path, cx: &App) {
+    cx.reveal_path(path);
 }
 
 #[cfg(test)]

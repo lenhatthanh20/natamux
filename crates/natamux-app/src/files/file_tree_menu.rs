@@ -1,5 +1,6 @@
-//! The items of the Files tree's row menu: Copy Path and Copy Relative Path, which the editor
-//! tabs and the Changes list add to their menus too, and Find in Folder… (T-0432).
+//! The items of the Files tree's row menu: Copy Path, Copy Relative Path and Reveal in Finder,
+//! which the editor tabs and the Changes list add to their menus too, and Find in Folder…
+//! (T-0432).
 
 use gpui::{ClipboardItem, Entity, WeakEntity};
 use ui::{ContextMenu, prelude::*};
@@ -7,12 +8,14 @@ use ui::{ContextMenu, prelude::*};
 use super::explorer_tree::copy_paths;
 use super::file_search::{SearchMode, open_file_search};
 use crate::app::dashboard::Dashboard;
+use crate::app::links::{REVEAL_LABEL, reveal_in_file_manager, revealable};
 use crate::components::menu::icon_entry;
 use crate::components::toast_rules::ToastTone;
 
-/// Copy Path (the full path; off while the task's folder is not known) and Copy Relative Path
-/// for the worktree path `key` of a task; the root ("") has no relative path. The Changes list
-/// adds them to its row menu too.
+/// Copy Path (the full path; off while the task's folder is not known), Copy Relative Path and
+/// Reveal in Finder (off when `revealable` says so, as for a deleted file) for the worktree path
+/// `key` of a task; the root ("") has no relative path. The Changes list adds them to its row
+/// menu too.
 pub fn copy_path_items(
     menu: ContextMenu,
     dashboard: &Entity<Dashboard>,
@@ -20,12 +23,14 @@ pub fn copy_path_items(
     key: &str,
     cx: &App,
 ) -> ContextMenu {
-    let workspace = dashboard
-        .read(cx)
+    let board = dashboard.read(cx);
+    let workspace = board
         .data
         .task(task_id)
         .and_then(|task| task.workspace.clone());
     let (full, relative) = copy_paths(workspace.as_deref(), key);
+    let daemon = board.source().and_then(|source| source.daemon_url());
+    let shown = revealable(daemon, full.as_deref());
     let (to_full, to_relative) = (dashboard.downgrade(), dashboard.downgrade());
     let copy_full = icon_entry("Copy Path", "copy")
         .disabled(full.is_none())
@@ -37,7 +42,14 @@ pub fn copy_path_items(
     let copy_relative = icon_entry("Copy Relative Path", "copy")
         .disabled(relative.is_empty())
         .handler(move |_, cx| copy_with_toast(&to_relative, &relative, "relative path", cx));
-    menu.item(copy_full).item(copy_relative)
+    let reveal = icon_entry(REVEAL_LABEL, "external-link")
+        .disabled(shown.is_none())
+        .handler(move |_, cx| {
+            if let Some(path) = &shown {
+                reveal_in_file_manager(path, cx);
+            }
+        });
+    menu.item(copy_full).item(copy_relative).item(reveal)
 }
 
 /// T-0432: Find in Folder… opens Find in Files on the folder `key`.
