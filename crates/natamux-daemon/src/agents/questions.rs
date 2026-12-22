@@ -12,8 +12,8 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::question_rules::{
     ANSWERED, ASKED, Answered, Ask, By, ESCALATED, MAX_ANSWER, MAX_QUESTION, ParentReach,
-    QuestionError, checked, find, parent_has_no_agent, question_id_of, questions_of, text,
-    waited_for,
+    QuestionError, Reply, answered_by, asked_in, checked, find, first_answer, parent_has_no_agent,
+    question_id_of, questions_of, waited_for,
 };
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::shared::jobs::Clock;
@@ -281,6 +281,9 @@ impl Questions {
         let mut payload = json!({ "id": question_id, "answer": answer, "by": name });
         if by == By::Parent {
             payload["from"] = json!(parent_id);
+        } else {
+            // A flag, so an answer older than this version is not told after an update.
+            payload["tell"] = json!("parent");
         }
         let tasks = &self.options.tasks;
         tasks.record_event(subtask_id, ANSWERED, payload, source)?;
@@ -291,56 +294,55 @@ impl Questions {
         })
     }
 
-    /// The open question a subtask waits for now, None for another task.
+    /// The open question a task waits for now: a subtask's to its parent that went to the owner,
+    /// or any other to the owner.
     pub fn waiting(&self, task: &Task) -> Option<String> {
-        task.parent_id.as_ref()?;
+        if task.state != TaskState::NeedsInput {
+            return None;
+        }
         let events = self.options.tasks.list_events(&task.id).ok()?;
-        let questions = questions_of(&events);
-        let question = find(&questions, waited_for(task, &events)?)?;
-        question.answered_by.is_none().then(|| question.id.clone())
+        waited_for(task, &events).filter(|id| first_answer(&events, id).is_none())
     }
 
-    /// A phone reply, which `paste` types into `terminal`. `seen` is the question the page
-    /// showed: when it has an answer by now, nothing is typed and this gives who answered.
-    /// Without it the reply is a new prompt, as an agent with no hooks stays in `needs-input`
-    /// after its answer. The lock is held to the end of the paste, so of two answers at once,
-    /// from any route, one goes through.
+    /// A phone reply, which `paste` types into its terminal. When the task no longer waits for
+    /// the question the page showed, nothing is typed and this gives who answered. Without one the
+    /// reply is a new prompt, as an agent with no hooks stays in `needs-input` after its answer.
+    /// The lock is held to the end of the paste, so of two answers at once, from any route, one
+    /// goes through.
     pub fn reply_typed<E>(
         &self,
         task: &Task,
-        terminal: &str,
-        seen: Option<&str>,
+        reply: Reply,
         paste: impl FnOnce() -> Result<(), E>,
     ) -> Result<Option<String>, E> {
-        if task.parent_id.is_none() {
-            return paste().map(|()| None);
-        }
         let _writing = self.write_lock();
         let tasks = &self.options.tasks;
         let events = tasks.list_events(&task.id).unwrap_or_default();
         // Read again under the lock: the reply before this one may have moved the task.
         let now = tasks.get_task(&task.id).ok();
-        let waits = now.as_ref().and_then(|now| waited_for(now, &events));
-        let questions = questions_of(&events);
-        let question = seen
-            .or(waits)
-            .and_then(|id| find(&questions, id))
-            .filter(|question| text(&question.asked, "terminal").is_none_or(|own| own == terminal));
-        let answered = question.and_then(|question| question.answered_by.clone());
-        if seen.is_some() && answered.is_some() {
-            return Ok(answered);
+        let waits = now
+            .and_then(|now| waited_for(&now, &events))
+            .filter(|id| first_answer(&events, id).is_none());
+        // A reply to another terminal of the task is no answer.
+        let here = |id: &str| asked_in(&events, id).is_none_or(|own| own == reply.terminal);
+        if let Some(seen) = reply.seen
+            && here(seen)
+            && waits.as_deref() != Some(seen)
+        {
+            let by = first_answer(&events, seen).map(answered_by);
+            return Ok(Some(by.unwrap_or_else(|| "terminal".into())));
         }
         paste()?;
-        if answered.is_none()
-            && let Some(question) = question
-            && Some(question.id.as_str()) == waits
-        {
-            let payload = json!({ "id": question.id, "by": "terminal" });
-            if let Err(error) = tasks.record_event(&task.id, ANSWERED, payload, "system") {
-                eprintln!(
-                    "The phone's answer to {} is not logged: {error}",
-                    question.id
-                );
+        if let Some(id) = waits.filter(|id| here(id)) {
+            // The text of a reply that no other agent needs may hold a secret: not logged.
+            let mut payload = json!({ "id": id, "by": "owner", "typed": true });
+            if subtask_of(&id).is_some() {
+                payload["answer"] = json!(reply.text.trim());
+                payload["tell"] = json!("parent");
+            }
+            match tasks.record_event(&task.id, ANSWERED, payload, "human") {
+                Ok(_) => self.forget(&id),
+                Err(error) => eprintln!("The phone's answer to {id} is not logged: {error}"),
             }
         }
         Ok(None)

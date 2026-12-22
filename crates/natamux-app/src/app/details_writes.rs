@@ -3,6 +3,7 @@
 //! template, Run more tries, Keep this try, Create issue and Check now.
 
 use natamux_proto::stages::actions::StageActionInput;
+use natamux_proto::tasks::open_question::AnsweredQuestion;
 use natamux_proto::tasks::task::{Task, TaskChanges};
 use natamux_proto::tasks::template::{TaskTemplate, TemplateInput};
 use natamux_proto::workspaces::workspace::FanOutInput;
@@ -13,6 +14,7 @@ use super::writes::Written;
 use crate::app::source::reason;
 use crate::components::toast_rules::ToastTone;
 use crate::tasks::details_commands::StageToggle;
+use crate::tasks::subtask_rules::late_answer;
 
 /// `templateMutation`: a task title can be longer than a template allows.
 const TEMPLATE_NAME_MAX: usize = 100;
@@ -212,6 +214,30 @@ impl Dashboard {
             }
         });
         self.panel_failed(answer, "Could not open the issue.", cx)
+    }
+
+    /// Send answer of a subtask's question (`POST /tasks/:parent/answers`). An answer that comes
+    /// too late was not sent: the toast keeps its text.
+    pub fn answer_question(
+        &mut self,
+        parent: &str,
+        question: &str,
+        text: String,
+        cx: &mut Context<Self>,
+    ) -> Written<AnsweredQuestion> {
+        let Some(source) = self.source.clone() else {
+            return Self::no_daemon();
+        };
+        let call = source.answer_question(parent, question, &text);
+        let parent = parent.to_owned();
+        let answer = self.write(call, true, cx, move |this, first, cx| {
+            if !first.answered {
+                let detail = format!("Your answer: {text}");
+                let late = late_answer(&first.by, &parent);
+                this.toast(&late, ToastTone::Error, Some(detail), cx);
+            }
+        });
+        self.panel_failed(answer, "Could not send the answer.", cx)
     }
 
     /// Check now of the Pull request section: git is read now, not the answer of a timed read.

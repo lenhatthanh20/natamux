@@ -532,9 +532,11 @@ async fn the_page_files_load_no_outside_url() {
         "/newtask-rules.js",
         "/newtask-data.js",
         "/newtask.js",
+        "/questions.js",
         "/app.css",
         "/term.css",
         "/newtask.css",
+        "/questions.css",
         "/manifest.webmanifest",
     ];
     let fonts = [
@@ -571,9 +573,11 @@ async fn the_page_files_load_no_outside_url() {
         "/newtask-rules.js",
         "/newtask-data.js",
         "/newtask.js",
+        "/questions.js",
         "/app.css",
         "/term.css",
         "/newtask.css",
+        "/questions.css",
     ];
     for path in texts {
         let text = String::from_utf8(phone.send(Method::GET, path, &[], None).await.body).unwrap();

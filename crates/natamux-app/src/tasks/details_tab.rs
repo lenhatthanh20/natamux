@@ -50,6 +50,34 @@ pub(super) fn send(
     }
 }
 
+/// "Subtask of T-0500": a click opens the parent.
+fn parent_chip(parent: &str, on: &OnCommand, cx: &App) -> impl IntoElement {
+    let (on, id) = (on.clone(), parent.to_owned());
+    h_flex()
+        .id("details-parent")
+        .flex_none()
+        .h(rems_from_px(20.0_f32))
+        .px(rems_from_px(6.0_f32))
+        .gap_1()
+        .rounded_md()
+        .border_1()
+        .border_color(cx.theme().colors().border_variant)
+        .cursor_pointer()
+        .hover(|style| style.bg(cx.theme().colors().ghost_element_hover))
+        .on_click(move |_, window, cx| on(PanelCommand::OpenTask(id.clone()), window, cx))
+        .child(
+            Label::new("Subtask of")
+                .size(LabelSize::Small)
+                .color(Color::Muted),
+        )
+        .child(
+            Label::new(parent.to_owned())
+                .size(LabelSize::Small)
+                .color(Color::Accent)
+                .buffer_font(cx),
+        )
+}
+
 impl DetailsPanel {
     pub(super) fn fold(
         &self,
@@ -93,9 +121,15 @@ impl DetailsPanel {
         task: &Task,
         waiting: &[String],
         on: &OnCommand,
-        cx: &App,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let now = now_ms();
+        let parent = task.parent_id.as_deref().unwrap_or_default();
+        let asks: Vec<AnyElement> = task
+            .open_questions()
+            .iter()
+            .map(|question| self.own_question(parent, question, on, cx))
+            .collect();
         let tone = signal(cx);
         let banner = |text: String| {
             div()
@@ -111,6 +145,7 @@ impl DetailsPanel {
             .flex_wrap()
             .gap_1p5()
             .child(StateChip::new(task.state))
+            .children(task.parent_id.as_ref().map(|id| parent_chip(id, on, cx)))
             .when(task.priority != "normal", |this| {
                 this.child(label_chip(capitalized(&task.priority)))
             })
@@ -136,6 +171,7 @@ impl DetailsPanel {
                 },
             )
             .children(waits_for_text(waiting).map(banner))
+            .children(asks)
             .child(self.action_row(task, waiting, on))
     }
 

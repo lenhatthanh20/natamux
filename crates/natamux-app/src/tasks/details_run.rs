@@ -212,9 +212,15 @@ impl DetailsPanel {
                 self.busy_call(cx, move |d, cx| d.refresh_pull_request(&id, cx), |_, _| {});
             }
             PanelCommand::AddSubtask => self.add_subtask(task, window, cx),
+            PanelCommand::ToggleAnswer(question) => self.toggle_answer(question, window, cx),
+            PanelCommand::SendAnswer(question) => self.send_answer(task, question, cx),
             PanelCommand::ApproveCi(stage) => self.open_ci_approval(task, &stage, window, cx),
             PanelCommand::KeepTry(kept) => self.keep_try(&kept, window, cx),
-            PanelCommand::OpenTask(other) => dashboard.update(cx, |d, cx| d.choose(&other, cx)),
+            // The panel is about the open task, so beside one the other task opens in main too.
+            PanelCommand::OpenTask(other) => dashboard.update(cx, |d, cx| match d.open_task {
+                Some(_) => d.open(&other, cx),
+                None => d.choose(&other, cx),
+            }),
             PanelCommand::CopyText { text, what } => {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 dashboard.update(cx, |d, cx| {

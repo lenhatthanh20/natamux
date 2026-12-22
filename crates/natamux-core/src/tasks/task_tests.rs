@@ -148,6 +148,18 @@ fn keeps_a_text_summary_and_drops_any_other_value() {
 }
 
 #[test]
+fn keeps_the_open_questions_and_drops_a_bad_list() {
+    let questions = json!([{ "id": "T-2/q1", "message": "Keep it?", "at": "t" }]);
+    let task = ok(json!({ "questions": questions }));
+    assert_eq!(serde_json::to_value(&task.questions).unwrap(), questions);
+    for bad in [json!(null), json!("x"), json!([{ "id": 1 }])] {
+        assert!(ok(json!({ "questions": bad })).questions.is_empty());
+    }
+    let saved = serde_json::to_value(ok(json!({}))).unwrap();
+    assert!(saved.get("questions").is_none());
+}
+
+#[test]
 fn reads_whether_the_task_works_in_the_main_checkout_and_a_bad_value_as_not() {
     assert_eq!(ok(json!({"mainCheckout": true})).main_checkout, Some(true));
     assert_eq!(ok(json!({})).main_checkout, None);

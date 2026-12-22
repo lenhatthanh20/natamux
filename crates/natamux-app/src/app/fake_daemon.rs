@@ -614,6 +614,9 @@ pub mod symbols;
 #[path = "fake_projects.rs"]
 mod projects;
 
+#[path = "fake_questions.rs"]
+mod questions;
+
 #[path = "fake_custom_agents.rs"]
 mod custom_agents;
 

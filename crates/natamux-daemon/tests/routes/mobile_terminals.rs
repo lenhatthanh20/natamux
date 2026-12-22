@@ -231,7 +231,7 @@ async fn the_second_answer_to_a_question_is_refused() {
     let late = json!({ "question": question, "answer": "large" });
     let path = "/tasks/T-0001/answers";
     let (_, parent) = d.send(Method::POST, path, Some(TOKEN), &late).await;
-    assert_eq!(parent, json!({ "answered": false, "by": "terminal" }));
+    assert_eq!(parent, json!({ "answered": false, "by": "owner" }));
     eventually(|| agent.written().join("").contains("SIZE-ONE")).await;
     assert!(!agent.written().join("").contains("SIZE-FIVE"));
 }

@@ -58,14 +58,15 @@ fn stage_terminal(events: &[StoredEvent]) -> Option<String> {
         .map(String::from)
 }
 
-/// The recorded terminal of a receiver with lines `owed`: answers go back to the asking agent,
-/// messages to the agent at work, notices and questions to the agent that made the subtasks.
+/// The recorded terminal of a receiver with lines `owed`: a subtask's answers go back to the
+/// asking agent, its messages to the agent at work, and all a parent is owed to the agent that
+/// made the subtasks.
 pub fn recorded_terminal(
     events: &[StoredEvent],
     subtasks: &[(Task, Vec<StoredEvent>)],
     owed: &Owed,
 ) -> Option<String> {
-    if !owed.answers.is_empty() {
+    if subtasks.is_empty() && !owed.answers.is_empty() {
         return answer_terminal(events, owed);
     }
     if !owed.messages.is_empty() {

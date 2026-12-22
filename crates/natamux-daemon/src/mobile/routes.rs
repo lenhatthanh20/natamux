@@ -1,25 +1,27 @@
 //! The phone routes (Scope part 3). A phone reads, answers, and starts a task (T-0492); it never
 //! deletes or edits one.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use hyper::body::Incoming;
 use hyper::header::{HeaderValue, SET_COOKIE};
 use hyper::{Method, Request, StatusCode};
-use natamux_proto::tasks::task::{Task, TaskState, is_task_id};
+use natamux_proto::tasks::task::{Task, is_task_id};
 use natamux_stages::files::{list_stage_files, read_stage_file};
 use serde_json::{Value, json};
 
-use super::approve::{approve_view, refused_read, stage_action};
+use super::answers::answer;
+use super::approve::{approve_view, audit_action, refused_read, stage_action};
 use super::audit::{self, Event};
 use super::edge::{
     allowed_hosts, check_request, clear_cookie, cookie_token, device_cookie, security_headers,
 };
+use super::list::{tasks, view};
 use super::new_task;
 use super::page_files::static_file;
 use super::pairing::PairError;
 use super::screen::{SCREEN_ROWS, screen_body, screen_query, terminal_name, terminals};
+use crate::agents::question_rules::Reply;
 use crate::http::body::read_body;
 use crate::http::errors::{
     Answer, error_answer, internal_error, json_answer, not_found, stage_error, unauthorized,
@@ -27,7 +29,6 @@ use crate::http::errors::{
 use crate::http::routes::agents::paste_prompt;
 use crate::http::routes::projects::{branches, get_settings, list_skills, remote_branches};
 use crate::http::server::AppState;
-use crate::projects::repos::DEFAULT_REPO;
 
 const BODY_LIMIT: usize = 64 * 1024;
 const MAX_FILE_BYTES: usize = 512 * 1024;
@@ -91,6 +92,16 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
                 Ok(body) => stage_action(state, device, id.to_string(), body).await,
                 Err(error) => {
                     refused_read(&state, &device, id);
+                    error.answer()
+                }
+            }
+        }
+        // `id` is the parent: the owner answers a question of a subtask in its place.
+        (&Method::POST, ["tasks", id, "answers"]) => {
+            match read_body(&head.headers, body, BODY_LIMIT).await {
+                Ok(body) => answer(state, device, id.to_string(), body).await,
+                Err(error) => {
+                    audit_action(&state, "answer", &device, id, None, "refused");
                     error.answer()
                 }
             }
@@ -181,116 +192,6 @@ fn logout(state: &AppState, device: &str) -> Answer {
         answer.headers_mut().insert(SET_COOKIE, cookie);
     }
     answer
-}
-
-/// The groups of the desktop sidebar (`row_tier`), but a task that waits for approval needs the
-/// user: answering what waits is what the phone is for.
-pub(super) fn group(state: TaskState) -> &'static str {
-    match state {
-        TaskState::NeedsInput | TaskState::Failed | TaskState::Blocked | TaskState::Review => {
-            "needs-you"
-        }
-        TaskState::Ready | TaskState::Running => "working",
-        _ => "idle",
-    }
-}
-
-/// The fields of a task the phone shows: a small copy, so the task store lock is short.
-struct Row {
-    id: String,
-    title: String,
-    repo: Option<String>,
-    stage: String,
-    state: TaskState,
-    created_at: String,
-    updated_at: String,
-}
-
-fn row_of(task: &Task) -> Row {
-    Row {
-        id: task.id.clone(),
-        title: task.title.clone(),
-        repo: task.repo.clone(),
-        stage: task.stage.clone(),
-        state: task.state,
-        created_at: task.created_at.clone(),
-        updated_at: task.updated_at.clone(),
-    }
-}
-
-fn row_json(project: &str, row: &Row) -> Value {
-    json!({
-        "id": row.id,
-        "title": row.title,
-        "project": project,
-        "stage": row.stage,
-        "state": row.state.name(),
-        "group": group(row.state),
-        "waits": (row.state == TaskState::Review).then_some("approve"),
-        // No "waiting since" field exists: the last change of the task is the wait age.
-        "since": row.updated_at,
-        "createdAt": row.created_at,
-        "updatedAt": row.updated_at,
-    })
-}
-
-pub(super) fn view(state: &AppState, task: &Task) -> Value {
-    let project = state
-        .repos
-        .get(task.repo.as_deref())
-        .map(|repo| repo.name)
-        .unwrap_or_default();
-    row_json(&project, &row_of(task))
-}
-
-/// The open tasks as the phone list shows them: needs-you first, then newest created, as the
-/// desktop sidebar's default sort (`newest_first` in natamux-app).
-fn list_body(rows: Vec<Row>, names: &HashMap<String, String>) -> Value {
-    let mut open = rows;
-    open.sort_by(|a, b| {
-        (group(b.state) == "needs-you")
-            .cmp(&(group(a.state) == "needs-you"))
-            .then_with(|| b.created_at.cmp(&a.created_at))
-            .then_with(|| b.id.cmp(&a.id))
-    });
-    let list: Vec<Value> = open
-        .iter()
-        .map(|row| {
-            let id = row.repo.as_deref().unwrap_or(DEFAULT_REPO);
-            row_json(names.get(id).map_or("", String::as_str), row)
-        })
-        .collect();
-    json!({ "tasks": list })
-}
-
-/// The tasks the desktop sidebar lists (`workspace_groups_of` in natamux-app): a workspace, not
-/// finished. Repeated here because the daemon must not depend on the app.
-fn listed(task: &Task) -> bool {
-    task.workspace.is_some() && !task.state.is_finished()
-}
-
-async fn tasks(state: Arc<AppState>) -> Answer {
-    let read = tokio::task::spawn_blocking(move || {
-        // `scan` copies only what the page shows, and only for tasks the sidebar shows.
-        let rows = state
-            .tasks
-            .scan(|task| listed(task).then(|| row_of(task)))
-            .map_err(|error| error.to_string())?;
-        // An unknown project gives an empty name, as `view` does.
-        let names: HashMap<String, String> = state
-            .repos
-            .list()
-            .unwrap_or_default()
-            .into_iter()
-            .map(|repo| (repo.id, repo.name))
-            .collect();
-        Ok::<_, String>(list_body(rows, &names))
-    })
-    .await;
-    match read {
-        Ok(Ok(body)) => json_answer(StatusCode::OK, &body),
-        _ => internal_error(),
-    }
 }
 
 pub(super) fn known_task(state: &AppState, id: &str) -> Result<Task, Box<Answer>> {
@@ -415,7 +316,7 @@ async fn screen(state: Arc<AppState>, id: String, query: &str) -> Answer {
 }
 
 /// 1 to 4000 characters; a line break is the only control character.
-fn reply_text(body: Option<&Value>) -> Option<String> {
+pub(super) fn reply_text(body: Option<&Value>) -> Option<String> {
     let text = body?.get("text")?.as_str()?.to_string();
     let count = text.chars().count();
     let clean = text.chars().all(|c| !c.is_control() || c == '\n');
@@ -424,14 +325,7 @@ fn reply_text(body: Option<&Value>) -> Option<String> {
 
 /// One audit line per authenticated reply. The task id is logged only when it is well formed.
 fn audit_reply(state: &AppState, device: &str, id: &str, len: Option<usize>, result: &'static str) {
-    let line = Event {
-        name: "reply",
-        device: Some(device),
-        task: is_task_id(id).then_some(id),
-        len,
-        result,
-    };
-    audit::write(&state.data_dir, &line);
+    audit_action(state, "reply", device, id, len, result);
 }
 
 async fn reply(state: Arc<AppState>, device: String, id: String, body: Option<Value>) -> Answer {
@@ -465,9 +359,12 @@ async fn reply(state: Arc<AppState>, device: String, id: String, body: Option<Va
         };
         // paste_prompt wakes a paused agent and refuses a shell: a reply never runs as a command.
         let paste = || paste_prompt(&state, &task.id, &terminal, &text);
-        let result = state
-            .questions
-            .reply_typed(&task, &terminal, seen.as_deref(), paste);
+        let reply = Reply {
+            terminal: &terminal,
+            seen: seen.as_deref(),
+            text: &text,
+        };
+        let result = state.questions.reply_typed(&task, reply, paste);
         let word = if matches!(result, Ok(None)) {
             "ok"
         } else {

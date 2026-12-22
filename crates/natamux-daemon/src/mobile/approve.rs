@@ -10,7 +10,8 @@ use natamux_stages::actions::StageAction;
 use serde_json::{Value, json};
 
 use super::audit::{self, Event};
-use super::routes::{known_task, view};
+use super::list::view;
+use super::routes::known_task;
 use crate::http::errors::{Answer, error_answer, internal_error, json_answer, stage_error};
 use crate::http::server::AppState;
 use crate::stages::act::StageActionInput;

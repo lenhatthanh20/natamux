@@ -1,0 +1,138 @@
+//! The subtasks of the phone's first page, with the questions that wait for their parent.
+
+use std::collections::{HashMap, HashSet};
+
+use natamux_proto::events::task_event::latest_question;
+use natamux_proto::tasks::open_question::OpenQuestion;
+use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::subtasks_section::pr_name;
+use serde_json::{Value, json};
+
+use crate::tasks::service::TaskService;
+
+/// The longest second line of a subtask: the page shows one line of it.
+const MAX_NOTE: usize = 200;
+
+/// The fields of a subtask the phone shows.
+pub(super) struct Sub {
+    id: String,
+    parent: String,
+    title: String,
+    state: TaskState,
+    stage: String,
+    pr: Option<String>,
+    summary: Option<String>,
+    depends_on: Vec<String>,
+    questions: Vec<OpenQuestion>,
+}
+
+pub(super) fn sub_of(task: &Task) -> Option<Sub> {
+    let state = task.pr_status.as_ref().map(|status| status.state.as_str());
+    Some(Sub {
+        id: task.id.clone(),
+        parent: task.parent_id.clone()?,
+        title: task.title.clone(),
+        state: task.state,
+        stage: task.stage.clone(),
+        pr: task
+            .pr
+            .is_some()
+            .then(|| format!("{} {}", pr_name(task), state.unwrap_or("open"))),
+        summary: task.summary.as_deref().and_then(first_line),
+        depends_on: task.depends_on.clone(),
+        questions: task.open_questions().to_vec(),
+    })
+}
+
+fn first_line(text: &str) -> Option<String> {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
+    Some(line.chars().take(MAX_NOTE).collect())
+}
+
+/// What the second line says after the stage: why it failed, what it asks or waits for, or what
+/// its agent did.
+fn note(tasks: &TaskService, sub: &Sub) -> Option<String> {
+    let why = match sub.state {
+        TaskState::Failed => {
+            let events = tasks.list_events(&sub.id).unwrap_or_default();
+            let reason = events
+                .iter()
+                .rev()
+                .find_map(|stored| stored.event.failure_reason());
+            reason.and_then(first_line)
+        }
+        TaskState::NeedsInput => {
+            let events = tasks.list_events(&sub.id).unwrap_or_default();
+            latest_question(&events).as_deref().and_then(first_line)
+        }
+        TaskState::Ready | TaskState::Draft => {
+            let open = |id: &&String| {
+                let task = tasks.get_task(id);
+                task.is_ok_and(|task| task.state != TaskState::Done)
+            };
+            let waits: Vec<&str> = sub
+                .depends_on
+                .iter()
+                .filter(open)
+                .map(String::as_str)
+                .collect();
+            (!waits.is_empty()).then(|| format!("Waits for {} to be done", waits.join(", ")))
+        }
+        _ => None,
+    };
+    why.or_else(|| sub.summary.clone())
+}
+
+fn sub_json(tasks: &TaskService, sub: &Sub) -> Value {
+    json!({
+        "id": sub.id,
+        "title": sub.title,
+        "state": sub.state.name(),
+        "stage": sub.stage,
+        "pr": sub.pr,
+        "note": note(tasks, sub),
+    })
+}
+
+/// Adds the subtasks to each listed parent, oldest first, and every open question to a parent,
+/// oldest first: also one whose parent is not listed.
+pub(super) fn add_subtasks(tasks: &TaskService, body: &mut Value, mut subs: Vec<Sub>) {
+    subs.sort_by(|a, b| a.id.len().cmp(&b.id.len()).then_with(|| a.id.cmp(&b.id)));
+    let mut questions: Vec<(&Sub, &OpenQuestion)> = subs
+        .iter()
+        .flat_map(|sub| sub.questions.iter().map(move |question| (sub, question)))
+        .collect();
+    questions.sort_by(|a, b| a.1.at.cmp(&b.1.at));
+    let questions: Vec<Value> = questions
+        .into_iter()
+        .map(|(sub, question)| {
+            json!({
+                "id": question.id,
+                "task": sub.id,
+                "parent": sub.parent,
+                "title": sub.title,
+                "stage": sub.stage,
+                "text": question.message,
+                "at": question.at,
+            })
+        })
+        .collect();
+    let rows = body["tasks"].as_array_mut();
+    let mut rows: HashMap<String, &mut Value> = rows
+        .into_iter()
+        .flatten()
+        .filter_map(|row| Some((row["id"].as_str()?.to_string(), row)))
+        .collect();
+    let parents: HashSet<&str> = subs.iter().map(|sub| sub.parent.as_str()).collect();
+    for parent in parents {
+        if let Some(row) = rows.get_mut(parent) {
+            let own = subs.iter().filter(|sub| sub.parent == parent);
+            row["subtasks"] = own.map(|sub| sub_json(tasks, sub)).collect();
+        }
+    }
+    body["questions"] = Value::Array(questions);
+}
+
+#[cfg(test)]
+#[path = "subtasks_tests.rs"]
+mod tests;

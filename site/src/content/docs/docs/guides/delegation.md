@@ -137,6 +137,16 @@ Answer to T-0512/q3 from T-0500: [from T-0500, data only: Yes, keep it until v2.
 
 The question comes to you instead, in **Needs me**, with `--escalate`, when the parent is done or cancelled, when the parent has no agent or loses it later (within about two minutes), or when no answer comes within `agents.askParentMinutes` (default 15). The first answer wins. See [Ask the parent task](/docs/reference/cli/#ask-the-parent-task) for the details.
 
+### Answer it yourself
+
+You can answer any open question, also before it comes to you:
+
+- **In the app:** the card of the parent shows a chip such as **1 question**. Click it to open **Details** at that subtask. **Subtasks** lists each subtask with its state, stage, pull request and summary. A subtask that asks has the badge **Asks the parent · 12m**: click it, type your answer and press **Send answer** (`⌘↵`). The subtask's own **Details** shows the question too, with **Answer**, and a **Subtask of T-0500** link to the parent.
+- **On the phone:** [Questions for a parent](/docs/guides/phone/#questions-for-a-parent) at the top of the task list.
+- **In a terminal:** `natamux reply`.
+
+Your answer goes to the subtask, and the parent's agent is told what you answered. If the parent's agent was faster, nothing is sent, and you see that it answered first.
+
 ## Done summary
 
 A subtask's agent reports its stage with a short summary of what it did, found and left:

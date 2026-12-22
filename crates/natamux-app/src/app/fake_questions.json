@@ -1,0 +1,253 @@
+{
+  "repos": [
+    {
+      "id": "shop",
+      "name": "shop",
+      "path": "/work/shop"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "T-0500",
+      "title": "Rework the orders export",
+      "state": "running",
+      "stage": "implement",
+      "repo": "shop",
+      "agent": "claude-code",
+      "createdAt": "2026-10-22T08:50:00.000Z",
+      "updatedAt": "2026-10-22T09:30:00.000Z",
+      "branch": "shop/t-0500-rework-the-orders-export",
+      "workspace": "/work/.natamux/worktrees/T-0500",
+      "stages": [
+        "spec",
+        "plan",
+        "implement",
+        "agent-review",
+        "review"
+      ],
+      "stageSince": "2026-10-22T09:00:00.000Z"
+    },
+    {
+      "id": "T-0501",
+      "title": "Write the new CSV format",
+      "state": "done",
+      "stage": "review",
+      "repo": "shop",
+      "agent": "claude-code",
+      "createdAt": "2026-10-22T08:50:00.000Z",
+      "updatedAt": "2026-10-22T09:06:00.000Z",
+      "parentId": "T-0500",
+      "branch": "shop/t-0501-write-the-new-csv-format",
+      "workspace": "/work/.natamux/worktrees/T-0501",
+      "stages": [
+        "spec",
+        "plan",
+        "implement",
+        "agent-review",
+        "review"
+      ],
+      "pr": "https://github.com/example/shop/pull/851",
+      "summary": "The new format has 14 columns and tests."
+    },
+    {
+      "id": "T-0502",
+      "title": "Write very large exports to disk in parts, so a report with a million orders does not run out of memory",
+      "state": "running",
+      "stage": "implement",
+      "repo": "shop",
+      "agent": "claude-code",
+      "createdAt": "2026-10-22T08:50:00.000Z",
+      "updatedAt": "2026-10-22T09:30:00.000Z",
+      "parentId": "T-0500",
+      "branch": "shop/t-0502-write-very-large-exports-to-disk-in-part",
+      "workspace": "/work/.natamux/worktrees/T-0502",
+      "stages": [
+        "spec",
+        "plan",
+        "implement",
+        "agent-review",
+        "review"
+      ]
+    },
+    {
+      "id": "T-0503",
+      "title": "Map the old columns",
+      "state": "idle",
+      "stage": "implement",
+      "repo": "shop",
+      "agent": "claude-code",
+      "createdAt": "2026-10-22T08:50:00.000Z",
+      "updatedAt": "2026-10-22T09:19:00.000Z",
+      "parentId": "T-0500",
+      "branch": "shop/t-0503-map-the-old-columns",
+      "workspace": "/work/.natamux/worktrees/T-0503",
+      "stages": [
+        "spec",
+        "plan",
+        "implement",
+        "agent-review",
+        "review"
+      ],
+      "questions": [
+        {
+          "id": "T-0503/q1",
+          "message": "Keep the old CSV columns, or drop them?",
+          "at": "2026-10-22T09:19:00.000Z"
+        }
+      ]
+    },
+    {
+      "id": "T-0504",
+      "title": "Test each time zone",
+      "state": "failed",
+      "stage": "implement",
+      "repo": "shop",
+      "agent": "claude-code",
+      "createdAt": "2026-10-22T08:50:00.000Z",
+      "updatedAt": "2026-10-22T09:23:00.000Z",
+      "parentId": "T-0500",
+      "branch": "shop/t-0504-test-each-time-zone",
+      "workspace": "/work/.natamux/worktrees/T-0504",
+      "stages": [
+        "spec",
+        "plan",
+        "implement",
+        "agent-review",
+        "review"
+      ]
+    },
+    {
+      "id": "T-0505",
+      "title": "Update the export guide",
+      "state": "ready",
+      "stage": "spec",
+      "repo": "shop",
+      "agent": "claude-code",
+      "createdAt": "2026-10-22T08:50:00.000Z",
+      "updatedAt": "2026-10-22T09:30:00.000Z",
+      "parentId": "T-0500",
+      "stages": [
+        "spec",
+        "plan",
+        "implement",
+        "agent-review",
+        "review"
+      ],
+      "dependsOn": [
+        "T-0502"
+      ]
+    }
+  ],
+  "events": {
+    "T-0503": [
+      {
+        "seq": 4,
+        "accepted": true,
+        "event": {
+          "taskId": "T-0503",
+          "source": "agent",
+          "type": "question.asked",
+          "at": "2026-10-22T09:19:00.000Z",
+          "payload": {
+            "id": "T-0503/q1",
+            "to": "parent",
+            "message": "Keep the old CSV columns, or drop them?"
+          }
+        }
+      }
+    ],
+    "T-0504": [
+      {
+        "seq": 5,
+        "accepted": true,
+        "event": {
+          "taskId": "T-0504",
+          "source": "system",
+          "type": "agent.failed",
+          "at": "2026-10-22T09:23:00.000Z",
+          "payload": {
+            "reason": "Plan limit reached. It resets at 15:00."
+          }
+        }
+      }
+    ]
+  },
+  "terminals": {
+    "T-0500": {
+      "terminals": [
+        "1"
+      ],
+      "agents": [
+        "1"
+      ],
+      "lanes": {
+        "1": {
+          "stage": "implement",
+          "state": "running",
+          "agent": "claude-code"
+        }
+      },
+      "programs": {
+        "1": "claude"
+      },
+      "restoring": {}
+    },
+    "T-0502": {
+      "terminals": [
+        "1"
+      ],
+      "agents": [
+        "1"
+      ],
+      "lanes": {
+        "1": {
+          "stage": "implement",
+          "state": "running",
+          "agent": "claude-code"
+        }
+      },
+      "programs": {
+        "1": "claude"
+      },
+      "restoring": {}
+    },
+    "T-0503": {
+      "terminals": [
+        "1"
+      ],
+      "agents": [
+        "1"
+      ],
+      "lanes": {
+        "1": {
+          "stage": "implement",
+          "state": "idle",
+          "agent": "claude-code"
+        }
+      },
+      "programs": {
+        "1": "claude"
+      },
+      "restoring": {}
+    },
+    "T-0504": {
+      "terminals": [
+        "1"
+      ],
+      "agents": [
+        "1"
+      ],
+      "lanes": {
+        "1": {
+          "stage": "implement",
+          "state": "failed",
+          "agent": "claude-code"
+        }
+      },
+      "programs": {
+        "1": "claude"
+      },
+      "restoring": {}
+    }
+  }
+}

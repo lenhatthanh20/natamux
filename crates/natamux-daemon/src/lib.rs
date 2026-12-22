@@ -78,10 +78,12 @@ pub mod http {
     pub mod terminal_socket;
 }
 pub mod mobile {
+    mod answers;
     mod approve;
     pub mod audit;
     pub mod devices;
     pub mod edge;
+    mod list;
     pub mod listener;
     mod new_task;
     mod page_files;
@@ -89,6 +91,7 @@ pub mod mobile {
     pub mod routes;
     mod screen;
     pub mod settings;
+    mod subtasks;
 }
 pub mod projects {
     pub mod errors;

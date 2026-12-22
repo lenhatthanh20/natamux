@@ -37,7 +37,7 @@ fn text(body: &Option<Value>, key: &str) -> Option<String> {
     body.as_ref()?.get(key)?.as_str().map(str::to_string)
 }
 
-fn question_error(error: &QuestionError) -> Answer {
+pub(crate) fn question_error(error: &QuestionError) -> Answer {
     let message = error.to_string();
     match error {
         QuestionError::NoParent(_) => error_answer(StatusCode::CONFLICT, "conflict", &message),

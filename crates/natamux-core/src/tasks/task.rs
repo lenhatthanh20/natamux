@@ -2,9 +2,11 @@
 //! or a new task must hold, with zod's defaults, fallbacks and texts.
 
 use natamux_proto::projects::repo::CONTEXT_SOURCE_TYPES;
+use natamux_proto::tasks::open_question::OpenQuestion;
 use natamux_proto::tasks::task::{
     CHECK_STATES, PULL_REQUEST_STATES, TASK_PRIORITIES, TASK_STATES, Task,
 };
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use crate::formats::{MODEL, REPO_ID, STAGE_ID, TASK_ID};
@@ -223,6 +225,9 @@ fn tail_fields(
     );
     put("issue", Some(caught_issue(get("issue"))));
     put("summary", get("summary").filter(|v| v.is_string()).cloned());
+    // Follows the log, so a bad value reads as none and the task still reads.
+    let questions = get("questions").filter(|v| Vec::<OpenQuestion>::deserialize(*v).is_ok());
+    put("questions", questions.cloned());
     for key in ["createdAt", "updatedAt"] {
         put(
             key,

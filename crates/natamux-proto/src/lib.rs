@@ -43,6 +43,7 @@ pub mod tasks {
     pub mod data_files;
     pub mod job;
     pub mod label_names;
+    pub mod open_question;
     pub mod ports;
     pub mod question;
     pub mod task;

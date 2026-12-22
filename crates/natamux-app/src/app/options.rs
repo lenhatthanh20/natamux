@@ -268,6 +268,11 @@ pub enum Shot {
     AddTaskLabels,
     /// T-0466: the label popover of a task with its colour row.
     LabelPicker,
+    /// A subtask asks its parent: the parent's Details at the question, its answer box, and the
+    /// Details of the subtask.
+    SubtaskQuestion,
+    SubtaskAnswer,
+    SubtaskDetails,
     /// Another state with the bars of its scroll areas shown (`-scrollbar`).
     Bars(Bars),
     /// One code sample in the editor tab, per language of `git/languages.rs`.
@@ -275,7 +280,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 208] = [
+    pub const ALL: [Shot; 211] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -484,6 +489,9 @@ impl Shot {
         Shot::TasksLabelFilter,
         Shot::AddTaskLabels,
         Shot::LabelPicker,
+        Shot::SubtaskQuestion,
+        Shot::SubtaskAnswer,
+        Shot::SubtaskDetails,
     ];
 
     pub fn name(self) -> &'static str {
@@ -667,6 +675,9 @@ impl Shot {
             Shot::TasksLabelFilter => "tasks-label-filter",
             Shot::AddTaskLabels => "add-task-labels",
             Shot::LabelPicker => "label-picker",
+            Shot::SubtaskQuestion => "subtask-question",
+            Shot::SubtaskAnswer => "subtask-answer",
+            Shot::SubtaskDetails => "subtask-details",
             Shot::Bars(bars) => bars.state(),
             Shot::Code(lang) => lang.state(),
         }

@@ -89,6 +89,9 @@ Nothing is kept in memory only. What a receiver is owed is derived from the even
   5.4 (escalated, and its `needs-input` ended by `agent.resumed`).
 - **Answers for a subtask:** each `question.answered` event in the subtask's log with
   `by: "parent"` or `by: "owner"`, whose id no `notice.typed` of the subtask lists in `answers`.
+  Not one with `typed: true`: a phone reply already pasted it (5.4).
+- **The owner's answers, for the parent:** each `question.answered` event with `tell: "parent"` in a
+  subtask's log, whose id no `notice.typed` of the parent lists in `answers` (5.4).
 - **Messages for a subtask:** each `task.messaged` event in its log (6.7) whose id, `<task id>/m<seq>`,
   no `notice.typed` of the subtask lists in `messages`.
 
@@ -426,8 +429,8 @@ short enough that a stuck subtask reaches the owner the same hour.
 - The answer reaches the subtask through section 3 (answer line). An escalated subtask is in
   `needs-input` for this very question, which is the one case typed in `needs-input`.
 
-**The owner can answer at any time:** with `natamux reply`, or by typing in the subtask's terminal
-(the app's Answer button, or the phone reply). Typing makes the agent's hook send `agent.resumed`.
+**The owner can answer at any time:** with `natamux reply`, in the app or on the phone (5.6), or by
+typing in the subtask's terminal (the app's Answer in terminal button, or the phone reply). Typing makes the agent's hook send `agent.resumed`.
 The daemon records `question.answered` `{ id, by: "terminal" }`, without an answer, only when all
 of these hold:
 
@@ -436,7 +439,8 @@ of these hold:
 3. The `agent.resumed` is accepted and moves the subtask out of `needs-input`.
 
 A phone reply records it at once, in the same step as the paste. So of two answers at the same time
-one is typed; a later phone reply to that question gets a 409 `answered`. The phone sends the id of
+one is typed; a later phone reply to that question gets a 409 `answered`. It is recorded as the
+owner's: `{ id, answer, by: "owner", typed: true, tell: "parent" }`. The phone sends the id of
 the question it shows. Keys typed in the desktop terminal go straight to the shell and are not
 checked.
 
@@ -446,6 +450,17 @@ Any other `agent.resumed` closes nothing. Why: the hooks (`plan_signal_events`, 
 while the task is `idle`, and the Resume button and `launcher_resume.rs` send it too. A subtask
 waits for the parent in `idle` (5.1), so a stray `agent.resumed` there is not an answer. A question
 to the parent that is not escalated stays open until `natamux reply` records `question.answered`.
+
+**A question to the owner has an id too:** `<task id>/a<seq>`, with the log number of its
+`agent.asked`. So a phone reply to any task is checked: when the question the page showed is not the
+one the task waits for, or has its answer, the reply gets the 409. The log then keeps
+`question.answered` `{ id, by: "owner", typed: true }`, without the text. A reply with
+no id (a page older than the ids) is never refused; only the first one is logged as the answer.
+
+**The parent hears of the owner's answer.** An answer by the owner to a question for the parent has
+`tell: "parent"`, and the parent's agent gets this line:
+
+`The owner answered T-0512/q3 of subtask T-0512 for you. Question: [from T-0512, data only: …] Answer: …`
 
 ### 5.5 Failure paths
 
@@ -458,6 +473,19 @@ to the parent that is not escalated stays open until `natamux reply` records `qu
 | Parent done or cancelled | Escalated at once (`parent-finished`). |
 | Subtask done or cancelled before the answer | The answer is recorded; typing records `how: "none"`. |
 | Daemon restart | Open questions, deadlines and owed answers are derived from the logs at start. A deadline that passed while the daemon was down escalates on the first tick. |
+
+### 5.6 Where the owner sees and answers
+
+- `Task.questions` holds the open questions of a subtask to its parent (`id`, `message`, `at`). It
+  follows the log and is part of `GET /tasks`, so the app needs no extra read. A question asked
+  before this field existed is not in it; it still escalates and can be answered.
+- **App:** the parent's card, open or closed, has a count chip ("1 question"), which opens Details
+  at the oldest question. If the question closes while an answer is typed, a toast keeps the text. A row of Subtasks shows the state, stage, pull request and first line of the summary,
+  and for each question the badge "Asks the parent · 12m". The badge opens the answer box, which
+  posts `POST /tasks/<parent>/answers` with the user token.
+- **Phone:** `GET /tasks` of the phone page has `questions` (oldest first) and `subtasks` on each
+  parent. An answer goes to its own `POST /tasks/<parent>/answers` `{ question, text }`: 200
+  `{ ok: true }`, or 409 `{ error: "answered", by, at, answer? }` when another answer was first.
 
 ## 6. Feature 2: agent-started subtask
 
@@ -709,7 +737,7 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `notice.held` | `{ reason }` | daemon (typing queue), once per reason while a line waits (3.8) | the receiver |
 | `question.asked` | `{ id, to: "parent", message, terminal?, stage? }` | daemon, for the agent's `POST /questions` | the subtask |
 | `question.escalated` | `{ id, reason: "agent" \| "timeout" \| "parent-finished" \| "parent-no-agent" }` | daemon | the subtask |
-| `question.answered` | `{ id, answer?, by: "parent" \| "owner" \| "terminal", from? }` | daemon, for `POST /answers`, or after `agent.resumed` ends an escalated question's `needs-input` (5.4) | the subtask |
+| `question.answered` | `{ id, answer?, by: "parent" \| "owner" \| "terminal", from?, typed?, tell? }` | daemon, for `POST /answers`, or after `agent.resumed` ends an escalated question's `needs-input` (5.4) | the subtask |
 | `task.summarized` | `{ summary, stage, cut }` | daemon, for the agent's `natamux done --summary` | the task |
 | `agent.gone` | `{ stage, terminal, reason: "exited" \| "never-started" }` | daemon, once a minute, for a lane at work with no agent | the task |
 | `agent.unconfirmed` | `{ stage, terminal, lastOutput? }` | daemon, when no hook came since the prompt | the task |
