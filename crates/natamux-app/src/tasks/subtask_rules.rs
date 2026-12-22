@@ -24,6 +24,24 @@ pub fn subtasks_of<'a, T: Borrow<Task>>(parent: &str, tasks: &'a [T]) -> Vec<&'a
     found
 }
 
+/// What the Cancel confirm of a parent says: a cancel does not stop its subtasks. None when it
+/// has no open one.
+pub fn keeps_working_text<T: Borrow<Task>>(parent: &str, tasks: &[T]) -> Option<String> {
+    let open: Vec<&str> = subtasks_of(parent, tasks)
+        .into_iter()
+        .filter(|task| !task.state.is_finished())
+        .map(|task| task.id.as_str())
+        .collect();
+    match open.as_slice() {
+        [] => None,
+        [one] => Some(format!("Its subtask {one} keeps working.")),
+        [rest @ .., last] => Some(format!(
+            "Its subtasks {} and {last} keep working.",
+            rest.join(", ")
+        )),
+    }
+}
+
 /// The open questions the Details of a task show: its own to its parent, and those of its
 /// subtasks to it.
 pub fn questions_about<'a, T: Borrow<Task>>(

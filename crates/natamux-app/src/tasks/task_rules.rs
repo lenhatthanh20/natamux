@@ -134,16 +134,17 @@ pub fn uncommitted_sentence(dirty: &[(String, usize)]) -> Option<String> {
     ))
 }
 
-/// What a cancel stops and what it keeps.
-pub fn cancel_task_description(has_workspace: bool) -> String {
+/// What a cancel stops and what it keeps. `subtasks`: the sentence on the open subtasks.
+pub fn cancel_task_description(has_workspace: bool, subtasks: Option<String>) -> String {
+    let subtasks = subtasks.map(|text| text + " ").unwrap_or_default();
     let last = "A cancelled task cannot be started again.";
     if has_workspace {
         format!(
             "The agent and its terminals stop now. \
-             The commits, the branch and the workspace stay. {last}"
+             The commits, the branch and the workspace stay. {subtasks}{last}"
         )
     } else {
-        last.into()
+        format!("{subtasks}{last}")
     }
 }
 
@@ -437,12 +438,12 @@ mod tests {
     #[test]
     fn says_what_stops_and_what_stays() {
         assert_eq!(
-            cancel_task_description(true),
+            cancel_task_description(true, None),
             "The agent and its terminals stop now. The commits, the branch and the workspace stay. \
              A cancelled task cannot be started again."
         );
         assert_eq!(
-            cancel_task_description(false),
+            cancel_task_description(false, None),
             "A cancelled task cannot be started again."
         );
     }
