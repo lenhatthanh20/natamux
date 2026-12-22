@@ -96,9 +96,13 @@ fn a_restart_names_the_drafts_and_then_the_running_tasks() {
 }
 
 #[gpui::test]
-fn restart_to_update_asks_while_a_task_runs(cx: &mut TestAppContext) {
+fn the_restart_question_names_a_running_task(cx: &mut TestAppContext) {
     let (root, _, cx) = root(cx);
-    root.update_in(cx, |root, window, cx| root.restart_to_update(window, cx));
+    // No update is ready in a test, so this asks without `restart_to_update`.
+    let asked = root.update_in(cx, |root, window, cx| {
+        root.ask_before_restart(window, cx, |_, _| {})
+    });
+    assert!(asked);
     cx.run_until_parked();
     let view = cx.update(|_, cx| DialogLayer::top_view(cx));
     let Ok(dialog) = view.expect("a dialog").downcast::<ConfirmDialog>() else {
@@ -110,4 +114,12 @@ fn restart_to_update_asks_while_a_task_runs(cx: &mut TestAppContext) {
         let rows = &dialog.confirm.rows;
         assert!(rows.iter().any(|(id, _)| id.as_ref() == "T-0146"));
     });
+}
+
+#[gpui::test]
+fn restart_to_update_with_no_ready_update_asks_nothing(cx: &mut TestAppContext) {
+    let (root, _, cx) = root(cx);
+    root.update_in(cx, |root, window, cx| root.restart_to_update(window, cx));
+    cx.run_until_parked();
+    assert!(cx.update(|_, cx| DialogLayer::top_view(cx)).is_none());
 }
