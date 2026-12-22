@@ -1,6 +1,7 @@
 //! The `natamux` command (also `nmx`) in Rust, phase 2 of docs/plan-rust-migration.md: every
 //! command of packages/cli, with the same output, exit codes and hook forwarder.
 
+mod access;
 mod args;
 pub mod ask_command;
 pub mod ci_approve;

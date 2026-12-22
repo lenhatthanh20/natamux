@@ -1,4 +1,4 @@
-//! Where the daemon is and how to sign in, as the `natamux` command finds it.
+//! Where the daemon is and how to sign in.
 
 use std::path::{Path, PathBuf};
 
@@ -8,11 +8,17 @@ use crate::error::ClientError;
 mod app_dir_var;
 pub use app_dir_var::{APP_DIR_VAR, app_dir, app_dir_for};
 
+#[path = "config_of_app.rs"]
+mod of_app;
+
 /// The daemon's fallback address when the app has no saved port.
 pub const DEFAULT_URL: &str = "http://127.0.0.1:4317";
 
 /// The app's daemon token, inside its user data folder.
 const APP_TOKEN_FILE: &str = "daemon-token";
+
+/// The port of the app's running daemon, beside the token. The app removes it when it quits.
+const APP_PORT_FILE: &str = "daemon-port";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -23,7 +29,7 @@ pub struct Config {
 
 impl Config {
     /// `NATAMUX_URL` and `NATAMUX_TOKEN`. Without them: the default address and the token of the
-    /// Natamux app on this machine, so the CLI finds the daemon that the app started.
+    /// Natamux app on this machine, so a client finds the daemon that the app started.
     /// In a task's terminal (`NATAMUX_TASK_ID` set), only `NATAMUX_TOKEN` counts: it is that task's
     /// agent token. The saved file is never read there, so an agent cannot pass a gate with the
     /// user's token; a person runs gate commands from the app or a terminal outside a task.
@@ -161,19 +167,24 @@ fn app_token_file() -> Option<PathBuf> {
 /// The app's user data folder: `NATAMUX_APP_DIR` when set, else the OS's app data folder plus
 /// "Natamux". The daemon's data folder is its `data` folder.
 pub fn app_folder() -> Option<PathBuf> {
-    match app_dir() {
+    app_folder_from(|name| std::env::var_os(name))
+}
+
+/// `app_folder` with the environment as a lookup.
+fn app_folder_from(var: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    match app_dir_for(std::env::consts::OS, &var) {
         Ok(Some(folder)) => return Some(folder),
         Err(_) => return None,
         Ok(None) => {}
     }
     let base = if cfg!(target_os = "macos") {
-        PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support")
+        PathBuf::from(var("HOME")?).join("Library/Application Support")
     } else if cfg!(windows) {
-        return windows_folder(|name| std::env::var_os(name), Path::exists);
+        return windows_folder(&var, Path::exists);
     } else {
-        std::env::var_os("XDG_CONFIG_HOME")
+        var("XDG_CONFIG_HOME")
             .map(PathBuf::from)
-            .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?
+            .or_else(|| Some(PathBuf::from(var("HOME")?).join(".config")))?
     };
     Some(base.join("Natamux"))
 }
@@ -202,7 +213,7 @@ pub fn windows_folder(
 }
 
 fn app_daemon_url() -> Option<String> {
-    let file = app_token_file()?.with_file_name("daemon-port");
+    let file = app_token_file()?.with_file_name(APP_PORT_FILE);
     url_from_port(&std::fs::read_to_string(file).ok()?)
 }
 

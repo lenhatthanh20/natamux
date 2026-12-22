@@ -22,7 +22,6 @@ natamux-update = { path = "../natamux-update" }
 pulldown-cmark.workspace = true
 regex.workspace = true
 serde_json.workspace = true
-sha2.workspace = true
 shlex.workspace = true
 theme = { package = "natamux-theme", path = "../natamux-theme" }
 tree-sitter.workspace = true
@@ -32,6 +31,8 @@ unicode-segmentation.workspace = true
 [dev-dependencies]
 # Builds a test language by hand (text_view/highlight_tests.rs).
 tree-sitter-json.workspace = true
+# Checks the bundled fonts (app/asset_table.rs).
+sha2.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 # The type a test renderer returns (components/kit_metrics.rs); the version gpui uses.
 image = { version = "0.25", default-features = false }

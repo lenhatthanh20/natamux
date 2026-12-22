@@ -161,7 +161,6 @@ mod components {
     pub mod toasts;
 }
 mod daemon {
-    pub mod health_proof;
     pub mod process;
     #[cfg(test)]
     mod process_tests;
