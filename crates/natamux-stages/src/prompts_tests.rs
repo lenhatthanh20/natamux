@@ -282,10 +282,10 @@ fn tells_the_agent_of_a_subtask_its_parent_and_how_to_ask_it() {
         let ask = "`natamux ask --to parent \"<question>\"`";
         assert!(prompt.contains(ask), "{prompt}");
         assert!(prompt.contains(FRAME_RULE), "{prompt}");
-        assert!(prompt.ends_with(DONE), "{prompt}");
+        assert!(prompt.ends_with(&format!("{SKILL}\n{DONE}")), "{prompt}");
     }
     let top = stage_prompt(&default_stage("implement"), &task(), false);
-    assert!(!top.contains("subtask"), "{top}");
+    assert!(!top.contains("is a subtask of"), "{top}");
 }
 
 // Cases of my own.
