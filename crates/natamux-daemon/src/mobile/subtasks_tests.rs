@@ -40,7 +40,11 @@ fn only_the_last_failure_says_why() {
         serde_json::from_value(stored).unwrap()
     };
     let mut events = vec![
-        event("agent.failed", true, json!({ "reason": "sign-in failed\n" })),
+        event(
+            "agent.failed",
+            true,
+            json!({ "reason": "sign-in failed\n" }),
+        ),
         event("git.committed", true, json!({})),
         event("agent.failed", false, json!({ "reason": "not this one" })),
     ];
