@@ -193,8 +193,8 @@
    {
     "path": "src/cart.ts",
     "status": "M",
-    "original": "export type Item = { price: number; count: number }\n\nexport function total(items: Item[]) {\n  return items.reduce((sum, item) => sum + item.price, 0)\n}\n",
-    "modified": "export type Item = { price: number; count: number }\n\n/** The price of every item, each as often as it is in the cart. */\nexport function total(items: Item[]) {\n  return items.reduce((sum, item) => sum + item.price * item.count, 0)\n}\n"
+    "original": "export type Item = { price: number }\n\nexport const total = (items: Item[]) => items.reduce((sum, item) => sum + item.price, 0)\n\nexport const fits = (bytes: number) => bytes <= 1_000_000\n",
+    "modified": "export type Item = { price: number }\n\nexport const total = (items: Item[]) => items.reduce((sum, item) => sum + item.price, 0)\n\nconst MAX_FILE_BYTES = 1_000_000\nexport const fits = (bytes: number) => bytes <= MAX_FILE_BYTES\n"
    }
   ],
   "T-0147": [
