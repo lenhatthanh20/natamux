@@ -3,7 +3,7 @@
 ## What an agent may do
 
 - An agent runs with the rights of the user. Natamux does not sandbox it. The worktree keeps tasks apart, it is not a wall.
-- `NATAMUX_TOKEN` in a task terminal is the token of that task. It reaches the task and its direct subtasks only. It cannot approve, skip or pass a stage, change project or security settings, approve project commands, turn on the phone page, or read other tasks.
+- `NATAMUX_TOKEN` in a task terminal is the token of that task. It reaches the task and its direct subtasks only. It cannot approve, skip or pass a stage, change project or security settings, approve project commands, turn on the phone page, or read or search other tasks.
 - Do not look for the token of the daemon and do not read files in the app folder to get around a 403. Do not clear `NATAMUX_TASK_ID` or `NATAMUX_TOKEN` either: the command would then act as the user.
 
 ## Project trust

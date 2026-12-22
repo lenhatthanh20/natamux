@@ -50,6 +50,7 @@ mod subtask_agent;
 mod symbol_usages;
 mod task_events;
 mod task_extras;
+mod task_search;
 mod tasks;
 mod workspaces;
 

@@ -136,6 +136,7 @@ pub async fn execute<T: Transport>(
         | Command::PurgeData(_) => Ok(()),
         Command::TaskCreate(task) => crate::task_execute::create_task(task, cx).await,
         Command::Subtask(subtask) => crate::subtask_command::run(subtask, cx).await,
+        Command::TaskSearch(search) => crate::search_command::run(search, cx).await,
         Command::TaskList { .. } | Command::TaskShow { .. } => read_tasks(command, cx).await,
         Command::EventSend {
             id,

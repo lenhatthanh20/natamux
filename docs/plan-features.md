@@ -101,6 +101,7 @@ Scope: tasks only. No sprints, no teams, no rosters, no diaries.
 | A GitHub issue for a task made in the app. Done: opened when the spec is approved (or with the pull request, or by hand), and the pull request body says `Closes #N`; `natamux task link` links a ticket elsewhere | v1 |
 | Import from Linear, Jira and others | Later |
 | Search and filter by state, label, agent | MVP |
+| Search the text of old tasks. Done: `natamux task search` scans the title, notes, summary and stage files, newest task first, with no index. For a person only, not for the agent token | v1 |
 
 State changes come from events first (agent finished, agent asked a question, CI failed, PR merged). A human can always override a state.
 

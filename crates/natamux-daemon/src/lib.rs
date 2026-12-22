@@ -184,6 +184,7 @@ pub mod tasks {
     pub mod records;
     mod records_ci;
     mod removal;
+    pub mod search;
     pub mod service;
     pub mod step_memo;
     pub mod store;

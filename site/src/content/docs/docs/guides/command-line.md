@@ -28,6 +28,9 @@ nmx task create "ABC-12: Fix the date picker" --attach picker.png
 nmx task create "Add the profile page" --depends-on T-0004 --depends-on T-0005
 
 nmx task list --state needs-input
+
+# An old task, by a line of its notes, spec or review
+nmx task search "daemon restart"
 ```
 
 Start a task with an agent, in its own worktree:

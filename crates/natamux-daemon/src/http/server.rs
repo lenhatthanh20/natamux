@@ -1,5 +1,4 @@
-//! The HTTP server (`server.ts`): `/api` stripped, the token checked, then the route. Routes not
-//! ported yet answer 404 in Fastify's shape.
+//! The HTTP server: `/api` stripped, the token checked, then the route, or a 404 as Fastify's.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -226,6 +225,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
             agents::post_hook(request, state, who, agent.to_string(), query.to_string()).await
         }
         (&Method::GET, ["tasks"]) => tasks::list_tasks(state, query_value(query, "state")).await,
+        (&Method::GET, ["search"]) => tasks::search(state, query).await,
         (&Method::GET, ["templates"]) => tasks::list_templates(state).await,
         (&Method::GET, ["tasks", id]) => tasks::get_task(state, id.to_string()).await,
         (&Method::DELETE, ["tasks", id]) => tasks::delete_task(state, id.to_string(), query).await,

@@ -110,6 +110,8 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("PUT", "security"),
     // The bundle shows the security state an agent could plan around.
     ("GET", "support-bundle"),
+    // It reads the text of every task.
+    ("GET", "search"),
     // Saved templates and plan limits have no task to cut them to.
     ("GET", "templates"),
     ("GET", "limits"),
