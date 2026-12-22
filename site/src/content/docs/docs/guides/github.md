@@ -108,7 +108,10 @@ While a dashboard or the app is connected, Natamux runs `gh api graphql` for ope
 
 - The pull request link.
 - A summary such as `open, checks pass`, `open, checks fail` or `draft, checks running`.
+- When the last check failed, why, and how old the summary is, such as `Last checked 52m ago: GitHub CLI failed: error connecting to api.github.com`.
 - **Check now**, to ask at once.
+
+The failure line is about the whole project. It shows only on a pull request that is not merged or closed, and goes away on the next check that works. When no check worked since the daemon started, the line says `Not checked since the daemon started:` and the error. Natamux tries again within 5 minutes while a dashboard or the app is connected.
 
 When the pull request is merged and the task is at review or later, the task moves to Done.
 

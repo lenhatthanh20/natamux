@@ -274,6 +274,7 @@ fn bumped(before: Generations, after: Generations) -> Vec<Part> {
         Part::Link,
         Part::Events,
         Part::View,
+        Part::GitHub,
     ];
     all.into_iter()
         .filter(|&part| before.get(part) != after.get(part))
@@ -301,6 +302,18 @@ fn bumps_only_the_parts_an_event_changed() {
     check(&mut data, fetch, &[Part::Preparing]);
     let refused = DashboardEvent::Status(LinkStatus::Refused);
     check(&mut data, refused, &[Part::Link]);
+    // A failed GitHub check comes with the projects, which did not change.
+    let failure = GitHubFailure {
+        error: "HTTP 502".into(),
+        last_good_at: None,
+    };
+    let failed = DashboardEvent::Repos {
+        repos: Vec::new(),
+        worktrees_dir: None,
+        github_failures: [("default".to_string(), failure)].into(),
+    };
+    check(&mut data, failed.clone(), &[Part::GitHub]);
+    check(&mut data, failed, &[]);
 
     let before = data.gens;
     data.set_events("T-1", "b", Vec::new());

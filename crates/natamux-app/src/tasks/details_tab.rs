@@ -20,8 +20,8 @@ use crate::components::menu::icon_entry;
 use crate::tasks::details_commands::{OnCommand, PanelCommand};
 use crate::tasks::details_rules::{
     NO_NOTES, NO_WORKSPACE, PORTS_HINT, agent_button, background_quiet_banner,
-    details_start_branch, ports_text, pull_request_label, pull_request_summary, quiet_banner,
-    waits_for_text,
+    details_start_branch, github_failure, github_failure_text, ports_text, pull_request_label,
+    pull_request_summary, quiet_banner, waits_for_text,
 };
 use crate::tasks::task_attention::is_quiet;
 use crate::tasks::task_rules::{actions_for, agent_action, context_text};
@@ -428,6 +428,8 @@ impl DetailsPanel {
         let url = task.pr.clone().unwrap_or_default();
         let link = url.clone();
         let busy = self.shown.as_ref().is_some_and(|shown| shown.busy);
+        let failure = github_failure(task, &self.dashboard.read(cx).data.github_failures)
+            .map(|failure| github_failure_text(failure, now_ms(), 0));
         DetailSection::new(
             "pull-request",
             "Pull request",
@@ -445,6 +447,11 @@ impl DetailsPanel {
             Label::new(summary)
                 .size(LabelSize::Small)
                 .color(Color::Muted)
+        }))
+        .children(failure.map(|text| {
+            Label::new(text)
+                .size(LabelSize::Small)
+                .color(Color::Warning)
         }))
         .child(
             busy_button(
