@@ -7,6 +7,13 @@ use natamux_proto::stages::catalog::default_pipeline;
 
 const SKILL: &str = include_str!("../../../plugins/natamux/skills/natamux-task/SKILL.md");
 
+/// The skill as an agent runs it: with its task id for the variable.
+fn skill() -> String {
+    SKILL
+        .replace('\r', "")
+        .replace("$NATAMUX_TASK_ID", "T-0001")
+}
+
 /// The words of each command line in `text`, as a shell reads them: double quotes hold spaces
 /// and line breaks.
 fn command_lines(text: &str) -> Vec<Vec<String>> {
@@ -49,10 +56,7 @@ fn commands_in(markdown: &str) -> Vec<Vec<String>> {
 
 #[test]
 fn every_command_in_the_skill_parses() {
-    let skill = SKILL
-        .replace('\r', "")
-        .replace("$NATAMUX_TASK_ID", "T-0001");
-    let commands = commands_in(&skill);
+    let commands = commands_in(&skill());
     for words in &commands {
         let parsed = parse_command(words);
         assert!(
@@ -88,9 +92,8 @@ fn the_stages_in_the_skill_are_in_the_default_pipeline() {
         .flat_map(|step| step.stages())
         .map(|stage| stage.id.as_str())
         .collect();
-    let skill = SKILL.replace('\r', "");
     let mut read = 0;
-    for words in commands_in(&skill) {
+    for words in commands_in(&skill()) {
         let Ok(Command::TaskCreate(task)) = parse_command(&words) else {
             continue;
         };
