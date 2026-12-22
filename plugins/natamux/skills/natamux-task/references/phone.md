@@ -1,0 +1,31 @@
+# The phone page
+
+The daemon can serve a small web page for a phone on the user's private network. It is off by default. There is no app store app and no Natamux server.
+
+## Set up
+
+A person does this in the app, or in a terminal outside a task. The token of a task gets 403.
+
+1. Connect the phone and the computer with Tailscale (or Headscale, WireGuard). On a work computer, ask IT first.
+2. Open **Settings > Phone**, copy the `tailscale serve` command and run it once.
+3. Turn **Phone page** on and add the host name, such as `mac.tail1234.ts.net`, to **Allowed host names**.
+4. Click **Pair phone**. Open the address on the phone and type the code. It works once, for 5 minutes.
+
+The same with commands: `natamux mobile on --host mac.tail1234.ts.net`, `natamux mobile pair`, `natamux mobile devices`, `natamux mobile off`.
+
+## What it can do
+
+- List the open tasks that have a workspace, the ones that need the user first.
+- Show the last 300 lines of each terminal, and the stage files.
+- Reply to an agent, answer a question of a subtask, approve a stage that waits, or send it back.
+- Start a task in a project that is approved on the computer.
+
+It cannot delete tasks, edit files, type keys, use git, or change settings. It sends no push notifications.
+
+## Problems
+
+- Lost phone: **Settings > Phone > Paired phones > Revoke**.
+- Strict mode keeps the page off.
+- 5 wrong codes: pairing is closed for 60 seconds.
+- 403 on the phone: the host name is not in **Allowed host names**, or the request came through `tailscale funnel`, which is refused.
+- After an update of the app, reload the page on the phone.

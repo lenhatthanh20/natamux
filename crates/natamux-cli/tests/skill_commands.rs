@@ -1,17 +1,66 @@
-//! The skill of the plugin teaches agents `natamux` commands: each one must still parse, so a
-//! renamed command or option fails here.
+//! `natamux skill` and its pages, which are also the skill of the plugin. They teach agents
+//! `natamux` commands: each one must still parse, so a renamed command or option fails here.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod support;
+
 use natamux_cli::command::{Command, parse_command};
+use natamux_cli::run::{EXIT_OK, EXIT_USAGE, Env};
+use natamux_cli::skill_command::TOPICS;
 use natamux_proto::stages::catalog::default_pipeline;
+use support::*;
 
-const SKILL: &str = include_str!("../../../plugins/natamux/skills/natamux-task/SKILL.md");
+/// A page as an agent gets it, without a token and without the daemon.
+fn page(argv: &[&str]) -> String {
+    let result = run_plain(argv, Env::default());
+    assert_eq!(result.code, EXIT_OK, "{argv:?}: {}", result.stderr);
+    assert!(result.calls.is_empty());
+    assert!(result.stdout.starts_with("# "), "{argv:?} has front matter");
+    result.stdout
+}
 
-/// The skill as an agent runs it: with its task id for the variable.
-fn skill() -> String {
-    SKILL
-        .replace('\r', "")
-        .replace("$NATAMUX_TASK_ID", "T-0001")
+/// Every page as an agent runs it: with its task id for the variable.
+fn pages() -> Vec<(&'static str, String)> {
+    let mut pages = vec![("task", page(&["skill"]))];
+    pages.extend(TOPICS.iter().map(|t| (t.name, page(&["skill", t.name]))));
+    for (_, text) in &mut pages {
+        *text = text.replace("$NATAMUX_TASK_ID", "T-0001");
+    }
+    pages
+}
+
+/// The pages an agent acts on; the others also hold commands for the user.
+fn agent_pages() -> String {
+    let own = |name: &str| ["task", "subtasks"].contains(&name);
+    let pages = pages().into_iter().filter(|(name, _)| own(name));
+    pages.map(|(_, text)| text).collect()
+}
+
+#[test]
+fn the_first_page_names_every_topic() {
+    let first = page(&["skill"]);
+    for topic in &TOPICS {
+        let command = format!("`natamux skill {}`", topic.name);
+        assert!(first.contains(&command), "{command}");
+    }
+}
+
+#[test]
+fn an_unknown_topic_names_the_known_ones() {
+    let result = run_plain(&["skill", "nope"], Env::default());
+    assert_eq!(result.code, EXIT_USAGE);
+    assert!(result.stderr.contains("subtasks, stages, config"));
+}
+
+/// Regression test: the skill told agents to make a follow-up task, which the daemon refuses: the
+/// token of a task makes subtasks of that task only.
+#[test]
+fn an_agent_is_told_to_make_subtasks_only() {
+    for words in commands_in(&agent_pages()) {
+        if let Ok(Command::TaskCreate(task)) = parse_command(&words) {
+            assert_eq!(task.parent_id.as_deref(), Some("T-0001"), "{words:?}");
+        }
+    }
 }
 
 /// The words of each command line in `text`, as a shell reads them: double quotes hold spaces
@@ -56,16 +105,18 @@ fn commands_in(markdown: &str) -> Vec<Vec<String>> {
 
 #[test]
 fn every_command_in_the_skill_parses() {
-    let commands = commands_in(&skill());
-    for words in &commands {
-        let parsed = parse_command(words);
-        assert!(
-            parsed.is_ok_and(|command| command != Command::Help),
-            "the skill names a command that does not exist: natamux {}",
-            words.join(" ")
-        );
+    for (name, text) in pages() {
+        for words in commands_in(&text) {
+            let parsed = parse_command(&words);
+            assert!(
+                words == ["help"] || parsed.is_ok_and(|command| command != Command::Help),
+                "{name} names a command that does not exist: natamux {}",
+                words.join(" ")
+            );
+        }
     }
-    // The commands of the delegation section are read at all.
+    // The commands of the delegation page are read at all.
+    let commands = commands_in(&agent_pages());
     for word in [
         "--parent",
         "--start",
@@ -93,10 +144,14 @@ fn the_stages_in_the_skill_are_in_the_default_pipeline() {
         .map(|stage| stage.id.as_str())
         .collect();
     let mut read = 0;
-    for words in commands_in(&skill()) {
+    for words in commands_in(&agent_pages()) {
         let Ok(Command::TaskCreate(task)) = parse_command(&words) else {
             continue;
         };
+        // Without the context stage, a subtask never reads its brief.
+        if let Some(stages) = &task.stages {
+            assert!(stages.iter().any(|id| id == "context"), "{stages:?}");
+        }
         for id in task.stages.unwrap_or_default() {
             assert!(known.contains(&id.as_str()), "{id} is not in {known:?}");
             read += 1;
@@ -116,9 +171,9 @@ fn a_command_that_was_renamed_is_found() {
 /// One level only: a subtask must not be told to make subtasks.
 #[test]
 fn the_skill_teaches_delegation_to_a_parent_only() {
-    let (_, section) = SKILL.split_once("## Delegate work").unwrap();
-    let section = section.split("\n## ").next().unwrap();
-    for text in ["One level only", "end your turn", "Never poll", "data only"] {
-        assert!(section.contains(text), "{text}");
+    for text in [page(&["skill"]), page(&["skill", "subtasks"])] {
+        for said in ["One level only", "end your turn", "Never poll", "data only"] {
+            assert!(text.contains(said), "{said}");
+        }
     }
 }

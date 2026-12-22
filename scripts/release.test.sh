@@ -128,6 +128,9 @@ check "version $version looks like X.Y.Z" '[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]
 for manifest in crates/*/Cargo.toml; do
   check "$manifest is $version" '[ "$(rust_version_of "$manifest")" = "$version" ]'
 done
+# Claude Code updates an installed plugin only when its version changes.
+check "the Claude Code plugin is $version" \
+  'grep -qF "\"version\": \"$version\"" plugins/natamux/.claude-plugin/plugin.json'
 check "the macOS bundle is $version" '[ "$(bundle_version)" = "$version" ]'
 # Without these keys macOS denies a program in a Natamux terminal with no prompt. Same set as Ghostty.
 usage_keys="AppleEvents BluetoothAlways Calendars Camera Contacts LocalNetwork Location Microphone Motion

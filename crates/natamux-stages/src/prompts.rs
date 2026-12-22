@@ -17,6 +17,10 @@ use crate::issue::{ISSUE_NOTE, fenced, imported_url};
 /// A prompt of your own may say when not to run it, for example after a send back.
 pub const DONE: &str = "When you are done, run `natamux done --summary \"<what you did, found and left, in 3 sentences>\"`, unless the steps above say not to.";
 
+/// For every agent, as only Claude Code can have the plugin with the skill. The page is read on
+/// demand: it is too long for each prompt.
+pub const SKILL: &str = "For how Natamux works (subtasks, questions, stages, .natamux.json, the app), run `natamux skill`.";
+
 /// Claude Code runs a workflow only when the prompt asks for one in words; "ultracode" is its
 /// keyword for that.
 pub const WORKFLOW_LINE: &str = "ultracode: run this stage as a workflow. Split the work across sub-agents, and check the result before you finish.";
@@ -101,7 +105,7 @@ pub fn stage_prompt(stage: &Stage, task: &Task, workflow: bool) -> String {
         lines.push(WORKFLOW_LINE.to_string());
     }
     lines.extend(task.parent_id.as_deref().map(subtask_note));
-    lines.push(DONE.to_string());
+    lines.extend([SKILL, DONE].map(String::from));
     lines.join("\n")
 }
 
@@ -126,7 +130,7 @@ pub fn context_prompt(
     let mut lines = vec![fill(&ask, &values(task, &title))];
     lines.extend(attachment_lines(attachments));
     lines.extend(task.parent_id.as_deref().map(subtask_note));
-    lines.push(DONE.to_string());
+    lines.extend([SKILL, DONE].map(String::from));
     lines.join("\n")
 }
 

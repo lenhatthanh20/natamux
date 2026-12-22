@@ -1,12 +1,12 @@
 # Natamux plugin for Claude Code
 
-A skill that teaches Claude Code to work inside a Natamux task with the `natamux` CLI: read the task, work stage by stage, ask the user, report each stage done with `natamux done`, split work into subtasks, file follow-up tasks.
+A skill that teaches Claude Code to work inside a Natamux task with the `natamux` CLI: read the task, work stage by stage, ask the user, report each stage done, split work into subtasks. Its other pages explain the app: stages, `.natamux.json`, GitHub, the phone page, security, troubleshooting.
 
-Install, in Claude Code:
+You do not need it for tasks: the `natamux` command holds the same pages (`natamux skill`), and the prompt of each stage tells every agent about it. Install the plugin when you want Claude Code to find the skill by itself, also outside a task:
 
 ```
 /plugin marketplace add lenhatthanh20/natamux
 /plugin install natamux@natamux
 ```
 
-The skill only matters in a session that Natamux started (it sets `NATAMUX_TASK_ID`). The CLI must be on the `PATH`, with `NATAMUX_TOKEN` and `NATAMUX_URL` set; Natamux's terminals set them.
+The pages are in `skills/natamux-task/`. `crates/natamux-cli/src/skill_command.rs` builds them into the command. The plugin has the version of the app.

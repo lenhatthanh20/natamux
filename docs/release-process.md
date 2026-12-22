@@ -15,7 +15,7 @@ It does steps 2 to 5: it asks before it makes and pushes the signed tag, waits f
 
 ## Steps
 
-1. On a branch: set the version in every `crates/*/Cargo.toml`, `Cargo.lock`, the macOS app bundle, and the homepage. Write `docs/releases/vX.Y.Z.md` and the changelog section (the docs skill says how). `scripts/release.test.sh` and the required Rust checks must pass on the pull request. Merge to `main`.
+1. On a branch: set the version in every `crates/*/Cargo.toml`, `Cargo.lock`, the macOS app bundle, `plugins/natamux/.claude-plugin/plugin.json`, and the homepage. Write `docs/releases/vX.Y.Z.md` and the changelog section (the docs skill says how). `scripts/release.test.sh` and the required Rust checks must pass on the pull request. Merge to `main`.
    The `main` push with the new release note warms the Intel macOS build cache. Run `gh workflow run release.yml --ref main -f tag=main -f publish=false`, then wait for that Release run to pass before tagging. A dry run (`publish=false`) may reuse compiled output from the Intel and Windows caches. A run that publishes (a tag push) is a clean build: it restores no `target` folder and no file times, only the cargo download folders that `Cargo.lock` checksums. A cargo version bump or a change of `Cargo.lock` needs `THIRD-PARTY-RUST.md` made again: the `supply-chain` job runs `cargo about generate --locked --fail about.hbs`, fails on a difference and uploads the made file as the artifact `third-party-rust`. Replace the file from it.
 2. A release tag must be on `main`: the Release run fails when the tagged commit is not on `main`. Tag the merge commit with a tag signed by your SSH key (see [The tag key](#the-tag-key)) and push it:
 

@@ -1,0 +1,28 @@
+# Troubleshooting
+
+Look first at the history of the task: `natamux events T-0001`, or **Details > Activity**. The log of the daemon is `logs/daemon.log` in the app folder (see `natamux skill security`).
+
+| What happens | Do this |
+|---|---|
+| `NATAMUX_TOKEN is not set` | The command runs outside a Natamux terminal. Run it in the terminal of the task |
+| 403 from a command | The token of a task may not do this. A person does it in the app |
+| `natamux done` is refused | The stage of this terminal does not run now, for example after it sent the task back. End your turn |
+| A check fails again and again | Read the reasons in **Progress > Show evidence**. After two failures the task waits: the user fixes it and clicks **Mark as done**, or **Approve anyway** |
+| The task stays idle | The agent ended its turn without `natamux done`. Type in the terminal, or click **Resume** |
+| The state does not follow the agent | The agent was started by hand, or its hooks did not load. Use **Start agent**. Check `command -v natamux`. Behind a proxy, add `127.0.0.1` to `NO_PROXY` |
+| `command not found` for an agent | Install the agent and log in once, then restart Natamux. Another path: `NATAMUX_CLAUDE_COMMAND` (one variable per agent) |
+| "The agent ended right after it started" | Read the terminal: not logged in, a wrong word in the arguments, or a version that is too old |
+| A stage stays ready | It waits for a dependency, an open subtask, a free slot (`agents.maxRunningAgents`) or the setup script. The activity list says which |
+| Automated tests does not start | A stage of the group before it still waits for approval |
+| Review sends the task back without end | Set `agents.maxSendBacks`, for example to 2 |
+| A subtask does not answer | Run `natamux task show T-0512` once, then tell it what to do with `natamux task tell T-0512 "Go on with step 2."` |
+| Notices do not reach the parent | They wait while its agent works, asks the user, or has unsent text in its prompt. The activity list says why |
+| The workspace cannot be removed | It has uncommitted files. Commit or discard them |
+| "unable to read tree" | The repository lost objects: `git fetch --refetch origin` in the project folder |
+| Push or Create PR fails | Check `gh auth status`. In offline mode both are off |
+| CI check: no run starts | The CI workflow must run on pushes to `natamux-ci/**` |
+| `.natamux.json` has no effect | The file has an error (open **Settings** of the project), or it was changed only in a worktree |
+| Port 4317 is taken | The app picks another port. Outside a task, set `NATAMUX_URL` to it |
+| macOS or Windows blocks the app | https://natamux.dev/docs/help/troubleshooting/ |
+
+Still broken: the user can open an issue at https://github.com/lenhatthanh20/natamux/issues

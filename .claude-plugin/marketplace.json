@@ -5,7 +5,7 @@
     {
       "name": "natamux",
       "source": "./plugins/natamux",
-      "description": "Lets Claude Code work inside a Natamux task: read it, ask the user, report done, file follow-up tasks."
+      "description": "Teaches Claude Code to work inside a Natamux task and how the app works: stages, subtasks, .natamux.json, the phone page, troubleshooting."
     }
   ]
 }

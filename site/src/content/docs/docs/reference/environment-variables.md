@@ -46,7 +46,7 @@ See [Agents](/docs/agents/claude-code/) for how each agent is started. **Generat
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NATAMUX_TOKEN` | none | The daemon's token. Required, except for `hooks`, `hook`, `purge-data` and `help`. The CLI does not read the desktop app's saved token: for the app's daemon, read it from the app's `daemon-token` file (see [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell)) |
+| `NATAMUX_TOKEN` | none | The daemon's token. Required, except for `hooks`, `hook`, `purge-data`, `skill` and `help`. The CLI does not read the desktop app's saved token: for the app's daemon, read it from the app's `daemon-token` file (see [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell)) |
 | `NATAMUX_URL` | `http://127.0.0.1:4317` | The daemon's address. The CLI does not read the app's saved port: when the app uses another port, set this. It must start with `http://` (`https://` is refused). It can name any host, and the token then goes there in clear text |
 | `NATAMUX_TASK_ID` | none | The task for `ask`, `done`, `task show` and `hook`, and the project of `task create` |
 | `NATAMUX_TERMINAL` | none | The terminal of the task |
