@@ -112,49 +112,23 @@ fn says_the_agent_stopped_when_nothing_asked_since_it_started() {
     );
 }
 
-// lib/__tests__/pull-request.test.ts
-
-#[test]
-fn reads_the_number_from_the_address() {
-    assert_eq!(pull_request_number("https://github.com/o/r/pull/12"), "#12");
-    assert_eq!(pull_request_number("https://example.com/x"), "Pull request");
-}
-
-#[test]
-fn says_the_state_and_the_checks() {
-    let status = |state: &str, checks: &str| PullRequestStatus {
-        state: state.into(),
-        checks: checks.into(),
-        ..PullRequestStatus::default()
-    };
-    assert_eq!(pull_request_summary(None), None);
-    assert_eq!(
-        pull_request_summary(Some(&status("open", "failing"))).as_deref(),
-        Some("open, checks fail")
-    );
-    assert_eq!(
-        pull_request_summary(Some(&status("merged", "none"))).as_deref(),
-        Some("merged")
-    );
-}
-
 // Sidebar rules of WorkspaceList.tsx and WorkspaceRow.tsx
 
 #[test]
 fn offers_add_subtask_only_to_a_task_with_no_parent() {
     let parent = task(TaskState::Running);
-    assert!(labels_of(&row_menu(&parent, false)).contains(&"Add subtask…"));
+    assert!(labels_of(&row_menu(&parent, false, true)).contains(&"Add subtask…"));
     let child = Task {
         parent_id: Some("T-0009".into()),
         ..task(TaskState::Running)
     };
-    assert!(!labels_of(&row_menu(&child, false)).contains(&"Add subtask…"));
+    assert!(!labels_of(&row_menu(&child, false, true)).contains(&"Add subtask…"));
 }
 
 #[test]
 fn row_menu_puts_the_destructive_items_last() {
     assert_eq!(
-        labels_of(&row_menu(&task(TaskState::Done), true)),
+        labels_of(&row_menu(&task(TaskState::Done), true, true)),
         [
             "View changes",
             "Rename",
@@ -163,6 +137,7 @@ fn row_menu_puts_the_destructive_items_last() {
             "Unpin",
             "Copy branch name",
             "Copy folder path",
+            REVEAL_LABEL,
             "-",
             "Remove workspace",
             "Delete task"
@@ -171,8 +146,25 @@ fn row_menu_puts_the_destructive_items_last() {
 }
 
 #[test]
+fn reveal_is_off_when_the_folder_is_not_on_this_machine() {
+    for can_reveal in [true, false] {
+        let off = row_menu(&task(TaskState::Running), false, can_reveal)
+            .into_iter()
+            .find_map(|menu_item| match menu_item {
+                MenuItem::Item {
+                    command: RowCommand::RevealFolder,
+                    disabled,
+                    ..
+                } => Some(disabled),
+                _ => None,
+            });
+        assert_eq!(off, Some(!can_reveal));
+    }
+}
+
+#[test]
 fn offers_cancel_task_before_remove_workspace_only_while_the_task_is_not_finished() {
-    let menu = labels_of(&row_menu(&task(TaskState::Running), false));
+    let menu = labels_of(&row_menu(&task(TaskState::Running), false, true));
     let cancel = menu.iter().position(|label| *label == "Cancel task");
     assert_eq!(
         cancel,
@@ -184,9 +176,9 @@ fn offers_cancel_task_before_remove_workspace_only_while_the_task_is_not_finishe
         parent_id: Some("T-0002".into()),
         ..task(TaskState::Draft)
     };
-    assert!(labels_of(&row_menu(&bare, false)).contains(&"Cancel task"));
+    assert!(labels_of(&row_menu(&bare, false, true)).contains(&"Cancel task"));
     for state in [TaskState::Done, TaskState::Cancelled] {
-        assert!(!labels_of(&row_menu(&task(state), false)).contains(&"Cancel task"));
+        assert!(!labels_of(&row_menu(&task(state), false, true)).contains(&"Cancel task"));
     }
 }
 
@@ -196,9 +188,9 @@ fn offers_view_changes_only_with_a_workspace() {
         workspace: None,
         ..task(TaskState::Draft)
     };
-    assert!(!labels_of(&row_menu(&no_workspace, false)).contains(&"View changes"));
+    assert!(!labels_of(&row_menu(&no_workspace, false, true)).contains(&"View changes"));
     assert_eq!(
-        labels_of(&row_menu(&task(TaskState::Running), false))[0],
+        labels_of(&row_menu(&task(TaskState::Running), false, true))[0],
         "View changes"
     );
 }
@@ -220,7 +212,7 @@ fn offers_labels_with_the_tag_icon_to_every_task() {
         hint: None,
     };
     for task in [task(TaskState::Running), child] {
-        assert!(row_menu(&task, false).contains(&item), "{}", task.id);
+        assert!(row_menu(&task, false, true).contains(&item), "{}", task.id);
     }
 }
 
@@ -230,7 +222,7 @@ fn copy_branch_name_is_off_without_a_branch() {
         branch: None,
         ..task(TaskState::Draft)
     };
-    let copy = row_menu(&no_branch, false)
+    let copy = row_menu(&no_branch, false, true)
         .into_iter()
         .find(|menu_item| {
             matches!(
@@ -474,9 +466,9 @@ fn the_row_tooltip_masks_a_blurred_project() {
 
 #[test]
 fn a_task_that_needs_input_has_answer_first_in_its_menu() {
-    let menu = labels_of(&row_menu(&task(TaskState::NeedsInput), false));
+    let menu = labels_of(&row_menu(&task(TaskState::NeedsInput), false, true));
     assert_eq!(menu[0], "Answer");
-    assert!(!labels_of(&row_menu(&task(TaskState::Failed), false)).contains(&"Answer"));
+    assert!(!labels_of(&row_menu(&task(TaskState::Failed), false, true)).contains(&"Answer"));
 }
 
 #[test]
@@ -508,8 +500,8 @@ fn ids_of<C>(items: &[MenuItem<C>]) -> Vec<&'static str> {
 #[test]
 fn every_row_and_project_menu_item_is_a_command_of_the_registry() {
     let running = task(TaskState::Running);
-    let mut ids = ids_of(&row_menu(&running, false));
-    ids.extend(ids_of(&row_menu(&running, true)));
+    let mut ids = ids_of(&row_menu(&running, false, true));
+    ids.extend(ids_of(&row_menu(&running, true, true)));
     let full = ProjectMenuInput {
         finished: 2,
         first: false,

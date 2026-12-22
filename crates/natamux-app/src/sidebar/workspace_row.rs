@@ -20,10 +20,9 @@ use crate::components::glyph::StateGlyph;
 use crate::components::shape::ShapeSize;
 use crate::sidebar::card_rules::waiting_of;
 use crate::sidebar::comet::comet_of;
+use crate::sidebar::pull_request_text::pull_request_summary;
 use crate::sidebar::shell_rows::{ShellRow, shell_row_name, shell_tag};
-use crate::sidebar::sidebar_text::{
-    RowTip, card_line, pull_request_summary, row_tooltip, short_reason, step_text,
-};
+use crate::sidebar::sidebar_text::{RowTip, card_line, row_tooltip, short_reason, step_text};
 use crate::sidebar::sidebar_tree::{RowTier, SubtaskCount, row_tier};
 use crate::sidebar::workspace_groups::DEFAULT_REPO_ID;
 use crate::tasks::pull_request_need::{pull_request_need, pull_request_reason};

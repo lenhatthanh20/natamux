@@ -5,8 +5,9 @@ use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 
 use crate::sidebar::comet::comet_of;
+use crate::sidebar::pull_request_text::pull_request_number;
 use crate::sidebar::shell_rows::{ShellRow, task_glyph_state};
-use crate::sidebar::sidebar_text::{card_line, pull_request_number, step_text};
+use crate::sidebar::sidebar_text::{card_line, step_text};
 use crate::sidebar::sidebar_tree::{
     Folds, RowTier, StepRef, is_fold_open, row_tier, stage_label, stage_name, steps_of, with_fold,
 };

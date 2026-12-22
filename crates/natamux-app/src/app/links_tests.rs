@@ -87,3 +87,24 @@ fn opens_only_a_plain_html_file() {
     }
     std::fs::remove_dir_all(&folder).ok();
 }
+
+#[test]
+fn reveals_only_a_path_that_is_on_this_machine() {
+    let here = env!("CARGO_MANIFEST_DIR");
+    let local = "http://127.0.0.1:4317";
+    for url in [local, "http://localhost:4317/api", "http://[::1]:4317"] {
+        let shown = revealable(Some(url), Some(here));
+        assert_eq!(shown, Some(PathBuf::from(here)), "{url}");
+    }
+    for url in [
+        "http://10.0.0.2:4317",
+        "http://mac.local:4317",
+        "http://127.0.0.1.example.com",
+    ] {
+        assert_eq!(revealable(Some(url), Some(here)), None, "{url}");
+    }
+    assert_eq!(revealable(None, Some(here)), None);
+    assert_eq!(revealable(Some(local), None), None);
+    let gone = format!("{here}/no-such-file");
+    assert_eq!(revealable(Some(local), Some(&gone)), None);
+}
