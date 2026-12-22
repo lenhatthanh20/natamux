@@ -1,7 +1,7 @@
 //! The work of a whole branch: the files of a worktree that differ from the commit where its
 //! branch left its base, committed or not, with the files git does not track yet.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use natamux_proto::workspaces::changes::ChangeStatus;
@@ -35,16 +35,39 @@ pub fn merge_base(worktree: &Path, base: &str) -> Result<String, GitError> {
     }
 }
 
+/// A record of `git diff --raw --numstat`.
+pub(crate) struct RawChange {
+    entry: ChangeEntry,
+    /// The old blob of a binary file that is in the diff for its time stamp: git did not say if
+    /// the content differs too.
+    unsure: Option<String>,
+}
+
 /// The files of a worktree that differ from the commit `from`, sorted by path, with the lines of
 /// each. Untracked files are in it: git's own diff against a commit leaves them out.
 pub fn list_branch_changes(worktree: &Path, from: &str) -> Result<Vec<ChangeEntry>, GitError> {
     // The status does not need the diffs, so the git calls overlap.
-    let (status, tracked) = std::thread::scope(|scope| {
-        let tracked = scope.spawn(|| read_tracked(worktree, from));
-        (read_status(worktree), tracked.join())
+    let (status, diffs) = std::thread::scope(|scope| {
+        let diffs = scope.spawn(|| -> Result<_, GitError> {
+            let staged = raw_diff(worktree, &["--cached", from], &[])?;
+            Ok((staged, raw_diff(worktree, &[], &[])?))
+        });
+        (read_status(worktree), diffs.join())
     });
-    let mut all = tracked.unwrap_or_else(|_| Err(GitError("git diff failed".into())))?;
-    for change in parse_status(&status?) {
+    let diffs = diffs.unwrap_or_else(|_| Err(GitError("git diff failed".into())));
+    let (staged, mut changed) = diffs?;
+    let status = parse_status(&status?);
+    // With `diff.autoRefreshIndex` off, a file with only a new time stamp is in the diff too. The
+    // status compares the content.
+    let reported: HashSet<&str> = status
+        .iter()
+        .flat_map(|change| [Some(&change.path), change.original_path.as_ref()])
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    changed.retain(|change| reported.contains(change.entry.path.as_str()));
+    let mut all = merge_diffs(worktree, from, staged, changed)?;
+    for change in status {
         let is_conflict = change.status == ChangeStatus::Conflict;
         if !is_conflict && change.status != ChangeStatus::Untracked {
             continue;
@@ -75,26 +98,30 @@ pub fn list_branch_changes(worktree: &Path, from: &str) -> Result<Vec<ChangeEntr
     Ok(apply_line_counts(worktree, entries, &tracked))
 }
 
-/// The tracked files that differ from `from`, by path. Three diffs that walk no tree, as
-/// `read_diff_stat` says.
-fn read_tracked(worktree: &Path, from: &str) -> Result<HashMap<String, ChangeEntry>, GitError> {
-    let staged = raw_diff(worktree, &["--cached", from], &[])?;
-    let changed = raw_diff(worktree, &[], &[])?;
+/// The tracked files that differ from `from`, by path: `staged` (`from` against the index),
+/// `changed` (the index against the worktree), and a third diff for the files in both. No diff
+/// walks a tree, as `read_diff_stat` says.
+fn merge_diffs(
+    worktree: &Path,
+    from: &str,
+    staged: Vec<RawChange>,
+    changed: Vec<RawChange>,
+) -> Result<HashMap<String, ChangeEntry>, GitError> {
     let records: Vec<NumstatRecord> = staged
         .iter()
         .map(|change| NumstatRecord {
-            path: change.path.clone(),
-            old_path: change.original_path.clone(),
+            path: change.entry.path.clone(),
+            old_path: change.entry.original_path.clone(),
             counts: LineCounts::default(),
         })
         .collect();
     let changed_paths: HashMap<String, LineCounts> = changed
         .iter()
-        .map(|change| (change.path.clone(), LineCounts::default()))
+        .map(|change| (change.entry.path.clone(), LineCounts::default()))
         .collect();
     let in_both = paths_in_both(&records, &changed_paths, MAX_PATHSPEC_BYTES);
-    let by_path = |change: ChangeEntry| (change.path.clone(), change);
-    let mut all: HashMap<String, ChangeEntry> =
+    let by_path = |change: RawChange| (change.entry.path.clone(), change);
+    let mut all: HashMap<String, RawChange> =
         staged.into_iter().chain(changed).map(by_path).collect();
     for path in in_both.iter().flatten() {
         all.remove(path);
@@ -103,16 +130,39 @@ fn read_tracked(worktree: &Path, from: &str) -> Result<HashMap<String, ChangeEnt
         let exact = raw_diff(worktree, &[from], chunk)?;
         all.extend(exact.into_iter().map(by_path));
     }
-    Ok(all)
+    drop_same_content(worktree, &mut all);
+    let entries = all.into_iter().map(|(path, change)| (path, change.entry));
+    Ok(entries.collect())
 }
 
-fn raw_diff(
-    worktree: &Path,
-    args: &[&str],
-    paths: &[String],
-) -> Result<Vec<ChangeEntry>, GitError> {
+// Windows caps a command line at 32k characters.
+const HASHED_AT_ONCE: usize = 50;
+
+/// Leaves out the binary files that hold the bytes of their old blob, such as one put back as it
+/// was in the base.
+fn drop_same_content(worktree: &Path, all: &mut HashMap<String, RawChange>) {
+    let unsure: Vec<(String, String)> = all
+        .iter()
+        .filter_map(|(path, change)| Some((path.clone(), change.unsure.clone()?)))
+        .collect();
+    for chunk in unsure.chunks(HASHED_AT_ONCE) {
+        let mut args = vec!["hash-object", "--"];
+        args.extend(chunk.iter().map(|(path, _)| path.as_str()));
+        // A file that went away since the diff fails the call: its chunk then stays in the list.
+        let Ok(hashes) = git(worktree, &args, None, &[]) else {
+            continue;
+        };
+        for ((path, blob), hash) in chunk.iter().zip(hashes.lines()) {
+            if hash == blob {
+                all.remove(path);
+            }
+        }
+    }
+}
+
+fn raw_diff(worktree: &Path, args: &[&str], paths: &[String]) -> Result<Vec<RawChange>, GitError> {
     // `-M` finds renames even when the user's git config turns them off.
-    let mut all = vec!["--raw", "-M"];
+    let mut all = vec!["--raw", "--no-abbrev", "-M"];
     all.extend_from_slice(args);
     Ok(parse_raw_numstat(&numstat(worktree, &all, paths)?))
 }
@@ -126,16 +176,20 @@ fn next_item<'a>(rest: &mut &'a str) -> Option<&'a str> {
 }
 
 /// Reads `git diff --raw --numstat -z`: first every raw record (`:<modes> <blobs> <status>` and
-/// the path, or the old and the new path of a rename), then the numstat records.
-pub(crate) fn parse_raw_numstat(output: &str) -> Vec<ChangeEntry> {
+/// the path, or the old and the new path of a rename), then the numstat records. A text file that
+/// is in the diff only for its time stamp is left out.
+pub(crate) fn parse_raw_numstat(output: &str) -> Vec<RawChange> {
     let mut rest = output;
-    let mut entries = Vec::new();
+    let mut changes = Vec::new();
     while rest.starts_with(':') {
         let (Some(head), Some(first)) = (next_item(&mut rest), next_item(&mut rest)) else {
             break;
         };
+        let fields: Vec<&str> = head.trim_start_matches(':').split(' ').collect();
+        let [old_mode, new_mode, old_blob, new_blob, code] = fields[..] else {
+            break;
+        };
         // The status can have a score after its letter, as in `R100`.
-        let code = head.rsplit(' ').next().unwrap_or_default();
         let letter = code.chars().next().unwrap_or('M');
         let second = if matches!(letter, 'R' | 'C') {
             next_item(&mut rest)
@@ -143,18 +197,31 @@ pub(crate) fn parse_raw_numstat(output: &str) -> Vec<ChangeEntry> {
             None
         };
         let status = status_from_codes(letter, ' ');
-        entries.push(match second {
-            Some(path) => entry(path, status, Some(first.to_string())),
-            None => entry(first, status, None),
+        // Zeros stand for a file of the worktree that git did not hash.
+        let not_hashed = new_blob.bytes().all(|byte| byte == b'0');
+        let unsure = letter == 'M' && old_mode == new_mode && not_hashed;
+        changes.push(RawChange {
+            entry: match second {
+                Some(path) => entry(path, status, Some(first.to_string())),
+                None => entry(first, status, None),
+            },
+            unsure: unsure.then(|| old_blob.to_string()),
         });
     }
     let counts = parse_numstat_z(rest);
-    for change in &mut entries {
-        let counts = counts.get(&change.path).copied().unwrap_or_default();
-        change.added = counts.added;
-        change.removed = counts.removed;
-    }
-    entries
+    changes.retain_mut(|change| match counts.get(&change.entry.path) {
+        Some(found) => {
+            change.entry.added = found.added;
+            change.entry.removed = found.removed;
+            if found.added.is_some() {
+                change.unsure = None;
+            }
+            true
+        }
+        // The numstat compares the content of text files, and has every other change.
+        None => change.unsure.is_none(),
+    });
+    changes
 }
 
 #[cfg(test)]

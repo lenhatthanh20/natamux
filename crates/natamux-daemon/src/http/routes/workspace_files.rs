@@ -60,7 +60,9 @@ fn scope_query(query: &str, issues: &mut Issues) -> Option<ChangeScope> {
     };
     let names = ChangeScope::ALL.map(ChangeScope::name);
     let name = one_of(Some(&value), &[json!("scope")], &names, issues)?;
-    ChangeScope::ALL.into_iter().find(|scope| scope.name() == name)
+    ChangeScope::ALL
+        .into_iter()
+        .find(|scope| scope.name() == name)
 }
 
 pub async fn changes(state: Arc<AppState>, id: String, query: &str) -> Answer {
@@ -173,9 +175,8 @@ pub async fn changed_image(state: Arc<AppState>, id: String, query: &str) -> Ans
         Ok(((path, side), scope)) => (path, side_of(&side), scope),
         Err(answer) => return *answer,
     };
-    let read = tokio::task::spawn_blocking(move || {
-        state.workspaces.file_image(&id, scope, &path, side)
-    });
+    let read =
+        tokio::task::spawn_blocking(move || state.workspaces.file_image(&id, scope, &path, side));
     match read.await {
         Ok(Ok((kind, bytes))) => sandboxed_bytes(&kind, bytes),
         Ok(Err(error)) => workspace_error(&error),

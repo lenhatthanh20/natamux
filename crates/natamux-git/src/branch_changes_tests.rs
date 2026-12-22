@@ -6,8 +6,11 @@ use crate::test_support::{TempDir, commit_a_file, run_git, test_repo};
 use crate::worktrees::{WorktreeBranch, add_worktree};
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::{Duration, SystemTime};
 
 const BRANCH: &str = "natamux/t-0001-example";
+/// Git takes a file with a zero byte as binary.
+const IMAGE: &str = "image\0one\n";
 
 // Ten lines that differ from file to file, so git pairs a rename with the right file.
 fn lines(name: &str) -> String {
@@ -23,12 +26,13 @@ fn commit(folder: &Path, message: &str) {
     run_git(folder, &["commit", "-m", message]);
 }
 
-// The repository, and a worktree on a new branch from `main`, which has four files.
+// The repository, and a worktree on a new branch from `main`, which has five files.
 fn repo_and_worktree() -> (TempDir, PathBuf, PathBuf) {
     let (root, repo) = test_repo();
     for name in ["keep.txt", "move.txt", "gone.txt", "same.txt"] {
         write(&repo, name, &lines(name));
     }
+    write(&repo, "image.bin", IMAGE);
     commit(&repo, "files");
     let path = root.path().join("worktrees").join("T-0001");
     add_worktree(&repo, &path, BRANCH, WorktreeBranch::New(None)).unwrap();
@@ -48,6 +52,19 @@ fn rows(changes: &[ChangeEntry]) -> Vec<Row<'_>> {
         .collect()
 }
 
+fn parsed(output: &str) -> Vec<ChangeEntry> {
+    let changes = parse_raw_numstat(output);
+    changes.into_iter().map(|change| change.entry).collect()
+}
+
+/// A new time and the same bytes, as a formatter or a copied worktree leaves them.
+fn touch(folder: &Path, name: &str) {
+    let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+    let mut options = std::fs::File::options();
+    let file = options.write(true).open(folder.join(name)).unwrap();
+    file.set_modified(hour_ago).unwrap();
+}
+
 fn whole_branch(path: &Path) -> Vec<ChangeEntry> {
     let from = merge_base(path, "main").unwrap();
     list_branch_changes(path, &from).unwrap()
@@ -59,7 +76,7 @@ fn reads_the_raw_records_then_the_counts() {
                   :100644 100644 d68dd40 db52bf9 R072\0old.txt\0new.txt\0\
                   :000000 100644 0000000 bdc955b A\0bin\0\
                   1\t2\ta\tb.txt\x003\t0\t\0old.txt\0new.txt\0-\t-\tbin\0";
-    let changes = parse_raw_numstat(output);
+    let changes = parsed(output);
     let expected: [Row; 3] = [
         ("a\tb.txt", "M", Some(1), Some(2)),
         ("new.txt", "R", Some(3), Some(0)),
@@ -67,7 +84,20 @@ fn reads_the_raw_records_then_the_counts() {
     ];
     assert_eq!(rows(&changes), expected);
     assert_eq!(changes[1].original_path.as_deref(), Some("old.txt"));
-    assert_eq!(parse_raw_numstat(""), vec![]);
+    assert_eq!(parsed(""), vec![]);
+}
+
+#[test]
+fn leaves_out_a_text_file_with_only_a_new_time_stamp() {
+    let output = ":100644 100644 b68fde2 0000000 M\0same.txt\0\
+                  :100644 100755 d68dd40 0000000 M\0run.sh\0\
+                  :100644 100644 bdc955b 0000000 M\0image.bin\0\
+                  0\t0\trun.sh\0-\t-\timage.bin\0";
+    let expected: [Row; 2] = [
+        ("run.sh", "M", Some(0), Some(0)),
+        ("image.bin", "M", None, None),
+    ];
+    assert_eq!(rows(&parsed(output)), expected);
 }
 
 #[test]
@@ -117,6 +147,45 @@ fn leaves_out_a_file_put_back_as_it_was_in_the_base() {
     commit(&path, "work");
     write(&path, "keep.txt", &lines("keep.txt"));
     assert_eq!(whole_branch(&path), vec![]);
+}
+
+#[test]
+fn leaves_out_a_binary_file_put_back_as_it_was_in_the_base() {
+    let (_root, _repo, path) = repo_and_worktree();
+    write(&path, "image.bin", "image\0two\n");
+    commit(&path, "work");
+    let expected: [Row; 1] = [("image.bin", "M", None, None)];
+    assert_eq!(rows(&whole_branch(&path)), expected);
+    write(&path, "image.bin", "image\0three\n");
+    assert_eq!(rows(&whole_branch(&path)), expected);
+    write(&path, "image.bin", IMAGE);
+    assert_eq!(whole_branch(&path), vec![]);
+}
+
+#[test]
+fn a_new_time_stamp_is_not_a_change() {
+    let (_root, _repo, path) = repo_and_worktree();
+    write(&path, "keep.txt", &(lines("keep.txt") + "committed\n"));
+    commit(&path, "work");
+    for name in ["keep.txt", "same.txt", "image.bin"] {
+        touch(&path, name);
+    }
+    let expected: [Row; 1] = [("keep.txt", "M", Some(1), Some(0))];
+    assert_eq!(rows(&whole_branch(&path)), expected);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_change_of_the_mode_only_is_a_change() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_root, _repo, path) = repo_and_worktree();
+    for name in ["same.txt", "image.bin"] {
+        let mode = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(path.join(name), mode).unwrap();
+    }
+    let changes = whole_branch(&path);
+    let paths: Vec<&str> = changes.iter().map(|change| change.path.as_str()).collect();
+    assert_eq!(paths, ["image.bin", "same.txt"]);
 }
 
 #[test]

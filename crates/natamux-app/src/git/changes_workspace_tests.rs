@@ -228,16 +228,45 @@ fn each_task_keeps_its_scope_and_starts_with_uncommitted(cx: &mut TestAppContext
     });
 }
 
+fn two_merge_bases() -> natamux_client::ClientError {
+    natamux_client::ClientError::Status {
+        status: 409,
+        message: "more than one merge base".into(),
+    }
+}
+
+#[gpui::test]
+fn a_branch_that_cannot_be_compared_any_more_says_why_over_its_old_files(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    set_scope(&changes, ChangeScope::Branch, cx);
+    let files = changes.read_with(cx, |changes, _| changes.list.clone());
+    let files = files.expect("the branch is read");
+    assert!(!files.is_empty());
+    assert!(cx.debug_bounds("changes-scope-error").is_none());
+
+    changes.update(cx, |changes, cx| {
+        changes.set_branch_list(TASK, Err(two_merge_bases()), cx);
+    });
+    settle(cx);
+    assert!(cx.debug_bounds("changes-scope-error").is_some());
+    changes.read_with(cx, |changes, _| {
+        assert_eq!(changes.error.as_deref(), Some("more than one merge base"));
+        assert_eq!(changes.list.as_ref(), Some(&files));
+    });
+
+    changes.update(cx, |changes, cx| {
+        changes.set_branch_list(TASK, Ok(files), cx);
+    });
+    settle(cx);
+    assert!(cx.debug_bounds("changes-scope-error").is_none());
+}
+
 #[gpui::test]
 fn a_branch_that_cannot_be_compared_says_why_until_uncommitted_shows(cx: &mut TestAppContext) {
     let (changes, cx) = open(cx);
     changes.update(cx, |changes, cx| {
         changes.set_scope(ChangeScope::Branch, cx);
-        let error = natamux_client::ClientError::Status {
-            status: 409,
-            message: "more than one merge base".into(),
-        };
-        changes.set_branch_list(TASK, Err(error), cx);
+        changes.set_branch_list(TASK, Err(two_merge_bases()), cx);
         assert_eq!(changes.error.as_deref(), Some("more than one merge base"));
         assert!(changes.no_files("loading", "empty").is_some());
 

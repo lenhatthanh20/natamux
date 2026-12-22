@@ -66,7 +66,7 @@ impl ChangesView {
         self.refresh(cx);
     }
 
-    /// The workspace's read of the whole branch. A failed one keeps what is shown.
+    /// The workspace's read of the whole branch. A failed one keeps the files and says why.
     pub fn set_branch_list(
         &mut self,
         task_id: &str,
@@ -121,7 +121,8 @@ impl ChangesView {
         cx.notify();
     }
 
-    /// The bar with the switch, on top of the files.
+    /// The bar with the switch, on top of the files. Files that stay after a failed read have the
+    /// reason over them: they can be old.
     pub(super) fn render_scope(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let view = cx.weak_entity();
         let selected = usize::from(self.is_whole_branch());
@@ -136,13 +137,28 @@ impl ChangesView {
                 }
             },
         );
-        h_flex()
+        let border = cx.theme().colors().border;
+        let bar = h_flex()
             .h(rems_from_px(36.0_f32))
             .flex_none()
             .px_2()
             .border_b_1()
-            .border_color(cx.theme().colors().border)
-            .child(switch)
+            .border_color(border)
+            .child(switch);
+        // Without a list the error takes the place of the files (`no_files`).
+        let error = self.error.clone().filter(|_| self.list.is_some());
+        v_flex()
+            .flex_none()
+            .child(bar)
+            .children(error.map(|error| {
+                div()
+                    .debug_selector(|| "changes-scope-error".into())
+                    .px_2()
+                    .py_1()
+                    .border_b_1()
+                    .border_color(border)
+                    .child(Label::new(error).size(LabelSize::Small).color(Color::Error))
+            }))
     }
 
     /// What shows in place of the files: why the read failed, the skeleton, or no changes. The
