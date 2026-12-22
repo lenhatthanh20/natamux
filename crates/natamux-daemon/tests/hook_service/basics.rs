@@ -193,6 +193,27 @@ fn takes_a_failed_task_up_again_on_a_prompt_or_a_tool_then_goes_on_as_before() {
     }
 }
 
+// A rate limit reached the task as a plain "Agent failed".
+#[test]
+fn a_failure_at_the_plan_limit_names_its_reset_time() {
+    let fx = Fx::new();
+    let service = fx.service();
+    service.read_resets(Arc::new(|agent: &str| {
+        (agent == "claude-code").then(|| "2026-10-08T14:20:00.000Z".to_string())
+    }));
+    let task = fx.make("Fix it");
+    step(&service, &task.id, "UserPromptSubmit");
+
+    let limited = hook("StopFailure", json!({ "error": "rate_limit" }));
+    claude(&service, &task.id, &limited, None);
+
+    assert_eq!(fx.state(&task.id), TaskState::Failed);
+    let payload = fx.last_payload(&task.id);
+    let cause = "plan limit, resets 2026-10-08 14:20 UTC";
+    assert_eq!(payload["reason"], cause);
+    assert_eq!(payload["resetsAt"], "2026-10-08T14:20:00.000Z");
+}
+
 fn shell_two_is_no_stage() -> Arc<dyn StageLookup> {
     mock(
         |task, terminal| {

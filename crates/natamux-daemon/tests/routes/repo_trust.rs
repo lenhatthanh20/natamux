@@ -148,6 +148,46 @@ async fn runs_the_setup_script_once_its_project_is_approved() {
     );
 }
 
+// The parent's `task create --start` got an agent in a worktree whose setup had failed (M49).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_setup_script_holds_the_agent_of_a_subtask() {
+    let d = with_setup_script().await;
+    let shown = trust(&d).await;
+    let (status, _) = approve(&d, &shown["hash"]).await;
+    assert_eq!(status, 200);
+    d.make_task("Export").await;
+    let part = json!({ "title": "Part A", "parentId": "T-0001", "agent": "claude-code" });
+    let (status, made) = d.post("/tasks", &part).await;
+    assert_eq!(status, 201, "{made}");
+
+    let agent = json!({ "agent": "claude-code" });
+    let (status, started) = d.post("/tasks/T-0002/agent", &agent).await;
+    d.settle();
+    assert_eq!(status, 200, "{started}");
+    let lines = typed(&d);
+    assert!(
+        lines.iter().any(|line| line.contains(".natamux-setup")),
+        "{lines:?}"
+    );
+
+    d.ptys()[0].emit("\x1b]2;natamux-setup-ended 7\x07");
+    let mut state = Value::Null;
+    for _ in 0..100 {
+        state = d.get("/tasks/T-0002").await.1["task"]["state"].clone();
+        if state == "needs-input" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    assert_eq!(state, "needs-input");
+    let lines = typed(&d);
+    assert!(
+        !lines.iter().any(|line| line.contains("agent-launch")),
+        "{lines:?}"
+    );
+}
+
 /// T-0001 with a worktree that holds an MCP server config: not approved yet. Its own
 /// `.natamux.json` makes it Strict, where only the approved digest is trusted.
 async fn task_with_config(name: &str) -> (TestDaemon, std::path::PathBuf) {

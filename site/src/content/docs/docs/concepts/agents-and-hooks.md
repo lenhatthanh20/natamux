@@ -121,7 +121,15 @@ Natamux reads the terminal for 30 seconds after it types the launch line. If the
 
 Fix the problem, then start the agent again.
 
-If the agent program crashes later, its stage moves to `failed` with a reason such as `agent exited with code 1`. An agent that you end yourself, with `/exit` or `Ctrl+C`, does not fail the stage.
+If the agent program crashes later, its stage moves to `failed` with a reason such as `agent exited with code 1`. The activity list also shows the last lines of its terminal, and for a plan limit the time it resets.
+
+An agent that you end yourself, with `/exit` or `Ctrl+C`, does not fail the stage. But a stage with no agent does not go on by itself, so it goes to `needs-input` within about two minutes. The same happens in these cases, and the task says which one it is:
+
+- The agent never came up.
+- The agent got its prompt, but its hooks told of no turn and its screen does not change. It may wait at a screen of its own, such as an update question. Only for Claude Code, Codex, Gemini CLI and OpenCode.
+- The agent did not come back after a restart of Natamux, or Natamux cannot start it again.
+
+Natamux does not end or restart anything here. Look at the terminal, then resume the stage.
 
 ## Agents without hooks
 

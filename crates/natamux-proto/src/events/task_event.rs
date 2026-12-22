@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 pub const EVENT_SOURCES: [&str; 5] = ["agent", "human", "git", "ci", "system"];
 
-pub const EVENT_TYPES: [&str; 59] = [
+pub const EVENT_TYPES: [&str; 63] = [
     "task.created",
     "task.readied",
     "task.blocked",
@@ -66,10 +66,14 @@ pub const EVENT_TYPES: [&str; 59] = [
     "question.answered",
     "task.summarized",
     "notice.typed",
+    "agent.gone",
+    "agent.unconfirmed",
+    "agent.resume-failed",
+    "agent.not-restored",
 ];
 
 /// Events the daemon records itself, without a change of state: a client cannot send them.
-pub const RECORD_ONLY_EVENT_TYPES: [&str; 34] = [
+pub const RECORD_ONLY_EVENT_TYPES: [&str; 38] = [
     "task.created",
     "workspace.created",
     "workspace.removed",
@@ -104,6 +108,10 @@ pub const RECORD_ONLY_EVENT_TYPES: [&str; 34] = [
     "question.answered",
     "task.summarized",
     "notice.typed",
+    "agent.gone",
+    "agent.unconfirmed",
+    "agent.resume-failed",
+    "agent.not-restored",
 ];
 
 /// The event types a client may send, in `EVENT_TYPES` order.

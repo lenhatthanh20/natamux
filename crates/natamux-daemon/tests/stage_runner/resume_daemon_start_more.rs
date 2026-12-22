@@ -12,10 +12,14 @@ fn records_the_reason_for_each_agent_that_cannot_start() {
     resume_all(&f);
 
     for task in [&review, &running] {
-        check_failed_with_no_shell(&f, &task.id, "spec");
+        resume_failed_with_no_shell(&f, &task.id, "spec");
     }
     assert_eq!(f.task(&review.id).state, TaskState::Review);
     assert_eq!(f.task(&running.id).state, TaskState::NeedsInput);
+    let asked = f.last_of(&running.id, "agent.asked").unwrap();
+    assert_eq!(asked.payload["reason"], "agent.resume-failed");
+    let message = asked.payload["message"].as_str().unwrap();
+    assert!(message.contains("back: No shell"), "{message}");
 }
 
 #[test]
@@ -201,17 +205,24 @@ fn leaves_alone_a_task_that_is_done_cancelled_failed_blocked_or_a_draft() {
     }
 }
 
-// Natamux cannot start it, so it must not fail the stage either.
+// The lane looked at work for ever, with no agent and no event.
 #[test]
-fn leaves_alone_a_task_whose_agent_natamux_cannot_start() {
+fn asks_for_you_when_natamux_cannot_start_the_agent_of_a_task_again() {
     let f = Fixture::new();
     let task = running_after_restart(&f, "s-1", "nano-agent");
-    let before = event_count(&f, &task.id);
 
     resume_all(&f);
 
-    assert_eq!(f.task(&task.id).state, TaskState::Running);
+    assert_eq!(f.task(&task.id).state, TaskState::NeedsInput);
     assert!(shells(&f, &task.id).is_empty());
+    let skipped = f.last_of(&task.id, "agent.not-restored").unwrap();
+    assert_eq!(skipped.payload["reason"], "no adapter");
+    assert_eq!(skipped.payload["stage"], "spec");
+    let before = event_count(&f, &task.id);
+
+    // A second restart has nothing new to tell.
+    resume_all(&f);
+
     assert_eq!(event_count(&f, &task.id), before);
 }
 

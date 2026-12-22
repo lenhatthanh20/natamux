@@ -54,6 +54,11 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
     if let Some(id) = session_id {
         details.insert("sessionId".into(), json!(id));
     }
+    if signal == Signal::Failed
+        && let Some(error) = &error
+    {
+        details.insert("error".into(), json!(slice_utf16(error, 500)));
+    }
     let text = if signal == Signal::Failed {
         error_details.or(error).or(message)
     } else {

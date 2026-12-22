@@ -331,6 +331,7 @@ fn launch(terminal: &str, restored: bool) -> AgentLaunch {
         session: Some("c-1".into()),
         restored,
         model: None,
+        prompted: !restored,
     }
 }
 

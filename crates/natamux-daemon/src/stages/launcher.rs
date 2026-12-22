@@ -175,6 +175,9 @@ impl StageRun {
         if task.without_agent == Some(true) && chosen.is_none() {
             return Ok(());
         }
+        if self.held_by_setup(task, stage)? {
+            return Ok(());
+        }
         let workspace = Path::new(&workspace);
         let _ = exclude_stage_dir(workspace);
         // Before the head is read, so the stage's own commits do not count the pulled ones.
@@ -252,6 +255,24 @@ impl StageRun {
         session: Option<&str>,
         own: &StageAgent,
     ) -> StageResult<()> {
+        match self.try_launch(task_id, stage_id, agent, terminal, text, session, own) {
+            Ok(()) => Ok(()),
+            Err(reason) => self.fail_stage(task_id, stage_id, &reason),
+        }
+    }
+
+    /// As `launch`, with the reason when the agent could not start: the caller tells it.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn try_launch(
+        &self,
+        task_id: &str,
+        stage_id: &str,
+        agent: &str,
+        terminal: &str,
+        text: &str,
+        session: Option<&str>,
+        own: &StageAgent,
+    ) -> Result<(), String> {
         // The agent of the stage before still ends its turn there; this stage needs a new one.
         self.close_pending_shell(task_id, terminal);
         let paused = self.paused_session(task_id, terminal, agent);
@@ -259,45 +280,40 @@ impl StageRun {
         if text.is_empty() && session.is_none() && self.agent_runs(task_id, terminal) {
             return Ok(());
         }
-        let result = if session.is_none() && self.agent_runs(task_id, terminal) {
-            self.options
+        if session.is_none() && self.agent_runs(task_id, terminal) {
+            return self
+                .options
                 .terminals
                 .paste(task_id, text, terminal)
-                .map_err(|error| error.to_string())
-        } else {
-            let none = own.agent.is_none() && own.args.is_none();
-            let own_agent = if none {
-                OwnAgent::default()
-            } else {
-                OwnAgent {
-                    args: own.args.clone(),
-                    stage: Some(stage_id.into()),
-                    restored: false,
-                }
-            };
-            let started = self.options.agents.start(
-                task_id,
-                agent,
-                Some(text),
-                Some(terminal),
-                session,
-                &own_agent,
-            );
-            started
-                .map(|_| {
-                    self.note_launch(task_id, terminal, agent);
-                    // The list read for the start of the shell may have come before the note,
-                    // with no agent in the shell: its pane would have no stage (T-0420).
-                    self.options.bus.publish(DaemonMessage::ShellsChanged {
-                        task_id: task_id.into(),
-                    });
-                })
-                .map_err(|error| error.to_string())
-        };
-        match result {
-            Ok(()) => Ok(()),
-            Err(reason) => self.fail_stage(task_id, stage_id, &reason),
+                .map_err(|error| error.to_string());
         }
+        let none = own.agent.is_none() && own.args.is_none();
+        let own_agent = if none {
+            OwnAgent::default()
+        } else {
+            OwnAgent {
+                args: own.args.clone(),
+                stage: Some(stage_id.into()),
+                restored: false,
+            }
+        };
+        let started = self.options.agents.start(
+            task_id,
+            agent,
+            Some(text),
+            Some(terminal),
+            session,
+            &own_agent,
+        );
+        started.map_err(|error| error.to_string())?;
+        self.note_launch(task_id, terminal, agent);
+        self.setups.forget_failed(task_id);
+        // The list read for the start of the shell may have come before the note, with no agent
+        // in the shell: its pane would have no stage (T-0420).
+        self.options.bus.publish(DaemonMessage::ShellsChanged {
+            task_id: task_id.into(),
+        });
+        Ok(())
     }
 
     /// The session of the agent paused in the shell, so the next prompt goes on in its

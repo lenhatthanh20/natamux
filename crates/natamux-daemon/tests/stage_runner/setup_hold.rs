@@ -1,0 +1,167 @@
+//! The setup script of a new worktree goes before the agent of a subtask (T-0515 M49).
+
+use natamux_proto::tasks::task::{Task, TaskState};
+use serde_json::{Value, json};
+
+use crate::Fixture;
+use crate::context::payloads_of;
+use crate::resume_helpers::resume;
+
+/// A subtask in a new worktree whose setup script runs in Terminal 1.
+fn in_setup(f: &Fixture) -> Task {
+    let parent = f.created(json!({ "title": "Export tasks" }));
+    let child = f.created(json!({
+        "title": "Part A", "parentId": parent.id, "agent": "claude-code",
+    }));
+    f.runner.run.setup_starts(&child);
+    f.with_workspace(&child.id)
+}
+
+/// The mark that the command line of the script leaves in the output.
+fn script_ends(f: &Fixture, id: &str, code: i64) {
+    let mark = format!("done\r\n\x1b]2;natamux-setup-ended {code}\x07$ ");
+    // It can come in two pieces.
+    let (first, rest) = mark.split_at(16);
+    for piece in [first, rest] {
+        f.runner.run.on_output(id, "1", piece.as_bytes());
+    }
+    f.settle();
+}
+
+fn launches(f: &Fixture, id: &str) -> Vec<Value> {
+    payloads_of(f, id, "agent.launched")
+}
+
+fn asked(f: &Fixture, id: &str) -> Value {
+    let asked = f.last_of(id, "agent.asked").unwrap();
+    assert_eq!(asked.source, "system");
+    Value::Object(asked.payload)
+}
+
+#[test]
+fn starts_the_agent_of_a_subtask_when_the_script_is_done() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+    assert_ne!(child.state, TaskState::Running);
+    assert!(launches(&f, &child.id).is_empty());
+
+    script_ends(&f, &child.id, 0);
+
+    assert_eq!(f.task(&child.id).state, TaskState::Running);
+    assert_eq!(launches(&f, &child.id).len(), 1);
+}
+
+// The agent of a subtask started in a worktree whose setup script had failed.
+#[test]
+fn asks_the_owner_in_place_of_starting_the_agent_after_a_failed_script() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+
+    script_ends(&f, &child.id, 7);
+
+    assert_eq!(f.task(&child.id).state, TaskState::NeedsInput);
+    assert!(launches(&f, &child.id).is_empty());
+    let question = asked(&f, &child.id);
+    assert_eq!(question["reason"], "setup-failed");
+    let message = question["message"].as_str().unwrap();
+    assert!(message.contains("failed with exit code 7"), "{message}");
+    let warnings = payloads_of(&f, &child.id, "workspace.warning");
+    assert_eq!(warnings.last().unwrap()["code"], 7);
+
+    // The person fixed it.
+    resume(&f, &child.id, json!({}));
+    assert_eq!(launches(&f, &child.id).len(), 1);
+    assert_eq!(f.task(&child.id).state, TaskState::Running);
+}
+
+#[test]
+fn keeps_the_agent_a_start_by_hand_picked_until_the_script_is_done() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+    let run = &f.runner.run;
+
+    run.start_by_hand(&child.id, "codex", None, None).unwrap();
+    f.settle();
+    assert!(launches(&f, &child.id).is_empty());
+    script_ends(&f, &child.id, 0);
+
+    let started = launches(&f, &child.id);
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0]["agent"], "codex");
+}
+
+// `task create --start`: the script can fail before the request that made the worktree goes on.
+#[test]
+fn holds_the_start_that_made_the_worktree_when_its_script_failed_at_once() {
+    let f = Fixture::new();
+    let parent = f.created(json!({ "title": "Export tasks" }));
+    let child = f.created(json!({ "title": "Part A", "parentId": parent.id }));
+    let make = || {
+        f.runner.run.setup_starts(&child);
+        f.with_workspace(&child.id);
+        script_ends(&f, &child.id, 1);
+        Ok(())
+    };
+    let run = &f.runner.run;
+
+    run.start_by_hand(&child.id, "codex", None, Some(&make))
+        .unwrap();
+    f.settle();
+
+    assert!(launches(&f, &child.id).is_empty());
+    assert_eq!(f.task(&child.id).state, TaskState::NeedsInput);
+
+    // Start agent after the question: the person goes on all the same.
+    run.start_by_hand(&child.id, "codex", None, None).unwrap();
+    f.settle();
+    assert_eq!(launches(&f, &child.id).len(), 1);
+}
+
+#[test]
+fn asks_when_the_shell_closed_before_the_script_was_done() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+
+    f.runner.run.setup_shell_closed(&child.id, "2");
+    f.settle();
+    assert_ne!(f.task(&child.id).state, TaskState::NeedsInput);
+    f.runner.run.setup_shell_closed(&child.id, "1");
+    f.settle();
+
+    assert_eq!(f.task(&child.id).state, TaskState::NeedsInput);
+    let question = asked(&f, &child.id);
+    let message = question["message"].as_str().unwrap();
+    assert!(message.contains("did not run to its end"), "{message}");
+}
+
+#[test]
+fn asks_when_a_restart_ended_the_script() {
+    let mut f = Fixture::new();
+    let child = in_setup(&f);
+    f.runner.stop();
+    f.runner = f.make_runner(None);
+    f.runner.start();
+
+    f.runner.run.resume_agents();
+    f.settle();
+
+    assert_eq!(f.task(&child.id).state, TaskState::NeedsInput);
+    assert!(launches(&f, &child.id).is_empty());
+    assert_eq!(asked(&f, &child.id)["reason"], "setup-failed");
+}
+
+#[test]
+fn starts_the_agent_of_a_task_of_a_person_at_once_and_only_logs_a_failed_script() {
+    let f = Fixture::new();
+    let task = f.created(json!({ "title": "Export tasks", "agent": "claude-code" }));
+    f.runner.run.setup_starts(&task);
+    let task = f.with_workspace(&task.id);
+    assert_eq!(task.state, TaskState::Running);
+
+    script_ends(&f, &task.id, 7);
+
+    assert_eq!(f.task(&task.id).state, TaskState::Running);
+    let warnings = payloads_of(&f, &task.id, "workspace.warning");
+    assert_eq!(warnings.last().unwrap()["kind"], "setup-failed");
+    assert_eq!(warnings.last().unwrap()["code"], 7);
+}

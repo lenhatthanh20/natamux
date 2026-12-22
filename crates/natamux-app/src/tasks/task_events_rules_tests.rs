@@ -238,6 +238,36 @@ fn shows_the_old_and_the_new_branch_of_a_branch_change() {
 }
 
 #[test]
+fn shows_why_an_agent_failed_or_went_away_and_the_last_lines_of_its_terminal() {
+    let event = |kind, payload| stored(1, kind, "system", true, payload);
+    for (kind, payload, line) in [
+        (
+            "agent.failed",
+            json!({"reason": "agent exited with code 1", "lastOutput": "panic\nabort"}),
+            "Agent failed: agent exited with code 1 \u{b7} panic / abort \u{b7} Daemon",
+        ),
+        (
+            "agent.failed",
+            json!({"message": "Too many requests"}),
+            "Agent failed: Too many requests \u{b7} Daemon",
+        ),
+        ("agent.failed", json!({}), "Agent failed \u{b7} Daemon"),
+        (
+            "agent.gone",
+            json!({"reason": "exited"}),
+            "Agent gone: exited \u{b7} Daemon",
+        ),
+        (
+            "agent.unconfirmed",
+            json!({"lastOutput": "Update available"}),
+            "Agent start not confirmed: Update available \u{b7} Daemon",
+        ),
+    ] {
+        assert_eq!(texts(&group(&[event(kind, payload)])), [line]);
+    }
+}
+
+#[test]
 fn has_no_lines_without_events() {
     assert!(group(&[]).is_empty());
 }

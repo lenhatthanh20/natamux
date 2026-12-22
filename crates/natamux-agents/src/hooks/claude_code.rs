@@ -38,6 +38,8 @@ struct Input {
     notification_type: Option<String>,
     message: Option<String>,
     last_assistant_message: Option<String>,
+    /// The kind of API error that ended the turn, such as "rate_limit".
+    error: Option<String>,
     tool_name: Option<String>,
     tool_input: Option<Map<String, Value>>,
     prompt: Option<String>,
@@ -59,6 +61,7 @@ fn read(map: &Map<String, Value>, issues: &mut Issues) -> Input {
             .get("last_assistant_message")
             .and_then(Value::as_str)
             .map(str::to_string),
+        error: map.get("error").and_then(Value::as_str).map(str::to_string),
         tool_name: fields::text(map, "tool_name", issues),
         tool_input: fields::record(map, "tool_input", issues),
         // Read leniently, as the last message: only a hint of where the turn came from.
@@ -232,6 +235,14 @@ fn details(input: &Input, work: &Background) -> Map<String, Value> {
         details.insert(
             "message".into(),
             json!(slice_utf16(message, MAX_MESSAGE_LENGTH)),
+        );
+    }
+    if input.event == "StopFailure"
+        && let Some(error) = &input.error
+    {
+        details.insert(
+            "error".into(),
+            json!(slice_utf16(error, MAX_MESSAGE_LENGTH)),
         );
     }
     if !work.waiting_for.is_empty() {

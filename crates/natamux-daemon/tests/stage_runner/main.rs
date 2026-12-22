@@ -20,6 +20,7 @@ mod helpers;
 pub use fixture::*;
 
 mod action_source;
+mod agent_gone;
 mod agent_review;
 mod agent_stages;
 mod attachments;
@@ -48,6 +49,7 @@ mod resume_restart;
 mod running_agent_prompt;
 mod send_back;
 mod settings_screen;
+mod setup_hold;
 mod shells_come_back;
 mod single_agent;
 mod skills;

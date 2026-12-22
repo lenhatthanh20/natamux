@@ -5,6 +5,8 @@ use natamux_core::events::moves::move_of;
 use natamux_proto::events::task_event::StoredEvent;
 use serde_json::Value;
 
+use super::lane_report::is_lane_report;
+
 /// How many events the first read of the log's end asks for. The wait of a lane is nearly always
 /// in the last few events; the whole log of a long task has thousands.
 const TAIL: usize = 64;
@@ -75,7 +77,9 @@ fn wait_in(events: &[StoredEvent], stage: &str, step: &str, terminal: &str) -> R
                         text("hook"),
                         Some("PermissionRequest" | "Notification" | "notification" | "PreToolUse")
                     ));
-            if !hook_wait {
+            let daemon_wait =
+                event.source == "system" && text("reason").is_some_and(is_lane_report);
+            if !hook_wait && !daemon_wait {
                 return Ok(Wait::Answer);
             }
             if stored.accepted {

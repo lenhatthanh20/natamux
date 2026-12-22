@@ -203,17 +203,31 @@ impl StageRun {
         states: &[TaskState],
         cause: Option<TaskEvent>,
     ) {
+        let (id, states) = (task_id.to_string(), states.to_vec());
+        self.background_start(task_id, move |run, _| {
+            if let Err(error) = run.start_lanes(&id, &states, cause.as_ref()) {
+                eprintln!("Could not start the stages of {id}: {error}");
+            }
+        });
+    }
+
+    /// Runs `start` on a thread of its own as the start of the task that `wait_for_start` waits
+    /// for. It gets the one it takes the place of, which may still run.
+    pub(super) fn background_start(
+        &self,
+        task_id: &str,
+        start: impl FnOnce(&StageRun, Option<Arc<Work>>) + Send + 'static,
+    ) {
         let work = Arc::new(Work::default());
-        self.state()
+        let before = self
+            .state()
             .start_work
             .insert(task_id.into(), Arc::clone(&work));
-        let (task_id, states) = (task_id.to_string(), states.to_vec());
+        let task_id = task_id.to_string();
         self.background(move |run| {
             // Ends the work also when the start panics, so no action waits for it forever.
             let _done = WorkDone(Arc::clone(&work));
-            if let Err(error) = run.start_lanes(&task_id, &states, cause.as_ref()) {
-                eprintln!("Could not start the stages of {task_id}: {error}");
-            }
+            start(&run, before);
             let mut state = run.state();
             if state
                 .start_work

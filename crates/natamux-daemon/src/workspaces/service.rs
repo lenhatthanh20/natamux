@@ -7,7 +7,7 @@
 //! there: it only marks and plans a timer.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use natamux_agents::launch::default_program;
@@ -35,6 +35,8 @@ use crate::workspaces::symbols::api::Symbols;
 
 /// Ends the shells of a task and waits until they have ended.
 pub type CloseTerminals = Arc<dyn Fn(&str) + Send + Sync>;
+/// Called with the folder of a new worktree before its task has it.
+pub type BeforeCreated = Arc<dyn Fn(&Task, &Path) + Send + Sync>;
 /// Called after a workspace is made, for example to run its setup script. Its failure is ignored.
 pub type OnCreated = Arc<dyn Fn(&Task) + Send + Sync>;
 /// The command of an agent (by its id), for the run that drafts a commit message.
@@ -66,6 +68,7 @@ pub struct WorkspaceOptions {
     /// For the time of each step of a new workspace, and the caches of git reads.
     pub now: Clock,
     pub close_terminals: CloseTerminals,
+    pub before_created: Option<BeforeCreated>,
     pub on_created: Option<OnCreated>,
     pub program_of: ProgramOf,
     pub is_installed: IsInstalled,
@@ -103,6 +106,7 @@ impl WorkspaceOptions {
             scheduler,
             now: system_clock(),
             close_terminals: Arc::new(|_| {}),
+            before_created: None,
             on_created: None,
             program_of: Arc::new(|agent| default_program(agent).to_string()),
             // Every program counts as installed; the wiring sets the PATH check.
@@ -183,6 +187,7 @@ pub struct WorkspaceService {
     pub(crate) jobs: Arc<Jobs>,
     pub(crate) now: Clock,
     pub(crate) close_terminals: CloseTerminals,
+    pub(crate) before_created: Option<BeforeCreated>,
     pub(crate) on_created: Option<OnCreated>,
     pub(crate) program_of: ProgramOf,
     pub(crate) is_installed: IsInstalled,
@@ -233,6 +238,7 @@ impl WorkspaceService {
             jobs: options.jobs,
             now,
             close_terminals: options.close_terminals,
+            before_created: options.before_created,
             on_created: options.on_created,
             program_of: options.program_of,
             is_installed: options.is_installed,

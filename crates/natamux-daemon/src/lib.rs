@@ -6,8 +6,10 @@
 pub mod agents {
     pub mod access_revoke;
     mod agent_exit;
+    pub mod agent_gone;
     pub mod custom_agents;
     pub mod errors;
+    pub mod failure_cause;
     pub mod generic_signals;
     mod hook_activity;
     pub mod hook_config_watch;
@@ -19,9 +21,10 @@ pub mod agents {
     mod hook_usage;
     mod hook_waits;
     pub mod idle_pause;
+    pub mod lane_report;
     pub mod launch_guard;
     pub mod launch_policy_check;
-    mod launch_text;
+    pub(crate) mod launch_text;
     pub mod notice_shells;
     pub mod notices;
     pub mod pasted_prompt;
@@ -154,6 +157,7 @@ pub mod stages {
     mod launcher_resume;
     pub mod run;
     pub mod runner;
+    mod setup_hold;
     pub mod shells;
     mod shells_finish;
     pub mod stage_tickets;

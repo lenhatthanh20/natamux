@@ -11,6 +11,7 @@ fn watch_at(terminal: &str, at: i64, restored: bool) -> LaunchWatch {
         session: None,
         restored,
         model: None,
+        prompted: !restored,
     };
     LaunchWatch::new(launch, at, false)
 }
@@ -56,15 +57,31 @@ fn a_watch_put_back_does_not_replace_the_watch_of_a_start_made_meanwhile() {
 }
 
 #[test]
-fn a_restored_agent_that_ended_ends_the_watch_with_no_job() {
-    let mark = b"Error: boom\r\n\x1b]2;natamux-agent-failed\x07";
-    assert!(matches!(watch_at("1", 10, true).read(mark), Some(None)));
+fn an_agent_that_ended_ends_the_watch_with_its_last_lines() {
+    let mark = b"one\r\nError: boom\r\n\x1b]2;natamux-agent-failed\x07";
+    for restored in [false, true] {
+        let seen = watch_at("1", 10, restored).read(mark);
+        let Some(Some(Job::Ended { line, output, .. })) = seen else {
+            panic!("the end of the agent was not seen");
+        };
+        assert_eq!(line.as_deref(), Some("Error: boom"));
+        assert_eq!(output.as_deref(), Some("one\nError: boom"));
+    }
+}
 
-    let seen = watch_at("1", 10, false).read(mark);
-    let Some(Some(Job::Ended { at, line, .. })) = seen else {
+#[test]
+fn an_agent_that_crashed_later_leaves_its_last_lines() {
+    let mut watch = watch_at("1", 10, false);
+    assert!(watch.read_end(&[b'x'; 3 * RECENT_BYTES]).is_none());
+    assert!(watch.read_end(b"\r\none\r\ntwo\r\n").is_none());
+    assert!(watch.recent.len() <= 2 * RECENT_BYTES);
+    assert!(watch.read_end(b"three\r\nfour\r\n\x1b]2;nat").is_none());
+
+    let seen = watch.read_end(b"amux-agent-failed 1\x07$ ");
+    let Some(Some(Job::Exited { output, .. })) = seen else {
         panic!("the end of the agent was not seen");
     };
-    assert_eq!((at, line.as_deref()), (10, Some("Error: boom")));
+    assert_eq!(output.as_deref(), Some("two\nthree\nfour"));
 }
 
 // Regression (T-0515 review 2): each chunk of an agent that is up was copied into a new String.

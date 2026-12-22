@@ -128,7 +128,9 @@ Rules:
 - Commit the file at the root of the repository, so every new worktree has it.
 - The script runs once, right after the workspace is created.
 - It runs in the first terminal of the task, in the worktree. You can read its output there.
-- If the script fails, the workspace stays and the agent still starts. The terminal shows the error, with a line that names the task and the exit code.
+- If the script fails, the workspace stays. The terminal shows the error, with a line that names the task and the exit code, and the task's activity list has it too.
+- The agent of a task you start yourself does not wait for the script.
+- The agent of a [subtask](/docs/guides/delegation/) starts when the script is done. If the script fails, no agent starts: the subtask goes to `needs-input` and says why. Fix it in Terminal 1, then resume the stage.
 - Without a script file, nothing runs.
 
 ## Ports

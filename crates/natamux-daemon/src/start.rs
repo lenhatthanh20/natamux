@@ -14,6 +14,7 @@ use natamux_pty::Env;
 use natamux_stages::ci_check::GhCi;
 use tokio::task::JoinHandle;
 
+use crate::agents::agent_gone::AgentGone;
 use crate::agents::generic_signals::GenericSignals;
 use crate::agents::hook_service::HookService;
 use crate::agents::idle_pause::IdlePause;
@@ -84,6 +85,8 @@ type RunnerCell = Arc<OnceLock<StageRunner>>;
 type WorkspaceCell = Arc<OnceLock<Arc<WorkspaceService>>>;
 /// The idle pause needs the stage runner, but the hooks and the agent starts tell it of signals.
 type IdleCell = Arc<OnceLock<Arc<IdlePause>>>;
+/// The watch of agents that went away needs the stage runner too.
+type GoneCell = Arc<OnceLock<Arc<AgentGone>>>;
 /// The hooks need the stage runner, but the terminals tell them of a shell that ended.
 type HookCell = Arc<OnceLock<Arc<HookService>>>;
 
@@ -92,6 +95,7 @@ struct Cells {
     runner: RunnerCell,
     workspaces: WorkspaceCell,
     idle: IdleCell,
+    gone: GoneCell,
     hooks: HookCell,
 }
 
@@ -100,7 +104,7 @@ fn agent_runner(
     store: &TaskStore,
     terminals: &TerminalService,
     open_shells: &Arc<OpenShells>,
-    idle: &IdleCell,
+    cells: &Cells,
     daemon_url: &str,
 ) -> std::io::Result<AgentRunner> {
     // Shells reach the daemon on loopback, so do the hooks of the agents they start.
@@ -119,7 +123,7 @@ fn agent_runner(
     let settings = Arc::clone(&store.repos);
     let open = Arc::clone(open_shells);
     let signals = Arc::clone(&store.signals);
-    let idle = Arc::clone(idle);
+    let (idle, gone) = (Arc::clone(&cells.idle), Arc::clone(&cells.gone));
     Ok(AgentRunner::new(AgentRunnerOptions {
         tasks: store.tasks.clone(),
         terminals: terminals.clone(),
@@ -141,6 +145,9 @@ fn agent_runner(
             );
             if let Some(idle) = idle.get() {
                 idle.note_launch(launch);
+            }
+            if let Some(gone) = gone.get() {
+                gone.note_launch(launch);
             }
         })),
         trust_paths: trust_paths(|name| std::env::var(name).ok(), &home),
@@ -224,6 +231,7 @@ fn terminal_service(
                 hooks.shell_ended(task_id, terminal);
             }
             if let Some(runner) = agent_ended.get() {
+                runner.run.setup_shell_closed(task_id, terminal);
                 runner.run.options.agents.agent_ended(task_id, terminal);
                 runner.run.options.agents.forget_token_if_last(task_id);
             }
@@ -299,7 +307,7 @@ pub async fn start(
         &store,
         &terminals,
         &open_shells,
-        &cells.idle,
+        &cells,
         &daemon_url,
     )?);
     if let Some(isolation) = isolation {
@@ -321,6 +329,7 @@ pub async fn start(
         &terminals,
         &agents,
         &issue_linker,
+        &stages,
     );
     let _ = cells.workspaces.set(Arc::clone(&workspaces));
     workspaces.index_all();
@@ -336,6 +345,15 @@ pub async fn start(
         &scheduler,
     );
     let _ = cells.idle.set(Arc::clone(&idle_pause));
+    let agent_gone = services::agent_gone(
+        config,
+        &store,
+        &terminals,
+        &open_shells,
+        &stages,
+        &scheduler,
+    );
+    let _ = cells.gone.set(Arc::clone(&agent_gone));
     let questions = services::questions(
         config,
         &store,
@@ -368,6 +386,7 @@ pub async fn start(
         issues,
         issue_linker,
         idle_pause: Arc::clone(&idle_pause),
+        agent_gone: Arc::clone(&agent_gone),
         questions: Arc::clone(&questions),
         notices: Arc::clone(&notices),
     };
@@ -380,6 +399,7 @@ pub async fn start(
     // After the listen, so the hooks of the agents reach the daemon.
     stages.run.background(|run| run.resume_agents());
     idle_pause.start();
+    agent_gone.start();
     questions.start();
     notices.start();
     Ok(Daemon {
@@ -403,6 +423,7 @@ struct Built {
     issues: Arc<crate::github::issue_importer::IssueImporter>,
     issue_linker: Arc<crate::github::issue_linker::IssueLinker>,
     idle_pause: Arc<IdlePause>,
+    agent_gone: Arc<AgentGone>,
     questions: Arc<Questions>,
     notices: Arc<crate::agents::notices::NoticeQueue>,
 }
@@ -446,6 +467,7 @@ fn app_state(
         issues: built.issues,
         issue_linker: built.issue_linker,
         idle_pause: built.idle_pause,
+        agent_gone: built.agent_gone,
         questions: built.questions,
         notices: built.notices,
         mobile: Arc::new(crate::mobile::listener::MobileState::open(&config.data_dir)),
@@ -459,6 +481,8 @@ impl Daemon {
         self.state.pull_requests.stop();
         self.state.issue_linker.stop();
         self.state.idle_pause.stop();
+        self.state.agent_gone.stop();
+        self.state.stages.run.forget_setups();
         self.state.questions.stop();
         self.state.notices.stop();
         self.state.mobile.stop();

@@ -181,3 +181,11 @@ fn a_null_or_odd_last_message_still_ends_the_turn() {
         assert_eq!(signal_of("Stop", extra), Some("turn-ended"), "{value}");
     }
 }
+
+#[test]
+fn keeps_the_kind_of_error_that_ended_a_turn() {
+    let failed = hook("StopFailure", json!({ "error": "rate_limit" })).unwrap();
+    assert_eq!(failed.details["error"], json!("rate_limit"));
+    let odd = hook("StopFailure", json!({ "error": { "type": "x" } })).unwrap();
+    assert!(!odd.details.contains_key("error"));
+}

@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 
 use natamux_agents::hooks::{NormalizedHook, Signal, Wait, find_adapter, plan_signal_events};
 use natamux_core::tasks::inputs::task_id_param;
@@ -13,6 +13,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::{Map, Value, json};
 
 use super::errors::HookError;
+use super::failure_cause::{ResetOf, tell_limit};
 use super::hook_activity::{Activities, changes_files, is_before_tool};
 pub use super::hook_stages::{Lane, NoStages, StageLookup};
 use super::hook_turns::Turns;
@@ -105,6 +106,7 @@ pub struct HookService {
     /// Counts the hooks that changed a task. A hook reads its task before it holds the task's
     /// lock; when the count did not move, no hook changed the task in between.
     changes: AtomicU64,
+    resets: OnceLock<ResetOf>,
 }
 
 impl HookService {
@@ -116,7 +118,13 @@ impl HookService {
             serial: Mutex::new(HashMap::new()),
             state: Mutex::new(State::default()),
             changes: AtomicU64::new(0),
+            resets: OnceLock::new(),
         }
+    }
+
+    /// Where the reset time of an agent's plan limit is asked. Set once, at the daemon's start.
+    pub fn read_resets(&self, reset_of: ResetOf) {
+        let _ = self.resets.set(reset_of);
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -389,6 +397,9 @@ impl HookService {
         for planned in plan {
             let mut payload = planned.payload.clone();
             payload.insert("stage".into(), Value::String(stage.clone()));
+            if planned.kind == "agent.failed" {
+                tell_limit(&mut payload, agent, self.resets.get());
+            }
             let input = json!({
                 "source": "agent",
                 "type": planned.kind,

@@ -166,6 +166,9 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
   `: <reason>` is left out.
 - The needs-input kind comes from `wait_reason()`: `CheckFailed` gives the checks line, everything
   else the question line (`latest_question`, or `a question` when none).
+- The daemon itself asks for a lane with no agent at work (`agents/lane_report.rs`,
+  `stages/setup_hold.rs`), so the question line covers it too. Its message is text of the daemon
+  only, never output of the subtask's terminal: that could hold words meant for the parent's agent.
 - A needs-input caused by an escalated question (feature 3) uses the question line too: the parent
   learns the owner now has it.
 
@@ -490,9 +493,14 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `question.escalated` | `{ id, reason: "agent" \| "timeout" \| "parent-finished" \| "parent-no-agent" }` | daemon | the subtask |
 | `question.answered` | `{ id, answer?, by: "parent" \| "owner" \| "terminal", from? }` | daemon, for `POST /answers`, or after `agent.resumed` ends an escalated question's `needs-input` (5.4) | the subtask |
 | `task.summarized` | `{ summary, stage, cut }` | daemon, for the agent's `natamux done --summary` | the task |
+| `agent.gone` | `{ stage, terminal, reason: "exited" \| "never-started" }` | daemon, once a minute, for a lane at work with no agent | the task |
+| `agent.unconfirmed` | `{ stage, terminal, lastOutput? }` | daemon, when no hook came since the prompt | the task |
+| `agent.resume-failed` | `{ stage, terminal, reason }` | daemon, after a restart | the task |
+| `agent.not-restored` | `{ stage, terminal, reason }` | daemon, after a restart, for an agent with no adapter | the task |
 
 Existing events used with a new payload key: `agent.asked` gets `questionId` when it comes from an
-escalation (source `system`).
+escalation (source `system`). `agent.failed` gets `lastOutput` and, for a plan limit, `resetsAt`.
+`workspace.warning` gets `kind` (`setup-running`, `setup-failed`) and `code` from the setup script.
 
 The app's activity list gets one sentence per new event in `task_events_rules.rs`, for example
 `notice.typed` → the `text`, `question.asked` → `Asked the parent: <message>`.

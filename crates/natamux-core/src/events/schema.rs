@@ -99,7 +99,8 @@ mod tests {
              \"agent.paused\"|\"workspace.warning\"|\"workspace.branch-changed\"|\
              \"stage.ci-approved\"|\"stage.ci-approval-needed\"|\"stage.ci-blocked\"|\
              \"agent.policy-blocked\"|\"question.asked\"|\"question.escalated\"|\
-             \"question.answered\"|\"task.summarized\"|\"notice.typed\"; at: \
+             \"question.answered\"|\"task.summarized\"|\"notice.typed\"|\"agent.gone\"|\
+             \"agent.unconfirmed\"|\"agent.resume-failed\"|\"agent.not-restored\"; at: \
              Invalid input: expected string, received undefined"
         );
     }

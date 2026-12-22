@@ -97,6 +97,9 @@ impl WorkspaceService {
                 return Err(error);
             }
         };
+        if let Some(before_created) = &self.before_created {
+            before_created(task, &made.worktree_path);
+        }
         let recorded = self.tasks.record_workspace(
             task_id,
             WorkspaceChange {

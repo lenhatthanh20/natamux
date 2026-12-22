@@ -27,6 +27,7 @@ use crate::shared::event_bus::EventBus;
 use crate::shared::jobs::{Clock, Jobs, system_clock};
 use crate::shared::scheduler::TimerId;
 use crate::stages::errors::{StageResult, action};
+use crate::stages::setup_hold::Setups;
 use crate::stages::stage_tickets::StageTickets;
 use crate::tasks::errors::TaskError;
 use crate::tasks::service::TaskService;
@@ -207,6 +208,8 @@ pub struct StageRun {
     pub(crate) subscription: Mutex<Option<u64>>,
     /// Held around each read-modify-write of a parent's `## Subtasks` section.
     context_lock: Mutex<()>,
+    /// The setup scripts that agents wait for.
+    pub(super) setups: Setups,
     this: Weak<StageRun>,
 }
 
@@ -247,6 +250,7 @@ impl StageRun {
             pending: Arc::default(),
             subscription: Mutex::new(None),
             context_lock: Mutex::new(()),
+            setups: Setups::default(),
             this: this.clone(),
         })
     }
