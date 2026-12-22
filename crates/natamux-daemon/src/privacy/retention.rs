@@ -1,7 +1,8 @@
 //! Retention (`data.retentionDays`): at start and every 24 h, finished tasks older than N days go
 //! through the normal delete, without force. A task with uncommitted changes, or with commits
-//! that only its branch holds, is skipped and logged `refused`, so retention never loses work.
-//! 0 (the default) deletes nothing.
+//! that only its branch holds, is skipped and logged `refused`, so retention loses no work that
+//! git knows of. Files that git ignores, such as an edited `.env`, are not checked: they go with
+//! the worktree. 0 (the default) deletes nothing.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

@@ -13,6 +13,7 @@ use natamux_proto::stages::actions::{StageFile, StageFileText};
 use natamux_proto::tasks::attachments::Attachment;
 use natamux_proto::workspaces::changes::FileDiff;
 use natamux_proto::workspaces::files::{EntryKind, FileList, SavedFile, TreeEntry, WorkspaceFile};
+use natamux_proto::workspaces::workspace::IgnoredFiles;
 use serde_json::Value;
 
 use super::{Answer, Data, FakeDaemon, NOW, not_found};
@@ -211,6 +212,18 @@ impl FakeDaemon {
         Ok(FileList {
             files,
             truncated: false,
+        })
+    }
+
+    /// The finished tasks of the Remove dialogs have some.
+    pub fn ignored_files(&self, task_id: &str) -> Answer<IgnoredFiles> {
+        let names: &[&str] = match task_id {
+            "T-0120" | "T-0139" => &[".env", "dev.sqlite"],
+            _ => &[],
+        };
+        Ok(IgnoredFiles {
+            names: names.iter().map(|name| name.to_string()).collect(),
+            total: names.len(),
         })
     }
 

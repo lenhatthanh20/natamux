@@ -16,6 +16,7 @@ pub fn usage() -> String {
 Commands:
   task create <title>        Create a draft task
   task list                  List tasks, newest update first
+  task search <text>         Find a task by its title, notes, summary or stage files
   task show <id>             Show one task
   task edit <id>             Change the title, notes, priority, labels or dependencies
   task link <id>             Link the task to its issue or ticket (--issue, --url)
@@ -84,6 +85,7 @@ Options:
   --url <address>       task link: its address
   --provider <name>     task link: github, jira, … (default: from the address)
   --state <state>       task list: only tasks in this state ({states})
+  --limit <n>           task search: how many lines, 1 to 100 (default: 20)
   --source <name>       event: {sources} (default: human)
   --payload <json>      event: JSON object sent with the event
   --base <branch>       workspace create, agent start: the new workspace starts from this

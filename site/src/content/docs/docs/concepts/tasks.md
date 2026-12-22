@@ -217,6 +217,16 @@ Users land on the home page after login. Send them back to the page they came fr
 
 The example is shortened. A real file also holds the stage fields, timestamps and other fields from the table above.
 
+### Search old tasks
+
+To find a task by what its notes, summary or stage files say, run [`natamux task search`](/docs/reference/cli/#task) in your own shell:
+
+```bash
+natamux task search "daemon restart"
+```
+
+The stage files stay in `tasks/` after the workspace is removed, so the search also finds old specs and reviews. They are plain text: any search tool works on the `tasks` folder too, such as `grep -ril "daemon restart" tasks/` in the data folder. [Where the data folder is](/docs/help/faq/#where-are-my-tasks-stored).
+
 ### Event history
 
 Natamux records everything that happens to a task as an event: who sent it, the type, the time, and extra data. The event log is how Natamux knows the state, and how the progress view shows what happened and why.

@@ -7,6 +7,7 @@ use gpui::Entity;
 use natamux_proto::tasks::task::{Task, TaskState};
 use ui::prelude::*;
 
+use super::subtask_rules::keeps_working_text;
 use super::task_rules::{actions_for, cancel_task_description, delete_task_description};
 use super::task_view_rules::{
     DELETE_CHECKOUT_TASK, delete_all_description, delete_all_label, delete_all_title, worktree_ids,
@@ -84,17 +85,24 @@ pub fn confirm_cancel_task(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let Some(cancel) = actions_for(task.state)
+    open_confirm_cancel_task(dashboard, task, window, cx);
+}
+
+pub(crate) fn open_confirm_cancel_task(
+    dashboard: &Entity<Dashboard>,
+    task: &Task,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Entity<ConfirmDialog>> {
+    let cancel = actions_for(task.state)
         .into_iter()
-        .find(|action| action.confirm)
-    else {
-        return;
-    };
+        .find(|action| action.confirm)?;
+    let subtasks = keeps_working_text(&task.id, &dashboard.read(cx).data.tasks);
     let dashboard = dashboard.clone();
     let id = task.id.clone();
-    Confirm::new(
+    let dialog = Confirm::new(
         format!("Cancel {}?", task.id),
-        cancel_task_description(task.workspace.is_some()),
+        cancel_task_description(task.workspace.is_some(), subtasks),
         "Cancel task",
         move |_, cx| {
             dashboard.update(cx, |dashboard, cx| {
@@ -103,7 +111,8 @@ pub fn confirm_cancel_task(
         },
     )
     .cancel_label("Keep working")
-    .open(window, cx);
+    .open_view(window, cx);
+    Some(dialog)
 }
 
 /// Reads the files that are not committed of the `tasks` with a worktree, then calls `open`

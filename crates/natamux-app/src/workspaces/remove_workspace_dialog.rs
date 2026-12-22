@@ -12,8 +12,8 @@ use ui::{ButtonLike, Checkbox, prelude::*};
 use super::finished_rules::{FinishedTask, branch_choice};
 use super::remove_dialog_rules::{
     KEEPS, KEEPS_CHECKOUT, NOT_COMMITTED, REMOVE_ANYWAY, agent_stops, busy_text, confirm_label,
-    detach_label, discards_text, is_main_checkout, not_committed_title, remove_title, shells_gone,
-    shown_files,
+    detach_label, discards_text, ignored_text, is_main_checkout, not_committed_title, remove_title,
+    shells_gone, shown_files,
 };
 use crate::app::dashboard::Dashboard;
 use crate::app::source::reason;
@@ -52,6 +52,8 @@ pub struct RemoveWorkspaceDialog {
     changes: Option<Vec<ChangeEntry>>,
     graph: Option<GitGraph>,
     shells: Option<TerminalList>,
+    /// The line on the files git ignores. None while they are read, and when there are none.
+    ignored: Option<String>,
     keep_branch: bool,
     /// Remove anyway was picked: the files that are not committed go with the folder.
     discard: bool,
@@ -79,6 +81,7 @@ impl RemoveWorkspaceDialog {
             changes: None,
             graph: None,
             shells: None,
+            ignored: None,
             keep_branch: false,
             discard,
             removing: false,
@@ -104,6 +107,7 @@ impl RemoveWorkspaceDialog {
         let changes = source.list_changes(&id);
         let graph = source.graph(&id);
         let shells = source.list_terminals(&id);
+        let ignored = source.ignored_files(&id);
         self._reads = vec![
             cx.spawn(async move |this, cx| {
                 let changes = changes.await.unwrap_or_default();
@@ -131,6 +135,15 @@ impl RemoveWorkspaceDialog {
                     })
                     .ok();
                 }
+            }),
+            // Only informs, so the button does not wait for it.
+            cx.spawn(async move |this, cx| {
+                let text = ignored_text(ignored.await.ok().as_ref());
+                this.update(cx, |this, cx| {
+                    this.ignored = text;
+                    cx.notify();
+                })
+                .ok();
             }),
         ];
     }
@@ -348,6 +361,21 @@ impl RemoveWorkspaceDialog {
         Some(toggle.into_any_element())
     }
 
+    /// The folder that goes, and the ignored files in it.
+    fn render_folder(&self, cx: &App) -> Vec<AnyElement> {
+        let folder = v_flex().child(Label::new("Deletes the folder")).child(
+            Label::new(self.task.workspace.clone().unwrap_or_default())
+                .size(LabelSize::Small)
+                .color(Color::Muted),
+        );
+        let mut rows = vec![row("minus", Color::Error, folder, cx).into_any_element()];
+        if let Some(text) = &self.ignored {
+            let text = Label::new(text.clone());
+            rows.push(row("minus", Color::Error, text, cx).into_any_element());
+        }
+        rows
+    }
+
     fn render_remove(&self, cx: &mut Context<Self>) -> AnyElement {
         let task = &self.task;
         let gone = shells_gone(self.shells.as_ref());
@@ -368,12 +396,7 @@ impl RemoveWorkspaceDialog {
             rows.push(row("triangle-alert", Color::Error, text, cx).into_any_element());
         }
         if !detach {
-            let folder = v_flex().child(Label::new("Deletes the folder")).child(
-                Label::new(task.workspace.clone().unwrap_or_default())
-                    .size(LabelSize::Small)
-                    .color(Color::Muted),
-            );
-            rows.push(row("minus", Color::Error, folder, cx).into_any_element());
+            rows.extend(self.render_folder(cx));
         }
         if let Some(text) = agent_stops(task) {
             rows.push(
@@ -440,3 +463,7 @@ impl Render for RemoveWorkspaceDialog {
         div().track_focus(&self.focus).child(body)
     }
 }
+
+#[cfg(test)]
+#[path = "remove_workspace_dialog_tests.rs"]
+mod tests;

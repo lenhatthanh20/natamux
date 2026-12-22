@@ -94,3 +94,29 @@ fn the_second_line_has_the_stage_the_pull_request_and_the_summary() {
     let line = subtask_line(&failed, &[], None);
     assert_eq!(line.note.as_deref(), Some("The agent failed."));
 }
+
+#[test]
+fn a_cancel_names_the_subtasks_that_keep_working() {
+    let mut tasks = vec![
+        task("T-1", None, TaskState::Running),
+        task("T-4", Some("T-1"), TaskState::Done),
+        task("T-5", Some("T-1"), TaskState::Cancelled),
+        task("T-6", Some("T-2"), TaskState::Running),
+    ];
+    assert_eq!(keeps_working_text("T-1", &tasks), None);
+    tasks.push(task("T-10", Some("T-1"), TaskState::Idle));
+    assert_eq!(
+        keeps_working_text("T-1", &tasks).as_deref(),
+        Some("Its subtask T-10 keeps working.")
+    );
+    tasks.push(task("T-3", Some("T-1"), TaskState::Running));
+    assert_eq!(
+        keeps_working_text("T-1", &tasks).as_deref(),
+        Some("Its subtasks T-3 and T-10 keep working.")
+    );
+    tasks.push(task("T-12", Some("T-1"), TaskState::Failed));
+    assert_eq!(
+        keeps_working_text("T-1", &tasks).as_deref(),
+        Some("Its subtasks T-3, T-10 and T-12 keep working.")
+    );
+}

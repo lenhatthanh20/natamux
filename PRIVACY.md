@@ -30,7 +30,7 @@ You can delete any of these folders at any time. Every path, how private it is a
 
 The `data` key of `security.json` (saved through `PUT /security`):
 
-- `retentionDays` (default `0`, off): finished tasks older than N days are deleted at daemon start and every 24 hours, through the normal delete. A task with uncommitted changes, or with commits only its branch holds, is kept. Both the worktree's `HEAD` and the task's branch are checked, and Natamux's own `natamux-ci/*` copies on the remote do not count as pushed.
+- `retentionDays` (default `0`, off): finished tasks older than N days are deleted at daemon start and every 24 hours, through the normal delete. A task with uncommitted changes, or with commits only its branch holds, is kept. Both the worktree's `HEAD` and the task's branch are checked, and Natamux's own `natamux-ci/*` copies on the remote do not count as pushed. Files that git ignores are not checked: they are deleted with the worktree.
 - `logMaxBytes` (default 1 MB): the size cap of the audit, app, daemon and update logs.
 - `auditLog` (on in Strict mode, off otherwise): `logs/audit.log` in the data folder gets one line per blocked action or security change (a full file moves to `logs/audit.log.1` and a new one starts), with only a time, the event, a task id or host, a result word and a hash of the settings. No titles, prompts, reasons or URLs.
 

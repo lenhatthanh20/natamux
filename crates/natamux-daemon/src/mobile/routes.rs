@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use hyper::body::Incoming;
 use hyper::header::{HeaderValue, SET_COOKIE};
-use hyper::{Method, Request, StatusCode};
+use hyper::{HeaderMap, Method, Request, StatusCode};
 use natamux_proto::tasks::task::{Task, is_task_id};
 use natamux_stages::files::{list_stage_files, read_stage_file};
 use serde_json::{Value, json};
@@ -22,6 +22,7 @@ use super::new_task;
 use super::page_files::static_file;
 use super::pairing::PairError;
 use super::screen::{SCREEN_ROWS, screen_body, screen_query, terminal_name, terminals};
+use super::stop;
 use crate::agents::question_rules::Reply;
 use crate::http::body::read_body;
 use crate::http::errors::{
@@ -31,7 +32,7 @@ use crate::http::routes::agents::paste_prompt;
 use crate::http::routes::projects::{branches, get_settings, list_skills, remote_branches};
 use crate::http::server::AppState;
 
-const BODY_LIMIT: usize = 64 * 1024;
+pub(super) const BODY_LIMIT: usize = 64 * 1024;
 const MAX_FILE_BYTES: usize = 512 * 1024;
 const MAX_REPLY: usize = 4000;
 
@@ -61,10 +62,7 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
     }
     let (head, body) = request.into_parts();
     if method == Method::POST && path == "/pair" {
-        return match read_body(&head.headers, body, BODY_LIMIT).await {
-            Ok(body) => pair(&state, body),
-            Err(error) => error.answer(),
-        };
+        return pair(&state, &head.headers, body).await;
     }
     let device = cookie_token(&head.headers).and_then(|token| mobile.devices.find_by_token(&token));
     let Some(device) = device else {
@@ -98,6 +96,9 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
                 }
             }
         }
+        (&Method::POST, ["tasks", id, "interrupt"]) => {
+            stop::interrupt(state, device, id, &head.headers, body).await
+        }
         // `id` is the parent: the owner answers a question of a subtask in its place.
         (&Method::POST, ["tasks", id, "answers"]) => {
             match read_body(&head.headers, body, BODY_LIMIT).await {
@@ -130,8 +131,11 @@ fn event(name: &'static str, result: &'static str) -> Event<'static> {
     }
 }
 
-fn pair(state: &AppState, body: Option<Value>) -> Answer {
-    let body = body.unwrap_or(Value::Null);
+async fn pair(state: &AppState, headers: &HeaderMap, body: Incoming) -> Answer {
+    let body = match read_body(headers, body, BODY_LIMIT).await {
+        Ok(body) => body.unwrap_or(Value::Null),
+        Err(error) => return error.answer(),
+    };
     let code = body["code"].as_str().unwrap_or_default();
     let name = body["name"].as_str().unwrap_or_default();
     let log = |name: &'static str, result: &'static str| {

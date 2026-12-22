@@ -17,6 +17,7 @@ pub mod file_diff;
 pub mod gh;
 pub mod gh_egress;
 pub mod graph;
+pub mod ignored;
 pub mod merge;
 mod numstat;
 pub mod offline;

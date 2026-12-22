@@ -3,15 +3,20 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use natamux_agents::hook_files::{WorkspaceHooks, workspace_file};
+use natamux_agents::launch::LAUNCHABLE_AGENTS;
 use natamux_agents::trust::untrust_workspace;
 use natamux_core::security::{CiMode, ci_mode, unpin_git_dirs};
 use natamux_git::branches::delete_branch_force;
 use natamux_git::changes::list_changes;
 use natamux_git::ci_snapshot::unpin_task;
 use natamux_git::commit_push::delete_remote_ref;
+use natamux_git::ignored::ignored_files;
 use natamux_git::worktrees::{WorktreeState, has_submodules, worktree_state};
 use natamux_proto::tasks::task::Task;
+use natamux_proto::workspaces::workspace::IgnoredFiles;
 use natamux_stages::files::archive_stage_files;
+use natamux_store::task_files::STAGE_DIR;
 
 use crate::stages::ci_approval::ci_branches_of;
 use crate::tasks::records::WorkspaceChange;
@@ -65,6 +70,17 @@ impl WorkspaceService {
         discard: bool,
     ) -> WorkspaceResult<RemoveWorkspaceResult> {
         self.remove_with(task_id, BranchRule::Force, discard)
+    }
+
+    /// What git ignores in the worktree of the task, which a removal deletes with the folder.
+    /// Nothing for a main checkout, which stays, and for a folder that is gone.
+    pub fn ignored_files(&self, task_id: &str) -> WorkspaceResult<IgnoredFiles> {
+        let folder = self.workspace_of(task_id)?;
+        let stays = self.tasks.get_task(task_id)?.main_checkout == Some(true);
+        if stays || !folder.is_dir() {
+            return Ok(IgnoredFiles::default());
+        }
+        Ok(ignored_files(&folder, &own_paths())?)
     }
 
     /// Deletes the branch of a task that has no workspace any more, and its CI branch on origin.
@@ -235,11 +251,22 @@ impl WorkspaceService {
     }
 }
 
+/// What Natamux itself writes into a worktree: the stage files, which are archived, and the hook
+/// files of the agents.
+fn own_paths() -> Vec<&'static str> {
+    let hooks = WorkspaceHooks { claude_code: true };
+    let hook_files = LAUNCHABLE_AGENTS
+        .into_iter()
+        .filter_map(|agent| workspace_file(agent, hooks))
+        .map(|file| file.path);
+    std::iter::once(STAGE_DIR).chain(hook_files).collect()
+}
+
 /// Refuses a worktree with changes that are not committed (git would), before the agent and the
 /// terminals of the task are ended for nothing. A status that git cannot read proves nothing, so
 /// its error stops the removal too. `remove_anyway` skips it. True when submodules are checked
 /// out: git refuses those too, and the status counts changes inside them, so forcing loses no
-/// work.
+/// work git knows of. Ignored files do not count: the Remove dialogs name them (`ignored_files`).
 fn clean_worktree(task_id: &str, folder: &Path) -> WorkspaceResult<bool> {
     let changes = list_changes(folder, false)?.len();
     if changes > 0 {

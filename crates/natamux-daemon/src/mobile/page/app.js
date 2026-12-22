@@ -92,7 +92,7 @@ setInterval(() => {
 /* ---------- task list poll ---------- */
 // Clears the open task and goes back to the list. Its draft stays (reply.js).
 function dropCur() {
-  S.cur = null; resetReply(); ap.reset(); fol.reset();
+  S.cur = null; resetReply(); ap.reset(); stop.reset(); fol.reset();
   if (S.depth) { Object.assign(S, { depth: 0, hide: "sink" }); layout(); }
 }
 // The open task finished, or left the list (ended.js).
@@ -207,7 +207,7 @@ const tp = NxPick.picker({
 });
 function paintTerm() {
   const t = S.cur;
-  tp.render(t.terms || [], t.tn); fillMeta(); reply.paint(); refresh();
+  tp.render(t.terms || [], t.tn); fillMeta(); reply.paint(); stop.paint(); refresh();
 }
 // Shows a terminal: the old lines go, the read starts at once. The draft stays; a chip answer is
 // dropped by the chips (it fits one question). A tap also confirms a draft kept after a close.
@@ -386,7 +386,7 @@ function fillTask(t) {
   t.tn = name; t.pv = known ? S.vis : 0;
   $("#f-id").textContent = $("#back-file-l").textContent = t.id;
   $("#t-meta")._k = face(t).state; fol.reset(); term.scrollLeft = 0; fitFont(); pane.show(t); renderFiles(t); chg.paint(t);
-  resetReply(); ap.reset(); // a reply still on its way belongs to the old open
+  resetReply(); ap.reset(); stop.reset(); // a reply still on its way belongs to the old open
   tp.reset(); paintTerm();
   requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadTask(t); chg.load();
 }
@@ -510,10 +510,15 @@ const ap = NxApprove.setup({
   // The answer's row is on the task already; the next poll and task read confirm it.
   done(t) { S.tk = t.key; renderList(); fillMeta(); refresh(); loadTask(t); },
 });
+/* ---------- stop the agent on screen (stop.js) ---------- */
+const stop = NxStop.setup({
+  S, api, down, unauth, note: ap.note, term: () => termOf(S.cur), reload: loadTask,
+  sent: () => setTimeout(() => { pollList(); loadScreen(); }, 1000), // Codex's hook needs a moment
+});
 /* ---------- pairing and sign out (session.js) ---------- */
 function showPairing() {
   Object.assign(S, { paired: false, depth: 0, hide: "sink", everOk: false, cur: null, ep: S.ep + 1 });
-  resetReply(); reply.clear(); ap.clear(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); nt.close(); foot.count(0);
+  resetReply(); reply.clear(); ap.clear(); stop.reset(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); nt.close(); foot.count(0);
   layout();
 }
 const sess = NxSession.setup({

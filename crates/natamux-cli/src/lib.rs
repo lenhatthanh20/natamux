@@ -16,6 +16,7 @@ mod next_steps;
 pub mod purge_data_command;
 pub mod repo_trust;
 pub mod run;
+pub mod search_command;
 pub mod security_command;
 pub mod skill_command;
 mod statusline;

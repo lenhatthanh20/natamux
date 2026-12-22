@@ -160,6 +160,19 @@ async fn lists_every_file_git_tracks_or_would_add() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn names_the_ignored_files_of_the_worktree() {
+    let (d, workspace) = with_workspace("ignored-files").await;
+    std::fs::write(workspace.join(".gitignore"), "*.sqlite\n").unwrap();
+    std::fs::write(workspace.join("dev.sqlite"), "").unwrap();
+
+    let (status, found) = d.get("/tasks/T-0001/ignored-files").await;
+
+    assert_eq!(status, 200, "{found}");
+    assert_eq!(found, json!({ "names": ["dev.sqlite"], "total": 1 }));
+    assert_eq!(d.get("/tasks/T-0404/ignored-files").await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn refuses_folders_and_files_outside_the_worktree_or_inside_git() {
     let (d, _) = with_workspace("tree-refuse").await;
 

@@ -91,6 +91,7 @@ a1.5 1.5 0 0 1-2.2-2.2l6.7-6.7" fill="none" stroke="currentColor" stroke-width="
 M16.9 7.1l1.8-1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" fill="none"
  stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></symbol>
 <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.2v.1" fill="none" stroke="currentColor"
  stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </defs></svg>
@@ -211,6 +212,7 @@ It works once and ends in 5 minutes.</p>
 <div class="comp-row"><label class="sr" for="reply">Answer the agent</label>
 <textarea id="reply" class="field comp-input" rows="1" placeholder="Answer the agent"
  autocapitalize="sentences" enterkeyhint="enter"></textarea>
+<button class="stop" id="stop" type="button" aria-haspopup="dialog" hidden></button>
 <button class="send" id="send" type="submit" aria-label="Send" data-state="idle" disabled><span
  class="send-bg"></span><span class="send-okbg"></span><svg class="ic si-idle"><use href="#i-send"/></svg><svg
  class="ic si-busy"><use href="#i-spin"/></svg><svg class="ic si-ok"><use href="#i-tick"/></svg></button></div>
@@ -321,6 +323,12 @@ It works once and ends in 5 minutes.</p>
  hidden></p></div>
 <div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="bs-no">Cancel</button></div>
 </div></div>
+<div class="scrim" id="xscrim" data-on="false"><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="xs-t">
+<div class="sh-grp glass"><div class="sh-msg"><h2 id="xs-t">Stop?</h2><p>Codex ends its turn now. The changes it made stay.</p></div>
+<button class="sh-btn sh-go sh-danger" type="button" id="xs-yes">Stop</button><p class="sh-err" id="xs-err" role="alert"
+ hidden></p></div>
+<div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="xs-no">Cancel</button></div>
+</div></div>
 <div class="scrim" id="nt-ctx-scrim" data-on="false"><div class="sheet" role="dialog" aria-modal="true"
  aria-labelledby="nt-ctx-t"><div class="sh-grp glass"><div class="sh-msg"><h2 id="nt-ctx-t">Context from</h2>
 <p>Where the agent reads its brief.</p></div><div id="nt-ctx-list"></div></div>
@@ -343,6 +351,7 @@ It works once and ends in 5 minutes.</p>
 <script src="session.js"></script>
 <script src="reply.js"></script>
 <script src="approve.js"></script>
+<script src="stop.js"></script>
 <script src="banner.js"></script>
 <script src="ended.js"></script>
 <script src="pr.js"></script>

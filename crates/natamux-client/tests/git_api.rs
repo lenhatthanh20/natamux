@@ -76,6 +76,16 @@ fn the_reads_of_the_whole_branch_name_their_scope() {
 }
 
 #[test]
+fn reads_the_ignored_files() {
+    let body = r#"{"names":[".env","logs/"],"total":2}"#;
+    let (found, _) = ok("GET /tasks/T-0009/ignored-files", body, |client| {
+        client.ignored_files("T-0009")
+    });
+    assert_eq!(found.names, [".env", "logs/"]);
+    assert_eq!(found.total, 2);
+}
+
+#[test]
 fn reads_what_a_commit_changed() {
     let body = r#"{"patch":"commit abc","truncated":true}"#;
     let (shown, _) = ok("GET /tasks/T-0009/commits/0123abc", body, |client| {

@@ -42,6 +42,7 @@ pub(super) fn static_file(path: &str) -> Option<Answer> {
         "/session.js" => text(JS, include_str!("page/session.js")),
         "/reply.js" => text(JS, include_str!("page/reply.js")),
         "/approve.js" => text(JS, include_str!("page/approve.js")),
+        "/stop.js" => text(JS, include_str!("page/stop.js")),
         "/prompt.js" => text(JS, include_str!("page/prompt.js")),
         "/banner.js" => text(JS, include_str!("page/banner.js")),
         "/ended.js" => text(JS, include_str!("page/ended.js")),
