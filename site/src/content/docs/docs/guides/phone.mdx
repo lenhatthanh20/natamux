@@ -125,6 +125,7 @@ The saved setting stays on, but the listener does not start again while Strict i
 | Approve a stage that waits for you, or send it back with a reason | Skip, start or move stages in other ways |
 | Read the last 300 lines of any open terminal of the task, with its colours and text styles | Open or close terminals, type keys |
 | Reply: text of 1 to 4000 characters, sent to the agent in the terminal on screen (refused when only a shell runs there) | Use git, GitHub or settings |
+| [Stop](#stop-the-agent) the turn of a working Codex | Stop another agent, or a command in a shell |
 | Pick a theme (System, Light or Dark) and sign out | Get push notifications. The computer can [run a command of yours](/docs/guides/dashboard/#run-your-own-command) that sends one |
 
 <PhoneShots
@@ -160,6 +161,20 @@ A failed task in the list says why under its name, such as **Failed: sign-in fai
   ]}
   caption="A task with three terminals. The agent that needs you is on screen. Made-up test data."
 />
+
+### Stop the agent
+
+When you see on the phone that Codex took the wrong way, stop its turn. A red button with a square stands beside send while the Codex on screen works.
+
+1. Tap the button. **Stop Implement?** asks once more.
+2. Tap **Stop**. The computer presses Esc once in that terminal, and the button spins.
+3. Codex reports that its turn ended. The button goes away and the terminal shows as idle. The changes Codex made stay. Type what it should do instead, and send it.
+
+- Only Codex has the button. It is the agent that tells Natamux when Esc ended its turn. Claude Code [sends nothing on Esc](/docs/agents/claude-code/#limits), so the task would go on as running. Stop the other agents on the computer.
+- While Codex waits for your answer, there is no button, and the computer sends no Esc: the key would reject what Codex asks.
+- If the turn ended a moment before your tap, the sheet closes with **Codex is not working here now. Nothing was sent.**
+- If Codex goes on for 10 seconds after the Esc, the button comes back with a note. Try again, or stop it on the computer.
+- After Natamux restarts, the button comes back when Codex uses its next tool.
 
 ### Pull request of a task
 
@@ -232,7 +247,7 @@ A bar at the bottom of the task list holds **Tasks** (back to the top), **Next w
 
 ## Audit log
 
-Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `approve`, `send-back`, `create`, `revoke`, `logout`) go to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a send back reason, the title, notes, reference or file names of a new task, a code or a token is never logged. The log is capped at 1 MiB. Past that it moves to `mobile/audit.log.1`, and the older file is replaced. A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
+Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `interrupt`, `approve`, `send-back`, `create`, `revoke`, `logout`) go to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a send back reason, the title, notes, reference or file names of a new task, a code or a token is never logged. The log is capped at 1 MiB. Past that it moves to `mobile/audit.log.1`, and the older file is replaced. A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
 
 ## Security model
 

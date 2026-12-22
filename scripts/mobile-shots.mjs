@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { CHANGE_FILES, changesChecks, changesRoute } from "./mobile-shots-changes.mjs";
 import { NEW_FILES, newTaskChecks, newTaskRoute, withMade } from "./mobile-shots-newtask.mjs";
 import { QUESTION_FILES, questionChecks, questionRoute } from "./mobile-shots-questions.mjs";
+import { STOP_FILES, stopChecks, stopRoute } from "./mobile-shots-stop.mjs";
 import { themeChecks } from "./mobile-shots-theme.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -37,7 +38,7 @@ const FILES = {
   "/icon.png": ["icon.png", "image/png"],
   ...Object.fromEntries(["Regular", "Bold", "Italic", "BoldItalic"].map((face) => [`/lilex-${face.toLowerCase()}.ttf`,
     [`../../../../natamux-app/assets/fonts/lilex/Lilex-${face}.ttf`, "font/ttf"]])),
-  ...NEW_FILES, ...QUESTION_FILES, ...CHANGE_FILES,
+  ...NEW_FILES, ...QUESTION_FILES, ...CHANGE_FILES, ...STOP_FILES,
 };
 const SCREENS = { "T-0412": "claude-menu", "T-0431": "claude-cursor", "T-0388": "yn" };
 const XSS = "<img src=x onerror=alert(1)>";
@@ -164,6 +165,7 @@ const server = http.createServer(async (req, res) => {
     return json(200, { ok: true });
   }
   if (changesRoute(req, parts, { json })) return;
+  if (await stopRoute(req, parts, { json, readBody })) return;
   if (await questionRoute(req, parts, { json, readBody })) return;
   if (await newTaskRoute(req, url, parts, { json, readBody, fixture })) return;
   const list = () => {
@@ -502,7 +504,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title, file name and summary show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 19 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
+    && m.imgs === 0 && m.scripts === 20 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
     && m.summary === "<b>x</b> done." && m.bolds === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
@@ -2478,6 +2480,7 @@ await newTaskChecks({ inState, check, settle, OUT });
 await themeChecks({ inState, check, settle, OUT, setPatch: (f) => { patchList = f; } });
 await questionChecks({ inState, check, settle, OUT, setPatch: (f) => { patchList = f; } });
 await changesChecks({ inState, check, settle, OUT });
+await stopChecks({ inState, check, settle, OUT, setTerminals: (f, screens) => { terms = f; termScreens = screens; } });
 // T-0498: the phone never sets the shell's size, so no read of the whole run names one.
 check("-", "no screen read carries cols=, rows= or fit=", screenReads.length > 0 && !sizedReads.length,
   sizedReads.slice(0, 3).join(" "));

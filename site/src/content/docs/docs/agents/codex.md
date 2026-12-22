@@ -53,6 +53,8 @@ Codex runs a hook only after you trust it. The hooks change with the daemon's ad
 | `Stop`, `Interrupt` | The turn ended, or you pressed Esc | idle |
 | None: the session file | The turn failed, such as at your usage limit | failed, after about 3 minutes |
 
+The [phone page](/docs/guides/phone/#stop-the-agent) can stop a turn of Codex: it presses Esc once, and `Interrupt` shows that the turn ended.
+
 ### A turn that fails
 
 Codex has no failure hook. It only writes the error to its session file. When a running stage sends no hook for about 3 minutes, Natamux reads the end of that file once. If the turn failed there, the stage becomes `failed`, with the reason and, for a limit, the time your plan resets. A stage that Codex already reported with `natamux done` does not fail: its checks go on. See [Why a turn failed](/docs/concepts/agents-and-hooks/#why-a-turn-failed).
