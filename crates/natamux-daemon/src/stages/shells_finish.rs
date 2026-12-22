@@ -336,7 +336,7 @@ impl StageRun {
             .and_then(|shell| shell.agent.clone())
             .or_else(|| task.agent.clone())
             .ok_or_else(|| action(format!("No agent ran in Terminal 1 of {task_id}")))?;
-        // The session it reported, else Claude Code's last one of the stage that ran there last,
+        // The session it reported, else the agent's last one of the stage that ran there last,
         // else the newest of the folder.
         let stage = ended
             .as_ref()

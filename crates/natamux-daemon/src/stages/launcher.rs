@@ -193,7 +193,7 @@ impl StageRun {
             .unwrap_or_else(|| "claude-code".into());
         let terminal = self.start_terminal(task, &stage.id)?;
         // A prompt typed to the agent took the stage up again: the agent has its prompt. With no
-        // agent left (the app restarted), Claude Code goes on with its last session of the stage.
+        // agent left (the app restarted), the agent goes on with its last session of the stage.
         let running = resumed && self.agent_runs(&task.id, &terminal);
         let session = if resumed && !running {
             self.last_session(task, &stage.id, &agent, &terminal)
