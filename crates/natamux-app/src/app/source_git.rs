@@ -3,7 +3,8 @@
 use natamux_client::Answer;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, CommitAnswer, CommitMessageDraft, CommitPatch, FileDiff, ImageSide, RollbackResult,
+    BlameAnswer, ChangeScope, CommitAnswer, CommitMessageDraft, CommitPatch, FileDiff, ImageSide,
+    RollbackResult,
 };
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, ReviewComment, SendReviewAnswer,
@@ -13,11 +14,16 @@ use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
 use super::Source;
 
 impl Source {
-    /// The files not committed; `fresh` skips the daemon's 5 s cache (Refresh).
-    pub fn read_changes(&self, task_id: &str, fresh: bool) -> Answer<Vec<ChangeEntry>> {
+    /// The files of `scope`; `fresh` skips the daemon's 5 s cache (Refresh).
+    pub fn read_changes(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        fresh: bool,
+    ) -> Answer<Vec<ChangeEntry>> {
         self.ask(
-            |c| c.list_changes(task_id, fresh),
-            |f| f.list_changes(task_id, fresh),
+            |c| c.list_changes(task_id, scope, fresh),
+            |f| f.list_changes_in(task_id, scope),
         )
     }
 
@@ -33,23 +39,35 @@ impl Source {
         )
     }
 
-    pub fn file_diff(&self, task_id: &str, path: &str) -> Answer<FileDiff> {
+    pub fn file_diff(&self, task_id: &str, scope: ChangeScope, path: &str) -> Answer<FileDiff> {
         self.ask(
-            |c| c.file_diff(task_id, path),
-            |f| f.file_diff(task_id, path),
+            |c| c.file_diff(task_id, scope, path),
+            |f| f.file_diff_in(task_id, scope, path),
         )
     }
 
-    pub fn file_image(&self, task_id: &str, path: &str, side: ImageSide) -> Answer<Vec<u8>> {
+    pub fn file_image(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        path: &str,
+        side: ImageSide,
+    ) -> Answer<Vec<u8>> {
         self.ask(
-            |c| c.file_image(task_id, path, side),
-            |f| f.file_image(task_id, path, side),
+            |c| c.file_image(task_id, scope, path, side),
+            |f| f.file_image(task_id, scope, path, side),
         )
     }
 
-    pub fn blame(&self, task_id: &str, path: &str, side: ImageSide) -> Answer<BlameAnswer> {
+    pub fn blame(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        path: &str,
+        side: ImageSide,
+    ) -> Answer<BlameAnswer> {
         self.ask(
-            |c| c.blame(task_id, path, side),
+            |c| c.blame(task_id, scope, path, side),
             |f| f.blame(task_id, path, side),
         )
     }

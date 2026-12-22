@@ -40,7 +40,7 @@ impl ChangesView {
         if held {
             return;
         }
-        let answer = source.file_diff(&task_id, &next);
+        let answer = source.file_diff(&task_id, self.scope(), &next);
         let svg_preview = self.svg_preview;
         self._prefetch = Some(cx.spawn(async move |this, cx| {
             // A failed read is not kept: a click reads it as always.

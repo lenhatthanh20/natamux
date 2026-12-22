@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use gpui::{Image, ObjectFit, img};
 use natamux_client::ClientError;
-use natamux_proto::workspaces::changes::{ChangeStatus, FileDiff, ImageSide, image_type_of};
+use natamux_proto::workspaces::changes::{
+    ChangeScope, ChangeStatus, FileDiff, ImageSide, image_type_of,
+};
 use ui::prelude::*;
 
 use super::{ChangesView, ImageRead, ShownImage};
@@ -58,14 +60,18 @@ impl ChangesView {
                 self.render_images(read.status, cx)
             }
             BodyKind::Whole | BodyKind::Text => {
-                let key = format!("{}\u{0}{}", file.task_id, file.path);
+                let scope = self.scope();
+                let key = format!("{}\u{0}{}\u{0}{}", file.task_id, scope.name(), file.path);
                 let version = file.version;
                 let (original, modified) = texts_of(read);
                 let (options, _) = self.diff_options(kind == BodyKind::Whole, cx);
                 let comments = self.shown_comments();
                 let owner = cx.weak_entity();
-                // A conflict has markers to resolve, not a change to put back.
-                let movable = kind == BodyKind::Text && read.status != ChangeStatus::Conflict;
+                // A conflict has markers to resolve, not a change to put back; a change of the
+                // whole branch can be a committed one.
+                let movable = kind == BodyKind::Text
+                    && read.status != ChangeStatus::Conflict
+                    && scope == ChangeScope::Uncommitted;
                 self.diff.update(cx, |diff, cx| {
                     diff.set_comments(comments, owner, cx);
                     diff.set_movable(movable);
@@ -92,8 +98,8 @@ impl ChangesView {
         }
     }
 
-    /// Before (last commit) and After (working tree), side by side or stacked, on a
-    /// checkerboard; a new file has only After and a deleted one only Before.
+    /// Before (last commit, or the start of the branch) and After (working tree), side by side or
+    /// stacked, on a checkerboard; a new file has only After and a deleted one only Before.
     fn render_images(
         &self,
         status: natamux_proto::workspaces::changes::ChangeStatus,
@@ -107,7 +113,7 @@ impl ChangesView {
             .filter(|(_, shown)| *shown)
             .map(|(side, _)| {
                 let read = images.and_then(|images| images.get(side.name()));
-                image_side(side, read, cx)
+                image_side(side, self.scope(), read, cx)
             })
             .collect();
         let two = sides.len() == 2 && side_by_side;
@@ -151,10 +157,15 @@ fn notice(text: String, color: Color) -> AnyElement {
         .into_any_element()
 }
 
-fn image_side(side: ImageSide, read: Option<&Result<ShownImage, String>>, cx: &App) -> AnyElement {
+fn image_side(
+    side: ImageSide,
+    scope: ChangeScope,
+    read: Option<&Result<ShownImage, String>>,
+    cx: &App,
+) -> AnyElement {
     let caption = match read {
-        Some(Ok(shown)) => caption_text(side, shown.size, Some(shown.bytes)),
-        _ => caption_text(side, None, None),
+        Some(Ok(shown)) => caption_text(side, scope, shown.size, Some(shown.bytes)),
+        _ => caption_text(side, scope, None, None),
     };
     let body = match read {
         None => Label::new(format!(

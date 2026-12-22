@@ -9,7 +9,7 @@ use crate::exec::{GitError, checked_ref, git};
 use crate::numstat::{LineCounts, NumstatRecord, numstat_records, parse_numstat_z, read_env};
 
 // Windows caps a command line at 32k characters, so the paths in both go in chunks.
-const MAX_PATHSPEC_BYTES: usize = 16 * 1024;
+pub(crate) const MAX_PATHSPEC_BYTES: usize = 16 * 1024;
 
 /// The worktree against the commit where its branch left `base`, or against HEAD without a base.
 ///
@@ -65,7 +65,11 @@ fn read_counts_in_chunks(
 }
 
 // `git diff --numstat -z <args> -- <paths>`, without writing the index.
-fn numstat(worktree: &Path, args: &[&str], paths: &[String]) -> Result<String, GitError> {
+pub(crate) fn numstat(
+    worktree: &Path,
+    args: &[&str],
+    paths: &[String],
+) -> Result<String, GitError> {
     let mut all = vec!["diff", "--numstat", "-z"];
     all.extend_from_slice(args);
     all.push("--");

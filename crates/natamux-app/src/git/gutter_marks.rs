@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use gpui::Task;
 use natamux_client::ClientError;
-use natamux_proto::workspaces::changes::FileDiff;
+use natamux_proto::workspaces::changes::{ChangeScope, FileDiff};
 use ui::prelude::*;
 
 use super::diff_model::{line_diff, normalize};
@@ -142,7 +142,7 @@ impl GutterMarks {
         };
         self.asked += 1;
         let asked = self.asked;
-        let answer = source.file_diff(&self.task_id, &self.path);
+        let answer = source.file_diff(&self.task_id, ChangeScope::Uncommitted, &self.path);
         let disk: Option<Arc<str>> = disk.map(Arc::from);
         cx.spawn(async move |this, cx| {
             let base = base_of(answer.await, disk);
