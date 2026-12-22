@@ -245,6 +245,9 @@ pub fn settings_json(settings: &ProjectSettings) -> Value {
     if settings.agents.wait_for_merged_subtasks {
         agents.insert("waitForMergedSubtasks".into(), json!(true));
     }
+    if !settings.agents.programs.is_empty() {
+        agents.insert("programs".into(), json!(settings.agents.programs));
+    }
     let mut json = json!({
         "stages": stages,
         "context": { "sources": sources },

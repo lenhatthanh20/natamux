@@ -124,21 +124,24 @@ fn ask_to_parent_posts_the_question_and_says_to_end_the_turn() {
 
 #[test]
 fn ask_to_parent_says_why_the_question_is_not_typed_yet() {
-    let handler = |call: &Call| {
-        if call.method == "POST" {
-            let question = json!({ "id": "T-0512/q3" });
-            json_status(201, json!({ "question": question, "held": "running" }))
-        } else {
-            task_reply(&child())
-        }
-    };
-    let argv = ["ask", "--to", "parent", "Which API?"];
-    let result = run_with(&argv, child_env(), b"", handler);
-    assert_eq!(
-        result.stdout,
-        "Asked T-0500 (T-0512/q3). End your turn now; the answer comes as your next prompt.\n\
-         Not typed into T-0500 yet: the agent is working.\n"
-    );
+    for (held, why) in [
+        ("running", "T-0500 yet: the agent is working."),
+        // Never typed later: the question went to the owner.
+        ("finished", "T-0500: the task is finished."),
+    ] {
+        let handler = move |call: &Call| {
+            if call.method == "POST" {
+                let question = json!({ "id": "T-0512/q3" });
+                json_status(201, json!({ "question": question, "held": held }))
+            } else {
+                task_reply(&child())
+            }
+        };
+        let argv = ["ask", "--to", "parent", "Which API?"];
+        let result = run_with(&argv, child_env(), b"", handler);
+        let last = result.stdout.lines().next_back();
+        assert_eq!(last, Some(format!("Not typed into {why}").as_str()));
+    }
 }
 
 #[test]

@@ -52,6 +52,22 @@ impl Owed {
         self.answers.extend(other.answers);
         self.pairs.extend(other.pairs);
     }
+
+    /// Whether the line of a `notice.typed` payload said a piece of this, as it is now.
+    pub fn was_in(&self, line: &serde_json::Map<String, Value>) -> bool {
+        let lists = |name: &str, pieces: &[Piece]| {
+            let listed = line.get(name).and_then(Value::as_array);
+            let mut listed = listed.into_iter().flatten();
+            listed.any(|id| pieces.iter().any(|piece| id == piece.id.as_str()))
+        };
+        // A line lists the pair of every subtask: one that moved since has another pair.
+        let now = pairs_value(&self.pairs);
+        let then = line.get("subtasks");
+        let told = |piece: &Piece| then.and_then(|then| then.get(&piece.id)) == now.get(&piece.id);
+        self.notices.iter().any(told)
+            || lists("questions", &self.questions)
+            || lists("answers", &self.answers)
+    }
 }
 
 /// Whether an agent is in the receiver's main terminal.

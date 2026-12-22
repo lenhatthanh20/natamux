@@ -69,7 +69,7 @@ fn is_runtime(name: &str) -> bool {
 
 /// `/usr/lib/node_modules/@openai/codex/bin/codex.js` names the program `codex`. Windows paths
 /// count on every OS, so tests of Windows process tables run everywhere.
-fn program_name(word: &str) -> &str {
+pub(crate) fn program_name(word: &str) -> &str {
     let trimmed = word.trim_end_matches(['/']);
     let base = trimmed.rsplit('/').next().unwrap_or("");
     let base = base.rsplit('\\').next().unwrap_or("");
@@ -104,9 +104,8 @@ fn command_words(line: &str) -> Vec<String> {
     words
 }
 
-/// The agent a command line runs, by its program: the one configured for an agent or the default.
-/// After a runtime, the script counts.
-pub fn agent_of_command(line: &str, program_of: impl Fn(&str) -> String) -> Option<&'static str> {
+/// The name of the program a command line runs. After a runtime, the script counts.
+pub(crate) fn program_of_line(line: &str) -> String {
     let words = command_words(line);
     let first = program_name(words.first().map_or("", String::as_str));
     let script = words.iter().skip(1).find(|word| !word.starts_with('-'));
@@ -114,6 +113,12 @@ pub fn agent_of_command(line: &str, program_of: impl Fn(&str) -> String) -> Opti
         Some(script) if is_runtime(first) => program_name(script),
         _ => first,
     };
+    name.to_string()
+}
+
+/// The agent a command line runs, by its program: the one configured for an agent or the default.
+pub fn agent_of_command(line: &str, program_of: impl Fn(&str) -> String) -> Option<&'static str> {
+    let name = program_of_line(line);
     LAUNCHABLE_AGENTS.into_iter().find(|agent| {
         let configured = program_of(agent);
         let configured = js_trim(&configured)

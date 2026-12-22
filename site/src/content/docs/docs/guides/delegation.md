@@ -64,13 +64,13 @@ When Natamux types:
 - Never in the 3 seconds after your last key in that terminal, and never while you left text in its prompt without sending it, so the line does not join what you type. Send or clear your text (Enter, Ctrl+C or Backspace) and the line comes.
 - Several lines owed at once become one line, joined by ` | `.
 
-Natamux also checks that the line arrived. When Claude Code, Codex, Gemini or OpenCode starts no turn within 5 seconds, for example because a menu was open, the activity list of the parent shows **Notice not confirmed** and the line is typed once more when the parent is idle. If that does not work either, the list says so again and nothing more is typed: look at the terminal. Other agents do not tell Natamux about a prompt, so their lines are not checked.
+Natamux also checks that the line arrived. When Claude Code, Codex, Gemini or OpenCode starts no turn within 5 seconds, for example because a menu was open, the activity list of the parent shows **Notice not confirmed** and the line is typed once more when the parent is idle. If that does not work either, the list says so again and nothing more is typed: look at the terminal. The lines to other agents are not checked.
 
 The activity list also says why a line waits, such as **Notice held: the agent is working**.
 
 If you close that terminal with the x button while its stage works, nothing is typed: the lines show in the activity list and the subtasks' questions come to you. They do not move to Terminal 1.
 
-A parent with no agent gets nothing typed: the line shows only in the activity list, with the reason, such as **Notice not typed: vim is not a known agent**. A daemon restart loses nothing: owed lines come from the task logs, and a line that arrived is not typed again. After a restart the line waits until the parent's agent is back and has loaded.
+A parent with no agent gets nothing typed: the line shows only in the activity list, with the reason, such as **Notice not typed: vim is not a known agent**. When you start the agent with a program of your own, name it in [`agents.programs`](/docs/reference/configuration/#agents), and the lines are typed. A daemon restart loses nothing: owed lines come from the task logs, and a line that arrived is not typed again. After a restart the line waits until the parent's agent is back and has loaded.
 
 ## Ask the parent
 

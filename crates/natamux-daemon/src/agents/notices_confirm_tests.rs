@@ -126,6 +126,43 @@ fn a_failed_paste_waits_for_no_hook() {
     f.moved(CHILD, TaskState::Done, "stage.passed");
     f.scheduler.advance(CONFIRM_MS);
     assert!(f.told(NOTICE_UNCONFIRMED, "again").is_empty());
+    assert_eq!(f.told(NOTICE_HELD, "reason"), [json!("not-taken")]);
+}
+
+/// `again` is about the line that was lost, not about what else is owed by then.
+#[test]
+fn a_subtask_that_ends_in_the_second_wait_does_not_bring_the_line_back() {
+    let f = hooked();
+    f.moved(CHILD, TaskState::Done, "stage.passed");
+    f.scheduler.advance(CONFIRM_MS);
+    let other = Task {
+        id: "T-0513".into(),
+        parent_id: Some(PARENT.into()),
+        ..Task::default()
+    };
+    guard(&f.tasks.tasks).insert(other.id.clone(), other);
+    f.moved("T-0513", TaskState::Done, "stage.passed");
+    f.scheduler.advance(CONFIRM_MS);
+    let told = f.told(NOTICE_UNCONFIRMED, "again");
+    assert_eq!(told, [json!(true), json!(false)]);
+    let pasted = f.pasted();
+    assert_eq!(pasted.len(), 3);
+    assert!(pasted[2].1.starts_with("Subtask T-0513 done."));
+    assert!(!pasted[2].1.contains(CHILD));
+}
+
+/// Regression test: the timer of a line that its hook confirmed gave up the wait of the next one.
+#[test]
+fn a_late_timer_leaves_the_wait_of_a_newer_line_alone() {
+    let f = hooked();
+    f.moved(CHILD, TaskState::Done, "stage.passed");
+    f.queue.note_prompt(PARENT, "1");
+    f.moved(CHILD, TaskState::Cancelled, "task.cancelled");
+    assert_eq!(f.pasted().len(), 2);
+    f.queue.unconfirmed(PARENT, 1);
+    assert!(f.told(NOTICE_UNCONFIRMED, "again").is_empty());
+    f.queue.unconfirmed(PARENT, 2);
+    assert_eq!(f.told(NOTICE_UNCONFIRMED, "again"), [json!(true)]);
 }
 
 #[test]
@@ -164,20 +201,37 @@ fn a_line_that_is_only_recorded_says_why() {
 fn a_held_line_says_why_once_for_each_reason() {
     let f = fixture();
     f.start();
+    let held_now = || f.queue.held_now(PARENT, "T-0512/q1");
     f.moved(PARENT, TaskState::Running, "agent.resumed");
-    assert_eq!(f.queue.held_now(PARENT), None);
+    assert_eq!(held_now(), None);
     f.moved(CHILD, TaskState::Done, "stage.passed");
     f.moved(PARENT, TaskState::Running, "agent.resumed");
     assert_eq!(f.told(NOTICE_HELD, "reason"), [json!("running")]);
-    assert_eq!(f.queue.held_now(PARENT), Some("running"));
+    assert_eq!(held_now().as_deref(), Some("running"));
     guard(&f.shells.drafts).insert(PARENT.into());
     f.moved(PARENT, TaskState::Idle, "agent.finished");
     f.scheduler.advance(HOLD_MS * 3);
     let told = f.told(NOTICE_HELD, "reason");
     assert_eq!(told, [json!("running"), json!("unsent-text")]);
-    assert_eq!(f.queue.held_now(PARENT), Some("unsent-text"));
+    assert_eq!(held_now().as_deref(), Some("unsent-text"));
     guard(&f.shells.drafts).clear();
     f.scheduler.advance(HOLD_MS);
     assert_eq!(f.pasted(), line(DONE_LINE));
-    assert_eq!(f.queue.held_now(PARENT), None);
+    assert_eq!(held_now(), None);
+}
+
+/// The try may record the line before the receipt is made.
+#[test]
+fn the_receipt_reads_the_reason_of_a_question_that_is_only_recorded() {
+    let f = fixture();
+    f.start();
+    f.agent(PARENT, AgentHere::None);
+    let asked = json!({ "id": "T-0512/q1", "to": "parent", "message": "Which API?" });
+    f.tasks.append(CHILD, "question.asked", asked);
+    let held_now = |question: &str| f.queue.held_now(PARENT, question);
+    assert_eq!(held_now("T-0512/q1").as_deref(), Some("no-agent"));
+    f.queue.try_for(PARENT);
+    assert_eq!(f.hows(PARENT), ["none"]);
+    assert_eq!(held_now("T-0512/q1").as_deref(), Some("no-agent"));
+    assert_eq!(held_now("T-0512/q2"), None);
 }

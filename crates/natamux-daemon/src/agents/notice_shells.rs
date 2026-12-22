@@ -161,6 +161,8 @@ impl NoticeShells for MainShells {
         woken.map_err(|error| error.to_string())
     }
 
+    /// Only for agents whose prompt hook ran in a real session: with a hook that never comes, each
+    /// line would be typed twice.
     fn tells_prompts(&self, task_id: &str, terminal: &str) -> bool {
         let agent = self.stages.run.agent_in(task_id, terminal);
         agent.is_some_and(|agent| has_hooks(&agent))

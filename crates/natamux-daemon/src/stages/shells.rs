@@ -4,6 +4,7 @@
 use std::sync::{Arc, OnceLock};
 
 use natamux_agents::launch::agent_of_command;
+use natamux_agents::own_programs::agent_of_own_program;
 use natamux_core::stages::terminal_lane::{ends_shell1, terminal_of_stage_pinned};
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::stages::capabilities::can_end_shell;
@@ -381,7 +382,8 @@ impl StageRun {
         } else {
             terminals.commands(task_id, terminal)
         };
-        commands.is_none() || self.agent_of_commands(commands.as_deref()).is_some()
+        let agent = self.agent_of_commands(task_id, commands.as_deref());
+        commands.is_none() || agent.is_some()
     }
 
     /// The agent that runs in a terminal, for its pane header: the one its processes show.
@@ -389,7 +391,7 @@ impl StageRun {
     /// started there. None for a program that is no agent Natamux knows. May run `ps`.
     pub fn agent_in(&self, task_id: &str, terminal: &str) -> Option<String> {
         let commands = self.options.terminals.commands(task_id, terminal);
-        if let Some(agent) = self.agent_of_commands(commands.as_deref()) {
+        if let Some(agent) = self.agent_of_commands(task_id, commands.as_deref()) {
             return Some(agent);
         }
         let launched = self
@@ -400,12 +402,19 @@ impl StageRun {
         (commands.is_none() || self.now() - launched.at < LAUNCH_GRACE_MS).then_some(launched.agent)
     }
 
-    pub fn agent_of_commands(&self, commands: Option<&[String]>) -> Option<String> {
+    /// The agent that the processes of a shell show: a known one, or a program that the project
+    /// lists in `agents.programs`.
+    pub fn agent_of_commands(&self, task_id: &str, commands: Option<&[String]>) -> Option<String> {
+        let commands = commands.filter(|lines| !lines.is_empty())?;
         let program_of = |agent: &str| self.options.agents.program_of(agent);
-        commands?
-            .iter()
-            .find_map(|line| agent_of_command(line, program_of))
-            .map(str::to_string)
+        let mut lines = commands.iter();
+        if let Some(agent) = lines.find_map(|line| agent_of_command(line, program_of)) {
+            return Some(agent.to_string());
+        }
+        let programs = self.settings(&self.task(task_id).ok()?).agents.programs;
+        let mut lines = commands.iter();
+        let own = lines.find_map(|line| agent_of_own_program(line, &programs));
+        own.map(str::to_string)
     }
 
     /// Output of a terminal of a task. A held first prompt waits for it (see `pasted_prompt`).

@@ -267,7 +267,11 @@ prompt hook.
 
 - **Which agents:** those whose hooks tell of each prompt (`has_hooks`: Claude Code, Codex, Gemini,
   OpenCode, and custom agents based on them). A line to any other agent counts as told once it is
-  typed. So does a wake: the line is on the agent's start command.
+  typed. So does a wake: the line is on the agent's start command. Copilot, Cursor, Qwen Code and
+  Droid have a prompt hook too, but it is not checked: Copilot's may be off until its folder is
+  trusted, Qwen's until the user approved it, and Cursor's and Droid's were not seen in a real
+  session yet (`docs/agent-adapters.md`). With a hook that never comes, each line would be typed
+  twice.
 - **Wait:** `HookOptions.signal_seen` tells the queue of each `Prompt` signal
   (`NoticeQueue::note_prompt`). While a line waits for it, no other line goes to that receiver. Only
   a prompt counts: when the Enter picked an option of a menu, the agent works with no prompt.
@@ -276,7 +280,8 @@ prompt hook.
   the receiver is still idle, else when it is idle next.
 - **None after the second time:** `notice.unconfirmed` with `again: false`. The activity list shows
   **Notice not confirmed**, and nothing is typed again. A piece that joined the line at its second
-  try still gets a second try of its own.
+  try still gets a second try of its own. `again` is about what the lost line said, not about what
+  else is owed by then.
 - **A late hook:** a prompt hook that takes more than 5 s can make one line go in twice, never three
   times.
 - **Restart:** the log decides. A stop within the 5 s leaves a `notice.typed` alone, so the line
@@ -289,10 +294,15 @@ A line that is not typed says why (`notices_confirm.rs`, words in
   one names the `program` in front of the terminal's shell. The activity list shows
   `Notice not typed: <program> is not a known agent. <line>`.
 - **Held:** one `notice.held` for each reason until a line is typed: `loading`, `typing`,
-  `unsent-text`, or the state that holds it (`running`, `needs-input`, `ready`, …).
+  `unsent-text`, `not-taken` (the paste or the wake failed), or the state that holds it (`running`,
+  `needs-input`, `ready`, …).
 - **Receipt:** `POST /tasks/:id/questions` answers with `held` when the question is not typed at
   once: a reason above, or `confirming` while an earlier line waits for its hook. `natamux ask --to
   parent` prints it.
+- **A program of your own:** `agents.programs` in `.natamux.json` names programs that run a known
+  agent, for example `{ "my-claude": "claude-code" }`. In a shell opened by hand such a program
+  counts as that agent, so lines are typed to it. A shell name is refused: a line would run there as
+  a command.
 
 ## 4. Feature 1: parent notice
 

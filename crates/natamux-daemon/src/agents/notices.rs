@@ -10,7 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
-use natamux_proto::events::notice_reason::{LOADING, TYPING, UNSENT_TEXT};
+use natamux_proto::events::notice_reason::{LOADING, NOT_TAKEN, TYPING, UNSENT_TEXT};
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::notice_terminal::recorded_terminal;
@@ -80,14 +80,23 @@ pub struct NoticeOptions {
     pub data_dir: PathBuf,
 }
 
+/// A typed line that waits for its prompt hook (3.8).
+struct Wait {
+    number: u64,
+    terminal: String,
+    /// Gives up.
+    timer: TimerId,
+}
+
 #[derive(Default)]
 struct State {
     subscription: Option<u64>,
     /// The hold timer of each receiver (3.3).
     timers: HashMap<String, TimerId>,
-    /// The typed line of each receiver that waits for its prompt hook (3.8): its terminal and the
-    /// timer that gives up. No other line goes in meanwhile.
-    waits: HashMap<String, (String, TimerId)>,
+    /// By receiver. No other line goes in meanwhile.
+    waits: HashMap<String, Wait>,
+    /// The `number` of the newest wait.
+    last_wait: u64,
     /// One lock per receiver: derive, decide, act and record happen under it.
     gates: HashMap<String, Arc<Mutex<()>>>,
     stopped: bool,
@@ -168,8 +177,8 @@ impl NoticeQueue {
             for (_, timer) in state.timers.drain() {
                 self.options.scheduler.cancel(timer);
             }
-            for (_, (_, timer)) in state.waits.drain() {
-                self.options.scheduler.cancel(timer);
+            for (_, wait) in state.waits.drain() {
+                self.options.scheduler.cancel(wait.timer);
             }
             state.gates.values().cloned().collect()
         };
@@ -247,7 +256,7 @@ impl NoticeQueue {
         }
         let plan = self.plan(&task, &events, &subtasks, &owed);
         let Some(held) = &plan.held else {
-            self.act(receiver, &plan, &owed);
+            self.act(receiver, &plan, &owed, &events);
             return;
         };
         self.note_held(receiver, &events, held.reason);
@@ -354,9 +363,9 @@ impl NoticeQueue {
         }
     }
 
-    /// Types first and records right after; a failed paste or wake records nothing, so the line
+    /// Types first and records right after; a failed paste or wake records only why, so the line
     /// stays owed for the next trigger.
-    fn act(&self, receiver: &str, plan: &Plan, owed: &Owed) {
+    fn act(&self, receiver: &str, plan: &Plan, owed: &Owed, events: &[StoredEvent]) {
         let Some(how) = plan.act.how() else {
             return;
         };
@@ -387,9 +396,13 @@ impl NoticeQueue {
                 }
             }
             Ok(false) => {
+                self.note_held(receiver, events, NOT_TAKEN);
                 format!("No paused agent in {receiver}/{terminal} took the notice; it waits")
             }
-            Err(error) => format!("The notice for {receiver} is not typed: {error}"),
+            Err(error) => {
+                self.note_held(receiver, events, NOT_TAKEN);
+                format!("The notice for {receiver} is not typed: {error}")
+            }
         };
         // With no record of this line, an unconfirmed one would count for the line before it.
         self.end_wait(receiver);
