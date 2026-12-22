@@ -41,6 +41,7 @@ mod app {
     pub mod links;
     pub mod menu_bar;
     pub mod notify;
+    pub mod notify_command;
     pub mod notify_rules;
     pub mod options;
     pub mod phone_rules;
@@ -50,6 +51,7 @@ mod app {
     pub mod settings_editor_font;
     pub mod settings_file_types;
     pub mod settings_font;
+    pub mod settings_notify_command;
     pub mod settings_reads;
     pub mod settings_rules;
     pub mod settings_theme;

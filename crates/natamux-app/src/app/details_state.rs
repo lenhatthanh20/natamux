@@ -218,6 +218,11 @@ impl Dashboard {
         });
     }
 
+    /// The user's own command for a ring (`app/notify_command.rs`); empty: none.
+    pub fn set_notify_command(&mut self, command: String, cx: &mut Context<Self>) {
+        self.update_view(cx, |state| state.notify_command = command);
+    }
+
     /// 0 turns the flag off (`tasks/task_quiet.rs`).
     pub fn set_flag_background_after_minutes(&mut self, minutes: u32, cx: &mut Context<Self>) {
         self.update_view(cx, |state| state.flag_background_after_minutes = minutes);

@@ -106,6 +106,12 @@ pub(crate) fn text_of(value: Option<&Value>) -> Option<String> {
     value.and_then(Value::as_str).map(str::to_owned)
 }
 
+pub(crate) fn panel_width_of(value: Option<&Value>, default: f32, min: f32, max: f32) -> f32 {
+    value
+        .and_then(Value::as_f64)
+        .map_or(default, |width| (width as f32).clamp(min, max))
+}
+
 /// The newest choice last; the oldest go when there are too many.
 pub(crate) fn with_section(
     current: &[(String, bool)],

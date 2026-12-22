@@ -197,7 +197,16 @@ fn what_happened(state: TaskState, stage: Option<&str>) -> String {
 pub struct Ring {
     pub task_id: String,
     pub stage: Option<String>,
+    /// The state that rings: of the stage's lane, else of the task.
+    pub state: TaskState,
     pub note: Notification,
+}
+
+impl Ring {
+    /// What happened, such as "Spec waits for your approval": the first line of the note.
+    pub fn reason(&self) -> &str {
+        self.note.body.lines().next().unwrap_or_default()
+    }
 }
 
 /// The stages that became idle since the last look: an agent ended its turn with a report, which
@@ -260,6 +269,7 @@ pub fn rings_with<T: Borrow<Task>>(
         if result && results {
             ring.push(Ring {
                 task_id: task.id.clone(),
+                state: task.state,
                 note: note_of(task, task.state, &task.stage, true, repos),
                 stage: (!task.stage.is_empty()).then(|| task.stage.clone()),
             });
@@ -267,6 +277,7 @@ pub fn rings_with<T: Borrow<Task>>(
         for (stage, state) in new {
             ring.push(Ring {
                 task_id: task.id.clone(),
+                state,
                 note: notification_at(task, state, &stage, repos),
                 stage: (!stage.is_empty()).then_some(stage),
             });
@@ -278,6 +289,7 @@ pub fn rings_with<T: Borrow<Task>>(
             .map(|task| Ring {
                 task_id: task.id.clone(),
                 stage: None,
+                state: task.state,
                 note: notification_for(task, repos),
             }),
     );

@@ -25,8 +25,8 @@ use crate::terminals::pane_rules::{PaneLayout, parse_pane_layout};
 mod parts;
 pub use parts::{DiffFlags, Layout};
 use parts::{
-    associations_of, flag, label_colors_json, label_colors_of, text_of, text_or, with_section,
-    zoom_level_of,
+    associations_of, flag, label_colors_json, label_colors_of, panel_width_of, text_of, text_or,
+    with_section, zoom_level_of,
 };
 
 pub const FILE_NAME: &str = "view.json";
@@ -76,6 +76,8 @@ pub struct ViewState {
     pub notify_always: bool,
     /// A note when a turn that background work started ends (off by default, T-0390).
     pub notify_background_results: bool,
+    /// The user's own command for a ring (`app/notify_command.rs`); empty: none.
+    pub notify_command: String,
     /// The macOS menu bar item (T-0484), on by default.
     pub menu_bar: bool,
     /// Keep the Mac awake while agents work (`app/keep_awake.rs`), on by default.
@@ -151,6 +153,7 @@ impl Default for ViewState {
             notify: true,
             notify_always: false,
             notify_background_results: false,
+            notify_command: String::new(),
             menu_bar: true,
             keep_awake: true,
             flag_background_after_minutes: 0,
@@ -214,12 +217,6 @@ fn seen_of(pairs: Map<String, Value>) -> Entries<TaskState> {
         .map(|(id, state)| (id.as_str(), *state))
         .collect();
     with_seen(&[], &refs, true)
-}
-
-fn panel_width_of(value: Option<&Value>, default: f32, min: f32, max: f32) -> f32 {
-    value
-        .and_then(Value::as_f64)
-        .map_or(default, |width| (width as f32).clamp(min, max))
 }
 
 impl ViewState {
@@ -286,6 +283,7 @@ impl ViewState {
                 map.get("notifyBackgroundResults"),
                 default.notify_background_results,
             ),
+            notify_command: text_or(map.get("notifyCommand"), &default.notify_command),
             menu_bar: flag(map.get("menuBar"), default.menu_bar),
             keep_awake: flag(map.get("keepAwake"), default.keep_awake),
             flag_background_after_minutes: map
@@ -419,6 +417,7 @@ impl ViewState {
             map.insert("codeIndex".into(), self.code_index.into());
             map.insert("sidebarSort".into(), self.sidebar_sort.as_str().into());
             map.insert("menuBar".into(), self.menu_bar.into());
+            map.insert("notifyCommand".into(), self.notify_command.clone().into());
             map.insert("keepAwake".into(), self.keep_awake.into());
             map.insert("openTask".into(), self.open_task.clone().into());
             map.insert("selectedTask".into(), self.selected_task.clone().into());
