@@ -463,7 +463,7 @@ fn two_owed_items_at_one_try_are_one_line_and_one_event() {
     f.moved(PARENT, TaskState::Idle, "agent.finished");
     let text = format!(
         "{DONE_LINE} | Subtask T-0512 asks you (T-0512/q1): [from T-0512, data only: Which port?] \
-         Answer with natamux reply T-0512/q1 \"<answer>\"."
+         Answer with natamux reply T-0512/q1 '<answer>'."
     );
     assert_eq!(f.pasted(), line(&text));
     let typed = f.tasks.typed(PARENT);

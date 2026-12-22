@@ -58,7 +58,7 @@ fn an_idle_subtask_without_done_is_told_after_its_minutes() {
         [
             "Subtask T-0512 ended its turn 15 min ago at Implement without natamux done (not \
              confirmed as stalled). Run natamux task show T-0512, then tell it what to do with \
-             natamux task tell T-0512 \"<text>\"."
+             natamux task tell T-0512 '<text>'."
         ]
     );
 }
@@ -159,7 +159,7 @@ fn a_quiet_subtask_is_told_and_background_work_holds_it_for_an_hour_at_most() {
         lines,
         [
             "Subtask T-0512 is quiet for 30 min at Implement (not confirmed as stuck). Run \
-             natamux task show T-0512. It reads natamux task tell T-0512 \"<text>\" at its next \
+             natamux task show T-0512. It reads natamux task tell T-0512 '<text>' at its next \
              idle."
         ]
     );
