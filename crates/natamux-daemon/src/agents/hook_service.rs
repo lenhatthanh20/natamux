@@ -384,7 +384,7 @@ impl HookService {
             let read = self.tasks.last_events(&task.id)?;
             let tail = |limit| read.read(limit).map_err(TaskError::Failed);
             let from = hook.details.get("agentId").and_then(Value::as_str);
-            wait_at_end(tail, &stage, &task.stage, shell, from, true)?
+            wait_at_end(tail, &stage, &task.stage, shell, from, false)?
         } else {
             Wait::Answer
         };

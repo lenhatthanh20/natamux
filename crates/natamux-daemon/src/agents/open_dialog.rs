@@ -26,7 +26,7 @@ impl HookService {
         }
         let read = self.tasks.last_events(&task.id)?;
         let tail = |limit| read.read(limit).map_err(TaskError::Failed);
-        let wait = wait_at_end(tail, &stage, &task.stage, terminal, None, false)?;
+        let wait = wait_at_end(tail, &stage, &task.stage, terminal, None, true)?;
         Ok(wait == Wait::Hook)
     }
 }

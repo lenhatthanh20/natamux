@@ -341,7 +341,8 @@ pub(crate) fn refuse_open_dialog(state: &AppState, task: &Task) -> StageResult<(
     {
         return Err(action(format!(
             "The agent of {} waits on a dialog, so nothing was sent. Answer it in its terminal \
-             first. If no dialog is open, resume the stage and send again",
+             first. If no dialog is open, type a prompt in that terminal or resume the stage, then \
+             send again",
             task.id
         )));
     }
