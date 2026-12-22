@@ -8,6 +8,7 @@ use super::{ActionsInput, CardInput};
 use crate::components::button_style::{action_button, busy, button_icon, key_hint, quiet_button};
 use crate::components::chips::tip_with_keys;
 use crate::stages::card_rules::CardButton;
+use crate::stages::stage_choices::open_agent_menu;
 use crate::stages::stage_view_rules::finished_when;
 use crate::tasks::details_commands::{OnCommand, PanelCommand};
 
@@ -118,7 +119,7 @@ fn row_button(
         CardButton::StartAgent => button(
             act("start-agent", "Start agent"),
             on,
-            PanelCommand::StartStageAgent,
+            PanelCommand::StartStageAgent(stage.clone()),
             running,
         )
         .start_icon(button_icon("play"))
@@ -162,6 +163,7 @@ fn row_button(
 /// "Agent to start": a menu of the agents, the picked one shown.
 fn agent_picker(stage: &str, label: &str, busy: bool, on: &OnCommand) -> Button {
     let on = on.clone();
+    let of_stage = stage.to_owned();
     Button::new(
         SharedString::from(format!("agent-pick-{stage}")),
         label.to_owned(),
@@ -171,7 +173,7 @@ fn agent_picker(stage: &str, label: &str, busy: bool, on: &OnCommand) -> Button 
     .end_icon(Icon::new(IconName::ChevronDown).size(IconSize::XSmall))
     .disabled(busy)
     .on_click(move |event, window, cx| {
-        crate::stages::stage_choices::open_agent_menu(event.position(), on.clone(), window, cx)
+        open_agent_menu(&of_stage, event.position(), on.clone(), window, cx)
     })
 }
 

@@ -11,7 +11,6 @@ use ui::prelude::*;
 
 use super::DetailsPanel;
 use super::run::agent_of;
-use crate::agents::agent_choices::agent_label;
 use crate::app::clock::now_ms;
 use crate::app::security_rules::ci_lock;
 use crate::stages::progress_tab::{ProgressInput, current_step, timeline};
@@ -73,13 +72,7 @@ impl DetailsPanel {
             open_lanes: shown.open_lanes.clone(),
             open_evidence: shown.open_evidence.clone(),
             card_focus: shown.card_focus.clone(),
-            agent_label: agent_label(Some(
-                shown
-                    .agent
-                    .clone()
-                    .unwrap_or_else(|| agent_of(task))
-                    .as_str(),
-            )),
+            picked_agent: shown.agent.clone(),
             can_answer: beside && task.workspace.is_some(),
             can_act: !is_finished_state(task.state),
             ci_forbidden: ci_lock(&dashboard.data.security).is_some(),

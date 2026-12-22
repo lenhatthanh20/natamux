@@ -185,7 +185,7 @@ fn branch_input(taken: bool, expanded: bool) -> ProgressInput {
         },
         open_evidence: BTreeSet::new(),
         card_focus: BTreeMap::new(),
-        agent_label: String::new(),
+        picked_agent: None,
         can_answer: false,
         can_act: false,
         ci_forbidden: false,

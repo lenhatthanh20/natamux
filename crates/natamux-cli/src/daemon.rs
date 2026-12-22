@@ -315,19 +315,21 @@ impl<T: Transport> DaemonClient<T> {
         field(body, "task", "edited task")
     }
 
-    /// A task with no workspace gets one first, from `base` and `branch` when they are given.
+    /// With no `agent`, the task goes on with the one it has. A task with no workspace gets one
+    /// first, from `base` and `branch` when they are given.
     /// Also whether the agent waits for the setup script of that workspace.
     pub async fn start_agent(
         &self,
         id: &str,
-        agent: &str,
+        agent: Option<&str>,
         prompt: Option<&str>,
         base: Option<&str>,
         branch: Option<&str>,
     ) -> Result<(Task, Option<StartWait>), String> {
         #[derive(Serialize)]
         struct Start<'a> {
-            agent: &'a str,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            agent: Option<&'a str>,
             #[serde(skip_serializing_if = "Option::is_none")]
             prompt: Option<&'a str>,
             #[serde(skip_serializing_if = "Option::is_none")]

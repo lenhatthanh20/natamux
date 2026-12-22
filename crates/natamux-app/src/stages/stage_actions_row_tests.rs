@@ -161,7 +161,7 @@ fn t24_each_card_button_sends_its_command(cx: &mut TestAppContext) {
             "Approve { anyway: false }: [Approve(\"review\")]",
             "AnswerInTerminal: [AnswerInTerminal]",
             "Resume: [Resume(\"review\")]",
-            "StartAgent: [StartStageAgent]",
+            "StartAgent: [StartStageAgent(\"review\")]",
             "MarkAsDone: [Report(\"review\")]",
             "Start: [Start(\"review\")]",
             "Skip: [Skip(\"review\")]",

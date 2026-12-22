@@ -5,9 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 use natamux_agents::launch::LAST_SESSION;
 use natamux_core::js::iso_from_millis;
-use natamux_core::stages::terminal_lane::{
-    stage_agent, stage_of_terminal, terminal_of_stage_pinned,
-};
+use natamux_core::stages::terminal_lane::{stage_of_terminal, terminal_of_stage_pinned};
 use natamux_proto::stages::position::step_to_run;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::ended::EndedShell;
@@ -16,6 +14,7 @@ use serde_json::Value;
 
 use crate::agents::runner::OwnAgent;
 use crate::stages::errors::{StageResult, action};
+use crate::stages::picked_agent::own_for;
 use crate::stages::run::{StageRun, key};
 use crate::stages::shells::is_shell;
 use crate::terminals::limits::{ENDED_SHELL_LINES, MAIN_TERMINAL};
@@ -241,7 +240,7 @@ impl StageRun {
             return;
         };
         let session = shell.session.unwrap_or_else(|| LAST_SESSION.into());
-        let own = self.own_agent_in(task_id, terminal, true);
+        let own = self.own_agent_in(task_id, terminal, &agent, true);
         let started =
             self.options
                 .agents
@@ -263,19 +262,20 @@ impl StageRun {
     /// The own settings of the stage that works in a terminal, as `launch` gives them, so an
     /// agent that comes back keeps its stage's `args` (T-0511). The current step first, then all
     /// steps. No stage, or one with no own agent: the task's agent, as before.
-    fn own_agent_in(&self, task_id: &str, terminal: &str, restored: bool) -> OwnAgent {
-        let stage = self.task(task_id).ok().and_then(|task| {
+    fn own_agent_in(&self, task_id: &str, terminal: &str, agent: &str, restored: bool) -> OwnAgent {
+        let found = self.task(task_id).ok().and_then(|task| {
             let steps = self.steps(&task).ok()?;
             let pinned = self.pinned(task_id);
             let current = step_to_run(&steps, &task.stage);
-            current
-                .iter()
-                .chain(steps.iter())
-                .find_map(|step| stage_of_terminal(&steps, step, terminal, &pinned))
+            let (in_group, stage) = current.iter().chain(steps.iter()).find_map(|step| {
+                let stage = stage_of_terminal(&steps, step, terminal, &pinned)?;
+                Some((step.is_group(), stage))
+            })?;
+            let own = own_for(&task, &stage, in_group, agent);
+            Some((stage, own))
         });
-        let own = stage.as_ref().map(stage_agent).unwrap_or_default();
-        match stage {
-            Some(stage) if own.agent.is_some() || own.args.is_some() => OwnAgent {
+        match found {
+            Some((stage, own)) if own.agent.is_some() || own.args.is_some() => OwnAgent {
                 args: own.args,
                 stage: Some(stage.id),
                 restored,
@@ -307,7 +307,7 @@ impl StageRun {
             Some(prompt),
             Some(terminal),
             Some(&session),
-            &self.own_agent_in(task_id, terminal, false),
+            &self.own_agent_in(task_id, terminal, &agent, false),
         )?;
         self.note_launch(task_id, terminal, &agent);
         Ok(true)

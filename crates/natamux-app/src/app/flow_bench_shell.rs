@@ -75,7 +75,7 @@ pub(super) async fn start_300_agents(
     let started = Instant::now();
     for id in &ids {
         let input = StartAgentInput {
-            agent: "codex".into(),
+            agent: Some("codex".into()),
             ..StartAgentInput::default()
         };
         fake.start_agent(id, input)

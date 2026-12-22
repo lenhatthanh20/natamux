@@ -33,6 +33,19 @@ impl StageToggle {
     }
 }
 
+/// An agent picked on the card of a stage. It is for that stage only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StagePick {
+    pub stage: String,
+    pub agent: String,
+}
+
+impl StagePick {
+    pub fn agent_for(&self, stage: &str) -> Option<&str> {
+        (self.stage == stage).then_some(self.agent.as_str())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PanelCommand {
     // The current stage card (`StageActions`)
@@ -44,8 +57,9 @@ pub enum PanelCommand {
     AnswerInTerminal,
     Resume(String),
     /// The agent picker of a card.
-    PickAgent(String),
-    StartStageAgent,
+    PickAgent(StagePick),
+    /// Starts the picked agent for this stage.
+    StartStageAgent(String),
     Toggle {
         kind: StageToggle,
         stage: String,

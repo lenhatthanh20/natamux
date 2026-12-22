@@ -39,6 +39,7 @@ mod issue_pipeline;
 mod kept_shell;
 mod own_agent;
 mod own_pipeline;
+mod picked_agent;
 mod pinned_terminals;
 mod reopen;
 mod repo_trust;

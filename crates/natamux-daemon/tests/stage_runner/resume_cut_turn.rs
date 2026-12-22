@@ -3,6 +3,7 @@
 
 use natamux_daemon::shared::scheduler::Scheduler;
 use natamux_daemon::stages::cut_turns::{CUT_PROMPT, LOST_WORK_PROMPT};
+use natamux_daemon::stages::picked_agent::OTHER_AGENT_NOTE;
 use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::{Value, json};
 
@@ -317,4 +318,55 @@ fn types_nothing_when_the_agent_asked_something_since() {
     resume(&f, &task.id, json!({}));
 
     assert!(!pty.written().concat().contains("\x1b[200~"));
+}
+
+// The turn was cut for the agent before: the picked one gets the stage prompt.
+#[test]
+fn another_agent_picked_after_the_cut_starts_with_the_stage_prompt() {
+    let scheduler = Scheduler::manual();
+    let f = Fixture::on(scheduler.clone());
+    let task = at_work(&f);
+    let claude = back(&f);
+    come_up(&f, &scheduler);
+    assert_eq!(f.task(&task.id).state, TaskState::NeedsInput);
+
+    let run = &f.runner.run;
+    run.start_by_hand(&task.id, "codex", None, None).unwrap();
+    f.settle();
+    come_up(&f, &scheduler);
+
+    assert_eq!(f.task(&task.id).state, TaskState::Running);
+    assert!(claude.killed());
+    let script = f.launch_script(&task.id, "1");
+    assert!(script.starts_with("codex "), "{script}");
+    assert!(script.contains(OTHER_AGENT_NOTE), "{script}");
+    assert!(!script.contains(CUT_PROMPT), "{script}");
+    for pty in [claude, last_pty(&f)] {
+        assert!(!pty.written().concat().contains(CUT_PROMPT));
+    }
+}
+
+#[test]
+fn a_picked_agent_whose_turn_was_cut_comes_back_and_goes_on_after_resume() {
+    let scheduler = Scheduler::manual();
+    let f = Fixture::on(scheduler.clone());
+    let task = at_work(&f);
+    let failed = json!({ "stage": "spec", "sessionId": "s-1" });
+    ev(&f, &task.id, "agent", "agent.failed", failed);
+    let run = &f.runner.run;
+    run.start_by_hand(&task.id, "codex", None, None).unwrap();
+    f.settle();
+    let session = json!({ "stage": "spec", "sessionId": "x-1" });
+    ev(&f, &task.id, "agent", "agent.resumed", session);
+    f.terminals.close(&task.id);
+
+    let codex = back(&f);
+    come_up(&f, &scheduler);
+
+    let script = f.launch_script(&task.id, "1");
+    assert!(script.starts_with("codex resume "), "{script}");
+    assert_eq!(f.task(&task.id).state, TaskState::NeedsInput);
+
+    resume(&f, &task.id, json!({}));
+    expect_submitted_once(&codex, &scheduler, CUT_PROMPT);
 }

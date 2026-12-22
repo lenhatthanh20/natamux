@@ -116,14 +116,13 @@ fn failed_with_and_without_a_reason() {
         notice_text(&task, &silent),
         format!("Subtask T-0513 failed at Implement. {FAILED_NEXT}")
     );
-    // `agent start` alone starts Claude Code.
+    // A name would move a stage with an agent of its own to the task's.
     let codex = Task {
         agent: Some("codex".into()),
         ..task
     };
     let text = notice_text(&codex, &silent);
-    let next = "natamux agent start T-0513 --agent codex, or cancel it";
-    assert!(text.contains(next), "{text}");
+    assert!(text.ends_with(FAILED_NEXT), "{text}");
 }
 
 /// Regression test: a line of the terminal, which may hold any text, was outside the frame.

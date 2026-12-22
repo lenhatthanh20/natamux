@@ -9,7 +9,7 @@ use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{lane_state, run_by_agent, send_back_reason};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::stages::errors::StageResult;
 use crate::stages::run::{StageRun, key};
@@ -42,6 +42,11 @@ impl Slots {
     }
 }
 
+/// Whether the agent of a `slot_wait` was picked for that stage, so it goes before its own.
+fn is_of_stage(wait: &TaskEvent) -> bool {
+    wait.payload.get("picked") == Some(&Value::Bool(true))
+}
+
 /// The slot of a stage that starts. After `stage.started` the stage counts as a lane at work.
 pub(super) struct Slot<'a> {
     run: &'a StageRun,
@@ -62,8 +67,9 @@ impl Drop for Slot<'_> {
 
 impl StageRun {
     /// Takes a slot for the agent of a new stage. None: the stage waits for one, and its log says
-    /// so, with what its next try needs: the agent a person picked (`chosen`) and the reason of a
-    /// send back. A stage that goes on after a resume never waits.
+    /// so, with what its next try needs: the agent a person picked (`chosen`), whether that was for
+    /// this very stage, and the reason of a send back. A stage that goes on after a resume never
+    /// waits.
     pub(super) fn take_slot(
         &self,
         task: &Task,
@@ -101,10 +107,14 @@ impl StageRun {
             }
         };
         self.make_ready(task, stage)?;
-        let picked = chosen.filter(|agent| task.agent.as_deref() != Some(*agent));
+        let name = key(&task.id, &stage.id);
+        let of_stage = self.state().chosen_agents.contains_key(&name);
+        // The task's agent goes without saying, but not when it takes the place of the stage's own.
+        let picked = chosen.filter(|agent| of_stage || task.agent.as_deref() != Some(*agent));
         let reason = send_back_reason(cause);
         let logged = self.slot_wait(&task.id, &stage.id).is_some_and(|wait| {
             payload_text(&wait, "agent") == picked
+                && is_of_stage(&wait) == of_stage
                 && payload_text(&wait, "reason") == reason.as_deref()
         });
         if !logged {
@@ -116,6 +126,9 @@ impl StageRun {
             let mut warning = json!({ "kind": AGENT_SLOT, "stage": stage.id, "message": message });
             if let Some(agent) = picked {
                 warning["agent"] = json!(agent);
+            }
+            if of_stage {
+                warning["picked"] = json!(true);
             }
             if let Some(reason) = reason {
                 warning["reason"] = json!(reason);
@@ -178,17 +191,24 @@ impl StageRun {
         let Some(mut waited) = waited else {
             return self.start_stage_once(task_id, stage, cause);
         };
-        let picked = payload_text(&waited, "agent").map(String::from);
-        let picked = picked.filter(|_| !self.state().chosen_agents.contains_key(task_id));
+        let name = if is_of_stage(&waited) {
+            key(task_id, &stage.id)
+        } else {
+            task_id.to_string()
+        };
+        // A newer pick takes the place of the one that waits.
+        let newer = self.chosen_for(task_id, &stage.id);
+        let picked = newer.or_else(|| payload_text(&waited, "agent").map(String::from));
+        let picked = picked.filter(|_| !self.state().chosen_agents.contains_key(&name));
         if let Some(agent) = &picked {
             let mut state = self.state();
-            state.chosen_agents.insert(task_id.into(), agent.clone());
+            state.chosen_agents.insert(name.clone(), agent.clone());
         }
         // The prompt reads the reason from a send back.
         waited.kind = "stage.reopened".into();
         let result = self.start_stage_once(task_id, stage, Some(&waited));
         if picked.is_some() {
-            self.state().chosen_agents.remove(task_id);
+            self.state().chosen_agents.remove(&name);
         }
         result
     }

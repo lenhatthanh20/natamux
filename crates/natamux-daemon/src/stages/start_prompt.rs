@@ -5,7 +5,7 @@
 use natamux_agents::custom::has_adapter;
 use natamux_core::stages::terminal_lane::stage_of_terminal;
 use natamux_proto::stages::position::step_to_run;
-use natamux_proto::stages::schema::Stage;
+use natamux_proto::stages::schema::{Stage, Step};
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{RESUMED_STATES, lane_state, run_by_agent};
 use serde_json::json;
@@ -14,6 +14,7 @@ use crate::agents::notices::HOLD_MS;
 use crate::agents::parent_verbs::queue_prompt;
 use crate::agents::runner::OwnAgent;
 use crate::stages::errors::{StageError, StageResult, action};
+use crate::stages::picked_agent::{Pick, is_stopped};
 use crate::stages::run::StageRun;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
@@ -24,8 +25,9 @@ pub struct Started {
     pub task: Task,
     /// An agent runs already, and the prompt waits for its next idle.
     pub queued: bool,
-    /// This start made the workspace, so its agent is new also when the prompt is queued.
-    pub made: bool,
+    /// The agent is new also when the prompt is queued: this start made the workspace, or the
+    /// picked agent took the place of another one.
+    pub new_agent: bool,
 }
 
 impl StageRun {
@@ -34,8 +36,94 @@ impl StageRun {
         Ok(Started {
             task,
             queued,
-            made: false,
+            new_agent: false,
         })
+    }
+
+    /// A prompt for an agent that a person picked for a stage that stopped with another one: the
+    /// picked agent starts there first, and the prompt waits for its next idle. None when no stage
+    /// changes its agent.
+    pub(super) fn take_over_with(
+        &self,
+        task_id: &str,
+        pick: Pick<'_>,
+        prompt: &str,
+        by: Option<&str>,
+    ) -> StageResult<Option<Started>> {
+        let task = self.task(task_id)?;
+        let Some(agent) = pick.agent.filter(|_| !prompt.trim().is_empty()) else {
+            return Ok(None);
+        };
+        // A task at an unknown stage has no lane, and still takes a prompt.
+        let Ok(step) = self.step_of(&task) else {
+            return Ok(None);
+        };
+        // One agent gets the prompt, so the other stages of a group keep theirs.
+        let stage = match pick.stage {
+            Some(stage) => Some(stage.to_string()),
+            None => self.stage_to_take_over(&task, &step, agent)?,
+        };
+        let Some(stage) = stage else {
+            return Ok(None);
+        };
+        let pick = Pick {
+            agent: Some(agent),
+            stage: Some(&stage),
+        };
+        let before = self.state().start_work.get(task_id).cloned();
+        let taken = self.resume_stopped(task_id, pick, false)?;
+        let Some(terminal) = taken.first() else {
+            return Ok(None);
+        };
+        self.wait_for_new_start(task_id, before.as_ref());
+        if !self.agent_runs(task_id, terminal) {
+            return Err(action(format!(
+                "The picked agent did not start in {task_id}, so the prompt was not sent. The \
+                 task's log says why"
+            )));
+        }
+        let queued = self.prompt_running(&self.task(task_id)?, terminal, prompt, by)?;
+        let started = self.started(task_id, queued)?;
+        Ok(Some(Started {
+            new_agent: true,
+            ..started
+        }))
+    }
+
+    /// The one stage that a pick with a prompt is for: the one whose agent would get the prompt
+    /// now, unless that stage is over, else the first one that stopped with another agent.
+    fn stage_to_take_over(
+        &self,
+        task: &Task,
+        step: &Step,
+        agent: &str,
+    ) -> StageResult<Option<String>> {
+        let asked = self.stage_for_prompt(task).filter(|stage| {
+            let state = lane_state(task, step, stage);
+            state == TaskState::Running || is_stopped(state)
+        });
+        if asked.is_some() {
+            return Ok(asked);
+        }
+        for stage in step.stages() {
+            if run_by_agent(stage) && is_stopped(lane_state(task, step, &stage.id)) {
+                let terminal = self.terminal_of(task, &stage.id)?;
+                if self.gives_way(&task.id, &terminal, agent) {
+                    return Ok(Some(stage.id.clone()));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// The stage whose agent would get a prompt now. None when no agent of the step is there.
+    fn stage_for_prompt(&self, task: &Task) -> Option<String> {
+        let runs = |terminal: &str| self.agent_runs(&task.id, terminal);
+        let paused = |terminal: &str| self.agent_paused(&task.id, terminal);
+        let terminal = self
+            .shell_where(task, &runs)
+            .or_else(|| self.shell_where(task, &paused))?;
+        self.stage_in(task, &terminal).map(|(_, stage)| stage.id)
     }
 
     /// The prompt goes to the agent that runs, else to one that is paused, which goes on with its
@@ -72,18 +160,25 @@ impl StageRun {
         Ok(Started {
             task,
             queued: false,
-            made: false,
+            new_agent: false,
         })
     }
 
     /// Shell 1 when `fits` says so, else the shell of a stage at work: a stage can have a shell of
-    /// its own, so Shell 1 alone does not tell whether the task has an agent.
+    /// its own, so Shell 1 alone does not tell whether the task has an agent. Shell 1 is never
+    /// closed at a stage's end, so one whose stage in a group is done comes last.
     fn shell_where(&self, task: &Task, fits: &dyn Fn(&str) -> bool) -> Option<String> {
-        if fits(MAIN_TERMINAL) {
-            return Some(MAIN_TERMINAL.to_string());
+        let main = fits(MAIN_TERMINAL).then(|| MAIN_TERMINAL.to_string());
+        let done =
+            |(step, stage): (Step, Stage)| lane_state(task, &step, &stage.id) == TaskState::Done;
+        let over = self.stage_in(task, MAIN_TERMINAL).is_some_and(done);
+        if main.is_some() && !over {
+            return main;
         }
         // A task at an unknown stage has no lane, and still takes a prompt.
-        let step = self.step_of(task).ok()?;
+        let Ok(step) = self.step_of(task) else {
+            return main;
+        };
         let at_work = |stage: &&Stage| {
             run_by_agent(stage) && RESUMED_STATES.contains(&lane_state(task, &step, &stage.id))
         };
@@ -92,6 +187,7 @@ impl StageRun {
             .filter(at_work)
             .filter_map(|stage| self.terminal_of(task, &stage.id).ok())
             .find(|terminal| fits(terminal))
+            .or(main)
     }
 
     fn agent_paused(&self, task_id: &str, terminal: &str) -> bool {
@@ -152,9 +248,31 @@ impl StageRun {
         Ok(false)
     }
 
+    /// A start that waited for the setup script. `lanes`: the stages waited too. As in a new
+    /// workspace with no script, they get their prompt first, then comes the person's own.
+    pub(super) fn start_after_setup(
+        &self,
+        task_id: &str,
+        pick: Pick<'_>,
+        prompt: Option<&str>,
+        by: Option<&str>,
+        lanes: bool,
+    ) -> StageResult<()> {
+        let lanes = if lanes && prompt.is_some() {
+            self.start_lanes_with(task_id, pick)
+        } else {
+            Ok(())
+        };
+        let started = lanes.and_then(|()| self.start_picked(task_id, pick, prompt, by));
+        if let (Err(error), Some(prompt)) = (&started, prompt) {
+            self.log_unsent_prompt(task_id, prompt, error);
+        }
+        started.map(|_| ())
+    }
+
     /// A start that waited failed long after its caller got an answer: the log tells why, and keeps
     /// the prompt.
-    pub(super) fn log_unsent_prompt(&self, task_id: &str, prompt: &str, reason: &StageError) {
+    fn log_unsent_prompt(&self, task_id: &str, prompt: &str, reason: &StageError) {
         let message = format!("The prompt was not sent: {reason}. Prompt: {prompt}");
         let warning = json!({ "kind": "prompt-not-sent", "message": message });
         if let Err(error) = self.record(task_id, WORKSPACE_WARNING_EVENT, warning) {
@@ -168,12 +286,17 @@ impl StageRun {
         if task.state.is_finished() {
             return task.state;
         }
-        let lane = || {
-            let steps = self.steps(task).ok()?;
-            let step = step_to_run(&steps, &task.stage)?;
-            let stage = stage_of_terminal(&steps, &step, terminal, &self.pinned(&task.id))?;
-            Some(lane_state(task, &step, &stage.id))
-        };
-        lane().unwrap_or(task.state)
+        match self.stage_in(task, terminal) {
+            Some((step, stage)) => lane_state(task, &step, &stage.id),
+            None => task.state,
+        }
+    }
+
+    /// The stage of the current step that works in a terminal, after that step.
+    fn stage_in(&self, task: &Task, terminal: &str) -> Option<(Step, Stage)> {
+        let steps = self.steps(task).ok()?;
+        let step = step_to_run(&steps, &task.stage)?;
+        let stage = stage_of_terminal(&steps, &step, terminal, &self.pinned(&task.id))?;
+        Some((step, stage))
     }
 }

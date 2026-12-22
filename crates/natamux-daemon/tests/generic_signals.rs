@@ -348,7 +348,7 @@ fn a_start_and_a_message_of_the_parent_do_not_hide_an_agent_that_did_not_start()
         json!({ "source": "agent", "type": "agent.started" }),
     );
     launch_as(&f, &child.id, "codex", "codex", false);
-    note_start(&f.tasks, &child.id, "codex", &parent.id);
+    note_start(&f.tasks, &child.id, Some("codex"), &parent.id);
     tell(&f.tasks, &child.id, "Use userId.", Some(&parent.id)).unwrap();
 
     f.output(&child.id, "1", "zsh: command not found: codex\r\n");

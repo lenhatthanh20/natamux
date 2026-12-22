@@ -164,6 +164,7 @@ pub mod stages {
     pub mod isolated_command;
     pub mod launcher;
     mod launcher_resume;
+    pub mod picked_agent;
     pub mod run;
     pub mod runner;
     mod setup_hold;

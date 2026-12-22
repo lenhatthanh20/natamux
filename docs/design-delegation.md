@@ -203,7 +203,7 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
 | that open PR merges later | `Subtask <id>: PR #<n> is merged. Pull your branch to get its work.` | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
 | done, no PR, with a worktree | `Subtask <id> done, no pull request known to Natamux: its work may be only in its worktree, branch <branch>, maybe not committed. Check for a pull request; with none, commit and merge any changes yourself. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, no pull request known to Natamux: its work may be only in its worktree, branch natamux/t-0512-api, maybe not committed. Check for a pull request; with none, commit and merge any changes yourself. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
 | done, no PR, no worktree | `Subtask <id> done. <summary> Run natamux task show <id>.` | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
-| failed | `Subtask <id> failed at <stage>: <reason>. Last output: <line>. Run natamux task show <id>. Start it again with natamux agent start <id> --agent <name>, or cancel it with natamux task cancel <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513 --agent codex, or cancel it with natamux task cancel T-0513.` |
+| failed | `Subtask <id> failed at <stage>: <reason>. Last output: <line>. Run natamux task show <id>. Start it again with natamux agent start <id>, or cancel it with natamux task cancel <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513, or cancel it with natamux task cancel T-0513.` |
 | cancelled | `Subtask <id> cancelled. Run natamux task show <id>.` | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | cancelled, with open subtasks that depend on it | The same, then `<ids> wait for <id> and will not start: cancel them and create them again without <id>.` (`waits`, `it` for one) | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will not start: cancel it and create it again without T-0514.` |
 | needs-input, question | `Subtask <id> waits for the owner at <stage>: <question>.` | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
@@ -638,7 +638,7 @@ task, the subtask itself and a finished subtask are refused.
 | `natamux task tell <id> "<text>"` | `POST /tasks/:id/tell` | The message is owed to the subtask and typed at its next idle (3.1) | `task.messaged` `{ text, by, from? }` |
 | `natamux task tell --all "<text>"` | the same, once per open subtask | | |
 | `natamux task cancel <id>` | `POST /tasks/:id/cancel` | The subtask is `cancelled`, which frees its place in the cap | `task.cancelled` `{ by, from? }` |
-| `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place. With `--prompt` while its agent runs: a message, as `tell` | `subtask.started` `{ by, from, agent }`, or `task.messaged` |
+| `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place, with the agent it had or the one `--agent` names. With `--prompt` while its agent runs, or for another agent that takes over: a message, as `tell` | `subtask.started` `{ by, from, agent? }`, or `task.messaged`, or both |
 
 - `by` is `parent` or `owner`, from the token, never from the body. `from` is the parent's id.
 - The source of a parent's event is `system`. `agent` in this log is the subtask's own agent: it would
@@ -660,6 +660,12 @@ task, the subtask itself and a finished subtask are refused.
 - A first start with a prompt makes the workspace, and the stage starts with its own prompt. The
   given one is a message then: the answer has `queued: true` and `started: true`, and the log has
   both `subtask.started` and `task.messaged`.
+- A start with a prompt that names another agent for a stage that stopped goes the same way: the
+  picked agent takes over with the stage prompt, and the given one waits for its next idle. In a
+  group, only one stage changes its agent: the one whose agent would get the prompt, or, when that
+  stage is done or has no agent left, the first one that stopped with another agent.
+- In a group, the agent in Terminal 1 whose stage is done gets a prompt only when no agent of a
+  stage at work is there.
 - A start that waited for the setup script has no caller left to refuse. A prompt that cannot be
   sent then is a `workspace.warning` `prompt-not-sent` in the task's log.
 - A start while the setup script of the workspace runs answers `waitsForSetup: true`, and the CLI
@@ -780,7 +786,7 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `agent.not-restored` | `{ stage, terminal, reason }` | daemon, after a restart, for an agent with no adapter | the task |
 | `agent.interrupted` | `{ stage, terminal, background? }` | daemon, after a restart that cut a turn, or ended the background work it waited for. The parent gets no line for this `needs-input` | the task |
 | `task.messaged` | `{ text, by: "parent" \| "owner" \| "agent", from?, terminal? }` | daemon, for `POST /tell`, and for `POST /agent` with a prompt while an agent runs. `agent`: the task's own agent asked for it. `terminal`: only for a start, the agent it picked (3.7) | the task |
-| `subtask.started` | `{ agent, by: "parent", from }` | daemon, for the parent's `POST /agent` | the subtask |
+| `subtask.started` | `{ agent?, by: "parent", from }` | daemon, for the parent's `POST /agent` | the subtask |
 
 Existing events used with a new payload key: `agent.asked` gets `questionId` when it comes from an
 escalation (source `system`). `agent.failed` gets `lastOutput` and, for a plan limit, `resetsAt`.
@@ -793,7 +799,7 @@ and these kinds, each with the `message` that the activity list shows:
 | `work-not-merged` | `{ stage, tasks, refs, cause, files, moreFiles?, detail? }`, `cause`: `conflict`, `dirty`, `unfinished-merge`, `fetch`, `git` or `closed` | the task that starts |
 | `base-not-pushed` | `{ branch }` | the subtask |
 | `prompt-not-sent` | `{}`. The `message` has the reason and the prompt | the task whose start waited for the setup script |
-| `agent-slot` | `{ stage, agent?, reason? }`: the agent a person picked, the reason of a send back | the task that waits |
+| `agent-slot` | `{ stage, agent?, picked?, reason? }`: the agent a person picked, `picked: true` when it was for this very stage and so goes before the stage's own, the reason of a send back | the task that waits |
 
 The app's activity list gets one sentence per new event in `task_events_rules.rs`, for example
 `notice.typed` → the `text`, `question.asked` → `Asked the parent: <message>`.

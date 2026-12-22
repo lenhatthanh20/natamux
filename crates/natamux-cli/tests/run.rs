@@ -670,11 +670,9 @@ fn starts_an_agent() {
     let call = &result.calls[0];
     assert_eq!(call.method, "POST");
     assert_eq!(call.url, "http://127.0.0.1:4317/tasks/T-1/agent");
-    assert_has(&body_of(call), &json!({"agent": "claude-code"}));
-    assert_eq!(
-        result.stdout,
-        "Started claude-code in the terminal of T-1\n"
-    );
+    // The daemon goes on with the agent of the task.
+    assert_eq!(body_of(call), json!({}));
+    assert_eq!(result.stdout, "Started the agent in the terminal of T-1\n");
 }
 
 #[test]
@@ -689,6 +687,7 @@ fn sends_the_base_branch_for_a_new_workspace_with_agent_start() {
         &body_of(&result.calls[0]),
         &json!({"agent": "codex", "base": "develop"}),
     );
+    assert_eq!(result.stdout, "Started codex in the terminal of T-1\n");
 }
 
 #[test]
@@ -696,10 +695,7 @@ fn sends_the_branch_for_a_new_workspace_with_agent_start() {
     let result = run(&["agent", "start", "T-1", "--branch", "ABC-12"], |_| {
         task_reply(&task_t("T-1"))
     });
-    assert_has(
-        &body_of(&result.calls[0]),
-        &json!({"agent": "claude-code", "branch": "ABC-12"}),
-    );
+    assert_has(&body_of(&result.calls[0]), &json!({"branch": "ABC-12"}));
 }
 
 #[test]
