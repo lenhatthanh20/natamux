@@ -17,6 +17,7 @@ use crate::app::clock::now_ms;
 use crate::components::button_style::{action_button, busy as busy_button, quiet_button};
 use crate::components::chips::StateChip;
 use crate::components::detail_section::{DetailSection, field};
+use crate::sidebar::workspace_groups::repo_of;
 use crate::tasks::details_commands::{OnCommand, PanelCommand};
 use crate::tasks::details_rules::details_fields;
 use crate::tasks::table_rules::pull_request_number;
@@ -46,7 +47,7 @@ impl DetailsPanel {
         }
         parts.extend(self.tries(task, on, cx).map(IntoElement::into_any_element));
         parts.push(self.facts(task, on, cx).into_any_element());
-        parts.push(self.activity(cx).into_any_element());
+        parts.push(self.activity(task, cx).into_any_element());
         parts
     }
 
@@ -249,7 +250,7 @@ impl DetailsPanel {
         }))
     }
 
-    fn activity(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn activity(&self, task: &Task, cx: &mut Context<Self>) -> impl IntoElement {
         let section = DetailSection::new(
             "activity",
             "Activity",
@@ -269,6 +270,8 @@ impl DetailsPanel {
             return section.child(small(NO_ACTIVITY).color(Color::Muted));
         }
         let now = now_ms();
+        let blurred = &self.dashboard.read(cx).view().blurred;
+        let blurred = blurred.iter().any(|id| id == repo_of(task));
         section.children(lines.iter().map(|line| {
             let color = if line.accepted {
                 Color::Default
@@ -276,15 +279,11 @@ impl DetailsPanel {
                 Color::Muted
             };
             let ignored = if line.accepted { "" } else { IGNORED_EVENT };
+            let text = format!("{}{ignored}", describe_line(line, blurred));
             h_flex()
                 .gap_2()
                 .items_start()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(small(format!("{}{ignored}", describe_line(line))).color(color)),
-                )
+                .child(div().flex_1().min_w_0().child(small(text).color(color)))
                 .child(
                     Label::new(format_age(&line.at, now, AgeStyle::Long, 0))
                         .size(LabelSize::XSmall)
