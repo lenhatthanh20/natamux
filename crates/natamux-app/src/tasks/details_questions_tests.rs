@@ -52,7 +52,9 @@ fn open_questions(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) -> 
 /// The payload of the last answer the fake logged.
 fn logged_answer() -> Option<String> {
     let events = fake_daemon::shared().list_events(ASKING).unwrap();
-    let last = events.last().filter(|stored| stored.event.kind == "question.answered")?;
+    let last = events
+        .last()
+        .filter(|stored| stored.event.kind == "question.answered")?;
     let answer = last.event.payload.get("answer")?;
     answer.as_str().map(str::to_owned)
 }
@@ -83,6 +85,7 @@ fn the_answer_box_sends_the_answer_and_closes(cx: &mut TestAppContext) {
     let text = text.expect("the box is open");
     assert!(is_focused(&text, cx));
 
+    assert!(cx.debug_bounds("questions-T-0500").is_some());
     // An empty answer is not sent.
     press(cx, "mod-enter");
     assert_eq!(open_questions(&dashboard, cx), 1);
@@ -93,6 +96,8 @@ fn the_answer_box_sends_the_answer_and_closes(cx: &mut TestAppContext) {
     assert_eq!(logged_answer().as_deref(), Some("Drop them."));
     assert_eq!(open_questions(&dashboard, cx), 0);
     assert!(details.read_with(cx, |panel, _| panel.answer_box().is_none()));
+    // The card of the parent counts none now.
+    assert!(cx.debug_bounds("questions-T-0500").is_none());
 }
 
 #[gpui::test]

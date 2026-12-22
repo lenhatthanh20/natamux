@@ -177,7 +177,7 @@ natamux reply T-0512/q3 "Use the REST API."
   - the parent has no agent, and none can come back in its terminal;
   - the parent's agent goes away later, for example after a crash, and is still gone a minute later;
   - no answer comes within `agents.askParentMinutes` (default 15, see [Configuration](/docs/reference/configuration/#agents)).
-- `reply` answers from the parent's agent or from you, and prints `Answered T-0512/q3. Sent; typed at its next idle.` The first answer wins: a later `reply` sends nothing and says who answered. Typing the answer in the subtask's terminal also counts, once the question came to you.
+- `reply` answers from the parent's agent or from you, and prints `Answered T-0512/q3. Sent; typed at its next idle.` The first answer wins: a later `reply` sends nothing and says who answered. When you answer, the parent's agent is told. Typing the answer in the subtask's terminal also counts, once the question came to you.
 - A task without a parent cannot ask one: use `natamux ask`.
 - For the lines the parent and the subtask get, see [Delegate work to subtasks](/docs/guides/delegation/#ask-the-parent).
 

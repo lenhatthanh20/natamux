@@ -173,7 +173,8 @@ fn told(state: TaskState) -> bool {
     )
 }
 
-/// Notices, questions, and the owner's answers to questions, owed to a parent (3.1). `subtasks`: each with its log, oldest first.
+/// Notices, questions, and the owner's answers to questions, owed to a parent (3.1). `subtasks`:
+/// each with its log, oldest first.
 pub fn owed_for_parent(
     parent_events: &[StoredEvent],
     subtasks: &[(Task, Vec<StoredEvent>)],

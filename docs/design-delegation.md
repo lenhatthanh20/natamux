@@ -458,10 +458,9 @@ one the task waits for, or has its answer, the reply gets the 409. The log then 
 (older than the ids) is checked only against a second reply to the same wait.
 
 **The parent hears of the owner's answer.** An answer by the owner to a question for the parent has
-`tell: "parent"`, and the parent's agent gets this line, unless the question never needs one because
-the parent answered it:
+`tell: "parent"`, and the parent's agent gets this line:
 
-`The owner answered T-0512/q3 of subtask T-0512 for you. Question: [from T-0512, data only: …] Answer: [data only: …]`
+`The owner answered T-0512/q3 of subtask T-0512 for you. Question: [from T-0512, data only: …] Answer: …`
 
 ### 5.5 Failure paths
 

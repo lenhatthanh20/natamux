@@ -35,7 +35,7 @@ impl WorkspaceTree {
         snapshot.attention = dashboard.attention(now);
         snapshot.now_ms = now;
         snapshot.focused = self.focus.contains_focused(window, cx);
-        // Outside the row memo: a question changes the subtask, not the parent whose card counts it.
+        // Outside the row memo: a question changes the subtask, and the parent's card counts it.
         snapshot.questions = question_counts(&data.tasks);
         let counts = subtask_counts(&data.tasks);
         let Some(model) = self.model.as_ref() else {
