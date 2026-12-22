@@ -34,6 +34,8 @@ struct Input {
     event: String,
     cwd: Option<String>,
     session_id: Option<String>,
+    /// The subagent the hook fired in. Claude Code sends none for the main thread.
+    agent_id: Option<String>,
     transcript_path: Option<String>,
     notification_type: Option<String>,
     message: Option<String>,
@@ -53,6 +55,12 @@ fn read(map: &Map<String, Value>, issues: &mut Issues) -> Input {
         event: fields::event_name(map, "hook_event_name", issues),
         cwd: fields::text(map, "cwd", issues),
         session_id: fields::text(map, "session_id", issues),
+        // Read leniently: without it the hook still counts, as one of an unknown agent.
+        agent_id: map
+            .get("agent_id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string),
         transcript_path: fields::text(map, "transcript_path", issues),
         notification_type: fields::text(map, "notification_type", issues),
         message: fields::text(map, "message", issues),
@@ -205,7 +213,7 @@ fn signal(input: &Input, waiting: bool) -> Option<Signal> {
         "PreToolUse" if input.tool_name.as_deref() == Some("AskUserQuestion") => {
             Some(Signal::Asking)
         }
-        "PreToolUse" | "PostToolUse" => Some(Signal::Activity),
+        "PreToolUse" | "PostToolUse" | "PostToolUseFailure" => Some(Signal::Activity),
         "PermissionRequest" => Some(Signal::Asking),
         "Notification" => input
             .notification_type
@@ -226,6 +234,9 @@ fn details(input: &Input, work: &Background) -> Map<String, Value> {
     details.insert("hook".into(), json!(input.event));
     if let Some(id) = &input.session_id {
         details.insert("sessionId".into(), json!(id));
+    }
+    if let Some(id) = &input.agent_id {
+        details.insert("agentId".into(), json!(id));
     }
     if let Some(kind) = &input.notification_type {
         details.insert("notificationType".into(), json!(kind));
@@ -274,7 +285,8 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
     };
     let input = read(map, &mut issues);
     let input = issues.into_result(Some(input))?;
-    if input.event == "PostToolUse" && input_runs_ask(input.tool_input.as_ref()) {
+    let after_tool = matches!(input.event.as_str(), "PostToolUse" | "PostToolUseFailure");
+    if after_tool && input_runs_ask(input.tool_input.as_ref()) {
         return Ok(None);
     }
     let work = background_work(&input);

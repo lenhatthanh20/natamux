@@ -25,6 +25,7 @@ It cannot delete tasks, edit files, type keys, use git, or change settings. It s
 
 ## Problems
 
+- No answer: the computer may sleep. On macOS, **Settings > General > Keep the Mac awake** holds off idle sleep while an agent works, or while the phone page is on and a task needs the user. A closed lid on battery still sleeps.
 - Lost phone: **Settings > Phone > Paired phones > Revoke**.
 - Strict mode keeps the page off.
 - 5 wrong codes: pairing is closed for 60 seconds.
