@@ -37,7 +37,7 @@ pub struct WorkspaceTree {
     pub(super) dashboard: Entity<Dashboard>,
     pub(super) focus: FocusHandle,
     /// The lines of the tree: only the ones on screen are laid out.
-    list: ListState,
+    pub(super) list: ListState,
     /// What the rows read this frame besides the lines.
     pub(super) shown: Option<Snapshot>,
     /// Tells whether `shown` still matches what the rows read.
