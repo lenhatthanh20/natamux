@@ -113,6 +113,8 @@ impl StageRunOptions {
 pub struct Launched {
     pub agent: String,
     pub at: i64,
+    /// A hook of the agent came in after this launch: it was up.
+    pub reported: bool,
 }
 
 /// Work that runs in the background; others can wait for its end.

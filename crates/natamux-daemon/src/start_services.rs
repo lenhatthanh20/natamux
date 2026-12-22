@@ -325,6 +325,7 @@ pub(super) fn hook_services(
     let seen = Arc::clone(&usage);
     let changed = Arc::clone(&cells.workspaces);
     let idle = Arc::clone(&cells.idle);
+    let launches = stages.clone();
     let hooks = Arc::new(HookService::new(
         store.tasks.clone(),
         Arc::new(stages.clone()),
@@ -342,6 +343,7 @@ pub(super) fn hook_services(
             )),
             signal_seen: Some(Arc::new(
                 move |task: &str, terminal: &str, signal: Signal| {
+                    launches.run.agent_reported(task, terminal);
                     if let Some(idle) = idle.get() {
                         idle.note_signal(task, terminal, signal);
                     }
