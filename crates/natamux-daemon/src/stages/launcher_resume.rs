@@ -9,12 +9,13 @@ use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::stages::position::find_step;
 use natamux_proto::stages::schema::{Stage, StageKind, Step};
 use natamux_proto::tasks::task::{Task, TaskState};
-use natamux_stages::actions::{KEEPS_TURN, RESUMED_STATES, lane_state, run_by_agent};
+use natamux_stages::actions::{RESUMED_STATES, lane_state, run_by_agent};
 use natamux_stages::ci::stages_waiting_for_ci;
 use serde_json::{Value, json};
 
 use crate::agents::lane_report::{NOT_RESTORED, RESUME_FAILED, report_lane};
 use crate::agents::runner::OwnAgent;
+use crate::stages::cut_turns::last_act;
 use crate::stages::errors::{StageResult, action};
 use crate::stages::launcher::GO_ON_PROMPT;
 use crate::stages::run::{EventInput, StageRun};
@@ -22,9 +23,9 @@ use crate::terminals::limits::MAIN_TERMINAL;
 
 impl StageRun {
     /// A person resumed a stage that waited for them. Its agent may be gone, for example after a
-    /// restart, and then starts again. One that still runs and ended its turn waits at its
-    /// prompt, so it is asked to go on. One that asked gets nothing: the Enter would answer its
-    /// menu.
+    /// restart, and then starts again. One that still runs and ended its turn, or whose turn a
+    /// restart cut, waits at its prompt, so it is asked to go on. One that asked gets nothing: the
+    /// Enter would answer its menu.
     pub fn resume_stage(&self, task_id: &str, event: &TaskEvent) {
         if let Err(error) = self.resume_stage_once(task_id, event) {
             eprintln!("Could not resume the stage of {task_id}: {error}");
@@ -44,8 +45,11 @@ impl StageRun {
             return Ok(());
         };
         let terminal = self.terminal_of(&task, &stage.id)?;
+        let cut = self.cut_prompt(&task.id, &stage.id);
         if !self.agent_runs(&task.id, &terminal) {
-            self.relaunch(&task, &stage, false, false)?;
+            self.relaunch(&task, &stage, false, false, cut.unwrap_or_default())?;
+        } else if cut.is_some() {
+            self.go_on_after_cut(&task.id, &stage.id, &terminal)?;
         } else if self.ended_turn(&task.id, &stage.id) {
             self.options
                 .terminals
@@ -54,29 +58,16 @@ impl StageRun {
         Ok(())
     }
 
-    /// True when the last thing the stage's agent did was to end its turn. Only the agent's own
-    /// events count: a CI result, an edit, a restart's launch or this resume leave it there.
+    /// True when the last thing the stage's agent did was to end its turn. After an API error the
+    /// agent waits at its prompt too.
     fn ended_turn(&self, task_id: &str, stage_id: &str) -> bool {
-        for stored in self.events(task_id).iter().rev() {
-            let event = &stored.event;
-            let stage = event.payload.get("stage").and_then(Value::as_str);
-            let other_stage = stage.is_some_and(|stage| stage != stage_id);
-            if !stored.accepted
-                || other_stage
-                || event.source != "agent"
-                || KEEPS_TURN.contains(&event.kind.as_str())
-            {
-                continue;
-            }
-            // After an API error the agent waits at its prompt, as after a turn end.
-            return event.kind == "agent.finished" || event.kind == "agent.failed";
-        }
-        false
+        last_act(&self.events(task_id), stage_id)
+            .is_some_and(|event| event.kind == "agent.finished" || event.kind == "agent.failed")
     }
 
     /// Agents end with the daemon. At its start, each stage an agent worked on gets its agent
-    /// back, and the task keeps its state. A stage in review gets it too, so you can ask it for
-    /// changes.
+    /// back, and the task keeps its state, except a stage whose turn was cut: it waits for you. A
+    /// stage in review gets its agent too, so you can ask it for changes.
     pub fn resume_agents(&self) {
         let all = self.all_tasks();
         for task in &all {
@@ -95,7 +86,8 @@ impl StageRun {
                         "After a restart, the agent of the {} stage did not come back: {reason}",
                         stage.id
                     );
-                    self.not_back(task, stage, RESUME_FAILED, &reason, &message);
+                    let facts = json!({ "reason": reason });
+                    self.tell_lane(task, stage, RESUME_FAILED, facts, &message);
                 }
             }
         }
@@ -104,13 +96,20 @@ impl StageRun {
         }
     }
 
-    /// A lane whose agent is not back after a restart. It must not look at work with nobody there.
-    fn not_back(&self, task: &Task, stage: &Stage, kind: &str, reason: &str, message: &str) {
+    /// A lane whose agent does not work after a restart: it is not back, or waits at its prompt.
+    /// The lane must not look at work.
+    pub(super) fn tell_lane(
+        &self,
+        task: &Task,
+        stage: &Stage,
+        kind: &str,
+        facts: Value,
+        message: &str,
+    ) {
         let terminal = self
             .terminal_of(task, &stage.id)
             .unwrap_or_else(|_| MAIN_TERMINAL.into());
         let lane = (stage.id.as_str(), terminal.as_str());
-        let facts = json!({ "reason": reason });
         report_lane(&self.options.tasks, &task.id, lane, kind, facts, message);
         self.options.bus.deliver_all();
     }
@@ -159,7 +158,10 @@ impl StageRun {
         };
         if has_adapter(&agent) {
             // In a group, the newest session of the folder may be the other stage's.
-            return self.relaunch(task, stage, !step.is_group(), true);
+            if self.relaunch(task, stage, !step.is_group(), true, "")? {
+                self.tell_cut(task, step, stage);
+            }
+            return Ok(());
         }
         // Another CLI (no hooks, no sessions) is not started again.
         let at_work = matches!(state, TaskState::Running | TaskState::Idle);
@@ -168,7 +170,8 @@ impl StageRun {
                 "Natamux cannot start {agent} again after a restart. Start it in Terminal \
                  {terminal}, or go on with another agent"
             );
-            self.not_back(task, stage, NOT_RESTORED, "no adapter", &message);
+            let facts = json!({ "reason": "no adapter" });
+            self.tell_lane(task, stage, NOT_RESTORED, facts, &message);
         }
         Ok(())
     }
@@ -208,18 +211,26 @@ impl StageRun {
 
     /// Starts the agent of a stage again when it is gone. It goes on with the last session it
     /// reported in its shell, else with its session of the stage; Claude Code with `newest` also
-    /// with the newest of the folder. With none, it gets the stage prompt again. An agent a person
-    /// picked just now goes before the task's. At the daemon's start (`restart`) its pane shows a
-    /// spinner until the agent runs.
-    fn relaunch(&self, task: &Task, stage: &Stage, newest: bool, restart: bool) -> StageResult<()> {
+    /// with the newest of the folder. On a session it gets `go_on` as its prompt, if any. With no
+    /// session, it gets the stage prompt again. An agent a person picked just now goes before the
+    /// task's. At the daemon's start (`restart`) its pane shows a spinner until the agent runs.
+    /// True when it was started on a session.
+    fn relaunch(
+        &self,
+        task: &Task,
+        stage: &Stage,
+        newest: bool,
+        restart: bool,
+        go_on: &str,
+    ) -> StageResult<bool> {
         if !run_by_agent(stage) || task.workspace.is_none() {
-            return Ok(());
+            return Ok(false);
         }
         let terminal = self.terminal_of(task, &stage.id)?;
         if self.agent_runs(&task.id, &terminal)
             || (!restart && self.start_after_question(task, stage)?)
         {
-            return Ok(());
+            return Ok(false);
         }
         let own = stage_agent(stage);
         let chosen = self.state().chosen_agents.get(&task.id).cloned();
@@ -243,7 +254,7 @@ impl StageRun {
                 let prompt = (self.prompt_of(task, stage, None))(&agent).text;
                 self.work_told_before(task, stage).add_note(prompt)
             }
-            Some(_) => String::new(),
+            Some(_) => go_on.to_string(),
         };
         let launched = self.try_launch(
             &task.id,
@@ -257,13 +268,16 @@ impl StageRun {
         match launched {
             // `resume_agents` tells it: no check failed.
             Err(reason) if restart => return Err(action(reason)),
-            Err(reason) => return self.fail_stage(&task.id, &stage.id, &reason),
+            Err(reason) => {
+                self.fail_stage(&task.id, &stage.id, &reason)?;
+                return Ok(false);
+            }
             Ok(()) => {}
         }
         if restart && let Some(open) = &self.options.open_shells {
             open.mark_starting(&task.id, &terminal, &agent);
         }
-        Ok(())
+        Ok(session.is_some())
     }
 
     /// The last session that the agent reported from this stage. A hook event does not name its
@@ -406,7 +420,7 @@ impl StageRun {
         let step = self.step_of(&task)?;
         for stage in step.stages() {
             if RESUMED_STATES.contains(&lane_state(&task, &step, &stage.id)) {
-                self.relaunch(&task, stage, false, false)?;
+                self.relaunch(&task, stage, false, false, "")?;
             }
         }
         Ok(())

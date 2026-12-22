@@ -174,14 +174,13 @@ fn starts_the_other_agents_when_one_cannot_start() {
         .map(|task| (f.task(&task.id).state, shells(&f, &task.id)))
         .collect();
     assert!(after.contains(&(TaskState::NeedsInput, vec![])));
-    assert!(after.contains(&(TaskState::Running, vec!["1".to_string()])));
+    assert!(after.contains(&(TaskState::NeedsInput, vec!["1".to_string()])));
 }
 
 #[test]
-fn adds_only_the_launch_to_the_events_and_keeps_each_state() {
+fn adds_only_the_launch_to_the_events_and_keeps_each_state_that_was_not_at_work() {
     let f = Fixture::new();
     let made = [
-        running_after_restart(&f, "s-1", "claude-code"),
         waiting_after_restart(&f, json!({ "sessionId": "s-2" }), "claude-code"),
         in_review_after_restart(&f, "s-3", "claude-code"),
     ];
@@ -205,7 +204,7 @@ fn resumes_a_running_and_an_idle_stage_of_the_same_group() {
 
     resume_all(&f);
 
-    let lanes = json!({ "implement": "running", "test-spec": "idle" });
+    let lanes = json!({ "implement": "needs-input", "test-spec": "idle" });
     assert_eq!(lanes_of(&f, &task.id), lanes);
     assert!(script_has(&f, &task.id, "1", "--resume 's-1'"));
     assert!(script_has(&f, &task.id, "2", "--resume 's-2'"));

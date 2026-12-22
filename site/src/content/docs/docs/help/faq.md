@@ -76,7 +76,7 @@ Not by default. Each task works in its own git worktree and branch. If you turn 
 
 ## What happens when I quit the app?
 
-Quitting stops the daemon and every agent and terminal. The app asks first. Tasks, worktrees and changes stay, and the agents of running, idle, waiting and in-review tasks start again when you open the app. The other terminals of a task come back when you open the task, and each agent in them goes on with its last conversation. See [A terminal after a daemon restart](/docs/guides/terminal/#a-terminal-after-a-daemon-restart). Closing the window quits too, after the same question. See [Desktop app](/docs/guides/desktop-app/).
+Quitting stops the daemon and every agent and terminal. The app asks first. Tasks, worktrees and changes stay, and the agents of running, idle, waiting and in-review tasks start again when you open the app. An agent that was in the middle of a turn waits for your click on **Resume**, see [A turn cut off by a restart](/docs/concepts/agents-and-hooks/#a-turn-cut-off-by-a-restart). The other terminals of a task come back when you open the task, and each agent in them goes on with its last conversation. See [A terminal after a daemon restart](/docs/guides/terminal/#a-terminal-after-a-daemon-restart). Closing the window quits too, after the same question. See [Desktop app](/docs/guides/desktop-app/).
 
 ## Does it update itself?
 

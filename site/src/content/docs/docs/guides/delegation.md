@@ -55,7 +55,7 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 | Waits for you: checks failed twice | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
 | Waits for you: no agent | `Subtask T-0517 waits for the owner at Spec: The setup script failed with exit code 1, so no agent started. Fix it in Terminal 1, then resume the stage.` |
 
-The last kind of line also comes when the subtask's agent went away, never came up, or did not come back after a restart. See [Launch failures](/docs/concepts/agents-and-hooks/#launch-failures).
+The last kind of line also comes when the subtask's agent went away, never came up, or did not come back after a restart. See [Launch failures](/docs/concepts/agents-and-hooks/#launch-failures). A subtask whose turn a restart cut gives no line: only you can resume it.
 
 The summary and the reason are cut to 200 characters. A line without a summary or a reason leaves that part out. The last output of a failed agent is one line of its terminal, with secrets removed. A subtask that the parent's agent cancelled itself gives no line.
 

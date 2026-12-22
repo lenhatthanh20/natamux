@@ -271,6 +271,20 @@ fn a_new_mark_in_the_same_state_is_owed() {
     assert_eq!(owed.notices[0].order, 4);
 }
 
+// One restart can cut every subtask, and only the owner resumes them.
+#[test]
+fn a_turn_cut_by_a_restart_is_not_owed_but_a_later_question_is() {
+    let task = subtask("T-0515", TaskState::NeedsInput);
+    let mut events = started();
+    let cut = json!({ "reason": "agent.interrupted", "message": "Resume the stage" });
+    events.push(on(3, "agent.asked", cut));
+    events.push(on(4, "agent.launched", json!({})));
+    assert!(owed_for_parent(&[], &[(task.clone(), events.clone())]).is_empty());
+    events.push(on(5, "agent.resumed", json!({})));
+    events.push(on(6, "agent.asked", json!({ "message": "Which port?" })));
+    assert_eq!(owed_for_parent(&[], &[(task, events)]).notices.len(), 1);
+}
+
 #[test]
 fn record_only_or_refused_events_do_not_move_the_mark() {
     let task = subtask("T-0512", TaskState::Done);

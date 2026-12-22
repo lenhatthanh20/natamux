@@ -71,6 +71,10 @@ fn default_settings() -> ProjectSettings {
 
 impl Fixture {
     pub fn new() -> Fixture {
+        Fixture::on(Scheduler::real())
+    }
+
+    pub fn on(scheduler: Arc<Scheduler>) -> Fixture {
         let dir = TempDir::new();
         let repo = test_repo(&dir.0);
         let data_dir = dir.0.join("data");
@@ -96,7 +100,7 @@ impl Fixture {
         tasks.init().unwrap();
         let spawn_gate = SpawnGate::default();
         let (spawn, ptys) = fake_spawner_gated(Arc::clone(&spawn_gate));
-        let terminals = fake_terminals(&tasks, spawn, &bus);
+        let terminals = fake_terminals(&tasks, spawn, &bus, scheduler);
         let home = dir.0.join("home");
         let modes = Arc::clone(&settings);
         let launched: Arc<Mutex<Vec<AgentLaunch>>> = Arc::default();
@@ -450,6 +454,7 @@ fn fake_terminals(
     tasks: &TaskService,
     spawn: Arc<natamux_daemon::terminals::session_lifecycle::SpawnPty>,
     bus: &Arc<EventBus>,
+    scheduler: Arc<Scheduler>,
 ) -> TerminalService {
     let workspaces = tasks.clone();
     TerminalService::new(TerminalOptions {
@@ -465,7 +470,7 @@ fn fake_terminals(
             .iter()
             .map(|(name, value)| (name.to_string(), value.to_string()))
             .collect(),
-        scheduler: Scheduler::real(),
+        scheduler,
         on_output: None,
         is_ended: None,
         bus: Some(Arc::clone(bus)),
