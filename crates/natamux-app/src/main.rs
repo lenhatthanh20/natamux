@@ -429,6 +429,7 @@ mod tasks {
 }
 mod terminals {
     pub mod agent_panes;
+    pub mod drag_copy;
     pub mod file_links;
     pub mod find_rules;
     pub mod pane_drop;
