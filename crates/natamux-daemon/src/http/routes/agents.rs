@@ -14,6 +14,7 @@ use natamux_core::tasks::inputs::task_id_param;
 use natamux_core::zod::{Issues, Rule, ZodError, object, string};
 use natamux_proto::agents::claude_code::{TASK_ID_HEADER, TERMINAL_HEADER};
 use natamux_proto::agents::custom::CustomAgentList;
+use natamux_proto::tasks::task::Task;
 use serde_json::{Value, json};
 
 use crate::agents::custom_agents::save_custom_agents;
@@ -330,6 +331,23 @@ pub(crate) fn paste_prompt(
     Ok(())
 }
 
+/// Refuses a review comment while the agent shows a menu: the Enter after the text would pick an
+/// answer. A phone reply does not come here, as it is how a menu is answered there.
+pub(crate) fn refuse_open_dialog(state: &AppState, task: &Task) -> StageResult<()> {
+    let open = state.hooks.dialog_open(task, MAIN_TERMINAL);
+    // With no agent left there is no menu: `paste_prompt` wakes a paused one, or tells why not.
+    if open.map_err(|error| action(error.to_string()))?
+        && state.stages.run.agent_runs_now(&task.id, MAIN_TERMINAL)
+    {
+        return Err(action(format!(
+            "The agent of {} waits on a dialog, so nothing was sent. Answer it in its terminal \
+             first. If no dialog is open, resume the stage and send again",
+            task.id
+        )));
+    }
+    Ok(())
+}
+
 /// A review comment for the agent: pasted into its terminal as the next prompt.
 pub async fn message(state: Arc<AppState>, id: String, body: Option<Value>) -> Answer {
     let id = match task_id_param(&id) {
@@ -350,7 +368,7 @@ pub async fn message(state: Arc<AppState>, id: String, body: Option<Value>) -> A
         Err(error) => return zod_answer(&error),
     };
     stage_answer(StatusCode::OK, move || {
-        state.tasks.get_task(&id)?;
+        refuse_open_dialog(&state, &state.tasks.get_task(&id)?)?;
         paste_prompt(&state, &id, MAIN_TERMINAL, &text)?;
         let task = state.tasks.record_review_comment(&id, &text)?;
         Ok(json!({ "task": to_value(&task) }))

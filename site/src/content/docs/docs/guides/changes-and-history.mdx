@@ -135,6 +135,8 @@ Each item in the file has its id, file and lines, the quoted code and your text.
 - A draft has **Edit** and **Delete**. A sent comment has **Resolve** and **Delete**.
 - You can comment on stage files such as `spec.md` too, and send every draft with a send back. See [Send back with comments](/docs/concepts/stages/#send-back-with-comments).
 - Send needs an agent in Terminal 1. Without one you get an error and the drafts stay drafts. A paused agent is woken with the prompt. See [Terminal](/docs/guides/terminal/).
+- While the agent shows a permission or option menu, **Send N comments** and **Send now** send nothing and show an error: the Enter after the text would pick an answer. Answer the menu in the terminal, then send again. If no menu is open, resume the stage first. A reply from the phone page still goes through.
+- Natamux knows of a menu from the agent's hooks, or from the terminal bell of an agent whose hooks cannot report one. It cannot tell for the menus of OpenCode.
 
 #### Send now
 

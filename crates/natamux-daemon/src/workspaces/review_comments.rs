@@ -22,7 +22,7 @@ use natamux_stages::actions::StageAction;
 use natamux_stages::files::write_stage_file;
 use natamux_store::task_files::{REVIEW_COMMENTS_STORE, archive_dir, write_atomic};
 
-use crate::http::routes::agents::paste_prompt;
+use crate::http::routes::agents::{paste_prompt, refuse_open_dialog};
 use crate::http::server::AppState;
 use crate::stages::act::StageActionInput;
 use crate::stages::errors::{StageError, StageResult, action};
@@ -302,6 +302,7 @@ fn write_batch(
 pub fn send(state: &AppState, task_id: &str) -> StageResult<(Task, Vec<ReviewComment>)> {
     let _guard = lock();
     let task = state.tasks.get_task(task_id)?;
+    refuse_open_dialog(state, &task)?;
     let path = store_path(state, task_id);
     let mut file = load(&path)?;
     // The moved pins are saved with the new states below.

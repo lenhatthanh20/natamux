@@ -13,18 +13,21 @@ const TAIL: usize = 64;
 
 /// The current wait of a lane, read from the end of the task's events: `tail(limit)` gives the
 /// last `limit` of them, oldest first. Reads further back only when those do not decide it.
-/// `agent` is the subagent of the hook at hand, when it names one.
+/// `agent` is the subagent of the hook at hand, when it names one. `daemon_reports`: a report of
+/// the daemon about the lane counts as a hook's wait, as any hook of the agent ends it. False
+/// asks only for what the agent itself shows.
 pub(super) fn wait_at_end<E>(
     mut tail: impl FnMut(usize) -> Result<Vec<StoredEvent>, E>,
     stage: &str,
     step: &str,
     terminal: &str,
     agent: Option<&str>,
+    daemon_reports: bool,
 ) -> Result<Wait, E> {
     let mut limit = TAIL;
     loop {
         let events = tail(limit)?;
-        match wait_in(&events, stage, step, terminal, agent) {
+        match wait_in(&events, stage, step, terminal, agent, daemon_reports) {
             Ok(wait) => return Ok(wait),
             // Fewer events than asked for: this is the whole log.
             Err(whole) if events.len() < limit => return Ok(whole),
@@ -41,6 +44,7 @@ fn wait_in(
     step: &str,
     terminal: &str,
     agent: Option<&str>,
+    daemon_reports: bool,
 ) -> Result<Wait, Wait> {
     let mut resumed_session = None;
     for (index, stored) in events.iter().enumerate().rev() {
@@ -85,8 +89,9 @@ fn wait_in(
                         text("hook"),
                         Some("PermissionRequest" | "Notification" | "notification" | "PreToolUse")
                     ));
-            let daemon_wait =
-                event.source == "system" && text("reason").is_some_and(is_lane_report);
+            let daemon_wait = daemon_reports
+                && event.source == "system"
+                && text("reason").is_some_and(is_lane_report);
             if !hook_wait && !daemon_wait {
                 return Ok(Wait::Answer);
             }

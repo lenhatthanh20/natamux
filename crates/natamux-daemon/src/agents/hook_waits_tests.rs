@@ -51,7 +51,7 @@ fn wait_at_end_of(events: &[StoredEvent]) -> (Wait, Vec<usize>) {
         limits.push(limit);
         Ok::<_, ()>(events[events.len().saturating_sub(limit)..].to_vec())
     };
-    let found = wait_at_end(tail, "implement", "build", "1", None).unwrap();
+    let found = wait_at_end(tail, "implement", "build", "1", None, true).unwrap();
     (found, limits)
 }
 
