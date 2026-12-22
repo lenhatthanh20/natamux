@@ -83,6 +83,9 @@ pub fn arg_values(task: &Task) -> [(&'static str, &str); 2] {
     [("id", &task.id), ("dir", STAGE_DIR)]
 }
 
+/// The commit rule of a subtask: only commits reach its parent and the subtasks that wait for it.
+const SUBTASK_COMMIT: &str = "Commit your work on this branch when it is done. Do not push.";
+
 /// The prompt an agent gets when its stage starts. `{skill:<name>}` is left for `fill_skills`,
 /// which knows the agent. The workflow line goes outside the template, so a prompt of your own
 /// gets it too.
@@ -98,7 +101,11 @@ pub fn stage_prompt(stage: &Stage, task: &Task, workflow: bool) -> String {
     let mut all = values(task, &title).to_vec();
     // Only the default prompts get {commit}, so a prompt of your own is never changed.
     if stage.prompt.is_none() {
-        all.push(("commit", commit_rule(stage)));
+        let rule = match task.parent_id {
+            Some(_) => SUBTASK_COMMIT,
+            None => commit_rule(stage),
+        };
+        all.push(("commit", rule));
     }
     let mut lines = vec![fill(&template, &all)];
     if workflow {

@@ -18,7 +18,7 @@ The rule we take from [ECC](https://github.com/affaan-m/ECC) (read on 2026-10-15
 | What | How it reaches the agent | Where in the code |
 |---|---|---|
 | Stage prompt | The command line at launch. Or, when an agent already runs in the shell, pasted into it | `StageRunner.launch`, `AgentRunner.start` |
-| Earlier stages | File paths only: "Read {dir}/spec.md and {dir}/plan.md". `{dir}` is `.natamux-task` | `core/src/stages/stage-catalog.ts` |
+| Earlier stages | File paths only: "Read {dir}/context.md, {dir}/spec.md and {dir}/plan.md". `{dir}` is `.natamux-task` | `core/src/stages/stage-catalog.ts` |
 | Task context | `context.md`, written by the Context stage. For a GitHub issue it includes the body and **all** comments | `issueContext` in `daemon/src/github/issue-ref.ts` |
 | Send back | The stage prompt plus `What to change: <reason>`. The reason is not capped | `promptOf`, `sendBackReason` |
 | CI failure | The reason lines plus the last 3000 chars of each failed log. Agent stages only | `checkOnCi` (`LOG_TAIL_CHARS`), `sendBackForCi` |
