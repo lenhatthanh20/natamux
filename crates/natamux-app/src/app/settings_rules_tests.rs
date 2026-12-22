@@ -55,6 +55,7 @@ fn rows_sit_on_their_pages() {
         SettingRow::Notify,
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
+        SettingRow::NotifyCommand,
         SettingRow::FlagBackground,
         SettingRow::MenuBar,
         SettingRow::UpdatesVersion,
@@ -134,7 +135,7 @@ fn finds_the_editor_font_rows_by_their_words() {
             "{query}"
         );
     }
-    assert_eq!(SettingRow::ALL.len(), 22);
+    assert_eq!(SettingRow::ALL.len(), 23);
     assert_eq!(SettingRow::EditorFontSize.group(), "Font");
     assert_eq!(SettingRow::EditorFontSize.label(), "Font size");
     assert_eq!(SettingRow::EditorLineHeight.label(), "Line height");
@@ -255,6 +256,7 @@ fn app_pages_draw_their_rows_in_groups() {
         SettingRow::Notify,
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
+        SettingRow::NotifyCommand,
         SettingRow::FlagBackground,
     ];
     if cfg!(target_os = "macos") {

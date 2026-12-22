@@ -76,6 +76,8 @@ pub struct ViewState {
     pub notify_always: bool,
     /// A note when a turn that background work started ends (off by default, T-0390).
     pub notify_background_results: bool,
+    /// The user's own command for a ring (`app/notify_command.rs`); empty: none.
+    pub notify_command: String,
     /// The macOS menu bar item (T-0484), on by default.
     pub menu_bar: bool,
     /// A task that waits for background work with no sign of life for this many minutes needs
@@ -149,6 +151,7 @@ impl Default for ViewState {
             notify: true,
             notify_always: false,
             notify_background_results: false,
+            notify_command: String::new(),
             menu_bar: true,
             flag_background_after_minutes: 0,
             tabs: Vec::new(),
@@ -213,14 +216,6 @@ fn seen_of(pairs: Map<String, Value>) -> Entries<TaskState> {
     with_seen(&[], &refs, true)
 }
 
-fn layout_of(value: Option<&Value>) -> Layout {
-    match value.and_then(Value::as_str) {
-        Some("board") => Layout::Board,
-        Some("progress") => Layout::Progress,
-        _ => Layout::Table,
-    }
-}
-
 fn panel_width_of(value: Option<&Value>, default: f32, min: f32, max: f32) -> f32 {
     value
         .and_then(Value::as_f64)
@@ -243,7 +238,7 @@ impl ViewState {
             folds: folds_of(pairs("folds")),
             blurred: strings(map.get("blurred")),
             pinned: strings(map.get("pinned")),
-            layout: layout_of(map.get("layout")),
+            layout: Layout::parse(map.get("layout")),
             sidebar_open: flag(map.get("sidebarOpen"), default.sidebar_open),
             sidebar_width: panel_width_of(
                 map.get("sidebarWidth"),
@@ -291,6 +286,7 @@ impl ViewState {
                 map.get("notifyBackgroundResults"),
                 default.notify_background_results,
             ),
+            notify_command: text_or(map.get("notifyCommand"), &default.notify_command),
             menu_bar: flag(map.get("menuBar"), default.menu_bar),
             flag_background_after_minutes: map
                 .get("flagBackgroundAfterMinutes")
@@ -423,6 +419,7 @@ impl ViewState {
             map.insert("codeIndex".into(), self.code_index.into());
             map.insert("sidebarSort".into(), self.sidebar_sort.as_str().into());
             map.insert("menuBar".into(), self.menu_bar.into());
+            map.insert("notifyCommand".into(), self.notify_command.clone().into());
             map.insert("openTask".into(), self.open_task.clone().into());
             map.insert("selectedTask".into(), self.selected_task.clone().into());
         }

@@ -74,6 +74,10 @@ impl SettingsView {
             SettingRow::NotifyBackground => {
                 Self::plain_row(row).control(self.notify_background_switch(cx))
             }
+            SettingRow::NotifyCommand => Self::plain_row(row)
+                .stacked(true)
+                .error(self.notify_command.error(cx))
+                .control(self.notify_command.control(cx)),
             SettingRow::FlagBackground => {
                 Self::plain_row(row).control(self.flag_background_control(cx))
             }

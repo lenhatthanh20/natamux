@@ -20,7 +20,7 @@ The same with commands: `natamux mobile on --host mac.tail1234.ts.net`, `natamux
 - Reply to an agent, answer a question of a subtask, approve a stage that waits, or send it back.
 - Start a task in a project that is approved on the computer.
 
-It cannot delete tasks, edit files, type keys, use git, or change settings. It sends no push notifications.
+It cannot delete tasks, edit files, type keys, use git, or change settings. It sends no push notifications; the user's own command can (**Settings > General > Run a command when a task needs you**).
 
 ## Problems
 

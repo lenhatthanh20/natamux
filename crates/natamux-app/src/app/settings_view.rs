@@ -16,6 +16,7 @@ use super::settings_agents::AgentRows;
 use super::settings_editor_font::EditorSizeRow;
 use super::settings_file_types::FileTypesRows;
 use super::settings_font::FontRows;
+use super::settings_notify_command::NotifyCommandRow;
 use super::settings_rules::{
     SettingRow, SettingsFocus, SettingsPage, page_title, search, shown_page,
 };
@@ -60,6 +61,7 @@ pub struct SettingsView {
     check_focus: FocusHandle,
     strict_focus: FocusHandle,
     ci_push_focus: FocusHandle,
+    pub(super) notify_command: NotifyCommandRow,
     pub(super) font: FontRows,
     pub(super) editor_size: EditorSizeRow,
     pub(super) file_types: FileTypesRows,
@@ -104,6 +106,7 @@ impl SettingsView {
             }
             cx.notify();
         });
+        let notify_command = NotifyCommandRow::new(dashboard.clone(), window, cx);
         let font = FontRows::new(dashboard.clone(), window, cx);
         let editor_size = EditorSizeRow::new(dashboard.clone(), window, cx);
         let file_types = FileTypesRows::new(dashboard.clone(), window, cx);
@@ -138,6 +141,7 @@ impl SettingsView {
             check_focus: cx.focus_handle(),
             strict_focus: cx.focus_handle(),
             ci_push_focus: cx.focus_handle().tab_stop(true),
+            notify_command,
             font,
             editor_size,
             file_types,
@@ -177,6 +181,7 @@ impl SettingsView {
         // The view lives as long as the window: the saved extensions may be newer than the field.
         self.file_types.show_saved(window, cx);
         self.editor_size.show_saved(window, cx);
+        self.notify_command.show_saved(window, cx);
         self.phone.hidden();
         let target = match (self.page(cx), focus) {
             (_, SettingsFocus::Font) => self.font.family.focus_handle(cx),
@@ -311,8 +316,9 @@ impl SettingsView {
                     self.notify_focus.clone(),
                     self.notify_always_focus.clone(),
                     self.notify_background_focus.clone(),
-                    self.flag_background_focus.clone(),
                 ]);
+                ring.extend(self.notify_command.stops(cx));
+                ring.push(self.flag_background_focus.clone());
                 if SettingRow::MenuBar.available() {
                     ring.push(self.menu_bar_focus.clone());
                 }
@@ -357,6 +363,7 @@ impl SettingsView {
             SettingRow::Notify => vec![self.notify_focus.clone()],
             SettingRow::NotifyAlways => vec![self.notify_always_focus.clone()],
             SettingRow::NotifyBackground => vec![self.notify_background_focus.clone()],
+            SettingRow::NotifyCommand => self.notify_command.stops(cx),
             SettingRow::FlagBackground => vec![self.flag_background_focus.clone()],
             SettingRow::MenuBar => vec![self.menu_bar_focus.clone()],
             SettingRow::UpdatesVersion => vec![self.check_focus.clone()],

@@ -153,6 +153,8 @@ pub enum SettingRow {
     NotifyAlways,
     /// A note for a turn that background work started (T-0390).
     NotifyBackground,
+    /// The user's own command for a ring (`app/notify_command.rs`).
+    NotifyCommand,
     /// Background work with no sign of life for a while needs you (T-0390).
     FlagBackground,
     /// The macOS menu bar item (T-0484); other systems hide the row.
@@ -183,10 +185,11 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 22] = [
+    pub const ALL: [SettingRow; 23] = [
         SettingRow::Notify,
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
+        SettingRow::NotifyCommand,
         SettingRow::FlagBackground,
         SettingRow::MenuBar,
         SettingRow::UpdatesVersion,
@@ -218,6 +221,7 @@ impl SettingRow {
             SettingRow::Notify
             | SettingRow::NotifyAlways
             | SettingRow::NotifyBackground
+            | SettingRow::NotifyCommand
             | SettingRow::FlagBackground
             | SettingRow::MenuBar
             | SettingRow::UpdatesVersion
@@ -240,6 +244,7 @@ impl SettingRow {
             SettingRow::Notify
             | SettingRow::NotifyAlways
             | SettingRow::NotifyBackground
+            | SettingRow::NotifyCommand
             | SettingRow::FlagBackground
             | SettingRow::MenuBar => "Notifications",
             SettingRow::UpdatesVersion | SettingRow::UpdatesAuto => "Updates",
@@ -263,6 +268,7 @@ impl SettingRow {
             SettingRow::Notify => "Notify me",
             SettingRow::NotifyAlways => "Always notify",
             SettingRow::NotifyBackground => "Notify when a background result arrives",
+            SettingRow::NotifyCommand => "Run a command when a task needs you",
             SettingRow::FlagBackground => "Flag background work older than",
             SettingRow::MenuBar => "Show in menu bar",
             SettingRow::UpdatesVersion => "Version",
@@ -291,6 +297,11 @@ impl SettingRow {
             SettingRow::NotifyAlways => "With Notify me on, also notify while you use the app.",
             SettingRow::NotifyBackground => {
                 "Also notify when an agent ends a turn that its background work started."
+            }
+            SettingRow::NotifyCommand => {
+                "Also when a turn ends or a task is done, and with Notify me off. It gets the task \
+                 id, state, stage and reason as JSON on stdin, not the title. What your command \
+                 sends leaves this machine."
             }
             SettingRow::FlagBackground => {
                 "Background work with no sign of life for this long goes to Needs you."
@@ -333,6 +344,9 @@ impl SettingRow {
             SettingRow::Notify => "notifications alert",
             SettingRow::NotifyAlways => "notifications alert focused active",
             SettingRow::NotifyBackground => "notifications alert subagent loop cron result",
+            SettingRow::NotifyCommand => {
+                "notifications alert shell script hook webhook phone push ntfy slack"
+            }
             SettingRow::FlagBackground => "hung stuck subagent loop cron needs you quiet",
             SettingRow::MenuBar => "menu bar status item tray top icon count",
             SettingRow::UpdatesVersion => "update version release check now",

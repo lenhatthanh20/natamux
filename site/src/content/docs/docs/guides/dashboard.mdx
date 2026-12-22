@@ -265,6 +265,36 @@ Click it to bring the app forward and open the task on the terminal it names. A 
 
 The app icon in the Dock shows how many tasks need you, plus idle tasks whose finished turn you have not opened yet, also with **Notify me** off. **(N) Natamux** in the window title counts only the tasks that need you. The count goes away when nothing waits.
 
+### Run your own command
+
+To hear of a task away from the computer, let Natamux run a command of yours, such as a script that sends a message to your phone. Type it in **Settings → General → Run a command when a task needs you**. It saves when you press Enter or leave the field. **Test** runs it now with a made-up task and says whether it worked.
+
+The command runs each time a task starts to wait for you, an agent ends its turn, or a task is done. It also runs while you use the app and with **Notify me** off. Background results count only with **Notify when a background result arrives** on. It reads one line of JSON on stdin:
+
+```json
+{"task":"T-42","state":"needs-input","stage":"spec","reason":"Needs your input at Spec"}
+```
+
+| Field | Value |
+|---|---|
+| `task` | The task id |
+| `state` | `needs-input`, `review`, `failed`, `blocked`, `idle` (the agent ended its turn) or `done`. For a background result, the state the task has |
+| `stage` | The stage id, or `null` when no stage is named, as for a done task |
+| `reason` | What happened, in the words of the notification |
+
+An example for macOS and Linux that sends the line to a topic on [ntfy](https://ntfy.sh). Anyone who knows the topic name can read it, so pick one that is hard to guess. Save it as `~/bin/needs-me.sh`, run `chmod +x ~/bin/needs-me.sh`, and type `~/bin/needs-me.sh` in the field:
+
+```sh
+#!/bin/sh
+curl -fsS --data-binary @- https://ntfy.sh/your-topic
+```
+
+- The task title is not in the JSON. What your command sends leaves your machine, so the title leaves only when your script looks it up and sends it.
+- It runs with `sh` (`cmd.exe` on Windows), in your home folder, with the `PATH` of your login shell (on Windows, the one the app has). After 10 seconds Natamux stops it.
+- It only observes: its output and exit code change nothing in a task. The reason of a failed run goes to `logs/app.log`.
+- The command is a setting of the app on this computer. Natamux never reads it from a repository. It is kept as plain text, so put a password in the script, not in the field.
+- In Strict mode it does not run.
+
 ## Repositories
 
 Click **Add a project** in the sidebar, or run **Add a project** in the command palette, to open the projects dialog. It lists the projects (git repositories) the daemon manages. To add one:
@@ -292,7 +322,7 @@ Run **Import GitHub issues** in the command palette to turn open GitHub issues i
 
 **Settings** gathers the app-wide settings in one dialog. Open it with **Settings…** in the Account menu or `Mod+,`. Changes apply at once.
 
-- **General**: **Notify me**, **Always notify** and other notification switches, and **Updates** (the running version and **Check for updates automatically**, the same as the tick in the app menu). See [Desktop app](/docs/guides/desktop-app/#menu).
+- **General**: **Notify me**, **Always notify** and other notification switches, [a command of your own](#run-your-own-command), and **Updates** (the running version and **Check for updates automatically**, the same as the tick in the app menu). See [Desktop app](/docs/guides/desktop-app/#menu).
 - **Appearance**: **Theme**, **UI size** and **Terminal font**, the same as in the Account menu, and **Task ids in the sidebar**. **Light theme** and **Dark theme** pick the theme of each look, and **Theme** picks which look shows:
 
   | Look | Themes |
