@@ -100,6 +100,11 @@
 .nt-sw[aria-checked=true]{background:var(--ok);box-shadow:none}
 .nt-sw[aria-checked=true]::after{transform:translateX(20px)}
 .nt-cell-sw{justify-content:space-between;min-height:52px}
+.nt-sw:disabled{opacity:.5;cursor:default}
+/* The alert switch of the This phone sheet */
+.ph-al{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:0 14px;
+ border-top:1px solid var(--sep);font-size:16px}
+.ph-al-n{padding-bottom:12px;text-align:left}
 /* Segmented */
 .nt-seg{display:flex;flex:1;padding:2px;border-radius:9px;background:var(--seg-track);margin:8px 0}
 .nt-seg button{flex:1;min-height:36px;border:0;border-radius:7px;background:transparent;font-size:14px;font-weight:550;

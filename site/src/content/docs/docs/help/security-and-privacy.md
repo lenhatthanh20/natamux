@@ -23,6 +23,7 @@ This page summarizes [SECURITY.md](https://github.com/lenhatthanh20/natamux/blob
   - When you tick **Check for Updates Automatically** (off by default), the desktop app starts the system `curl` to ask `https://github.com/lenhatthanh20/natamux/releases/...` for the latest release about 30 seconds after it starts and every 6 hours, and downloads a new version from GitHub. The request carries no data about you or your tasks; GitHub sees your IP address and the app version. Untick it to stop the timed checks. See [Updates](/docs/guides/desktop-app/#updates).
   - **Generate** in the Changes view (a click) runs the task's agent once with the task title, the list of changed files and up to 60,000 characters of the uncommitted diff. It never runs in a repo that is not trusted.
   - The install scripts connect once per install to `github.com` (and `install.ps1` to `api.github.com`, unless `NATAMUX_VERSION` is set).
+  - When you turn on [alerts on a phone](/docs/guides/phone/#alerts-on-the-phone) (off by default), the daemon sends an empty push through Apple, Google, Mozilla or Microsoft, by the browser of the phone, when a task has waited for 3 minutes. That company sees the time and your IP address, never the task.
   - Natamux installs no crash handler, so a crash dump follows the policy of the operating system.
 
 Every connection, and how to turn them off with offline mode, is in [For a security review](/docs/help/security-review/).

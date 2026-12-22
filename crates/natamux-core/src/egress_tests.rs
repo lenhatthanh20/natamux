@@ -56,6 +56,19 @@ fn each_egress_mode_against_git_gh_and_update() {
 }
 
 #[test]
+fn an_alert_to_a_phone_leaves_only_with_open_egress() {
+    let push = Target::Push {
+        host: "web.push.apple.com",
+    };
+    assert_eq!(check(&with_egress("open"), &push), Ok(()));
+    for egress in ["allowlist", "loopback"] {
+        let refusal = check(&with_egress(egress), &push).unwrap_err();
+        assert!(refusal.starts_with(PREFIX), "{refusal}");
+        assert!(refusal.contains("web.push.apple.com"), "{refusal}");
+    }
+}
+
+#[test]
 fn owner_and_host_rules() {
     let settings = allowlist();
     let git = |url, action| check(&settings, &Target::Git { url, action });

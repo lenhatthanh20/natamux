@@ -1,5 +1,5 @@
 "use strict";
-// The session with the Mac: requests, the pairing form, and the This phone sheet (theme, sign out).
+// The session with the Mac: requests, the pairing form, and the This phone sheet (alerts, theme, sign out).
 (() => {
 const { later, anim } = NxMotion, { ic } = NxTerm;
 const $ = (s) => document.querySelector(s);
@@ -48,6 +48,7 @@ function setup({ paired, ended }) {
     const why = down(r) ? "The Mac cannot be reached. You are still signed in." : "Sign out failed.";
     shNote.textContent = why + " Try again."; sheet.open();
   });
+  const alerts = NxPush.setup({ api, down });
   // Appearance: a radio group; a tap switches the page at once and the sheet stays open.
   const radios = [...$("#ap-seg").children];
   const mark = () => radios.forEach((b) => {
@@ -67,7 +68,7 @@ function setup({ paired, ended }) {
   });
   $("#logout").addEventListener("click", () => {
     if (leaving) return;
-    shNote.textContent = SH_NOTE; mark(); sheet.open();
+    shNote.textContent = SH_NOTE; mark(); alerts.paint(); sheet.open();
   });
   // The empty pairing form, as on a first visit.
   const reset = () => {
