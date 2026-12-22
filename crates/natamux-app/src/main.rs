@@ -36,6 +36,7 @@ mod app {
     #[cfg(test)]
     pub mod golden_files;
     pub mod jobs;
+    pub mod keep_awake;
     pub mod layout_mode;
     pub mod links;
     pub mod menu_bar;

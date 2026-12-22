@@ -51,7 +51,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 
 ## App settings (`Mod+,`)
 
-- **General**: notifications (on by default: a task that needs the user or is done while the app is not in front), menu bar item (macOS), updates (timed checks are off by default).
+- **General**: notifications (on by default: a task that needs the user or is done while the app is not in front), menu bar item (macOS), **Keep the Mac awake** (macOS, on by default: no idle sleep while an agent works, or while the phone page is on and a task needs the user; a closed lid on battery still sleeps), updates (timed checks are off by default).
 - **Appearance**: theme, UI size, terminal font, task ids in the sidebar.
 - **Editor**, **Agents**, **Security** (Strict mode), **Phone**, **Projects**.
 

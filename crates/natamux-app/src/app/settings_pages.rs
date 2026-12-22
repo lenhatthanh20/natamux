@@ -78,6 +78,7 @@ impl SettingsView {
                 Self::plain_row(row).control(self.flag_background_control(cx))
             }
             SettingRow::MenuBar => Self::plain_row(row).control(self.menu_bar_switch(cx)),
+            SettingRow::KeepAwake => Self::plain_row(row).control(self.keep_awake_switch(cx)),
             SettingRow::UpdatesVersion => self.version_row(),
             SettingRow::UpdatesAuto => Self::plain_row(row).control(self.updates_switch(cx)),
             SettingRow::EditorFontSize => Self::plain_row(row)
@@ -204,6 +205,16 @@ impl SettingsView {
             &self.menu_bar_focus,
             on,
             Dashboard::toggle_menu_bar,
+        )
+    }
+
+    fn keep_awake_switch(&self, cx: &mut Context<Self>) -> AnyElement {
+        let on = self.dashboard.read(cx).view().keep_awake;
+        self.view_switch(
+            "settings-keep-awake",
+            &self.keep_awake_focus,
+            on,
+            Dashboard::toggle_keep_awake,
         )
     }
 
