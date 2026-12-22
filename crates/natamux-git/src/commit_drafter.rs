@@ -18,7 +18,8 @@ pub const MAX_DIFF_CHARS: usize = 60_000;
 pub const MAX_MESSAGE_CHARS: usize = 10_000;
 pub const MAX_OUTPUT_CHARS: usize = 1024 * 1024;
 
-/// Without these, the agent's hooks could report to the daemon and move the task.
+/// With the daemon's own values, the agent's hooks could report to the daemon and move the task.
+/// The runner then sets a `NATAMUX_TASK_ID` that names no task.
 pub const DAEMON_VARIABLES: [&str; 5] = [
     "NATAMUX_TOKEN",
     "NATAMUX_PORT",

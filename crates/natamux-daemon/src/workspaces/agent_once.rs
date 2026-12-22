@@ -123,6 +123,8 @@ pub(crate) fn run_prepared(
         .current_dir(&run.cwd)
         .env_clear()
         .envs(&shell.env)
+        // Without a task id, `natamux` would use the app's saved token: the user's own rights.
+        .env("NATAMUX_TASK_ID", "commit-draft")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
