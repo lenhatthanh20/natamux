@@ -49,6 +49,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `hooks claude-code` | Print Claude Code settings that report a task's progress |
 | `hooks opencode\|qwen\|droid` | Print the hook file Natamux writes into a task's worktree (`.opencode/plugins/natamux.js`, `.qwen/settings.json`, `.factory/hooks.json`) |
 | `hook <agent> [event]` | For an agent's hook: send the JSON on stdin to the daemon |
+| `skill [topic]` | For an agent: print how Natamux works |
 | `help` | Show the help |
 
 ## Options
@@ -290,6 +291,15 @@ natamux purge-data --yes
 
 Removes Natamux's task data from this machine: the task files, events, screens and attachments, the index, the logs, the launch scripts, the sandbox folders, and the app's token and port files. Worktrees and settings stay. Without `--yes` it lists what it would remove. It refuses while a worktree in the data folder has uncommitted or untracked files (and lists them), while the app's daemon runs, in a task's terminal, and when the data folder is not an absolute path or holds no `index.sqlite`. It needs no token. Running it again changes nothing. See the [data inventory](https://github.com/lenhatthanh20/natamux/blob/main/docs/data-inventory.md).
 
+## skill
+
+```sh
+natamux skill
+natamux skill config
+```
+
+Prints a page about Natamux for the agent that runs it. Without a topic: how to work on a task, and the list of topics. The topics are `subtasks`, `stages`, `config`, `app`, `github`, `phone`, `security` and `troubleshooting`. The pages come with the app, so they fit its version. The command needs no token and does not call the daemon. Every stage prompt names it, so any agent can use it with nothing to install. See [The Natamux skill](/docs/guides/command-line/#the-natamux-skill).
+
 ## hooks and hook
 
 ```sh
@@ -322,7 +332,7 @@ natamux task list --json
 
 | Variable | Meaning |
 |---|---|
-| `NATAMUX_TOKEN` | The daemon's token. Required, except for `hooks`, `hook` (which then does nothing), `purge-data` and `help`. Without it the command exits with code 2. For the desktop app's daemon, read it from the app's `daemon-token` file. In a task terminal it is the task's own token |
+| `NATAMUX_TOKEN` | The daemon's token. Required, except for `hooks`, `hook` (which then does nothing), `purge-data`, `skill` and `help`. Without it the command exits with code 2. For the desktop app's daemon, read it from the app's `daemon-token` file. In a task terminal it is the task's own token |
 | `NATAMUX_URL` | The daemon's address. Default: `http://127.0.0.1:4317`. The desktop app picks another port when 4317 is taken: set this to its address. It must start with `http://`, else the command exits with code 1 |
 | `NATAMUX_TASK_ID` | The task of this terminal. Used by `ask`, `done`, `task show`, `task create` (for its project) and hooks. Natamux terminals set it |
 | `NATAMUX_TERMINAL` | The terminal of the task. Tells the daemon which stage `done` is about. Natamux terminals set it |

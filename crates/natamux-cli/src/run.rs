@@ -124,6 +124,10 @@ pub async fn run_cli<T: Transport>(
             io.stdout(&usage());
             return EXIT_OK;
         }
+        Command::Skill(topic) => {
+            io.stdout(&topic.text());
+            return EXIT_OK;
+        }
         // It only prints settings, so it needs no token and does not call the daemon.
         Command::HooksClaudeCode => {
             print_json(io, &claude_code_hook_settings(&daemon_url(env)));

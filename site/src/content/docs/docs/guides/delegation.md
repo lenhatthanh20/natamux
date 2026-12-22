@@ -32,7 +32,7 @@ natamux task create "<title>" --parent <own id> --start --stages implement,agent
 - When the project has a setup script, the agent starts once the script is done. The command says so.
 - In Strict mode, the agent needs the `subtask.start` grant to start a subtask. Without it, `--start` makes nothing and says so. See [HTTP API](/docs/reference/http-api/).
 
-The agent of a subtask learns from its first prompt that it works on a subtask, of which task, and how to ask the parent. For Claude Code, the `natamux-task` skill of the [Natamux plugin](https://github.com/lenhatthanh20/natamux/tree/main/plugins/natamux) teaches a parent's agent when and how to split work.
+The agent of a subtask learns from its first prompt that it works on a subtask, of which task, and how to ask the parent. The parent's agent reads when and how to split work with `natamux skill subtasks` (see [The Natamux skill](/docs/guides/command-line/#the-natamux-skill)).
 
 See [Subtasks](/docs/concepts/tasks/#subtasks) for the rest, and [Commands](/docs/reference/cli/#task) for every flag.
 

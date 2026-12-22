@@ -64,9 +64,15 @@ Natamux's stage prompts already tell agents what to run. The commands are useful
 | `natamux done --summary "<text>"` | The stage's work is finished | The daemon runs the checks of the stage, then moves on or waits for your approval. The summary is optional and cut at 600 characters. It shows in the task details, on the phone page and in the parent's `context.md` |
 | `natamux ask "Keep the old columns?"` | The agent needs a decision | The task goes to **Needs input** and the question shows in the sidebar |
 | `natamux stage back $NATAMUX_TASK_ID --reason "..."` | A review found problems | The task goes back to the last agent stage, with the reason in its prompt. See [The review loop](/docs/concepts/review-loop/) |
-| `natamux task create "Follow-up: ..."` | The agent finds work for later | A draft task in the same project |
+| `natamux task create "..." --parent $NATAMUX_TASK_ID --start` | The work has independent parts | A [subtask](/docs/guides/delegation/) with its own agent. An agent can make subtasks only: it names work for later in its summary |
+| `natamux skill` | The agent needs to know how Natamux works | Prints a page for agents |
 
-The [Claude Code plugin](https://github.com/lenhatthanh20/natamux/tree/main/plugins/natamux) teaches Claude Code these commands. Install it in Claude Code with `/plugin marketplace add lenhatthanh20/natamux`, then `/plugin install natamux@natamux`.
+## The Natamux skill
+
+`natamux skill` prints how to work on a task and how the app works, written for agents. Each stage prompt ends with a line that names the command, so every agent can read it: Claude Code, Codex, Gemini CLI or one of your own. You install nothing. The first page is short and lists topics such as `natamux skill config`, so an agent reads only what it needs.
+
+- An agent you start by hand gets no stage prompt. Tell it to run `natamux skill`, or put that line in the `AGENTS.md` or `CLAUDE.md` of your repository.
+- Claude Code can also have the skill as a [plugin](/docs/agents/claude-code/#the-natamux-plugin).
 
 ## Scripts and JSON
 

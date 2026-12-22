@@ -45,6 +45,7 @@ Commands:
   hooks claude-code          Print Claude Code settings that report a task's progress
   hooks opencode|qwen|droid  Print the hook file Natamux writes into a task's worktree
   hook <agent>               For an agent's hook: send the JSON on stdin to the daemon (silent)
+  skill [topic]              For an agent: how Natamux works, and which topics it can read
   help                       Show this help
 
 Options:

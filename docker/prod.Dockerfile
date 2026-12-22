@@ -8,6 +8,8 @@ WORKDIR /app
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .cargo .cargo
 COPY crates crates
+# natamux-cli holds the pages of the skill.
+COPY plugins plugins
 COPY xtask xtask
 # As release.yml: the debug info of the release profile only slows the build.
 ENV CARGO_PROFILE_RELEASE_DEBUG=0

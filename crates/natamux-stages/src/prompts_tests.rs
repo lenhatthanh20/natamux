@@ -73,7 +73,7 @@ fn keeps_a_prompt_of_your_own_as_it_is() {
     let stage = with_prompt("implement", "Fix {title}. {commit}");
     assert_eq!(
         stage_prompt(&stage, &task(), false),
-        format!("Fix Export tasks. {{commit}}\n{DONE}")
+        format!("Fix Export tasks. {{commit}}\n{SKILL}\n{DONE}")
     );
 }
 
@@ -83,7 +83,7 @@ fn asks_for_a_workflow_once_just_before_the_done_line_when_the_stage_runs_one() 
     let prompt = stage_prompt(&default_stage("implement"), &task(), true);
     assert!(WORKFLOW_LINE.contains("ultracode"));
     assert_eq!(prompt.split(WORKFLOW_LINE).count(), 2);
-    assert!(prompt.ends_with(&format!("{WORKFLOW_LINE}\n{DONE}")));
+    assert!(prompt.ends_with(&format!("{WORKFLOW_LINE}\n{SKILL}\n{DONE}")));
     assert_eq!(prompt.replacen(&format!("{WORKFLOW_LINE}\n"), "", 1), plain);
 }
 
@@ -100,7 +100,7 @@ fn asks_for_a_workflow_in_a_prompt_of_your_own_too() {
     let stage = with_prompt("implement", "Fix {title}.");
     assert_eq!(
         stage_prompt(&stage, &task(), true),
-        format!("Fix Export tasks.\n{WORKFLOW_LINE}\n{DONE}")
+        format!("Fix Export tasks.\n{WORKFLOW_LINE}\n{SKILL}\n{DONE}")
     );
 }
 
@@ -134,7 +134,7 @@ fn keeps_unknown_placeholders_long_text_and_other_languages_as_they_are() {
     };
     assert_eq!(
         stage_prompt(&stage, &task(), false),
-        format!("Kiểm thử {{foo}} 🚀 {long}\n{DONE}")
+        format!("Kiểm thử {{foo}} 🚀 {long}\n{SKILL}\n{DONE}")
     );
 }
 
@@ -158,7 +158,7 @@ fn gives_the_web_app_and_the_agent_the_same_default_prompt() {
         .replace("{dir}", ".natamux-task");
     assert_eq!(
         stage_prompt(&plan, &task(), false),
-        format!("{expected}\n{DONE}")
+        format!("{expected}\n{SKILL}\n{DONE}")
     );
 }
 

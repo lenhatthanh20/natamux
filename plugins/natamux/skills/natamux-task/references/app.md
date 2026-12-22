@@ -1,0 +1,59 @@
+# The Natamux app
+
+Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl elsewhere.
+
+## Tasks
+
+- A task has a title, notes, labels, a priority, a state and a place in the stages. **Start a task** (`c`) makes it with a workspace and an agent. **Add a task** (`n`) makes a draft.
+- A title that starts with an id, such as `ABC-12: Fix login`, gives the task that id.
+- States: draft, ready, running, idle, needs-input, review, blocked, failed, done, cancelled. "Needs you" is needs-input, review, failed, blocked, and a running task with no sign of life for 10 minutes.
+- `idle`: the agent ended its turn without `natamux done` and without a question.
+- A task with `--depends-on` waits until those tasks are done, then starts by itself.
+- Files can be attached (20 files, 20 MB each). Agents find them in `.natamux-task/attachments/`.
+- **Run more tries...** in the menu of the task copies it 1 to 5 times and starts Claude Code in each. **Keep this try** cancels the others. Only a person can do this.
+
+## Workspaces
+
+- Default: a git worktree and a branch per task. With **Create a worktree** off, the task works in the project folder, one open task at a time.
+- A new branch starts from the default branch as the remote has it, or from the base the user picks. A subtask starts from the branch of its parent.
+- Each task has a block of 10 ports. `PORT` is the first one.
+- Removing a workspace deletes the worktree with its ignored files. It is refused while files are uncommitted. The branch goes only when it is merged.
+
+## Screens
+
+| Where | What |
+|---|---|
+| Sidebar | Projects with their tasks. A tinted card needs the user. The gear next to a project opens its settings, **+** starts a task in it |
+| **All tasks** | Table, board or progress view, with filters by state and label |
+| **Agents** | Up to 6 agent terminals of different tasks in one grid |
+| **Progress** (rail at the right) | The stages with **Approve**, **Send back**, **Skip**, **Run with a workflow**, **Check on CI** |
+| **Changes** (`2`) | The diff, comments for the agent, commit, **Push**, **Create PR** |
+| **History** (`3`) | The commits of the branch |
+| **Docs** (`4`) | The stage files, such as `spec.md`. The user can edit them before approving |
+| **Files** | The worktree, with an editor |
+| **Details** | Notes, pull request, subtasks and their questions, usage and cost, activity |
+
+- `Mod+K` command palette, `Mod+J` jump to a workspace, `Mod+P` open a file, `Mod+Shift+F` find in files, `Mod+,` settings, `?` all shortcuts.
+- Go to declaration and usages across files needs **Settings > Editor > Code index**. It is off by default.
+
+## Terminals
+
+- Terminal 1 is for the task's agent. The app shows up to 6 terminals per task. The split button in the header of a terminal adds one.
+- The daemon owns the terminals. Quitting the app ends them. After a restart, agents with hooks go on with their last conversation.
+- An agent that is idle for 30 minutes and not on screen is paused. It starts again on the same conversation when it is shown or gets a prompt.
+
+## Agents
+
+- With hooks: `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`. Without hooks: `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro`, `muse`. An agent without hooks must report with `natamux ask` and `natamux done`.
+- The model: the agent's own settings, `NATAMUX_CLAUDE_ARGS` (one variable per agent) for the daemon, or `args` of a stage.
+- **Settings > Agents** adds a custom agent: a built-in one with another command, or any other CLI.
+
+## App settings (`Mod+,`)
+
+- **General**: notifications, menu bar item (macOS), updates (timed checks are off by default).
+- **Appearance**: theme, UI size, terminal font, task ids in the sidebar.
+- **Editor**, **Agents**, **Security** (Strict mode), **Phone**, **Projects**.
+
+## Command line outside a task
+
+`natamux` (short: `nmx`) also works in the user's own shell with `NATAMUX_TOKEN` set, and `NATAMUX_URL` when the daemon is not on port 4317. How: https://natamux.dev/docs/getting-started/install/

@@ -90,7 +90,7 @@ If your machine uses an HTTP proxy, Claude Code may send the hooks through it, a
 
 ## The Natamux plugin
 
-The repository has a Claude Code plugin with one skill, `natamux-task`. It teaches Claude Code to work inside a task: read the task, ask you a question, report each stage with `natamux done`, and file follow-up tasks.
+Every agent can read how Natamux works with [`natamux skill`](/docs/guides/command-line/#the-natamux-skill), and the stage prompts say so. The repository also has the same pages as a Claude Code plugin with one skill, `natamux-task`. With it, Claude Code finds the skill by itself, also when you ask about Natamux outside a task.
 
 Install it in Claude Code:
 
@@ -99,7 +99,7 @@ Install it in Claude Code:
 /plugin install natamux@natamux
 ```
 
-The skill matters only in a session that Natamux started, because it needs `NATAMUX_TASK_ID`. The `natamux` command must be on the `PATH`, with `NATAMUX_TOKEN` and `NATAMUX_URL` set. Natamux terminals set them.
+The commands in the skill work in a session that Natamux started, which has `NATAMUX_TASK_ID`. The plugin has the version of the app.
 
 ## Skills
 

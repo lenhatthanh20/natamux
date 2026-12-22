@@ -10,7 +10,7 @@ Use this skill only for a release PR or an owner approved release. Feature PRs d
 ## Release PR
 
 1. Start from green `main`. Pick a stable `vX.Y.Z` tag that has not been used.
-2. Set `X.Y.Z` in every `crates/*/Cargo.toml`, `site/package.json` when it has a version, `site/src/pages/index.astro`, and `crates/natamux-app/resources/Info.plist`. Refresh `Cargo.lock` in CI, not on the owner's Mac.
+2. Set `X.Y.Z` in every `crates/*/Cargo.toml`, `site/package.json` when it has a version, `site/src/pages/index.astro`, `plugins/natamux/.claude-plugin/plugin.json`, and `crates/natamux-app/resources/Info.plist`. Refresh `Cargo.lock` in CI, not on the owner's Mac.
 3. Add `docs/releases/vX.Y.Z.md` and the matching section of the site changelog. Keep the six download names in the notes. Read `docs/release-process.md` for the required wording.
 4. Run `scripts/release.test.sh` in CI, `cargo xtask ci`, the live daemon tests, and the site checks. Merge only with green CI.
 

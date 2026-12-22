@@ -160,6 +160,7 @@ pub enum Command {
     Mobile(crate::mobile_command::MobileCommand),
     SupportBundle(crate::support_command::SupportCommand),
     PurgeData(crate::purge_data_command::PurgeCommand),
+    Skill(&'static crate::skill_command::Topic),
     /// The answer to a subtask's question, sent to its parent.
     Reply {
         question: String,
@@ -347,6 +348,7 @@ pub fn parse_command(argv: &[String]) -> Result<Command, UsageError> {
         "security" => crate::security_command::parse(line.words)
             .map(|()| Command::Security { json: line.json })
             .map_err(UsageError),
+        "skill" => crate::skill_command::parse(&line),
         "mobile" => crate::mobile_command::parse(line.words, line.values, line.json)
             .map(Command::Mobile)
             .map_err(UsageError),
