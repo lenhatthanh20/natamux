@@ -4,11 +4,14 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+use gpui::{AppContext as _, Entity, Focusable, TestAppContext, VisualTestContext};
+use natamux_proto::workspaces::review_comments::{CommentSide, CommentState, ReviewComment};
 
 use super::DocsTab;
 use crate::app::fake_daemon;
+use crate::app::test_driver::{click_on, press, selection_of, type_text};
 use crate::app::test_views;
+use crate::git::code_target::FindTarget;
 
 /// In review, with a workspace.
 const WITH_WORKSPACE: &str = "T-0143";
@@ -166,4 +169,88 @@ fn mod_s_saves_the_edit(cx: &mut TestAppContext) {
         .read_stage_file(WITH_WORKSPACE, "keys.txt")
         .unwrap();
     assert_eq!(saved.text, "second");
+}
+
+/// Selects `range` in the Source view, with the focus in it, as a mouse drag does.
+fn select(docs: &Entity<DocsTab>, range: std::ops::Range<usize>, cx: &mut VisualTestContext) {
+    let view = docs.read_with(cx, |docs, _| docs.source.as_ref().unwrap().0.clone());
+    cx.update(|window, cx| {
+        view.select(range, window, cx);
+        window.focus(&view.text_box().focus_handle(cx), cx);
+    });
+    cx.run_until_parked();
+}
+
+fn comments() -> Vec<ReviewComment> {
+    fake_daemon::shared()
+        .review_comments(WITH_WORKSPACE)
+        .unwrap()
+}
+
+#[gpui::test]
+fn the_comment_key_puts_a_draft_on_the_selected_lines(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(WITH_WORKSPACE, "notes.txt", "one\ntwo\nthree\n", cx);
+    assert!(cx.debug_bounds("docs-comments").is_none());
+    select(&docs, 5..10, cx);
+    press(cx, "mod-shift-a");
+    assert!(cx.debug_bounds("docs-comment-box").is_some(), "no box");
+    // An empty box adds nothing.
+    press(cx, "mod-enter");
+    assert!(comments().is_empty());
+    type_text(cx, "4 is wrong");
+    press(cx, "mod-enter");
+
+    let added = comments();
+    assert_eq!(added.len(), 1, "{added:?}");
+    assert_eq!(added[0].path, ".natamux-task/notes.txt");
+    assert_eq!((added[0].start, added[0].end), (2, 3));
+    assert_eq!(added[0].side, CommentSide::New);
+    assert_eq!(added[0].body, "4 is wrong");
+    assert_eq!(added[0].state, CommentState::Draft);
+    assert!(cx.debug_bounds("docs-comment-box").is_none());
+    assert!(cx.debug_bounds("docs-comment-c1").is_some(), "no row");
+}
+
+#[gpui::test]
+fn the_rendered_view_and_a_file_being_edited_take_no_comment(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(WITH_WORKSPACE, "plan2.md", "# Plan\n", cx);
+    let can = |docs: &Entity<DocsTab>, cx: &mut VisualTestContext| {
+        docs.update(cx, |docs, cx| docs.comment_button("plan2.md", cx).is_some())
+    };
+    assert!(!can(&docs, cx), "Rendered has no lines to pick");
+    let dashboard = docs.read_with(cx, |docs, _| docs.dashboard.clone());
+    dashboard.update(cx, |dashboard, cx| dashboard.set_docs_source(true, cx));
+    cx.run_until_parked();
+    assert!(can(&docs, cx));
+    docs.update(cx, |docs, cx| docs.start_edit("plan2.md", cx));
+    cx.run_until_parked();
+    assert!(!can(&docs, cx));
+}
+
+#[gpui::test]
+fn a_file_of_a_task_with_no_workspace_takes_no_comment(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(NO_WORKSPACE, "a.txt", "one\n", cx);
+    let button = docs.update(cx, |docs, cx| docs.comment_button("a.txt", cx).is_some());
+    assert!(!button);
+}
+
+#[gpui::test]
+fn a_click_on_a_comment_shows_its_line_in_the_source(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(WITH_WORKSPACE, "plan2.md", "# Plan\n\nGoal\n", cx);
+    let path = ".natamux-task/plan2.md";
+    fake_daemon::shared()
+        .add_review_comment(
+            WITH_WORKSPACE,
+            path,
+            CommentSide::New,
+            (3, 3),
+            "Why?".into(),
+        )
+        .unwrap();
+    docs.update(cx, |docs, cx| docs.read_comments(cx));
+    cx.run_until_parked();
+    click_on(cx, "docs-comment-c1");
+    cx.run_until_parked();
+    let source = docs.read_with(cx, |docs, _| docs.source_editor()).unwrap();
+    assert_eq!(selection_of(&source, cx), 8..8);
 }

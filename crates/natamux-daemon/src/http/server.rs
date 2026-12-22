@@ -258,16 +258,16 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         }
         (&Method::POST, ["tasks"])
         | (&Method::POST, ["tasks", _, "review-comments"])
+        | (&Method::POST, ["tasks", _, "review-comments", "send-back"])
         | (&Method::PATCH, ["tasks", _, "review-comments", _])
         | (&Method::POST, ["templates"])
         | (&Method::POST, ["templates", _, "tasks"])
         | (&Method::PATCH, ["tasks", _])
         | (&Method::POST, ["tasks", _, "events"])
         | (&Method::PUT, ["tasks", _, "issue"])
-        | (&Method::POST, ["tasks", _, "stage"])
+        | (&Method::POST, ["tasks", _, "stage" | "agent"])
         | (&Method::PUT, ["tasks", _, "workflow" | "ci" | "skip"])
         | (&Method::PUT, ["tasks", _, "files", _])
-        | (&Method::POST, ["tasks", _, "agent"])
         | (&Method::POST, ["tasks", _, "agent", "message"])
         | (&Method::POST, ["tasks", _, "questions" | "answers" | "tell" | "cancel"])
         | (&Method::POST, ["limits", _])
@@ -469,6 +469,9 @@ async fn with_body(
         (&Method::POST, ["mobile", "pairing"]) => mobile::new_pairing(&state),
         (&Method::POST, ["tasks", id, "review-comments"]) => {
             review_comments::add(state, id.to_string(), body, by_agent).await
+        }
+        (&Method::POST, ["tasks", id, "review-comments", "send-back"]) => {
+            review_comments::send_back(state, id.to_string(), body, by_agent).await
         }
         (&Method::PATCH, ["tasks", id, "review-comments", cid]) => {
             let (id, cid) = (id.to_string(), cid.to_string());

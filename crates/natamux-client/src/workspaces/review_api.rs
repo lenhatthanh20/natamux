@@ -1,10 +1,10 @@
-//! The review comment routes of the Changes tab (`/tasks/:id/review-comments`).
+//! The review comment routes of the Changes and Docs tabs (`/tasks/:id/review-comments`).
 
 use hyper::Method;
 use natamux_proto::terminals::query::encode;
 use natamux_proto::workspaces::review_comments::{
     NewReviewComment, ReviewComment, ReviewCommentAnswer, ReviewCommentList, ReviewCommentPatch,
-    SendReviewAnswer,
+    SendBackWithComments, SendReviewAnswer,
 };
 
 use crate::config::Config;
@@ -51,4 +51,14 @@ pub async fn delete(config: &Config, task_id: &str, id: &str) -> Result<(), Clie
 pub async fn send_all(config: &Config, task_id: &str) -> Result<SendReviewAnswer, ClientError> {
     let path = format!("{}/send", base(task_id));
     call(config, Method::POST, &path).await
+}
+
+/// The task back to an earlier stage, with every draft as the reason.
+pub async fn send_back(
+    config: &Config,
+    task_id: &str,
+    input: &SendBackWithComments,
+) -> Result<SendReviewAnswer, ClientError> {
+    let path = format!("{}/send-back", base(task_id));
+    call_with(config, Method::POST, &path, input).await
 }

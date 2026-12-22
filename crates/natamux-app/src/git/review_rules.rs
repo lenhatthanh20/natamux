@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use natamux_proto::stages::actions::STAGE_DIR;
 use natamux_proto::workspaces::review_comments::{CommentSide, CommentState, ReviewComment};
 
 use super::change_rules::{Side, lines_label};
@@ -244,6 +245,30 @@ pub fn send_label(drafts: usize) -> String {
         1 => "Send 1 comment".into(),
         n => format!("Send {n} comments"),
     }
+}
+
+/// "Send back with 3 comments"; with none, "Send back".
+pub fn send_back_label(drafts: usize) -> String {
+    match drafts {
+        0 => "Send back".into(),
+        1 => "Send back with 1 comment".into(),
+        n => format!("Send back with {n} comments"),
+    }
+}
+
+/// The name of the stage file at `path`; None for a file of the code.
+pub fn stage_file_of(path: &str) -> Option<&str> {
+    path.strip_prefix(STAGE_DIR)?.strip_prefix('/')
+}
+
+/// What Docs lists: the open comments on stage files, and every other draft, because a send
+/// back takes them all.
+pub fn docs_comments(comments: &[ReviewComment]) -> Vec<ReviewComment> {
+    let shown = |comment: &&ReviewComment| {
+        comment.state == CommentState::Draft
+            || (comment.open() && stage_file_of(&comment.path).is_some())
+    };
+    comments.iter().filter(shown).cloned().collect()
 }
 
 /// "c3 · lines 40–44 · draft".

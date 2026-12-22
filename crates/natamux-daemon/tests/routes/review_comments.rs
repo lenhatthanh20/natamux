@@ -1,4 +1,4 @@
-//! The review comment routes: add, list with pins, patch, delete and send.
+//! The review comment routes: add, list with pins, patch, delete, send and send back.
 
 use std::path::PathBuf;
 
@@ -116,6 +116,7 @@ async fn the_agent_token_gets_403_on_every_route() {
     let body = input("new", 1, 1, "x");
     let one = format!("{BASE}/c1");
     let send = format!("{BASE}/send");
+    let back = format!("{BASE}/send-back");
 
     for (method, path) in [
         (Method::GET, BASE),
@@ -123,6 +124,7 @@ async fn the_agent_token_gets_403_on_every_route() {
         (Method::PATCH, one.as_str()),
         (Method::DELETE, one.as_str()),
         (Method::POST, send.as_str()),
+        (Method::POST, back.as_str()),
     ] {
         let agent = d.agent_token("T-0001");
         let (status, answer) = d.send(method, path, Some(&agent), &body).await;
@@ -267,4 +269,98 @@ async fn sends_every_draft_in_one_prompt_and_records_one_event() {
     assert_eq!(commented.len(), 1);
     assert_eq!(commented[0]["payload"]["comments"], json!(["c1", "c2"]));
     assert_eq!(comments(&d).await[1]["state"], "sent");
+}
+
+const SPEC: &str = "# Spec\n\nGoal: totals\nScope: checkout\n";
+
+// T-0001 waits for approval at Implement, with a stage file that git ignores.
+async fn at_the_gate(name: &str) -> (TestDaemon, PathBuf) {
+    let d = git_daemon(name).await;
+    d.set_simple_pipeline();
+    let workspace = d.task_with_workspace().await;
+    d.settle();
+    let payload = json!({ "to": "review", "stage": "implement" });
+    let body = json!({ "source": "human", "type": "state.overridden", "payload": payload });
+    let (status, answer) = d.post("/tasks/T-0001/events", &body).await;
+    assert!(status < 300, "{answer}");
+    let (status, answer) = d
+        .send(
+            Method::PUT,
+            "/tasks/T-0001/files/spec.md",
+            Some(TOKEN),
+            &json!({ "text": SPEC }),
+        )
+        .await;
+    assert_eq!(status, 200, "{answer}");
+    (d, workspace)
+}
+
+async fn comment_on_the_spec(d: &TestDaemon) {
+    let mut spec = input("new", 3, 4, "Name the currency");
+    spec["path"] = json!(".natamux-task/spec.md");
+    let (status, added) = d.post(BASE, &spec).await;
+    assert_eq!(status, 201, "{added}");
+    assert_eq!(added["comment"]["quote"], "Goal: totals\nScope: checkout");
+}
+
+async fn send_backs(d: &TestDaemon) -> Vec<Value> {
+    let (_, events) = d.get("/tasks/T-0001/events").await;
+    let events = events["events"].as_array().unwrap();
+    events
+        .iter()
+        .map(|entry| entry["event"].clone())
+        .filter(|event| event["type"] == "stage.reopened")
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_back_takes_the_comments_on_a_stage_file_as_its_reason() {
+    let (d, workspace) = at_the_gate("rc-back").await;
+    comment_on_the_spec(&d).await;
+
+    let body = json!({ "to": "implement", "reason": " Two gaps. " });
+    let (status, sent) = d.post(&format!("{BASE}/send-back"), &body).await;
+
+    assert_eq!(status, 200, "{sent}");
+    assert_eq!(sent["task"]["stage"], "implement");
+    assert_eq!(sent["comments"][0]["state"], "sent");
+    let file = std::fs::read_to_string(workspace.join(".natamux-task/review-comments.md")).unwrap();
+    assert!(file.contains("## New"), "{file}");
+    assert!(
+        file.contains("### c1: .natamux-task/spec.md, lines 3-4"),
+        "{file}"
+    );
+    let backs = send_backs(&d).await;
+    assert_eq!(backs.len(), 1, "{backs:?}");
+    assert_eq!(backs[0]["source"], "human");
+    assert_eq!(backs[0]["payload"]["to"], "implement");
+    let reason = format!("Two gaps.\n\n{}", send_prompt(1));
+    assert_eq!(backs[0]["payload"]["reason"], json!(reason));
+    // The stage gets it with its prompt: nothing goes into Terminal 1 by itself.
+    assert!(d.ptys().is_empty());
+    assert_eq!(comments(&d).await[0]["state"], "sent");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_send_back_keeps_the_drafts() {
+    let (d, _) = at_the_gate("rc-back-refused").await;
+    let back = format!("{BASE}/send-back");
+    // No draft: the task stays where it is.
+    let (status, answer) = d.post(&back, &json!({ "to": "implement" })).await;
+    assert_eq!(status, 409, "{answer}");
+    comment_on_the_spec(&d).await;
+
+    // A later stage, a stage that reads no reason, no stage, and an empty reason.
+    for body in [
+        json!({ "to": "context" }),
+        json!({ "to": "release" }),
+        json!({}),
+        json!({ "to": "implement", "reason": "  " }),
+    ] {
+        let (status, answer) = d.post(&back, &body).await;
+        assert_eq!(status, 400, "{body}: {answer}");
+    }
+
+    assert!(send_backs(&d).await.is_empty());
+    assert_eq!(comments(&d).await[0]["state"], "draft");
 }

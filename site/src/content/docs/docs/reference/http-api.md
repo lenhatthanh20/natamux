@@ -157,6 +157,7 @@ Files, git, GitHub, terminals and templates.
 | `PATCH /tasks/:id/review-comments/:cid` | Change a comment `{ body?, state? }`: `{ comment }`. `body` only while it is a draft. `state` is `resolved` (from `sent`) or `sent` (from `resolved`). Answers 409 otherwise, 404 for an unknown id |
 | `DELETE /tasks/:id/review-comments/:cid` | Delete a comment in any state. Answers 204 |
 | `POST /tasks/:id/review-comments/send` | Write `.natamux-task/review-comments.md`, paste one prompt into the agent's terminal and mark every draft `sent`: `{ task, comments }`. Answers 409 when there is no draft or no agent runs there |
+| `POST /tasks/:id/review-comments/send-back` | Send the task back to the stage `to` with every draft `{ to, reason? }`: `{ task, comments }`. Writes `.natamux-task/review-comments.md`, adds the prompt to read it after `reason`, and marks the drafts `sent` once the send back is accepted. `reason` is 1 to 20000 characters. Answers 409 when there is no draft, and 400 when `to` is no earlier stage of kind `agent`. Not for the agent token |
 | `POST /tasks/:id/commit` | Commit all changes `{ message }` |
 | `POST /tasks/:id/rollback` | Put changed files back as they are in the last commit `{ paths }` (1 to 5000): `{ files }`. A new file is deleted. Answers 404 for a path that is not changed, and 409 for a conflict; then nothing changes |
 | `POST /tasks/:id/rollback/undo` | Bring back the files of the last rollback as they were before it: `{ files }`. Answers 409 when there is nothing to undo |

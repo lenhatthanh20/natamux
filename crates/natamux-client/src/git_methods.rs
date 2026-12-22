@@ -8,7 +8,7 @@ use natamux_proto::workspaces::changes::{
 };
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, NewReviewComment, ReviewComment, ReviewCommentPatch,
-    SendReviewAnswer,
+    SendBackWithComments, SendReviewAnswer,
 };
 use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
 
@@ -151,6 +151,20 @@ impl Client {
         let task_id = task_id.to_string();
         self.with_config(move |config| async move {
             workspaces::review_api::send_all(&config, &task_id).await
+        })
+    }
+
+    /// Sends the task back to the stage `to`, with every draft as the reason.
+    pub fn send_back_with_comments(
+        &self,
+        task_id: &str,
+        to: String,
+        reason: Option<String>,
+    ) -> Answer<SendReviewAnswer> {
+        let task_id = task_id.to_string();
+        let input = SendBackWithComments { to, reason };
+        self.with_config(move |config| async move {
+            workspaces::review_api::send_back(&config, &task_id, &input).await
         })
     }
 }

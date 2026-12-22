@@ -4,6 +4,7 @@
 use natamux_core::tasks::attachments::preview_type_of;
 
 use super::new_workspace_rules::format_bytes;
+use crate::git::change_rules::whole_lines;
 
 /// The file "Write context.md" starts.
 pub const FIRST_FILE: &str = "context.md";
@@ -120,6 +121,22 @@ pub fn save_question(name: &str, changed: bool) -> Option<String> {
 /// Asked before Cancel drops a changed text; an unchanged edit closes at once.
 pub fn cancel_question(name: &str, dirty: bool) -> Option<String> {
     dirty.then(|| format!("Drop your changes to {name}?"))
+}
+
+/// The lines (1-based) that a selection from `anchor` to `head` touches, as byte offsets of
+/// `text`; with nothing selected, the line of the caret. An empty text gives 0 and 0, the whole
+/// file.
+pub fn picked_lines(text: &str, anchor: usize, head: usize) -> (u32, u32) {
+    let place = |at: usize| {
+        let before = text.get(..at).unwrap_or(text);
+        let column = before.len() - before.rfind('\n').map_or(0, |end| end + 1);
+        (before.matches('\n').count() as u32 + 1, column as u32 + 1)
+    };
+    let (from, to) = (place(anchor.min(head)), place(anchor.max(head)));
+    let (start, end) = whole_lines(from.0, to.0, to.1);
+    // The caret can be after the last line break, where the file has no line.
+    let last = text.lines().count() as u32;
+    (start.min(last), end.min(last))
 }
 
 /// The web's stored `natamux.docs-source`; the app keeps a flag (`ViewState::docs_source`), so

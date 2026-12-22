@@ -47,6 +47,7 @@ GET /commits/0123abc
 GET /blame
 POST /terminal/ticket
 POST /review-comments/send
+POST /review-comments/send-back
 POST /review-comments
 POST /events
 POST /stage

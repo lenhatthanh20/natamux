@@ -7,10 +7,11 @@ use natamux_proto::stages::actions::StageFile;
 use natamux_proto::tasks::attachments::Attachment;
 use ui::prelude::*;
 
+use super::docs_comments::DocsReview;
 use super::docs_rules::{DocDraft, DocKind, current_doc, doc_kind};
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::Part;
-use crate::app::shortcuts::SaveFile;
+use crate::app::shortcuts::{AddReviewComment, CommentOnDiff, SaveFile};
 use crate::app::source::reason;
 use crate::app::view_rules::DetailsView;
 use crate::components::docs_markdown::MarkdownDoc;
@@ -48,7 +49,8 @@ pub struct DocsTab {
     pub(super) image: Option<super::docs_list::ShownAttachment>,
     pub(super) stage_image: Option<super::docs_list::StageImage>,
     pub(super) markdown: MarkdownDoc,
-    pub(super) source: Option<(TextBox, String)>,
+    pub(super) source: Option<(CodeView, String)>,
+    pub(super) review: DocsReview,
     pub(super) edit: Option<EditBox>,
     pub(super) focus_edit: bool,
     pub(super) saving: bool,
@@ -72,7 +74,7 @@ impl DocsTab {
         let follow = Dashboard::redraw_on(&dashboard, &[Part::Tasks, Part::View], cx);
         let header_width = cx.new(|_| None);
         let resize = cx.observe(&header_width, |_, _, cx| cx.notify());
-        let tab = Self {
+        let mut tab = Self {
             dashboard,
             task_id,
             focus: cx.focus_handle(),
@@ -89,6 +91,7 @@ impl DocsTab {
             stage_image: None,
             markdown: MarkdownDoc::new(cx),
             source: None,
+            review: DocsReview::default(),
             edit: None,
             focus_edit: false,
             saving: false,
@@ -98,6 +101,7 @@ impl DocsTab {
         };
         tab.read_list(cx);
         tab.read_attachments(cx);
+        tab.read_comments(cx);
         tab
     }
 
@@ -107,7 +111,7 @@ impl DocsTab {
 
     /// The box of the Source view, once it showed, for the `--shot` states.
     pub fn source_editor(&self) -> Option<TextBox> {
-        self.source.as_ref().map(|(editor, _)| editor.clone())
+        self.source.as_ref().map(|(view, _)| view.text_box())
     }
 
     /// The edit box of the shown draft, for the flow tests and the `--shot` states.
@@ -126,6 +130,7 @@ impl DocsTab {
     /// `workspace.dirty` and a logged change: the list again, then the text if its time changed.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         self.read_list(cx);
+        self.read_comments(cx);
     }
 
     pub(super) fn current(&self) -> Option<String> {
@@ -339,12 +344,18 @@ impl DocsTab {
             .edit
             .as_ref()
             .is_some_and(|edit| edit.editor.focus_handle(cx).contains_focused(window, cx));
-        if !typing {
+        if !typing && !self.writes_comment(window, cx) {
             context.add("not_editing");
         }
         v_flex()
             .key_context(context)
             .on_action(cx.listener(|this, _: &SaveFile, window, cx| this.save(window, cx)))
+            .on_action(cx.listener(|this, _: &CommentOnDiff, window, cx| {
+                this.comment_on_lines(window, cx)
+            }))
+            .on_action(
+                cx.listener(|this, _: &AddReviewComment, window, cx| this.save_comment(window, cx)),
+            )
             .size_full()
             .min_h_0()
     }
