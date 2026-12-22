@@ -180,7 +180,7 @@ A task needs you when it waits for a person:
 | Failed | State `failed`. |
 | Blocked | State `blocked`. |
 | Quiet | State `running`, with no sign of life for 10 minutes. The agent may be stuck, interrupted or closed. A task whose agent waits for background work is never quiet. |
-| Pull request | An open pull request whose checks fail, that conflicts with its base branch, or on which a reviewer asked for changes. Only while no agent is at work on the task: state `idle`, `review` or `done`, or `ready` at the Release stage. |
+| Pull request | An open pull request whose checks fail, that conflicts with its base branch, or on which a reviewer asked for changes. Only while no agent is at work on the task: state `idle`, `review` or `done`, `ready` at the Release stage, or `ready` in a task with no agent. |
 
 The dashboard counts these tasks in the title bar ("2 need you"). Click the count to list them. The command palette has a **Needs you** scope with the same list. See [Needs you](/docs/guides/dashboard/#needs-you).
 

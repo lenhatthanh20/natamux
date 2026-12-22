@@ -7,14 +7,16 @@ use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 
 use super::task_rules::needs_me;
 
-/// No agent is at work on the task, nor about to start. A ready task counts only at a release
-/// stage: at any other one its agent starts next. A task that asks, failed or is blocked needs the
-/// user for that, and a draft did not start.
+/// No agent is at work on the task, nor about to start. A ready task counts at a release stage, and
+/// at any stage when a person works on it in a plain terminal. Any other ready task has an agent
+/// that starts next. A task that asks, failed or is blocked needs the user for that, and a draft
+/// did not start.
 fn at_rest(task: &Task) -> bool {
     let resting = match task.state {
         TaskState::Idle | TaskState::Review | TaskState::Done => true,
         TaskState::Ready => {
-            catalog_stage(&task.stage).is_some_and(|stage| stage.kind == StageKind::Release)
+            task.without_agent == Some(true)
+                || catalog_stage(&task.stage).is_some_and(|stage| stage.kind == StageKind::Release)
         }
         _ => false,
     };
@@ -119,6 +121,10 @@ mod tests {
             let need = pull_request_need(&red(state, stage)).is_some();
             assert_eq!(need, expected, "{state:?} at {stage}");
         }
+        // A plain terminal: no agent starts, and the task stays ready while a person works on it.
+        let mut plain = red(TaskState::Ready, "implement");
+        plain.without_agent = Some(true);
+        assert!(pull_request_need(&plain).is_some());
         let mut group = red(TaskState::Review, "build");
         group.lanes.insert("test-spec".into(), json!("review"));
         group.lanes.insert("implement".into(), json!("running"));

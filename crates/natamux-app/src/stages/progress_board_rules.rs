@@ -62,7 +62,10 @@ pub fn sort_rows<T: Borrow<Task> + Clone>(
     let mut rows = tasks.to_vec();
     rows.sort_by_key(|held| {
         let task = task_of(held);
-        (!waits_for_user(task, at), -step_position(steps, &task.stage))
+        (
+            !waits_for_user(task, at),
+            -step_position(steps, &task.stage),
+        )
     });
     rows
 }
