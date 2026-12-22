@@ -1,15 +1,18 @@
 //! T-0449: the Changes tab inside a real workspace view. The workspace view updates its Changes
 //! view back, so an action that runs inside a Changes view update must not update the workspace
 //! view at once (a double lease aborts the app). The `>>` revert, its Undo, Refresh and Commit
-//! all did.
+//! all did. Also the switch between Uncommitted and Whole branch, whose lists the workspace view
+//! reads.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use natamux_proto::workspaces::changes::{ChangeStatus, FileDiff};
+use natamux_proto::workspaces::changes::{ChangeScope, ChangeStatus, FileDiff};
+use natamux_proto::workspaces::review_comments::CommentSide;
 use ui::prelude::*;
 
 use super::super::ChangesView;
+use super::super::scope::ROLLBACK_OFF;
 use crate::app::{fake_daemon, test_views};
 use crate::components::toasts::{Toaster, shown_texts};
 use crate::git::diff_view::DiffEvent;
@@ -159,4 +162,143 @@ fn commit_all_in_the_workspace_commits_and_empties_the_box(cx: &mut TestAppConte
     let left = fake_daemon::shared().list_changes(TASK, true);
     assert_eq!(left.expect("the list reads").len(), 0, "nothing committed");
     assert_eq!(cx.update(|_, cx| message.text(cx)), "");
+}
+
+fn set_scope(changes: &Entity<ChangesView>, scope: ChangeScope, cx: &mut VisualTestContext) {
+    changes.update(cx, |changes, cx| changes.set_scope(scope, cx));
+    settle(cx);
+}
+
+/// The paths of the list that shows; None while it is not read.
+fn listed(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) -> Option<Vec<String>> {
+    changes.read_with(cx, |changes, _| {
+        let list = changes.list.as_ref()?;
+        Some(list.iter().map(|entry| entry.path.clone()).collect())
+    })
+}
+
+/// A commit in a terminal, and the read after it.
+fn commit_outside(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) {
+    let fake = fake_daemon::shared();
+    fake.commit(TASK, "Fix it".into()).expect("the commit");
+    changes.update(cx, |changes, cx| changes.refresh(cx));
+    settle(cx);
+}
+
+#[gpui::test]
+fn the_whole_branch_shows_the_work_that_is_committed(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    commit_outside(&changes, cx);
+    assert_eq!(listed(&changes, cx), Some(Vec::new()));
+
+    set_scope(&changes, ChangeScope::Branch, cx);
+    let branch = listed(&changes, cx).expect("the branch is read");
+    assert!(branch.contains(&PATH.to_owned()), "{branch:?}");
+    changes.update(cx, |changes, cx| changes.pick(PATH, cx));
+    settle(cx);
+    changes.read_with(cx, |changes, cx| {
+        assert!(changes.diff.read(cx).shown(PATH));
+        assert_eq!(changes.diff.read(cx).hunks.len(), 1);
+        // The badge still counts the files not committed.
+        let dashboard = changes.dashboard.read(cx);
+        assert_eq!(dashboard.open_changes, Some((TASK.to_owned(), 0)));
+    });
+
+    set_scope(&changes, ChangeScope::Uncommitted, cx);
+    assert_eq!(listed(&changes, cx), Some(Vec::new()));
+}
+
+#[gpui::test]
+fn each_task_keeps_its_scope_and_starts_with_uncommitted(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    changes.update(cx, |changes, cx| {
+        assert_eq!(changes.scope(), ChangeScope::Uncommitted);
+        changes.set_scope(ChangeScope::Branch, cx);
+        changes.set_list("T-0143", Some(Vec::new()), None, cx);
+        assert_eq!(changes.scope(), ChangeScope::Uncommitted);
+        assert_eq!(changes.list, Some(Vec::new()));
+        // A late answer for the other task does not show here.
+        changes.set_branch_list(TASK, Ok(Vec::new()), cx);
+        assert_eq!(changes.other, None);
+
+        changes.set_list(TASK, Some(Vec::new()), None, cx);
+        assert_eq!(changes.scope(), ChangeScope::Branch);
+        // Not the uncommitted files under the name of the branch.
+        assert_eq!(changes.list, None);
+    });
+}
+
+#[gpui::test]
+fn a_branch_that_cannot_be_compared_says_why_until_uncommitted_shows(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    changes.update(cx, |changes, cx| {
+        changes.set_scope(ChangeScope::Branch, cx);
+        let error = natamux_client::ClientError::Status {
+            status: 409,
+            message: "more than one merge base".into(),
+        };
+        changes.set_branch_list(TASK, Err(error), cx);
+        assert_eq!(changes.error.as_deref(), Some("more than one merge base"));
+        assert!(changes.no_files("loading", "empty").is_some());
+
+        changes.set_scope(ChangeScope::Uncommitted, cx);
+        assert_eq!(changes.error, None);
+        assert!(changes.no_files("loading", "empty").is_none());
+    });
+}
+
+#[gpui::test]
+fn the_whole_branch_has_no_rollback_and_no_commit_box(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    set_scope(&changes, ChangeScope::Branch, cx);
+    changes.update_in(cx, |changes, window, cx| {
+        assert!(changes.render_commit_box(window, cx).is_none());
+        let files = changes.list.clone().expect("the branch is read");
+        changes.open_rollback(files, window, cx);
+    });
+    let toasts = cx.update(|_, cx| shown_texts(cx));
+    assert!(toasts.contains(&ROLLBACK_OFF.to_owned()), "{toasts:?}");
+}
+
+#[gpui::test]
+fn commit_asked_for_from_outside_goes_back_to_uncommitted(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    set_scope(&changes, ChangeScope::Branch, cx);
+    let dashboard = changes.read_with(cx, |changes, _| changes.dashboard.clone());
+    dashboard.update(cx, |dashboard, _| {
+        dashboard.commit_request = Some(TASK.to_owned());
+    });
+    settle(cx);
+
+    let (scope, message) = changes.read_with(cx, |changes, cx| {
+        let message = changes.message.as_ref().map(|message| message.text(cx));
+        (changes.scope(), message)
+    });
+    assert_eq!(scope, ChangeScope::Uncommitted);
+    assert!(message.is_some_and(|text| !text.is_empty()), "no draft");
+}
+
+#[gpui::test]
+fn a_comment_on_a_removed_line_shows_in_uncommitted_only(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    let fake = fake_daemon::shared();
+    let add = |side| {
+        let added = fake.add_review_comment(TASK, PATH, side, (2, 2), "Why?".into());
+        added.expect("the comment").id
+    };
+    let old = add(CommentSide::Old);
+    let new = add(CommentSide::New);
+    set_scope(&changes, ChangeScope::Branch, cx);
+    let shown = |changes: &ChangesView| -> Vec<String> {
+        let comments = changes.shown_comments();
+        comments.into_iter().map(|comment| comment.id).collect()
+    };
+    assert_eq!(changes.read_with(cx, |changes, _| shown(changes)), [new]);
+
+    changes.update(cx, |changes, cx| changes.go_to_comment(&old, cx));
+    settle(cx);
+    changes.read_with(cx, |changes, _| {
+        assert_eq!(changes.scope(), ChangeScope::Uncommitted);
+        assert_eq!(shown(changes).len(), 2);
+    });
 }

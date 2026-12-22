@@ -9,9 +9,9 @@ use natamux_client::{ClientError, DashboardEvent};
 use natamux_proto::projects::repo::RemoteBranchList;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, BlameCommit, BlameRun, COMMIT_SUBJECT_MAX, ChangeStatus, CommitAnswer,
-    CommitMessageDraft, CommitPatch, DraftSource, FileDiff, ImageSide, RollbackResult,
-    image_type_of,
+    BlameAnswer, BlameCommit, BlameRun, COMMIT_SUBJECT_MAX, ChangeScope, ChangeStatus,
+    CommitAnswer, CommitMessageDraft, CommitPatch, DraftSource, FileDiff, ImageSide,
+    RollbackResult, image_type_of,
 };
 use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph, GraphCommit, PushStatus};
 use serde_json::{Value, json};
@@ -26,10 +26,12 @@ const BANNER_PATH: &str = "public/banner.png";
 const MAIN_TERMINAL: &str = "1";
 const AUTHOR: &str = "Natamux e2e";
 
-/// The two texts of each changed file, and the one rollback that can be undone, per task.
+/// The two texts of each changed file, the files that commits of the branch changed, and the one
+/// rollback that can be undone, per task.
 #[derive(Default)]
 pub(super) struct GitState {
     files: BTreeMap<String, Vec<FileDiff>>,
+    committed: BTreeMap<String, Vec<ChangeEntry>>,
     undo: BTreeMap<String, Vec<ChangeEntry>>,
     reviews: review::ReviewState,
 }
@@ -72,6 +74,7 @@ impl Data {
         let graphs: BTreeMap<String, GitGraph> = part!(seed, "graphs");
         self.graphs.extend(graphs);
         self.git.files = part!(seed, "files");
+        self.git.committed = part!(seed, "committed");
         self.add_review_seed(&seed);
     }
 
@@ -79,6 +82,16 @@ impl Data {
         let list = self.changes.get(task_id);
         let found = list.and_then(|list| list.iter().find(|entry| entry.path == path));
         found.ok_or_else(|| status(404, format!("{path} is not changed in {task_id}")))
+    }
+
+    /// A file of the list of `scope`: the whole branch has the committed ones too.
+    fn change_in(&self, task_id: &str, scope: ChangeScope, path: &str) -> Answer<&ChangeEntry> {
+        let found = self.change(task_id, path);
+        if scope == ChangeScope::Uncommitted || found.is_ok() {
+            return found;
+        }
+        let mut committed = self.git.committed.get(task_id).into_iter().flatten();
+        committed.find(|entry| entry.path == path).map_or(found, Ok)
     }
 
     fn changed(&self, task_id: &str) -> &[ChangeEntry] {
@@ -253,9 +266,26 @@ impl FakeDaemon {
         data.workspace_changed(task_id);
     }
 
+    /// The files of `scope`, sorted by path when it is the whole branch.
+    pub fn list_changes_in(&self, task_id: &str, scope: ChangeScope) -> Answer<Vec<ChangeEntry>> {
+        let mut list = self.list_changes(task_id, false)?;
+        if scope == ChangeScope::Branch {
+            let committed = self.data().git.committed.get(task_id).cloned();
+            let mut committed = committed.unwrap_or_default();
+            committed.retain(|old| !list.iter().any(|entry| entry.path == old.path));
+            list.append(&mut committed);
+            list.sort_by(|a, b| a.path.cmp(&b.path));
+        }
+        Ok(list)
+    }
+
     pub fn file_diff(&self, task_id: &str, path: &str) -> Answer<FileDiff> {
+        self.file_diff_in(task_id, ChangeScope::Uncommitted, path)
+    }
+
+    pub fn file_diff_in(&self, task_id: &str, scope: ChangeScope, path: &str) -> Answer<FileDiff> {
         let data = self.data();
-        let entry = data.change(task_id, path)?;
+        let entry = data.change_in(task_id, scope, path)?;
         let saved = data.git.files.get(task_id);
         let saved = saved.and_then(|files| files.iter().find(|file| file.path == path));
         let mut diff = saved.cloned().unwrap_or(FileDiff {
@@ -320,17 +350,22 @@ impl FakeDaemon {
         })
     }
 
-    pub fn file_image(&self, task_id: &str, path: &str, side: ImageSide) -> Answer<Vec<u8>> {
+    pub fn file_image(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        path: &str,
+        side: ImageSide,
+    ) -> Answer<Vec<u8>> {
         if image_type_of(path).is_none() {
             return Err(status(400, format!("{path} is not an image")));
         }
-        let data = self.data();
+        let status_now = self.data().change_in(task_id, scope, path)?.status;
         let gone = match side {
-            ImageSide::Original => matches!(
-                data.change(task_id, path)?.status,
-                ChangeStatus::Added | ChangeStatus::Untracked
-            ),
-            ImageSide::Modified => data.change(task_id, path)?.status == ChangeStatus::Deleted,
+            ImageSide::Original => {
+                matches!(status_now, ChangeStatus::Added | ChangeStatus::Untracked)
+            }
+            ImageSide::Modified => status_now == ChangeStatus::Deleted,
         };
         if gone || path != BANNER_PATH {
             return Err(status(404, format!("{path} has no {} image", side.name())));
@@ -347,7 +382,16 @@ impl FakeDaemon {
                 "There is nothing to commit. The workspace matches its last commit.".into(),
             ));
         }
-        data.changes.insert(task_id.into(), Vec::new());
+        let done = data.changes.insert(task_id.into(), Vec::new());
+        let mut done = done.unwrap_or_default();
+        for entry in &mut done {
+            if entry.status == ChangeStatus::Untracked {
+                entry.status = ChangeStatus::Added;
+            }
+        }
+        let committed = data.git.committed.entry(task_id.into()).or_default();
+        committed.retain(|old| !done.iter().any(|entry| entry.path == old.path));
+        committed.append(&mut done);
         data.git.undo.remove(task_id);
         let subject = message
             .lines()

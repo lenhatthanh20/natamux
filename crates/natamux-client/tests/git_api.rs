@@ -7,10 +7,11 @@
 mod support;
 
 use natamux_client::ClientError;
-use natamux_proto::workspaces::changes::{ChangeStatus, DraftSource, ImageSide};
+use natamux_proto::workspaces::changes::{ChangeScope, ChangeStatus, DraftSource, ImageSide};
 use serde_json::json;
 use support::{exchange, ok};
 
+const UNCOMMITTED: ChangeScope = ChangeScope::Uncommitted;
 const TASK: &str =
     r#"{"id":"T-0009","title":"Fix it","state":"draft","updatedAt":"2026-10-22T00:00:00.000Z"}"#;
 
@@ -18,7 +19,7 @@ const TASK: &str =
 fn the_two_reads_ask_for_fresh_data_only_when_told() {
     let changes = r#"{"changes":[{"path":"a.ts","status":"U","added":1,"removed":0}]}"#;
     let (list, _) = ok("GET /tasks/T-0009/changes?fresh=1", changes, |client| {
-        client.list_changes("T-0009", true)
+        client.list_changes("T-0009", UNCOMMITTED, true)
     });
     assert_eq!(list[0].status, ChangeStatus::Untracked);
     let graph = r#"{"head":"abc","commits":[{"hash":"abc","parents":["def"],"author":"A","date":"2026-10-22T00:00:00Z","subject":"Fix","refs":["HEAD"],"onBranch":true}],"truncated":false}"#;
@@ -38,11 +39,40 @@ fn reads_the_diff_of_a_file_with_its_path_encoded() {
     let (diff, sent) = ok(
         "GET /tasks/T-0009/changes/file?path=src%2Fa%20b.ts",
         body,
-        |client| client.file_diff("T-0009", "src/a b.ts"),
+        |client| client.file_diff("T-0009", UNCOMMITTED, "src/a b.ts"),
     );
     assert_eq!(diff.original.as_deref(), Some("old"));
     assert_eq!(diff.modified.as_deref(), Some("new"));
     assert_eq!(sent, serde_json::Value::Null);
+}
+
+#[test]
+fn the_reads_of_the_whole_branch_name_their_scope() {
+    const BRANCH: ChangeScope = ChangeScope::Branch;
+    let list = r#"{"changes":[]}"#;
+    ok("GET /tasks/T-0009/changes?scope=branch", list, |client| {
+        client.list_changes("T-0009", BRANCH, false)
+    });
+    let fresh = "GET /tasks/T-0009/changes?fresh=1&scope=branch";
+    ok(fresh, list, |client| {
+        client.list_changes("T-0009", BRANCH, true)
+    });
+    let diff = r#"{"path":"a.ts","status":"D","original":"old","modified":null,"binary":false,"tooLarge":false}"#;
+    ok(
+        "GET /tasks/T-0009/changes/file?path=a.ts&scope=branch",
+        diff,
+        |client| client.file_diff("T-0009", BRANCH, "a.ts"),
+    );
+    ok(
+        "GET /tasks/T-0009/changes/image?path=a.png&side=original&scope=branch",
+        "bytes",
+        |client| client.file_image("T-0009", BRANCH, "a.png", ImageSide::Original),
+    );
+    ok(
+        "GET /tasks/T-0009/blame?path=a.ts&side=original&scope=branch",
+        r#"{"path":"a.ts","tracked":true,"commits":[],"runs":[]}"#,
+        |client| client.blame("T-0009", BRANCH, "a.ts", ImageSide::Original),
+    );
 }
 
 #[test]
@@ -61,7 +91,7 @@ fn reads_the_blame_of_one_side() {
     let (blame, _) = ok(
         "GET /tasks/T-0009/blame?path=a%20b.ts&side=original",
         body,
-        |client| client.blame("T-0009", "a b.ts", ImageSide::Original),
+        |client| client.blame("T-0009", UNCOMMITTED, "a b.ts", ImageSide::Original),
     );
     assert!(blame.tracked);
     assert_eq!(blame.commits[0].author, "Ann");
@@ -77,7 +107,7 @@ fn reads_the_bytes_of_an_image_unchanged() {
     ] {
         let route = format!("GET /tasks/T-0009/changes/image?path=a.png&side={name}");
         let (got, _) = ok(&route, bytes, |client| {
-            client.file_image("T-0009", "a.png", side)
+            client.file_image("T-0009", UNCOMMITTED, "a.png", side)
         });
         assert_eq!(got, bytes.as_bytes());
     }
@@ -92,7 +122,7 @@ fn an_image_that_is_too_large_or_missing_is_a_status_error() {
     ] {
         let body = format!(r#"{{"message":"{message}"}}"#);
         let (answer, _) = exchange(route, line, &body, |client| {
-            client.file_image("T-0009", "a.png", ImageSide::Modified)
+            client.file_image("T-0009", UNCOMMITTED, "a.png", ImageSide::Modified)
         });
         assert_eq!(
             answer.unwrap_err(),

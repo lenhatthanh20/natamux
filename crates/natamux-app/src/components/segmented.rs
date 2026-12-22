@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use gpui::{FocusHandle, KeyDownEvent};
 use ui::{
-    FixedWidth, ToggleButtonGroup, ToggleButtonGroupStyle, ToggleButtonWithIcon, Tooltip,
-    prelude::*,
+    FixedWidth, ToggleButtonGroup, ToggleButtonGroupStyle, ToggleButtonSimple,
+    ToggleButtonWithIcon, Tooltip, prelude::*,
 };
 
 use super::input_rules::segment_step;
@@ -144,4 +144,38 @@ impl<const N: usize> RenderOnce for Segmented<N> {
             )
             .children(cover)
     }
+}
+
+/// Text-only segmented control. Arrow keys and Home / End pick, as in `Segmented`.
+pub fn segment<const N: usize>(
+    name: &'static str,
+    focus: &FocusHandle,
+    labels: [&'static str; N],
+    selected: usize,
+    on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
+    let on_change = Rc::new(on_change);
+    let buttons: [ToggleButtonSimple; N] = std::array::from_fn(|index| {
+        let pick = on_change.clone();
+        ToggleButtonSimple::new(labels[index], move |_, window, cx| pick(index, window, cx))
+            .selected(index == selected)
+    });
+    div()
+        .id(name)
+        .flex_none()
+        .track_focus(focus)
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if let Some(next) = segment_step(N, selected, &event.keystroke.key) {
+                if next != selected {
+                    on_change(next, window, cx);
+                }
+                cx.stop_propagation();
+            }
+        })
+        .child(
+            ToggleButtonGroup::single_row(name, buttons)
+                .style(ToggleButtonGroupStyle::Outlined)
+                .selected_index(selected)
+                .auto_width(),
+        )
 }

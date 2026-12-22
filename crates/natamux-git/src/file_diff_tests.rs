@@ -14,6 +14,11 @@ fn change(path: &str, status: ChangeStatus, original_path: Option<&str>) -> Chan
     }
 }
 
+// These tests compare with the last commit; `branch_changes_tests.rs` has the other commits.
+fn read_file_diff(worktree: &Path, change: &ChangeEntry) -> Result<FileDiff, FileDiffError> {
+    super::read_file_diff(worktree, "HEAD", change)
+}
+
 // A worktree on a new branch, and the folder that holds it and the repository.
 fn worktree() -> (TempDir, PathBuf) {
     let (root, repo) = test_repo();
@@ -268,7 +273,7 @@ mod image {
         status: ChangeStatus,
         side: ImageSide,
     ) -> Result<(String, Vec<u8>), FileImageError> {
-        read_file_image(path, &change(name, status, None), side)
+        read_file_image(path, "HEAD", &change(name, status, None), side)
     }
 
     fn prepared() -> (TempDir, PathBuf) {

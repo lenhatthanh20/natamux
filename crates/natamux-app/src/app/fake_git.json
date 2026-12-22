@@ -35,6 +35,16 @@
    }
   ]
  },
+ "committed": {
+  "T-0143": [
+   {
+    "path": "src/cart.ts",
+    "status": "M",
+    "added": 2,
+    "removed": 1
+   }
+  ]
+ },
  "graphs": {
   "T-0143": {
    "branch": "natamux/t-0143-rust-migration-phase-1",
@@ -179,6 +189,12 @@
     "status": "U",
     "original": null,
     "modified": "import { expect, test } from 'vitest'\nimport { checkout } from '../src/checkout.js'\ntest('a big coupon never makes the total negative', () => {\n  expect(checkout([{ price: 5 }], 9)).toBe(0)\n})\n"
+   },
+   {
+    "path": "src/cart.ts",
+    "status": "M",
+    "original": "export type Item = { price: number; count: number }\n\nexport function total(items: Item[]) {\n  return items.reduce((sum, item) => sum + item.price, 0)\n}\n",
+    "modified": "export type Item = { price: number; count: number }\n\n/** The price of every item, each as often as it is in the cart. */\nexport function total(items: Item[]) {\n  return items.reduce((sum, item) => sum + item.price * item.count, 0)\n}\n"
    }
   ],
   "T-0147": [

@@ -24,8 +24,9 @@ impl ChangesView {
                     .h_full()
                     .border_r_1()
                     .border_color(cx.theme().colors().border)
+                    .child(self.render_scope(cx))
                     .child(self.render_files(panel, window, cx))
-                    .child(self.render_commit_box(window, cx)),
+                    .children(self.render_commit_box(window, cx)),
             )
             .child(self.resize_handle(panel))
             .child(
@@ -48,11 +49,12 @@ impl ChangesView {
         v_flex()
             .flex_1()
             .min_h_0()
+            .child(self.render_scope(cx))
             .child(self.render_picker(cx))
             .child(self.render_toolbar(cx))
             .child(self.render_body(window, cx))
             .child(self.render_comment_box(window, cx))
-            .child(self.render_commit_box(window, cx))
+            .children(self.render_commit_box(window, cx))
             .into_any_element()
     }
 }
