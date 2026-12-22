@@ -15,6 +15,7 @@ mod failure_reason;
 mod pushed;
 mod resume_waits;
 mod sign_of_life;
+mod silent_turns;
 mod usage_stage;
 mod workspace_removed;
 
