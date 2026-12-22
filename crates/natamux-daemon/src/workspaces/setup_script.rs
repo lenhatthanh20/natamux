@@ -19,8 +19,8 @@ pub const SETUP_ENDED_TITLE: &str = "natamux-setup-ended";
 pub fn setup_command(worktree: &Path, task_id: &str, windows: bool) -> Option<String> {
     let failed = format!("Natamux: the setup script of {task_id} failed with exit code");
     if windows {
-        // A script that throws, and Ctrl+C, end the whole line but for the `finally`. No `catch`:
-        // with one, an error that the script goes on after would end it.
+        // A script that throws, and Ctrl+C, end the whole line but for the `finally`. Inside a
+        // `try`, an error of one statement that PowerShell would step over ends the script too.
         return regular_file(&worktree.join(SETUP_SCRIPT_WINDOWS)).then(|| {
             format!(
                 "$global:LASTEXITCODE = 0; $code = 1; try {{ & ./{SETUP_SCRIPT_WINDOWS}; \
@@ -95,8 +95,7 @@ mod tests {
             ("exit 7", 7),
             ("throw 'no registry'", 1),
             ("$ErrorActionPreference = 'Stop'; Get-Item ./none", 1),
-            // Without `Stop`, PowerShell goes on after such an error.
-            ("[int]'x'\nexit 7", 7),
+            ("[int]'x'\nexit 7", 1),
         ] {
             std::fs::write(folder.path().join(SETUP_SCRIPT_WINDOWS), script).unwrap();
             let line = setup_command(folder.path(), "T-1", true).unwrap();
