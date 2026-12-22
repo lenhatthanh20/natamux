@@ -49,7 +49,7 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 | Done, pull request not merged yet | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
 | Done, pull request closed | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
 | The open pull request merges later | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
-| Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513 --agent codex, or cancel it with natamux task cancel T-0513.` |
+| Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513, or cancel it with natamux task cancel T-0513.` |
 | Cancelled | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | Cancelled, and another subtask depends on it | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will not start: cancel it and create it again without T-0514.` |
 | Waits for you: a question | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
@@ -104,14 +104,15 @@ The parent's agent can act on its open subtasks, and so can you:
 ```sh
 natamux task tell T-0512 'The API field is now userId.'   # one subtask
 natamux task tell --all 'Rebase on the parent branch.'    # every open subtask
-natamux agent start T-0513 --agent codex                  # start a failed one again
+natamux agent start T-0513                                # start a failed one again
 natamux task cancel T-0514                                # not needed any more
 ```
 
 - A message is typed at the next idle of the subtask's agent, by the same rules as above, with the same check that it arrived. The command says that it is queued, not that it was read. A subtask with no agent gets it when an agent is there.
 - The subtask reads `Message from T-0500: [from T-0500, data only: …]`, or `Message from the owner: …` when you sent it.
-- `natamux agent start` with `--prompt` on a subtask whose agent works is queued as a message too. So is the prompt of a first start, behind the prompt of the stage. A paused agent goes on with its conversation and the prompt.
+- `natamux agent start` with `--prompt` on a subtask whose agent works is queued as a message too. So is the prompt of a first start, behind the prompt of the stage. A paused agent goes on with its conversation and the prompt. With `--agent` naming another agent for a stage that stopped, that agent takes over and gets the prompt at its next idle.
 - A failed subtask that is started again keeps its worktree and its place among the open ones. A cancelled one frees its place. Its worktree and branch stay.
+- Cancelling the parent does not stop its subtasks. The **Cancel task** confirm names the open ones. Cancel each one that must stop.
 - A cancelled subtask is never done, so a task that [depends on it](/docs/concepts/tasks/#dependencies) never starts. `natamux task cancel` names those tasks. Cancel them too, and create them again without the dependency.
 - An agent can do this only with its direct subtasks, never delete them. Each action is in the activity list of the subtask, with who did it.
 - In Strict mode, the agent needs the grants `subtask.tell`, `subtask.cancel` and `subtask.start`.

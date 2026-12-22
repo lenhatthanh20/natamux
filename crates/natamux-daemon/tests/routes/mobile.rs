@@ -282,6 +282,7 @@ async fn without_a_device_cookie_every_data_route_is_401() {
         "/tasks/T-0001",
         "/tasks/T-0001/screen",
         "/tasks/T-0001/files/spec.md",
+        "/tasks/T-0001/changes",
     ] {
         assert_eq!(
             phone.send(Method::GET, path, &[], None).await.status,
@@ -530,6 +531,7 @@ async fn the_page_files_load_no_outside_url() {
         "/banner.js",
         "/ended.js",
         "/pr.js",
+        "/changes.js",
         "/footer.js",
         "/newtask-rules.js",
         "/newtask-data.js",
@@ -573,6 +575,7 @@ async fn the_page_files_load_no_outside_url() {
         "/banner.js",
         "/ended.js",
         "/pr.js",
+        "/changes.js",
         "/footer.js",
         "/newtask-rules.js",
         "/newtask-data.js",

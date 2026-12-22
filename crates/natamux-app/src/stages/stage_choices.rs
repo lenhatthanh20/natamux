@@ -6,7 +6,7 @@ use ui::{Checkbox, ContextMenu, Tooltip, prelude::*};
 
 use crate::agents::agent_choices::{custom_agents, pick_list};
 use crate::components::menu::{MenuLayer, icon_entry};
-use crate::tasks::details_commands::{OnCommand, PanelCommand, StageToggle};
+use crate::tasks::details_commands::{OnCommand, PanelCommand, StagePick, StageToggle};
 
 const WORKFLOW_ONLY_CLAUDE: &str = "Only Claude Code can run a workflow.";
 const WORKFLOW_HINT: &str = "More accurate, uses many more tokens.";
@@ -103,16 +103,25 @@ pub fn choice_box(choice: &ChoiceBox, on: &OnCommand, cx: &App) -> impl IntoElem
         })
 }
 
-/// The agents a card can start, in the pickers' order.
-pub fn open_agent_menu(position: Point<Pixels>, on: OnCommand, window: &mut Window, cx: &mut App) {
+/// The agents the card of `stage` can start, in the pickers' order.
+pub fn open_agent_menu(
+    stage: &str,
+    position: Point<Pixels>,
+    on: OnCommand,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let agents = pick_list(&custom_agents());
+    let stage = stage.to_owned();
     let menu = ContextMenu::build(window, cx, move |menu, _, _| {
         agents.into_iter().fold(menu, |menu, (id, label)| {
             let on = on.clone();
-            menu.item(
-                icon_entry(label, "bot")
-                    .handler(move |window, cx| on(PanelCommand::PickAgent(id.clone()), window, cx)),
-            )
+            let pick = PanelCommand::PickAgent(StagePick {
+                stage: stage.clone(),
+                agent: id,
+            });
+            let choose = move |window: &mut Window, cx: &mut App| on(pick.clone(), window, cx);
+            menu.item(icon_entry(label, "bot").handler(choose))
         })
     });
     MenuLayer::open(menu, position, window, cx);

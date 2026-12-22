@@ -23,7 +23,7 @@ Commands:
   task link <id>             Link the task to its issue or ticket (--issue, --url)
   task tell <id> <text>      Queue a message for a subtask, typed at its next idle (or --all)
   task cancel <id>           Cancel a subtask; its worktree and branch stay
-  agent start <id>           Start an agent in the task's terminal (default: claude-code)
+  agent start <id>           Start the task's agent in its terminal, or another with --agent
   ask <question>             For an agent: say the task waits for the user
   ask --to parent <question> For a subtask's agent: ask the parent task instead
   reply <question id> <text> Answer a subtask's question, such as T-0512/q3
@@ -55,7 +55,8 @@ Options:
   --label <name>        task create, task edit: label, stored in lower case (repeat for more);
                         at most 10 labels of 24 characters
   --agent <name>        task create: agent that works on the task (with --start, default: the
-                        parent's agent); agent start: which agent
+                        parent's agent); agent start: the agent that takes over the stage
+                        (default: the one it has)
   --depends-on <id>     task create, task edit: task that must finish first (repeat for more)
   --prompt <text>       agent start: first prompt (default: the task title and notes)
   --task <id>           ask, done: the task (default: NATAMUX_TASK_ID); repo trust,
@@ -105,8 +106,9 @@ Options:
 Event types: ${SENDABLE_EVENT_TYPES.join(', ')}
 
 Environment:
-  NATAMUX_TOKEN         Token of the daemon (required, except for hooks claude-code)
-  NATAMUX_URL           Address of the daemon (default: ${DEFAULT_URL})
+  NATAMUX_TOKEN         Token of the daemon (default: the running Natamux app's; not in a
+                        task's terminal, for hook and statusline, or in Strict mode)
+  NATAMUX_URL           Address of the daemon (default: the app's, else ${DEFAULT_URL})
   NATAMUX_TASK_ID       The task of this terminal: its hooks, ask and done report on it.
                         Terminals that Natamux opens set it
   NATAMUX_TERMINAL      The terminal of the task, which tells the stage done is about

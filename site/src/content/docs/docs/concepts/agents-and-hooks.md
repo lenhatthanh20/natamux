@@ -65,11 +65,11 @@ Hooks also send a one-line summary of what the agent does now, such as `Edit src
 
 ### Why a turn failed
 
-A failed task shows its reason on its card, on the [phone page](/docs/guides/phone/) and in the notice to a parent task. When the hook of an agent reports the failure, the reason is the first of these:
+A failed task shows its reason on its card, on the [phone page](/docs/guides/phone/) and in the notice to a parent task. When the hook of an agent reports the failure, or the [session file of Codex](/docs/agents/codex/#a-turn-that-fails) does, the reason is the first of these:
 
 - **A plan or rate limit**, with the time it resets when Natamux knows it.
 - **The kind of error**, from Claude Code and Qwen Code. A known code shows in words: `authentication_failed` is **sign-in failed**, and `server_error` is **API server error or overload**. A code that Natamux does not know shows as the agent sent it.
-- **The error message**, from OpenCode, or from Qwen Code when it does not know the kind. It is cut to one line of 200 characters, with known secrets removed.
+- **The error message**, from OpenCode and Codex, or from Qwen Code when it does not know the kind. It is cut to one line of 200 characters, with known secrets removed.
 - **Cursor reported an error**, from Cursor: its hook gives no cause. Read the terminal for more.
 
 Without any of these, the card says **The agent failed.** Read the terminal for the cause. That is always so for Copilot.

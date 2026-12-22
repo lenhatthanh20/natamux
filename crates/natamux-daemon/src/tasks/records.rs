@@ -284,12 +284,15 @@ impl Store {
         }
         let event = self.event(task_id, "human", "agent.launched", payload);
         let own = stage.is_none() && restored_in.is_none();
+        // The model was picked for the agent before: another one may not know it.
+        let other = own && task.agent.as_deref().is_some_and(|before| before != agent);
         let updated = Task {
             agent: if own {
                 Some(agent.into())
             } else {
                 task.agent.clone()
             },
+            model: task.model.clone().filter(|_| !other),
             updated_at: event.at.clone(),
             ..task
         };

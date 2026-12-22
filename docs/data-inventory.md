@@ -63,7 +63,7 @@ A remote URL with a token never reaches the data folder: git errors and log line
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `retentionDays` | `0` (off) | At daemon start and every 24 h, Done and Cancelled tasks not changed for more than N days are deleted through the normal delete. A task with uncommitted changes, or with commits no other branch, remote branch or tag holds, is kept and logged `refused`. The check covers the worktree's `HEAD` and the task's branch, and Natamux's own `origin/natamux-ci/*` refs do not count as a remote branch. Only settings saved through `PUT /security` delete anything: a hand-edited file never starts a delete. |
+| `retentionDays` | `0` (off) | At daemon start and every 24 h, Done and Cancelled tasks not changed for more than N days are deleted through the normal delete. A task with uncommitted changes, or with commits no other branch, remote branch or tag holds, is kept and logged `refused`. The check covers the worktree's `HEAD` and the task's branch, and Natamux's own `origin/natamux-ci/*` refs do not count as a remote branch. Files that git ignores are not checked: they are deleted with the worktree. Only settings saved through `PUT /security` delete anything: a hand-edited file never starts a delete. |
 | `logMaxBytes` | `1048576` | Size cap of the audit, app, daemon and update logs (at least 4096). The audit log keeps one older file of the same size. |
 | `auditLog` | on in Strict mode, else off | Writes `logs/audit.log`, one line for every blocked agent action, also one a route refuses after the route check. In Strict mode it cannot be turned off. |
 

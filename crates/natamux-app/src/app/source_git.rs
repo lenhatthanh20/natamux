@@ -10,7 +10,7 @@ use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, ReviewComment, SendReviewAnswer,
 };
 use natamux_proto::workspaces::viewed_files::ViewedFile;
-use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
+use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph, IgnoredFiles};
 
 use super::Source;
 
@@ -26,6 +26,26 @@ impl Source {
             |c| c.list_changes(task_id, scope, fresh),
             |f| f.list_changes_in(task_id, scope),
         )
+    }
+
+    /// What git ignores in the task's worktree and a removal deletes with it.
+    pub fn ignored_files(&self, task_id: &str) -> Answer<IgnoredFiles> {
+        self.ask(|c| c.ignored_files(task_id), |f| f.ignored_files(task_id))
+    }
+
+    /// `ignored_files` of each of `ids`, read at once. None: it could not be read.
+    pub fn ignored_files_of(
+        &self,
+        ids: &[String],
+    ) -> impl Future<Output = Vec<(String, Option<IgnoredFiles>)>> + use<> {
+        let reads: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                let (id, read) = (id.clone(), self.ignored_files(id));
+                async move { (id, read.await.ok()) }
+            })
+            .collect();
+        futures::future::join_all(reads)
     }
 
     pub fn read_graph(&self, task_id: &str, fresh: bool) -> Answer<GitGraph> {

@@ -1,5 +1,6 @@
 //! The Delete task confirm opens at once, and its one button deletes with the files that are not
-//! committed, before and after their read ends (T-0307, T-0337, T-0411).
+//! committed, before and after their read ends (T-0307, T-0337, T-0411). The Cancel task confirm
+//! names the open subtasks.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -8,7 +9,7 @@ use std::sync::Arc;
 use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
 use natamux_proto::tasks::task::Task;
 
-use super::open_confirm_delete_task;
+use super::{open_confirm_cancel_task, open_confirm_delete_task};
 use crate::app::dashboard::Dashboard;
 use crate::app::source::Source;
 use crate::app::test_views::{self, Counted};
@@ -92,4 +93,26 @@ fn the_delete_confirm_names_the_files_after_the_read(cx: &mut TestAppContext) {
     });
     hold_the_queue(&dashboard, cx);
     submit_and_expect_force(&dashboard, &dialog, cx);
+}
+
+// Its own ids: other tests add subtasks to the tasks of the shared fake daemon.
+#[gpui::test]
+fn the_cancel_confirm_of_a_parent_names_its_open_subtasks(cx: &mut TestAppContext) {
+    let (dashboard, task, cx) = setup(cx);
+    let mut parent = task.clone();
+    parent.id = "T-9001".into();
+    let mut child = task;
+    child.id = "T-9002".into();
+    child.parent_id = Some(parent.id.clone());
+    dashboard.update(cx, |dashboard, _| {
+        dashboard.data.merge_task(parent.clone());
+        dashboard.data.merge_task(child);
+    });
+    let dialog = cx
+        .update(|window, cx| open_confirm_cancel_task(&dashboard, &parent, window, cx))
+        .expect("a failed task has Cancel");
+    dialog.read_with(cx, |dialog, _| {
+        let text = &dialog.confirm.description;
+        assert!(text.contains("Its subtask T-9002 keeps working. A cancelled task"));
+    });
 }

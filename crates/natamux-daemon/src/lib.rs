@@ -7,6 +7,7 @@ pub mod agents {
     pub mod access_revoke;
     mod agent_exit;
     pub mod agent_gone;
+    mod codex_turns;
     pub mod custom_agents;
     pub mod errors;
     pub mod failure_cause;
@@ -32,6 +33,7 @@ pub mod agents {
     pub mod question_rules;
     pub mod questions;
     pub mod runner;
+    pub mod silent_turns;
     pub mod task_access;
     mod usage_file;
     pub mod usage_service;
@@ -81,6 +83,7 @@ pub mod mobile {
     mod answers;
     mod approve;
     pub mod audit;
+    mod changes;
     pub mod devices;
     pub mod edge;
     mod list;
@@ -161,6 +164,7 @@ pub mod stages {
     pub mod isolated_command;
     pub mod launcher;
     mod launcher_resume;
+    pub mod picked_agent;
     pub mod run;
     pub mod runner;
     mod setup_hold;

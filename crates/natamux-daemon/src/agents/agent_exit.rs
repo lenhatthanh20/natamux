@@ -17,8 +17,10 @@ const STOPPED_CODES: [i64; 4] = [129, 130, 143, -1_073_741_510];
 const AT_WORK: [TaskState; 3] = [TaskState::Running, TaskState::Idle, TaskState::NeedsInput];
 
 /// The events of a stage that tell whether its agent still has work to do.
-const WORK_EVENTS: [&str; 4] = [
+const WORK_EVENTS: [&str; 5] = [
     "stage.started",
+    // A prompt typed to a stage that is ready again, with no start by Natamux.
+    "agent.started",
     "stage.reported",
     "stage.check-failed",
     "agent.resumed",

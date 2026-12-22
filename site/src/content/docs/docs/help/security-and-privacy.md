@@ -47,6 +47,7 @@ For work with strict security rules, turn on **Settings > Security > Strict mode
 
 - A phone pairs with a one-use code that ends after 5 minutes, then holds a device token in an `HttpOnly; Secure; SameSite=Strict` cookie. Natamux keeps only its hash. `natamux mobile revoke <id>` ends a phone at once.
 - The page reads open tasks and sends a reply to the agent. It cannot create or delete tasks, edit files or use git.
+- For the changed files of a task it gets their paths and line counts, never their code.
 - Strict mode turns the listener off, and `natamux mobile on` is refused.
 - A request through `tailscale funnel` is refused, so the page never reaches the public internet. Events go to `mobile/audit.log`, with no reply text.
 - Over Tailscale, the content stays end-to-end encrypted. Tailscale sees only metadata, and the `ts.net` host name becomes public through Certificate Transparency logs. See [Does my data pass through Tailscale's servers?](/docs/guides/phone/#does-my-data-pass-through-tailscales-servers).
@@ -60,6 +61,7 @@ For work with strict security rules, turn on **Settings > Security > Strict mode
 - The token travels in a header, never a cookie, so other websites cannot use your session. `/events` also accepts the token as `?token=` in the address; a reverse proxy can log it. Terminals open with a one-time ticket that expires after 30 seconds.
 - The daemon checks the `Host` header against an allow-list (`127.0.0.1`, `localhost`, `::1`, plus a non-wildcard `NATAMUX_HOST` and `NATAMUX_ALLOWED_HOSTS`) and the `Origin` of WebSocket handshakes. A web page on another site cannot reach it, not even by DNS rebinding.
 - Do not run the daemon on a network address without TLS. Put a reverse proxy with TLS in front of it.
+- Outside a task terminal, the `natamux` command uses the app's saved token when `NATAMUX_TOKEN` is not set. It sends the token to a loopback address only, after the daemon proved that it owns the token, and never in Strict mode. So any program that runs as your user, also an agent you started outside Natamux, can use the command with your rights. It could already read the token file. The agent that **Generate** starts gets no token, and the command does not use the saved one there.
 - Task terminals get an [agent token](/docs/reference/http-api/#the-agent-token), not the daemon's token. It is per task and lives in memory only. An agent cannot approve, skip or pass a stage, change project settings or approve repo commands, and what it does is recorded as the agent's. The `natamux` command in a task terminal uses it too. This stops an agent that follows bad instructions, for example from a web page or an issue. A subtask stays in its parent's project, and an agent cannot fan out a task, send the events only the daemon sends (`stage.checked`, `stage.started`, `stage.reopened`, `pr.merged`) or report a command stage done. Every send-back by an agent counts for `maxSendBacks`. It is not a sandbox: an agent runs as your user, so it can still read the daemon's token file.
 
 ## Repo trust

@@ -1,8 +1,8 @@
-use super::health_proof::proof_of;
 use super::process::{
     clear_port_file, pick_port, probe_daemon_within, sibling_daemon, startup_error, stop_child,
     token_at, wait_for_health, wait_for_healthy_child,
 };
+use natamux_client::health_proof::proof_of;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;

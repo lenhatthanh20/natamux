@@ -51,8 +51,13 @@ Codex runs a hook only after you trust it. The hooks change with the daemon's ad
 | `PreToolUse`, `PostToolUse` | The agent works | no change |
 | `PermissionRequest` | Codex asks for permission | needs input |
 | `Stop`, `Interrupt` | The turn ended, or you pressed Esc | idle |
+| None: the session file | The turn failed, such as at your usage limit | failed, after about 3 minutes |
 
-Codex has no failure hook, so a failed turn does not move the task to failed.
+### A turn that fails
+
+Codex has no failure hook. It only writes the error to its session file. When a running stage sends no hook for about 3 minutes, Natamux reads the end of that file once. If the turn failed there, the stage becomes `failed`, with the reason and, for a limit, the time your plan resets. A stage that Codex already reported with `natamux done` does not fail: its checks go on. See [Why a turn failed](/docs/concepts/agents-and-hooks/#why-a-turn-failed).
+
+To go on, type to Codex in its terminal, or click **Start agent**.
 
 ## Skills
 
@@ -74,9 +79,9 @@ Supported. After a turn ends, Natamux reads the `token_count` lines of the sessi
 
 ## Tested
 
-Not run against a real Codex session. The hooks follow Codex's source code and are tested with made-up input.
+The hooks follow Codex's source code and are tested with made-up input, not with a real session. The error of a failed turn follows the session files of real turns that hit a limit (Codex 0.177.4).
 
 ## Limits
 
-- No failed state.
+- The session file is an internal format of Codex. When a new version changes it, a failed turn stays `running`, and the dashboard marks it quiet after 10 minutes. The same happens when a turn fails after Natamux read the file, or when the daemon restarted during the turn.
 - If `codex` is not found, the task fails in the first 30 seconds with a message that names `NATAMUX_CODEX_COMMAND`.

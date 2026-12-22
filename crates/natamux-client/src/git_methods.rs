@@ -11,7 +11,7 @@ use natamux_proto::workspaces::review_comments::{
     SendBackWithComments, SendReviewAnswer,
 };
 use natamux_proto::workspaces::viewed_files::{MarkViewedInput, ViewedFile};
-use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
+use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph, IgnoredFiles};
 
 use crate::{Answer, Client, agents, workspaces};
 
@@ -26,6 +26,14 @@ impl Client {
         let task_id = task_id.to_string();
         self.with_config(move |config| async move {
             workspaces::api::list_changes(&config, &task_id, scope, fresh).await
+        })
+    }
+
+    /// What git ignores in the worktree and a removal deletes with it.
+    pub fn ignored_files(&self, task_id: &str) -> Answer<IgnoredFiles> {
+        let task_id = task_id.to_string();
+        self.with_config(move |config| async move {
+            workspaces::api::ignored_files(&config, &task_id).await
         })
     }
 

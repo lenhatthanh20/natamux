@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use super::answers::answer;
 use super::approve::{approve_view, audit_action, refused_read, stage_action};
 use super::audit::{self, Event};
+use super::changes::changes;
 use super::edge::{
     allowed_hosts, check_request, clear_cookie, cookie_token, device_cookie, security_headers,
 };
@@ -77,6 +78,7 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
         (&Method::GET, ["tasks", id, "files", name]) => {
             file(state, id.to_string(), name.to_string()).await
         }
+        (&Method::GET, ["tasks", id, "changes"]) => changes(state, id.to_string()).await,
         (&Method::GET, ["tasks", id, "screen"]) => screen(state, id.to_string(), &query).await,
         (&Method::POST, ["tasks", id, "reply"]) => {
             match read_body(&head.headers, body, BODY_LIMIT).await {

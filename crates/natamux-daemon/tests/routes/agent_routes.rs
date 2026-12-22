@@ -42,6 +42,7 @@ GET /files/shot.png/raw
 GET /changes
 GET /changes/file
 GET /changes/image
+GET /ignored-files
 GET /tree
 GET /file
 GET /graph

@@ -123,7 +123,7 @@ async function pollList() {
     if (S.pk !== key) { S.pk = key; refresh(); }
     // Every poll reads the terminals again: an agent that starts or exits in a terminal changes
     // neither the task state nor its update time, and the input cut must follow it.
-    loadTask(cur);
+    loadTask(cur); chg.load();
   }
   reconcileToast(); ap.paint(); // after the banner check: a wait that ended may leave a note
   arrivals.forEach(arrive);
@@ -268,7 +268,7 @@ function setTab(k) {
   });
   $("#ind").dataset.at = view("task").dataset.tab = k; // the terminal pills show on the Terminal tab only
   $$(".pane").forEach((p) => { p.dataset.on = String(p.dataset.pane === k); });
-  tp.fit(); fol.sync();
+  tp.fit(); fol.sync(); chg.load();
 }
 const pane = NxTerm.pane({
   // An approval is answered with the bar, not with answer chips.
@@ -335,6 +335,7 @@ setInterval(() => {
   if (!document.hidden) { loadScreen(); if (S.cur && S.cur.filesErr && S.depth && S.paired) loadTask(S.cur); }
 }, 3000);
 const renderFiles = (t) => $("#files").replaceChildren(...fileRows(t.files, t.filesErr));
+const chg = NxChanges.setup({ S, api, h, unauth: () => unauth(), box: $("#changes"), sum: $("#changes-sum") });
 // One read gives the stage files and the terminals. A failed load is shown and retried by the
 // screen poll; busy and the result are per opening.
 async function loadTask(t) {
@@ -384,10 +385,10 @@ function fillTask(t) {
   if (!known || (t.tn || "1") !== (name || "1")) Object.assign(t, { term: [], rev: null });
   t.tn = name; t.pv = known ? S.vis : 0;
   $("#f-id").textContent = $("#back-file-l").textContent = t.id;
-  $("#t-meta")._k = face(t).state; fol.reset(); term.scrollLeft = 0; fitFont(); pane.show(t); renderFiles(t);
+  $("#t-meta")._k = face(t).state; fol.reset(); term.scrollLeft = 0; fitFont(); pane.show(t); renderFiles(t); chg.paint(t);
   resetReply(); ap.reset(); // a reply still on its way belongs to the old open
   tp.reset(); paintTerm();
-  requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadTask(t);
+  requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadTask(t); chg.load();
 }
 /* ---------- open and close: the row grows into the task page; with no row on screen the page rises ---------- */
 const mo = $("#morph"), boxOf = (li) => (S.list === "ok" ? NxMotion.rowBox(li, scr) : null);

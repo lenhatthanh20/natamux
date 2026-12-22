@@ -14,7 +14,7 @@ nmx <command> [options]
 
 Run `natamux help`, `natamux --help` or `natamux -h` to print the usage text.
 
-Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon address and the task are already set. There the token is the task's own: it reaches only that task, so the gate commands (`stage approve`, `stage skip`, `stage pass`) and commands on another task get 403. Run them in the app, or in a terminal outside a task. Outside one, the command needs `NATAMUX_TOKEN` (and `NATAMUX_URL` when the daemon is not on port 4317). It does not read the desktop app's saved token or port. See [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell) and [Environment](#environment).
+Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon address and the task are already set. There the token is the task's own: it reaches only that task, so the gate commands (`stage approve`, `stage skip`, `stage pass`) and commands on another task get 403. Run them in the app, or in a terminal outside a task. Outside one, the command finds the running desktop app by its saved token and port. In Strict mode, or for another daemon, set `NATAMUX_TOKEN` (and `NATAMUX_URL` when the daemon is not on port 4317). See [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell) and [Environment](#environment).
 
 ## Commands
 
@@ -60,7 +60,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--description <text>` | `task create`, `task edit` | Notes |
 | `--priority <name>` | `task create`, `task edit` | `low`, `normal`, `high` or `urgent` |
 | `--label <name>` | `task create`, `task edit` | A label, normalised to lower case. Up to 10 labels of up to 24 characters. Repeat for more. `task edit` keeps labels the task already has, even over these limits |
-| `--agent <name>` | `task create`, `agent start` | The agent that works on the task, or the agent to start (default for `agent start`: `claude-code`; for `task create --start` with `--parent`: the parent's agent) |
+| `--agent <name>` | `task create`, `agent start` | The agent that works on the task, or the agent to start (default for `agent start`: the agent the task has, else `claude-code`; for `task create --start` with `--parent`: the parent's agent) |
 | `--depends-on <id>` | `task create`, `task edit` | A task that must finish first. Repeat for more |
 | `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks ([`agents.maxOpenSubtasks`](/docs/reference/configuration/#agents)). Without `--repo`, it is in the project of the parent |
 | `--parent <id>` | `task list` | Only the subtasks of this task, with their stage, summary and the ids of their unanswered questions |
@@ -147,7 +147,9 @@ natamux agent start T-42 --agent codex --prompt "Add tests for the parser"
 natamux agent start T-42 --base develop
 ```
 
-The agent is one of `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`, `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro` or `muse`. If the task has no workspace, `agent start` creates one first, from `--base` when you give it. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
+The agent is one of `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`, `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro` or `muse`. If the task has no workspace, `agent start` creates one first, from `--base` when you give it.
+
+Without `--agent`, the task goes on with the agent it has. On a stage that failed, is idle or needs input, another `--agent` takes over: the agent before it ends, and the new one starts in the same worktree with the prompt of the stage. A `--prompt` waits for the first idle of the new agent, and then only one stage of a group changes its agent. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
 
 A task that has an agent already gets no second one. Its agent gets the `--prompt`, and never in the middle of a turn, in an open question or in text you did not send:
 
@@ -159,7 +161,7 @@ A task that has an agent already gets no second one. Its agent gets the `--promp
 | is [paused](/docs/guides/terminal/#an-idle-agent-pauses) | It goes on with its conversation, with your prompt |
 | works, and is one that Natamux follows only by its terminal, such as Aider or Amp | It is refused, as Natamux cannot tell when that agent is idle. Type it in the terminal |
 
-When the task had no workspace, its first stage starts with its own prompt, and yours is typed after that turn: `Started codex in the terminal of T-42. Your prompt is typed at its next idle.` When a start waited for the setup script and its prompt is refused after that, the activity list says why and keeps the prompt.
+When the task had no workspace, or another `--agent` takes over a stage that stopped, the stage starts with its own prompt, and yours is typed after that turn: `Started codex in the terminal of T-42. Your prompt is typed at its next idle.` When a start waited for the setup script and its prompt is refused after that, the activity list says why and keeps the prompt.
 
 A failed stage never gets an idle by itself, so a prompt for it is refused too while its terminal has unsent text. The prompt that an agent gives to its subtask is always queued, like `task tell`, unless the subtask failed or its agent is paused.
 
@@ -345,15 +347,15 @@ natamux task list --json
 | Code | Meaning |
 |---|---|
 | 0 | Done |
-| 1 | The request failed. The error is on stderr |
-| 2 | The command line is wrong, a task id is missing, or `NATAMUX_TOKEN` is not set |
+| 1 | The request failed, or Natamux is not running. The error is on stderr |
+| 2 | The command line is wrong, a task id is missing, or there is no token to use |
 
 ## Environment
 
 | Variable | Meaning |
 |---|---|
-| `NATAMUX_TOKEN` | The daemon's token. Required, except for `hooks`, `hook` (which then does nothing), `purge-data`, `skill` and `help`. Without it the command exits with code 2. For the desktop app's daemon, read it from the app's `daemon-token` file. In a task terminal it is the task's own token |
-| `NATAMUX_URL` | The daemon's address. Default: `http://127.0.0.1:4317`. The desktop app picks another port when 4317 is taken: set this to its address. It must start with `http://`, else the command exits with code 1 |
+| `NATAMUX_TOKEN` | The daemon's token. Default: the saved token of the desktop app. The command first checks that the daemon at the address owns that token, then sends it. The default is not used in Strict mode, when `NATAMUX_TASK_ID` is set, or when `NATAMUX_URL` is not a loopback address: the command then exits with code 2. `hook` and `statusline` never use it and do nothing without the variable. `hooks`, `purge-data`, `skill` and `help` need no token. In a task terminal it is the task's own token |
+| `NATAMUX_URL` | The daemon's address. Default: the port the desktop app saved when `NATAMUX_TOKEN` is not set, else `http://127.0.0.1:4317`. It must start with `http://`, else the command stops |
 | `NATAMUX_TASK_ID` | The task of this terminal. Used by `ask`, `done`, `task show`, `task create` (for its project) and hooks. Natamux terminals set it |
 | `NATAMUX_TERMINAL` | The terminal of the task. Tells the daemon which stage `done` is about. Natamux terminals set it |
 | `NATAMUX_STAGE_TICKET` | Set by the script of a command stage, so its `stage pass` gets through once. `stage pass` and `stage fail` send it in the `X-Natamux-Stage-Ticket` header |

@@ -337,6 +337,7 @@ pub async fn start(
     let (hooks, usage) =
         services::hook_services(config, env, &store, &stages, &open_shells, &cells);
     let _ = cells.hooks.set(Arc::clone(&hooks));
+    crate::agents::silent_turns::watch(&scheduler, config.idle_minute_ms, &hooks, &usage);
     let idle_pause = services::idle_pause(
         config,
         &store,

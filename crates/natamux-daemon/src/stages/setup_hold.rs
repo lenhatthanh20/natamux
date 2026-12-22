@@ -19,7 +19,8 @@ use serde_json::{Map, Value, json};
 use crate::agents::lane_report::{SETUP_FAILED, SETUP_SLOW};
 use crate::agents::launch_text::{failed_code, mark_at, tail};
 use crate::stages::errors::StageResult;
-use crate::stages::run::StageRun;
+use crate::stages::picked_agent::{HeldPick, Pick};
+use crate::stages::run::{StageRun, key};
 use crate::stages::runner::payload_text;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::workspaces::setup_script::{SETUP_ENDED_TITLE, WORKSPACE_WARNING_EVENT};
@@ -42,7 +43,8 @@ enum Phase {
 
 /// A start by hand, or by `task create --start`, that waits for the script.
 struct HeldStart {
-    agent: String,
+    /// As the person named it: with no agent, each stage goes on with the one it has.
+    pick: HeldPick,
     prompt: Option<String>,
     /// The task whose agent asked for the start; None: a person.
     by: Option<String>,
@@ -294,19 +296,8 @@ impl StageRun {
                 Ok(())
             };
         };
-        let prompt = start.prompt.as_deref();
-        // As in a new workspace with no script: the stage prompt first, then the person's own.
-        let lanes = if setup.lanes && prompt.is_some() {
-            self.start_lanes_with(task_id, &start.agent)
-        } else {
-            Ok(())
-        };
-        let by = start.by.as_deref();
-        let started = lanes.and_then(|()| self.start_picked(task_id, &start.agent, prompt, by));
-        if let (Err(error), Some(prompt)) = (&started, prompt) {
-            self.log_unsent_prompt(task_id, prompt, error);
-        }
-        started.map(|_| ())
+        let (prompt, by) = (start.prompt.as_deref(), start.by.as_deref());
+        self.start_after_setup(task_id, start.pick.get(), prompt, by, setup.lanes)
     }
 
     fn start_waiting_lanes(&self, task_id: &str) -> StageResult<()> {
@@ -349,8 +340,14 @@ impl StageRun {
     }
 
     /// A person goes on with a stage that asked about the setup script. It never had an agent, so
-    /// it starts as a new one, with the work of other tasks. False for any other stage.
-    pub(super) fn start_after_question(&self, task: &Task, stage: &Stage) -> StageResult<bool> {
+    /// it starts as a new one, with the work of other tasks and the agent they pick for it now
+    /// (`picked`). False for any other stage.
+    pub(super) fn start_after_question(
+        &self,
+        task: &Task,
+        stage: &Stage,
+        picked: Option<&str>,
+    ) -> StageResult<bool> {
         if !self.asked_about_setup(&task.id, &stage.id) {
             return Ok(false);
         }
@@ -358,16 +355,19 @@ impl StageRun {
         if !stopped.accepted {
             return Ok(false);
         }
-        let picked = self.picked_before_setup(&task.id);
-        let picked = picked.filter(|_| !self.state().chosen_agents.contains_key(&task.id));
-        if let Some(agent) = &picked {
+        let before = self.picked_before_setup(&task.id, &stage.id);
+        let before = before.filter(|_| !self.state().chosen_agents.contains_key(&task.id));
+        let chosen = picked
+            .map(|agent| (key(&task.id, &stage.id), agent.to_string()))
+            .or(before);
+        if let Some((name, agent)) = &chosen {
             let mut state = self.state();
-            state.chosen_agents.insert(task.id.clone(), agent.clone());
+            state.chosen_agents.insert(name.clone(), agent.clone());
         }
         self.setups.forget(&task.id);
         let started = self.start_stage(&task.id, stage, None);
-        if picked.is_some() {
-            self.state().chosen_agents.remove(&task.id);
+        if let Some((name, _)) = &chosen {
+            self.state().chosen_agents.remove(name);
         }
         started.map(|()| true)
     }
@@ -395,7 +395,7 @@ impl StageRun {
     pub(super) fn hold_start(
         &self,
         task_id: &str,
-        agent: &str,
+        pick: Pick<'_>,
         prompt: Option<&str>,
         made: bool,
         by: Option<&str>,
@@ -414,7 +414,7 @@ impl StageRun {
             setup.told |= asks;
             let first = !setup.lanes && setup.start.is_none();
             setup.start = Some(HeldStart {
-                agent: agent.into(),
+                pick: HeldPick::new(pick),
                 prompt: prompt.map(String::from),
                 by: by.map(String::from),
             });
@@ -435,11 +435,12 @@ impl StageRun {
             .is_some_and(|setup| setup.start.is_some() && !matches!(setup.phase, Phase::Failed(_)))
     }
 
-    /// The agent a person picked before the script failed: Resume starts that one.
-    pub(super) fn picked_before_setup(&self, task_id: &str) -> Option<String> {
+    /// The agent a person picked for a stage before the script failed, after its name in
+    /// `chosen_agents`: Resume starts that one.
+    pub(super) fn picked_before_setup(&self, task: &str, stage: &str) -> Option<(String, String)> {
         let all = self.setups.lock();
-        let start = all.get(task_id)?.start.as_ref()?;
-        Some(start.agent.clone())
+        let pick = all.get(task)?.start.as_ref()?.pick.get();
+        Some((pick.name_in(task), pick.agent_for(stage)?.to_string()))
     }
 
     /// In the task's log too: a restart of the daemon ends the script.

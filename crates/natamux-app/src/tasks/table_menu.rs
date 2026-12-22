@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use gpui::{ClipboardItem, Entity, FocusHandle};
+use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::tasks::task::Task;
 use ui::{ContextMenu, ContextMenuEntry, prelude::*};
 
@@ -14,7 +15,6 @@ use super::label_picker;
 use super::table_rules::{RowItem, row_menu};
 use super::task_confirms::{confirm_cancel_task, confirm_delete_task};
 use super::task_rules::TaskAction;
-use crate::agents::agent_choices::{DEFAULT_AGENT, is_startable};
 use crate::app::commands::{shortcut_of, title_of};
 use crate::app::dashboard::Dashboard;
 use crate::app::shortcuts::action_for;
@@ -70,14 +70,12 @@ fn state_action(
     }
 }
 
-/// Starts the task's agent (or the default one), then opens the task, as the web does.
+/// Starts the agent the task has, then opens the task, as the web does.
 fn start_agent(task: &Task, dashboard: &Entity<Dashboard>, cx: &mut App) {
     let id = task.id.clone();
-    let agent = match task.agent.as_deref() {
-        Some(agent) if is_startable(Some(agent)) => agent.to_string(),
-        _ => DEFAULT_AGENT.to_string(),
-    };
-    let written = dashboard.update(cx, |dashboard, cx| dashboard.start_agent(&id, &agent, cx));
+    let written = dashboard.update(cx, |dashboard, cx| {
+        dashboard.start_agent(&id, StartAgentInput::default(), cx)
+    });
     let dashboard = dashboard.clone();
     cx.spawn(async move |cx| {
         if written.await.is_ok() {

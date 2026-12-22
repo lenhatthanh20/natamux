@@ -156,6 +156,18 @@ pub async fn mark_viewed(state: Arc<AppState>, id: String, body: Option<Value>) 
     .await
 }
 
+/// What git ignores in the worktree and a removal deletes with it, for the Remove dialogs.
+pub async fn ignored_files(state: Arc<AppState>, id: String) -> Answer {
+    let id = match param(&id) {
+        Ok(id) => id,
+        Err(answer) => return *answer,
+    };
+    answer(StatusCode::OK, move || {
+        Ok(to_value(&state.workspaces.ignored_files(&id)?))
+    })
+    .await
+}
+
 fn side_of(name: &str) -> ImageSide {
     if name == "original" {
         ImageSide::Original

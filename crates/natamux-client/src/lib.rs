@@ -7,6 +7,7 @@ pub mod config;
 pub mod error;
 mod files_methods;
 mod git_methods;
+pub mod health_proof;
 mod http;
 mod projects_methods;
 mod settings_methods;

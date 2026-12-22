@@ -46,8 +46,8 @@ See [Agents](/docs/agents/claude-code/) for how each agent is started. **Generat
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NATAMUX_TOKEN` | none | The daemon's token. Required, except for `hooks`, `hook`, `purge-data`, `skill` and `help`. The CLI does not read the desktop app's saved token: for the app's daemon, read it from the app's `daemon-token` file (see [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell)) |
-| `NATAMUX_URL` | `http://127.0.0.1:4317` | The daemon's address. The CLI does not read the app's saved port: when the app uses another port, set this. It must start with `http://` (`https://` is refused). It can name any host, and the token then goes there in clear text |
+| `NATAMUX_TOKEN` | the app's saved token | The daemon's token. Without it, the CLI uses the token of the desktop app that runs on this computer, and first checks that the daemon owns that token. It does not in Strict mode, when `NATAMUX_TASK_ID` is set, or when `NATAMUX_URL` is not a loopback address: set the variable there (see [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell)). `hook` and `statusline` do nothing without the variable. `hooks`, `purge-data`, `skill` and `help` need no token |
+| `NATAMUX_URL` | `http://127.0.0.1:4317` | The daemon's address. When `NATAMUX_TOKEN` is not set either, the CLI uses the port the desktop app saved. It must start with `http://` (`https://` is refused). It can name any host, and the token you set then goes there in clear text. The app's saved token goes to a loopback address only |
 | `NATAMUX_TASK_ID` | none | The task for `ask`, `done`, `task show` and `hook`, and the project of `task create` |
 | `NATAMUX_TERMINAL` | none | The terminal of the task |
 | `NATAMUX_STAGE_TICKET` | none | Set by the script of a command stage, so its `stage pass` gets through once |

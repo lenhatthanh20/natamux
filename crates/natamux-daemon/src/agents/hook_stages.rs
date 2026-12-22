@@ -1,11 +1,23 @@
 //! What the hook service needs to know about stages, apart from the service itself.
 
+use natamux_agents::hooks::Signal;
 use natamux_proto::tasks::task::{Task, TaskState};
 
 use crate::stages::runner::StageRunner;
 
 /// The stage a terminal works on, and the state of its lane.
 pub type Lane = (String, TaskState);
+
+/// The state of an agent in a shell that no stage uses. A turn end is idle and a question waits
+/// for the user, as for the task's own agent.
+pub(super) fn shell_state_of(signal: Signal) -> TaskState {
+    match signal {
+        Signal::Prompt | Signal::Activity | Signal::TurnPaused => TaskState::Running,
+        Signal::TurnEnded => TaskState::Idle,
+        Signal::Asking | Signal::TurnAsked => TaskState::NeedsInput,
+        Signal::Failed => TaskState::Failed,
+    }
+}
 
 /// What the hook service needs to know about stages: which stage a terminal works on (None for
 /// none, and for a command stage, whose command runs in a terminal of its own), and whether a

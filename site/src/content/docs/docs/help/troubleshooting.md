@@ -91,11 +91,11 @@ The dashboard shows "The daemon rejected that token. Paste the token it printed 
 
 - **Desktop app:** you are signed in automatically. If you see the token field anyway, quit and open the app again.
 - **Daemon you started yourself without `NATAMUX_TOKEN`:** the daemon makes a new random token on every run and prints it once. Use the one from the latest start, or set `NATAMUX_TOKEN` to keep it.
-- **CLI:** `natamux` needs `NATAMUX_TOKEN` and, when the daemon is not on `http://127.0.0.1:4317`, `NATAMUX_URL`. The desktop app's token is in `daemon-token` in its [user data folder](/docs/guides/desktop-app/#where-things-are).
+- **CLI:** outside a task terminal, `natamux` finds the running desktop app by itself. "Natamux is not running": open the app. "NATAMUX_TOKEN is not set": Strict mode is on, `NATAMUX_URL` names another computer, or the app never ran here. Set `NATAMUX_TOKEN`, and `NATAMUX_URL` when the daemon is not on `http://127.0.0.1:4317`. The desktop app's token is in `daemon-token` in its [user data folder](/docs/guides/desktop-app/#where-things-are).
 
 ## The port is in use
 
-- **Desktop app:** it uses port 4317 when free and any free port otherwise, so it starts anyway. The CLI looks at 4317 by default, so set `NATAMUX_URL` to the real address. The log line "starting the daemon on port N" shows it.
+- **Desktop app:** it uses port 4317 when free and any free port otherwise, so it starts anyway. The CLI reads the saved port. When you set `NATAMUX_TOKEN` yourself, it looks at 4317, so set `NATAMUX_URL` to the real address too. The log line "starting the daemon on port N" shows it.
 - **Daemon you started yourself:** set another port with `NATAMUX_PORT`.
 - Only one copy of the desktop app runs. Opening it twice focuses the first window.
 

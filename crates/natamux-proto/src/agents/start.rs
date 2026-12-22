@@ -87,11 +87,15 @@ pub fn agent_label(id: &str) -> &str {
 /// `prompt` of a start: at most this many characters.
 pub const MAX_START_PROMPT_LENGTH: usize = 20_000;
 
-/// The body of `POST /tasks/:id/agent`. `base` is the branch a workspace is made from when the
-/// task has none yet. The answer is `{ task }` (`TaskAnswer`).
+/// The body of `POST /tasks/:id/agent`. `agent` is the one a person picked, for `stage` only when
+/// it is set; None: each stage goes on with the agent it has. `base` is the branch a workspace is
+/// made from when the task has none yet. The answer is `{ task }` (`TaskAnswer`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct StartAgentInput {
-    pub agent: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prompt: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -137,7 +141,7 @@ mod tests {
     #[test]
     fn sends_only_what_is_set() {
         let input = StartAgentInput {
-            agent: "codex".into(),
+            agent: Some("codex".into()),
             base: Some("dev".into()),
             ..Default::default()
         };
@@ -145,5 +149,7 @@ mod tests {
             serde_json::to_string(&input).unwrap(),
             r#"{"agent":"codex","base":"dev"}"#
         );
+        let none = serde_json::to_string(&StartAgentInput::default()).unwrap();
+        assert_eq!(none, "{}");
     }
 }

@@ -129,6 +129,8 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("POST", "tasks/*/stages/*/ci-approve"),
     // The whole file list is for the app's Open a file by name; an agent has its shell.
     ("GET", "tasks/*/tree/files"),
+    // For the Remove dialogs, and an agent may not remove a workspace.
+    ("GET", "tasks/*/ignored-files"),
     // Search and replace in files are for the app's dialog; an agent has its shell.
     ("POST", "tasks/*/search"),
     ("POST", "tasks/*/replace"),
