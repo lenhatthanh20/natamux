@@ -36,6 +36,7 @@ fn default_worktree(dashboard: &Entity<Dashboard>, dir: &str, cx: &mut VisualTes
     let event = DashboardEvent::Repos {
         repos: Vec::new(),
         worktrees_dir: Some(dir.to_owned()),
+        github_failures: Default::default(),
     };
     dashboard.update(cx, |dashboard, cx| dashboard.take_event(event, cx));
     cx.run_until_parked();

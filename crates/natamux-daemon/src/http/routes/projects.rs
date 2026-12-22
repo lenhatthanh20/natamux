@@ -113,6 +113,10 @@ pub async fn list_repos(state: Arc<AppState>) -> Answer {
         if let Some(dir) = state.repos.worktrees_dir() {
             body["worktreesDir"] = json!(dir.display().to_string());
         }
+        let failures = state.pull_requests.github_failures();
+        if !failures.is_empty() {
+            body["githubFailures"] = json!(failures);
+        }
         Ok(Some(body))
     })
     .await

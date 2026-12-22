@@ -1,4 +1,4 @@
-//! Review comments on a task's diff (`/tasks/:id/review-comments`):
+//! Review comments on a task's diff and stage files (`/tasks/:id/review-comments`):
 //! notes a person leaves on lines of one side, kept
 //! by the daemon and sent to the agent in one batch.
 
@@ -140,7 +140,17 @@ pub struct ReviewCommentAnswer {
     pub comment: ReviewComment,
 }
 
-/// The answer of `POST /tasks/:id/review-comments/send`: the task and every comment after it.
+/// The body of `POST /tasks/:id/review-comments/send-back`: the stage to go back to, and what the
+/// person wrote besides the comments.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct SendBackWithComments {
+    pub to: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// The answer of `POST /tasks/:id/review-comments/send` and `/send-back`: the task and every
+/// comment after it.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SendReviewAnswer {
     pub task: Task,
@@ -175,6 +185,20 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<ReviewComment>(&text).unwrap(),
             comment
+        );
+    }
+
+    #[test]
+    fn a_send_back_with_no_reason_leaves_it_out() {
+        let mut input = SendBackWithComments {
+            to: "plan".into(),
+            reason: None,
+        };
+        assert_eq!(serde_json::to_string(&input).unwrap(), r#"{"to":"plan"}"#);
+        input.reason = Some("Two gaps".into());
+        assert_eq!(
+            serde_json::to_string(&input).unwrap(),
+            r#"{"to":"plan","reason":"Two gaps"}"#
         );
     }
 

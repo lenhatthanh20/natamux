@@ -3,7 +3,9 @@
 // Ported with their tests (spec D14); the details panel calls them.
 #![cfg_attr(not(test), allow(dead_code))]
 
-use natamux_proto::projects::repo::BranchList;
+use std::collections::BTreeMap;
+
+use natamux_proto::projects::repo::{BranchList, GitHubFailure};
 use natamux_proto::stages::progress::StageProgress;
 use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 use natamux_proto::terminals::list::{TerminalLane, TerminalList};
@@ -268,6 +270,30 @@ pub const PORTS_HINT: &str = " (first is $PORT)";
 /// "open, checks fail", or None when GitHub was not asked yet.
 pub fn pull_request_summary(task: &Task) -> Option<String> {
     task.pr_status.as_ref().map(PullRequestStatus::summary)
+}
+
+/// Why the state of the task's pull request may be old. None for a pull request the daemon asks
+/// no more about: what it shows is final.
+pub fn github_failure<'a>(
+    task: &Task,
+    failures: &'a BTreeMap<String, GitHubFailure>,
+) -> Option<&'a GitHubFailure> {
+    let asked = task.has_open_pull_request() && task.state != TaskState::Cancelled;
+    failures
+        .get(task.repo.as_deref().unwrap_or("default"))
+        .filter(|_| asked)
+}
+
+/// "Last checked 52m ago: GitHub CLI failed: error connecting to api.github.com".
+pub fn github_failure_text(failure: &GitHubFailure, now_ms: i64, offset_minutes: i32) -> String {
+    let error = &failure.error;
+    match &failure.last_good_at {
+        Some(at) => {
+            let age = format_age(at, now_ms, AgeStyle::Long, offset_minutes);
+            format!("Last checked {age}: {error}")
+        }
+        None => format!("Not checked since the daemon started: {error}"),
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

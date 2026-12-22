@@ -76,6 +76,20 @@ fn done_without_a_pull_request_and_without_a_summary() {
     );
 }
 
+/// Regression test: the line was the plain "done", as for merged work.
+#[test]
+fn done_without_a_pull_request_names_the_branch_of_its_worktree() {
+    let mut task = subtask("T-0512", TaskState::Done);
+    task.workspace = Some("/w/t-0512".into());
+    task.branch = Some("natamux/t-0512-api".into());
+    assert_eq!(
+        notice_text(&task, &started()),
+        "Subtask T-0512 done, no pull request known to Natamux: its work may be only in its \
+         worktree, branch natamux/t-0512-api, maybe not committed. Check for a pull request; with \
+         none, commit and merge any changes yourself. Run natamux task show T-0512."
+    );
+}
+
 #[test]
 fn failed_with_and_without_a_reason() {
     let task = subtask("T-0513", TaskState::Failed);

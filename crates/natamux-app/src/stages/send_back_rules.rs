@@ -48,6 +48,16 @@ pub fn send_back_target(
         .or_else(|| progress.iter().find(current))
 }
 
+/// What the dialog says about the draft comments. `reads`: the picked stage gets them with its
+/// prompt. None with no draft.
+pub fn drafts_note(drafts: usize, reads: bool) -> Option<&'static str> {
+    match (drafts, reads) {
+        (0, _) => None,
+        (_, true) => Some("Your draft comments go along, so a reason is optional."),
+        (_, false) => Some("This stage does not read comments, so your drafts stay here."),
+    }
+}
+
 /// The reason sent with the send back: trimmed, and none when it is empty.
 pub fn send_back_reason(text: &str) -> Option<String> {
     let reason = text.trim();
@@ -136,6 +146,14 @@ mod tests {
         let progress = pipeline();
         assert!(send_back_target(&progress, TaskState::Done).is_none());
         assert!(send_back_target(&progress[..4], TaskState::Review).is_none());
+    }
+
+    #[test]
+    fn says_what_happens_to_the_drafts_only_when_there_are_some() {
+        assert_eq!(drafts_note(0, true), None);
+        assert_eq!(drafts_note(0, false), None);
+        assert!(drafts_note(2, true).is_some_and(|note| note.contains("go along")));
+        assert!(drafts_note(2, false).is_some_and(|note| note.contains("stay here")));
     }
 
     #[test]

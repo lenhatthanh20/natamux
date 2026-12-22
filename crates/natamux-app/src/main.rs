@@ -241,6 +241,7 @@ mod git {
     pub mod languages;
     pub mod move_rules;
     pub mod review_blocks;
+    pub mod review_row;
     pub mod review_rules;
     pub mod rollback_dialog;
     pub mod rollback_rules;
@@ -531,6 +532,7 @@ mod text_view {
 }
 mod workspaces {
     pub mod branches;
+    pub mod docs_comments;
     pub mod docs_list;
     #[cfg(test)]
     mod docs_markdown_golden_tests;

@@ -129,6 +129,32 @@ fn says_that_the_pull_request_of_a_done_subtask_is_not_merged() {
     );
 }
 
+/// Regression test: the line added no word, so the parent took the work as in its branch.
+#[test]
+fn says_where_the_work_of_a_done_subtask_without_a_pull_request_is() {
+    let line = |state: TaskState, workspace: Option<&str>| {
+        let part = task("T-1", "2026-12-01T09:00:00Z", |task| {
+            task.state = state;
+            task.branch = Some("natamux/t-1-part".into());
+            task.workspace = workspace.map(String::from);
+        });
+        let section = subtasks_section(&[part]);
+        section.lines().nth(4).unwrap_or_default().to_string()
+    };
+    assert_eq!(
+        line(TaskState::Done, Some("/w/t-1")),
+        "- T-1 Title of T-1: done, no pull request known to Natamux: its work may be only in its \
+         worktree, branch natamux/t-1-part, maybe not committed. Check for a pull request; with \
+         none, commit and merge any changes yourself"
+    );
+    // The workspace was removed: there is no worktree to name.
+    assert_eq!(line(TaskState::Done, None), "- T-1 Title of T-1: done");
+    assert_eq!(
+        line(TaskState::Running, Some("/w/t-1")),
+        "- T-1 Title of T-1: running"
+    );
+}
+
 #[test]
 fn says_no_subtasks_when_none_is_left() {
     assert_eq!(subtasks_section(&[]), format!("{NOTE}(no subtasks)\n"));

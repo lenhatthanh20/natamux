@@ -6,6 +6,7 @@ use natamux_proto::stages::actions::StageActionInput;
 use natamux_proto::tasks::open_question::AnsweredQuestion;
 use natamux_proto::tasks::task::{Task, TaskChanges};
 use natamux_proto::tasks::template::{TaskTemplate, TemplateInput};
+use natamux_proto::workspaces::review_comments::SendReviewAnswer;
 use natamux_proto::workspaces::workspace::FanOutInput;
 use ui::prelude::*;
 
@@ -62,6 +63,28 @@ impl Dashboard {
             cx,
             |this, task, _| this.take_task(task),
         );
+        self.panel_failed(answer, failure, cx)
+    }
+
+    /// Send back with the draft comments: they are the reason, and are sent once it is accepted.
+    pub fn send_back_with_comments(
+        &mut self,
+        task_id: &str,
+        to: String,
+        reason: Option<String>,
+        failure: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Written<Task> {
+        let Some(source) = self.source.clone() else {
+            return Self::no_daemon();
+        };
+        let answer = self.write(
+            source.send_back_with_comments(task_id, to, reason),
+            true,
+            cx,
+            |this, sent: &SendReviewAnswer, _| this.take_task(&sent.task),
+        );
+        let answer = cx.spawn(async move |_, _| answer.await.map(|sent| sent.task));
         self.panel_failed(answer, failure, cx)
     }
 

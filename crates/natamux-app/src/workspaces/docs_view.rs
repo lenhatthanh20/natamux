@@ -32,13 +32,14 @@ impl DocsTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let editor = match &self.source {
-            Some((editor, _)) => editor.clone(),
-            None => CodeView::plain(true, window, cx).text_box(),
+        let view = match &self.source {
+            Some((view, _)) => view.clone(),
+            None => CodeView::plain(true, window, cx),
         };
+        let editor = view.text_box();
         if self.source.as_ref().is_none_or(|(_, shown)| shown != text) {
             editor.set_text(text.to_owned(), window, cx);
-            self.source = Some((editor.clone(), text.to_owned()));
+            self.source = Some((view, text.to_owned()));
         }
         div()
             .debug_selector(|| "docs-source".into())
@@ -185,6 +186,7 @@ impl DocsTab {
                     })),
             )
         })
+        .children(self.comment_button(name, cx))
         .when(controls.edit, |row| {
             row.child(divider(cx)).child(
                 action_button("docs-edit", "Edit")
@@ -259,7 +261,11 @@ impl DocsTab {
                 self.markdown.set_text(&text, cx);
                 self.markdown.view(window, cx)
             }
-            _ => self.source_view(&text, window, cx),
+            _ => {
+                let source = self.source_view(&text, window, cx);
+                self.take_jump(name, window, cx);
+                source
+            }
         }
     }
 
@@ -294,6 +300,7 @@ impl DocsTab {
             .child(self.header(name, cx))
             .children(line)
             .child(div().flex_1().min_h_0().child(self.body(name, window, cx)))
+            .child(self.review_parts(cx))
             .into_any_element()
     }
 
