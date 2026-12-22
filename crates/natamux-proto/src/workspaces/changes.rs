@@ -219,6 +219,9 @@ pub struct FileDiff {
     pub binary: bool,
     #[serde(default)]
     pub too_large: bool,
+    /// Stands for the content of the file in the working tree, for the viewed marks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_id: Option<String>,
 }
 
 /// The body of `POST /tasks/:id/commit`: the message, trimmed, 1 to `MAX_COMMIT_MESSAGE`.

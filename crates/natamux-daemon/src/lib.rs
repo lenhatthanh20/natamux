@@ -213,6 +213,7 @@ pub mod workspaces {
     pub mod service;
     pub mod setup_script;
     pub mod trash;
+    pub mod viewed_files;
     pub mod symbols {
         pub mod api;
         pub mod blobs;

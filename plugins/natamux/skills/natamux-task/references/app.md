@@ -28,7 +28,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 | **All tasks** | Table, board or progress view, with filters by state and label |
 | **Agents** | Up to 6 agent terminals of different tasks in one grid |
 | **Progress** (rail at the right) | The stages with **Approve**, **Send back**, **Skip**, **Run with a workflow**, **Check on CI** |
-| **Changes** (`2`) | The diff (**Uncommitted**, or **Whole branch** against its base), comments for the agent, commit, **Push**, **Create PR** |
+| **Changes** (`2`) | The diff (**Uncommitted**, or **Whole branch** against its base), files marked as viewed (`Shift+V`), comments for the agent, commit, **Push**, **Create PR** |
 | **History** (`3`) | The commits of the branch |
 | **Docs** (`4`) | The stage files, such as `spec.md`. The user can edit them before approving, or comment on their lines and send the task back with the comments |
 | **Files** | The worktree, with an editor |

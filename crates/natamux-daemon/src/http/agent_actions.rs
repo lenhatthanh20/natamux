@@ -119,6 +119,9 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("DELETE", "tasks/*/terminals/*"),
     ("DELETE", "tasks/*/review-comments/*"),
     ("POST", "tasks/*/review-comments/send-back"),
+    // What the person has read is not for the agent.
+    ("GET", "tasks/*/viewed-files"),
+    ("PUT", "tasks/*/viewed-files"),
     ("DELETE", "tasks/*/workspace"),
     // Fan-out makes top-level tasks and starts their agents.
     ("POST", "tasks/*/fan-out"),

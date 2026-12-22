@@ -34,6 +34,8 @@ GET /subtasks
 GET /attachments
 GET /attachments/a.png
 GET /review-comments
+GET /viewed-files
+PUT /viewed-files
 GET /files
 GET /files/spec.md
 GET /files/shot.png/raw

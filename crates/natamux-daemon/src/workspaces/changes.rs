@@ -32,7 +32,7 @@ use crate::shared::ttl_cache::TtlCache;
 use crate::workspaces::change_lists::{KeptChanges, scope_key};
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 use crate::workspaces::files::{
-    list_folder, read_workspace_file, resolve_inside, write_workspace_file,
+    content_id, list_folder, read_workspace_file, resolve_inside, write_workspace_file,
 };
 use crate::workspaces::kept_files::{KeptFiles, list_key};
 use crate::workspaces::replace;
@@ -165,7 +165,10 @@ impl WorkspaceService {
                 return Ok(kept.diff.clone());
             }
         }
-        let diff = read_file_diff(&workspace, &from, &change)?;
+        // Before the texts: a file that changes between the two reads then counts as changed.
+        let content_id = content_id(&workspace, &change.path);
+        let mut diff = read_file_diff(&workspace, &from, &change)?;
+        diff.content_id = Some(content_id);
         if let Some(stat) = stat {
             let kept = KeptDiff {
                 change,

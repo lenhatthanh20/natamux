@@ -16,6 +16,7 @@ use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAns
 use natamux_proto::workspaces::symbols::{
     DefinitionQuery, IndexState, SymbolList, UsageList, UsageQuery,
 };
+use natamux_proto::workspaces::viewed_files::{MarkViewedInput, ViewedFile, ViewedFileList};
 use natamux_proto::workspaces::workspace::{
     ChangeEntry, ChangeList, CreateWorkspaceInput, DiffStat, DiffStatList, FanOutAnswer,
     FanOutInput, GitGraph, NewWorkspaceInput, PreparingList, PreparingStep, RemoveWorkspaceAnswer,
@@ -155,6 +156,27 @@ pub async fn file_diff(
         scope_query(scope, '&')
     );
     call(config, Method::GET, &path).await
+}
+
+fn viewed_path(task_id: &str) -> String {
+    format!("/tasks/{}/viewed-files", encode(task_id))
+}
+
+/// The files marked as viewed, and which of them changed since.
+pub async fn viewed_files(config: &Config, task_id: &str) -> Result<Vec<ViewedFile>, ClientError> {
+    let list: ViewedFileList = call(config, Method::GET, &viewed_path(task_id)).await?;
+    Ok(list.files)
+}
+
+/// Marks one file as viewed, or takes its mark away. Every mark after it.
+pub async fn mark_viewed(
+    config: &Config,
+    task_id: &str,
+    input: &MarkViewedInput,
+) -> Result<Vec<ViewedFile>, ClientError> {
+    let path = viewed_path(task_id);
+    let list: ViewedFileList = call_with(config, Method::PUT, &path, input).await?;
+    Ok(list.files)
 }
 
 /// The raw bytes of one side of a changed image. 413: too large, 404: that side does not exist.

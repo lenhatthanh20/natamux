@@ -98,6 +98,7 @@ pub struct ChangesView {
     pub(super) sending_now: bool,
     pub(super) sent: Option<Result<(), String>>,
     review: review::Review,
+    viewed: viewed::Viewed,
     moves: moves::Moves,
     pub(super) focus: FocusHandle,
     pub(super) scope_focus: FocusHandle,
@@ -176,6 +177,7 @@ impl ChangesView {
             sending_now: false,
             sent: None,
             review: review::Review::default(),
+            viewed: viewed::Viewed::default(),
             moves: moves::Moves::default(),
             focus: cx.focus_handle(),
             scope_focus: cx.focus_handle().tab_stop(true),
@@ -205,6 +207,7 @@ impl ChangesView {
             self.quote = None;
             self.sent = None;
             self.reset_review();
+            self.viewed = viewed::Viewed::default();
             self.moves.undo.clear();
             self.diff.update(cx, |diff, _| diff.clear());
             self.blame.update(cx, |marks, _| marks.detach());
@@ -253,6 +256,7 @@ impl ChangesView {
     /// keeps what is shown.
     pub fn read_file(&mut self, cx: &mut Context<Self>) {
         self.read_comments(cx);
+        self.read_viewed(cx);
         let (Some(task_id), Some(entry)) = (self.task_id.clone(), self.shown_entry(cx)) else {
             self.file = None;
             return;
@@ -445,6 +449,9 @@ mod kept;
 
 #[path = "changes_rows.rs"]
 mod rows;
+
+#[path = "changes_viewed.rs"]
+mod viewed;
 
 #[path = "changes_boxes.rs"]
 mod boxes;

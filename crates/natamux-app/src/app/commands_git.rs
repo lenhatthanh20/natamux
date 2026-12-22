@@ -59,6 +59,19 @@ pub const GIT_COMMANDS: &[Command] = &[
         &["]"],
         &[CHANGES],
     )),
+    // Not the plain letter: that one jumps to a file by its name in the list.
+    in_workspace(keys(
+        group(
+            command(
+                "diff.viewed",
+                "Mark the shown file as viewed",
+                Category::Workspace,
+            ),
+            SheetGroup::Diff,
+        ),
+        &["Shift+V"],
+        &[CHANGES],
+    )),
     in_workspace(keys(
         group(
             command(

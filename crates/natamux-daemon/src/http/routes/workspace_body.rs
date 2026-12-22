@@ -41,6 +41,9 @@ pub async fn workspace_body_route(
         (&Method::PUT, ["tasks", id, "file"]) => {
             workspace_files::write_file(state, id.to_string(), query, headers, body).await
         }
+        (&Method::PUT, ["tasks", id, "viewed-files"]) => {
+            workspace_files::mark_viewed(state, id.to_string(), body).await
+        }
         (&Method::POST, ["github", "issues", "import"]) => github::import_issues(state, body).await,
         _ => not_found(method.as_str(), &parts.join("/")),
     }

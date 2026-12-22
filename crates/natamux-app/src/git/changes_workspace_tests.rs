@@ -13,6 +13,7 @@ use ui::prelude::*;
 
 use super::super::ChangesView;
 use super::super::scope::ROLLBACK_OFF;
+use super::super::viewed::Mark;
 use crate::app::{fake_daemon, test_views};
 use crate::components::toasts::{Toaster, shown_texts};
 use crate::git::diff_view::DiffEvent;
@@ -46,6 +47,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<ChangesView>, &mut VisualTestContext
         modified: Some(MODIFIED.into()),
         binary: false,
         too_large: false,
+        content_id: None,
     };
     fake.put_change(TASK, diff);
     fake.put_workspace_file(TASK, PATH, MODIFIED.into());
@@ -226,6 +228,42 @@ fn each_task_keeps_its_scope_and_starts_with_uncommitted(cx: &mut TestAppContext
         // Not the uncommitted files under the name of the branch.
         assert_eq!(changes.list, None);
     });
+}
+
+/// The mark of `PATH`, and how many files of the list are viewed.
+fn viewed(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) -> (Option<Mark>, usize) {
+    changes.read_with(cx, |changes, _| {
+        let list = changes.list.as_deref().unwrap_or_default();
+        (changes.viewed.mark(PATH), changes.viewed.count(list))
+    })
+}
+
+fn toggle_viewed(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) {
+    changes.update(cx, |changes, cx| changes.toggle_viewed(cx));
+    settle(cx);
+}
+
+#[gpui::test]
+fn a_viewed_file_is_marked_in_both_scopes_until_it_changes(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    assert_eq!(viewed(&changes, cx), (None, 0));
+
+    toggle_viewed(&changes, cx);
+    assert_eq!(viewed(&changes, cx), (Some(Mark::Viewed), 1));
+    set_scope(&changes, ChangeScope::Branch, cx);
+    assert_eq!(viewed(&changes, cx), (Some(Mark::Viewed), 1));
+    set_scope(&changes, ChangeScope::Uncommitted, cx);
+
+    fake_daemon::shared().edit_change_line(TASK, PATH, 0, "ONE");
+    changes.update(cx, |changes, cx| changes.refresh(cx));
+    settle(cx);
+    assert_eq!(viewed(&changes, cx), (Some(Mark::Changed), 0));
+
+    // The first press marks the new text, the second takes the mark away.
+    toggle_viewed(&changes, cx);
+    assert_eq!(viewed(&changes, cx), (Some(Mark::Viewed), 1));
+    toggle_viewed(&changes, cx);
+    assert_eq!(viewed(&changes, cx), (None, 0));
 }
 
 fn two_merge_bases() -> natamux_client::ClientError {

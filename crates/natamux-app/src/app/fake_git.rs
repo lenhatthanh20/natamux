@@ -34,6 +34,8 @@ pub(super) struct GitState {
     committed: BTreeMap<String, Vec<ChangeEntry>>,
     undo: BTreeMap<String, Vec<ChangeEntry>>,
     reviews: review::ReviewState,
+    /// The marked paths of each task, with the content they had.
+    viewed: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 fn status(code: u16, message: String) -> ClientError {
@@ -215,6 +217,7 @@ impl FakeDaemon {
                 modified: Some(format!("export const a{n} = 2;\n")),
                 binary: false,
                 too_large: false,
+                content_id: None,
             });
         }
     }
@@ -244,6 +247,7 @@ impl FakeDaemon {
                 modified: Some(format!("export const a{n} = 2;\n")),
                 binary: false,
                 too_large: false,
+                content_id: None,
             });
         }
     }
@@ -295,8 +299,10 @@ impl FakeDaemon {
             modified: None,
             binary: false,
             too_large: false,
+            content_id: None,
         });
         diff.status = entry.status;
+        diff.content_id = Some(viewed::content_id(diff.modified.as_deref()));
         Ok(diff)
     }
 
@@ -482,6 +488,9 @@ impl FakeDaemon {
 
 #[path = "fake_review.rs"]
 mod review;
+
+#[path = "fake_viewed.rs"]
+mod viewed;
 
 #[cfg(test)]
 #[path = "fake_git_tests.rs"]

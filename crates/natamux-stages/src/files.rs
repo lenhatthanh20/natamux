@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use natamux_core::js::iso_string;
 use natamux_core::workspaces::safe_write::{copy_inside, write_inside};
-use natamux_store::task_files::{REVIEW_COMMENTS_STORE, STAGE_DIR, archive_dir};
+use natamux_store::task_files::{REVIEW_COMMENTS_STORE, STAGE_DIR, VIEWED_FILES_STORE, archive_dir};
 
 use crate::git::common_dir;
 
@@ -34,13 +34,13 @@ fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
-/// `^[\w-]+(\.[\w-]+)*$`, any extension. Not a temporary file of an atomic write, and not the
-/// review comments store, which shares the archive folder with the stage files.
+/// `^[\w-]+(\.[\w-]+)*$`, any extension. Not a temporary file of an atomic write, and not a
+/// store of the daemon, which shares the archive folder with the stage files.
 fn is_file_name(name: &str) -> bool {
     name.split('.')
         .all(|part| !part.is_empty() && part.chars().all(is_word))
         && !name.ends_with(".tmp")
-        && name != REVIEW_COMMENTS_STORE
+        && ![REVIEW_COMMENTS_STORE, VIEWED_FILES_STORE].contains(&name)
 }
 
 pub fn check_file_name(name: &str) -> Result<&str, StageFileError> {

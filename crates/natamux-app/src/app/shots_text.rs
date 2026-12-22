@@ -171,6 +171,7 @@ fn changed(path: &str, original: Option<String>, modified: Option<String>) -> Fi
         modified,
         binary: false,
         too_large: false,
+        content_id: None,
     }
 }
 

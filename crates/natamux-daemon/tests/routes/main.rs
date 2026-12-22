@@ -50,6 +50,7 @@ mod symbol_usages;
 mod task_events;
 mod task_extras;
 mod tasks;
+mod viewed_files;
 mod workspaces;
 
 use hyper::Method;

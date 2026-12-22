@@ -76,6 +76,24 @@ fn the_reads_of_the_whole_branch_name_their_scope() {
 }
 
 #[test]
+fn marks_a_file_as_viewed_and_takes_the_mark_away() {
+    let body = r#"{"files":[{"path":"a.ts","changed":true}]}"#;
+    let (files, _) = ok("GET /tasks/T-0009/viewed-files", body, |client| {
+        client.viewed_files("T-0009")
+    });
+    assert_eq!(files[0].path, "a.ts");
+    assert!(files[0].changed);
+    let route = "PUT /tasks/T-0009/viewed-files";
+    for (seen, sent_id) in [(Some("abc"), json!("abc")), (None, json!(null))] {
+        let (files, sent) = ok(route, body, |client| {
+            client.mark_viewed("T-0009", "a.ts", seen.map(str::to_owned))
+        });
+        assert_eq!(files.len(), 1);
+        assert_eq!(sent, json!({ "path": "a.ts", "contentId": sent_id }));
+    }
+}
+
+#[test]
 fn reads_what_a_commit_changed() {
     let body = r#"{"patch":"commit abc","truncated":true}"#;
     let (shown, _) = ok("GET /tasks/T-0009/commits/0123abc", body, |client| {

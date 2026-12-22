@@ -58,6 +58,7 @@ mod diff {
                 modified: Some("two\n".to_string()),
                 binary: false,
                 too_large: false,
+                content_id: None,
             }
         );
     }
