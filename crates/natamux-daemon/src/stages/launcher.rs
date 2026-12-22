@@ -330,10 +330,19 @@ impl StageRun {
         let launched = Launched {
             agent: agent.into(),
             at: self.now(),
+            reported: false,
         };
         self.state()
             .launched
             .insert(key(task_id, terminal), launched);
+    }
+
+    /// A hook of the agent in this shell came in, so the agent started here is up. From now on
+    /// only the program in the foreground tells whether it runs (see `agent_runs`).
+    pub fn agent_reported(&self, task_id: &str, terminal: &str) {
+        if let Some(launched) = self.state().launched.get_mut(&key(task_id, terminal)) {
+            launched.reported = true;
+        }
     }
 
     /// A command whose exit code decides the stage, such as the test command.

@@ -389,3 +389,33 @@ fn in_a_group_puts_only_the_resumed_stage_back_when_its_agent_cannot_start() {
     assert_eq!(payload["stage"], "test-spec");
     assert_eq!(payload["reasons"], json!(["No shell"]));
 }
+
+// T-0515 M579: the grace time after a launch is for an agent that still starts. One that already
+// reported and was quit left its shell in front: "Go on" pasted there would run as a command.
+#[test]
+fn starts_the_agent_again_when_it_was_quit_just_after_its_start() {
+    for agent in ["claude-code", "codex"] {
+        let f = Fixture::new();
+        let id = f
+            .created(json!({ "title": "Export tasks", "agent": agent }))
+            .id;
+        let task = f.with_workspace(&id);
+        let pty = last_pty(&f);
+        // It still starts: the shell is in front, and the launch counts.
+        pty.set_program(Some("zsh"));
+        assert!(f.runner.run.agent_runs(&task.id, "1"), "{agent}");
+        // Its hook came in and it ended its turn, then the person quit it.
+        f.runner.run.agent_reported(&task.id, "1");
+        let payload = json!({ "stage": "spec", "sessionId": "s-1" });
+        ev(&f, &task.id, "agent", "agent.finished", payload);
+        assert!(!f.runner.run.agent_runs(&task.id, "1"), "{agent}");
+        let written = pty.written().len();
+
+        resume(&f, &task.id, json!({}));
+
+        let typed = pty.written()[written..].concat();
+        assert!(!typed.contains(GO_ON_PROMPT), "{agent}");
+        assert!(typed.contains("agent-launch-"), "{agent}");
+        assert!(script_has(&f, &task.id, "1", "s-1"), "{agent}");
+    }
+}

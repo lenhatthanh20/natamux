@@ -321,10 +321,11 @@ impl StageRun {
 
     /// A prompt goes into a running agent only. Pasted into a shell, its lines would run as
     /// commands. An agent this daemon started runs while the program in the foreground is not a
-    /// shell, and for a short time after its start. In any other shell a program in the
-    /// foreground counts only when it is a known agent: `sleep` or a dev server is none. Windows
-    /// names no foreground program, so there a known agent under the shell counts. Reads the
-    /// shared process list, at most 2 s old: this runs for every poll of the terminal list.
+    /// shell, and for a short time after its start, until its first hook. In any other shell a
+    /// program in the foreground counts only when it is a known agent: `sleep` or a dev server is
+    /// none. Windows names no foreground program, so there a known agent under the shell counts.
+    /// Reads the shared process list, at most 2 s old: this runs for every poll of the terminal
+    /// list.
     pub fn agent_runs(&self, task_id: &str, terminal: &str) -> bool {
         self.agent_runs_in(task_id, terminal, false)
     }
@@ -344,14 +345,14 @@ impl StageRun {
             state.output_tails.remove(&shell);
             return false;
         }
-        let launched_at = self
+        let launched = self
             .state()
             .launched
             .get(&shell)
-            .map(|launched| launched.at);
+            .map(|launched| (launched.at, launched.reported));
         let program = self.options.terminals.foreground(task_id, terminal);
         let busy = program.as_deref().is_some_and(|program| !is_shell(program));
-        let Some(at) = launched_at else {
+        let Some((at, reported)) = launched else {
             if busy {
                 return self.known_agent_runs(task_id, terminal, fresh);
             }
@@ -364,7 +365,11 @@ impl StageRun {
             return true;
         }
         // Some platforms name only the shell (Windows does), so an agent started here counts.
-        program.is_none() || self.options.windows || self.now() - at < LAUNCH_GRACE_MS
+        // The grace time is for an agent that still starts: one that reported already and left
+        // the foreground has ended, and a prompt pasted now would run as a command.
+        program.is_none()
+            || self.options.windows
+            || (!reported && self.now() - at < LAUNCH_GRACE_MS)
     }
 
     /// Whether the processes of a shell show a known agent. Where they cannot be listed at all,
