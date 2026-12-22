@@ -443,7 +443,10 @@ fn sends_the_model_and_says_which_stages_do_not_get_it() {
     argv.extend(["--model", "opus"]);
     let result = run(&argv, noted);
     assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
-    assert_has(&result.calls[0].json().unwrap(), &json!({ "model": "opus" }));
+    assert_has(
+        &result.calls[0].json().unwrap(),
+        &json!({ "model": "opus" }),
+    );
     assert_eq!(result.stdout, format!("Created T-0002  Part\n{NOTE}\n"));
 
     argv.push("--json");
