@@ -196,6 +196,11 @@ impl HookService {
             .copied()
     }
 
+    /// Whether the hooks of a Codex in this terminal say that its turn has not ended.
+    pub fn codex_works(&self, task_id: &str, terminal: &str) -> bool {
+        self.open_turns.is_open(task_id, terminal)
+    }
+
     /// Called with the shells where an agent runs now. An agent started later in another shell
     /// must not show the state of one that ended there.
     pub fn forget_shells_except(&self, task_id: &str, running: &[String]) {

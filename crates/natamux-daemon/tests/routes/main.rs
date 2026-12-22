@@ -31,6 +31,7 @@ mod mobile_approve;
 mod mobile_changes;
 mod mobile_new_task;
 mod mobile_questions;
+mod mobile_stop;
 mod mobile_terminals;
 mod privacy;
 mod questions;

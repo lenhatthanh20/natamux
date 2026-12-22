@@ -129,8 +129,8 @@ function setup(d) {
   }
   // A new task on screen: no sheet of the old one stays.
   const reset = () => { [yes, back].forEach((s) => { if (!s.busy) s.close(); }); paint(); };
-  return { paint, reset, clear() { reasons.clear(); reset(); } };
+  return { paint, note, reset, clear() { reasons.clear(); reset(); } };
 }
 
-window.NxApprove = { setup };
+window.NxApprove = { setup, sheetOf };
 })();

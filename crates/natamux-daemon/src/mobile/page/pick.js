@@ -16,7 +16,9 @@ function clean(list) {
     .map((x) => ({ name: x.name, stage: str(x.stage), agent: str(x.agent),
       group: GROUPS.includes(x.group) ? x.group : "idle",
       // null: the Mac cannot tell what runs there (Windows); `cuts` then looks for an input area.
-      ...(x.program === null && { program: null }) }))
+      ...(x.program === null && { program: null }),
+      // The Mac can stop the turn that runs there (stop.js).
+      ...(x.stop === true && { stop: true }) }))
     .sort(byNum);
 }
 // Whether the question rules skip an input area of this terminal's screen (prompt.js): an agent runs there,
