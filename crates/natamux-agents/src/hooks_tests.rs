@@ -18,6 +18,8 @@ const STATES: [TaskState; 10] = [
     TaskState::Cancelled,
 ];
 
+const WAITS: [Wait; 3] = [Wait::Hook, Wait::OtherAgent, Wait::Answer];
+
 fn kinds_in(state: TaskState, wait: Wait, signal: Signal) -> Vec<&'static str> {
     plan_signal_events(state, wait, signal, &Map::new())
         .iter()
@@ -232,6 +234,24 @@ fn keeps_waiting_for_an_answer_while_the_agent_works() {
     );
 }
 
+// A subagent's tool is no answer to the permission another subagent asked for. All else ends that
+// wait as any permission wait.
+#[test]
+fn keeps_waiting_while_another_subagent_works() {
+    let kept = kinds_in(TaskState::NeedsInput, Wait::OtherAgent, Signal::Activity);
+    assert!(kept.is_empty());
+    for signal in SIGNALS {
+        if signal != Signal::Activity {
+            assert_eq!(
+                kinds_in(TaskState::NeedsInput, Wait::OtherAgent, signal),
+                kinds_in(TaskState::NeedsInput, Wait::Hook, signal),
+                "{}",
+                signal.as_str()
+            );
+        }
+    }
+}
+
 // After an API error the session lives on, so a tool that runs shows the agent works again.
 #[test]
 fn resumes_a_failed_task_when_the_agent_works_again() {
@@ -255,7 +275,7 @@ fn only_plans_events_the_state_machine_accepts_in_every_state() {
     let steps = legacy_pipeline();
     for (start, wait) in STATES
         .into_iter()
-        .flat_map(|state| [(state, Wait::Hook), (state, Wait::Answer)])
+        .flat_map(|state| WAITS.map(|wait| (state, wait)))
     {
         for signal in SIGNALS {
             let stage = if start == TaskState::Review {

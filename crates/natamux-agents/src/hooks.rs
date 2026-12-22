@@ -175,11 +175,13 @@ fn planned(kind: &'static str, payload: &Map<String, Value>) -> PlannedEvent {
 }
 
 /// Why a task in needs input waits. `Hook`: a permission prompt or an options dialog of the agent;
-/// the agent working again, or ending its turn, ends it. `Answer`: a question in plain text or
-/// `natamux ask`; only the user's answer (a prompt) ends it.
+/// the agent working again, or ending its turn, ends it. `OtherAgent`: the same, but another
+/// subagent of the session asked than the one of this hook, so its work ends nothing. `Answer`: a
+/// question in plain text or `natamux ask`; only the user's answer (a prompt) ends it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wait {
     Hook,
+    OtherAgent,
     Answer,
 }
 
@@ -194,7 +196,7 @@ fn end_turn(
 ) -> Vec<PlannedEvent> {
     match (state, wait) {
         (TaskState::Running, _) => vec![planned(closing, payload)],
-        (TaskState::Idle, _) | (TaskState::NeedsInput, Wait::Hook) => {
+        (TaskState::Idle, _) | (TaskState::NeedsInput, Wait::Hook | Wait::OtherAgent) => {
             vec![planned("agent.resumed", payload), planned(closing, payload)]
         }
         _ => Vec::new(),
@@ -223,7 +225,8 @@ pub fn plan_signal_events(
             _ => Vec::new(),
         },
         // A tool ran, so a permission that was asked for has been answered, or the agent works
-        // again after an API error. A tool after `natamux ask` answers nothing.
+        // again after an API error. A tool after `natamux ask`, or of another subagent than the one
+        // that asked, answers nothing.
         Signal::Activity => match (state, wait) {
             (TaskState::Idle | TaskState::Failed, _) | (TaskState::NeedsInput, Wait::Hook) => {
                 vec![planned("agent.resumed", payload)]
@@ -236,7 +239,7 @@ pub fn plan_signal_events(
             vec![planned("agent.asked", payload)]
         }
         // The turn ended on a question after a hook's wait: the question waits now.
-        Signal::TurnAsked if state == TaskState::NeedsInput && wait == Wait::Hook => vec![
+        Signal::TurnAsked if state == TaskState::NeedsInput && wait != Wait::Answer => vec![
             planned("agent.resumed", payload),
             planned("agent.asked", payload),
         ],

@@ -20,13 +20,13 @@ Four signals are enough to drive every state in the task state machine:
 | The agent ended its turn while the task waits on a hook (a permission, an options dialog) | idle: the wait ended with the turn, as after a denied permission |
 | The agent failed | failed |
 
-Permission and terminal-bell waits return to running after a tool completion hook, or to idle when the turn ends after a denied permission. A before-tool hook can fire before the permission card, so it does not clear a wait. An explicit question (`natamux ask` or a turn that ends on a question) stays waiting until a new prompt arrives, even if other tools run. The daemon reads the wait source from the stage's event log, so it also works after a restart. Unknown waits stay conservative. Each parallel stage keeps its own wait.
+Permission and terminal-bell waits return to running after a tool completion hook, or to idle when the turn ends after a denied permission. A before-tool hook can fire before the permission card, so it does not clear a wait. With Claude Code, a tool of another subagent than the one that asked does not clear it either (see `claude-code-adapter.md`, "Who asked"). An explicit question (`natamux ask` or a turn that ends on a question) stays waiting until a new prompt arrives, even if other tools run. The daemon reads the wait source from the stage's event log, so it also works after a restart. Unknown waits stay conservative. Each parallel stage keeps its own wait.
 
 The regression cases in `crates/natamux-daemon/tests/hook_service/resume_waits.rs` cover these adapter events with synthetic payloads:
 
 | Agent | Submitted answer | Permission or dialog wait | Tool completion |
 |---|---|---|---|
-| Claude Code | `UserPromptSubmit` | `PermissionRequest` | `PostToolUse` |
+| Claude Code | `UserPromptSubmit` | `PermissionRequest` | `PostToolUse`, `PostToolUseFailure` |
 | Codex | `UserPromptSubmit` | `PermissionRequest` | `PostToolUse` |
 | Gemini CLI | `BeforeAgent` | `Notification` (`ToolPermission`) | `AfterTool` |
 | Copilot CLI | `userPromptSubmitted` | `notification` (`permission_prompt`), or terminal bell | `postToolUse` |

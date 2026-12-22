@@ -13,16 +13,18 @@ const TAIL: usize = 64;
 
 /// The current wait of a lane, read from the end of the task's events: `tail(limit)` gives the
 /// last `limit` of them, oldest first. Reads further back only when those do not decide it.
+/// `agent` is the subagent of the hook at hand, when it names one.
 pub(super) fn wait_at_end<E>(
     mut tail: impl FnMut(usize) -> Result<Vec<StoredEvent>, E>,
     stage: &str,
     step: &str,
     terminal: &str,
+    agent: Option<&str>,
 ) -> Result<Wait, E> {
     let mut limit = TAIL;
     loop {
         let events = tail(limit)?;
-        match wait_in(&events, stage, step, terminal) {
+        match wait_in(&events, stage, step, terminal, agent) {
             Ok(wait) => return Ok(wait),
             // Fewer events than asked for: this is the whole log.
             Err(whole) if events.len() < limit => return Ok(whole),
@@ -33,7 +35,13 @@ pub(super) fn wait_at_end<E>(
 
 /// The wait when `events`, the end of a log, decide it. Else, as an error, the wait in case
 /// they are the whole log: an older event may still change it.
-fn wait_in(events: &[StoredEvent], stage: &str, step: &str, terminal: &str) -> Result<Wait, Wait> {
+fn wait_in(
+    events: &[StoredEvent],
+    stage: &str,
+    step: &str,
+    terminal: &str,
+    agent: Option<&str>,
+) -> Result<Wait, Wait> {
     let mut resumed_session = None;
     for (index, stored) in events.iter().enumerate().rev() {
         let event = &stored.event;
@@ -83,13 +91,18 @@ fn wait_in(events: &[StoredEvent], stage: &str, step: &str, terminal: &str) -> R
                 return Ok(Wait::Answer);
             }
             if stored.accepted {
+                // Only two named agents can be told apart: a missing id proves nothing.
+                let held = match (text("agentId"), agent) {
+                    (Some(asked), Some(now)) if asked != now => Wait::OtherAgent,
+                    _ => Wait::Hook,
+                };
                 let Some(resumed) = resumed_session else {
-                    return Ok(Wait::Hook);
+                    return Ok(held);
                 };
                 return match session_of_wait(&events[..=index], stage, terminal) {
                     Session::Named(previous) if previous != resumed => Ok(Wait::Answer),
-                    Session::Older => Err(Wait::Hook),
-                    _ => Ok(Wait::Hook),
+                    Session::Older => Err(held),
+                    _ => Ok(held),
                 };
             }
         } else if stored.accepted && move_of(event).is_some() {
