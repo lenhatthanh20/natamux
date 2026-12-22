@@ -94,6 +94,8 @@ pub struct DetailsPanel {
     pub(super) subtask: TextBox,
     /// The answer box that is open. One at a time; it stays while other tasks show.
     pub(super) answer: Option<questions::AnswerBox>,
+    /// The caret of the answer box in the last draw.
+    answer_focus: Option<FocusHandle>,
     /// The question whose row the next draw brings into view.
     pub(super) seek: Option<String>,
     pub(super) mode: DetailsMode,
@@ -159,6 +161,7 @@ impl DetailsPanel {
             tree_shown: ShowWatch::default(),
             subtask,
             answer: None,
+            answer_focus: None,
             seek: None,
             mode: DetailsMode::Docked,
             pending: None,
@@ -367,6 +370,7 @@ impl Render for DetailsPanel {
             self.read_all(cx);
         }
         self.take_pending(&task, window, cx);
+        self.follow_answer_focus(window, cx);
         self.follow_times(&task, cx);
         let view = self.view(cx);
         let mut context = KeyContext::new_with_defaults();
