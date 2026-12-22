@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
+pub use crate::create_request::{AttachmentUpload, ContextBody, CreateTaskRequest};
 use crate::next_steps::StartWait;
 
 /// One HTTP request to the daemon: the status and body of its answer, or why there is none.
@@ -57,51 +58,6 @@ impl Transport for HttpTransport {
             .map(|(status, body)| (status, body.to_vec()))
             .map_err(|error| error.to_string())
     }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CreateTaskRequest {
-    pub title: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub priority: Option<String>,
-    pub labels: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub agent: Option<String>,
-    pub depends_on: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub context: Option<ContextBody>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub attachments: Option<Vec<AttachmentUpload>>,
-    /// Left out for a subtask; null is the project with the id "default".
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub repo: Option<Option<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parent_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stages: Option<Vec<String>>,
-    /// The terminal of the parent's agent that makes the subtask: its notices go there.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub terminal: Option<String>,
-    /// Gives back the open subtask of the same parent and key instead of making a second one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub key: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct ContextBody {
-    pub source: String,
-    #[serde(rename = "ref")]
-    pub reference: String,
-}
-
-/// A file sent with a new task, as base64.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct AttachmentUpload {
-    pub name: String,
-    pub data: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -266,9 +222,15 @@ impl<T: Transport> DaemonClient<T> {
         field(body, "tasks", "task list")
     }
 
-    pub async fn create_task(&self, request: &CreateTaskRequest) -> Result<Task, String> {
+    /// The new task, and the daemon's note when a stage will not get its model.
+    pub async fn create_task(
+        &self,
+        request: &CreateTaskRequest,
+    ) -> Result<(Task, Option<String>), String> {
         let body = self.call(Method::POST, "/tasks", Some(request)).await?;
-        field(body, "task", "created task")
+        let note = body.as_ref().and_then(|body| body.get("modelNote"));
+        let note = note.and_then(Value::as_str).map(String::from);
+        Ok((field(body, "task", "created task")?, note))
     }
 
     pub async fn list_repos(&self) -> Result<Vec<Repo>, String> {

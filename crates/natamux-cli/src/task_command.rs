@@ -67,6 +67,7 @@ fn task_create(line: &Line) -> Result<Command, UsageError> {
         priority: line.priority()?,
         labels: values.texts("label").unwrap_or_default().to_vec(),
         agent: line.text("agent"),
+        model: line.text("model"),
         depends_on: task_ids(values.texts("depends-on").unwrap_or_default())?,
         context: values.text("context").map(context_option).transpose()?,
         repo: values.text("repo").map(repo_id).transpose()?,

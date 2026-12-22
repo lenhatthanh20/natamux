@@ -38,6 +38,7 @@ const OPTIONS: &[Spec] = &[
     spec("priority", Kind::Text),
     spec("label", Kind::Texts),
     spec("agent", Kind::Text),
+    spec("model", Kind::Text),
     spec("depends-on", Kind::Texts),
     spec("state", Kind::Text),
     spec("source", Kind::Text),

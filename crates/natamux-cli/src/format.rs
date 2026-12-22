@@ -55,6 +55,8 @@ Options:
   --agent <name>        task create: agent that works on the task (with --start, default: the
                         parent's agent); agent start: the agent that takes over the stage
                         (default: the one it has)
+  --model <name>        task create: model of the task's agent; a stage with its own model
+                        or agent keeps that, and the command says so
   --depends-on <id>     task create, task edit: task that must finish first (repeat for more)
   --prompt <text>       agent start: first prompt (default: the task title and notes)
   --task <id>           ask, done: the task (default: NATAMUX_TASK_ID); repo trust,

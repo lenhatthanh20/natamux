@@ -36,6 +36,7 @@ pub struct NewTask {
     pub priority: Option<String>,
     pub labels: Vec<String>,
     pub agent: Option<String>,
+    pub model: Option<String>,
     pub depends_on: Vec<String>,
     pub context: Option<Context>,
     /// Paths of files for the agents to read.

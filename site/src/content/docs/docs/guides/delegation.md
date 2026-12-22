@@ -18,6 +18,7 @@ natamux task create "<title>" --parent <own id> --start --stages context,impleme
 ```
 
 - `--start` makes the subtask's workspace and starts its agent at once. Add `--agent <name>` for another agent than the parent's.
+- `--model <name>` sets the model of the subtask's agent. A stage with its own model or agent keeps it, and the command names those stages.
 - The subtask starts from the parent's branch. Its pull request goes into the parent's branch.
 - Keep `context` in `--stages`. That stage writes the notes of the subtask (`--description`) and the folder of the parent's stage files into its `context.md`. Without it, the subtask's agent gets only the title.
 - Without the `release` stage, no pull request opens by itself. Then the parent's agent merges the branch of the subtask. The default prompts tell the agent of a subtask to commit its work. A prompt of your own must say it too.

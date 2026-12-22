@@ -28,6 +28,7 @@ use crate::privacy::audit;
 use crate::shared::event_bus::task_view;
 use crate::stages::run::EventInput;
 use crate::tasks::errors::{TaskError, TaskResult};
+use crate::tasks::model_note::model_note;
 use crate::tasks::upload::decode_attachments;
 
 /// A new task may bring its attachments in its JSON body, as base64.
@@ -110,7 +111,15 @@ pub async fn create_task(state: Arc<AppState>, body: Option<Value>, who: &Caller
         check_repo(&state, repo.as_deref(), &object)?;
         let files = decode_attachments(&uploads)?;
         let task = state.tasks.create_task(body.as_ref(), &files, true)?;
-        Ok(json!({ "task": to_value(&task) }))
+        let mut made = json!({ "task": to_value(&task) });
+        if task.model.is_some() {
+            let steps = state.tasks.steps_of(&task)?;
+            let trusted = state.stages.run.repo_trusted(&task);
+            if let Some(note) = model_note(&task, &steps, trusted) {
+                made["modelNote"] = json!(note);
+            }
+        }
+        Ok(made)
     })
     .await
 }
