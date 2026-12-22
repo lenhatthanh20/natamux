@@ -3,7 +3,6 @@
 
 use std::path::Path;
 
-pub use natamux_git::commit_push::pull_fast_forward;
 use natamux_git::exec::git;
 pub use natamux_git::exec::{GITHUB_CREDENTIALS, GitError, MAX_OUTPUT_BYTES, with_git_config};
 

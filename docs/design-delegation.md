@@ -487,7 +487,11 @@ to the parent that is not escalated stays open until `natamux reply` records `qu
 - With `--start` it then posts `POST /tasks/<new id>/agent` with the agent. `start_agent` makes the
   workspace first when there is none. Its base is the parent's branch (`local_start` in
   `workspaces/create.rs` already prefers it for a subtask), and the pull request goes into the
-  parent's branch (`publish.rs`).
+  parent's branch (`publish.rs`). When origin has that branch already and the local one is strictly
+  ahead, it is pushed again before the pull request opens, never with force: else the pull request
+  shows the parent's local commits as its own. Diverged, or a push that fails: `workspace.warning`
+  `base-not-pushed` in the subtask's log, and the pull request opens.
+- A dependency on a sibling also brings its work in (6.8).
 - The stage checks of each stage run as for any task: nothing in the stage runner changes.
 
 ### 6.2 Token scope
@@ -507,13 +511,27 @@ In `crates/natamux-daemon/src/http/agent_actions.rs`:
 
 ### 6.3 Cap
 
-`check_parent` (`store_create.rs`) refuses a new subtask when the parent has 5 open subtasks:
+`check_parent` (`store_create.rs`) refuses a new subtask when the parent has `agents.maxOpenSubtasks`
+open subtasks (1 to 20, 5 by default, read from the parent's project):
 
 `T-0500 has 5 open subtasks, the most a task may have. Wait until one is done or cancelled.`
 
 It holds for every caller (app, CLI, agent): one rule in one place, and the sidebar nests subtasks
 under their parent, where more than 5 open rows stop being readable. A cancelled or done subtask
-frees its place.
+frees its place. After the setting was made lower, the text says `more than a task may have`.
+
+`agents.maxRunningAgents` (off by default, 1 to 100) limits the agents at work, over all projects
+(`stages/agent_slots.rs`). A new agent stage of a project with that setting waits while so many
+stages are `running`:
+
+- Idle agents do not count: a parent that ended its turn to wait for its subtasks would hold the
+  slot that they need, for ever.
+- The stage stays `ready`, and its log says why once per wait (`workspace.warning`, `agent-slot`).
+  It starts by itself, the lowest task id first, with the agent a person picked and the reason of a
+  send back. The log entry makes it wait again after a restart.
+- Not held: a stage that goes on after a turn, a resume or a restart, a command stage, and an agent
+  started by hand with a prompt of its own.
+- `POST /tasks/:id/agent` answers `waitsForSlot: true`, and the CLI says so.
 
 ### 6.4 `--stages`
 
@@ -583,6 +601,27 @@ task, the subtask itself and a finished subtask are refused.
 - The daemon never starts a failed subtask again by itself: the parent decides.
 - A start while the setup script of the workspace runs answers `waitsForSetup: true`, and the CLI
   says that the agent starts when the script is done.
+
+### 6.8 The work of other tasks
+
+Before a new agent stage starts, the work it goes on with comes into its tree
+(`stages/subtask_work.rs`, `natamux-git/src/merge.rs`), after the setup script and before the head of
+the stage is read. A resume and a command stage bring in nothing.
+
+| Task | What comes in |
+|---|---|
+| Parent with done subtasks | Its own branch on origin, where their pull requests go |
+| Subtask that depends on a done sibling | `origin/<parent branch>`, then the sibling's local branch unless its pull request is merged. Once per dependency. |
+| The sibling's pull request was closed | Nothing: its work was refused |
+
+- Fast-forward when possible, else a merge commit with git's own message. Never a rebase, a stash or
+  a push. Uncommitted files of a sibling never come along.
+- A merge that is not possible is undone and **never fails the stage**: the agent starts, and a note
+  after its stage prompt names the missing work, the files and the command. The note is made again
+  from the log when the prompt is sent again.
+- Tracked changes that are not committed stop a real merge, and a merge that somebody left open is
+  never touched.
+- The stage is `ready` while the work comes in, so a stop of the daemon starts it again.
 
 ## 7. Feature 4: done summary
 
@@ -676,7 +715,15 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 
 Existing events used with a new payload key: `agent.asked` gets `questionId` when it comes from an
 escalation (source `system`). `agent.failed` gets `lastOutput` and, for a plan limit, `resetsAt`.
-`workspace.warning` gets `kind` (`setup-running`, `setup-failed`) and `code` from the setup script.
+`workspace.warning` gets `kind` (`setup-running`, `setup-failed`) and `code` from the setup script,
+and these kinds, each with the `message` that the activity list shows:
+
+| `kind` | Payload | In log of |
+|---|---|---|
+| `work-merged` | `{ stage, tasks, refs }` | the parent, for a merge commit only; the subtask, for each dependency that is in |
+| `work-not-merged` | `{ stage, tasks, refs, cause, files, moreFiles?, detail? }`, `cause`: `conflict`, `dirty`, `unfinished-merge`, `fetch`, `git` or `closed` | the task that starts |
+| `base-not-pushed` | `{ branch }` | the subtask |
+| `agent-slot` | `{ stage }` | the task that waits |
 
 The app's activity list gets one sentence per new event in `task_events_rules.rs`, for example
 `notice.typed` → the `text`, `question.asked` → `Asked the parent: <message>`.
@@ -685,7 +732,7 @@ The app's activity list gets one sentence per new event in `task_events_rules.rs
 
 | Route or command | New or changed | Agent action | Scope |
 |---|---|---|---|
-| `POST /tasks` | changed: `stages`, `key`; cap 5 | `subtask.create` | Global (handler: subtask of own task) |
+| `POST /tasks` | changed: `stages`, `key`; cap (6.3) | `subtask.create` | Global (handler: subtask of own task) |
 | `POST /tasks/:id/agent` | changed scope | own: `agent.start.own`; direct subtask: `subtask.start` | ChildAct (new) |
 | `POST /tasks/:id/workspace` | changed scope | own: `workspace.create.own`; direct subtask: `subtask.start` | ChildAct (new) |
 | `POST /tasks/:id/questions` | new | `question.ask.own` (new, in `MINIMUM`) | Own |
@@ -828,5 +875,5 @@ they ship.
   may be a hand terminal or gone. It is ignored and the fallback of 3.7 applies.
 - **A subset without `context`.** A subtask with `--stages implement,agent-review` has no `context.md`
   of its own beyond the parent section; its Implement prompt has the title and notes only.
-- **Cap for persons.** The cap of 5 also holds in the app. If owners need more, it can become
-  `agents.maxOpenSubtasks` later.
+- **Turning `agents.maxRunningAgents` off or up** starts the waiting stages at the next event of any
+  task, not at once.

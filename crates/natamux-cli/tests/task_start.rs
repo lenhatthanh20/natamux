@@ -157,6 +157,20 @@ fn says_that_a_start_waits_for_the_setup_script() {
     assert_eq!(printed["id"], "T-0002");
 }
 
+#[test]
+fn says_that_a_start_waits_for_a_free_agent_slot() {
+    let result = run(&START, |call| {
+        if call.url.ends_with("/agent") {
+            return json_reply(json!({ "task": started(), "waitsForSlot": true }));
+        }
+        daemon(Some("gemini"))(call)
+    });
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    let wait = "gemini starts in the terminal of T-0002 when fewer agents work \
+                (agents.maxRunningAgents).";
+    assert_eq!(result.stdout, format!("Created T-0002  Part\n{wait}\n"));
+}
+
 /// L3: `--agent` wins, and the parent is not read.
 #[test]
 fn an_agent_option_wins_over_the_parent() {

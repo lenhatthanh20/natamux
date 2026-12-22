@@ -256,6 +256,14 @@ pub fn settings_json(settings: &ProjectSettings) -> Value {
     if settings.agents.subtask_review_notice {
         agents.insert("subtaskReviewNotice".into(), json!(true));
     }
+    for (key, most) in [
+        ("maxOpenSubtasks", settings.agents.max_open_subtasks),
+        ("maxRunningAgents", settings.agents.max_running_agents),
+    ] {
+        if let Some(most) = most {
+            agents.insert(key.into(), json!(most));
+        }
+    }
     if !settings.agents.programs.is_empty() {
         agents.insert("programs".into(), json!(settings.agents.programs));
     }

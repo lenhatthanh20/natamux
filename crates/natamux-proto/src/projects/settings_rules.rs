@@ -6,7 +6,9 @@ use std::ops::RangeInclusive;
 
 use serde_json::{Map, Value};
 
-use super::agent_settings::{ASK_PARENT_MINUTES, PAUSE_IDLE_MINUTES, SUBTASK_STALL_MINUTES};
+use super::agent_settings::{
+    ASK_PARENT_MINUTES, OPEN_SUBTASKS, PAUSE_IDLE_MINUTES, RUNNING_AGENTS, SUBTASK_STALL_MINUTES,
+};
 use crate::agents::start::LAUNCHABLE_AGENTS;
 use crate::terminals::list::SHELL_PROGRAMS;
 
@@ -50,9 +52,11 @@ pub fn other_settings_problem(raw: &Map<String, Value>) -> Option<String> {
             ("askParentMinutes", (ASK_PARENT_MINUTES, false)),
             ("subtaskIdleMinutes", (SUBTASK_STALL_MINUTES, true)),
             ("subtaskQuietMinutes", (SUBTASK_STALL_MINUTES, true)),
+            ("maxOpenSubtasks", (OPEN_SUBTASKS, false)),
+            ("maxRunningAgents", (RUNNING_AGENTS, true)),
         ] {
             let path = format!("agents.{key}");
-            minutes(agents.get(key), &path, range, &mut found);
+            in_range(agents.get(key), &path, range, &mut found);
         }
         flag(
             agents.get("waitForMergedSubtasks"),
@@ -141,8 +145,8 @@ fn count(value: Option<&Value>, path: &str, found: &mut Vec<String>) {
     }
 }
 
-/// A whole number of minutes in `range`, or 0 (off) when `off` is given.
-fn minutes(
+/// A whole number in `range`, or 0 (off) when `off` is given.
+fn in_range(
     value: Option<&Value>,
     path: &str,
     (range, off): (RangeInclusive<u64>, bool),
@@ -150,10 +154,10 @@ fn minutes(
 ) {
     let before = found.len();
     count(value, path, found);
-    let allowed = |minutes: u64| range.contains(&minutes) || (off && minutes == 0);
+    let allowed = |number: u64| range.contains(&number) || (off && number == 0);
     if found.len() == before
-        && let Some(minutes) = value.and_then(Value::as_u64)
-        && !allowed(minutes)
+        && let Some(number) = value.and_then(Value::as_u64)
+        && !allowed(number)
     {
         let zero = if off { "0 (off) or " } else { "" };
         let (first, last) = (range.start(), range.end());

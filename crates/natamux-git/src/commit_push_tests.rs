@@ -147,43 +147,31 @@ fn fails_with_a_git_error_without_an_origin() {
 }
 
 #[test]
-fn skips_a_branch_with_no_upstream() {
-    let f = fixture();
-    add_worktree(&f);
-    assert_eq!(pull_fast_forward(&f.worktree), Ok(false));
-}
-
-#[test]
-fn brings_in_the_commits_that_were_merged_on_the_remote() {
+fn pushes_again_only_when_the_branch_is_strictly_ahead() {
     let f = fixture();
     let remote = bare_origin(&f);
     add_worktree(&f);
+    let commit = |cwd: &Path, name: &str| {
+        run_git(cwd, &["commit", "--allow-empty", "-m", name]);
+    };
     push_branch(&f.worktree, BRANCH).unwrap();
+    let push = || push_when_ahead(&f.worktree, BRANCH);
+    assert_eq!(push(), Ok(PushedAhead::NothingToPush));
+    let unknown = push_when_ahead(&f.worktree, "natamux/t-0009-unknown");
+    assert_eq!(unknown, Ok(PushedAhead::NothingToPush));
+
+    commit(&f.worktree, "local");
+    assert_eq!(push(), Ok(PushedAhead::Pushed));
+    assert_eq!(rev(&remote, BRANCH), rev(&f.worktree, "HEAD"));
+
     let other = clone_branch(&f, &remote);
-    run_git(&other, &["commit", "--allow-empty", "-m", "merged subtask"]);
+    commit(&other, "merged subtask");
     run_git(&other, &["push", "origin", BRANCH]);
+    assert_eq!(push(), Ok(PushedAhead::NothingToPush));
 
-    assert_eq!(pull_fast_forward(&f.worktree), Ok(true));
-    let subject = run_git(&f.worktree, &["log", "-1", "--format=%s"]);
-    assert_eq!(subject.trim(), "merged subtask");
-}
-
-#[test]
-fn fails_with_a_git_error_when_the_branch_went_another_way() {
-    let f = fixture();
-    let remote = bare_origin(&f);
-    add_worktree(&f);
-    push_branch(&f.worktree, BRANCH).unwrap();
-    let other = clone_branch(&f, &remote);
-    run_git(&other, &["commit", "--allow-empty", "-m", "merged subtask"]);
-    run_git(&other, &["push", "origin", BRANCH]);
-    run_git(
-        &f.worktree,
-        &["commit", "--allow-empty", "-m", "local only"],
-    );
-
-    let error = pull_fast_forward(&f.worktree).unwrap_err();
-    assert!(error.0.starts_with("git pull failed: "), "{error}");
+    commit(&f.worktree, "local again");
+    assert_eq!(push(), Ok(PushedAhead::Diverged));
+    assert_eq!(rev(&remote, BRANCH), rev(&other, "HEAD"));
 }
 
 // A worktree whose `.gitignore` is committed, so `secret.txt` is ignored.

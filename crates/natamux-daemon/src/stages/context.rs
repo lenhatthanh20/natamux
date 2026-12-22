@@ -104,7 +104,7 @@ impl StageRun {
                 workflow: false,
             }
         });
-        self.start_agent(task, stage, prompt_for, false)
+        self.start_agent(task, stage, prompt_for, None)
     }
 
     /// The daemon writes the context of the issue, or of the task itself, then checks it.

@@ -1,4 +1,4 @@
-//! Ports `packages/daemon/src/git/commit-push.ts`: commit, push and pull, the CI snapshot, and the
+//! Ports `packages/daemon/src/git/commit-push.ts`: commit, push and fetch, the CI snapshot, and the
 //! diff that the commit drafter reads.
 
 use std::cell::Cell;
@@ -7,13 +7,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use natamux_core::js::{js_trim, utf16_len};
-use natamux_core::security::{Egress, network_for};
 
 use crate::egress::{RemoteOp, git_remote};
-use crate::exec::{
-    GITHUB_CREDENTIALS, GitError, checked_ref, current_branch, git, with_git_config,
-};
-use crate::graph::FIELD;
+use crate::exec::{GITHUB_CREDENTIALS, GitError, checked_ref, git, with_git_config};
+use crate::graph::{FIELD, is_ancestor, no_such_remote_branch};
 use crate::repair::with_fetch_lock;
 use crate::rollback::path_batches;
 
@@ -21,7 +18,7 @@ use crate::rollback::path_batches;
 pub const NOTHING_TO_COMMIT: &str =
     "There is nothing to commit. The workspace matches its last commit.";
 
-/// A push or a pull can take a while, but one that hangs must not hold the stage forever.
+/// A push or a fetch can take a while, but one that hangs must not hold the stage forever.
 const PUSH_TIMEOUT: Duration = Duration::from_secs(2 * 60);
 
 /// What `commit_all` and `read_commit_diff` fail with: git, or `NothingToCommitError`.
@@ -77,7 +74,7 @@ pub fn commit_all(worktree: &Path, message: &str) -> Result<CommitResult, Commit
 /// A remote call to origin: when git asks for a password for github.com, it asks the GitHub CLI,
 /// which uses GH_TOKEN or the login of `gh auth login`. Helpers that are set up already come
 /// first. Under egress `allowlist` the URL is checked first (`crate::egress`).
-pub(crate) fn remote(
+fn remote(
     worktree: &Path,
     op: RemoteOp,
     args: &dyn Fn(&str, bool) -> Vec<String>,
@@ -90,7 +87,7 @@ pub(crate) fn remote(
     Ok(())
 }
 
-pub(crate) fn owned(args: &[&str]) -> Vec<String> {
+fn owned(args: &[&str]) -> Vec<String> {
     args.iter().map(|arg| arg.to_string()).collect()
 }
 
@@ -126,46 +123,49 @@ pub fn push_branch(worktree: &Path, branch: &str) -> Result<(), GitError> {
     Ok(())
 }
 
-/// Brings in the new commits of the branch's upstream, such as the merged pull requests of
-/// subtasks. False when the branch has no upstream. Fails when the two went different ways.
-pub fn pull_fast_forward(worktree: &Path) -> Result<bool, GitError> {
-    with_fetch_lock(worktree, || pull_locked(worktree))
+/// Fetches branch `name` of origin into `origin/<name>`, also when origin's branch was rewritten.
+pub(crate) fn fetch_branch(worktree: &Path, name: &str) -> Result<(), GitError> {
+    let name = checked_ref(name)?;
+    let refspec = format!("+refs/heads/{name}:refs/remotes/origin/{name}");
+    with_fetch_lock(worktree, || {
+        remote(worktree, RemoteOp::Fetch, &|to, _| {
+            owned(&["fetch", "--quiet", "--no-tags", to, &refspec])
+        })
+    })
 }
 
-fn pull_locked(worktree: &Path) -> Result<bool, GitError> {
-    if run(worktree, &["rev-parse", "--abbrev-ref", "@{upstream}"]).is_err() {
-        return Ok(false);
+/// What `push_when_ahead` did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PushedAhead {
+    Pushed,
+    /// Origin has every commit of the branch.
+    NothingToPush,
+    /// Each side has commits that the other lacks: not pushed.
+    Diverged,
+}
+
+/// Pushes local commits of `branch` that origin does not have yet. Never a force push.
+pub fn push_when_ahead(worktree: &Path, branch: &str) -> Result<PushedAhead, GitError> {
+    let local = format!("refs/heads/{}", checked_ref(branch)?);
+    if run(worktree, &["rev-parse", "--quiet", "--verify", &local]).is_err() {
+        return Ok(PushedAhead::NothingToPush);
     }
-    if network_for(worktree).egress != Egress::Allowlist {
-        remote(worktree, RemoteOp::Fetch, &|_, _| {
-            owned(&["pull", "--ff-only", "--quiet"])
-        })?;
-        return Ok(true);
+    match fetch_branch(worktree, branch) {
+        // Deleted on origin after an earlier push.
+        Err(error) if no_such_remote_branch(&error) => {}
+        Err(error) => return Err(error),
+        Ok(()) => {
+            let remote = format!("refs/remotes/origin/{branch}");
+            if is_ancestor(worktree, &local, &remote) {
+                return Ok(PushedAhead::NothingToPush);
+            }
+            if !is_ancestor(worktree, &remote, &local) {
+                return Ok(PushedAhead::Diverged);
+            }
+        }
     }
-    // Under the allowlist: a fetch of the checked URL, then a fast-forward to what came.
-    let branch = current_branch(worktree).unwrap_or_default();
-    let name = run(
-        worktree,
-        &["config", "--get", &format!("branch.{branch}.remote")],
-    )?;
-    let merge = run(
-        worktree,
-        &["config", "--get", &format!("branch.{branch}.merge")],
-    )?;
-    let (name, merge) = (js_trim(&name).to_string(), js_trim(&merge).to_string());
-    let short = merge.strip_prefix("refs/heads/").unwrap_or(&merge);
-    let refspec = format!("+{merge}:refs/remotes/{name}/{short}");
-    // Only the pinned call runs here; it sets its own credential helper.
-    git_remote(
-        worktree,
-        RemoteOp::Fetch,
-        &name,
-        &|to, _| owned(&["fetch", "--quiet", to, &refspec]),
-        Some(PUSH_TIMEOUT),
-        &[],
-    )?;
-    run(worktree, &["merge", "--ff-only", "--quiet", "FETCH_HEAD"])?;
-    Ok(true)
+    push_branch(worktree, branch)?;
+    Ok(PushedAhead::Pushed)
 }
 
 static INDEX_COUNTER: AtomicUsize = AtomicUsize::new(0);

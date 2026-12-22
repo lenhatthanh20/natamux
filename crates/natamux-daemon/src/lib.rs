@@ -147,6 +147,7 @@ pub mod terminals {
 }
 pub mod stages {
     pub mod act;
+    mod agent_slots;
     mod branch_path;
     pub mod ci_approval;
     pub mod context;
@@ -162,6 +163,7 @@ pub mod stages {
     pub mod shells;
     mod shells_finish;
     pub mod stage_tickets;
+    mod subtask_work;
 }
 pub mod start;
 pub mod start_privacy;

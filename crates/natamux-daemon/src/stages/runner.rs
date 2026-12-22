@@ -86,6 +86,7 @@ impl StageRun {
                 // A deleted subtask no longer holds its parent.
                 self.close_all_freed_shells();
                 self.start_waiting();
+                self.start_waiting_for_slot();
             }
             DaemonMessage::TaskCreated { task } => self.on_created(task),
             DaemonMessage::TaskUpdated {
@@ -147,6 +148,9 @@ impl StageRun {
         let ended = task.state.is_finished();
         if ended && !RECORD_ONLY_EVENT_TYPES.contains(&event.kind.as_str()) {
             self.finish(&task.id, true);
+        }
+        if !RECORD_ONLY_EVENT_TYPES.contains(&event.kind.as_str()) {
+            self.start_waiting_for_slot();
         }
         if ended && let Some(parent_id) = &task.parent_id {
             self.close_freed_shells(parent_id);
@@ -357,6 +361,7 @@ impl StageRun {
         }
         let result = self.start_stage_once(task_id, stage, cause);
         self.state().starting.remove(&starting);
+        self.queue_for_slot(task_id);
         result
     }
 
@@ -370,14 +375,13 @@ impl StageRun {
         match stage.kind {
             StageKind::Context => self.start_context(&task, stage),
             StageKind::Agent => {
-                let resumed = cause.is_some_and(|cause| cause.kind == "agent.resumed");
                 let prompt_for = self.prompt_of(&task, stage, cause);
-                self.start_agent(&task, stage, prompt_for, resumed)
+                self.start_agent(&task, stage, prompt_for, cause)
             }
             StageKind::Testing => match &stage.command {
                 None => {
                     let prompt_for = self.prompt_of(&task, stage, None);
-                    self.start_agent(&task, stage, prompt_for, false)
+                    self.start_agent(&task, stage, prompt_for, None)
                 }
                 Some(command) => self.start_command(&task, stage, command),
             },

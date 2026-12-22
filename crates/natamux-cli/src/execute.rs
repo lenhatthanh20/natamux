@@ -18,7 +18,7 @@ use crate::format::{
     format_event_log, format_event_result, format_task, format_task_list, format_workspace_created,
     format_workspace_removed,
 };
-use crate::next_steps::{Receipt, setup_next};
+use crate::next_steps::Receipt;
 use crate::run::{Env, Io};
 use crate::subtasks_view::{list_subtasks, show_task};
 
@@ -372,7 +372,7 @@ async fn start_agent<T: Transport>(
         .client
         .start_agent(id, agent, prompt, base, branch)
         .await?;
-    let next = waits.then(|| setup_next(agent, id));
+    let next = waits.map(|wait| wait.next(agent, id));
     let receipt = Receipt {
         task: &task,
         next: next.as_deref(),

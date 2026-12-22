@@ -76,7 +76,7 @@ fn the_blockers_are_what_the_list_versions_give() {
             waiting_on: waiting_on(&task, &all),
             open_subtasks: open_subtasks(&task, &all),
             unmerged_subtasks: Vec::new(),
-            done_subtask: false,
+            done_subtasks: Vec::new(),
         }
     );
     assert_eq!(blockers.open_subtasks, [child.id]);

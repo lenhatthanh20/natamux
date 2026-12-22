@@ -149,7 +149,7 @@ Add a subtask in one of these ways:
 - **Add subtask…** in the row menu of a task. A subtask has no such item.
 - `natamux task create "Part A" --parent T-0001`. An agent can use this to split its work. Without `--repo`, the subtask is in the project of the parent. Add `--start` to make its workspace and start its agent at once (the parent's agent, unless `--agent` names another), and `--stages implement,agent-review` to run only those stages of the project, in its order.
 
-A task has at most 5 open subtasks. A sixth is refused until one is done or cancelled.
+A task has at most 5 open subtasks, or as many as [`agents.maxOpenSubtasks`](/docs/reference/configuration/#agents) says. One more is refused until one is done or cancelled.
 
 For the whole flow, with notices to the parent, questions and summaries, see [Delegate work to subtasks](/docs/guides/delegation/).
 
@@ -165,8 +165,9 @@ The parent waits for its open subtasks, as it does for [dependencies](#dependenc
 - The next stage of the parent starts when the last open subtask is done or cancelled, or is deleted.
 - A stage that is already running keeps running. A stage that resumes after a restart does not wait.
 - A stage shell with `endShell: true` stays open while a subtask made from that terminal is open. It closes when the last one ends.
-- Before the agent starts, if a subtask is done, Natamux runs `git pull --ff-only` in the worktree of the parent. This brings in the merged work. A branch with no upstream is not pulled.
-- If the pull fails, the stage fails with `Could not pull the work of the subtasks: <git message>`. Fix the branch, then retry.
+- Before the agent starts, if a subtask is done, Natamux fetches the parent's branch from `origin` and merges it into the worktree of the parent. This brings in the merged work, also when the branch has local commits.
+- If the merge is not possible, Natamux undoes it and the stage starts anyway. The activity list and the prompt of the agent say what is missing and how to bring it in.
+- A subtask that depends on another subtask of the same parent gets the work of that one in the same way.
 
 ## The Needs you list
 

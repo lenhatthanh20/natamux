@@ -7,11 +7,9 @@ use std::time::{Duration, Instant};
 use natamux_core::js::js_trim;
 
 use crate::branches::branch_exists;
-use crate::commit_push::{owned, remote};
-use crate::egress::RemoteOp;
+use crate::commit_push::fetch_branch;
 use crate::exec::{GitError, checked_ref, current_branch, git};
 use crate::graph::{has_remote, is_ancestor, no_such_remote_branch};
-use crate::repair::with_fetch_lock;
 
 /// A hook or a signing program that waits for a person must not hold the start of an agent.
 const MERGE_TIMEOUT: Duration = Duration::from_secs(2 * 60);
@@ -139,7 +137,7 @@ fn merge_one(
             if !has_remote(worktree, "origin") {
                 return Ok(MergeOutcome::NotOnOrigin);
             }
-            match fetch(worktree, name, &work) {
+            match fetch_branch(worktree, name) {
                 Err(error) if no_such_remote_branch(&error) => {
                     return Ok(MergeOutcome::NotOnOrigin);
                 }
@@ -180,15 +178,6 @@ fn merge_one(
         Ok(()) => Ok(MergeOutcome::Merged),
         Err(error) => Err(undo(worktree, error, started.elapsed() >= timeout)),
     }
-}
-
-fn fetch(worktree: &Path, name: &str, tracking: &str) -> Result<(), GitError> {
-    let refspec = format!("+refs/heads/{name}:{tracking}");
-    with_fetch_lock(worktree, || {
-        remote(worktree, RemoteOp::Fetch, &|to, _| {
-            owned(&["fetch", "--quiet", "--no-tags", to, &refspec])
-        })
-    })
 }
 
 fn merge_is_open(worktree: &Path) -> bool {

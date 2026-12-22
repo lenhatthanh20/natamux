@@ -35,6 +35,7 @@ use crate::shared::scheduler::Scheduler;
 use crate::stages::runner::StageRunner;
 use crate::tasks::errors::TaskError;
 use crate::tasks::service::{TaskService, TaskServiceOptions, is_task_ended};
+use crate::tasks::store::Store;
 use crate::terminals::isolation::Isolation;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::terminals::open_shells::OpenShells;
@@ -332,6 +333,14 @@ pub(super) fn task_store(config: &Config) -> std::io::Result<TaskStore> {
     });
     let versions = Arc::clone(&repos);
     tasks.set_version_of(Arc::new(move |repo| versions.stages_version(repo)));
+    let limits = Arc::clone(&repos);
+    let set_limits = |store: &mut Store| {
+        store.subtask_limit_of = Some(Arc::new(move |repo| {
+            limits.settings_of(repo).agents.open_subtasks_limit()
+        }));
+        Ok(())
+    };
+    tasks.with(set_limits).map_err(io_error)?;
     tasks.init().map_err(io_error)?;
     // The task service is made after the projects, which count its workspaces.
     let listing = tasks.clone();

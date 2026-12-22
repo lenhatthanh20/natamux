@@ -277,6 +277,8 @@ pub async fn start_agent(
         let mut answer = json!({ "task": to_value(&task) });
         if state.stages.run.waits_for_setup(&id) {
             answer["waitsForSetup"] = json!(true);
+        } else if state.stages.run.waits_for_slot(&id) {
+            answer["waitsForSlot"] = json!(true);
         }
         Ok(answer)
     })

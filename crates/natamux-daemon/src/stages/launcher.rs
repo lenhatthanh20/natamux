@@ -15,11 +15,10 @@ use natamux_proto::projects::repo_trust::UNTRUSTED_REASON;
 use natamux_proto::stages::actions::STAGE_TICKET_ENV;
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::stages::terminal_lane::free_terminal;
-use natamux_proto::tasks::task::{Task, TaskState};
-use natamux_stages::actions::{lane_state, send_back_reason};
+use natamux_proto::tasks::task::Task;
+use natamux_stages::actions::send_back_reason;
 use natamux_stages::checks::current_head;
 use natamux_stages::files::exclude_stage_dir;
-use natamux_stages::git::pull_fast_forward;
 use natamux_stages::prompts::stage_prompt;
 use serde_json::{Map, Value, json};
 
@@ -42,6 +41,20 @@ pub struct Prompt {
 }
 
 pub type PromptFor = Box<dyn Fn(&str) -> Prompt + Send + Sync>;
+
+/// What `stage.started` says besides the stage and its terminal.
+fn start_facts(head: Option<String>, prompt: Option<&Prompt>, agent: &str) -> Map<String, Value> {
+    let mut facts = Map::new();
+    facts.insert("head".into(), json!(head));
+    if let Some(prompt) = prompt.filter(|prompt| !prompt.missing.is_empty()) {
+        facts.insert("missingSkills".into(), json!(prompt.missing));
+        facts.insert("agent".into(), json!(agent));
+    }
+    if prompt.is_some_and(|prompt| prompt.workflow) {
+        facts.insert("workflow".into(), json!(true));
+    }
+    facts
+}
 
 impl StageRun {
     /// The stage's terminal is pinned in the event: lookups use it until the stage starts again.
@@ -156,25 +169,16 @@ impl StageRun {
         task: &Task,
         stage: &Stage,
         prompt_for: PromptFor,
-        resumed: bool,
+        cause: Option<&TaskEvent>,
     ) -> StageResult<()> {
+        let resumed = cause.is_some_and(|cause| cause.kind == "agent.resumed");
         let Some(workspace) = task.workspace.clone() else {
             self.state().waiting_for_workspace.insert(task.id.clone());
             return Ok(());
         };
-        // The agent may not start before the tasks it depends on are done, nor a new stage
-        // before the open subtasks, whose work it goes on with. The stage stays ready and starts
-        // when they are.
         // As the old list read: a failed read holds nothing back.
         let blockers = self.options.tasks.blockers(task).unwrap_or_default();
-        let depends = !blockers.waiting_on.is_empty();
-        if depends || (!resumed && self.waits_for_subtasks(task, &blockers)) {
-            self.state().waiting_for_tasks.insert(task.id.clone());
-            // The list is gone after a restart, which waits again for a ready stage only: a
-            // draft may be one that nobody started.
-            if depends && lane_state(task, &self.step_of(task)?, &stage.id) == TaskState::Draft {
-                self.apply_system(&task.id, "task.readied", json!({ "stage": stage.id }))?;
-            }
+        if self.held_by_tasks(task, stage, &blockers, resumed)? {
             return Ok(());
         }
         let chosen = self.state().chosen_agents.get(&task.id).cloned();
@@ -184,13 +188,16 @@ impl StageRun {
         if self.held_by_setup(task, stage)? {
             return Ok(());
         }
+        let Some(_slot) = self.take_slot(task, stage, cause, resumed)? else {
+            return Ok(());
+        };
         let workspace = Path::new(&workspace);
         let _ = exclude_stage_dir(workspace);
-        // Before the head is read, so the stage's own commits do not count the pulled ones.
-        let pull_error = if resumed {
-            None
+        // Before the head is read, so the stage's own commits do not count what comes in.
+        let work = if resumed {
+            self.work_told_before(task, stage)
         } else {
-            self.pull_subtasks(workspace, blockers.done_subtask)
+            self.bring_in_work(task, stage, workspace, &blockers.done_subtasks)?
         };
         let head = current_head(workspace);
         let own = stage_agent(stage);
@@ -210,43 +217,21 @@ impl StageRun {
             None
         };
         let prompt = (!running && session.is_none()).then(|| prompt_for(&agent));
-        let mut extra = Map::new();
-        extra.insert("head".into(), json!(head));
-        if let Some(prompt) = prompt.as_ref().filter(|prompt| !prompt.missing.is_empty()) {
-            extra.insert("missingSkills".into(), json!(prompt.missing));
-            extra.insert("agent".into(), json!(agent));
-        }
-        if prompt.as_ref().is_some_and(|prompt| prompt.workflow) {
-            extra.insert("workflow".into(), json!(true));
-        }
+        let extra = start_facts(head, prompt.as_ref(), &agent);
         if !self.mark_started(task, stage, extra)? || running {
             return Ok(());
         }
-        if let Some(error) = pull_error {
-            let reason = format!("Could not pull the work of the subtasks: {error}");
-            return self.fail_stage(&task.id, &stage.id, &reason);
-        }
-        let text = prompt.map(|prompt| prompt.text).unwrap_or_default();
+        self.log_work(&task.id, &work);
+        let text = prompt.map(|prompt| work.add_note(prompt.text));
         self.launch(
             &task.id,
             &stage.id,
             &agent,
             &terminal,
-            &text,
+            &text.unwrap_or_default(),
             session.as_deref(),
             &own,
         )
-    }
-
-    /// Merged subtasks are in the remote copy of the task's branch: the stage goes on with them.
-    /// Gives git's message when the pull fails.
-    fn pull_subtasks(&self, workspace: &Path, done: bool) -> Option<String> {
-        if !done {
-            return None;
-        }
-        pull_fast_forward(workspace)
-            .err()
-            .map(|error| error.to_string())
     }
 
     /// Gives the prompt to the agent that runs in the terminal, else starts the agent there.

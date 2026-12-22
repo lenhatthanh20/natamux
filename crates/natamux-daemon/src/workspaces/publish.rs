@@ -1,22 +1,27 @@
 //! `workspace-publish.ts`: takes the work of a workspace out: its commits, the pushes of its
 //! branch, its pull request, and the draft of a commit message.
 
+use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use natamux_agents::custom::agent_kind;
 use natamux_git::changes::list_changes;
 use natamux_git::commit_drafter::{AgentRun, DraftInput, MAX_DIFF_CHARS, draft_commit_message};
-use natamux_git::commit_push::{commit_all, push_branch, read_commit_diff};
+use natamux_git::commit_push::{
+    PushedAhead, commit_all, push_branch, push_when_ahead, read_commit_diff,
+};
 use natamux_git::gh::create_pull_request;
 use natamux_git::graph::has_remote_branch;
 use natamux_proto::projects::repo_trust::UNTRUSTED_REASON;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::workspaces::changes::{CommitMessageDraft, DraftSource};
+use natamux_stages::subtask_work::cut_detail;
 use serde_json::json;
 
 use crate::workspaces::draft_agent::{DraftPick, first_draft_agent, pick_draft_agent};
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 use crate::workspaces::service::WorkspaceService;
+use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
 
 /// What a draft that runs gives the callers that waited for it. The error is kept as its status,
 /// code and text, since `WorkspaceError` cannot be copied.
@@ -211,12 +216,13 @@ impl WorkspaceService {
                 None => None,
             };
             let workspace = self.workspace_of(task_id)?;
-            // The base of a pull request must be on the remote. Pushed only once: after a subtask
-            // is merged, the local copy is behind origin and a push would be refused.
-            if let Some(base) = &base
-                && !has_remote_branch(&workspace, base)?
-            {
-                push_branch(&workspace, base)?;
+            // The base of a pull request must be on the remote.
+            if let Some(base) = &base {
+                if has_remote_branch(&workspace, base)? {
+                    self.push_base_again(task_id, &workspace, base)?;
+                } else {
+                    push_branch(&workspace, base)?;
+                }
             }
             // Node opens the issue of the body first; when that fails, no pull request is opened.
             let body = (self.pull_request_body)(&pushed)?;
@@ -233,6 +239,25 @@ impl WorkspaceService {
                 .tasks
                 .record_git(task_id, "pr.opened", json!({ "url": url }))?)
         })
+    }
+
+    /// A subtask cut from a parent with local commits carries them: without them on origin, its
+    /// pull request shows them as its own. It opens also when this push is not possible.
+    fn push_base_again(&self, task_id: &str, workspace: &Path, base: &str) -> WorkspaceResult<()> {
+        let why = match push_when_ahead(workspace, base) {
+            Ok(PushedAhead::Pushed | PushedAhead::NothingToPush) => return Ok(()),
+            Ok(PushedAhead::Diverged) => {
+                "it and its copy on origin went different ways".to_string()
+            }
+            Err(error) => cut_detail(&error.to_string()),
+        };
+        let message = format!(
+            "{base} was not pushed: {why}. The pull request may show commits of the parent"
+        );
+        let warning = json!({ "kind": "base-not-pushed", "branch": base, "message": message });
+        self.tasks
+            .record_event(task_id, WORKSPACE_WARNING_EVENT, warning, "system")?;
+        Ok(())
     }
 
     fn push_now(&self, task_id: &str) -> WorkspaceResult<Task> {

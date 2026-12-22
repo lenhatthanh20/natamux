@@ -61,7 +61,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--label <name>` | `task create`, `task edit` | A label, normalised to lower case. Up to 10 labels of up to 24 characters. Repeat for more. `task edit` keeps labels the task already has, even over these limits |
 | `--agent <name>` | `task create`, `agent start` | The agent that works on the task, or the agent to start (default for `agent start`: `claude-code`; for `task create --start` with `--parent`: the parent's agent) |
 | `--depends-on <id>` | `task create`, `task edit` | A task that must finish first. Repeat for more |
-| `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks. Without `--repo`, it is in the project of the parent |
+| `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks ([`agents.maxOpenSubtasks`](/docs/reference/configuration/#agents)). Without `--repo`, it is in the project of the parent |
 | `--parent <id>` | `task list` | Only the subtasks of this task, with their stage, summary and the ids of their unanswered questions |
 | `--start` | `task create` | Make the task's workspace and start its agent at once. A subtask starts from the parent's branch. Without `--parent`, `--agent` is required. If the start fails, the task stays and the error says how to start it |
 | `--stages <ids>` | `task create` | Only these steps of the project, in project order, such as `implement,agent-review` in the default pipeline. A group or branch id takes the whole group or branch. The id of a stage inside a group or branch takes only that stage |
