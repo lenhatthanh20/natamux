@@ -18,6 +18,9 @@ const NOT_FOUND: [&str; 4] = [
 /// rows into one line.
 const QUOTE_CHARS: usize = 200;
 
+/// In the name of the script that starts an agent.
+const LAUNCH_SCRIPT: &str = "agent-launch";
+
 /// How much of the output goes with a failure: lines, and UTF-16 units of all of them.
 const OUTPUT_LINES: usize = 3;
 const OUTPUT_UNITS: usize = 300;
@@ -171,9 +174,25 @@ impl BellScan {
     }
 }
 
-/// The last line of the text with words in it, without escapes and cut for a reason.
+/// The text after the line that started the agent. What comes before is the shell's: its prompt,
+/// and the launch line that it echoes. The echo has the name of the launch script and the quote
+/// that ends it, with line breaks in it where the terminal wraps.
+fn after_launch(plain: &str) -> &str {
+    let (mut compact, mut ends) = (String::new(), Vec::new());
+    for (at, c) in plain.char_indices().filter(|(_, c)| !c.is_whitespace()) {
+        compact.push(c);
+        ends.resize(compact.len(), at + c.len_utf8());
+    }
+    let echo = compact.rmatch_indices(LAUNCH_SCRIPT).find_map(|(at, _)| {
+        let end = at + compact[at..].find(['\'', ':'])?;
+        compact[at..=end].ends_with(".sh'").then_some(end)
+    });
+    echo.map_or(plain, |end| &plain[ends[end]..])
+}
+
+/// The last line of the agent with words in it, without escapes and cut for a reason.
 pub fn last_line(text: &str) -> Option<String> {
-    without_escapes(text)
+    after_launch(&without_escapes(text))
         .split(['\r', '\n'])
         .map(js_trim)
         .rfind(|line| !line.is_empty())
@@ -184,10 +203,10 @@ pub fn last_line(text: &str) -> Option<String> {
 /// knows, and not the line that started the agent.
 pub fn last_output(text: &str) -> Option<String> {
     let plain = without_escapes(text);
-    let lines: Vec<&str> = plain
+    let lines: Vec<&str> = after_launch(&plain)
         .split(['\r', '\n'])
         .map(js_trim)
-        .filter(|line| !line.is_empty() && !line.contains("agent-launch"))
+        .filter(|line| !line.is_empty() && !line.contains(LAUNCH_SCRIPT))
         .collect();
     let last = lines[lines.len().saturating_sub(OUTPUT_LINES)..].join("\n");
     let clean = redact_text(&last).replace(|c: char| c.is_control() && c != '\n', "");
@@ -249,8 +268,28 @@ mod tests {
         assert!(!found.contains("0123456789"), "{found}");
 
         assert_eq!(last_output(". '/d/agent-launch-T-1.sh'\r\n"), None);
+        assert_eq!(last_line("me ~ % . '/d/agent-launch-T-1.sh'\r\n"), None);
         let long = last_output(&"x".repeat(1000)).unwrap();
         assert_eq!(long.len(), OUTPUT_UNITS);
+    }
+
+    /// Regression test: the cause of an agent that ended at once had the shell's prompt and the
+    /// launch line in it. zsh wraps a long line with a space and a carriage return.
+    #[test]
+    fn the_last_output_has_no_prompt_and_no_launch_line() {
+        for echo in [
+            ". '/d/agent-launch-T-1.sh'",
+            ". '/d/agent-launch-T-1.sh'\r\nme ~/work\r\n% . '/d/agent-launch-T-1.sh'",
+            ". '/d/agent-l \raunch-T-1-2.s\r\nh'",
+        ] {
+            let text = format!("me ~/work\r\n% {echo}\r\nError: no login\r\n");
+            let found = last_output(&text);
+            assert_eq!(found.as_deref(), Some("Error: no login"), "{echo}");
+            assert_eq!(last_line(&text), found, "{echo}");
+        }
+        // The shell names the script in an error too: the lines before it are the agent's.
+        let text = ". '/d/agent-launch-T-1.sh'\r\none\r\n/d/agent-launch-T-1.sh:1: it's bad\r\n";
+        assert_eq!(last_output(text).as_deref(), Some("one"));
     }
 
     #[test]

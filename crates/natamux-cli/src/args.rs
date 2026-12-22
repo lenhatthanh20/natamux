@@ -66,6 +66,7 @@ const OPTIONS: &[Spec] = &[
     spec("port", Kind::Text),
     spec("host", Kind::Texts),
     spec("escalate", Kind::Flag),
+    spec("all", Kind::Flag),
     spec("start", Kind::Flag),
     spec("stages", Kind::Text),
     spec("key", Kind::Text),

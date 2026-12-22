@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::notice_messages::add_messages;
 use natamux_stages::notice_terminal::recorded_terminal;
 use natamux_stages::notices::{
     Act, AgentHere, NOTICE_TYPED, Owed, answer_waited_for, baseline_payload, decide, fold,
@@ -20,6 +21,10 @@ use serde_json::Value;
 
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::shared::scheduler::{Scheduler, TimerId};
+
+#[path = "notices_tick.rs"]
+mod tick;
+pub use tick::Stalls;
 
 /// How long the owner's last key holds a line.
 pub const HOLD_MS: u64 = 3_000;
@@ -69,6 +74,8 @@ pub struct NoticeOptions {
     pub shells: Arc<dyn NoticeShells>,
     pub tasks: Arc<dyn NoticeTasks>,
     pub data_dir: PathBuf,
+    /// None: no notices of stalled subtasks, and no tick.
+    pub stalls: Option<Stalls>,
 }
 
 #[derive(Default)]
@@ -76,6 +83,7 @@ struct State {
     subscription: Option<u64>,
     /// The hold timer of each receiver (3.3).
     timers: HashMap<String, TimerId>,
+    tick: Option<TimerId>,
     /// One lock per receiver: derive, decide, act and record happen under it.
     gates: HashMap<String, Arc<Mutex<()>>>,
     stopped: bool,
@@ -128,6 +136,7 @@ impl NoticeQueue {
         for receiver in receivers {
             self.later(&receiver);
         }
+        self.arm();
     }
 
     /// No try runs after this. Waits for a try that holds a receiver's lock, so a typed line is
@@ -142,6 +151,7 @@ impl NoticeQueue {
             for (_, timer) in state.timers.drain() {
                 self.options.scheduler.cancel(timer);
             }
+            self.options.scheduler.clear(&mut state.tick);
             state.gates.values().cloned().collect()
         };
         for gate in gates {
@@ -208,7 +218,8 @@ impl NoticeQueue {
         };
         let events = tasks.events(receiver);
         let subtasks = self.with_events(receiver);
-        let owed = owed_of(&task, &events, &subtasks);
+        let mut owed = owed_of(&task, &events, &subtasks);
+        self.add_stalls(&mut owed, &events, &subtasks);
         if owed.is_empty() {
             return;
         }
@@ -234,6 +245,13 @@ impl NoticeQueue {
         {
             self.try_at(receiver, at);
             return;
+        }
+        if act == Act::Record && !task.state.is_finished() {
+            // No agent is there to read it: a message waits for the next one.
+            owed.messages.clear();
+            if owed.is_empty() {
+                return;
+            }
         }
         self.act(receiver, &terminal, act, &owed);
     }
@@ -342,11 +360,12 @@ impl NoticeQueue {
     }
 }
 
-/// What a receiver is owed: answers as a subtask, notices and questions as a parent.
+/// What a receiver is owed: answers and messages as a subtask, notices and questions as a parent.
 fn owed_of(task: &Task, events: &[StoredEvent], subtasks: &[(Task, Vec<StoredEvent>)]) -> Owed {
     let mut owed = Owed::default();
     if task.parent_id.is_some() {
         owed.extend(owed_for_subtask(task, events));
+        add_messages(&mut owed, task, events);
     }
     if !subtasks.is_empty() {
         owed.extend(owed_for_parent(events, subtasks));

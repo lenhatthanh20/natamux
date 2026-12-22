@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use crate::agents::custom_agents::save_custom_agents;
 use crate::agents::errors::AgentError;
+use crate::agents::parent_verbs::note_start;
 use crate::http::agent_rules::Caller;
 use crate::http::body::{DEFAULT_BODY_LIMIT, read_body};
 use crate::http::errors::{
@@ -226,7 +227,21 @@ pub async fn post_hook(
     }
 }
 
-pub async fn start_agent(state: Arc<AppState>, id: String, body: Option<Value>) -> Answer {
+/// The parent task whose agent acts on its subtask `id`; None: the owner, or the task's own agent.
+/// `refusal` let only the agent of the direct parent through.
+pub(super) fn parent_of_call(who: &Caller, id: &str) -> Option<String> {
+    match who {
+        Caller::Agent(own) if own != id => Some(own.clone()),
+        _ => None,
+    }
+}
+
+pub async fn start_agent(
+    state: Arc<AppState>,
+    id: String,
+    body: Option<Value>,
+    who: &Caller,
+) -> Answer {
     let id = match task_id_param(&id) {
         Ok(id) => id,
         Err(error) => return zod_answer(&error),
@@ -239,6 +254,7 @@ pub async fn start_agent(state: Arc<AppState>, id: String, body: Option<Value>) 
     if !is_launchable(&agent) {
         return stage_error(&StageError::Agent(AgentError::Unknown(agent)));
     }
+    let parent = parent_of_call(who, &id);
     stage_answer(StatusCode::OK, move || {
         let workspaces = Arc::clone(&state.workspaces);
         let make = || {
@@ -255,7 +271,14 @@ pub async fn start_agent(state: Arc<AppState>, id: String, body: Option<Value>) 
             .stages
             .run
             .start_by_hand(&id, &agent, prompt.as_deref(), Some(&make))?;
-        Ok(json!({ "task": to_value(&task) }))
+        if let Some(parent) = &parent {
+            note_start(&state.tasks, &id, &agent, parent);
+        }
+        let mut answer = json!({ "task": to_value(&task) });
+        if state.stages.run.waits_for_setup(&id) {
+            answer["waitsForSetup"] = json!(true);
+        }
+        Ok(answer)
     })
     .await
 }

@@ -4,12 +4,14 @@ use std::sync::{Arc, OnceLock};
 
 use natamux_agents::custom::custom_agent;
 use natamux_core::js::parse_iso_millis;
+use natamux_core::privacy::redact::redact_text;
 use serde_json::{Map, Value, json};
 
 use super::{Job, START_BELL_MS, has_hooks};
 use crate::agents::agent_exit::{is_error, stage_left};
 use crate::agents::failure_cause::{ResetOf, plan_limit};
 use crate::agents::lane_report::{RESUME_FAILED, report_lane};
+use crate::agents::launch_text::quoted;
 use crate::agents::runner::AgentLaunch;
 use crate::tasks::records::ActivityOptions;
 use crate::tasks::service::TaskService;
@@ -80,6 +82,7 @@ impl Worker {
                 if self.reported_since(&task_id, at) {
                     return;
                 }
+                let line = quoted(&redact_text(&line));
                 let reason = format!(
                     "The agent did not start: \"{line}\". Install {}, or {}, then start the agent \
                      again.",
@@ -91,7 +94,13 @@ impl Worker {
                     json!({
                         "source": "system",
                         "type": "agent.failed",
-                        "payload": { "reason": reason, "terminal": launch.terminal },
+                        // `quote`: the terminal's part of the reason. The notice to a parent
+                        // puts it in the data frame.
+                        "payload": {
+                            "reason": reason,
+                            "quote": line,
+                            "terminal": launch.terminal,
+                        },
                     }),
                 );
             }
@@ -171,7 +180,7 @@ impl Worker {
             return;
         };
         let reason = format!("agent exited with code {code}");
-        self.failed(task_id, launch, &reason, Some(&stage), output);
+        self.failed(task_id, launch, (&reason, None), Some(&stage), output);
     }
 
     /// Asks the owner about a stage whose agent went on with its session and ended at once.
@@ -203,17 +212,20 @@ impl Worker {
 
     /// `agent.failed` with the last lines of the terminal. A plan limit in them goes first in the
     /// reason, with its reset time: starting the agent again before then changes nothing. The
-    /// lines themselves stay out of the reason, which is typed to the parent of a subtask.
+    /// lines themselves stay out of the reason. `quote`: the line of the terminal that it quotes.
     fn failed(
         &self,
         task_id: &str,
         launch: &AgentLaunch,
-        reason: &str,
+        (reason, quote): (&str, Option<&str>),
         stage: Option<&str>,
         output: Option<String>,
     ) {
         let mut payload = Map::new();
         payload.insert("reason".into(), json!(reason));
+        if let Some(quote) = quote {
+            payload.insert("quote".into(), json!(quote));
+        }
         payload.insert("terminal".into(), json!(launch.terminal));
         if let Some(stage) = stage {
             payload.insert("stage".into(), json!(stage));
@@ -242,14 +254,16 @@ impl Worker {
         line: Option<&str>,
         output: Option<String>,
     ) {
-        let said = line.map_or(String::new(), |line| format!(": \"{line}\""));
+        let line = line.map(redact_text);
+        let quote = line.as_deref();
+        let said = quote.map_or(String::new(), |line| format!(": \"{line}\""));
         let reason = format!(
             "The agent ended right after it started{said}. Read {} for the cause (sign-in, \
              version, {}), fix it, then start the agent again.",
             terminal_label(&launch.terminal),
             launch_hint(launch)
         );
-        self.failed(task_id, launch, &reason, None, output);
+        self.failed(task_id, launch, (&reason, quote), None, output);
     }
 
     fn apply(&self, task_id: &str, input: Value) {

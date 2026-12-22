@@ -11,6 +11,9 @@ pub const START_NEXT: &str =
 
 pub const REPLY_NEXT: &str = "Sent; typed at its next idle.";
 
+/// `task tell`, after the ids it is queued for.
+pub const QUEUED_NEXT: &str = "Typed at the next idle of its agent.";
+
 /// `task create --start` with an agent token that may not start a subtask: nothing is made.
 pub const START_REFUSED: &str = "Strict mode does not let this agent start a subtask, so nothing was made. Ask the owner to grant subtask.start, or create without --start.";
 
@@ -25,6 +28,11 @@ pub fn made_next(id: &str) -> String {
 /// `reason`: the daemon's "T-0003 waits for T-0002 to be done".
 pub fn waits_next(reason: &str) -> String {
     format!("{reason}. It starts by itself then.")
+}
+
+/// The start waits for the setup script of the workspace it made.
+pub fn setup_next(agent: &str, id: &str) -> String {
+    format!("{agent} starts in the terminal of {id} when the setup script is done.")
 }
 
 /// `--key` gave back a subtask that has a workspace, so an earlier call reached its start.

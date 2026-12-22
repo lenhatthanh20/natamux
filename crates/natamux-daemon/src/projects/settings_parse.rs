@@ -245,6 +245,17 @@ pub fn settings_json(settings: &ProjectSettings) -> Value {
     if settings.agents.wait_for_merged_subtasks {
         agents.insert("waitForMergedSubtasks".into(), json!(true));
     }
+    for (key, minutes) in [
+        ("subtaskIdleMinutes", settings.agents.subtask_idle_minutes),
+        ("subtaskQuietMinutes", settings.agents.subtask_quiet_minutes),
+    ] {
+        if let Some(minutes) = minutes {
+            agents.insert(key.into(), json!(minutes));
+        }
+    }
+    if settings.agents.subtask_review_notice {
+        agents.insert("subtaskReviewNotice".into(), json!(true));
+    }
     let mut json = json!({
         "stages": stages,
         "context": { "sources": sources },

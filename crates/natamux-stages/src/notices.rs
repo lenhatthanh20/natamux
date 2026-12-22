@@ -13,12 +13,10 @@ use natamux_proto::terminals::text::plain_text;
 use serde_json::{Value, json};
 
 use crate::data_frame::data_frame;
+use crate::notice_pieces::{cancelled_by_parent, cut, failed_text, framed, of_kind, text_of};
 use crate::subtasks_section::{pr_name, pr_note};
 
 pub const NOTICE_TYPED: &str = "notice.typed";
-
-/// The longest reason or summary in a notice, in characters.
-pub const MAX_PIECE_CHARS: usize = 200;
 
 const JOINER: &str = " | ";
 
@@ -29,14 +27,17 @@ pub struct Pair {
     pub mark: u64,
     /// Done with an open pull request: the parent is owed one more line when it merges.
     pub pr_open: bool,
+    /// The turn a stall notice told the parent about (`notice_stalls`).
+    pub stalled: Option<u64>,
 }
 
-/// One piece of the line: a notice (its subtask id), a question or an answer (its question id).
+/// One piece of the line: a notice (its subtask id), a question or an answer (its question id),
+/// or a message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Piece {
     pub id: String,
     pub text: String,
-    /// Notices: the mark. Questions and answers: the seq of their event.
+    /// Notices: the mark. The others: the seq of their event.
     pub order: u64,
 }
 
@@ -45,19 +46,24 @@ pub struct Owed {
     pub notices: Vec<Piece>,
     pub questions: Vec<Piece>,
     pub answers: Vec<Piece>,
+    pub messages: Vec<Piece>,
     /// The current pair of every subtask, for the next `notice.typed`.
     pub pairs: BTreeMap<String, Pair>,
 }
 
 impl Owed {
     pub fn is_empty(&self) -> bool {
-        self.notices.is_empty() && self.questions.is_empty() && self.answers.is_empty()
+        self.notices.is_empty()
+            && self.questions.is_empty()
+            && self.answers.is_empty()
+            && self.messages.is_empty()
     }
 
     pub fn extend(&mut self, other: Owed) {
         self.notices.extend(other.notices);
         self.questions.extend(other.questions);
         self.answers.extend(other.answers);
+        self.messages.extend(other.messages);
         self.pairs.extend(other.pairs);
     }
 }
@@ -125,16 +131,6 @@ pub fn decide(state: TaskState, agent: AgentHere, answer_waited_for: bool) -> Ac
     }
 }
 
-fn text_of<'a>(stored: &'a StoredEvent, name: &str) -> Option<&'a str> {
-    stored.event.payload.get(name)?.as_str()
-}
-
-fn of_kind<'a>(events: &'a [StoredEvent], kind: &'a str) -> impl Iterator<Item = &'a StoredEvent> {
-    events
-        .iter()
-        .filter(move |stored| stored.event.kind == kind)
-}
-
 pub fn mark_of(events: &[StoredEvent]) -> u64 {
     events
         .iter()
@@ -151,11 +147,12 @@ fn pair_of(task: &Task, events: &[StoredEvent]) -> Pair {
         state: task.state.name().into(),
         mark: mark_of(events),
         pr_open: task.state == TaskState::Done && task.has_open_pull_request(),
+        stalled: None,
     }
 }
 
 /// The ids every `notice.typed` of a log lists under `name`.
-fn listed(events: &[StoredEvent], name: &str) -> HashSet<String> {
+pub(crate) fn listed(events: &[StoredEvent], name: &str) -> HashSet<String> {
     of_kind(events, NOTICE_TYPED)
         .filter_map(|stored| stored.event.payload.get(name)?.as_array())
         .flatten()
@@ -168,7 +165,19 @@ fn pair_in(payload: &Value) -> Option<Pair> {
         state: payload.get("state")?.as_str()?.into(),
         mark: payload.get("mark")?.as_u64()?,
         pr_open: payload.get("prOpen").and_then(Value::as_bool) == Some(true),
+        stalled: payload.get("stalled").and_then(Value::as_u64),
     })
+}
+
+/// The pairs of the newest `notice.typed` of a parent, by subtask id.
+pub(crate) fn last_pairs(parent_events: &[StoredEvent]) -> BTreeMap<String, Pair> {
+    of_kind(parent_events, NOTICE_TYPED)
+        .last()
+        .and_then(|stored| stored.event.payload.get("subtasks")?.as_object())
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, pair)| Some((id.clone(), pair_in(pair)?)))
+        .collect()
 }
 
 /// A notice is owed in these states only.
@@ -184,16 +193,16 @@ pub fn owed_for_parent(
     parent_events: &[StoredEvent],
     subtasks: &[(Task, Vec<StoredEvent>)],
 ) -> Owed {
-    let newest = of_kind(parent_events, NOTICE_TYPED)
-        .last()
-        .and_then(|stored| stored.event.payload.get("subtasks"));
+    let newest = last_pairs(parent_events);
     let seen_questions = listed(parent_events, "questions");
     let mut owed = Owed::default();
     for (task, events) in subtasks {
         let pair = pair_of(task, events);
-        let last = newest.and_then(|subtasks| pair_in(subtasks.get(&task.id)?));
+        let last = newest.get(&task.id);
         let same = |last: &Pair| last.state == pair.state && last.mark == pair.mark;
-        let text = if told(task.state) && !last.as_ref().is_some_and(same) {
+        let known = last.is_some_and(same)
+            || (task.state == TaskState::Cancelled && cancelled_by_parent(events));
+        let text = if told(task.state) && !known {
             Some(notice_text(task, events))
         } else if last.is_some_and(|last| last.pr_open) {
             merged_text(task)
@@ -256,7 +265,7 @@ pub fn owed_for_subtask(subtask: &Task, events: &[StoredEvent]) -> Owed {
 }
 
 /// The questions to the parent in a subtask's log with no answer that closes them, by id.
-fn open_questions(events: &[StoredEvent]) -> Vec<(String, &StoredEvent)> {
+pub(crate) fn open_questions(events: &[StoredEvent]) -> Vec<(String, &StoredEvent)> {
     of_kind(events, "question.asked")
         .filter(|stored| text_of(stored, "to") == Some("parent"))
         .filter_map(|stored| Some((text_of(stored, "id")?.to_string(), stored)))
@@ -300,27 +309,6 @@ pub fn answer_waited_for(events: &[StoredEvent], owed: &Owed) -> bool {
         .is_some_and(|id| owed.answers.iter().any(|answer| answer.id == id))
 }
 
-/// Cut to MAX_PIECE_CHARS characters, the last one an ellipsis.
-pub fn cut(text: &str) -> String {
-    let text = text.trim();
-    if text.chars().count() <= MAX_PIECE_CHARS {
-        return text.into();
-    }
-    let mut kept: String = text.chars().take(MAX_PIECE_CHARS - 1).collect();
-    kept.push('…');
-    kept
-}
-
-/// The text of a subtask's event: in the data frame, unless the daemon or the owner wrote it. An
-/// escalated question comes from the daemon, but in the agent's words.
-fn framed(id: &str, stored: &StoredEvent, text: &str) -> String {
-    if stored.event.source == "agent" || text_of(stored, "questionId").is_some() {
-        data_frame(id, text)
-    } else {
-        text.into()
-    }
-}
-
 /// The first reason of a failed check: the daemon's line, then the output of the check command,
 /// which runs the subtask's own code. The reason of a failed CI run has a workflow name, from a
 /// file on the subtask's own branch.
@@ -352,19 +340,7 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
                 });
             format!("Subtask {id} done{}. {summary}{show}", pr_note(task))
         }
-        TaskState::Failed => {
-            let reason = events
-                .iter()
-                .rev()
-                .find(|stored| {
-                    matches!(stored.event.kind.as_str(), "agent.failed" | "stage.failed")
-                })
-                .and_then(|stored| Some((stored, stored.event.failure_reason()?)))
-                .map_or(String::new(), |(stored, reason)| {
-                    format!(": {}", framed(id, stored, &cut(reason)))
-                });
-            format!("Subtask {id} failed at {stage}{reason}. {show}")
-        }
+        TaskState::Failed => failed_text(task, events),
         TaskState::Cancelled => format!("Subtask {id} cancelled. {show}"),
         TaskState::NeedsInput => {
             let question = events
@@ -410,8 +386,8 @@ pub fn answer_text(question_id: &str, who: &str, answer: &str) -> String {
     format!("Answer to {question_id} from {who}: {answer}")
 }
 
-/// The one line (3.4): notices (oldest mark first), questions, answers, joined by ` | `, with no
-/// escapes and no line breaks.
+/// The one line (3.4): notices (oldest mark first), questions, answers, messages, joined by ` | `,
+/// with no escapes and no line breaks.
 pub fn fold(owed: &Owed) -> String {
     let mut notices: Vec<&Piece> = owed.notices.iter().collect();
     notices.sort_by_key(|piece| piece.order);
@@ -419,6 +395,7 @@ pub fn fold(owed: &Owed) -> String {
         .into_iter()
         .chain(&owed.questions)
         .chain(&owed.answers)
+        .chain(&owed.messages)
         .map(|piece| piece.text.as_str())
         .collect();
     let line = pieces
@@ -436,6 +413,9 @@ fn pairs_value(pairs: &BTreeMap<String, Pair>) -> Value {
             if pair.pr_open {
                 value["prOpen"] = json!(true);
             }
+            if let Some(turn) = pair.stalled {
+                value["stalled"] = json!(turn);
+            }
             (id.clone(), value)
         })
         .collect();
@@ -448,13 +428,17 @@ fn ids(pieces: &[Piece]) -> Vec<&str> {
 
 /// The payload of the `notice.typed` that records `owed`, typed or not as `how` says.
 pub fn typed_payload(owed: &Owed, how: &str) -> Value {
-    json!({
+    let mut payload = json!({
         "subtasks": pairs_value(&owed.pairs),
         "questions": ids(&owed.questions),
         "answers": ids(&owed.answers),
         "text": fold(owed),
         "how": how,
-    })
+    });
+    if !owed.messages.is_empty() {
+        payload["messages"] = json!(ids(&owed.messages));
+    }
+    payload
 }
 
 /// The first-start record of a parent (3.6): every subtask's current pair, every old question to
@@ -481,7 +465,7 @@ pub fn baseline_payload(subtasks: &[(Task, Vec<StoredEvent>)]) -> Value {
 
 #[cfg(test)]
 #[path = "notices_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "notices_text_tests.rs"]

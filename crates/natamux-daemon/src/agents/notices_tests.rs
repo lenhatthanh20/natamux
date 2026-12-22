@@ -236,6 +236,7 @@ pub(super) fn queue_of(
         shells,
         tasks,
         data_dir: dir.0.clone(),
+        stalls: None,
     })
 }
 

@@ -530,6 +530,7 @@ fn fails_the_task_when_the_agent_ends_with_an_error_right_after_its_start() {
     );
     assert!(reason.contains("Read Terminal 1"), "{reason}");
     assert!(reason.contains("NATAMUX_CURSOR_ARGS"), "{reason}");
+    assert_eq!(failed.payload["quote"], "Error: not authenticated");
 }
 
 #[test]

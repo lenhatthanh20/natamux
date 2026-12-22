@@ -103,6 +103,12 @@ pub fn agent_decision(
     };
     let action = match (scope, target) {
         (Scope::Global, _) => action,
+        (Scope::ChildOnly, Some(id)) => {
+            if id == own || !is_child(id) {
+                return Err(Some(action));
+            }
+            action
+        }
         (_, Some(id)) if id == own => action,
         (Scope::Child, Some(id)) => {
             if !is_child(id) {
@@ -175,7 +181,10 @@ pub async fn refusal(
     parts: &[&str],
     own: &str,
 ) -> Option<Answer> {
-    let child_act = matches!(classify(method, parts), Some((_, Scope::ChildAct)));
+    let child_act = matches!(
+        classify(method, parts),
+        Some((_, Scope::ChildAct | Scope::ChildOnly))
+    );
     let is_child = match parts {
         ["tasks", id, ..] if *id != own && (*method == Method::GET || child_act) => {
             let (state, id, own) = (Arc::clone(state), id.to_string(), own.to_string());
@@ -261,6 +270,22 @@ mod tests {
         assert!(!may(Method::POST, "/tasks/T-2/push"));
         assert!(!may(Method::POST, "/tasks/T-2/fan-out"));
         assert!(!may(Method::POST, "/tasks/T-1/fan-out"));
+    }
+
+    /// Only the parent tells or cancels, never the subtask itself, and in Strict mode each needs
+    /// its own grant.
+    #[test]
+    fn tells_and_cancels_a_direct_subtask_only() {
+        for (verb, grant) in [("tell", "subtask.tell"), ("cancel", "subtask.cancel")] {
+            let path = |id: &str| format!("/tasks/{id}/{verb}");
+            assert!(may(Method::POST, &path("T-2")), "{verb}");
+            assert!(!may(Method::POST, &path("T-1")), "{verb}");
+            assert!(!may(Method::POST, &path("T-3")), "{verb}");
+            assert!(!strict_may(&["subtask.start"], Method::POST, &path("T-2")));
+            assert!(strict_may(&[grant], Method::POST, &path("T-2")), "{verb}");
+            assert!(!strict_may(&[grant], Method::POST, &path("T-3")), "{verb}");
+        }
+        assert!(!may(Method::DELETE, "/tasks/T-2"));
     }
 
     #[test]

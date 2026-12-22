@@ -6,7 +6,7 @@ use crate::command::{Command, NewTask};
 use crate::daemon::{ContextBody, CreateTaskRequest, DaemonClient, Transport};
 use crate::execute::{Ctx, output, project_of, read_attachments, terminal_of};
 use crate::next_steps::{
-    Receipt, START_NEXT, START_REFUSED, made_before_next, made_next, waits_next,
+    Receipt, START_NEXT, START_REFUSED, made_before_next, made_next, setup_next, waits_next,
 };
 
 /// Why `take_parent_agent` stopped the command.
@@ -131,18 +131,27 @@ async fn start_created<T: Transport>(
     }
     // The daemon makes the workspace from the parent's branch first, then launches.
     let started = cx.client.start_agent(id, agent, None, None, None).await;
+    let and_here = |next: String| {
+        if here {
+            format!("{next} {START_NEXT}")
+        } else {
+            next
+        }
+    };
     match started {
-        Ok(started) => {
+        Ok((started, true)) => {
+            let next = and_here(setup_next(agent, id));
+            print_receipt(&started, "", Some(&next), json, cx);
+            Ok(())
+        }
+        Ok((started, false)) => {
             let line = format!("Started {agent} in the terminal of {}\n", started.id);
             print_receipt(&started, &line, here.then_some(START_NEXT), json, cx);
             Ok(())
         }
         // Not a failure: the stage starts once the tasks it depends on are done.
         Err(reason) if reason.starts_with(&format!("{id} waits for ")) => {
-            let mut next = waits_next(&reason);
-            if here {
-                next = format!("{next} {START_NEXT}");
-            }
+            let next = and_here(waits_next(&reason));
             print_receipt(created, "", Some(&next), json, cx);
             Ok(())
         }

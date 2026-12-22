@@ -1,5 +1,6 @@
-//! `POST /tasks/:id/questions` and `POST /tasks/:id/answers`: a subtask asks its parent, the
-//! parent or the owner answers (design-delegation 5.1, 5.4).
+//! What a subtask and its parent say to each other: `POST /tasks/:id/questions` and
+//! `POST /tasks/:id/answers` (design-delegation 5.1, 5.4), `POST /tasks/:id/tell` and
+//! `POST /tasks/:id/cancel` (6.7).
 
 use std::sync::Arc;
 
@@ -7,11 +8,30 @@ use hyper::StatusCode;
 use natamux_core::tasks::inputs::task_id_param;
 use serde_json::{Value, json};
 
+use crate::agents::parent_verbs;
 use crate::agents::question_rules::{Ask, By, QuestionError};
+use crate::http::agent_rules::Caller;
 use crate::http::errors::{
     Answer, error_answer, internal_error, json_answer, task_error, zod_answer,
 };
+use crate::http::routes::agents::parent_of_call;
 use crate::http::server::AppState;
+
+/// The four routes, by the last word of their address.
+pub async fn route(
+    state: Arc<AppState>,
+    verb: &str,
+    id: String,
+    body: Option<Value>,
+    who: &Caller,
+) -> Answer {
+    match verb {
+        "questions" => ask(state, id, body, who.is_agent()).await,
+        "answers" => answer(state, id, body, who.is_agent()).await,
+        "tell" => tell(state, id, body, who).await,
+        _ => cancel(state, id, who).await,
+    }
+}
 
 fn text(body: &Option<Value>, key: &str) -> Option<String> {
     body.as_ref()?.get(key)?.as_str().map(str::to_string)
@@ -43,7 +63,7 @@ async fn run(
 }
 
 /// The asking task is `id`; the question goes to its parent.
-pub async fn ask(state: Arc<AppState>, id: String, body: Option<Value>, by_agent: bool) -> Answer {
+async fn ask(state: Arc<AppState>, id: String, body: Option<Value>, by_agent: bool) -> Answer {
     let id = match task_id_param(&id) {
         Ok(id) => id,
         Err(error) => return zod_answer(&error),
@@ -67,12 +87,7 @@ pub async fn ask(state: Arc<AppState>, id: String, body: Option<Value>, by_agent
 }
 
 /// `id` is the parent. An agent token answers as the parent, the user token as the owner.
-pub async fn answer(
-    state: Arc<AppState>,
-    id: String,
-    body: Option<Value>,
-    by_agent: bool,
-) -> Answer {
+async fn answer(state: Arc<AppState>, id: String, body: Option<Value>, by_agent: bool) -> Answer {
     let id = match task_id_param(&id) {
         Ok(id) => id,
         Err(error) => return zod_answer(&error),
@@ -83,6 +98,34 @@ pub async fn answer(
     run(StatusCode::OK, move || {
         let answered = state.questions.answer(&id, &question, &answer, by)?;
         Ok(json!({ "answered": answered.answered, "by": answered.by }))
+    })
+    .await
+}
+
+/// `id` is the subtask. Its parent's agent or the owner sends it a message.
+async fn tell(state: Arc<AppState>, id: String, body: Option<Value>, who: &Caller) -> Answer {
+    let id = match task_id_param(&id) {
+        Ok(id) => id,
+        Err(error) => return zod_answer(&error),
+    };
+    let parent = parent_of_call(who, &id);
+    let message = text(&body, "text").unwrap_or_default();
+    run(StatusCode::CREATED, move || {
+        parent_verbs::tell(&state.tasks, &id, &message, parent.as_deref())?;
+        Ok(json!({ "queued": true }))
+    })
+    .await
+}
+
+async fn cancel(state: Arc<AppState>, id: String, who: &Caller) -> Answer {
+    let id = match task_id_param(&id) {
+        Ok(id) => id,
+        Err(error) => return zod_answer(&error),
+    };
+    let parent = parent_of_call(who, &id);
+    run(StatusCode::OK, move || {
+        let task = parent_verbs::cancel(&state.tasks, &id, parent.as_deref())?;
+        Ok(json!({ "task": task }))
     })
     .await
 }

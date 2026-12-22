@@ -2,9 +2,11 @@
 //! them: `<path>: <message>`, joined by "; ".
 //! The rules of `stages` are in `stages/pipeline_rules.rs`.
 
+use std::ops::RangeInclusive;
+
 use serde_json::{Map, Value};
 
-use super::repo::{ASK_PARENT_MINUTES, PAUSE_IDLE_MINUTES};
+use super::agent_settings::{ASK_PARENT_MINUTES, PAUSE_IDLE_MINUTES, SUBTASK_STALL_MINUTES};
 
 /// The first problem line of the settings in `raw` that is not about `stages`, or None.
 pub fn other_settings_problem(raw: &Map<String, Value>) -> Option<String> {
@@ -41,11 +43,23 @@ pub fn other_settings_problem(raw: &Map<String, Value>) -> Option<String> {
             "agents.maxSendBacks",
             &mut found,
         );
-        idle_minutes(agents.get("pauseIdleAfterMinutes"), &mut found);
-        ask_parent_minutes(agents.get("askParentMinutes"), &mut found);
+        for (key, range) in [
+            ("pauseIdleAfterMinutes", (PAUSE_IDLE_MINUTES, true)),
+            ("askParentMinutes", (ASK_PARENT_MINUTES, false)),
+            ("subtaskIdleMinutes", (SUBTASK_STALL_MINUTES, true)),
+            ("subtaskQuietMinutes", (SUBTASK_STALL_MINUTES, true)),
+        ] {
+            let path = format!("agents.{key}");
+            minutes(agents.get(key), &path, range, &mut found);
+        }
         flag(
             agents.get("waitForMergedSubtasks"),
             "agents.waitForMergedSubtasks",
+            &mut found,
+        );
+        flag(
+            agents.get("subtaskReviewNotice"),
+            "agents.subtaskReviewNotice",
             &mut found,
         );
     }
@@ -124,32 +138,23 @@ fn count(value: Option<&Value>, path: &str, found: &mut Vec<String>) {
     }
 }
 
-/// `agents.pauseIdleAfterMinutes`: a count that is 0 (off) or in `PAUSE_IDLE_MINUTES`.
-fn idle_minutes(value: Option<&Value>, found: &mut Vec<String>) {
-    let path = "agents.pauseIdleAfterMinutes";
+/// A whole number of minutes in `range`, or 0 (off) when `off` is given.
+fn minutes(
+    value: Option<&Value>,
+    path: &str,
+    (range, off): (RangeInclusive<u64>, bool),
+    found: &mut Vec<String>,
+) {
     let before = found.len();
     count(value, path, found);
-    let minutes = value.and_then(Value::as_u64);
+    let allowed = |minutes: u64| range.contains(&minutes) || (off && minutes == 0);
     if found.len() == before
-        && let Some(minutes) = minutes
-        && minutes != 0
-        && !PAUSE_IDLE_MINUTES.contains(&minutes)
+        && let Some(minutes) = value.and_then(Value::as_u64)
+        && !allowed(minutes)
     {
-        found.push(format!("{path}: 0 (off) or 5 to 1440"));
-    }
-}
-
-/// `agents.askParentMinutes`: a whole number in `ASK_PARENT_MINUTES`.
-fn ask_parent_minutes(value: Option<&Value>, found: &mut Vec<String>) {
-    let path = "agents.askParentMinutes";
-    let before = found.len();
-    count(value, path, found);
-    let minutes = value.and_then(Value::as_u64);
-    if found.len() == before
-        && let Some(minutes) = minutes
-        && !ASK_PARENT_MINUTES.contains(&minutes)
-    {
-        found.push(format!("{path}: 1 to 1440"));
+        let zero = if off { "0 (off) or " } else { "" };
+        let (first, last) = (range.start(), range.end());
+        found.push(format!("{path}: {zero}{first} to {last}"));
     }
 }
 
@@ -407,6 +412,20 @@ mod tests {
             ask(json!("5")).as_deref(),
             Some("agents.askParentMinutes: Invalid input: expected number, received string")
         );
+    }
+
+    #[test]
+    fn takes_0_to_1440_minutes_and_a_boolean_for_the_stall_notices() {
+        for key in ["subtaskIdleMinutes", "subtaskQuietMinutes"] {
+            let stall = |value: u64| problem(json!({"agents": {key: value}}));
+            assert_eq!(stall(0), None);
+            assert_eq!(stall(1440), None);
+            let wanted = format!("agents.{key}: 0 (off) or 1 to 1440");
+            assert_eq!(stall(1441), Some(wanted));
+        }
+        let review = |value: Value| problem(json!({"agents": {"subtaskReviewNotice": value}}));
+        assert_eq!(review(json!(true)), None);
+        assert!(review(json!(5)).is_some());
     }
 
     #[test]

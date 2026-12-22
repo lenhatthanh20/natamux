@@ -407,6 +407,23 @@ fn names_the_question_its_text_and_who_answered_it() {
 }
 
 #[test]
+fn says_what_a_parent_did_with_its_subtask() {
+    let message = json!({"by": "parent", "from": "T-1", "text": "Use userId."});
+    assert_eq!(
+        describe("task.messaged", message),
+        "Message from the parent: Use userId."
+    );
+    let cancelled = describe("task.cancelled", json!({"by": "parent", "from": "T-1"}));
+    assert_eq!(cancelled, "Cancelled by the parent");
+    assert_eq!(describe("task.cancelled", json!({})), "Cancelled");
+    let started = json!({"by": "parent", "from": "T-1", "agent": "codex"});
+    assert_eq!(
+        describe("subtask.started", started),
+        "Started by the parent"
+    );
+}
+
+#[test]
 fn a_typed_notice_reads_as_its_line() {
     let line = "Subtask T-0514 cancelled. Run natamux task show T-0514.";
     assert_eq!(

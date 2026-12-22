@@ -18,6 +18,7 @@ use crate::format::{
     format_event_log, format_event_result, format_task, format_task_list, format_workspace_created,
     format_workspace_removed,
 };
+use crate::next_steps::{Receipt, setup_next};
 use crate::run::{Env, Io};
 use crate::subtasks_view::{list_subtasks, show_task};
 
@@ -134,6 +135,7 @@ pub async fn execute<T: Transport>(
         | Command::HooksFile(_)
         | Command::PurgeData(_) => Ok(()),
         Command::TaskCreate(task) => crate::task_execute::create_task(task, cx).await,
+        Command::Subtask(subtask) => crate::subtask_command::run(subtask, cx).await,
         Command::TaskList { .. } | Command::TaskShow { .. } => read_tasks(command, cx).await,
         Command::EventSend {
             id,
@@ -366,12 +368,18 @@ async fn start_agent<T: Transport>(
     json: bool,
     cx: &mut Ctx<'_, T>,
 ) -> Result<(), String> {
-    let task = cx
+    let (task, waits) = cx
         .client
         .start_agent(id, agent, prompt, base, branch)
         .await?;
-    output(cx.io, json, &task, || {
-        format!("Started {agent} in the terminal of {}\n", task.id)
+    let next = waits.then(|| setup_next(agent, id));
+    let receipt = Receipt {
+        task: &task,
+        next: next.as_deref(),
+    };
+    output(cx.io, json, &receipt, || match &next {
+        Some(next) => format!("{next}\n"),
+        None => format!("Started {agent} in the terminal of {id}\n"),
     });
     Ok(())
 }

@@ -14,6 +14,7 @@ pub mod events {
     pub mod task_event;
 }
 pub mod projects {
+    pub mod agent_settings;
     pub mod issues;
     pub mod mobile;
     pub mod repo;

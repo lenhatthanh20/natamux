@@ -103,3 +103,43 @@ async fn starts_the_branch_of_a_subtask_from_the_branch_of_its_parent() {
     let head = |folder: &str| run_git(std::path::Path::new(folder), &["rev-parse", "HEAD"]);
     assert_eq!(head(&child_folder).trim(), head(&parent_folder).trim());
 }
+
+/// A parent's agent starts a failed subtask again: it goes on in its workspace, makes no new task
+/// and the log says who did it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_parent_starts_a_failed_subtask_again() {
+    let d = git_daemon("subtask-retry").await;
+    with_subtask(&d).await;
+    let (status, answer) = start_child(&d).await;
+    assert_eq!(status, 200, "{answer}");
+    let workspace = answer["task"]["workspace"].clone();
+    let failed = json!({ "source": "system", "type": "agent.failed", "payload": {
+        "reason": "The agent did not start", "terminal": "1",
+    } });
+    let (_, answer) = d.post("/tasks/T-0002/events", &failed).await;
+    assert_eq!(answer["task"]["state"], "failed", "{answer}");
+
+    let parent = d.agent_token("T-0001");
+    let body = json!({ "agent": "claude-code" });
+    let (status, answer) = d
+        .send(Method::POST, "/tasks/T-0002/agent", Some(&parent), &body)
+        .await;
+
+    assert_eq!(status, 200, "{answer}");
+    let after = task(&d, "T-0002").await;
+    assert_eq!(after["state"], "running");
+    assert_eq!(after["workspace"], workspace);
+    let events = d.get("/tasks/T-0002/events").await.1["events"].clone();
+    let started: Vec<&Value> = events
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|stored| stored["event"]["type"] == "subtask.started")
+        .collect();
+    // The owner's own start before it has no such line.
+    assert_eq!(started.len(), 1);
+    assert_eq!(
+        started[0]["event"]["payload"],
+        json!({ "agent": "claude-code", "by": "parent", "from": "T-0001" })
+    );
+}

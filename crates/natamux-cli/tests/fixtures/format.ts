@@ -21,6 +21,8 @@ Commands:
   task show <id>             Show one task
   task edit <id>             Change the title, notes, priority, labels or dependencies
   task link <id>             Link the task to its issue or ticket (--issue, --url)
+  task tell <id> <text>      Queue a message for a subtask, typed at its next idle (or --all)
+  task cancel <id>           Cancel a subtask; its worktree and branch stay
   agent start <id>           Start an agent in the task's terminal (default: claude-code)
   ask <question>             For an agent: say the task waits for the user
   ask --to parent <question> For a subtask's agent: ask the parent task instead
@@ -62,9 +64,10 @@ Options:
                         task, or the only project)
   --parent <id>         task create: the parent task; makes a subtask (at most 5 open);
                         task list: only its subtasks, with their open questions and summary
+  --all                 task tell: every open subtask of --parent (default: NATAMUX_TASK_ID)
   --start               task create: make its workspace and start its agent at once
-  --stages <ids>        task create: only these stages, in project order, such as
-                        implement,review; also ids inside a group or branch
+  --stages <ids>        task create: only these stages of the project, in its order, such as
+                        implement,agent-review; also ids inside a group or branch
   --key <text>          task create --parent: a name of your own for the subtask; the same call
                         again gives the open subtask back, not a second one
   --attach <path>       task create: a file for the agents to read (repeat for more)

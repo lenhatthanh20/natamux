@@ -57,7 +57,7 @@ const START: [&str; 8] = [
     "T-0001",
     "--start",
     "--stages",
-    "implement,review",
+    "implement,agent-review",
 ];
 
 /// L1.
@@ -67,12 +67,18 @@ fn reads_start_and_stages() {
     assert!(task.start);
     assert_eq!(
         task.stages,
-        Some(vec!["implement".to_string(), "review".to_string()])
+        Some(vec!["implement".to_string(), "agent-review".to_string()])
     );
-    let task = parsed(&["task", "create", "x", "--stages", " implement , review "]);
+    let task = parsed(&[
+        "task",
+        "create",
+        "x",
+        "--stages",
+        " implement , agent-review ",
+    ]);
     assert_eq!(
         task.stages,
-        Some(vec!["implement".to_string(), "review".to_string()])
+        Some(vec!["implement".to_string(), "agent-review".to_string()])
     );
     let task = parsed(&["task", "create", "x"]);
     assert!(!task.start);
@@ -82,7 +88,7 @@ fn reads_start_and_stages() {
 /// L1: an empty id is a usage error.
 #[test]
 fn refuses_an_empty_stage_id() {
-    let wanted = "Give stage ids: --stages implement,review";
+    let wanted = "Give stage ids: --stages implement,agent-review";
     for stages in ["a,,b", "implement,"] {
         let result = run(&["task", "create", "x", "--stages", stages], |_| {
             json_reply(json!({}))
@@ -116,7 +122,7 @@ fn starts_the_subtask_with_the_agent_of_its_parent() {
         &json!({
             "parentId": "T-0001",
             "agent": "gemini",
-            "stages": ["implement", "review"],
+            "stages": ["implement", "agent-review"],
         }),
     );
     let start = result.calls[2].json().unwrap();
@@ -125,6 +131,30 @@ fn starts_the_subtask_with_the_agent_of_its_parent() {
         result.stdout,
         "Created T-0002  Part\nStarted gemini in the terminal of T-0002\n"
     );
+}
+
+/// Regression test: the answer said "Started" while the agent still waited for the setup script.
+#[test]
+fn says_that_a_start_waits_for_the_setup_script() {
+    let waits = |call: &Call| {
+        if call.url.ends_with("/agent") {
+            json_reply(json!({ "task": started(), "waitsForSetup": true }))
+        } else {
+            daemon(Some("gemini"))(call)
+        }
+    };
+    let wait = "gemini starts in the terminal of T-0002 when the setup script is done.";
+    let result = run(&START, waits);
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(result.stdout, format!("Created T-0002  Part\n{wait}\n"));
+
+    let argv = ["agent", "start", "T-0002", "--agent", "gemini"];
+    assert_eq!(run(&argv, waits).stdout, format!("{wait}\n"));
+    let mut argv = argv.to_vec();
+    argv.push("--json");
+    let printed: Value = serde_json::from_str(&run(&argv, waits).stdout).unwrap();
+    assert_eq!(printed["next"], wait);
+    assert_eq!(printed["id"], "T-0002");
 }
 
 /// L3: `--agent` wins, and the parent is not read.

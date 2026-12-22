@@ -1,0 +1,113 @@
+//! The parts that the lines of the typing queue share, and the line of a failed subtask
+//! (docs/design-delegation.md, section 3.5).
+
+use natamux_proto::events::task_event::StoredEvent;
+use natamux_proto::stages::capabilities::stage_name_of_id;
+use natamux_proto::tasks::task::Task;
+
+use crate::data_frame::data_frame;
+
+/// The longest reason or summary in a notice, in characters.
+pub const MAX_PIECE_CHARS: usize = 200;
+
+pub(crate) fn text_of<'a>(stored: &'a StoredEvent, name: &str) -> Option<&'a str> {
+    stored.event.payload.get(name)?.as_str()
+}
+
+pub(crate) fn of_kind<'a>(
+    events: &'a [StoredEvent],
+    kind: &'a str,
+) -> impl Iterator<Item = &'a StoredEvent> {
+    events
+        .iter()
+        .filter(move |stored| stored.event.kind == kind)
+}
+
+/// Cut to MAX_PIECE_CHARS characters, the last one an ellipsis.
+pub fn cut(text: &str) -> String {
+    cut_to(text, MAX_PIECE_CHARS)
+}
+
+fn cut_to(text: &str, most: usize) -> String {
+    let text = text.trim();
+    if text.chars().count() <= most {
+        return text.into();
+    }
+    let mut kept: String = text.chars().take(most.saturating_sub(1)).collect();
+    kept.push('…');
+    kept
+}
+
+/// The text of a subtask's event: in the data frame, unless the daemon or the owner wrote it. An
+/// escalated question comes from the daemon, but in the agent's words.
+pub(crate) fn framed(id: &str, stored: &StoredEvent, text: &str) -> String {
+    if stored.event.source == "agent" || text_of(stored, "questionId").is_some() {
+        data_frame(id, text)
+    } else {
+        text.into()
+    }
+}
+
+/// Whether the parent itself cancelled the subtask: it needs no line about that.
+pub(crate) fn cancelled_by_parent(events: &[StoredEvent]) -> bool {
+    of_kind(events, "task.cancelled")
+        .filter(|stored| stored.accepted)
+        .last()
+        .is_some_and(|stored| text_of(stored, "by") == Some("parent"))
+}
+
+/// The line of a failed subtask: why, and what the parent can do.
+pub(crate) fn failed_text(task: &Task, events: &[StoredEvent]) -> String {
+    let id = &task.id;
+    let stage = stage_name_of_id(&task.stage);
+    let cause = events
+        .iter()
+        .rev()
+        .find(|stored| matches!(stored.event.kind.as_str(), "agent.failed" | "stage.failed"))
+        .map_or(String::new(), |stored| cause_of(id, stored));
+    // Without the name, `agent start` starts Claude Code.
+    let agent = task
+        .agent
+        .as_deref()
+        .map_or(String::new(), |agent| format!(" --agent {agent}"));
+    format!(
+        "Subtask {id} failed at {stage}{cause}. Run natamux task show {id}. Start it again with \
+         natamux agent start {id}{agent}, or cancel it with natamux task cancel {id}."
+    )
+}
+
+/// `: <reason>`, and the last line of the agent's terminal when the reason does not quote it.
+fn cause_of(id: &str, stored: &StoredEvent) -> String {
+    let reason = stored.event.failure_reason();
+    if let (Some(reason), Some(quote)) = (reason, text_of(stored, "quote"))
+        && let Some((before, after)) = reason.split_once(&format!("\"{quote}\""))
+    {
+        return format!(": {}", quoting(id, before, quote, after));
+    }
+    let reason = reason.map_or(String::new(), |reason| {
+        format!(": {}", framed(id, stored, &cut(reason)))
+    });
+    let last = text_of(stored, "lastOutput")
+        .and_then(|output| output.lines().next_back())
+        .map(cut)
+        .filter(|line| !line.is_empty())
+        .map_or(String::new(), |line| {
+            format!(". Last output: {}", data_frame(id, &line))
+        });
+    format!("{reason}{last}")
+}
+
+/// A reason of the daemon with a line of the terminal in it. That line may hold any text, so it
+/// goes into the data frame. What does not fit in the cap goes, the advice after the quote first.
+fn quoting(id: &str, before: &str, quote: &str, after: &str) -> String {
+    let room = MAX_PIECE_CHARS.saturating_sub(before.chars().count());
+    let quote = cut_to(quote, room);
+    let room = room.saturating_sub(quote.chars().count());
+    let after = after.trim_end_matches('.');
+    let after = if after.chars().count() <= room {
+        after
+    } else {
+        ""
+    };
+    format!("{before}{}{after}", data_frame(id, &quote))
+}
