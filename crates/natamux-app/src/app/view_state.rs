@@ -78,6 +78,8 @@ pub struct ViewState {
     pub notify_background_results: bool,
     /// The macOS menu bar item (T-0484), on by default.
     pub menu_bar: bool,
+    /// Keep the Mac awake while agents work (`app/keep_awake.rs`), on by default.
+    pub keep_awake: bool,
     /// A task that waits for background work with no sign of life for this many minutes needs
     /// the user (`tasks/task_quiet.rs`); 0 is off.
     pub flag_background_after_minutes: u32,
@@ -150,6 +152,7 @@ impl Default for ViewState {
             notify_always: false,
             notify_background_results: false,
             menu_bar: true,
+            keep_awake: true,
             flag_background_after_minutes: 0,
             tabs: Vec::new(),
             maximized: Vec::new(),
@@ -213,14 +216,6 @@ fn seen_of(pairs: Map<String, Value>) -> Entries<TaskState> {
     with_seen(&[], &refs, true)
 }
 
-fn layout_of(value: Option<&Value>) -> Layout {
-    match value.and_then(Value::as_str) {
-        Some("board") => Layout::Board,
-        Some("progress") => Layout::Progress,
-        _ => Layout::Table,
-    }
-}
-
 fn panel_width_of(value: Option<&Value>, default: f32, min: f32, max: f32) -> f32 {
     value
         .and_then(Value::as_f64)
@@ -243,7 +238,7 @@ impl ViewState {
             folds: folds_of(pairs("folds")),
             blurred: strings(map.get("blurred")),
             pinned: strings(map.get("pinned")),
-            layout: layout_of(map.get("layout")),
+            layout: Layout::parse(map.get("layout")),
             sidebar_open: flag(map.get("sidebarOpen"), default.sidebar_open),
             sidebar_width: panel_width_of(
                 map.get("sidebarWidth"),
@@ -292,6 +287,7 @@ impl ViewState {
                 default.notify_background_results,
             ),
             menu_bar: flag(map.get("menuBar"), default.menu_bar),
+            keep_awake: flag(map.get("keepAwake"), default.keep_awake),
             flag_background_after_minutes: map
                 .get("flagBackgroundAfterMinutes")
                 .and_then(Value::as_u64)
@@ -423,6 +419,7 @@ impl ViewState {
             map.insert("codeIndex".into(), self.code_index.into());
             map.insert("sidebarSort".into(), self.sidebar_sort.as_str().into());
             map.insert("menuBar".into(), self.menu_bar.into());
+            map.insert("keepAwake".into(), self.keep_awake.into());
             map.insert("openTask".into(), self.open_task.clone().into());
             map.insert("selectedTask".into(), self.selected_task.clone().into());
         }
