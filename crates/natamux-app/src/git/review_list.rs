@@ -8,7 +8,9 @@ use ui::{Tooltip, prelude::*};
 use super::ChangesView;
 use crate::components::button_style::{action_button, busy, key_hint, quiet_button};
 use crate::git::review_row::comment_row;
-use crate::git::review_rules::{NO_DRAFT_REASON, draft_count, group_by_file, open_count, send_label};
+use crate::git::review_rules::{
+    NO_DRAFT_REASON, draft_count, group_by_file, open_count, send_label,
+};
 
 /// The rows scroll past this height, so the files above keep room.
 const LIST_MAX_HEIGHT: f32 = 200.;

@@ -357,9 +357,11 @@ impl DocsTab {
         v_flex()
             .key_context(context)
             .on_action(cx.listener(|this, _: &SaveFile, window, cx| this.save(window, cx)))
-            .on_action(cx.listener(|this, _: &CommentOnDiff, window, cx| {
-                this.comment_on_lines(window, cx)
-            }))
+            .on_action(
+                cx.listener(|this, _: &CommentOnDiff, window, cx| {
+                    this.comment_on_lines(window, cx)
+                }),
+            )
             .on_action(
                 cx.listener(|this, _: &AddReviewComment, window, cx| this.save_comment(window, cx)),
             )
