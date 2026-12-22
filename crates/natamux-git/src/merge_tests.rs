@@ -294,12 +294,20 @@ fn undoes_a_merge_that_runs_out_of_time_in_a_hook() {
     let f = fixture();
     commit(&f.worktree, "own.txt", "own\n");
     origin_gets(&f, "theirs.txt", "theirs\n");
-    hook(&f, "pre-merge-commit", "sleep 30");
+    hook(&f, "pre-merge-commit", "sleep 12\necho end > ../hook-end");
     let before = head(&f);
 
-    let outcomes = merge_within(&f.worktree, &[parent()], Duration::from_secs(8));
+    let outcomes = merge_within(&f.worktree, &[parent()], Duration::from_secs(6));
 
     assert_eq!(failure(&outcomes).cause, NotMergedCause::Git);
+    // The hook lives on after the kill. Git must not go on with the merge when it ends.
+    let end = f.root.path().join("hook-end");
+    let started = Instant::now();
+    while !end.exists() && started.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(end.exists());
+    std::thread::sleep(Duration::from_secs(2));
     assert_eq!((head(&f), status(&f)), (before, String::new()));
     assert!(!merge_is_open(&f.worktree));
     assert!(!f.worktree.join("theirs.txt").exists());
