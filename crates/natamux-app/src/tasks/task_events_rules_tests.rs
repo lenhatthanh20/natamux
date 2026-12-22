@@ -422,6 +422,11 @@ fn says_what_a_parent_did_with_its_subtask() {
         describe("task.messaged", message),
         "Message from the parent: Use userId."
     );
+    let own = json!({"by": "agent", "from": "T-1", "text": "Go on."});
+    assert_eq!(
+        describe("task.messaged", own),
+        "Message from the task's own agent: Go on."
+    );
     let cancelled = describe("task.cancelled", json!({"by": "parent", "from": "T-1"}));
     assert_eq!(cancelled, "Cancelled by the parent");
     assert_eq!(describe("task.cancelled", json!({})), "Cancelled");

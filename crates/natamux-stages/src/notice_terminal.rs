@@ -5,6 +5,7 @@
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::Task;
 
+use crate::notice_messages::MESSAGED;
 use crate::notices::Owed;
 
 /// The key in a subtask's `task.created` payload that names the terminal it was made from.
@@ -58,9 +59,21 @@ fn stage_terminal(events: &[StoredEvent]) -> Option<String> {
         .map(String::from)
 }
 
+/// The terminal of the agent that a start picked for its prompt: that of the newest owed message
+/// that has one. A message of `task tell` has none.
+fn message_terminal(events: &[StoredEvent], owed: &Owed) -> Option<String> {
+    let is_owed = |seq: u64| owed.messages.iter().any(|message| message.order == seq);
+    events
+        .iter()
+        .rev()
+        .filter(|stored| stored.event.kind == MESSAGED && is_owed(stored.seq))
+        .find_map(|stored| text_in(stored, "terminal"))
+        .map(String::from)
+}
+
 /// The recorded terminal of a receiver with lines `owed`: a subtask's answers go back to the
-/// asking agent, its messages to the agent at work, and all a parent is owed to the agent that
-/// made the subtasks.
+/// asking agent, its messages to the agent they name, else to the one at work, and all a parent is
+/// owed to the agent that made the subtasks.
 pub fn recorded_terminal(
     events: &[StoredEvent],
     subtasks: &[(Task, Vec<StoredEvent>)],
@@ -70,7 +83,7 @@ pub fn recorded_terminal(
         return answer_terminal(events, owed);
     }
     if !owed.messages.is_empty() {
-        return stage_terminal(events);
+        return message_terminal(events, owed).or_else(|| stage_terminal(events));
     }
     recorded_terminal_of_parent(subtasks)
 }

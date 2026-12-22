@@ -176,6 +176,7 @@ fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -
         "task.messaged" => {
             let by = match text("by")? {
                 "parent" => "the parent",
+                "agent" => "the task's own agent",
                 _ => "the owner",
             };
             Some(format!("Message from {by}: {}", text("text")?))

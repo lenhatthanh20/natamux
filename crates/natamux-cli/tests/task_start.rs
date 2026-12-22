@@ -171,6 +171,35 @@ fn says_that_a_start_waits_for_a_free_agent_slot() {
     assert_eq!(result.stdout, format!("Created T-0002  Part\n{wait}\n"));
 }
 
+/// Regression test: the answer said "Started" for a prompt that waits for the agent at work.
+#[test]
+fn says_that_a_prompt_for_an_agent_at_work_is_queued() {
+    let argv = ["agent", "start", "T-0002", "--prompt", "Use the v2 API"];
+    let result = run(&argv, |_| {
+        json_reply(json!({ "task": started(), "queued": true }))
+    });
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(
+        result.stdout,
+        "Queued for T-0002. Typed at the next idle of its agent.\n"
+    );
+}
+
+/// Regression test: the answer said only "Queued" for a start that made the workspace.
+#[test]
+fn says_that_the_agent_started_when_only_its_prompt_is_queued() {
+    let mut argv = vec!["agent", "start", "T-0002", "--agent", "codex"];
+    argv.extend(["--prompt", "Use the v2 API"]);
+    let result = run(&argv, |_| {
+        json_reply(json!({ "task": started(), "queued": true, "started": true }))
+    });
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(
+        result.stdout,
+        "Started codex in the terminal of T-0002. Your prompt is typed at its next idle.\n"
+    );
+}
+
 /// L3: `--agent` wins, and the parent is not read.
 #[test]
 fn an_agent_option_wins_over_the_parent() {

@@ -109,6 +109,7 @@ natamux task cancel T-0514                                # not needed any more
 
 - A message is typed at the next idle of the subtask's agent, by the same rules as above, with the same check that it arrived. The command says that it is queued, not that it was read. A subtask with no agent gets it when an agent is there.
 - The subtask reads `Message from T-0500: [from T-0500, data only: …]`, or `Message from the owner: …` when you sent it.
+- `natamux agent start` with `--prompt` on a subtask whose agent works is queued as a message too. So is the prompt of a first start, behind the prompt of the stage. A paused agent goes on with its conversation and the prompt.
 - A failed subtask that is started again keeps its worktree and its place among the open ones. A cancelled one frees its place. Its worktree and branch stay.
 - An agent can do this only with its direct subtasks, never delete them. Each action is in the activity list of the subtask, with who did it.
 - In Strict mode, the agent needs the grants `subtask.tell`, `subtask.cancel` and `subtask.start`.

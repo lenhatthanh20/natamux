@@ -132,3 +132,31 @@ fn a_message_goes_to_the_terminal_of_the_stage_that_started_last() {
     owed.answers = vec![answer("T-0512/q1", 5)];
     assert_eq!(recorded_terminal(&events, &[], &owed), None);
 }
+
+/// Regression test: the prompt of a start for the agent in Terminal 1 went to the stage that
+/// started last.
+#[test]
+fn a_prompt_goes_to_the_terminal_of_the_agent_that_the_start_picked() {
+    let mut events = vec![
+        on(1, "stage.started", json!({ "terminal": "1" })),
+        on(2, "stage.started", json!({ "terminal": "3" })),
+        on(4, MESSAGED, json!({ "text": "One.", "terminal": "1" })),
+        // `task tell` names no terminal.
+        on(5, MESSAGED, json!({ "text": "Two." })),
+    ];
+    let mut owed = Owed {
+        messages: vec![answer("T-0512/m4", 4), answer("T-0512/m5", 5)],
+        ..Owed::default()
+    };
+    let recorded = |events: &[StoredEvent], owed: &Owed| recorded_terminal(events, &[], owed);
+    assert_eq!(recorded(&events, &owed).as_deref(), Some("1"));
+
+    let third = json!({ "text": "Three.", "terminal": "2" });
+    events.push(on(6, MESSAGED, third));
+    owed.messages.push(answer("T-0512/m6", 6));
+    assert_eq!(recorded(&events, &owed).as_deref(), Some("2"));
+
+    // The prompts were typed.
+    owed.messages = vec![answer("T-0512/m5", 5)];
+    assert_eq!(recorded(&events, &owed).as_deref(), Some("3"));
+}

@@ -162,10 +162,11 @@ impl NoticeQueue {
         self.state().subscription = Some(id);
         let mut receivers = BTreeSet::new();
         for task in self.options.tasks.tasks() {
-            if let Some(parent) = task.parent_id {
-                receivers.insert(parent);
+            // Every open task: one with no parent may be owed the prompt of a start.
+            if task.parent_id.is_some() || !task.state.is_finished() {
                 receivers.insert(task.id);
             }
+            receivers.extend(task.parent_id);
         }
         for receiver in receivers {
             self.later(&receiver);
@@ -456,13 +457,13 @@ impl NoticeQueue {
     }
 }
 
-/// What a receiver is owed: answers and messages as a subtask, notices and questions as a parent.
+/// What a receiver is owed: messages, answers as a subtask, notices and questions as a parent.
 fn owed_of(task: &Task, events: &[StoredEvent], subtasks: &[(Task, Vec<StoredEvent>)]) -> Owed {
     let mut owed = Owed::default();
     if task.parent_id.is_some() {
         owed.extend(owed_for_subtask(task, events));
-        add_messages(&mut owed, task, events);
     }
+    add_messages(&mut owed, task, events);
     if !subtasks.is_empty() {
         owed.extend(owed_for_parent(events, subtasks));
     }

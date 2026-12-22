@@ -15,6 +15,11 @@ pub const REPLY_NEXT: &str = "Sent; typed at its next idle.";
 /// `task tell`, after the ids it is queued for.
 pub const QUEUED_NEXT: &str = "Typed at the next idle of its agent.";
 
+/// `ids`: who gets the text, such as `T-0002, T-0003`.
+pub fn queued_next(ids: &str) -> String {
+    format!("Queued for {ids}. {QUEUED_NEXT}")
+}
+
 /// `task create --start` with an agent token that may not start a subtask: nothing is made.
 pub const START_REFUSED: &str = "Strict mode does not let this agent start a subtask, so nothing was made. Ask the owner to grant subtask.start, or create without --start.";
 
@@ -31,13 +36,17 @@ pub fn waits_next(reason: &str) -> String {
     format!("{reason}. It starts by itself then.")
 }
 
-/// What a start waits for, as the answer of the daemon says it.
+/// What a start, or its prompt, waits for, as the answer of the daemon says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartWait {
     /// The setup script of the workspace it made.
     Setup,
     /// `agents.maxRunningAgents`.
     Slot,
+    /// An agent runs in the task already: only the prompt waits, for its next idle.
+    Prompt,
+    /// As `Prompt`, but this start made the workspace, and its agent began with the stage.
+    FirstPrompt,
 }
 
 impl StartWait {
@@ -49,13 +58,26 @@ impl StartWait {
         if says("waitsForSetup") {
             return Some(StartWait::Setup);
         }
-        says("waitsForSlot").then_some(StartWait::Slot)
+        if says("waitsForSlot") {
+            return Some(StartWait::Slot);
+        }
+        if says("queued") && says("started") {
+            return Some(StartWait::FirstPrompt);
+        }
+        says("queued").then_some(StartWait::Prompt)
     }
 
     pub fn next(self, agent: &str, id: &str) -> String {
         let when = match self {
             StartWait::Setup => "the setup script is done",
             StartWait::Slot => "fewer agents work (agents.maxRunningAgents)",
+            StartWait::Prompt => return queued_next(id),
+            StartWait::FirstPrompt => {
+                return format!(
+                    "Started {agent} in the terminal of {id}. Your prompt is typed at its next \
+                     idle."
+                );
+            }
         };
         format!("{agent} starts in the terminal of {id} when {when}.")
     }
