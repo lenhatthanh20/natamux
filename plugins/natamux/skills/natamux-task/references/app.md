@@ -40,7 +40,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 ## Terminals
 
 - Terminal 1 is for the task's agent. The app shows up to 6 terminals per task. The split button in the header of a terminal adds one.
-- The daemon owns the terminals. Quitting the app ends them. After a restart, agents with hooks go on with their last conversation.
+- The daemon owns the terminals. Quitting the app ends them. After a restart, agents with hooks go on with their last conversation. **Restart to Update** ends them too: while a task is running it lists the tasks and asks first.
 - An agent that is idle for 30 minutes and not on screen is paused. It starts again on the same conversation when it is shown or gets a prompt.
 
 ## Agents

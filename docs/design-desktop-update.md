@@ -91,7 +91,7 @@ A manual check shows a small frameless window over the main window (on the scree
 
 ## Install on restart
 
-**Restart Now** asks first when agents are working, as quitting does. Then:
+**Restart Now** asks first when a task is running (a stage that runs or waits for background work counts) or a draft is not saved, and lists them. The buttons are **Restart now** and **Cancel**. Then:
 
 | Kind | What happens |
 |---|---|
