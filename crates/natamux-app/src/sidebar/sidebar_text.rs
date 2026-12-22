@@ -1,10 +1,11 @@
 //! What the sidebar's rows, menus and dialogs say, with no gpui (`WorkspaceList.tsx`,
-//! `WorkspaceRow.tsx`, `lib/workspace.ts` `rowText`, `lib/pull-request.ts`, and the type-ahead of
-//! `lib/roving.ts`).
+//! `WorkspaceRow.tsx`, `lib/workspace.ts` `rowText`, and the type-ahead of `lib/roving.ts`).
 
 use natamux_proto::events::task_event::{StoredEvent, WaitReason, wait_reason};
-use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
+use natamux_proto::tasks::task::{Task, TaskState};
 
+use crate::app::links::REVEAL_LABEL;
+use crate::sidebar::pull_request_text::pull_request_number;
 use crate::tasks::task_rules::actions_for;
 use crate::workspaces::remove_dialog_rules::remove_label;
 
@@ -88,14 +89,15 @@ pub enum RowCommand {
     TogglePin,
     CopyBranch,
     CopyFolder,
+    RevealFolder,
     CancelTask,
     RemoveWorkspace,
     DeleteTask,
 }
 
 /// The row menu (docs/ui-spec.md 4.9). "Answer" is first for a task that needs input, then "View
-/// changes" for a task with a workspace.
-pub fn row_menu(task: &Task, pinned: bool) -> Vec<MenuItem<RowCommand>> {
+/// changes" for a task with a workspace. `can_reveal`: its folder is on this machine.
+pub fn row_menu(task: &Task, pinned: bool, can_reveal: bool) -> Vec<MenuItem<RowCommand>> {
     let mut items = Vec::new();
     // The row has no Answer button any more, so the menu keeps it.
     if task.state == TaskState::NeedsInput {
@@ -145,6 +147,16 @@ pub fn row_menu(task: &Task, pinned: bool) -> Vec<MenuItem<RowCommand>> {
         "Copy folder path",
         "copy",
         RowCommand::CopyFolder,
+    ));
+    items.push(disabled(
+        item(
+            "row.reveal",
+            REVEAL_LABEL,
+            "external-link",
+            RowCommand::RevealFolder,
+        ),
+        !can_reveal,
+        None,
     ));
     items.push(MenuItem::Separator);
     // Same rule as the table and details menus: only a state that offers Cancel.
@@ -448,34 +460,6 @@ pub fn step_text(at: usize, of: usize) -> Option<String> {
 pub fn renamed_title(draft: &str, title: &str) -> Option<String> {
     let draft = draft.trim();
     (!draft.is_empty() && draft != title).then(|| draft.to_owned())
-}
-
-/// "https://github.com/o/r/pull/12" becomes "#12" (`pullRequestNumber`).
-pub fn pull_request_number(url: &str) -> String {
-    url.split("/pull/")
-        .nth(1)
-        .map(|rest| {
-            rest.chars()
-                .take_while(char::is_ascii_digit)
-                .collect::<String>()
-        })
-        .filter(|digits| !digits.is_empty())
-        .map_or_else(|| "Pull request".to_owned(), |digits| format!("#{digits}"))
-}
-
-/// "open, checks fail", or None when GitHub was not asked yet (`pullRequestSummary`).
-pub fn pull_request_summary(status: Option<&PullRequestStatus>) -> Option<String> {
-    let status = status?;
-    let checks = match status.checks.as_str() {
-        "passing" => Some("checks pass"),
-        "failing" => Some("checks fail"),
-        "pending" => Some("checks running"),
-        _ => None,
-    };
-    let parts: Vec<&str> = std::iter::once(status.state.as_str())
-        .chain(checks)
-        .collect();
-    Some(parts.join(", "))
 }
 
 /// The next label that starts with what was typed. A single letter pressed again goes to the
