@@ -45,7 +45,7 @@ If a file of your own with that name exists, Natamux leaves it alone, and the da
 | `tool.execute.before`, `tool.execute.after` | The agent works | no change |
 | `permission.asked`, `permission.v2.asked` | OpenCode asks for permission | needs input |
 | `session.idle` | The turn ended | idle |
-| `session.error` | The turn failed | failed |
+| `session.error` | The turn failed | failed, with the error message as the reason |
 
 ## Skills
 

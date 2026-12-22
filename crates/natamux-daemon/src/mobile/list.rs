@@ -8,10 +8,11 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::subtasks_section::pr_number;
 use serde_json::{Value, json};
 
-use super::subtasks::{Sub, add_subtasks, sub_of};
+use super::subtasks::{Sub, add_subtasks, failure_note, sub_of};
 use crate::http::errors::{Answer, internal_error, json_answer};
 use crate::http::server::AppState;
 use crate::projects::repos::DEFAULT_REPO;
+use crate::tasks::service::TaskService;
 
 /// The groups of the desktop sidebar (`row_tier`), but a task that waits for approval needs the
 /// user: answering what waits is what the phone is for.
@@ -109,6 +110,16 @@ fn list_body(rows: Vec<Row>, names: &HashMap<String, String>) -> Value {
     json!({ "tasks": list })
 }
 
+/// Adds to each failed row why it failed.
+fn add_reasons(tasks: &TaskService, body: &mut Value) {
+    for row in body["tasks"].as_array_mut().into_iter().flatten() {
+        if row["state"] == TaskState::Failed.name() {
+            let reason = row["id"].as_str().and_then(|id| failure_note(tasks, id));
+            row["reason"] = json!(reason);
+        }
+    }
+}
+
 /// The tasks the desktop sidebar lists (`workspace_groups_of` in natamux-app): a workspace, not
 /// finished. Repeated here because the daemon must not depend on the app.
 fn listed(task: &Task) -> bool {
@@ -137,6 +148,7 @@ pub(super) async fn tasks(state: Arc<AppState>) -> Answer {
             .map(|repo| (repo.id, repo.name))
             .collect();
         let mut body = list_body(rows, &names);
+        add_reasons(&state.tasks, &mut body);
         add_subtasks(
             &state.tasks,
             &mut body,
