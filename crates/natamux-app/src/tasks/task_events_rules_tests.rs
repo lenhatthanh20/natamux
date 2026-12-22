@@ -419,6 +419,29 @@ fn a_typed_notice_reads_as_its_line() {
     );
 }
 
+#[test]
+fn says_why_a_notice_was_not_typed_or_did_not_arrive() {
+    let none = json!({"text": "Subtask T-2 cancelled.", "reason": "no-agent"});
+    assert_eq!(
+        describe("notice.typed", none),
+        "Notice not typed: no agent runs in the terminal. Subtask T-2 cancelled."
+    );
+    let program = json!({"text": "x", "reason": "unknown-program", "program": "vim"});
+    assert_eq!(
+        describe("notice.typed", program),
+        "Notice not typed: vim is not a known agent. x"
+    );
+    let detail = |kind: &str, value: Value| {
+        let lines = group(&[stored(1, kind, "system", true, value)]);
+        lines[0].detail.clone().unwrap_or_default()
+    };
+    let held = detail("notice.held", json!({"reason": "running"}));
+    assert_eq!(held, "the agent is working");
+    let again = detail("notice.unconfirmed", json!({"again": true}));
+    assert_eq!(again, "it is typed once more when the agent is idle");
+    assert_eq!(detail("notice.unconfirmed", json!({"again": false})), "");
+}
+
 // M468: the exit code of a failed command stage did not show in Activity.
 #[test]
 fn shows_why_a_stage_failed() {

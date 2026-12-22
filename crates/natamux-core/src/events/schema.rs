@@ -100,7 +100,8 @@ mod tests {
              \"stage.ci-approved\"|\"stage.ci-approval-needed\"|\"stage.ci-blocked\"|\
              \"agent.policy-blocked\"|\"question.asked\"|\"question.escalated\"|\
              \"question.answered\"|\"task.summarized\"|\"notice.typed\"|\"agent.gone\"|\
-             \"agent.unconfirmed\"|\"agent.resume-failed\"|\"agent.not-restored\"; at: \
+             \"agent.unconfirmed\"|\"agent.resume-failed\"|\"agent.not-restored\"|\
+             \"notice.unconfirmed\"|\"notice.held\"; at: \
              Invalid input: expected string, received undefined"
         );
     }

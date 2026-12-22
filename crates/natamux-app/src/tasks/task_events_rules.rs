@@ -6,13 +6,14 @@
 
 use std::collections::BTreeMap;
 
+use natamux_proto::events::notice_reason::reason_text;
 use natamux_proto::events::task_event::{StoredEvent, TaskEvent};
 use serde_json::{Map, Value};
 
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 63] = [
+const EVENT_SENTENCE: [(&str, &str); 65] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -79,6 +80,8 @@ const EVENT_SENTENCE: [(&str, &str); 63] = [
     ("agent.unconfirmed", "Agent start not confirmed"),
     ("agent.resume-failed", "Agent did not come back"),
     ("agent.not-restored", "Agent not started again"),
+    ("notice.unconfirmed", "Notice not confirmed"),
+    ("notice.held", "Notice held"),
 ];
 
 /// The name of a path of a branch by its id.
@@ -111,7 +114,10 @@ pub fn describe_event(kind: &str, payload: &Map<String, Value>, path_names: &Pat
         && let Some(text) = payload.get("text").and_then(Value::as_str)
         && !text.is_empty()
     {
-        return text.to_string();
+        return match not_typed(payload) {
+            Some(why) => format!("Notice not typed: {why}. {text}"),
+            None => text.to_string(),
+        };
     }
     let ci = payload.get("ci") == Some(&Value::Bool(true));
     let sentence = if kind == "stage.reopened" && ci {
@@ -129,6 +135,15 @@ pub fn describe_event(kind: &str, payload: &Map<String, Value>, path_names: &Pat
         }
         _ => sentence.to_string(),
     }
+}
+
+/// Why a line of the typing queue is in the activity list only. None: it was typed.
+fn not_typed(payload: &Map<String, Value>) -> Option<String> {
+    let text = |key: &str| payload.get(key).and_then(Value::as_str);
+    if let Some(program) = text("program") {
+        return Some(format!("{program} is not a known agent"));
+    }
+    text("reason").map(|reason| reason_text(reason).to_string())
 }
 
 /// The sentences of the ask-parent events name the question, its text, or who answered it.
@@ -218,6 +233,21 @@ fn agent_detail(event: &TaskEvent) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
 }
 
+/// Why a notice waits, and what comes after one that did not arrive.
+fn notice_detail(event: &TaskEvent) -> Option<String> {
+    match event.kind.as_str() {
+        "notice.held" => {
+            let reason = event.payload.get("reason")?.as_str()?;
+            Some(reason_text(reason).to_string())
+        }
+        "notice.unconfirmed" => {
+            let again = event.payload.get("again") == Some(&Value::Bool(true));
+            again.then(|| "it is typed once more when the agent is idle".to_string())
+        }
+        _ => None,
+    }
+}
+
 fn detail_of(event: &TaskEvent) -> Option<String> {
     if event.kind == "workspace.failed" || event.kind == "workspace.warning" {
         let message = event.payload.get("message")?.as_str()?;
@@ -227,7 +257,7 @@ fn detail_of(event: &TaskEvent) -> Option<String> {
         let reason = event.payload.get("reason")?.as_str()?;
         return (!reason.is_empty()).then(|| reason.to_string());
     }
-    if let Some(detail) = agent_detail(event) {
+    if let Some(detail) = agent_detail(event).or_else(|| notice_detail(event)) {
         return Some(detail);
     }
     if event.kind == "workspace.branch-changed" {

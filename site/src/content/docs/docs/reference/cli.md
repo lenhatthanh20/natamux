@@ -162,7 +162,7 @@ natamux ask --to parent --escalate "Delete the old table?"
 natamux reply T-0512/q3 "Use the REST API."
 ```
 
-- `ask --to parent` prints the question id, such as `T-0512/q3`, and tells the agent to end its turn. The subtask does not wait for you, so it stays out of **Needs me**.
+- `ask --to parent` prints the question id, such as `T-0512/q3`, and tells the agent to end its turn. The subtask does not wait for you, so it stays out of **Needs me**. When the parent does not get the question at once, a second line says why, such as `Not typed into T-0500 yet: the agent is working.`
 - The question comes to you (the subtask moves to needs input) when:
   - you pass `--escalate`;
   - the parent task is done or cancelled;

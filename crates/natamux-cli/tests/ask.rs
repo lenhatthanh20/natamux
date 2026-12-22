@@ -123,6 +123,25 @@ fn ask_to_parent_posts_the_question_and_says_to_end_the_turn() {
 }
 
 #[test]
+fn ask_to_parent_says_why_the_question_is_not_typed_yet() {
+    let handler = |call: &Call| {
+        if call.method == "POST" {
+            let question = json!({ "id": "T-0512/q3" });
+            json_status(201, json!({ "question": question, "held": "running" }))
+        } else {
+            task_reply(&child())
+        }
+    };
+    let argv = ["ask", "--to", "parent", "Which API?"];
+    let result = run_with(&argv, child_env(), b"", handler);
+    assert_eq!(
+        result.stdout,
+        "Asked T-0500 (T-0512/q3). End your turn now; the answer comes as your next prompt.\n\
+         Not typed into T-0500 yet: the agent is working.\n"
+    );
+}
+
+#[test]
 fn ask_to_parent_shows_the_daemon_s_words_for_a_task_without_a_parent() {
     let message = "T-0512 has no parent task. Ask the owner with natamux ask \"<question>\".";
     let refused = json!({ "error": "conflict", "message": message });

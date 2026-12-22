@@ -90,6 +90,9 @@ Nothing is kept in memory only. What a receiver is owed is derived from the even
 - **Answers for a subtask:** each `question.answered` event in the subtask's log with
   `by: "parent"` or `by: "owner"`, whose id no `notice.typed` of the subtask lists in `answers`.
 
+- A `notice.typed` with a `notice.unconfirmed` right after it does not count as told (3.8): what it
+  said is owed again, until it was typed twice.
+
 Why state, not single events: a subtask that asked and was answered before the parent went idle
 has nothing left to report. The parent gets the state the subtask is in now, never a stale one.
 
@@ -257,6 +260,40 @@ the daemon records one `notice.typed` with `how: "baseline"` for each parent, li
   receiver terminal, so a parent whose Implement agent is there, running or paused, is not
   escalated as `parent-no-agent`.
 
+### 3.8 Whether a line arrived, and why one was not typed
+
+A paste is no proof: a menu of the agent may take the keys. So a line is confirmed by the agent's
+prompt hook.
+
+- **Which agents:** those whose hooks tell of each prompt (`has_hooks`: Claude Code, Codex, Gemini,
+  OpenCode, and custom agents based on them). A line to any other agent counts as told once it is
+  typed. So does a wake: the line is on the agent's start command.
+- **Wait:** `HookOptions.signal_seen` tells the queue of each `Prompt` signal
+  (`NoticeQueue::note_prompt`). While a line waits for it, no other line goes to that receiver. Only
+  a prompt counts: when the Enter picked an option of a menu, the agent works with no prompt.
+- **None within 5 s** (`CONFIRM_MS`): `notice.unconfirmed` is recorded in the receiver's log, and
+  what the line said is owed again. It is typed a second time under the rules of 3.2, at once when
+  the receiver is still idle, else when it is idle next.
+- **None after the second time:** `notice.unconfirmed` with `again: false`. The activity list shows
+  **Notice not confirmed**, and nothing is typed again. A piece that joined the line at its second
+  try still gets a second try of its own.
+- **A late hook:** a prompt hook that takes more than 5 s can make one line go in twice, never three
+  times.
+- **Restart:** the log decides. A stop within the 5 s leaves a `notice.typed` alone, so the line
+  counts as told. A stop after `notice.unconfirmed` leaves the line owed.
+
+A line that is not typed says why (`notices_confirm.rs`, words in
+`natamux-proto/src/events/notice_reason.rs`):
+
+- **Recorded only** (`how: "none"`): `reason` is `finished`, `no-agent` or `unknown-program`. The last
+  one names the `program` in front of the terminal's shell. The activity list shows
+  `Notice not typed: <program> is not a known agent. <line>`.
+- **Held:** one `notice.held` for each reason until a line is typed: `loading`, `typing`,
+  `unsent-text`, or the state that holds it (`running`, `needs-input`, `ready`, …).
+- **Receipt:** `POST /tasks/:id/questions` answers with `held` when the question is not typed at
+  once: a reason above, or `confirming` while an earlier line waits for its hook. `natamux ask --to
+  parent` prints it.
+
 ## 4. Feature 1: parent notice
 
 Everything is in section 3. In short:
@@ -269,7 +306,7 @@ Everything is in section 3. In short:
 - **`agents.waitForMergedSubtasks`** (`.natamux.json`, default `false`): the parent's next stage
   also waits while the pull request of a done subtask is open. A merge or a close lets it go on.
   Off by default, as a pull request that waits for a person would hold the parent without a word.
-- **Stored:** only the `notice.typed` event in the receiver's log. No new file.
+- **Stored:** only the `notice.*` events in the receiver's log. No new file.
 
 ## 5. Feature 3: ask parent
 
@@ -283,8 +320,9 @@ Everything is in section 3. In short:
   1. The task has a parent. Else 409: `T-0500 has no parent task. Ask the owner with natamux ask "<question>".`
   2. `message` is 1 to 2000 characters after trim. Else 400.
 - It records `question.asked` `{ id, to: "parent", message, terminal, stage }` and answers 201
-  `{ question: { id: "T-0512/q3" } }`.
+  `{ question: { id: "T-0512/q3" } }`, with `held` when the parent does not get it at once (3.8).
 - The CLI prints: `Asked T-0500 (T-0512/q3). End your turn now; the answer comes as your next prompt.`
+  With `held` it adds a line, for example `Not typed into T-0500 yet: the agent is working.`
 - The subtask's state does not change: it is not waiting for the owner, so it stays out of Needs
   me. Its turn ends normally (`idle`).
 - `--escalate` without `--to parent` is a usage error: `--escalate needs --to parent; natamux ask
@@ -533,7 +571,7 @@ section gives it every subtask's result without a command.
 
 ### 7.1 The parent's view in the CLI
 
-Notices are typed once. After its context was compacted, the parent's agent gets the picture back
+A notice that arrived is not typed again. After its context was compacted, the parent's agent gets the picture back
 with one read:
 
 - `natamux task list --parent <id>`: a table of the subtasks with ID, STATE, STAGE, ASKS and
@@ -556,7 +594,9 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 
 | Event | Payload | Emitted by | In log of |
 |---|---|---|---|
-| `notice.typed` | `{ subtasks: { "<id>": { state, mark, prOpen? } }, questions: [id], answers: [id], text, how: "paste" \| "wake" \| "none" \| "baseline" }` | daemon (typing queue) | the receiver |
+| `notice.typed` | `{ subtasks: { "<id>": { state, mark, prOpen? } }, questions: [id], answers: [id], text, how: "paste" \| "wake" \| "none" \| "baseline", reason?, program? }` | daemon (typing queue) | the receiver |
+| `notice.unconfirmed` | `{ again }` | daemon (typing queue), when no prompt hook followed a typed line (3.8) | the receiver |
+| `notice.held` | `{ reason }` | daemon (typing queue), once per reason while a line waits (3.8) | the receiver |
 | `question.asked` | `{ id, to: "parent", message, terminal?, stage? }` | daemon, for the agent's `POST /questions` | the subtask |
 | `question.escalated` | `{ id, reason: "agent" \| "timeout" \| "parent-finished" \| "parent-no-agent" }` | daemon | the subtask |
 | `question.answered` | `{ id, answer?, by: "parent" \| "owner" \| "terminal", from? }` | daemon, for `POST /answers`, or after `agent.resumed` ends an escalated question's `needs-input` (5.4) | the subtask |
