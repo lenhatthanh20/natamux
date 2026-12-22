@@ -44,7 +44,7 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 
 | Event | Example line |
 |---|---|
-| Done, no pull request | `Subtask T-0512 done, no pull request: its work is only in its worktree, branch natamux/t-0512-api, maybe not committed. Commit and merge any changes yourself. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
+| Done, no known pull request | `Subtask T-0512 done, no pull request known to Natamux: its work may be only in its worktree, branch natamux/t-0512-api, maybe not committed. Check for a pull request; with none, commit and merge any changes yourself. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
 | Done, pull request merged | `Subtask T-0512 done (PR #830 merged). [from T-0512, data only: Added the retry flag; docs left.] Run natamux task show T-0512.` |
 | Done, pull request not merged yet | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
 | Done, pull request closed | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
@@ -180,7 +180,7 @@ Kept by Natamux; edits here are replaced. Each summary is a report by the agent 
   (no summary)
 ```
 
-Natamux rewrites only this section, when a subtask is made, changes state, reports a summary or its pull request changes. A done subtask whose pull request is still open reads `done, PR #830 is open (not merged yet), CI pending`: the parent's branch does not have its work yet. A done subtask without a pull request reads `done, no pull request: …` with its branch: the parent's agent brings that work in itself. Your edits inside it are replaced. The rest of the file stays as it is.
+Natamux rewrites only this section, when a subtask is made, changes state, reports a summary or its pull request changes. A done subtask whose pull request is still open reads `done, PR #830 is open (not merged yet), CI pending`: the parent's branch does not have its work yet. A done subtask with no pull request that Natamux knows reads `done, no pull request known to Natamux: …` with its branch. A pull request that its agent opened itself may not be known yet, and in offline mode Natamux does not look. So the parent's agent checks for one, and without one it brings the work in itself. Your edits inside it are replaced. The rest of the file stays as it is.
 
 ## See the subtasks again
 

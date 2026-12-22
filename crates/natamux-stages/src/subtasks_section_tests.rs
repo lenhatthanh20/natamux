@@ -139,8 +139,9 @@ fn says_where_the_work_of_a_done_subtask_without_a_pull_request_is() {
     };
     assert_eq!(
         line(TaskState::Done, Some("/w/t-1")),
-        "- T-1 Title of T-1: done, no pull request: its work is only in its worktree, branch \
-         natamux/t-1-part, maybe not committed. Commit and merge any changes yourself"
+        "- T-1 Title of T-1: done, no pull request known to Natamux: its work may be only in its \
+         worktree, branch natamux/t-1-part, maybe not committed. Check for a pull request; with \
+         none, commit and merge any changes yourself"
     );
     // The workspace was removed: there is no worktree to name.
     assert_eq!(line(TaskState::Done, None), "- T-1 Title of T-1: done");

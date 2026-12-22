@@ -196,7 +196,7 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
 | done, PR open or draft | `Subtask <id> done, PR #<n> is open (not merged yet), CI <checks>. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
 | done, PR closed | `Subtask <id> done, PR #<n> was closed, not merged. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
 | that open PR merges later | `Subtask <id>: PR #<n> is merged. Pull your branch to get its work.` | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
-| done, no PR, with a worktree | `Subtask <id> done, no pull request: its work is only in its worktree, branch <branch>, maybe not committed. Commit and merge any changes yourself. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, no pull request: its work is only in its worktree, branch natamux/t-0512-api, maybe not committed. Commit and merge any changes yourself. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
+| done, no PR, with a worktree | `Subtask <id> done, no pull request known to Natamux: its work may be only in its worktree, branch <branch>, maybe not committed. Check for a pull request; with none, commit and merge any changes yourself. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, no pull request known to Natamux: its work may be only in its worktree, branch natamux/t-0512-api, maybe not committed. Check for a pull request; with none, commit and merge any changes yourself. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
 | done, no PR, no worktree | `Subtask <id> done. <summary> Run natamux task show <id>.` | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
 | failed | `Subtask <id> failed at <stage>: <reason>. Last output: <line>. Run natamux task show <id>. Start it again with natamux agent start <id> --agent <name>, or cancel it with natamux task cancel <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513 --agent codex, or cancel it with natamux task cancel T-0513.` |
 | cancelled | `Subtask <id> cancelled. Run natamux task show <id>.` | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
@@ -692,7 +692,7 @@ folder).
 
 - One line per subtask, oldest first: `- T-0512 <title>: <state>` plus ` (PR #830 merged)` when
   merged, or the unmerged texts of 3.5 after `done`
-  (`done, PR #830 is open (not merged yet), CI pending`, or `done, no pull request: …` of a
+  (`done, PR #830 is open (not merged yet), CI pending`, or `done, no pull request known to Natamux: …` of a
   subtask with a worktree), then the summary on the next line,
   indented two spaces, or `  (no summary)`.
 - Rewritten when: a subtask is made or deleted, a subtask's state changes, `task.summarized` is

@@ -82,9 +82,9 @@ fn done_without_a_pull_request_names_the_branch_of_its_worktree() {
     task.branch = Some("natamux/t-0512-api".into());
     assert_eq!(
         notice_text(&task, &started()),
-        "Subtask T-0512 done, no pull request: its work is only in its worktree, branch \
-         natamux/t-0512-api, maybe not committed. Commit and merge any changes yourself. Run \
-         natamux task show T-0512."
+        "Subtask T-0512 done, no pull request known to Natamux: its work may be only in its \
+         worktree, branch natamux/t-0512-api, maybe not committed. Check for a pull request; with \
+         none, commit and merge any changes yourself. Run natamux task show T-0512."
     );
 }
 

@@ -117,7 +117,8 @@ pub fn pr_name(task: &Task) -> String {
 }
 
 /// What the pull request adds to the state before it. A done subtask whose pull request is not
-/// merged, or that has none, says so: the parent's branch does not have its work.
+/// merged says so: the parent's branch does not have its work. One with no known pull request says
+/// that it may not.
 pub(crate) fn pr_note(task: &Task) -> String {
     let name = pr_name(task);
     let status = task.pr_status.as_ref();
@@ -129,11 +130,13 @@ pub(crate) fn pr_note(task: &Task) -> String {
         return String::new();
     }
     if task.pr.is_none() {
-        // No git read, so the words hold for uncommitted files and for no changes too.
+        // No git read, so the words hold for uncommitted files and for no changes too. A pull
+        // request that the agent opened itself may not be linked yet, or ever (offline, done).
         return match (&task.workspace, &task.branch) {
             (Some(_), Some(branch)) => format!(
-                ", no pull request: its work is only in its worktree, branch {branch}, maybe not \
-                 committed. Commit and merge any changes yourself"
+                ", no pull request known to Natamux: its work may be only in its worktree, branch \
+                 {branch}, maybe not committed. Check for a pull request; with none, commit and \
+                 merge any changes yourself"
             ),
             _ => String::new(),
         };
