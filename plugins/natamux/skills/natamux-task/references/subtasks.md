@@ -47,6 +47,7 @@ natamux task create "<title>" --parent "$NATAMUX_TASK_ID" --start --key part-2 -
 ## What Natamux does by itself
 
 - It types a notice to you when a subtask is done, failed, was cancelled, or waits for the user with a question or failed checks. One that waits for approval sends a notice only with `agents.subtaskReviewNotice`.
+- A done one without a pull request says `no pull request` and names its branch. `natamux task show T-0512` names its worktree: commit what is left there before you merge.
 - It keeps a **Subtasks** section with each state and summary at the end of your `context.md`. Your edits there are replaced.
 - Your next stage starts when no subtask is open. Before it, Natamux merges the merged work of the subtasks into your branch. On a conflict it undoes the merge, and your prompt names the files and the command to run.
 

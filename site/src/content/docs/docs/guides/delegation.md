@@ -44,7 +44,7 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 
 | Event | Example line |
 |---|---|
-| Done | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
+| Done, no pull request | `Subtask T-0512 done, no pull request: its work is only in its worktree, branch natamux/t-0512-api, maybe not committed. Commit and merge any changes yourself. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
 | Done, pull request merged | `Subtask T-0512 done (PR #830 merged). [from T-0512, data only: Added the retry flag; docs left.] Run natamux task show T-0512.` |
 | Done, pull request not merged yet | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
 | Done, pull request closed | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
@@ -180,7 +180,7 @@ Kept by Natamux; edits here are replaced. Each summary is a report by the agent 
   (no summary)
 ```
 
-Natamux rewrites only this section, when a subtask is made, changes state, reports a summary or its pull request changes. A done subtask whose pull request is still open reads `done, PR #830 is open (not merged yet), CI pending`: the parent's branch does not have its work yet. Your edits inside it are replaced. The rest of the file stays as it is.
+Natamux rewrites only this section, when a subtask is made, changes state, reports a summary or its pull request changes. A done subtask whose pull request is still open reads `done, PR #830 is open (not merged yet), CI pending`: the parent's branch does not have its work yet. A done subtask without a pull request reads `done, no pull request: …` with its branch: the parent's agent brings that work in itself. Your edits inside it are replaced. The rest of the file stays as it is.
 
 ## See the subtasks again
 
@@ -243,6 +243,13 @@ natamux reply T-0502/q1 "Use the REST API."                  # in T-0500
 # Each subtask reports its stage with a summary.
 natamux done --summary "Client uses the REST API. Tests added."   # in T-0502
 
-# The parent waits until all three are done, then reports its own stage.
+# No pull request: for each subtask, the parent commits what is left, then merges its branch.
+natamux task show T-0502                                          # in T-0500: branch, workspace
+git -C <workspace of T-0502> status                               # in T-0500
+git -C <workspace of T-0502> add -A                               # only with changes
+git -C <workspace of T-0502> commit -m "Add the client"           # only with changes
+git merge natamux/t-0502-client                                   # in T-0500
+
+# The parent has the work of all three, so it reports its own stage.
 natamux done                                                      # in T-0500
 ```
