@@ -1,11 +1,14 @@
 //! The setup script of a new worktree goes before the agent of a subtask (T-0515 M49).
 
+use natamux_daemon::stages::picked_agent::Pick;
+use natamux_proto::stages::schema::{Gate, Stage, StageGroup, StageKind, Step};
 use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::{Value, json};
 
 use crate::Fixture;
-use crate::context::payloads_of;
-use crate::resume_helpers::resume;
+use crate::context::{launches_of, payloads_of, report};
+use crate::kept_shell::docs_pipeline;
+use crate::resume_helpers::{ev, lanes_of, resume};
 use crate::shells_come_back::{restart, shell};
 
 /// A subtask in a new worktree whose setup script runs in Terminal 1.
@@ -234,4 +237,92 @@ fn starts_the_agent_of_a_task_of_a_person_at_once_and_only_logs_a_failed_script(
     let warnings = payloads_of(&f, &task.id, "workspace.warning");
     assert_eq!(warnings.last().unwrap()["kind"], "setup-failed");
     assert_eq!(warnings.last().unwrap()["code"], 7);
+}
+
+/// A subtask that is ready at `stage` and has no workspace yet.
+fn subtask_at(f: &Fixture, stage: &str) -> Task {
+    let parent = f.created(json!({ "title": "Export tasks" }));
+    let child = f.created(json!({
+        "title": "Part A", "parentId": parent.id, "agent": "claude-code",
+    }));
+    let ready = json!({ "to": "ready", "stage": stage });
+    ev(f, &child.id, "human", "state.overridden", ready);
+    f.task(&child.id)
+}
+
+// The hold kept the task's agent as if a person had picked it: Claude Code took over the stage.
+#[test]
+fn a_failed_stage_keeps_its_own_agent_when_a_start_that_names_none_waited_for_the_script() {
+    let f = Fixture::new();
+    docs_pipeline(&f, Some("--model gpt-5"), false);
+    let child = subtask_at(&f, "implement");
+    f.with_workspace(&child.id);
+    report(&f, &child.id, "1");
+    f.settle();
+    let payload = json!({ "stage": "write-docs", "sessionId": "x-7" });
+    ev(&f, &child.id, "agent", "agent.failed", payload);
+    assert_eq!(f.task(&child.id).state, TaskState::Failed);
+    f.remove_workspace(&child.id);
+    let make = || {
+        f.runner.run.setup_starts(&child);
+        f.with_workspace(&child.id);
+        Ok(())
+    };
+    let run = &f.runner.run;
+
+    run.start_by_hand(&child.id, Pick::default(), None, Some(&make))
+        .unwrap();
+    f.settle();
+    assert!(run.waits_for_setup(&child.id));
+    assert_eq!(launches(&f, &child.id).len(), 2);
+    script_ends(&f, &child.id, 0);
+
+    assert_eq!(f.task(&child.id).state, TaskState::Running);
+    let resumed = payloads_of(&f, &child.id, "agent.resumed");
+    assert_eq!(resumed, [json!({ "stage": "write-docs" })]);
+    assert_eq!(launches_of(&f, &child.id, "claude-code").len(), 1);
+    assert_eq!(launches_of(&f, &child.id, "codex").len(), 2);
+    let script = f.launch_script(&child.id, "7");
+    assert!(script.contains("'--model' 'gpt-5'"), "{script}");
+}
+
+#[test]
+fn a_pick_after_the_question_is_for_the_named_stage_of_the_group_only() {
+    let f = Fixture::new();
+    let lane = |id: &str| Stage::new(id, StageKind::Agent, Gate::Auto);
+    f.settings.lock().unwrap().stages = vec![
+        Step::Group(StageGroup {
+            id: "build".into(),
+            name: None,
+            parallel: vec![lane("code"), lane("notes")],
+        }),
+        Step::Stage(Stage::new("release", StageKind::Release, Gate::Manual)),
+    ];
+    let child = subtask_at(&f, "build");
+    f.runner.run.setup_starts(&child);
+    f.with_workspace(&child.id);
+    script_ends(&f, &child.id, 7);
+    let asks = json!({ "code": "needs-input", "notes": "needs-input" });
+    assert_eq!(lanes_of(&f, &child.id), asks);
+
+    let pick = Pick {
+        agent: Some("codex"),
+        stage: Some("code"),
+    };
+    let run = &f.runner.run;
+    run.start_by_hand(&child.id, pick, None, None).unwrap();
+    f.settle();
+
+    let codex = launches_of(&f, &child.id, "codex");
+    assert_eq!(codex.len(), 1);
+    assert_eq!(codex[0]["stage"], "code");
+    assert_eq!(launches_of(&f, &child.id, "claude-code").len(), 1);
+    assert_eq!(f.task(&child.id).agent.as_deref(), Some("claude-code"));
+
+    // It stands for the round: Resume starts it again.
+    let payload = json!({ "stage": "code", "sessionId": "c-1" });
+    ev(&f, &child.id, "agent", "agent.finished", payload);
+    f.terminals.close(&child.id);
+    resume(&f, &child.id, json!({ "stage": "code" }));
+    assert_eq!(launches_of(&f, &child.id, "codex").len(), 2);
 }

@@ -229,16 +229,18 @@ impl StageRun {
             return Ok(());
         }
         let terminal = self.terminal_of(task, &stage.id)?;
-        if self.agent_runs(&task.id, &terminal)
-            || (!restart && self.start_after_question(task, stage)?)
-        {
+        if self.agent_runs(&task.id, &terminal) {
+            return Ok(());
+        }
+        let picked = picked
+            .map(String::from)
+            .or_else(|| self.picked_agent(&task.id, &stage.id, &terminal));
+        if !restart && self.start_after_question(task, stage, picked.as_deref())? {
             return Ok(());
         }
         let agent = picked
-            .map(String::from)
-            .or_else(|| self.picked_agent(&task.id, &stage.id, &terminal))
             .or_else(|| stage_agent(stage).agent)
-            .or_else(|| self.picked_before_setup(&task.id))
+            .or_else(|| self.picked_before_setup(&task.id, &stage.id))
             .or_else(|| task.agent.clone())
             .unwrap_or_else(|| "claude-code".into());
         let own = own_for(task, stage, self.step_of(task)?.is_group(), &agent);
@@ -343,20 +345,19 @@ impl StageRun {
     ) -> StageResult<Task> {
         let pick = pick.into();
         self.options.tasks.set_without_agent(task_id, false)?;
-        let agent = self.agent_to_start(task_id, pick)?;
         let mut made = false;
         if let Some(make) = make_workspace
             && self.task(task_id)?.workspace.is_none()
         {
             // The new workspace starts the stage that waits for it. It must start the agent
             // picked here, not the task's own.
-            self.start_in_new_workspace(task_id, &agent, make)?;
+            self.start_in_new_workspace(task_id, pick, make)?;
             made = true;
         }
         // A new workspace may be starting the stage right now.
         self.wait_for_start(task_id);
         // The setup script of the new worktree goes before the agent of a subtask.
-        if self.hold_start(task_id, &agent, prompt, made)? {
+        if self.hold_start(task_id, pick, prompt, made)? {
             return self.task(task_id);
         }
         self.start_picked(task_id, pick, prompt)
@@ -389,30 +390,27 @@ impl StageRun {
     fn start_in_new_workspace(
         &self,
         task_id: &str,
-        agent: &str,
+        pick: Pick<'_>,
         make_workspace: &dyn Fn() -> StageResult<()>,
     ) -> StageResult<()> {
-        self.state()
-            .chosen_agents
-            .insert(task_id.into(), agent.into());
+        let chosen = self.choose(task_id, pick)?;
         let made = make_workspace();
         if made.is_ok() {
             self.wait_for_start(task_id);
         }
-        self.state().chosen_agents.remove(task_id);
+        self.state().chosen_agents.remove(&chosen);
         made
     }
 
     /// The stages that wait for an agent, or whose agent is gone, start the one a person picked.
     pub(super) fn start_lanes_with(&self, task_id: &str, pick: Pick<'_>) -> StageResult<()> {
-        let agent = self.agent_to_start(task_id, pick)?;
-        self.state().chosen_agents.insert(task_id.into(), agent);
+        let chosen = self.choose(task_id, pick)?;
         // First the stages at work: one that fails to start now is not tried twice.
         let waiting = [TaskState::Draft, TaskState::Ready];
         let started = self
             .relaunch_lanes(task_id, pick)
             .and_then(|()| self.start_lanes(task_id, &waiting, None));
-        self.state().chosen_agents.remove(task_id);
+        self.state().chosen_agents.remove(&chosen);
         started
     }
 

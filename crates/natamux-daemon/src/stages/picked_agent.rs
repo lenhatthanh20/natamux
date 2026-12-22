@@ -12,7 +12,7 @@ use natamux_stages::actions::{lane_state, run_by_agent};
 use serde_json::{Value, json};
 
 use crate::stages::errors::StageResult;
-use crate::stages::run::{EventInput, StageRun};
+use crate::stages::run::{EventInput, StageRun, key};
 use crate::stages::runner::payload_text;
 
 /// The agent of a task that names none.
@@ -43,6 +43,28 @@ impl<'a> Pick<'a> {
     pub(super) fn agent_for(&self, stage_id: &str) -> Option<&'a str> {
         let named = self.stage.is_none_or(|stage| stage == stage_id);
         self.agent.filter(|_| named)
+    }
+}
+
+/// A `Pick` kept for later.
+pub(super) struct HeldPick {
+    agent: Option<String>,
+    stage: Option<String>,
+}
+
+impl HeldPick {
+    pub(super) fn new(pick: Pick<'_>) -> HeldPick {
+        HeldPick {
+            agent: pick.agent.map(String::from),
+            stage: pick.stage.map(String::from),
+        }
+    }
+
+    pub(super) fn get(&self) -> Pick<'_> {
+        Pick {
+            agent: self.agent.as_deref(),
+            stage: self.stage.as_deref(),
+        }
     }
 }
 
@@ -79,6 +101,54 @@ impl StageRun {
         let own = self.task(task_id)?.agent;
         let own = own.filter(|agent| is_launchable(agent));
         Ok(own.unwrap_or_else(|| DEFAULT_AGENT.into()))
+    }
+
+    /// Keeps the agent of a start by a person in `chosen_agents`, and returns its name there. One
+    /// picked for a stage must not go to the stages beside it.
+    pub(super) fn choose(&self, task_id: &str, pick: Pick<'_>) -> StageResult<String> {
+        let agent = self.agent_to_start(task_id, pick)?;
+        let of_stage = pick.stage.filter(|_| pick.agent.is_some());
+        let name = of_stage.map_or_else(|| task_id.to_string(), |stage| key(task_id, stage));
+        self.state().chosen_agents.insert(name.clone(), agent);
+        Ok(name)
+    }
+
+    /// The agent a person picked for a stage that starts now.
+    pub(super) fn chosen_for(&self, task_id: &str, stage_id: &str) -> Option<String> {
+        let state = self.state();
+        let of_stage = state.chosen_agents.get(&key(task_id, stage_id));
+        of_stage
+            .or_else(|| state.chosen_agents.get(task_id))
+            .cloned()
+    }
+
+    /// The agent of a stage that starts anew, what the stage gives it, and whether a person
+    /// picked it for this very stage. Only such a pick goes before the stage's own agent.
+    pub(super) fn agent_at_start(
+        &self,
+        task: &Task,
+        stage: &Stage,
+        chosen: Option<String>,
+    ) -> StageResult<(String, StageAgent, bool)> {
+        let name = key(&task.id, &stage.id);
+        let picked = self.state().chosen_agents.get(&name).cloned();
+        if let Some(agent) = picked {
+            let own = own_for(task, stage, self.step_of(task)?.is_group(), &agent);
+            return Ok((agent, own, true));
+        }
+        let own = stage_agent(stage);
+        let agent = own.agent.clone().or(chosen);
+        let agent = agent.or_else(|| task.agent.clone());
+        Ok((agent.unwrap_or_else(|| DEFAULT_AGENT.into()), own, false))
+    }
+
+    /// Whether the last agent that Natamux started in a terminal was for one stage only: the
+    /// stage's own, or one a person picked for it in a group.
+    pub(super) fn launched_for_stage(&self, task_id: &str, terminal: &str) -> bool {
+        let events = self.events(task_id);
+        let mut newest_first = events.iter().rev().map(|stored| &stored.event);
+        let newest = newest_first.find(|event| launched_in(event, terminal).is_some());
+        newest.is_some_and(|event| payload_text(event, "stage").is_some())
     }
 
     /// The agent that Natamux started last in a terminal of a task.
@@ -120,15 +190,20 @@ impl StageRun {
             if payload_text(event, "stage") != Some(stage_id) {
                 continue;
             }
-            if event.kind == "stage.started" {
-                return None;
-            }
-            if event.kind == "agent.resumed"
-                && event.source != "agent"
-                && let Some(agent) = payload_text(event, "agent")
-            {
+            let started = event.kind == "stage.started";
+            let pick = if started {
+                payload_text(event, "picked")
+            } else if event.kind == "agent.resumed" && event.source != "agent" {
+                payload_text(event, "agent")
+            } else {
+                None
+            };
+            if let Some(agent) = pick {
                 let stands = launched.is_none_or(|launched| launched == agent);
                 return stands.then(|| agent.to_string());
+            }
+            if started {
+                return None;
             }
         }
         None

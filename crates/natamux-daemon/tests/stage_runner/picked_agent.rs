@@ -1,15 +1,16 @@
 //! The agent a person picks for a stage that stopped takes the place of the one before it.
 
+use natamux_daemon::stages::act::StageActionInput;
 use natamux_daemon::stages::picked_agent::{OTHER_AGENT_NOTE, Pick};
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::StageAction;
 use serde_json::{Value, json};
 
-use crate::Fixture;
 use crate::context::{act_to, launches_of, payloads_of, report};
 use crate::kept_shell::docs_pipeline;
 use crate::resume_helpers::{ev, lanes_of, resume, script_has};
 use crate::running_agent_prompt::failed_spec;
+use crate::{FakePty, Fixture};
 
 fn start<'a>(f: &Fixture, id: &str, pick: impl Into<Pick<'a>>) -> Task {
     let run = &f.runner.run;
@@ -209,4 +210,63 @@ fn a_pick_for_one_stage_of_a_group_leaves_the_other_with_its_agent() {
     assert!(f.launch_script(&task.id, "2").starts_with("codex "));
     assert!(script_has(&f, &task.id, "1", "--resume 's-1'"));
     assert_eq!(after.agent.as_deref(), Some("claude-code"));
+}
+
+/// Codex, picked for the failed Implement of the group, reported it done in Terminal 1.
+fn codex_implemented(f: &Fixture) -> (Task, FakePty) {
+    let task = f.implementing("build");
+    for pty in f.ptys() {
+        pty.set_program(Some("node"));
+    }
+    let payload = json!({ "stage": "implement", "sessionId": "s-1" });
+    ev(f, &task.id, "agent", "agent.failed", payload);
+    let pick = Pick {
+        agent: Some("codex"),
+        stage: Some("implement"),
+    };
+    let after = start(f, &task.id, pick);
+    assert_eq!(after.agent.as_deref(), Some("claude-code"));
+    assert!(f.launch_script(&task.id, "1").starts_with("codex "));
+    let codex = f.ptys().pop().unwrap();
+    codex.set_program(Some("node"));
+    report(f, &task.id, "1");
+    f.settle();
+    assert_eq!(f.task(&task.id).lanes["implement"], "done");
+    assert!(!codex.killed());
+    (task, codex)
+}
+
+// The next stage got its prompt pasted into the agent that was picked for the group's stage.
+#[test]
+fn the_stage_after_a_group_starts_the_task_agent_not_the_picked_one() {
+    let f = Fixture::new();
+    let (task, codex) = codex_implemented(&f);
+
+    let test_spec = StageActionInput {
+        stage: Some("test-spec".into()),
+        ..StageActionInput::default()
+    };
+    let run = &f.runner.run;
+    run.act(&task.id, StageAction::Skip, &test_spec).unwrap();
+    f.settle();
+
+    assert_eq!(f.task(&task.id).stage, "testing");
+    assert!(codex.killed());
+    let script = f.launch_script(&task.id, "1");
+    assert!(script.starts_with("claude "), "{script}");
+}
+
+#[test]
+fn a_stage_of_a_group_sent_back_starts_the_task_agent_not_the_picked_one() {
+    let f = Fixture::new();
+    let (task, codex) = codex_implemented(&f);
+
+    let reason = Some("Fix the export");
+    act_to(&f, &task.id, StageAction::Reopen, Some("implement"), reason);
+
+    assert_eq!(f.task(&task.id).lanes["implement"], "running");
+    assert!(codex.killed());
+    let script = f.launch_script(&task.id, "1");
+    assert!(script.starts_with("claude "), "{script}");
+    assert!(script.contains("Fix the export"), "{script}");
 }

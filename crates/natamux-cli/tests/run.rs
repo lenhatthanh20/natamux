@@ -695,10 +695,7 @@ fn sends_the_branch_for_a_new_workspace_with_agent_start() {
     let result = run(&["agent", "start", "T-1", "--branch", "ABC-12"], |_| {
         task_reply(&task_t("T-1"))
     });
-    assert_has(
-        &body_of(&result.calls[0]),
-        &json!({"branch": "ABC-12"}),
-    );
+    assert_has(&body_of(&result.calls[0]), &json!({"branch": "ABC-12"}));
 }
 
 #[test]

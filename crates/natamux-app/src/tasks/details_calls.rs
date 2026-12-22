@@ -83,7 +83,8 @@ impl DetailsPanel {
         );
     }
 
-    /// Start agent, Restart agent and the card's picker: the workspace opens on the agent.
+    /// Start agent, Restart agent and the card's picker: the workspace opens on the agent. The
+    /// pick on a card is used up once an agent started; a refused start keeps it.
     pub(super) fn start_agent(
         &mut self,
         task: &Task,
@@ -94,8 +95,20 @@ impl DetailsPanel {
         self.busy_call(
             cx,
             move |dashboard, cx| dashboard.start_agent(&id, input, cx),
-            move |panel, cx| panel.dashboard.update(cx, |d, cx| d.open(&opened, cx)),
+            move |panel, cx| {
+                panel.forget_pick(&opened);
+                panel.dashboard.update(cx, |d, cx| d.open(&opened, cx));
+            },
         );
+    }
+
+    fn forget_pick(&mut self, task_id: &str) {
+        if let Some(shown) = self.shown.as_mut().filter(|s| s.task_id == task_id) {
+            shown.agent = None;
+        } else if let Some(kept) = self.cache.get_mut(task_id) {
+            // Another task shows by now.
+            kept.agent = None;
+        }
     }
 
     pub(super) fn toggle(

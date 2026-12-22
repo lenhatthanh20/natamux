@@ -129,15 +129,17 @@ impl DetailsPanel {
             }
             PanelCommand::AnswerInTerminal => self.answer_in_terminal(&task, cx),
             PanelCommand::Resume => self.resume(&task, cx),
-            PanelCommand::PickAgent(agent) => {
+            PanelCommand::PickAgent(pick) => {
                 if let Some(shown) = self.shown.as_mut() {
-                    shown.agent = Some(agent);
+                    shown.agent = Some(pick);
                 }
             }
             PanelCommand::StartStageAgent(stage) => {
                 // With no pick, the stage goes on with the agent it has.
+                let pick = self.shown.as_ref().and_then(|shown| shown.agent.as_ref());
+                let agent = pick.and_then(|pick| pick.agent_for(&stage));
                 let input = StartAgentInput {
-                    agent: self.shown.as_ref().and_then(|shown| shown.agent.clone()),
+                    agent: agent.map(str::to_owned),
                     stage: Some(stage),
                     ..StartAgentInput::default()
                 };

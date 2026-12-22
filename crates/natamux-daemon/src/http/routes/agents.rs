@@ -290,10 +290,11 @@ pub async fn start_agent(
             agent,
             stage: start.stage.as_deref(),
         };
-        let task = state
-            .stages
-            .run
-            .start_by_hand(&id, pick, start.prompt.as_deref(), Some(&make))?;
+        let task =
+            state
+                .stages
+                .run
+                .start_by_hand(&id, pick, start.prompt.as_deref(), Some(&make))?;
         if let Some(parent) = &parent {
             note_start(&state.tasks, &id, agent, parent);
         }

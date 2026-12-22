@@ -556,7 +556,7 @@ impl FakeDaemon {
 
     pub fn start_agent(&self, task_id: &str, input: StartAgentInput) -> Answer<Task> {
         let mut data = self.data();
-        data.start_refused(task_id)?;
+        data.start_refused(task_id, &input)?;
         let task = data.task_mut(task_id)?;
         let agent = input.agent.or_else(|| task.agent.take());
         task.agent = agent.or_else(|| Some("claude-code".into()));

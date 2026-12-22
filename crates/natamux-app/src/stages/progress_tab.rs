@@ -23,7 +23,7 @@ use super::stage_card::{ActionsInput, CardInput, FileChip, details_card, stage_c
 use super::stage_choices::ChoiceBox;
 use super::stage_view_rules::{missing_skills, ran_with_workflow, waiting_for_ci};
 use crate::agents::agent_choices::{agent_label, custom_agents, workflow_agent};
-use crate::tasks::details_commands::{OnCommand, PanelCommand, StageToggle};
+use crate::tasks::details_commands::{OnCommand, PanelCommand, StagePick, StageToggle};
 use crate::tasks::usage_rules::{stage_usage, usage_line};
 use natamux_proto::stages::capabilities::{can_run_workflow, offers_ci, offers_workflow};
 
@@ -54,8 +54,8 @@ pub struct ProgressInput {
     pub open_evidence: BTreeSet<String>,
     /// The focus of each node.
     pub card_focus: BTreeMap<String, gpui::FocusHandle>,
-    /// The agent picked on a card; None: each stage goes on with the one it has.
-    pub picked_agent: Option<String>,
+    /// The agent picked on a card; the other stages go on with the one they have.
+    pub picked_agent: Option<StagePick>,
     /// The task's workspace is open in main beside the panel: Answer in terminal can focus it.
     pub can_answer: bool,
     /// Not done or cancelled.
@@ -195,7 +195,9 @@ impl Ctx<'_> {
         );
         let done = task.state == natamux_proto::tasks::task::TaskState::Done;
         let goes_on = agent_to_go_on(stage, &input.task_agent, &input.events);
-        let starts = input.picked_agent.as_deref().unwrap_or(goes_on);
+        let pick = input.picked_agent.as_ref();
+        let picked = pick.and_then(|pick| pick.agent_for(id));
+        let starts = picked.unwrap_or(goes_on);
         let card = CardInput {
             links,
             usage: stage_usage(input.usage.as_ref(), id)

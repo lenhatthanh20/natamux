@@ -8,7 +8,7 @@ use natamux_agents::launch::{Platform, quote_argument};
 use natamux_agents::skill_resolve::{SkillContext, fill_skills};
 use natamux_core::stages::capabilities::runs_workflow;
 use natamux_core::stages::terminal_lane::{
-    StageAgent, stage_agent, stage_terminals, terminal_at_start, terminal_of_stage_pinned,
+    StageAgent, stage_terminals, terminal_at_start, terminal_of_stage_pinned,
 };
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::projects::repo_trust::UNTRUSTED_REASON;
@@ -181,7 +181,7 @@ impl StageRun {
         if self.held_by_tasks(task, stage, &blockers, resumed)? {
             return Ok(());
         }
-        let chosen = self.state().chosen_agents.get(&task.id).cloned();
+        let chosen = self.chosen_for(&task.id, &stage.id);
         if task.without_agent == Some(true) && chosen.is_none() {
             return Ok(());
         }
@@ -200,13 +200,7 @@ impl StageRun {
             self.bring_in_work(task, stage, workspace, &blockers.done_subtasks)?
         };
         let head = current_head(workspace);
-        let own = stage_agent(stage);
-        let agent = own
-            .agent
-            .clone()
-            .or(chosen)
-            .or_else(|| task.agent.clone())
-            .unwrap_or_else(|| "claude-code".into());
+        let (agent, own, picked) = self.agent_at_start(task, stage, chosen)?;
         let terminal = self.start_terminal(task, &stage.id)?;
         // A prompt typed to the agent took the stage up again: the agent has its prompt. With no
         // agent left (the app restarted), the agent goes on with its last session of the stage.
@@ -217,7 +211,10 @@ impl StageRun {
             None
         };
         let prompt = (!running && session.is_none()).then(|| prompt_for(&agent));
-        let extra = start_facts(head, prompt.as_ref(), &agent);
+        let mut extra = start_facts(head, prompt.as_ref(), &agent);
+        if picked {
+            extra.insert("picked".into(), json!(agent));
+        }
         if !self.mark_started(task, stage, extra)? || running {
             return Ok(());
         }
@@ -267,8 +264,9 @@ impl StageRun {
         // The agent of the stage before still ends its turn there; this stage needs a new one.
         self.close_pending_shell(task_id, terminal);
         let none = own.agent.is_none() && own.args.is_none();
-        // One that a person picked for an earlier round must not get the prompt of this agent.
-        if !none {
+        // One that a person picked for an earlier round, or for one stage of a group, must not get
+        // the prompt of this agent. One that they started by hand in the task's terminal does.
+        if !none || self.launched_for_stage(task_id, terminal) {
             self.end_other_agent(task_id, terminal, agent);
         }
         let paused = self.paused_session(task_id, terminal, agent);
