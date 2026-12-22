@@ -42,6 +42,7 @@ fn pull_request_ring(previous: &States, task: &Task, repos: &[Repo]) -> Option<R
     Some(Ring {
         task_id: task.id.clone(),
         stage: None,
+        state: task.state,
         note: Notification {
             title: task.title.clone(),
             body: format!("{name}: {problems}\n{}", place_of(task, repos)),
@@ -139,6 +140,16 @@ mod tests {
             walk(&steps, false),
             ["Finished its turn at Release\nT-0001"]
         );
+    }
+
+    #[test]
+    fn the_command_gets_the_state_of_the_task_and_what_is_wrong() {
+        let green = [at(TaskState::Ready, "passing", "a")];
+        let red = [at(TaskState::Ready, "failing", "a")];
+        let ring = all_rings(&states_by_id(&green), &red, &[], false);
+        assert_eq!(ring.len(), 1);
+        assert_eq!(ring[0].state, TaskState::Ready);
+        assert_eq!(ring[0].reason(), "Pull request #12: checks fail");
     }
 
     #[test]

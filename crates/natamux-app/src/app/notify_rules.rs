@@ -1,6 +1,5 @@
-//! Which tasks ring, what the ring says, and the count on the Dock icon (`lib/notify.ts`), and the
-//! screen-reader announcement of `features/app/NeedsYouAnnouncer.tsx`. `finishedText` is
-//! `workspaces/wrap_up_rules.rs`.
+//! Which tasks ring, what the ring says, and the count on the Dock icon (`lib/notify.ts`).
+//! `finishedText` is `workspaces/wrap_up_rules.rs`.
 
 // Ported with their tests (spec D14); the notifier and the app shell call them.
 #![cfg_attr(not(test), allow(dead_code))]
@@ -236,7 +235,16 @@ fn what_happened(state: TaskState, stage: Option<&str>) -> String {
 pub struct Ring {
     pub task_id: String,
     pub stage: Option<String>,
+    /// The state that rings: of the stage's lane, else of the task.
+    pub state: TaskState,
     pub note: Notification,
+}
+
+impl Ring {
+    /// What happened, such as "Spec waits for your approval": the first line of the note.
+    pub fn reason(&self) -> &str {
+        self.note.body.lines().next().unwrap_or_default()
+    }
 }
 
 /// The stages that became idle since the last look: an agent ended its turn with a report, which
@@ -299,6 +307,7 @@ pub fn rings_with<T: Borrow<Task>>(
         if result && results {
             ring.push(Ring {
                 task_id: task.id.clone(),
+                state: task.state,
                 note: note_of(task, task.state, &task.stage, true, repos),
                 stage: (!task.stage.is_empty()).then(|| task.stage.clone()),
             });
@@ -306,6 +315,7 @@ pub fn rings_with<T: Borrow<Task>>(
         for (stage, state) in new {
             ring.push(Ring {
                 task_id: task.id.clone(),
+                state,
                 note: notification_at(task, state, &stage, repos),
                 stage: (!stage.is_empty()).then_some(stage),
             });
@@ -317,6 +327,7 @@ pub fn rings_with<T: Borrow<Task>>(
             .map(|task| Ring {
                 task_id: task.id.clone(),
                 stage: None,
+                state: task.state,
                 note: notification_for(task, repos),
             }),
     );
@@ -447,46 +458,6 @@ pub fn tasks_that_finished<'a, T: Borrow<Task>>(
             })
         })
         .collect()
-}
-
-/// What a screen reader says, politely, when a task starts to wait for the user.
-#[derive(Debug, Default)]
-pub struct NeedsYouAnnouncer {
-    /// The tasks that waited already. None before the first loaded update: those are not news.
-    known: Option<HashSet<String>>,
-    announcement: String,
-}
-
-impl NeedsYouAnnouncer {
-    /// `waiting` is `needs_me_refs`. `loaded` is false until the task list has loaded: an empty
-    /// list before that is not "nothing waits".
-    pub fn update<T: Borrow<Task>>(&mut self, waiting: &[T], loaded: bool) {
-        if !loaded {
-            return;
-        }
-        let fresh: Vec<&Task> = match &self.known {
-            None => Vec::new(),
-            Some(known) => waiting
-                .iter()
-                .map(task_of)
-                .filter(|task| !known.contains(&task.id))
-                .collect(),
-        };
-        let ids = waiting.iter().map(|task| task_of(task).id.clone());
-        self.known = Some(ids.collect());
-        if !fresh.is_empty() {
-            let lines: Vec<String> = fresh
-                .iter()
-                .map(|task| format!("{} needs you", task.title))
-                .collect();
-            self.announcement = lines.join(". ");
-        }
-    }
-
-    /// The text of the last announcement; it stays until the next one.
-    pub fn text(&self) -> &str {
-        &self.announcement
-    }
 }
 
 #[cfg(test)]
