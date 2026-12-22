@@ -32,7 +32,7 @@ fn wait(events: &[StoredEvent]) -> Wait {
 
 /// The wait as a hook of the subagent `agent` finds it.
 fn wait_for(events: &[StoredEvent], agent: Option<&str>) -> Wait {
-    wait_in(events, "implement", "build", "1", agent).unwrap_or_else(|whole| whole)
+    wait_in(events, "implement", "build", "1", agent, false).unwrap_or_else(|whole| whole)
 }
 
 /// An event of another lane: it tells nothing about the wait of this one.
@@ -51,7 +51,7 @@ fn wait_at_end_of(events: &[StoredEvent]) -> (Wait, Vec<usize>) {
         limits.push(limit);
         Ok::<_, ()>(events[events.len().saturating_sub(limit)..].to_vec())
     };
-    let found = wait_at_end(tail, "implement", "build", "1", None).unwrap();
+    let found = wait_at_end(tail, "implement", "build", "1", None, false).unwrap();
     (found, limits)
 }
 

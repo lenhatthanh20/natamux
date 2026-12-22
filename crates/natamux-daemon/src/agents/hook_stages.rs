@@ -1,4 +1,7 @@
-//! What the hook service needs to know about stages, apart from the service itself.
+//! What the hook service needs to know about stages and shells, apart from the service itself.
+
+use std::collections::HashSet;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use natamux_agents::hooks::Signal;
 use natamux_proto::tasks::task::{Task, TaskState};
@@ -16,6 +19,30 @@ pub(super) fn shell_state_of(signal: Signal) -> TaskState {
         Signal::TurnEnded => TaskState::Idle,
         Signal::Asking | Signal::TurnAsked => TaskState::NeedsInput,
         Signal::Failed => TaskState::Failed,
+    }
+}
+
+/// The shells that no stage uses whose agent showed a menu last, not a typed question: their
+/// state alone does not tell the two apart. By "<task>/<terminal>".
+#[derive(Default)]
+pub(super) struct MenuShells(Mutex<HashSet<String>>);
+
+impl MenuShells {
+    fn lock(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn note(&self, task_id: &str, terminal: &str, signal: Signal) {
+        let shell = format!("{task_id}/{terminal}");
+        if signal == Signal::Asking {
+            self.lock().insert(shell);
+        } else {
+            self.lock().remove(&shell);
+        }
+    }
+
+    pub(super) fn has(&self, task_id: &str, terminal: &str) -> bool {
+        self.lock().contains(&format!("{task_id}/{terminal}"))
     }
 }
 

@@ -28,6 +28,7 @@ pub mod agents {
     pub(crate) mod launch_text;
     pub mod notice_shells;
     pub mod notices;
+    mod open_dialog;
     pub mod parent_verbs;
     pub mod pasted_prompt;
     pub mod question_rules;
