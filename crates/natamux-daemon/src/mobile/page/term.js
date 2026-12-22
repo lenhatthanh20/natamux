@@ -295,7 +295,7 @@ function listView({ main, tasks, depth, open, fx, q }) {
       $(".row-title", li).textContent = t.title;
       // Needs-you rows show their wait age as the badge; the section already says "Needs you".
       rt.replaceChildren(needs ? waitEl(t.waits === "approve" ? "Approve" : "") : h("span", "when age"));
-      $(".row-meta", li).replaceChildren(h("span", "tid", t.id), h("span", "stage", t.stage),
+      $(".row-meta", li).replaceChildren(h("span", "tid", t.id), h("span", "stage", cap1(t.stage || "")),
         needs ? projEl(t) : stateEl(t));
       $(".row", li).dataset.s = t.state;
       if (li._key && li._key.split("|")[0] !== t.state) anim(rt.firstElementChild, "pop");

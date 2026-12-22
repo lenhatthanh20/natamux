@@ -74,6 +74,9 @@ export async function questionChecks({ inState, check, settle, OUT, setPatch }) 
         check("Q2", "a question shows its subtask, age, text and answer row, and counts in the head", !a.hidden && a.count === "1"
           && a.head === "2 need you" && a.wait === "12 m" && a.text === SHORT && a.off
           && a.note === "T-0503 gets your answer, and T-0500 is told." && a.send[2] === 40 && !a.wide, JSON.stringify(a));
+        const chips = await page.locator(".row-meta .stage").allTextContents();
+        check("Q12", "a stage id shows as a name in the row, as in the question", chips.length > 0
+          && chips.every((name) => name === "Implement"), chips.join());
         check("Q3", "the subtasks are listed under their parent only", a.rows.join() === "T-0500" && a.done === "1 of 5 done"
           && a.kids.length === 5 && a.kids[0].includes("T-0501 · PR #851 open · The new format has 14 columns and tests.")
           && a.kids[2].includes("Asks 12 m") && a.kids[2].includes("T-0503 · Implement · Idle")

@@ -250,7 +250,7 @@ function fillMeta() {
   const t = S.cur, m = $("#t-meta"), v = face(t);
   $("#t-title").textContent = $("#f-title").textContent = t.title;
   m.replaceChildren(v.state === "needs" ? waitEl(waitWord(t)) : stateEl(v), h("span", "tid", t.id),
-    h("span", "stage", v.stage), projEl(t));
+    h("span", "stage", cap1(v.stage || "")), projEl(t));
   if (m._k && m._k !== v.state) anim(m.firstElementChild, "pop");
   m._k = v.state; t._k = metaKey(t); fillSummary(t);
   if ($(".age", m)) $(".age", m).textContent = age(t);
