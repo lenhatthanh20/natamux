@@ -48,7 +48,9 @@ fn why<'a>(report: &'a MergedReport, id: &str) -> &'a str {
 }
 
 fn head_of(workspace: &Path) -> String {
-    run_git(workspace, &["rev-parse", "HEAD"]).trim().to_string()
+    run_git(workspace, &["rev-parse", "HEAD"])
+        .trim()
+        .to_string()
 }
 
 #[tokio::test(flavor = "multi_thread")]
