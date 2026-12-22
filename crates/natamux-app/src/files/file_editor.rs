@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use gpui::{Entity, FocusHandle, Focusable, Subscription};
-use natamux_proto::workspaces::changes::ImageSide;
+use natamux_proto::workspaces::changes::{ChangeScope, ImageSide};
 use natamux_proto::workspaces::files::WorkspaceFile;
 use ui::prelude::*;
 
@@ -296,7 +296,8 @@ impl FileEditor {
             let sides: Vec<(Rc<dyn BlameTarget>, ImageSide)> =
                 vec![(Rc::new(target), ImageSide::Modified)];
             self.blame.update(cx, |blame, cx| {
-                blame.attach(source, (&self.task_id, &self.path), sides, cx)
+                let scope = ChangeScope::Uncommitted;
+                blame.attach(source, (&self.task_id, &self.path, scope), sides, cx)
             });
         }
         self.body = Some(body);

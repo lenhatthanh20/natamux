@@ -38,16 +38,16 @@ impl ChangesView {
         let (Some(file), Some(source)) = (&self.file, source) else {
             return;
         };
-        let file = (file.task_id.clone(), file.path.clone());
+        let (task_id, path, scope) = (file.task_id.clone(), file.path.clone(), self.scope());
         let editors = diff.read(cx).blame_editors(cx);
         self.blame.update(cx, |marks, cx| {
-            marks.attach(source, (&file.0, &file.1), editors, cx)
+            marks.attach(source, (&task_id, &path, scope), editors, cx)
         });
     }
 }
 
 impl DiffView {
-    /// The working tree at the right (or alone), and the last commit at the left.
+    /// The working tree at the right (or alone), and what it is compared with at the left.
     fn blame_editors(&self, _: &App) -> Vec<(Rc<dyn BlameTarget>, ImageSide)> {
         let Some(sides) = &self.sides else {
             return Vec::new();

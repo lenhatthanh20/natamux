@@ -11,9 +11,10 @@ use ui::{Switch, prelude::*};
 use super::super::security_rules::{
     CI_PUSH_CHOICES, CI_PUSH_LABELS, ci_push_body, ci_push_index, rule_rows, switch_body,
 };
+use super::SettingsView;
 use super::pages::scroll_body;
-use super::{SettingsView, segment};
 use crate::components::confirm::Confirm;
+use crate::components::segmented::segment;
 use crate::components::settings_card::{SeparatorInset, SettingsCard, SettingsGroup, SettingsRow};
 use crate::components::settings_tile::{AlertKind, SettingsAlert};
 

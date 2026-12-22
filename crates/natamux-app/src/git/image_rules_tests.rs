@@ -119,16 +119,21 @@ fn shows_after_only_for_new_files_and_before_only_for_deleted_files() {
 
 #[test]
 fn captions_a_side_with_its_size_and_bytes() {
+    let scope = ChangeScope::Uncommitted;
     assert_eq!(
-        caption_text(ImageSide::Original, None, None),
+        caption_text(ImageSide::Original, scope, None, None),
         "Before (last commit)"
     );
     assert_eq!(
-        caption_text(ImageSide::Modified, Some((64, 32)), Some(12_300)),
+        caption_text(ImageSide::Original, ChangeScope::Branch, None, None),
+        "Before (start of the branch)"
+    );
+    assert_eq!(
+        caption_text(ImageSide::Modified, scope, Some((64, 32)), Some(12_300)),
         "After (working tree) · 64 × 32 px · 12.3 KB"
     );
     assert_eq!(
-        caption_text(ImageSide::Modified, None, Some(3)),
+        caption_text(ImageSide::Modified, scope, None, Some(3)),
         "After (working tree) · 3 B"
     );
     assert_eq!(side_short(ImageSide::Original), "Before");

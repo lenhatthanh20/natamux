@@ -18,6 +18,7 @@ use natamux_client::{
 use natamux_proto::stages::actions::{StageAction, StageActionInput};
 use natamux_proto::tasks::task::{NewTaskInput, TaskChanges};
 use natamux_proto::tasks::template::TemplateInput;
+use natamux_proto::workspaces::changes::ChangeScope;
 use natamux_proto::workspaces::workspace::{FanOutInput, NewWorkspaceInput};
 
 mod live;
@@ -243,7 +244,10 @@ fn runs_the_reads_and_writes_of_screen_1() {
         .await;
         assert!(!end.failed(), "the workspace failed: {:?}", end.error);
         client.list_terminals(&made.id).await.unwrap();
-        client.list_changes(&made.id, false).await.unwrap();
+        client
+            .list_changes(&made.id, ChangeScope::default(), false)
+            .await
+            .unwrap();
         client.graph(&made.id, false).await.unwrap();
 
         let removed = client
