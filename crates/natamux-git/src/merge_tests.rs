@@ -300,6 +300,7 @@ fn undoes_a_merge_that_runs_out_of_time_in_a_hook() {
     let outcomes = merge_within(&f.worktree, &[parent()], Duration::from_secs(6));
 
     assert_eq!(failure(&outcomes).cause, NotMergedCause::Git);
+    assert_eq!(failure(&outcomes).detail, OUT_OF_TIME);
     // The hook lives on after the kill. Git must not go on with the merge when it ends.
     let end = f.root.path().join("hook-end");
     let started = Instant::now();

@@ -16,6 +16,10 @@ use crate::repair::with_fetch_lock;
 /// A hook or a signing program that waits for a person must not hold the start of an agent.
 const MERGE_TIMEOUT: Duration = Duration::from_secs(2 * 60);
 
+/// Git says nothing when it is stopped.
+const OUT_OF_TIME: &str =
+    "git merge was stopped after 2 minutes: a hook or a signing program may wait for input";
+
 /// Where a branch to bring in is read from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WorkBranch {
@@ -236,8 +240,9 @@ fn undo(worktree: &Path, error: GitError, killed: bool) -> NotMerged {
     };
     let (cause, detail) = match undone {
         Err(left) => (NotMergedCause::UnfinishedMerge, left.0),
-        Ok(_) if files.is_empty() => (NotMergedCause::Git, error.0),
-        Ok(_) => (NotMergedCause::Conflict, error.0),
+        Ok(_) if !files.is_empty() => (NotMergedCause::Conflict, error.0),
+        Ok(_) if killed => (NotMergedCause::Git, OUT_OF_TIME.to_string()),
+        Ok(_) => (NotMergedCause::Git, error.0),
     };
     NotMerged {
         cause,
