@@ -82,6 +82,14 @@ async fn the_days_of_merged_tasks_are_off_until_a_save_and_an_outside_change_tur
     std::fs::write(d.root.join("data/security.json"), outside).unwrap();
     let (_, body) = d.call(Method::GET, "/security", Some(TOKEN)).await;
     assert_eq!(body["removeMergedWorkspacesDays"], 0);
+
+    // The switch of Strict mode leaves the days out: it must not take over the outside ones.
+    let save = json!({ "strict": true });
+    let (status, body) = d.send(Method::PUT, "/security", Some(TOKEN), &save).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["removeMergedWorkspacesDays"], 0);
+    let (_, body) = d.call(Method::GET, "/security", Some(TOKEN)).await;
+    assert_eq!(body["removeMergedWorkspacesDays"], 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

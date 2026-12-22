@@ -6,10 +6,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use natamux_core::security::{
-    OUTSIDE_CHANGE_WARNING, REMOVE_MERGED_DAYS, SecurityState, Source, installed, isolation_of,
-    isolation_value, read_value, to_text, view_of,
+    OUTSIDE_CHANGE_WARNING, REMOVE_MERGED_DAYS, SecurityState, Source, data_in, installed,
+    isolation_of, isolation_value, read_value, to_text, view_of,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 
@@ -58,7 +58,7 @@ impl SecurityStore {
         let text = with_isolation_kept(checked_text(body)?, body, self.source.path());
         let text = with_network_kept(text, body, self.source.path());
         let text = with_key_kept(text, body, self.source.path(), "data");
-        let text = with_key_kept(text, body, self.source.path(), REMOVE_MERGED_DAYS);
+        let text = with_days_kept(text, body, self.source.path());
         self.source
             .write(&text)
             .map_err(|error| format!("security.json could not be written: {error}"))
@@ -113,8 +113,23 @@ pub fn with_network_kept(text: String, body: &Value, file: &Path) -> String {
     with_key_kept(text, body, file, "network")
 }
 
-/// A top-level key that a save may leave out (`network`, `data`, `REMOVE_MERGED_DAYS`): the
-/// body's own, else the file's.
+/// `REMOVE_MERGED_DAYS` that a save leaves out stays as it is in force, not as the file has it:
+/// a save of something else must not switch on days that came from an outside change.
+fn with_days_kept(text: String, body: &Value, file: &Path) -> String {
+    if body.get(REMOVE_MERGED_DAYS).is_some() {
+        return with_key_kept(text, body, file, REMOVE_MERGED_DAYS);
+    }
+    let folder = file.parent();
+    let days = folder.map_or(0, |dir| data_in(dir).remove_merged_days);
+    if days == 0 {
+        return text;
+    }
+    let in_force = json!({ REMOVE_MERGED_DAYS: days });
+    with_key_kept(text, &in_force, file, REMOVE_MERGED_DAYS)
+}
+
+/// A top-level key that a save may leave out (`network`, `data`): the body's own, else the
+/// file's.
 pub fn with_key_kept(text: String, body: &Value, file: &Path, key: &str) -> String {
     let kept = match body.get(key) {
         Some(set) => Some(set.clone()),

@@ -116,6 +116,30 @@ fn a_save_keeps_the_days_of_merged_tasks_and_the_data_beside_them() {
 }
 
 #[test]
+fn a_save_never_switches_on_days_that_natamux_did_not_write() {
+    let root = folder("merged-days-outside");
+    let file = root.join("security.json");
+    let outside = r#"{"strict":false,"removeMergedWorkspacesDays":1}"#;
+    let read = || -> Value {
+        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap()
+    };
+    // A file made by hand before the first save has no copy to compare with.
+    std::fs::write(&file, outside).unwrap();
+    let store = SecurityStore::open(&root);
+    store.save(&json!({ "strict": false })).unwrap();
+    assert!(read().get(REMOVE_MERGED_DAYS).is_none());
+
+    store
+        .save(&json!({ "strict": false, "removeMergedWorkspacesDays": 14 }))
+        .unwrap();
+    std::fs::write(&file, outside).unwrap();
+    store.save(&json!({ "strict": true })).unwrap();
+    assert!(read().get(REMOVE_MERGED_DAYS).is_none());
+    assert_eq!(data_in(&root).remove_merged_days, 0);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn a_save_keeps_the_network_of_the_file_unless_the_body_sets_it() {
     let root = folder("network");
     let file = root.join("security.json");
