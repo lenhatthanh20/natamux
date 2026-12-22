@@ -68,3 +68,25 @@ fn gives_codex_the_hook_trust_bypass_only_when_asked() {
         "{without}"
     );
 }
+
+// An update screen of Codex held the first prompt of a stage.
+#[test]
+fn starts_codex_with_its_update_check_off_before_the_users_own_words() {
+    const OFF: &str = " -c check_for_update_on_startup=false ";
+    const OWN: &str = "-c check_for_update_on_startup=true";
+    for (platform, session) in [
+        (Platform::Posix, None),
+        (Platform::Posix, Some("s-1".to_string())),
+        (Platform::Windows, None),
+    ] {
+        let options = LaunchOptions {
+            extra_args: OWN.into(),
+            session,
+            ..untrusted(platform)
+        };
+        let codex = launch_command("codex", &options);
+        assert_eq!(codex.matches(OFF).count(), 1, "{codex}");
+        // Codex takes the last `-c` of a key.
+        assert!(codex.find(OFF) < codex.find(OWN), "{codex}");
+    }
+}

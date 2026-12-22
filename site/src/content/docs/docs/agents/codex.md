@@ -18,10 +18,11 @@ If you are not logged in, the task waits and asks you to sign in in its terminal
 | | |
 |---|---|
 | Program | `codex` |
-| Command line | `codex --dangerously-bypass-hook-trust --sandbox workspace-write --ask-for-approval never -c sandbox_workspace_write.network_access=true -c 'projects={…}' -c 'hooks.<Event>=[…]' --no-alt-screen [extra args] '<prompt>'` |
+| Command line | `codex --dangerously-bypass-hook-trust --sandbox workspace-write --ask-for-approval never -c sandbox_workspace_write.network_access=true -c 'projects={…}' -c 'hooks.<Event>=[…]' -c check_for_update_on_startup=false --no-alt-screen [extra args] '<prompt>'` |
 | Full screen | Off: `--no-alt-screen` runs Codex inline, so its output goes into the terminal history. `NATAMUX_CODEX_ARGS` cannot turn it back on: the flag wins over `tui.alternate_screen` |
 | Permission flag | `--sandbox workspace-write --ask-for-approval never -c sandbox_workspace_write.network_access=true`, left out with `"agents": { "permissionMode": "ask" }` in [`.natamux.json`](/docs/reference/configuration/#agents) |
 | Network | On in the sandbox. Without it, the `natamux` commands Codex runs cannot reach the daemon on `127.0.0.1`, and a stage cannot report done. To turn it off, add `-c sandbox_workspace_write.network_access=false` to `NATAMUX_CODEX_ARGS` |
+| Update screen | Off: it would hold a stage at its start. Update Codex yourself. To get the screen back, add `-c check_for_update_on_startup=true` to `NATAMUX_CODEX_ARGS` |
 | Change the program | `NATAMUX_CODEX_COMMAND` |
 | Add arguments | `NATAMUX_CODEX_ARGS` |
 
