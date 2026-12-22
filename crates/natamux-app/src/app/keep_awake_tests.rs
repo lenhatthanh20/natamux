@@ -7,6 +7,7 @@ use std::time::SystemTime;
 
 use gpui::TestAppContext;
 use natamux_client::DashboardEvent;
+use natamux_proto::agents::activity::AgentActivity;
 use serde_json::json;
 
 use super::*;
@@ -29,7 +30,22 @@ fn task(state: TaskState, updated_at: &str) -> Task {
 }
 
 fn need(task: Task) -> Need {
-    need_of(&[task], Attention::from(parse_iso_ms(NOW).unwrap()))
+    need_with(task, &BTreeMap::new())
+}
+
+fn need_with(task: Task, activity: &BTreeMap<String, TaskActivity>) -> Need {
+    let at = Attention::from(parse_iso_ms(NOW).unwrap());
+    need_of(&[task], activity, at)
+}
+
+/// The line of the agent in one terminal of a task.
+fn line_of(task_id: &str, at: &str) -> BTreeMap<String, TaskActivity> {
+    let line = AgentActivity {
+        text: "Edit a.ts".into(),
+        at: at.into(),
+    };
+    let lines = BTreeMap::from([("implement".to_string(), line)]);
+    BTreeMap::from([(task_id.to_string(), lines)])
 }
 
 #[test]
@@ -55,6 +71,24 @@ fn a_running_stage_beside_one_that_waits_counts_as_working() {
     assert_eq!(need(group), Need::Yes);
 }
 
+/// `updated_at` stands still while the task waits, however much the other agent does.
+#[test]
+fn the_line_of_its_agent_keeps_a_stage_beside_one_that_waits_working() {
+    let mut group = task(TaskState::NeedsInput, TWO_HOURS_AGO);
+    group.lanes.insert("review".into(), "needs-input".into());
+    let working = line_of(&group.id, NOW);
+    // No stage runs: the line of an agent that the user started is not enough.
+    assert_eq!(need_with(group.clone(), &working), Need::WhilePhoneOn);
+
+    group.lanes.insert("implement".into(), "running".into());
+    assert_eq!(need_with(group.clone(), &working), Need::Yes);
+    let silent = line_of(&group.id, TWO_HOURS_AGO);
+    assert_eq!(need_with(group.clone(), &silent), Need::WhilePhoneOn);
+    let other_task = line_of("T-9001", NOW);
+    assert_eq!(need_with(group.clone(), &other_task), Need::WhilePhoneOn);
+    assert_eq!(need(group), Need::WhilePhoneOn);
+}
+
 #[test]
 fn only_a_task_that_needs_the_user_waits_for_the_phone() {
     for state in [
@@ -78,7 +112,8 @@ fn only_a_task_that_needs_the_user_waits_for_the_phone() {
     ] {
         assert_eq!(need(task(state, NOW)), Need::No);
     }
-    assert_eq!(need_of::<Task>(&[], Attention::new(0, 0)), Need::No);
+    let none = need_of::<Task>(&[], &BTreeMap::new(), Attention::new(0, 0));
+    assert_eq!(none, Need::No);
 }
 
 fn sleeper() -> Command {

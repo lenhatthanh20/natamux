@@ -3,10 +3,12 @@
 //! A Mac that goes to idle sleep stops every agent, and its phone page does not answer.
 
 use std::borrow::Borrow;
+use std::collections::BTreeMap;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use gpui::{Entity, Subscription, Task as Job};
+use natamux_proto::agents::activity::TaskActivity;
 use natamux_proto::tasks::task::{Task, TaskState};
 use ui::prelude::*;
 
@@ -35,8 +37,13 @@ enum Need {
     Yes,
 }
 
-fn need_of<T: Borrow<Task>>(tasks: &[T], at: Attention) -> Need {
-    if tasks.iter().map(task_of).any(|task| works(task, at)) {
+fn need_of<T: Borrow<Task>>(
+    tasks: &[T],
+    activity: &BTreeMap<String, TaskActivity>,
+    at: Attention,
+) -> Need {
+    let works = |task: &Task| works(task, activity.get(&task.id), at);
+    if tasks.iter().map(task_of).any(works) {
         Need::Yes
     } else if tasks.iter().map(task_of).any(|task| waits(task, at)) {
         Need::WhilePhoneOn
@@ -45,14 +52,22 @@ fn need_of<T: Borrow<Task>>(tasks: &[T], at: Attention) -> Need {
     }
 }
 
-fn works(task: &Task, at: Attention) -> bool {
+fn works(task: &Task, activity: Option<&TaskActivity>, at: Attention) -> bool {
     // A stage beside it that waits hides a running one in the state of the task.
     let running = task.state == TaskState::Running
         || task
             .lanes
             .values()
             .any(|lane| lane.as_str() == Some(TaskState::Running.name()));
-    running && parse_iso_ms(&task.updated_at).is_some_and(|seen| at.now_ms - seen < LEASE_MS)
+    // The daemon moves `updated_at` for a sign of life only while the task itself is Running, so
+    // the lines of the agents tell it for a stage beside one that waits.
+    let mut signs = activity
+        .into_iter()
+        .flat_map(BTreeMap::values)
+        .map(|line| line.at.as_str())
+        .chain([task.updated_at.as_str()])
+        .filter_map(parse_iso_ms);
+    running && signs.any(|seen| at.now_ms - seen < LEASE_MS)
 }
 
 /// The phone lists only tasks with a workspace.
@@ -172,7 +187,9 @@ impl KeepAwake {
         if !dashboard.view().keep_awake {
             return Need::No;
         }
-        need_of(&dashboard.data.tasks, dashboard.attention(now_ms()))
+        let data = &dashboard.data;
+        let at = dashboard.attention(now_ms());
+        need_of(&data.tasks, &data.activity, at)
     }
 
     fn apply(&mut self, need: Need, cx: &mut Context<Self>) {
