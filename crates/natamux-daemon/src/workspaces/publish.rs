@@ -7,9 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use natamux_agents::custom::agent_kind;
 use natamux_git::changes::list_changes;
 use natamux_git::commit_drafter::{AgentRun, DraftInput, MAX_DIFF_CHARS, draft_commit_message};
-use natamux_git::commit_push::{
-    PushedAhead, commit_all, push_branch, push_when_ahead, read_commit_diff,
-};
+use natamux_git::commit_push::{Ahead, ahead_of_origin, commit_all, push_branch, read_commit_diff};
 use natamux_git::gh::create_pull_request;
 use natamux_git::graph::has_remote_branch;
 use natamux_proto::projects::repo_trust::UNTRUSTED_REASON;
@@ -219,7 +217,7 @@ impl WorkspaceService {
             // The base of a pull request must be on the remote.
             if let Some(base) = &base {
                 if has_remote_branch(&workspace, base)? {
-                    self.push_base_again(task_id, &workspace, base)?;
+                    self.push_base_again(&task, &workspace, base)?;
                 } else {
                     push_branch(&workspace, base)?;
                 }
@@ -242,21 +240,28 @@ impl WorkspaceService {
     }
 
     /// A subtask cut from a parent with local commits carries them: without them on origin, its
-    /// pull request shows them as its own. It opens also when this push is not possible.
-    fn push_base_again(&self, task_id: &str, workspace: &Path, base: &str) -> WorkspaceResult<()> {
-        let why = match push_when_ahead(workspace, base) {
-            Ok(PushedAhead::Pushed | PushedAhead::NothingToPush) => return Ok(()),
-            Ok(PushedAhead::Diverged) => {
-                "it and its copy on origin went different ways".to_string()
+    /// pull request shows them as its own. It opens also when this push is not possible. A parent
+    /// in the project folder can be on a main branch: only a person pushes that one.
+    fn push_base_again(&self, task: &Task, workspace: &Path, base: &str) -> WorkspaceResult<()> {
+        let pushed = match ahead_of_origin(workspace, base) {
+            Ok(Ahead::No) => return Ok(()),
+            Ok(Ahead::Yes) if self.is_main_branch(task, base) => {
+                Err("it is a main branch of the project".to_string())
             }
-            Err(error) => cut_detail(&error.to_string()),
+            Ok(Ahead::Yes) => push_branch(workspace, base).map_err(|error| error.to_string()),
+            Ok(Ahead::Diverged) => Err("it and its copy on origin went different ways".to_string()),
+            Err(error) => Err(error.to_string()),
         };
+        let Err(why) = pushed else {
+            return Ok(());
+        };
+        let why = cut_detail(&why);
         let message = format!(
             "{base} was not pushed: {why}. The pull request may show commits of the parent"
         );
         let warning = json!({ "kind": "base-not-pushed", "branch": base, "message": message });
         self.tasks
-            .record_event(task_id, WORKSPACE_WARNING_EVENT, warning, "system")?;
+            .record_event(&task.id, WORKSPACE_WARNING_EVENT, warning, "system")?;
         Ok(())
     }
 

@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::stages::schema::Stage;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{lane_state, run_by_agent};
@@ -19,6 +20,7 @@ use crate::agents::lane_report::{SETUP_FAILED, SETUP_SLOW};
 use crate::agents::launch_text::{failed_code, mark_at, tail};
 use crate::stages::errors::StageResult;
 use crate::stages::run::StageRun;
+use crate::stages::runner::payload_text;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::workspaces::setup_script::{SETUP_ENDED_TITLE, WORKSPACE_WARNING_EVENT};
 
@@ -336,6 +338,49 @@ impl StageRun {
             self.apply_system(&task.id, "agent.asked", question)?;
         }
         Ok(true)
+    }
+
+    /// A person goes on with a stage that asked about the setup script. It never had an agent, so
+    /// it starts as a new one, with the work of other tasks. False for any other stage.
+    pub(super) fn start_after_question(&self, task: &Task, stage: &Stage) -> StageResult<bool> {
+        if !self.asked_about_setup(&task.id, &stage.id) {
+            return Ok(false);
+        }
+        let stopped = self.apply_system(&task.id, "agent.stopped", json!({ "stage": stage.id }))?;
+        if !stopped.accepted {
+            return Ok(false);
+        }
+        let picked = self.picked_before_setup(&task.id);
+        let picked = picked.filter(|_| !self.state().chosen_agents.contains_key(&task.id));
+        if let Some(agent) = &picked {
+            let mut state = self.state();
+            state.chosen_agents.insert(task.id.clone(), agent.clone());
+        }
+        self.setups.forget(&task.id);
+        let started = self.start_stage(&task.id, stage, None);
+        if picked.is_some() {
+            self.state().chosen_agents.remove(&task.id);
+        }
+        started.map(|()| true)
+    }
+
+    /// Whether the newest start of the stage was only a question about the setup script. Read from
+    /// the log: the question outlives the daemon.
+    fn asked_about_setup(&self, task_id: &str, stage_id: &str) -> bool {
+        let events = self.events(task_id);
+        let of_stage = |event: &TaskEvent| {
+            payload_text(event, "stage").is_none_or(|stage| stage == stage_id)
+        };
+        let asks = |event: &TaskEvent| {
+            let reason = payload_text(event, "reason").unwrap_or_default();
+            event.kind == "agent.asked" && [SETUP_FAILED, SETUP_SLOW].contains(&reason)
+        };
+        let starts = |event: &TaskEvent| {
+            ["agent.launched", "stage.started"].contains(&event.kind.as_str())
+        };
+        let mut newest_first = events.iter().rev().map(|stored| &stored.event);
+        let newest = newest_first.find(|event| of_stage(event) && (asks(event) || starts(event)));
+        newest.is_some_and(asks)
     }
 
     /// Keeps a start by hand for the end of the setup script. False when nothing holds it. After

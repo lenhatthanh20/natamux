@@ -220,7 +220,11 @@ impl Store {
         if open >= most {
             let s = if open == 1 { "" } else { "s" };
             // More than the limit are open when the setting was made lower.
-            let limit = if open == most { "the most" } else { "more than" };
+            let limit = if open == most {
+                "the most"
+            } else {
+                "more than"
+            };
             return Err(TaskError::Conflict(format!(
                 "{parent_id} has {open} open subtask{s}, {limit} a task may have. \
                  Wait until one is done or cancelled."

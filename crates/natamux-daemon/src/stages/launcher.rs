@@ -188,7 +188,7 @@ impl StageRun {
         if self.held_by_setup(task, stage)? {
             return Ok(());
         }
-        let Some(_slot) = self.take_slot(task, stage, cause, resumed)? else {
+        let Some(_slot) = self.take_slot(task, stage, chosen.as_deref(), cause)? else {
             return Ok(());
         };
         let workspace = Path::new(&workspace);

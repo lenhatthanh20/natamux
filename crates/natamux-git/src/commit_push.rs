@@ -134,38 +134,35 @@ pub(crate) fn fetch_branch(worktree: &Path, name: &str) -> Result<(), GitError> 
     })
 }
 
-/// What `push_when_ahead` did.
+/// Whether a local branch has commits that origin lacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PushedAhead {
-    Pushed,
+pub enum Ahead {
+    Yes,
     /// Origin has every commit of the branch.
-    NothingToPush,
-    /// Each side has commits that the other lacks: not pushed.
+    No,
+    /// Each side has commits that the other lacks: a push without force is not possible.
     Diverged,
 }
 
-/// Pushes local commits of `branch` that origin does not have yet. Never a force push.
-pub fn push_when_ahead(worktree: &Path, branch: &str) -> Result<PushedAhead, GitError> {
+/// Compares `branch` with its copy on origin, which is fetched first.
+pub fn ahead_of_origin(worktree: &Path, branch: &str) -> Result<Ahead, GitError> {
     let local = format!("refs/heads/{}", checked_ref(branch)?);
     if run(worktree, &["rev-parse", "--quiet", "--verify", &local]).is_err() {
-        return Ok(PushedAhead::NothingToPush);
+        return Ok(Ahead::No);
     }
     match fetch_branch(worktree, branch) {
         // Deleted on origin after an earlier push.
-        Err(error) if no_such_remote_branch(&error) => {}
-        Err(error) => return Err(error),
-        Ok(()) => {
-            let remote = format!("refs/remotes/origin/{branch}");
-            if is_ancestor(worktree, &local, &remote) {
-                return Ok(PushedAhead::NothingToPush);
-            }
-            if !is_ancestor(worktree, &remote, &local) {
-                return Ok(PushedAhead::Diverged);
-            }
-        }
+        Err(error) if no_such_remote_branch(&error) => return Ok(Ahead::Yes),
+        fetched => fetched?,
     }
-    push_branch(worktree, branch)?;
-    Ok(PushedAhead::Pushed)
+    let remote = format!("refs/remotes/origin/{branch}");
+    Ok(if is_ancestor(worktree, &local, &remote) {
+        Ahead::No
+    } else if is_ancestor(worktree, &remote, &local) {
+        Ahead::Yes
+    } else {
+        Ahead::Diverged
+    })
 }
 
 static INDEX_COUNTER: AtomicUsize = AtomicUsize::new(0);

@@ -359,13 +359,13 @@ impl StageRun {
         if !self.state().starting.insert(starting.clone()) {
             return Ok(());
         }
-        let result = self.start_stage_once(task_id, stage, cause);
+        let result = self.start_as_waited(task_id, stage, cause);
         self.state().starting.remove(&starting);
         self.queue_for_slot(task_id);
         result
     }
 
-    fn start_stage_once(
+    pub(super) fn start_stage_once(
         &self,
         task_id: &str,
         stage: &Stage,

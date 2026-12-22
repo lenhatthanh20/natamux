@@ -125,7 +125,8 @@ impl StageRun {
         let state = lane_state(task, step, &stage.id);
         // A stage that waited for its workspace or for other tasks waits again: the restart
         // emptied those lists. Checked in the order start_agent and start_command check.
-        if state == TaskState::Ready && matches!(stage.kind, StageKind::Agent | StageKind::Testing)
+        if state == TaskState::Ready
+            && (stage.kind == StageKind::Testing || self.has_agent(task, stage))
         {
             self.wait_again(task, stage, all);
             return Ok(());
@@ -179,13 +180,13 @@ impl StageRun {
         }
         let blockers = self.options.tasks.blockers(task).unwrap_or_default();
         let waits = !waiting_on(task, all).is_empty() || self.waits_for_subtasks(task, &blockers);
-        if !run_by_agent(stage) {
+        if !self.has_agent(task, stage) {
             return;
         }
         if waits {
             self.state().waiting_for_tasks.insert(task.id.clone());
-        } else if self.logged_slot_wait(&task.id, &stage.id)
-            || self.needs_work(task, &blockers.done_subtasks)
+        } else if self.slot_wait(&task.id, &stage.id).is_some()
+            || (run_by_agent(stage) && self.needs_work(task, &blockers.done_subtasks))
         {
             // It waited for a slot, or the stop came during the merge: nobody else starts it.
             self.start_in_background(&task.id, &[TaskState::Ready], None);
@@ -215,7 +216,9 @@ impl StageRun {
             return Ok(());
         }
         let terminal = self.terminal_of(task, &stage.id)?;
-        if self.agent_runs(&task.id, &terminal) {
+        if self.agent_runs(&task.id, &terminal)
+            || (!restart && self.start_after_question(task, stage)?)
+        {
             return Ok(());
         }
         let own = stage_agent(stage);

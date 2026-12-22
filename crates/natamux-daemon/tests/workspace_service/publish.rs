@@ -224,6 +224,24 @@ fn pushes_the_parent_branch_again_when_it_is_ahead_of_origin() {
     assert_eq!(on_origin.trim(), "local only");
 }
 
+/// Regression test: the unpushed commits of the owner on `main` went to origin.
+#[test]
+fn never_pushes_a_main_branch_of_a_parent_in_the_project_folder() {
+    let fx = Fx::new();
+    let remote = bare_origin(fx.root.path());
+    run_git(&fx.repo, &["push", "origin", "main"]);
+    run_git(&fx.repo, &["commit", "--allow-empty", "-m", "local only"]);
+    let before = run_git(&remote, &["rev-parse", "main"]);
+    let parent = fx.ws.use_main_checkout(&fx.task("Parent").id).unwrap();
+    assert_eq!(parent.branch.as_deref(), Some("main"));
+    let child = fx.task_with(json!({ "title": "Part A", "parentId": parent.id }));
+    let child = fx.ws.create(&child.id, None, None).unwrap();
+
+    opened_with_a_warning(&fx, &child, "main branch");
+
+    assert_eq!(run_git(&remote, &["rev-parse", "main"]), before);
+}
+
 #[test]
 fn opens_the_pull_request_when_the_parent_branch_went_another_way() {
     let fx = Fx::new();

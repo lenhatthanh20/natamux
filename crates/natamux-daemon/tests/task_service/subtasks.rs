@@ -153,7 +153,7 @@ fn makes_a_new_subtask_after_one_is_cancelled_or_done() {
         );
 
         assert_eq!(
-            sixth.parent_id.as_deref(),
+            one_more.parent_id.as_deref(),
             Some(parent.id.as_str()),
             "{finish}"
         );
@@ -237,8 +237,14 @@ fn takes_the_limit_of_open_subtasks_from_the_project() {
     };
 
     let at_limit = err_text(one_more(2));
-    assert!(at_limit.contains("2 open subtasks, the most a"), "{at_limit}");
+    assert!(
+        at_limit.contains("2 open subtasks, the most a"),
+        "{at_limit}"
+    );
     let lowered = err_text(one_more(1));
-    assert!(lowered.contains("2 open subtasks, more than a"), "{lowered}");
+    assert!(
+        lowered.contains("2 open subtasks, more than a"),
+        "{lowered}"
+    );
     assert!(one_more(3).is_ok());
 }

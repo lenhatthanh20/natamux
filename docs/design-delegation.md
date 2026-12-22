@@ -489,8 +489,9 @@ to the parent that is not escalated stays open until `natamux reply` records `qu
   `workspaces/create.rs` already prefers it for a subtask), and the pull request goes into the
   parent's branch (`publish.rs`). When origin has that branch already and the local one is strictly
   ahead, it is pushed again before the pull request opens, never with force: else the pull request
-  shows the parent's local commits as its own. Diverged, or a push that fails: `workspace.warning`
-  `base-not-pushed` in the subtask's log, and the pull request opens.
+  shows the parent's local commits as its own. Diverged, a push that fails, or a parent on a main
+  branch (the default one, or that of the project folder, which only a person pushes):
+  `workspace.warning` `base-not-pushed` in the subtask's log, and the pull request opens.
 - A dependency on a sibling also brings its work in (6.8).
 - The stage checks of each stage run as for any task: nothing in the stage runner changes.
 
@@ -522,13 +523,13 @@ frees its place. After the setting was made lower, the text says `more than a ta
 
 `agents.maxRunningAgents` (off by default, 1 to 100) limits the agents at work, over all projects
 (`stages/agent_slots.rs`). A new agent stage of a project with that setting waits while so many
-stages are `running`:
+stages are `running`. A context stage with a skill or an MCP server counts and waits too:
 
 - Idle agents do not count: a parent that ended its turn to wait for its subtasks would hold the
   slot that they need, for ever.
 - The stage stays `ready`, and its log says why once per wait (`workspace.warning`, `agent-slot`).
   It starts by itself, the lowest task id first, with the agent a person picked and the reason of a
-  send back. The log entry makes it wait again after a restart.
+  send back. All of it is read from the log entry, so it holds over a restart too.
 - Not held: a stage that goes on after a turn, a resume or a restart, a command stage, and an agent
   started by hand with a prompt of its own.
 - `POST /tasks/:id/agent` answers `waitsForSlot: true`, and the CLI says so.
@@ -621,6 +622,10 @@ the stage is read. A resume and a command stage bring in nothing.
   from the log when the prompt is sent again.
 - Tracked changes that are not committed stop a real merge, and a merge that somebody left open is
   never touched.
+- A folder that is on a main branch in place of the task's own one, such as a project folder that a
+  person switched back, gets nothing: cause `git`.
+- A stage that asked about a failed or slow setup script (6.7) has no agent yet. When a person goes
+  on with it, it starts as a new stage, and the work comes in then.
 - The stage is `ready` while the work comes in, so a stop of the daemon starts it again.
 
 ## 7. Feature 4: done summary
@@ -723,7 +728,7 @@ and these kinds, each with the `message` that the activity list shows:
 | `work-merged` | `{ stage, tasks, refs }` | the parent, for a merge commit only; the subtask, for each dependency that is in |
 | `work-not-merged` | `{ stage, tasks, refs, cause, files, moreFiles?, detail? }`, `cause`: `conflict`, `dirty`, `unfinished-merge`, `fetch`, `git` or `closed` | the task that starts |
 | `base-not-pushed` | `{ branch }` | the subtask |
-| `agent-slot` | `{ stage }` | the task that waits |
+| `agent-slot` | `{ stage, agent?, reason? }`: the agent a person picked, the reason of a send back | the task that waits |
 
 The app's activity list gets one sentence per new event in `task_events_rules.rs`, for example
 `notice.typed` → the `text`, `question.asked` → `Asked the parent: <message>`.

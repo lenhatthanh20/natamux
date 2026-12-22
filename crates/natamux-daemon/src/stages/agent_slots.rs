@@ -2,13 +2,13 @@
 //! stages at work of all tasks, not the idle agents: a parent that ended its turn to wait for its
 //! subtasks must not hold the slot that they need.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeSet, HashSet};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use natamux_proto::events::task_event::TaskEvent;
-use natamux_proto::stages::schema::Stage;
+use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::tasks::task::{Task, TaskState};
-use natamux_stages::actions::{lane_state, run_by_agent};
+use natamux_stages::actions::{lane_state, run_by_agent, send_back_reason};
 use serde_json::json;
 
 use crate::stages::errors::StageResult;
@@ -19,13 +19,6 @@ use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
 /// The `kind` of the warning that a stage waits for a slot.
 const AGENT_SLOT: &str = "agent-slot";
 
-/// A start that found no slot, for its next try.
-struct Held {
-    cause: Option<TaskEvent>,
-    /// The agent a person picked for this start.
-    agent: Option<String>,
-}
-
 #[derive(Default)]
 struct SlotState {
     /// The stages that take a slot and are not `running` yet.
@@ -33,9 +26,9 @@ struct SlotState {
     /// Goes up when `starting` loses one, so a count of the lanes read before is not used.
     ended: u64,
     /// Tasks whose start found no slot and still runs.
-    parked: BTreeMap<String, Held>,
+    parked: HashSet<String>,
     /// Tasks that wait for a slot. The lowest id starts first.
-    waiting: BTreeMap<String, Held>,
+    waiting: BTreeSet<String>,
     /// Tasks whose start found no slot since `forget_slot_wait`.
     refused: HashSet<String>,
 }
@@ -69,18 +62,19 @@ impl Drop for Slot<'_> {
 
 impl StageRun {
     /// Takes a slot for the agent of a new stage. None: the stage waits for one, and its log says
-    /// so. A stage that goes on (`resumed`) never waits.
+    /// so, with what its next try needs: the agent a person picked (`chosen`) and the reason of a
+    /// send back. A stage that goes on after a resume never waits.
     pub(super) fn take_slot(
         &self,
         task: &Task,
         stage: &Stage,
+        chosen: Option<&str>,
         cause: Option<&TaskEvent>,
-        resumed: bool,
     ) -> StageResult<Option<Slot<'_>>> {
+        let resumed = cause.is_some_and(|cause| cause.kind == "agent.resumed");
         let limit = self.settings(task).agents.running_agents_limit();
-        let limit = limit.filter(|_| !resumed && run_by_agent(stage));
+        let limit = limit.filter(|_| !resumed);
         let lane = key(&task.id, &stage.id);
-        let agent = self.state().chosen_agents.get(&task.id).cloned();
         let (working, limit) = loop {
             let ended = self.slots.lock().ended;
             let mut lanes = limit.map_or_else(HashSet::new, |_| self.lanes_at_work());
@@ -92,8 +86,7 @@ impl StageRun {
             lanes.remove(&lane);
             match limit.filter(|limit| lanes.len() >= *limit) {
                 Some(limit) => {
-                    let cause = cause.cloned();
-                    slots.parked.insert(task.id.clone(), Held { cause, agent });
+                    slots.parked.insert(task.id.clone());
                     slots.refused.insert(task.id.clone());
                     break (lanes.len(), limit);
                 }
@@ -108,13 +101,25 @@ impl StageRun {
             }
         };
         self.make_ready(task, stage)?;
-        if !self.logged_slot_wait(&task.id, &stage.id) {
+        let picked = chosen.filter(|agent| task.agent.as_deref() != Some(*agent));
+        let reason = send_back_reason(cause);
+        let logged = self.slot_wait(&task.id, &stage.id).is_some_and(|wait| {
+            payload_text(&wait, "agent") == picked
+                && payload_text(&wait, "reason") == reason.as_deref()
+        });
+        if !logged {
             let message = format!(
                 "The {} stage waits for a free agent slot ({working} at work, \
                  agents.maxRunningAgents is {limit}). It starts by itself",
                 stage.id
             );
-            let warning = json!({ "kind": AGENT_SLOT, "stage": stage.id, "message": message });
+            let mut warning = json!({ "kind": AGENT_SLOT, "stage": stage.id, "message": message });
+            if let Some(agent) = picked {
+                warning["agent"] = json!(agent);
+            }
+            if let Some(reason) = reason {
+                warning["reason"] = json!(reason);
+            }
             self.record(&task.id, WORKSPACE_WARNING_EVENT, warning)?;
         }
         Ok(None)
@@ -132,7 +137,7 @@ impl StageRun {
             };
             for stage in step.stages() {
                 let running = lane_state(&task, &step, &stage.id) == TaskState::Running;
-                if running && run_by_agent(stage) {
+                if running && self.has_agent(&task, stage) {
                     lanes.insert(key(&task.id, &stage.id));
                 }
             }
@@ -140,9 +145,14 @@ impl StageRun {
         lanes
     }
 
-    /// Whether the newest word of the log about the stage is that it waits for a slot. The log
-    /// keeps it for the next start of the daemon.
-    pub(super) fn logged_slot_wait(&self, task_id: &str, stage_id: &str) -> bool {
+    /// Whether an agent works on the stage: also on a context stage with a skill or an MCP server.
+    pub(super) fn has_agent(&self, task: &Task, stage: &Stage) -> bool {
+        run_by_agent(stage) || (stage.kind == StageKind::Context && self.is_agent_context(task))
+    }
+
+    /// The warning that the stage waits for a slot, when that is the newest word of the log about
+    /// its start. The log keeps it for the next start of the daemon.
+    pub(super) fn slot_wait(&self, task_id: &str, stage_id: &str) -> Option<TaskEvent> {
         let events = self.events(task_id);
         let waits = |event: &TaskEvent| payload_text(event, "kind") == Some(AGENT_SLOT);
         let mut newest_first = events.iter().rev().map(|stored| &stored.event);
@@ -150,7 +160,37 @@ impl StageRun {
             payload_text(event, "stage") == Some(stage_id)
                 && (event.kind == "stage.started" || waits(event))
         });
-        newest.is_some_and(waits)
+        newest.filter(|event| waits(event)).cloned()
+    }
+
+    /// Starts a stage. A start without a cause can be the next try of one that waited for a slot:
+    /// it keeps the agent and the reason of that one.
+    pub(super) fn start_as_waited(
+        &self,
+        task_id: &str,
+        stage: &Stage,
+        cause: Option<&TaskEvent>,
+    ) -> StageResult<()> {
+        let waited = match cause {
+            None => self.slot_wait(task_id, &stage.id),
+            Some(_) => None,
+        };
+        let Some(mut waited) = waited else {
+            return self.start_stage_once(task_id, stage, cause);
+        };
+        let picked = payload_text(&waited, "agent").map(String::from);
+        let picked = picked.filter(|_| !self.state().chosen_agents.contains_key(task_id));
+        if let Some(agent) = &picked {
+            let mut state = self.state();
+            state.chosen_agents.insert(task_id.into(), agent.clone());
+        }
+        // The prompt reads the reason from a send back.
+        waited.kind = "stage.reopened".into();
+        let result = self.start_stage_once(task_id, stage, Some(&waited));
+        if picked.is_some() {
+            self.state().chosen_agents.remove(task_id);
+        }
+        result
     }
 
     /// The start of a stage is over. One that found no slot waits from now on, not before: the
@@ -158,10 +198,10 @@ impl StageRun {
     pub(super) fn queue_for_slot(&self, task_id: &str) {
         {
             let mut slots = self.slots.lock();
-            let Some(held) = slots.parked.remove(task_id) else {
+            if !slots.parked.remove(task_id) {
                 return;
-            };
-            slots.waiting.insert(task_id.to_string(), held);
+            }
+            slots.waiting.insert(task_id.to_string());
         }
         // A slot may have come free since the count.
         self.start_waiting_for_slot();
@@ -169,7 +209,7 @@ impl StageRun {
 
     /// Starts the stages that wait for a slot, as many as there are free ones.
     pub(super) fn start_waiting_for_slot(&self) {
-        let ids: Vec<String> = self.slots.lock().waiting.keys().cloned().collect();
+        let ids: Vec<String> = self.slots.lock().waiting.iter().cloned().collect();
         if ids.is_empty() {
             return;
         }
@@ -192,30 +232,14 @@ impl StageRun {
                 if limit.is_some_and(|limit| lanes.len() + free.len() >= limit) {
                     continue;
                 }
-                if let Some(held) = slots.waiting.remove(&id) {
-                    free.push((id, held));
+                if slots.waiting.remove(&id) {
+                    free.push(id);
                 }
             }
         }
-        for (id, held) in free {
-            self.start_with_slot(&id, held);
+        for id in free {
+            self.start_in_background(&id, &[TaskState::Ready], None);
         }
-    }
-
-    fn start_with_slot(&self, task_id: &str, held: Held) {
-        let id = task_id.to_string();
-        self.background_start(task_id, move |run, _| {
-            let picked = held.agent.is_some();
-            if let Some(agent) = held.agent {
-                run.state().chosen_agents.insert(id.clone(), agent);
-            }
-            if let Err(error) = run.start_lanes(&id, &[TaskState::Ready], held.cause.as_ref()) {
-                eprintln!("Could not start the stages of {id}: {error}");
-            }
-            if picked {
-                run.state().chosen_agents.remove(&id);
-            }
-        });
     }
 
     /// Whether the last start by hand found no slot: the stage starts by itself.

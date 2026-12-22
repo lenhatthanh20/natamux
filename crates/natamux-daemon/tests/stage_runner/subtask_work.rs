@@ -7,7 +7,7 @@ use natamux_proto::stages::schema::{Gate, Stage, StageKind};
 use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::{Value, json};
 
-use crate::context::{payloads_of, set_stages};
+use crate::context::{last_start, payloads_of, set_stages};
 use crate::resume_helpers::{ev, resume};
 use crate::setup_hold::script_ends;
 use crate::shells_come_back::restart;
@@ -243,6 +243,66 @@ fn the_setup_script_ends_before_the_work_comes_in() {
 
     assert_eq!(f.task(&task.id).state, TaskState::Running);
     assert!(folder(&task).join("part.txt").exists());
+}
+
+/// Regression test: after a failed script, the agent that a person started had no work of its
+/// sibling, and was told nothing.
+#[test]
+fn a_resume_after_a_failed_setup_script_brings_the_work_in() {
+    let f = fixture();
+    let (parent, part) = parent_and_part(&f);
+    finish(&f, &part.id);
+    let task = f.created(json!({
+        "title": "Part B", "agent": "claude-code", "parentId": parent.id, "dependsOn": [part.id],
+    }));
+    f.runner.run.setup_starts(&task);
+    let task = f.with_workspace(&task.id);
+    start(&f, &task.id);
+    f.settle();
+    script_ends(&f, &task.id, 7);
+    assert_eq!(f.task(&task.id).state, TaskState::NeedsInput);
+    assert!(!folder(&task).join("part.txt").exists());
+
+    resume(&f, &task.id, json!({}));
+
+    assert_eq!(f.task(&task.id).state, TaskState::Running);
+    assert!(folder(&task).join("part.txt").exists());
+    assert_eq!(payloads_of(&f, &task.id, "agent.launched").len(), 1);
+    // What came in does not count as a commit of the stage.
+    let head = run_git(&folder(&task), &["rev-parse", "HEAD"]);
+    let started = last_start(&f, &task.id, "implement");
+    assert_eq!(started["head"], json!(head.trim()));
+}
+
+/// Regression test: the work went into the branch that the owner had switched the project folder
+/// to.
+#[test]
+fn a_main_branch_checked_out_in_the_project_folder_gets_no_work() {
+    let f = fixture();
+    let parent = f.created(json!({ "title": "Export", "agent": "claude-code" }));
+    let part = f.created(json!({ "title": "Part A", "parentId": parent.id }));
+    run_git(&f.repo, &["branch", "feature/x"]);
+    let repo = f.repo.to_string_lossy().into_owned();
+    let branch = Some("feature/x".to_string());
+    f.tasks
+        .record_main_checkout(&parent.id, repo, branch)
+        .unwrap();
+    f.settle();
+    start(&f, &parent.id);
+    f.settle();
+    merged_on_origin(&f, &f.task(&parent.id), "api.txt", "part\n");
+
+    finish(&f, &part.id);
+
+    assert_eq!(f.task(&parent.id).state, TaskState::Running);
+    assert!(!f.repo.join("api.txt").exists());
+    let logged = warnings(&f, &parent.id);
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert_eq!(logged[0]["cause"], "git");
+    let message = logged[0]["message"].as_str().unwrap();
+    assert!(message.contains("on main, not on feature/x"), "{message}");
+    let script = f.launch_script(&parent.id, "1");
+    assert!(script.contains("on main, not on feature/x"), "{script}");
 }
 
 /// Regression test: a stop of the daemon while the work came in left the stage ready for ever.

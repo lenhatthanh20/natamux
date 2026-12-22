@@ -5,7 +5,8 @@
 
 use std::path::Path;
 
-use natamux_git::merge::{MergeOutcome, NotMergedCause, WorkBranch, merge_branches};
+use natamux_git::exec::current_branch;
+use natamux_git::merge::{MergeOutcome, NotMerged, NotMergedCause, WorkBranch, merge_branches};
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::stages::schema::Stage;
 use natamux_proto::tasks::task::{Task, TaskState};
@@ -17,6 +18,7 @@ use crate::stages::errors::StageResult;
 use crate::stages::run::StageRun;
 use crate::stages::runner::payload_text;
 use crate::tasks::store::Blockers;
+use crate::workspaces::branch_sync::is_main_branch;
 use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
 
 /// The work of other tasks that a stage goes on with.
@@ -34,6 +36,19 @@ impl NeededWork {
     fn tasks_at(&self, of: impl Fn(usize) -> bool) -> Vec<String> {
         let tasks = self.tasks.iter().filter(|(_, place)| of(*place));
         tasks.map(|(id, _)| id.clone()).collect()
+    }
+
+    /// The outcomes when git was not asked to merge, because of `detail`.
+    fn refused(&self, detail: String) -> Vec<MergeOutcome> {
+        let failure = MergeOutcome::NotMerged(NotMerged {
+            cause: NotMergedCause::Git,
+            files: Vec::new(),
+            detail,
+        });
+        let rest = self.branches.iter().skip(1);
+        std::iter::once(failure)
+            .chain(rest.map(|_| MergeOutcome::NotTried))
+            .collect()
     }
 
     /// The work that did not come in, one entry for each reason.
@@ -165,6 +180,15 @@ impl StageRun {
         self.needed_work(task, done).is_some()
     }
 
+    /// The main branch that a person switched the task's folder to, in place of the task's own
+    /// one: the work of other tasks never goes into it.
+    fn main_branch_in(&self, task: &Task, workspace: &Path) -> Option<String> {
+        let now = current_branch(workspace)?;
+        let switched = task.branch.as_deref() != Some(now.as_str())
+            && is_main_branch(&*self.options.repo_path, task, &now);
+        switched.then_some(now)
+    }
+
     /// Brings the work of other tasks into the tree of a new agent stage.
     pub(super) fn bring_in_work(
         &self,
@@ -181,6 +205,9 @@ impl StageRun {
         self.make_ready(task, stage)?;
         let outcomes = if needed.tasks.is_empty() {
             Vec::new()
+        } else if let Some(main) = self.main_branch_in(task, workspace) {
+            let own = task.branch.as_deref().unwrap_or("the branch of the task");
+            needed.refused(format!("this folder is on {main}, not on {own}"))
         } else {
             merge_branches(workspace, &needed.branches)
         };

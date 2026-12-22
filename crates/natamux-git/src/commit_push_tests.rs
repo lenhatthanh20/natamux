@@ -147,7 +147,7 @@ fn fails_with_a_git_error_without_an_origin() {
 }
 
 #[test]
-fn pushes_again_only_when_the_branch_is_strictly_ahead() {
+fn tells_whether_the_branch_is_strictly_ahead_of_origin() {
     let f = fixture();
     let remote = bare_origin(&f);
     add_worktree(&f);
@@ -155,23 +155,22 @@ fn pushes_again_only_when_the_branch_is_strictly_ahead() {
         run_git(cwd, &["commit", "--allow-empty", "-m", name]);
     };
     push_branch(&f.worktree, BRANCH).unwrap();
-    let push = || push_when_ahead(&f.worktree, BRANCH);
-    assert_eq!(push(), Ok(PushedAhead::NothingToPush));
-    let unknown = push_when_ahead(&f.worktree, "natamux/t-0009-unknown");
-    assert_eq!(unknown, Ok(PushedAhead::NothingToPush));
+    let ahead = || ahead_of_origin(&f.worktree, BRANCH);
+    assert_eq!(ahead(), Ok(Ahead::No));
+    let unknown = ahead_of_origin(&f.worktree, "natamux/t-0009-unknown");
+    assert_eq!(unknown, Ok(Ahead::No));
 
     commit(&f.worktree, "local");
-    assert_eq!(push(), Ok(PushedAhead::Pushed));
-    assert_eq!(rev(&remote, BRANCH), rev(&f.worktree, "HEAD"));
+    assert_eq!(ahead(), Ok(Ahead::Yes));
+    push_branch(&f.worktree, BRANCH).unwrap();
 
     let other = clone_branch(&f, &remote);
     commit(&other, "merged subtask");
     run_git(&other, &["push", "origin", BRANCH]);
-    assert_eq!(push(), Ok(PushedAhead::NothingToPush));
+    assert_eq!(ahead(), Ok(Ahead::No));
 
     commit(&f.worktree, "local again");
-    assert_eq!(push(), Ok(PushedAhead::Diverged));
-    assert_eq!(rev(&remote, BRANCH), rev(&other, "HEAD"));
+    assert_eq!(ahead(), Ok(Ahead::Diverged));
 }
 
 // A worktree whose `.gitignore` is committed, so `secret.txt` is ignored.
