@@ -571,8 +571,8 @@ section gives it every subtask's result without a command.
 
 ### 7.1 The parent's view in the CLI
 
-A notice that arrived is not typed again. After its context was compacted, the parent's agent gets the picture back
-with one read:
+A notice that arrived is not typed again. After its context was compacted, the parent's agent gets
+the picture back with one read:
 
 - `natamux task list --parent <id>`: a table of the subtasks with ID, STATE, STAGE, ASKS and
   SUMMARY (80 characters). ASKS holds the ids of the questions with no `question.answered`, read
