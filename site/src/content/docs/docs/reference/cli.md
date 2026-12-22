@@ -79,7 +79,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--to <id>` | `stage back` | The stage to go back to. Default: the last agent stage |
 | `--to parent` | `ask` | Ask the parent task, not you. `parent` is the only value |
 | `--escalate` | `ask --to parent` | Also ask you at once: the subtask goes to needs input |
-| `--summary <text>` | `done` | What the stage did, found and left. Cut at 600 characters, with a note. Shown in the task details, `task show`, the phone page, the parent's notice line and the parent's `context.md` |
+| `--summary <text>` | `done` | What the stage did, found and left. Cut at 600 characters, with a note. Shown in the task details, `task show`, the phone page, the parent's notice line and the parent's `context.md`. **Create PR** uses it as the pull request body |
 | `--reason <text>` | `stage back`, `stage fail` | Why, for the agent and the log |
 | `--issue <key>` | `task link` | The issue or ticket, such as `#42` or `ABC-123` |
 | `--url <address>` | `task link` | Its address |

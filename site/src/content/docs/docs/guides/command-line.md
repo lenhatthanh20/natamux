@@ -61,7 +61,7 @@ Natamux's stage prompts already tell agents what to run. The commands are useful
 
 | Command | When | Effect |
 |---|---|---|
-| `natamux done --summary "<text>"` | The stage's work is finished | The daemon runs the checks of the stage, then moves on or waits for your approval. The summary is optional and cut at 600 characters. It shows in the task details, on the phone page and in the parent's `context.md` |
+| `natamux done --summary "<text>"` | The stage's work is finished | The daemon runs the checks of the stage, then moves on or waits for your approval. The summary is optional and cut at 600 characters. It shows in the task details, on the phone page and in the parent's `context.md`. **Create PR** uses it as the pull request body |
 | `natamux ask "Keep the old columns?"` | The agent needs a decision | The task goes to **Needs input** and the question shows in the sidebar |
 | `natamux stage back $NATAMUX_TASK_ID --reason "..."` | A review found problems | The task goes back to the last agent stage, with the reason in its prompt. See [The review loop](/docs/concepts/review-loop/) |
 | `natamux task create "..." --parent $NATAMUX_TASK_ID --start` | The work has independent parts | A [subtask](/docs/guides/delegation/) with its own agent. An agent can make subtasks only: it names work for later in its summary |
