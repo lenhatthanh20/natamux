@@ -133,7 +133,7 @@ Natamux does not end or restart anything here. Look at the terminal, then resume
 
 ## The last line of a turn
 
-When Claude Code or Codex ends its turn without `natamux done` and without a question, the **Activity** list of the task shows the last line it wrote: "Agent finished its turn: The staging config is missing, so step 3 is left." So you know why the task is idle before you open its terminal.
+When Claude Code or Codex ends its turn without `natamux done` and without a question, the **Activity** list of the task shows the last line it wrote: "Agent finished its turn: The staging config is missing, so step 3 is left." So you know why the task is idle before you open its terminal. In a parallel step, each agent has its own line.
 
 Natamux keeps this one line, up to 200 characters, in the event log of the task. It masks the password of a URL and tokens it knows, as in its own logs. While the names of a project are blurred, the list leaves the line out. It is not in notifications.
 

@@ -316,7 +316,8 @@ fn detail_of(event: &TaskEvent) -> Option<String> {
 
 /// Consecutive events of the same kind, from the same actor, become one line with a count, so
 /// "Details edited" four times in a row reads as "Details edited ×4". Oldest first in, oldest
-/// first out.
+/// first out. Turn ends that say different things stay apart: the lanes of a parallel step may stop
+/// one after the other, each for its own reason.
 pub fn group_events<'a>(
     events: impl IntoIterator<Item = &'a StoredEvent>,
     path_names: &PathNames,
@@ -331,7 +332,8 @@ pub fn group_events<'a>(
             Some(last)
                 if last.sentence == sentence
                     && last.actor == actor
-                    && last.accepted == stored.accepted =>
+                    && last.accepted == stored.accepted
+                    && (event.kind != "agent.finished" || last.detail == detail) =>
             {
                 last.count += 1;
                 last.at = event.at.clone();
@@ -388,3 +390,7 @@ pub fn timeline_lines(events: &[StoredEvent]) -> Vec<ActivityLine> {
 #[cfg(test)]
 #[path = "task_events_rules_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "task_events_turn_end_tests.rs"]
+mod turn_end_tests;
