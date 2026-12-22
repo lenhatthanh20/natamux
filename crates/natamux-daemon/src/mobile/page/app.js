@@ -252,7 +252,7 @@ function fillMeta() {
   m.replaceChildren(v.state === "needs" ? waitEl(waitWord(t)) : stateEl(v), h("span", "tid", t.id),
     h("span", "stage", cap1(v.stage || "")), projEl(t));
   if (m._k && m._k !== v.state) anim(m.firstElementChild, "pop");
-  m._k = v.state; t._k = metaKey(t); fillSummary(t);
+  m._k = v.state; t._k = metaKey(t); fillSummary(t); NxPr.paint($("#t-pr"), t.pr);
   if ($(".age", m)) $(".age", m).textContent = age(t);
 }
 function setTab(k) {
@@ -334,7 +334,8 @@ async function loadTask(t) {
   if (r.status === 401) return unauth();
   t.filesErr = !r.ok || !r.j;
   t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : []; // on a failed read an old list must not look current
-  if (!t.filesErr) Object.assign(t, { approve: r.j.approve || null, summary: r.j.summary || "", question: r.j.question || null });
+  if (!t.filesErr) Object.assign(t, { approve: r.j.approve || null, summary: r.j.summary || "", question: r.j.question || null,
+    pr: r.j.pr || null });
   if (S.cur !== t) return;
   // The list poll reloads every 5 s: redraw the rows only when they changed.
   const fk = JSON.stringify([t.files, t.filesErr]);

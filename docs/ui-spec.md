@@ -789,6 +789,7 @@ Shared shell:
   - **Paired phones**: a row per phone (name on one line, controls escaped), help "Paired <age> · last seen <age>", **Revoke** (confirm "Revoke <name>?", "The phone signs out on its next request.", then toast "Revoked <name>."). None: "No phone is paired.".
   - **Set up**: "Give the phone an HTTPS address with Tailscale, then pair:", the `tailscale serve --bg --https=443 http://127.0.0.1:<port>` command (mono) and **Copy** (toast "Copied the command.").
   - Strict mode: warning alert "Off in Strict mode" ("Strict mode keeps task data on the Mac, so the phone page cannot run."); the switch, the fields and Pair phone are off and leave the Tab ring; Revoke still works. A failed read: warning alert "Could not read the phone settings" with **Retry**; 404 says "This daemon has no phone page. Update Natamux.".
+- Phone page, header of an open task: under the meta row, a pull request chip when the task has one (28px pill, 44px hit area): `PR #851, checks failed` (`checks passed`, `checks running`; `PR #851 open` with no checks, `PR #851 draft, checks failed`, `PR #851 merged`, `PR #851 closed`, `PR #851` before GitHub was asked). Background and text by the checks: err, ok, warn, else `card-2`. With an https address it is a link that opens a new tab, marked `↗`; else plain text. Not in the list rows.
 
 ---------------------------------------------------------------------
 

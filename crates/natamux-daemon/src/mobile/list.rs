@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use hyper::StatusCode;
 use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::subtasks_section::pr_number;
 use serde_json::{Value, json};
 
 use super::subtasks::{Sub, add_subtasks, sub_of};
@@ -73,6 +74,19 @@ pub(super) fn view(state: &AppState, task: &Task) -> Value {
         .map(|repo| repo.name)
         .unwrap_or_default();
     row_json(&project, &row_of(task))
+}
+
+/// The pull request of the single task view. The page makes a link of the address, so only an https
+/// one is sent. `state` and `checks` are null until GitHub was asked.
+pub(super) fn pr_view(task: &Task) -> Option<Value> {
+    let url = task.pr.as_deref()?;
+    let status = task.pr_status.as_ref();
+    Some(json!({
+        "number": pr_number(url).and_then(|digits| digits.parse::<u64>().ok()),
+        "url": url.starts_with("https://").then_some(url),
+        "state": status.map(|status| status.state.as_str()),
+        "checks": status.map(|status| status.checks.as_str()),
+    }))
 }
 
 /// The open tasks as the phone list shows them: needs-you first, then newest created, as the
