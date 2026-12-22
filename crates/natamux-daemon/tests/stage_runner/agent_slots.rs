@@ -1,12 +1,14 @@
 //! `agents.maxRunningAgents`: a new stage waits while that many agents work.
 
+use natamux_daemon::stages::picked_agent::Pick;
 use natamux_proto::stages::schema::{Gate, Stage, StageKind};
 use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::{Value, json};
 
 use crate::Fixture;
-use crate::context::{make_skill, payloads_of, set_stages};
+use crate::context::{last_start, make_skill, payloads_of, set_stages};
 use crate::resume_helpers::ev;
+use crate::setup_hold::{script_ends, subtask_at};
 use crate::shells_come_back::restart;
 use crate::subtasks::{finish, fixture, start};
 
@@ -104,6 +106,84 @@ fn a_restart_keeps_the_agent_that_was_picked_for_a_waiting_stage() {
     let launched = payloads_of(&f, &second.id, "agent.launched");
     assert_eq!(launched.len(), 1, "{launched:?}");
     assert_eq!(launched[0]["agent"], "codex");
+}
+
+/// Implement has its own agent, Codex. One task has the only slot; a subtask asks about its failed
+/// setup script, and a person picks `agent` for its Implement.
+fn picked_with_no_slot(f: &Fixture, agent: &str) -> (Task, Task) {
+    let implement = Stage {
+        agent: Some("codex".into()),
+        args: Some("--model gpt-5".into()),
+        ..Stage::new("implement", StageKind::Agent, Gate::Manual)
+    };
+    set_stages(f, vec![implement]);
+    f.settings.lock().unwrap().agents.max_running_agents = Some(1);
+    let first = f.implementing("implement");
+    assert_eq!(first.state, TaskState::Running);
+    let child = subtask_at(f, "implement");
+    f.runner.run.setup_starts(&child);
+    f.with_workspace(&child.id);
+    script_ends(f, &child.id, 7);
+    assert_eq!(f.task(&child.id).state, TaskState::NeedsInput);
+    let pick = Pick {
+        agent: Some(agent),
+        stage: Some("implement"),
+    };
+    by_hand(f, &child.id, pick);
+    (first, child)
+}
+
+fn by_hand(f: &Fixture, id: &str, pick: Pick<'_>) {
+    let run = &f.runner.run;
+    run.start_by_hand(id, pick, None, None).unwrap();
+    f.settle();
+    assert_eq!(f.task(id).state, TaskState::Ready);
+    assert!(run.waits_for_slot(id));
+}
+
+/// The slot comes free: `agent` starts on Implement, as the pick for it, with no words of Codex.
+fn starts_the_pick(f: &Fixture, first: &str, child: &str, agent: &str) {
+    let ended = json!({ "stage": "implement" });
+    ev(f, first, "agent", "agent.finished", ended);
+    f.settle();
+
+    assert_eq!(f.task(child).state, TaskState::Running);
+    let launched = payloads_of(f, child, "agent.launched");
+    assert_eq!(launched.len(), 1, "{launched:?}");
+    assert_eq!(launched[0]["agent"], agent);
+    assert_eq!(launched[0]["stage"], "implement");
+    assert_eq!(last_start(f, child, "implement")["picked"], agent);
+    let script = f.launch_script(child, launched[0]["terminal"].as_str().unwrap());
+    assert!(!script.contains("gpt-5"), "{script}");
+    assert_eq!(f.task(child).agent.as_deref(), Some("claude-code"));
+}
+
+/// Regression test: Codex started. The second pick is the task's own agent.
+#[test]
+fn a_pick_for_a_stage_with_its_own_agent_outlives_the_wait_for_a_slot() {
+    for agent in ["gemini", "claude-code"] {
+        let f = fixture();
+        let (first, child) = picked_with_no_slot(&f, agent);
+        // A start that names no agent changes nothing.
+        by_hand(&f, &child.id, Pick::default());
+
+        let waits = slot_waits(&f, &child.id);
+        assert_eq!(waits.len(), 1, "{waits:?}");
+        assert_eq!(waits[0]["agent"], agent);
+        assert_eq!(waits[0]["picked"], true);
+        starts_the_pick(&f, &first.id, &child.id, agent);
+    }
+}
+
+#[test]
+fn a_newer_pick_takes_the_place_of_the_one_that_waits_for_a_slot() {
+    let f = fixture();
+    let (first, child) = picked_with_no_slot(&f, "gemini");
+
+    by_hand(&f, &child.id, "claude-code".into());
+
+    assert_eq!(slot_waits(&f, &child.id).len(), 2);
+    starts_the_pick(&f, &first.id, &child.id, "claude-code");
 }
 
 /// Regression test: the agent started again without what to change.

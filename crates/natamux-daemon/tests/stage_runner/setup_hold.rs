@@ -240,7 +240,7 @@ fn starts_the_agent_of_a_task_of_a_person_at_once_and_only_logs_a_failed_script(
 }
 
 /// A subtask that is ready at `stage` and has no workspace yet.
-fn subtask_at(f: &Fixture, stage: &str) -> Task {
+pub fn subtask_at(f: &Fixture, stage: &str) -> Task {
     let parent = f.created(json!({ "title": "Export tasks" }));
     let child = f.created(json!({
         "title": "Part A", "parentId": parent.id, "agent": "claude-code",
@@ -286,9 +286,8 @@ fn a_failed_stage_keeps_its_own_agent_when_a_start_that_names_none_waited_for_th
     assert!(script.contains("'--model' 'gpt-5'"), "{script}");
 }
 
-#[test]
-fn a_pick_after_the_question_is_for_the_named_stage_of_the_group_only() {
-    let f = Fixture::new();
+/// The script of a subtask runs, and the group `code` and `notes` waits for it.
+fn group_in_setup(f: &Fixture) -> Task {
     let lane = |id: &str| Stage::new(id, StageKind::Agent, Gate::Auto);
     f.settings.lock().unwrap().stages = vec![
         Step::Group(StageGroup {
@@ -298,9 +297,38 @@ fn a_pick_after_the_question_is_for_the_named_stage_of_the_group_only() {
         }),
         Step::Stage(Stage::new("release", StageKind::Release, Gate::Manual)),
     ];
-    let child = subtask_at(&f, "build");
+    let child = subtask_at(f, "build");
     f.runner.run.setup_starts(&child);
-    f.with_workspace(&child.id);
+    f.with_workspace(&child.id)
+}
+
+// Resume gave the pick to the whole task: Codex became its agent.
+#[test]
+fn a_pick_for_one_stage_while_the_script_runs_stays_with_it_after_the_question() {
+    let f = Fixture::new();
+    let child = group_in_setup(&f);
+    let pick = Pick {
+        agent: Some("codex"),
+        stage: Some("code"),
+    };
+    let run = &f.runner.run;
+    run.start_by_hand(&child.id, pick, None, None).unwrap();
+    f.settle();
+    script_ends(&f, &child.id, 7);
+    assert!(launches(&f, &child.id).is_empty());
+
+    resume(&f, &child.id, json!({ "stage": "code" }));
+
+    let codex = launches_of(&f, &child.id, "codex");
+    assert_eq!(codex.len(), 1);
+    assert_eq!(codex[0]["stage"], "code");
+    assert_eq!(f.task(&child.id).agent.as_deref(), Some("claude-code"));
+}
+
+#[test]
+fn a_pick_after_the_question_is_for_the_named_stage_of_the_group_only() {
+    let f = Fixture::new();
+    let child = group_in_setup(&f);
     script_ends(&f, &child.id, 7);
     let asks = json!({ "code": "needs-input", "notes": "needs-input" });
     assert_eq!(lanes_of(&f, &child.id), asks);

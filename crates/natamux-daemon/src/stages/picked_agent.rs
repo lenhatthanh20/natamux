@@ -44,6 +44,12 @@ impl<'a> Pick<'a> {
         let named = self.stage.is_none_or(|stage| stage == stage_id);
         self.agent.filter(|_| named)
     }
+
+    /// The name of the pick in `chosen_agents`. One for a stage must not go to those beside it.
+    pub(super) fn name_in(&self, task_id: &str) -> String {
+        let of_stage = self.stage.filter(|_| self.agent.is_some());
+        of_stage.map_or_else(|| task_id.to_string(), |stage| key(task_id, stage))
+    }
 }
 
 /// A `Pick` kept for later.
@@ -103,13 +109,15 @@ impl StageRun {
         Ok(own.unwrap_or_else(|| DEFAULT_AGENT.into()))
     }
 
-    /// Keeps the agent of a start by a person in `chosen_agents`, and returns its name there. One
-    /// picked for a stage must not go to the stages beside it.
+    /// Keeps the agent of a start by a person in `chosen_agents`, and returns its name there.
     pub(super) fn choose(&self, task_id: &str, pick: Pick<'_>) -> StageResult<String> {
         let agent = self.agent_to_start(task_id, pick)?;
-        let of_stage = pick.stage.filter(|_| pick.agent.is_some());
-        let name = of_stage.map_or_else(|| task_id.to_string(), |stage| key(task_id, stage));
-        self.state().chosen_agents.insert(name.clone(), agent);
+        let name = pick.name_in(task_id);
+        let usual = self.task(task_id)?.agent;
+        // With no agent named, a stage that waits for a slot keeps the one picked for it.
+        if pick.agent.is_some() || usual.as_deref().unwrap_or(DEFAULT_AGENT) != agent {
+            self.state().chosen_agents.insert(name.clone(), agent);
+        }
         Ok(name)
     }
 
@@ -186,7 +194,8 @@ impl StageRun {
         let mut launched = None;
         for stored in events.iter().rev().filter(|stored| stored.accepted) {
             let event = &stored.event;
-            launched = launched.or_else(|| launched_in(event, terminal));
+            let launch = launched_in(event, terminal);
+            launched = launched.or(launch);
             if payload_text(event, "stage") != Some(stage_id) {
                 continue;
             }
@@ -196,7 +205,8 @@ impl StageRun {
             } else if event.kind == "agent.resumed" && event.source != "agent" {
                 payload_text(event, "agent")
             } else {
-                None
+                // A pick for a stage at work whose agent is gone is only in its launch.
+                launch
             };
             if let Some(agent) = pick {
                 let stands = launched.is_none_or(|launched| launched == agent);

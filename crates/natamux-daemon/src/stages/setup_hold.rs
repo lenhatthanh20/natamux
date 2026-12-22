@@ -362,7 +362,7 @@ impl StageRun {
         let before = before.filter(|_| !self.state().chosen_agents.contains_key(&task.id));
         let chosen = picked
             .map(|agent| (key(&task.id, &stage.id), agent.to_string()))
-            .or_else(|| before.map(|agent| (task.id.clone(), agent)));
+            .or(before);
         if let Some((name, agent)) = &chosen {
             let mut state = self.state();
             state.chosen_agents.insert(name.clone(), agent.clone());
@@ -436,11 +436,12 @@ impl StageRun {
             .is_some_and(|setup| setup.start.is_some() && !matches!(setup.phase, Phase::Failed(_)))
     }
 
-    /// The agent a person picked for a stage before the script failed: Resume starts that one.
-    pub(super) fn picked_before_setup(&self, task_id: &str, stage_id: &str) -> Option<String> {
+    /// The agent a person picked for a stage before the script failed, after its name in
+    /// `chosen_agents`: Resume starts that one.
+    pub(super) fn picked_before_setup(&self, task: &str, stage: &str) -> Option<(String, String)> {
         let all = self.setups.lock();
-        let pick = all.get(task_id)?.start.as_ref()?.pick.get();
-        pick.agent_for(stage_id).map(String::from)
+        let pick = all.get(task)?.start.as_ref()?.pick.get();
+        Some((pick.name_in(task), pick.agent_for(stage)?.to_string()))
     }
 
     /// In the task's log too: a restart of the daemon ends the script.

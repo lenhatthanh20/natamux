@@ -2,6 +2,7 @@
 
 use natamux_daemon::stages::act::StageActionInput;
 use natamux_daemon::stages::picked_agent::{OTHER_AGENT_NOTE, Pick};
+use natamux_daemon::stages::shells::LAUNCH_GRACE_MS;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::StageAction;
 use serde_json::{Value, json};
@@ -10,6 +11,7 @@ use crate::context::{act_to, launches_of, payloads_of, report};
 use crate::kept_shell::docs_pipeline;
 use crate::resume_helpers::{ev, lanes_of, resume, script_has};
 use crate::running_agent_prompt::failed_spec;
+use crate::shells_come_back::{restart, shell};
 use crate::{FakePty, Fixture};
 
 fn start<'a>(f: &Fixture, id: &str, pick: impl Into<Pick<'a>>) -> Task {
@@ -269,4 +271,75 @@ fn a_stage_of_a_group_sent_back_starts_the_task_agent_not_the_picked_one() {
     let script = f.launch_script(&task.id, "1");
     assert!(script.starts_with("claude "), "{script}");
     assert!(script.contains("Fix the export"), "{script}");
+}
+
+/// The agent in this shell quit: only the shell is left.
+fn quits(f: &Fixture, pty: &FakePty) {
+    pty.set_program(Some("zsh"));
+    f.advance(LAUNCH_GRACE_MS + 1);
+}
+
+// The pick was only in the log of the launch: Claude Code took over again after a restart.
+#[test]
+fn a_pick_for_a_group_stage_at_work_whose_agent_is_gone_stands_after_a_restart() {
+    let mut f = Fixture::new();
+    let task = f.implementing("build");
+    f.pty(0).set_program(Some("node"));
+    quits(&f, &f.pty(1));
+
+    let after = start(&f, &task.id, "codex");
+
+    assert_eq!(after.agent.as_deref(), Some("claude-code"));
+    assert!(f.launch_script(&task.id, "1").starts_with("codex "));
+    assert!(resumes(&f, &task.id).is_empty());
+
+    let payload = json!({ "stage": "implement", "sessionId": "x-1" });
+    ev(&f, &task.id, "agent", "agent.finished", payload);
+    let open = [
+        shell("1", Some("codex"), Some("x-1")),
+        shell("2", Some("claude-code"), Some("s-2")),
+    ];
+    restart(&mut f, &task.id, &open);
+    f.runner.run.resume_agents();
+    f.settle();
+
+    let script = f.launch_script(&task.id, "1");
+    assert!(script.starts_with("codex resume "), "{script}");
+    assert!(script.contains("'x-1'"), "{script}");
+    let mut claude = launches_of(&f, &task.id, "claude-code");
+    claude.retain(|launch| launch["terminal"] == "1");
+    assert_eq!(claude.len(), 1, "{claude:?}");
+}
+
+#[test]
+fn a_pick_for_a_stage_at_work_with_its_own_agent_stands_for_the_round() {
+    let mut f = Fixture::new();
+    docs_pipeline(&f, Some("--model gpt-5"), false);
+    let task = f.implementing("implement");
+    report(&f, &task.id, "1");
+    f.settle();
+    let pty = f.ptys().pop().unwrap();
+    quits(&f, &pty);
+
+    start(&f, &task.id, "claude-code");
+
+    let script = f.launch_script(&task.id, "7");
+    assert!(script.starts_with("claude "), "{script}");
+    let payload = json!({ "stage": "write-docs", "sessionId": "s-7" });
+    ev(&f, &task.id, "agent", "agent.finished", payload);
+
+    // Restart agent names none.
+    quits(&f, &pty);
+    start(&f, &task.id, Pick::default());
+    let script = f.launch_script(&task.id, "7");
+    assert!(script.contains("--resume 's-7'"), "{script}");
+    assert!(!script.contains("gpt-5"), "{script}");
+
+    let open = [shell("7", Some("claude-code"), Some("s-8"))];
+    restart(&mut f, &task.id, &open);
+    f.runner.run.resume_agents();
+    f.settle();
+    let script = f.launch_script(&task.id, "7");
+    assert!(script.contains("--resume 's-8'"), "{script}");
+    assert_eq!(launches_of(&f, &task.id, "codex").len(), 1);
 }

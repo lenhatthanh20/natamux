@@ -756,7 +756,7 @@ and these kinds, each with the `message` that the activity list shows:
 | `work-merged` | `{ stage, tasks, refs }` | the parent, for a merge commit only; the subtask, for each dependency that is in |
 | `work-not-merged` | `{ stage, tasks, refs, cause, files, moreFiles?, detail? }`, `cause`: `conflict`, `dirty`, `unfinished-merge`, `fetch`, `git` or `closed` | the task that starts |
 | `base-not-pushed` | `{ branch }` | the subtask |
-| `agent-slot` | `{ stage, agent?, reason? }`: the agent a person picked, the reason of a send back | the task that waits |
+| `agent-slot` | `{ stage, agent?, picked?, reason? }`: the agent a person picked, `picked: true` when it was for this very stage and so goes before the stage's own, the reason of a send back | the task that waits |
 
 The app's activity list gets one sentence per new event in `task_events_rules.rs`, for example
 `notice.typed` → the `text`, `question.asked` → `Asked the parent: <message>`.

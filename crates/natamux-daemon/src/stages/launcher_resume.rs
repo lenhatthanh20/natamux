@@ -240,7 +240,7 @@ impl StageRun {
         }
         let agent = picked
             .or_else(|| stage_agent(stage).agent)
-            .or_else(|| self.picked_before_setup(&task.id, &stage.id))
+            .or_else(|| Some(self.picked_before_setup(&task.id, &stage.id)?.1))
             .or_else(|| task.agent.clone())
             .unwrap_or_else(|| "claude-code".into());
         let own = own_for(task, stage, self.step_of(task)?.is_group(), &agent);
