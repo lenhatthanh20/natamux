@@ -131,9 +131,9 @@ fn starts_the_agent_with_the_stage_prompt_with_no_session_an_empty_one_or_one_th
     }
 }
 
-// Only Claude Code goes on with a session.
+// M579 of T-0515: Resume after `/exit` in Codex started a new conversation.
 #[test]
-fn starts_each_other_agent_with_the_stage_prompt() {
+fn goes_on_with_the_session_of_each_other_agent() {
     for agent in OTHER_AGENTS {
         let f = Fixture::new();
         let task = waiting_after_restart(&f, json!({ "sessionId": "s-1" }), agent);
@@ -142,12 +142,14 @@ fn starts_each_other_agent_with_the_stage_prompt() {
 
         assert_eq!(f.task(&task.id).state, TaskState::Running, "{agent}");
         assert!(typed_launch(&f, &task.id), "{agent}");
-        assert!(
-            script_has(&f, &task.id, "1", "Task: Export tasks"),
-            "{agent}"
-        );
-        assert!(!script_has(&f, &task.id, "1", "--resume"), "{agent}");
+        let script = f.launch_script(&task.id, "1");
+        assert!(script.contains("'s-1'"), "{agent}: {script}");
+        assert!(!script.contains("Task: Export tasks"), "{agent}");
     }
+    let f = Fixture::new();
+    let task = waiting_after_restart(&f, json!({ "sessionId": "s-1" }), "codex");
+    resume(&f, &task.id, json!({}));
+    assert!(f.launch_script(&task.id, "1").starts_with("codex resume "));
 }
 
 // The Enter of a prompt would answer the menu of an agent that asked.
