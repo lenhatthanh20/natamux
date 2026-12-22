@@ -55,6 +55,7 @@ fn lists_subtasks_oldest_first_with_state_pr_and_summary() {
         task.pr_status = Some(PullRequestStatus {
             state: "merged".into(),
             checks: "none".into(),
+            ..PullRequestStatus::default()
         });
         task.summary = Some("Added the retry flag.\nFound no other caller.\r\nDocs left.".into());
     });
@@ -68,6 +69,7 @@ fn lists_subtasks_oldest_first_with_state_pr_and_summary() {
         task.pr_status = Some(PullRequestStatus {
             state: "open".into(),
             checks: "none".into(),
+            ..PullRequestStatus::default()
         });
     });
     assert_eq!(
@@ -88,6 +90,7 @@ fn says_pr_merged_without_a_number() {
         task.pr_status = Some(PullRequestStatus {
             state: "merged".into(),
             checks: "none".into(),
+            ..PullRequestStatus::default()
         });
     });
     assert!(subtasks_section(&[merged]).contains("- T-1 Title of T-1: draft (PR merged)\n"));
@@ -103,6 +106,7 @@ fn says_that_the_pull_request_of_a_done_subtask_is_not_merged() {
             task.pr_status = status.map(|(state, checks)| PullRequestStatus {
                 state: state.into(),
                 checks: checks.into(),
+                ..PullRequestStatus::default()
             });
         });
         let section = subtasks_section(&[done]);

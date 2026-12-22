@@ -69,6 +69,7 @@ pub(super) fn status(state: &str, checks: &str) -> PullRequestStatus {
     PullRequestStatus {
         state: state.into(),
         checks: checks.into(),
+        ..PullRequestStatus::default()
     }
 }
 
@@ -232,6 +233,28 @@ fn reads_a_pull_request_view() {
 }
 
 #[test]
+fn reads_the_conflict_the_review_and_the_newest_commit() {
+    let read = |mergeable: &str, review: &str| {
+        let answer = json!({ "state": "OPEN", "isDraft": false, "statusCheckRollup": [],
+            "mergeable": mergeable, "reviewDecision": review, "headRefOid": "abc123" });
+        let status = parse_pull_request_view(&answer.to_string()).unwrap();
+        assert_eq!(status.head.as_deref(), Some("abc123"));
+        (status.mergeable, status.review)
+    };
+    let word = |text: &str| Some(text.to_string());
+    assert_eq!(
+        read("CONFLICTING", "CHANGES_REQUESTED"),
+        (word("conflicting"), word("changes-requested"))
+    );
+    assert_eq!(
+        read("MERGEABLE", "APPROVED"),
+        (word("mergeable"), word("approved"))
+    );
+    // GitHub did not work the merge out yet, and gh prints no decision as an empty text.
+    assert_eq!(read("UNKNOWN", ""), (None, None));
+}
+
+#[test]
 fn asks_gh_for_the_state_and_the_checks_of_the_pull_request() {
     let answer = json!({ "state": "OPEN", "isDraft": false, "statusCheckRollup": [] });
     let (gh, calls) = stub(says(&answer.to_string()));
@@ -248,7 +271,7 @@ fn asks_gh_for_the_state_and_the_checks_of_the_pull_request() {
             "view",
             url,
             "--json",
-            "state,isDraft,statusCheckRollup"
+            "state,isDraft,mergeable,reviewDecision,headRefOid,statusCheckRollup"
         ])]
     );
 }

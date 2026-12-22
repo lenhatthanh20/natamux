@@ -14,6 +14,9 @@ use serde_json::Value;
 use crate::commit_push::utf16_prefix;
 use crate::exec::{MAX_OUTPUT_BYTES, note_spawn, tool_git_env};
 use crate::process::{Captured, capture};
+use crate::pull_request_status::{check_items, status_of, text_field};
+
+pub use crate::pull_request_status::{CheckItem, summarize_checks};
 
 /// A gh that hangs, for example after the machine sleeps, must not block every later PR check.
 pub const GH_TIMEOUT: Duration = Duration::from_secs(60);
@@ -164,93 +167,22 @@ pub fn create_pull_request(
     })
 }
 
-/// One of the checks of a pull request: `statusCheckRollup` mixes check runs (`status` and
-/// `conclusion`) and commit statuses (`state`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct CheckItem {
-    pub status: Option<String>,
-    pub conclusion: Option<String>,
-    pub state: Option<String>,
-}
-
-const FAILED_CONCLUSIONS: [&str; 5] = [
-    "FAILURE",
-    "TIMED_OUT",
-    "CANCELLED",
-    "ACTION_REQUIRED",
-    "STARTUP_FAILURE",
-];
-
-/// One word for all checks of a pull request: none, failing, pending or passing.
-pub fn summarize_checks(items: &[CheckItem]) -> &'static str {
-    if items.is_empty() {
-        return "none";
-    }
-    let failed = items.iter().any(|item| {
-        item.conclusion
-            .as_deref()
-            .is_some_and(|conclusion| FAILED_CONCLUSIONS.contains(&conclusion))
-            || matches!(item.state.as_deref(), Some("FAILURE" | "ERROR"))
-    });
-    if failed {
-        return "failing";
-    }
-    let waiting = items.iter().any(|item| match item.state.as_deref() {
-        None => item.status.as_deref() != Some("COMPLETED"),
-        Some(state) => state == "PENDING" || state == "EXPECTED",
-    });
-    if waiting { "pending" } else { "passing" }
-}
-
-fn status_of(state: Option<&str>, is_draft: bool, checks: &[CheckItem]) -> PullRequestStatus {
-    let state = match state {
-        Some("MERGED") => "merged",
-        Some("CLOSED") => "closed",
-        _ if is_draft => "draft",
-        _ => "open",
-    };
-    PullRequestStatus {
-        state: state.into(),
-        checks: summarize_checks(checks).into(),
-    }
-}
-
-fn text_field(value: &Value, name: &str) -> Option<String> {
-    value.get(name).and_then(Value::as_str).map(str::to_string)
-}
-
-fn check_items(value: Option<&Value>) -> Result<Vec<CheckItem>, String> {
-    match value {
-        None | Some(Value::Null) => Ok(Vec::new()),
-        Some(Value::Array(items)) => Ok(items
-            .iter()
-            .map(|item| CheckItem {
-                status: text_field(item, "status"),
-                conclusion: text_field(item, "conclusion"),
-                state: text_field(item, "state"),
-            })
-            .collect()),
-        Some(_) => Err("the checks are not a list".into()),
-    }
-}
-
 fn parse_json(output: &str) -> Result<Value, String> {
     serde_json::from_str(output).map_err(|error| error.to_string())
 }
 
-/// Reads the output of `gh pr view --json state,isDraft,statusCheckRollup`.
+/// What `gh pr view` is asked for: the same as `PULL_REQUEST_FIELDS`.
+const PULL_REQUEST_VIEW: &str =
+    "state,isDraft,mergeable,reviewDecision,headRefOid,statusCheckRollup";
+
+/// Reads the output of `gh pr view --json` with `PULL_REQUEST_VIEW`.
 pub fn parse_pull_request_view(output: &str) -> Result<PullRequestStatus, String> {
     let data = parse_json(output)?;
     if data.is_null() {
         return Err("no pull request in the answer".into());
     }
     let checks = check_items(data.get("statusCheckRollup"))?;
-    let is_draft = data.get("isDraft") == Some(&Value::Bool(true));
-    Ok(status_of(
-        data.get("state").and_then(Value::as_str),
-        is_draft,
-        &checks,
-    ))
+    Ok(status_of(&data, &checks))
 }
 
 /// The repository of a pull request.
@@ -302,9 +234,10 @@ pub fn parse_pull_request_ref(url: &str) -> Option<PullRequestRef> {
     })
 }
 
-// The same as `gh pr view --json state,isDraft,statusCheckRollup` reads.
-const PULL_REQUEST_FIELDS: [&str; 3] = [
-    "state isDraft commits(last: 1) { nodes { commit { statusCheckRollup { state",
+// The same as `PULL_REQUEST_VIEW` reads.
+const PULL_REQUEST_FIELDS: [&str; 4] = [
+    "state isDraft mergeable reviewDecision headRefOid",
+    "commits(last: 1) { nodes { commit { statusCheckRollup { state",
     "contexts(first: 100) { nodes { ... on CheckRun { status conclusion }",
     "... on StatusContext { state } } } } } } }",
 ];
@@ -341,9 +274,7 @@ pub fn parse_pull_request_batch(
                 ..CheckItem::default()
             });
         }
-        let is_draft = node.get("isDraft") == Some(&Value::Bool(true));
-        let state = node.get("state").and_then(Value::as_str);
-        statuses.insert(*number, status_of(state, is_draft, &items));
+        statuses.insert(*number, status_of(node, &items));
     }
     Ok(statuses)
 }
@@ -406,14 +337,7 @@ pub fn read_pull_request_status(
     url: &str,
     gh: &RunGh,
 ) -> Result<PullRequestStatus, GitHubError> {
-    let args = [
-        "pr",
-        "view",
-        url,
-        "--json",
-        "state,isDraft,statusCheckRollup",
-    ]
-    .map(str::to_string);
+    let args = ["pr", "view", url, "--json", PULL_REQUEST_VIEW].map(str::to_string);
     let output = gh(cwd, &args)?;
     parse_pull_request_view(&output).map_err(|_| {
         GitHubError::new(&format!(

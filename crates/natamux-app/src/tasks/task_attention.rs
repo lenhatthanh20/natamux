@@ -5,8 +5,8 @@ use std::borrow::Borrow;
 
 use natamux_proto::tasks::task::{Task, TaskState};
 
+use super::pull_request_need::attention_state;
 use super::task_changes::task_of;
-use super::task_rules::needs_me;
 use super::task_time::{age_change_after, parse_iso_ms};
 
 #[path = "task_filter.rs"]
@@ -39,13 +39,18 @@ pub fn next_row_change_ms<'a>(
         .min()
 }
 
+/// The task waits for the user, by its state or its pull request, or it runs but is quiet.
+pub fn waits_for_user(task: &Task, at: impl Into<Attention>) -> bool {
+    attention_state(task).is_some() || is_quiet(task, at)
+}
+
 /// How many tasks `needs_me_tasks` gives, with no copy of them.
 pub fn needs_me_count<T: Borrow<Task>>(tasks: &[T], at: impl Into<Attention>) -> usize {
     let at = at.into();
     tasks
         .iter()
         .map(task_of)
-        .filter(|task| needs_me(task.state) || is_quiet(task, at))
+        .filter(|task| waits_for_user(task, at))
         .count()
 }
 
@@ -62,7 +67,7 @@ pub fn needs_me_refs<T: Borrow<Task>>(tasks: &[T], at: impl Into<Attention>) -> 
     let mut list: Vec<&Task> = tasks
         .iter()
         .map(task_of)
-        .filter(|task| needs_me(task.state) || is_quiet(task, at))
+        .filter(|task| waits_for_user(task, at))
         .collect();
     list.sort_by(|a, b| {
         a.updated_at
@@ -97,6 +102,8 @@ pub fn count_by_state<'a>(tasks: impl IntoIterator<Item = &'a Task>) -> Vec<(Tas
 
 #[cfg(test)]
 mod tests {
+    use natamux_proto::tasks::task::PullRequestStatus;
+
     use super::*;
 
     fn make(overrides: impl FnOnce(&mut Task)) -> Task {
@@ -160,6 +167,18 @@ mod tests {
             needs_me_tasks(&tasks, now).len()
         );
         assert_eq!(needs_me_count::<Task>(&[], now), 0);
+    }
+
+    #[test]
+    fn counts_a_task_whose_pull_request_needs_the_user() {
+        let mut task = with("T-0001", TaskState::Done, "2026-10-08T09:00:00.000Z");
+        task.pr = Some("https://github.com/o/r/pull/12".into());
+        task.pr_status = Some(PullRequestStatus {
+            state: "open".into(),
+            checks: "failing".into(),
+            ..PullRequestStatus::default()
+        });
+        assert_eq!(needs_me_count(&[task], now_five_past()), 1);
     }
 
     #[test]

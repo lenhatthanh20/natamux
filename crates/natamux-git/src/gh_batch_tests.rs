@@ -161,6 +161,28 @@ fn maps_each_pull_request_as_the_view_does() {
 }
 
 #[test]
+fn reads_the_conflict_the_review_and_the_newest_commit_of_a_batch() {
+    let facts = [
+        ("mergeable", json!("CONFLICTING")),
+        ("reviewDecision", json!("CHANGES_REQUESTED")),
+        ("headRefOid", json!("abc123")),
+    ];
+    let mut node = pull_request_node("OPEN", false, None);
+    let mut view = json!({ "state": "OPEN" });
+    for (name, value) in facts {
+        assert!(PULL_REQUEST_FIELDS.join(" ").contains(name), "{name}");
+        node[name] = value.clone();
+        view[name] = value;
+    }
+    let statuses = parse_pull_request_batch(&batch_answer(json!({ "pr1": node })), &[1]).unwrap();
+    assert_eq!(statuses[&1].problems(), ["conflicts", "changes requested"]);
+    assert_eq!(
+        statuses.get(&1),
+        parse_pull_request_view(&view.to_string()).ok().as_ref()
+    );
+}
+
+#[test]
 fn leaves_out_a_number_that_github_did_not_find() {
     let repository =
         json!({ "pr1": pull_request_node("OPEN", false, Some(json!([]))), "pr2": null });

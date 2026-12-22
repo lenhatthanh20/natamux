@@ -11,9 +11,8 @@ use natamux_proto::tasks::task::Task;
 use super::fuzzy::{Range, fuzzy_match};
 use super::task_match::ranked_tasks;
 use crate::sidebar::workspace_groups::DEFAULT_REPO_ID;
-use crate::tasks::task_attention::{Attention, is_quiet};
+use crate::tasks::task_attention::{Attention, waits_for_user};
 use crate::tasks::task_changes::task_of;
-use crate::tasks::task_rules::needs_me;
 use crate::tasks::task_sort::task_number;
 use crate::terminals::pane_rules::MAX_PANES;
 
@@ -158,9 +157,7 @@ pub(super) fn scoped<'a>(
     match scope {
         None => tasks.collect(),
         Some(PaletteScope::Repo(repo)) => tasks.filter(|task| repo_of(task) == repo).collect(),
-        Some(PaletteScope::NeedsYou) => tasks
-            .filter(|task| needs_me(task.state) || is_quiet(task, at))
-            .collect(),
+        Some(PaletteScope::NeedsYou) => tasks.filter(|task| waits_for_user(task, at)).collect(),
     }
 }
 
@@ -238,7 +235,7 @@ fn empty_query(input: &AllInput) -> Vec<PaletteSection> {
     let tasks = input.tasks.iter().map(task_of);
     let mut waiting: Vec<&Task> = scoped(tasks, input.scope, input.attention)
         .into_iter()
-        .filter(|task| needs_me(task.state) || is_quiet(task, input.attention))
+        .filter(|task| waits_for_user(task, input.attention))
         .collect();
     waiting.sort_by(|a, b| {
         a.updated_at

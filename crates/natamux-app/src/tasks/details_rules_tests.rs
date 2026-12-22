@@ -4,7 +4,6 @@ use super::*;
 use crate::tasks::task_rules::actions_for;
 use crate::tasks::task_time::parse_iso_ms;
 use crate::workspaces::branches::branch_options;
-use natamux_proto::tasks::task::PullRequestStatus;
 
 fn task(state: TaskState) -> Task {
     Task {
@@ -207,6 +206,7 @@ fn says_the_state_and_the_checks() {
     one.pr_status = Some(PullRequestStatus {
         state: "open".into(),
         checks: "failing".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(
         pull_request_summary(&one).as_deref(),
@@ -215,11 +215,13 @@ fn says_the_state_and_the_checks() {
     one.pr_status = Some(PullRequestStatus {
         state: "merged".into(),
         checks: "none".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(pull_request_summary(&one).as_deref(), Some("merged"));
     one.pr_status = Some(PullRequestStatus {
         state: "draft".into(),
         checks: "pending".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(
         pull_request_summary(&one).as_deref(),
@@ -261,6 +263,7 @@ fn says_a_failed_github_check_only_for_an_open_pull_request_of_the_project() {
     one.pr_status = Some(PullRequestStatus {
         state: "merged".into(),
         checks: "none".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(text(&one), None);
     one.pr_status = None;

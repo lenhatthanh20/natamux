@@ -22,7 +22,7 @@ To choose the id yourself, start the title with it: `ABC-12: Fix the login bug` 
 | `labels` | Short tags. Up to 10, each up to 24 characters. |
 | `agent` | The agent that works on the task, such as `claude-code`. Empty until one is chosen. |
 | `branch`, `workspace` | The git branch and folder of the task: its worktree, or the project folder. Empty until a workspace exists. |
-| `pr`, `prStatus` | The pull request of the task, and the state of the pull request and its checks. |
+| `pr`, `prStatus` | The pull request of the task, and its state: open, draft, merged or closed, the checks, a conflict with the base branch, the review decision and the newest commit. |
 | `dependsOn` | Ids of tasks that must be done first. |
 | `parentId` | The task this one is a part of. |
 | `repo` | The repository the task belongs to. Empty means the repository with the id `default`. |
@@ -180,6 +180,7 @@ A task needs you when it waits for a person:
 | Failed | State `failed`. |
 | Blocked | State `blocked`. |
 | Quiet | State `running`, with no sign of life for 10 minutes. The agent may be stuck, interrupted or closed. A task whose agent waits for background work is never quiet. |
+| Pull request | An open pull request whose checks fail, that conflicts with its base branch, or on which a reviewer asked for changes. Only while no agent is at work on the task: state `idle`, `review` or `done`, `ready` at the Release stage, or `ready` in a task with no agent. |
 
 The dashboard counts these tasks in the title bar ("2 need you"). Click the count to list them. The command palette has a **Needs you** scope with the same list. See [Needs you](/docs/guides/dashboard/#needs-you).
 
