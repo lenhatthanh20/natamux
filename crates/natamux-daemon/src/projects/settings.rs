@@ -233,6 +233,10 @@ impl Repos {
 mod tests;
 
 #[cfg(test)]
+#[path = "settings_limits_tests.rs"]
+mod limits_tests;
+
+#[cfg(test)]
 #[path = "settings_programs_tests.rs"]
 mod programs_tests;
 

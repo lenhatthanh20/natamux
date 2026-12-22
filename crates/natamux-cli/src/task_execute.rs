@@ -6,7 +6,7 @@ use crate::command::{Command, NewTask};
 use crate::daemon::{ContextBody, CreateTaskRequest, DaemonClient, Transport};
 use crate::execute::{Ctx, output, project_of, read_attachments, terminal_of};
 use crate::next_steps::{
-    Receipt, START_NEXT, START_REFUSED, made_before_next, made_next, setup_next, waits_next,
+    Receipt, START_NEXT, START_REFUSED, made_before_next, made_next, waits_next,
 };
 
 /// Why `take_parent_agent` stopped the command.
@@ -139,12 +139,12 @@ async fn start_created<T: Transport>(
         }
     };
     match started {
-        Ok((started, true)) => {
-            let next = and_here(setup_next(agent, id));
+        Ok((started, Some(wait))) => {
+            let next = and_here(wait.next(agent, id));
             print_receipt(&started, "", Some(&next), json, cx);
             Ok(())
         }
-        Ok((started, false)) => {
+        Ok((started, None)) => {
             let line = format!("Started {agent} in the terminal of {}\n", started.id);
             print_receipt(&started, &line, here.then_some(START_NEXT), json, cx);
             Ok(())

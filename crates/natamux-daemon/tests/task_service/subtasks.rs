@@ -147,13 +147,13 @@ fn makes_a_new_subtask_after_one_is_cancelled_or_done() {
             override_to(&fx.service, &children[0].id, "done", None);
         }
 
-        let sixth = create_with(
+        let one_more = create_with(
             &fx.service,
             json!({ "title": "Sub 6", "parentId": parent.id }),
         );
 
         assert_eq!(
-            sixth.parent_id.as_deref(),
+            one_more.parent_id.as_deref(),
             Some(parent.id.as_str()),
             "{finish}"
         );
@@ -218,4 +218,33 @@ fn makes_a_new_subtask_for_another_parent_or_after_the_first_one_ended() {
     assert_ne!(elsewhere.id, first.id);
     assert_ne!(next.id, first.id);
     assert_eq!(next.parent_id.as_deref(), Some(parent.id.as_str()));
+}
+
+#[test]
+fn takes_the_limit_of_open_subtasks_from_the_project() {
+    let fx = Fixture::new();
+    let parent = create(&fx.service, "Release 1.0");
+    open_subtasks(&fx.service, &parent.id, 2);
+    let one_more = |limit: usize| {
+        fx.service
+            .with(|store| {
+                store.subtask_limit_of = Some(Arc::new(move |_| limit));
+                Ok(())
+            })
+            .unwrap();
+        let input = json!({ "title": "One more", "parentId": parent.id });
+        fx.service.create_task(Some(&input), &[], true)
+    };
+
+    let at_limit = err_text(one_more(2));
+    assert!(
+        at_limit.contains("2 open subtasks, the most a"),
+        "{at_limit}"
+    );
+    let lowered = err_text(one_more(1));
+    assert!(
+        lowered.contains("2 open subtasks, more than a"),
+        "{lowered}"
+    );
+    assert!(one_more(3).is_ok());
 }

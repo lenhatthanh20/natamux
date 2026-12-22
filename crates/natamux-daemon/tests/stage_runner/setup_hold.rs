@@ -19,7 +19,7 @@ fn in_setup(f: &Fixture) -> Task {
 }
 
 /// The mark that the command line of the script leaves in the output.
-fn script_ends(f: &Fixture, id: &str, code: i64) {
+pub fn script_ends(f: &Fixture, id: &str, code: i64) {
     let mark = format!("done\r\n\x1b]2;natamux-setup-ended {code}\x07$ ");
     // It can come in two pieces.
     let (first, rest) = mark.split_at(16);

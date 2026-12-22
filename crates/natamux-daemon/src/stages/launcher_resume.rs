@@ -125,7 +125,8 @@ impl StageRun {
         let state = lane_state(task, step, &stage.id);
         // A stage that waited for its workspace or for other tasks waits again: the restart
         // emptied those lists. Checked in the order start_agent and start_command check.
-        if state == TaskState::Ready && matches!(stage.kind, StageKind::Agent | StageKind::Testing)
+        if state == TaskState::Ready
+            && (stage.kind == StageKind::Testing || self.has_agent(task, stage))
         {
             self.wait_again(task, stage, all);
             return Ok(());
@@ -179,8 +180,16 @@ impl StageRun {
         }
         let blockers = self.options.tasks.blockers(task).unwrap_or_default();
         let waits = !waiting_on(task, all).is_empty() || self.waits_for_subtasks(task, &blockers);
-        if run_by_agent(stage) && waits {
+        if !self.has_agent(task, stage) {
+            return;
+        }
+        if waits {
             self.state().waiting_for_tasks.insert(task.id.clone());
+        } else if self.slot_wait(&task.id, &stage.id).is_some()
+            || (run_by_agent(stage) && self.needs_work(task, &blockers.done_subtasks))
+        {
+            // It waited for a slot, or the stop came during the merge: nobody else starts it.
+            self.start_in_background(&task.id, &[TaskState::Ready], None);
         }
     }
 
@@ -207,7 +216,9 @@ impl StageRun {
             return Ok(());
         }
         let terminal = self.terminal_of(task, &stage.id)?;
-        if self.agent_runs(&task.id, &terminal) {
+        if self.agent_runs(&task.id, &terminal)
+            || (!restart && self.start_after_question(task, stage)?)
+        {
             return Ok(());
         }
         let own = stage_agent(stage);
@@ -228,7 +239,10 @@ impl StageRun {
             .or_else(|| self.last_session(task, &stage.id, &agent, &terminal))
             .or_else(|| (newest && claude).then(|| LAST_SESSION.to_string()));
         let text = match session {
-            None => (self.prompt_of(task, stage, None))(&agent).text,
+            None => {
+                let prompt = (self.prompt_of(task, stage, None))(&agent).text;
+                self.work_told_before(task, stage).add_note(prompt)
+            }
             Some(_) => String::new(),
         };
         let launched = self.try_launch(
@@ -337,12 +351,14 @@ impl StageRun {
         if prompt.is_none() && self.continue_failed(task_id)? {
             return self.task(task_id);
         }
+        self.forget_slot_wait(task_id);
         if prompt.is_none() {
             let finished = self.task(task_id)?.state.is_finished();
             self.start_lanes_with(task_id, agent)?;
             let task = self.task(task_id)?;
-            // A branch with no path to take ended the task: no agent is left to start.
-            if !finished && task.state.is_finished() {
+            // A branch with no path to take ended the task: no agent is left to start. A stage
+            // that waits for a slot starts its agent by itself.
+            if (!finished && task.state.is_finished()) || self.waits_for_slot(task_id) {
                 return Ok(task);
             }
         }

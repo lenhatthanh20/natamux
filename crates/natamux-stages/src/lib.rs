@@ -20,4 +20,5 @@ pub mod notice_terminal;
 pub mod notices;
 pub mod paths;
 pub mod prompts;
+pub mod subtask_work;
 pub mod subtasks_section;

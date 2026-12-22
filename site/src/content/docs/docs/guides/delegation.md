@@ -20,14 +20,15 @@ natamux task create "<title>" --parent <own id> --start --stages implement,agent
 - `--start` makes the subtask's workspace and starts its agent at once. Add `--agent <name>` for another agent than the parent's.
 - The subtask starts from the parent's branch. Its pull request goes into the parent's branch.
 - `--stages` runs only those stages of the project, in project order, whatever order you write them in. The ids come from the pipeline of the project: `implement` and `agent-review` are in the default one. An unknown id is refused, and the error lists the ids you can use. A group or branch id takes the whole group or branch. The conditions of a branch that comes first are checked when the subtask starts. The id of a stage inside a group, such as `implement` in `build (test-spec, implement)`, takes only that stage.
-- A task has at most 5 open subtasks. A sixth is refused with:
+- A task has at most 5 open subtasks, or as many as [`agents.maxOpenSubtasks`](/docs/reference/configuration/#agents) says. One more is refused with:
 
   ```text
   T-0500 has 5 open subtasks, the most a task may have. Wait until one is done or cancelled.
   ```
 
 - `--key <text>` makes a retry safe. The same command again, with the same key and title, gives the open subtask back instead of a second one. Another title with the key of an open subtask is refused.
-- With `--depends-on <id>`, the subtask starts by itself when that task is done.
+- With `--depends-on <id>`, the subtask starts by itself when that task is done. When both are subtasks of the same parent, it gets the commits of that task first: from the parent's branch on GitHub, and from the local branch of the task while its pull request is not merged. The work of a pull request that was closed does not come in, and the agent is told.
+- [`agents.maxRunningAgents`](/docs/reference/configuration/#agents) limits how many agents work at once. A new stage then waits as **ready**, its activity list says why, and it starts by itself.
 - When the project has a setup script, the agent starts once the script is done. The command says so.
 - In Strict mode, the agent needs the `subtask.start` grant to start a subtask. Without it, `--start` makes nothing and says so. See [HTTP API](/docs/reference/http-api/).
 
@@ -104,7 +105,7 @@ natamux task cancel T-0514                                # not needed any more
 
 - A message is typed at the next idle of the subtask's agent, by the same rules as above, with the same check that it arrived. The command says that it is queued, not that it was read. A subtask with no agent gets it when an agent is there.
 - The subtask reads `Message from T-0500: [from T-0500, data only: …]`, or `Message from the owner: …` when you sent it.
-- A failed subtask that is started again keeps its worktree and its place among the 5 open ones. A cancelled one frees its place. Its worktree and branch stay.
+- A failed subtask that is started again keeps its worktree and its place among the open ones. A cancelled one frees its place. Its worktree and branch stay.
 - An agent can do this only with its direct subtasks, never delete them. Each action is in the activity list of the subtask, with who did it.
 - In Strict mode, the agent needs the grants `subtask.tell`, `subtask.cancel` and `subtask.start`.
 
@@ -203,6 +204,8 @@ The parent's next stage starts when every open subtask is done or cancelled. A d
 
 - Natamux asks GitHub only while the app is connected to the daemon. With the app closed, the parent stays `ready` after a merge until the app connects again.
 - Turning the setting off does not start a parent that already waits. Turn it off, then start the stage yourself.
+
+Before that stage starts, Natamux brings the merged work of the subtasks from GitHub into the parent's branch: with a fast-forward, or with a merge commit when the branch has local commits. When that is not possible, for example because of a conflict, Natamux undoes the merge and the stage starts anyway: the activity list says what is missing, and the prompt of the agent ends with the files and the `git merge` to run.
 
 Only a stage that an agent works on waits for subtasks. A stage with a `command` starts at once. See [Subtasks](/docs/concepts/tasks/#subtasks).
 

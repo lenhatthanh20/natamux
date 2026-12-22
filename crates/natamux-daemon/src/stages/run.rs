@@ -26,6 +26,7 @@ use crate::projects::repo_trust_worktree::{TrustedOf, trust_always};
 use crate::shared::event_bus::EventBus;
 use crate::shared::jobs::{Clock, Jobs, system_clock};
 use crate::shared::scheduler::TimerId;
+use crate::stages::agent_slots::Slots;
 use crate::stages::errors::{StageResult, action};
 use crate::stages::setup_hold::Setups;
 use crate::stages::stage_tickets::StageTickets;
@@ -212,6 +213,8 @@ pub struct StageRun {
     context_lock: Mutex<()>,
     /// The setup scripts that agents wait for.
     pub(super) setups: Setups,
+    /// The stages that take or wait for one of the `agents.maxRunningAgents`.
+    pub(super) slots: Slots,
     this: Weak<StageRun>,
 }
 
@@ -253,6 +256,7 @@ impl StageRun {
             subscription: Mutex::new(None),
             context_lock: Mutex::new(()),
             setups: Setups::default(),
+            slots: Slots::default(),
             this: this.clone(),
         })
     }

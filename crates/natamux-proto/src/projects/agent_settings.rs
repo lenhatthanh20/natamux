@@ -16,11 +16,18 @@ pub const ASK_PARENT_MINUTES: std::ops::RangeInclusive<u64> = 1..=1440;
 /// The minutes `agents.subtaskIdleMinutes` and `agents.subtaskQuietMinutes` may hold besides 0
 /// (off).
 pub const SUBTASK_STALL_MINUTES: std::ops::RangeInclusive<u64> = 1..=1440;
+/// The open subtasks of one task when the project sets no limit.
+pub const DEFAULT_OPEN_SUBTASKS: usize = 5;
+/// The number `agents.maxOpenSubtasks` may hold.
+pub const OPEN_SUBTASKS: std::ops::RangeInclusive<u64> = 1..=20;
+/// The number `agents.maxRunningAgents` may hold besides 0 (off).
+pub const RUNNING_AGENTS: std::ops::RangeInclusive<u64> = 1..=100;
 
 /// `agentSettingsSchema`: `permission_mode` is `auto` or `ask`. `max_send_backs` is the most
 /// times an agent may send a task back from one stage before it waits for a person; None: no
 /// limit. `pause_idle_after_minutes`: read it with `pause_idle_minutes`. `ask_parent_minutes`:
-/// read it with `ask_parent_minutes()`.
+/// read it with `ask_parent_minutes()`. `max_open_subtasks` and `max_running_agents`: read them with
+/// `open_subtasks_limit` and `running_agents_limit`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentSettings {
@@ -43,6 +50,10 @@ pub struct AgentSettings {
     pub subtask_quiet_minutes: Option<u64>,
     #[serde(default)]
     pub subtask_review_notice: bool,
+    #[serde(default)]
+    pub max_open_subtasks: Option<usize>,
+    #[serde(default)]
+    pub max_running_agents: Option<usize>,
     /// Names of the user's own programs that run a known agent, each with that agent's id.
     #[serde(default)]
     pub programs: BTreeMap<String, String>,
@@ -63,6 +74,8 @@ impl Default for AgentSettings {
             subtask_idle_minutes: None,
             subtask_quiet_minutes: None,
             subtask_review_notice: false,
+            max_open_subtasks: None,
+            max_running_agents: None,
             programs: BTreeMap::new(),
         }
     }
@@ -84,6 +97,16 @@ impl AgentSettings {
     pub fn ask_parent_minutes(&self) -> u64 {
         self.ask_parent_minutes
             .unwrap_or(DEFAULT_ASK_PARENT_MINUTES)
+    }
+
+    /// The most open subtasks a task may have.
+    pub fn open_subtasks_limit(&self) -> usize {
+        self.max_open_subtasks.unwrap_or(DEFAULT_OPEN_SUBTASKS)
+    }
+
+    /// A stage waits while this many agents work, in all projects; None: no limit.
+    pub fn running_agents_limit(&self) -> Option<usize> {
+        self.max_running_agents.filter(|most| *most > 0)
     }
 }
 
@@ -116,5 +139,20 @@ mod tests {
         assert_eq!(DEFAULT_ASK_PARENT_MINUTES, 15);
         assert_eq!(read(r#"{"askParentMinutes":5}"#), 5);
         assert_eq!(AgentSettings::default().ask_parent_minutes(), 15);
+    }
+
+    #[test]
+    fn a_task_may_have_5_open_subtasks_and_any_number_of_agents_by_default() {
+        let read = |json: &str| {
+            let settings = serde_json::from_str::<AgentSettings>(json).unwrap();
+            (
+                settings.open_subtasks_limit(),
+                settings.running_agents_limit(),
+            )
+        };
+        assert_eq!(read("{}"), (5, None));
+        assert_eq!(read(r#"{"maxRunningAgents":0}"#), (5, None));
+        let both = r#"{"maxOpenSubtasks":8,"maxRunningAgents":3}"#;
+        assert_eq!(read(both), (8, Some(3)));
     }
 }

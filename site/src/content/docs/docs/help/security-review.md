@@ -35,7 +35,7 @@ Natamux links no TLS library. The app starts the system `curl`, found through `P
 | `git push --force` and `gh run list` for the CI gate | Only for a task with **Check on CI** ticked (off by default) on a stage with `"ci": true`. Each CI round force-pushes a snapshot commit to `natamux-ci/<branch>` on `origin`: the last commit plus changes to tracked files, never untracked files. The commit, its tree and the remote are recorded (`stage.ci-approved`) before the round and checked again before each network call. The push goes to that one URL and is refused when `origin` has more than one push URL. Natamux polls `gh run list` every 15 seconds for up to 30 minutes, and when the task ends or is deleted it deletes the `natamux-ci/` branch of every branch a round pushed. No click per round | GitHub |
 | `git fetch` | When a workspace is made, for the base branch | The git remote |
 | `git ls-remote` | When the **Start a task** dialog lists remote branches | The git remote |
-| `git pull --ff-only` | Before a stage that follows a merged subtask | The git remote |
+| `git fetch` of the parent's branch | Before a stage that goes on with the work of a subtask, and before the pull request of a subtask opens. When the local branch is ahead then, it is pushed too, without force | The git remote |
 | `gh issue create` | When `tracker.createIssue` is `on-spec-approved` or `on-pr` (default `manual`) | GitHub |
 | `gh issue view` | For a task whose context source is `github-issue` | GitHub |
 

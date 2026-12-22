@@ -67,9 +67,10 @@ impl TaskService {
         let store = Store {
             sync,
             bus: Arc::clone(&bus),
-            settings_of: Arc::clone(&settings_of),
+            settings_of,
             steps: Arc::clone(&steps),
             now: Arc::clone(&now),
+            subtask_limit_of: None,
         };
         TaskService {
             store: Arc::new(Mutex::new(store)),
@@ -486,7 +487,6 @@ impl TaskService {
         activity_due(task, (self.now)(), options)
     }
 
-    /// The data folder of the tasks.
     pub fn data_dir(&self) -> TaskResult<PathBuf> {
         self.with(|store| Ok(store.data_dir()))
     }

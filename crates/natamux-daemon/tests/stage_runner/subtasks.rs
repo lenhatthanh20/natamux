@@ -6,12 +6,12 @@ use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 use natamux_stages::actions::StageAction;
 use serde_json::json;
 
-use crate::context::set_stages;
+use crate::context::{payloads_of, set_stages};
 use crate::shells_come_back::restart;
 use crate::{Fixture, run_git};
 
 /// The `beforeEach` of the group.
-fn fixture() -> Fixture {
+pub fn fixture() -> Fixture {
     let f = Fixture::new();
     set_stages(
         &f,
@@ -23,7 +23,7 @@ fn fixture() -> Fixture {
     f
 }
 
-fn start(f: &Fixture, id: &str) -> Task {
+pub fn start(f: &Fixture, id: &str) -> Task {
     f.runner
         .run
         .act(id, StageAction::Start, &StageActionInput::default())
@@ -31,7 +31,7 @@ fn start(f: &Fixture, id: &str) -> Task {
 }
 
 /// A parent whose Implement waits to start in its workspace, and one draft subtask.
-fn waiting_parent(f: &Fixture) -> (Task, Task) {
+pub fn waiting_parent(f: &Fixture) -> (Task, Task) {
     let task = f.created(json!({ "title": "Export", "agent": "claude-code" }));
     let child = f
         .tasks
@@ -47,7 +47,7 @@ fn waiting_parent(f: &Fixture) -> (Task, Task) {
     (f.task(&parent.id), child)
 }
 
-fn finish(f: &Fixture, id: &str) {
+pub fn finish(f: &Fixture, id: &str) {
     f.apply(
         id,
         json!({ "source": "human", "type": "state.overridden", "payload": { "to": "done" } }),
@@ -160,7 +160,7 @@ fn pulls_the_merged_work_of_its_subtasks_before_the_stage_starts() {
 }
 
 #[test]
-fn fails_the_stage_when_the_pull_fails() {
+fn merges_the_work_of_its_subtasks_into_local_commits() {
     let f = fixture();
     let (parent, child) = waiting_parent(&f);
     merged_on_remote(&f, &parent);
@@ -169,21 +169,17 @@ fn fails_the_stage_when_the_pull_fails() {
 
     finish(&f, &child.id);
 
-    let failed = f
-        .events(&parent.id)
-        .into_iter()
-        .find(|(kind, _)| kind == "stage.check-failed")
-        .unwrap()
-        .1;
-    assert!(
-        failed["reasons"]
-            .to_string()
-            .contains("Could not pull the work of the subtasks")
-    );
-    assert!(f.ptys().is_empty());
+    assert_eq!(f.task(&parent.id).state, TaskState::Running);
+    assert_eq!(f.ptys().len(), 1);
+    let parents = run_git(&workspace, &["log", "-1", "--format=%P"]);
+    assert_eq!(parents.split_whitespace().count(), 2);
+    let warnings = payloads_of(&f, &parent.id, "workspace.warning");
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert_eq!(warnings[0]["kind"], "work-merged");
+    assert_eq!(warnings[0]["tasks"], json!([child.id]));
 }
 
-fn pr_is(f: &Fixture, id: &str, state: &str) {
+pub fn pr_is(f: &Fixture, id: &str, state: &str) {
     let status = PullRequestStatus {
         state: state.into(),
         checks: "passing".into(),

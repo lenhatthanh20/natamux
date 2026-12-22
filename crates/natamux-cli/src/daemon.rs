@@ -14,6 +14,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
+use crate::next_steps::StartWait;
+
 /// One HTTP request to the daemon: the status and body of its answer, or why there is none.
 /// Tests give a fake one.
 pub trait Transport {
@@ -322,7 +324,7 @@ impl<T: Transport> DaemonClient<T> {
         prompt: Option<&str>,
         base: Option<&str>,
         branch: Option<&str>,
-    ) -> Result<(Task, bool), String> {
+    ) -> Result<(Task, Option<StartWait>), String> {
         #[derive(Serialize)]
         struct Start<'a> {
             agent: &'a str,
@@ -341,8 +343,7 @@ impl<T: Transport> DaemonClient<T> {
             branch,
         };
         let body = self.call(Method::POST, &path, Some(&start)).await?;
-        let setup = body.as_ref().and_then(|body| body.get("waitsForSetup"));
-        let waits = setup == Some(&Value::Bool(true));
+        let waits = StartWait::of_answer(body.as_ref());
         Ok((field(body, "task", "started agent")?, waits))
     }
 

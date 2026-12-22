@@ -181,6 +181,97 @@ fn opens_a_later_subtask_pull_request_when_origin_has_the_parent_branch_ahead() 
     );
 }
 
+/// A parent whose branch is on origin, with one more local commit, and a subtask cut from it that
+/// has a commit too.
+fn subtask_of_an_ahead_parent(fx: &Fx) -> (Task, Task) {
+    let parent = fx.with_workspace("Parent");
+    let folder = PathBuf::from(parent.workspace.clone().unwrap());
+    let base = parent.branch.clone().unwrap();
+    run_git(&folder, &["push", "origin", &base]);
+    run_git(&folder, &["commit", "--allow-empty", "-m", "local only"]);
+    let child = fx.task_with(json!({ "title": "Part A", "parentId": parent.id }));
+    let created = fx.ws.create(&child.id, None, None).unwrap();
+    let part = PathBuf::from(created.workspace.clone().unwrap()).join("part.txt");
+    fs::write(part, "part\n").unwrap();
+    fx.ws.commit(&child.id, "Part A").unwrap();
+    (parent, created)
+}
+
+/// The pull request opened, and the log says why the base was not pushed.
+fn opened_with_a_warning(fx: &Fx, child: &Task, why: &str) {
+    let updated = fx.ws.open_pull_request(&child.id).unwrap();
+    assert_eq!(updated.pr.as_deref(), Some(PR_URL));
+    let events = fx.events(&child.id);
+    let mut warnings = events.iter().map(|stored| &stored.event);
+    let warning = warnings
+        .find(|event| event.payload.get("kind") == Some(&json!("base-not-pushed")))
+        .unwrap();
+    let message = warning.payload["message"].as_str().unwrap();
+    assert!(message.contains(why), "{message}");
+}
+
+/// Regression test: the pull request of a subtask showed the local commits of its parent.
+#[test]
+fn pushes_the_parent_branch_again_when_it_is_ahead_of_origin() {
+    let fx = Fx::new();
+    let remote = bare_origin(fx.root.path());
+    let (parent, child) = subtask_of_an_ahead_parent(&fx);
+    let base = parent.branch.clone().unwrap();
+
+    fx.ws.open_pull_request(&child.id).unwrap();
+
+    let on_origin = run_git(&remote, &["log", "-1", "--format=%s", &base]);
+    assert_eq!(on_origin.trim(), "local only");
+}
+
+/// Regression test: the unpushed commits of the owner on `main` went to origin.
+#[test]
+fn never_pushes_a_main_branch_of_a_parent_in_the_project_folder() {
+    let fx = Fx::new();
+    let remote = bare_origin(fx.root.path());
+    run_git(&fx.repo, &["push", "origin", "main"]);
+    run_git(&fx.repo, &["commit", "--allow-empty", "-m", "local only"]);
+    let before = run_git(&remote, &["rev-parse", "main"]);
+    let parent = fx.ws.use_main_checkout(&fx.task("Parent").id).unwrap();
+    assert_eq!(parent.branch.as_deref(), Some("main"));
+    let child = fx.task_with(json!({ "title": "Part A", "parentId": parent.id }));
+    let child = fx.ws.create(&child.id, None, None).unwrap();
+
+    opened_with_a_warning(&fx, &child, "main branch");
+
+    assert_eq!(run_git(&remote, &["rev-parse", "main"]), before);
+}
+
+#[test]
+fn opens_the_pull_request_when_the_parent_branch_went_another_way() {
+    let fx = Fx::new();
+    let remote = bare_origin(fx.root.path());
+    let (parent, child) = subtask_of_an_ahead_parent(&fx);
+    let base = parent.branch.clone().unwrap();
+    let other = fx.root.path().join("other");
+    let (from, to) = (path_text(&remote), path_text(&other));
+    run_git(fx.root.path(), &["clone", "--branch", &base, from, to]);
+    run_git(&other, &["commit", "--allow-empty", "-m", "merged subtask"]);
+    run_git(&other, &["push", "origin", &base]);
+
+    opened_with_a_warning(&fx, &child, "went different ways");
+
+    let on_origin = run_git(&remote, &["log", "-1", "--format=%s", &base]);
+    assert_eq!(on_origin.trim(), "merged subtask");
+}
+
+#[test]
+fn opens_the_pull_request_when_origin_refuses_the_parent_branch() {
+    let fx = Fx::new();
+    let remote = bare_origin(fx.root.path());
+    let (parent, child) = subtask_of_an_ahead_parent(&fx);
+    let base = parent.branch.clone().unwrap();
+    let hidden = format!("refs/heads/{base}");
+    run_git(&remote, &["config", "receive.hideRefs", &hidden]);
+
+    opened_with_a_warning(&fx, &child, "was not pushed");
+}
+
 #[test]
 fn does_not_ask_gh_when_the_push_fails() {
     let fx = Fx::new();

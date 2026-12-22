@@ -5,6 +5,7 @@ use std::sync::Arc;
 use natamux_core::stages::position::first_position;
 use natamux_core::tasks::inputs::create_task_input;
 use natamux_core::tasks::task::split_task_id;
+use natamux_proto::projects::agent_settings::DEFAULT_OPEN_SUBTASKS;
 use natamux_proto::stages::resolve::{active_steps, resolve_steps, step_refs_of};
 use natamux_proto::stages::schema::StepRef;
 use natamux_proto::tasks::task::Task;
@@ -18,9 +19,6 @@ use crate::shared::event_bus::DaemonMessage;
 use crate::tasks::errors::{TaskError, TaskResult};
 use crate::tasks::helpers::subtask_repo;
 use crate::tasks::picked_steps::picked_steps;
-
-/// The sidebar nests subtasks under their parent; more open rows stop being readable.
-pub const MAX_OPEN_SUBTASKS: usize = 5;
 
 /// What the agent of a subtask can do instead of making a subtask of its own.
 const NESTING_NEXT: &str =
@@ -204,7 +202,7 @@ impl Store {
     }
 
     /// Subtasks are one level deep: the parent must exist and must not be a subtask itself. It
-    /// may have at most `MAX_OPEN_SUBTASKS` open subtasks, for every caller (design 6.3).
+    /// may have at most `agents.maxOpenSubtasks` open subtasks, for every caller (design 6.3).
     fn check_parent(&mut self, parent_id: &str) -> TaskResult<Arc<Task>> {
         let parent = self
             .find_shared(parent_id)?
@@ -214,9 +212,21 @@ impl Store {
                 "{parent_id} is a subtask; a subtask cannot have subtasks. {NESTING_NEXT}"
             )));
         }
-        if self.blockers(&parent).open_subtasks.len() >= MAX_OPEN_SUBTASKS {
+        let most = self
+            .subtask_limit_of
+            .as_ref()
+            .map_or(DEFAULT_OPEN_SUBTASKS, |limit| limit(parent.repo.as_deref()));
+        let open = self.blockers(&parent).open_subtasks.len();
+        if open >= most {
+            let s = if open == 1 { "" } else { "s" };
+            // More than the limit are open when the setting was made lower.
+            let limit = if open == most {
+                "the most"
+            } else {
+                "more than"
+            };
             return Err(TaskError::Conflict(format!(
-                "{parent_id} has {MAX_OPEN_SUBTASKS} open subtasks, the most a task may have. \
+                "{parent_id} has {open} open subtask{s}, {limit} a task may have. \
                  Wait until one is done or cancelled."
             )));
         }

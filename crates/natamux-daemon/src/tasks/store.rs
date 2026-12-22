@@ -47,6 +47,8 @@ use self::create::{check_not_on_parent, ids};
 /// A repository and the version of its stages, read before the lock.
 pub type Catalog = (Option<String>, Option<String>);
 
+pub type SubtaskLimitOf = Arc<dyn Fn(Option<&str>) -> usize + Send + Sync>;
+
 /// What `applyEvent` gives.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Applied {
@@ -61,6 +63,8 @@ pub struct Store {
     pub settings_of: SettingsOf,
     pub steps: Arc<StepMemo>,
     pub now: Clock,
+    /// `agents.maxOpenSubtasks` of a repository. None: the default.
+    pub subtask_limit_of: Option<SubtaskLimitOf>,
 }
 
 pub fn logged(event: TaskEvent, accepted: bool) -> LoggedEvent {

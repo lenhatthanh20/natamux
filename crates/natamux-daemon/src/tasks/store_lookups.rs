@@ -18,8 +18,8 @@ pub struct Blockers {
     pub open_subtasks: Vec<String>,
     /// Its done subtasks whose pull request is still open: the task's branch lacks their work.
     pub unmerged_subtasks: Vec<String>,
-    /// A subtask is done: its work may be in the remote copy of the task's branch.
-    pub done_subtask: bool,
+    /// Its done subtasks: their work may be in the remote copy of the task's branch.
+    pub done_subtasks: Vec<String>,
 }
 
 impl Store {
@@ -42,7 +42,11 @@ impl Store {
                 .filter(|child| child.state == TaskState::Done && child.has_open_pull_request())
                 .map(|child| child.id.clone())
                 .collect(),
-            done_subtask: children.iter().any(|child| child.state == TaskState::Done),
+            done_subtasks: children
+                .iter()
+                .filter(|child| child.state == TaskState::Done)
+                .map(|child| child.id.clone())
+                .collect(),
         }
     }
 

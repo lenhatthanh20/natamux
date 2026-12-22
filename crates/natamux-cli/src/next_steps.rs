@@ -3,6 +3,7 @@
 
 use natamux_proto::tasks::task::{Task, TaskState};
 use serde::Serialize;
+use serde_json::Value;
 
 /// After `task create --start` in the parent's terminal. Not "end your turn" alone: the agent may
 /// have more subtasks to start.
@@ -30,9 +31,34 @@ pub fn waits_next(reason: &str) -> String {
     format!("{reason}. It starts by itself then.")
 }
 
-/// The start waits for the setup script of the workspace it made.
-pub fn setup_next(agent: &str, id: &str) -> String {
-    format!("{agent} starts in the terminal of {id} when the setup script is done.")
+/// What a start waits for, as the answer of the daemon says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartWait {
+    /// The setup script of the workspace it made.
+    Setup,
+    /// `agents.maxRunningAgents`.
+    Slot,
+}
+
+impl StartWait {
+    pub fn of_answer(answer: Option<&Value>) -> Option<StartWait> {
+        let says = |name: &str| {
+            let said = answer.and_then(|answer| answer.get(name));
+            said == Some(&Value::Bool(true))
+        };
+        if says("waitsForSetup") {
+            return Some(StartWait::Setup);
+        }
+        says("waitsForSlot").then_some(StartWait::Slot)
+    }
+
+    pub fn next(self, agent: &str, id: &str) -> String {
+        let when = match self {
+            StartWait::Setup => "the setup script is done",
+            StartWait::Slot => "fewer agents work (agents.maxRunningAgents)",
+        };
+        format!("{agent} starts in the terminal of {id} when {when}.")
+    }
 }
 
 /// `--key` gave back a subtask that has a workspace, so an earlier call reached its start.
