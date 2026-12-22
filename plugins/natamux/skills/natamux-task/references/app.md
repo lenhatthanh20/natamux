@@ -35,6 +35,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 | **Details** | Notes, pull request, subtasks and their questions, usage and cost, activity |
 
 - `Mod+K` command palette, `Mod+J` jump to a workspace, `Mod+P` open a file, `Mod+Shift+F` find in files, `Mod+,` settings, `?` all shortcuts.
+- **Reveal in Finder** (Windows: **Reveal in File Explorer**, Linux: **Open Containing Folder**), in the right-click menu of a task, a file or a tab, selects it in the file manager. It does not open the file.
 - Go to declaration and usages across files needs **Settings > Editor > Code index**. It is off by default.
 
 ## Terminals

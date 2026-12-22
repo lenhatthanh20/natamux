@@ -1,10 +1,11 @@
 //! The row menu of a workspace and its commands (docs/ui-spec.md 4.9): Answer (needs input), Rename,
 //! Add subtask…, Labels… (the label popover), Pin to the top / Unpin, Copy branch name, Copy folder
-//! path, Cancel task (not for a finished task), Remove workspace, Delete task. The items are
-//! `sidebar_text::row_menu`; the dialogs of other screens open through their `open`.
+//! path, Reveal in Finder, Cancel task (not for a finished task), Remove workspace, Delete task.
+//! The items are `sidebar_text::row_menu`; the dialogs of other screens open through their `open`.
 //! The project menu opens here too; `project_header` runs its commands. So does the sort menu of
 //! the Workspaces header.
 
+use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{ClipboardItem, Entity, Pixels, Point};
@@ -14,6 +15,7 @@ use super::workspace_tree::WorkspaceTree;
 use crate::app::commands::shortcut_of;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::BulkRun;
+use crate::app::links::{reveal_in_file_manager, revealable};
 use crate::app::shortcuts::action_for;
 use crate::components::icons::icon_path;
 use crate::components::menu::{MenuLayer, pick_entry};
@@ -104,7 +106,9 @@ impl WorkspaceTree {
             return;
         };
         let pinned = dashboard.view().pinned.iter().any(|id| id == task_id);
-        let items = row_menu(task, pinned);
+        let daemon = dashboard.source().and_then(|source| source.daemon_url());
+        let folder = revealable(daemon, task.workspace.as_deref());
+        let items = row_menu(task, pinned, folder.is_some());
         let tree = cx.weak_entity();
         let id = task_id.to_owned();
         let run: RunCommand<RowCommand> = Rc::new(move |command, window, cx| {
@@ -202,6 +206,11 @@ impl WorkspaceTree {
             }
             RowCommand::CopyFolder => {
                 self.copy(task.workspace.unwrap_or_default(), "folder path", cx);
+            }
+            RowCommand::RevealFolder => {
+                if let Some(folder) = task.workspace {
+                    reveal_in_file_manager(Path::new(&folder), cx);
+                }
             }
             RowCommand::CancelTask => confirm_cancel_task(&self.dashboard, &task, window, cx),
             RowCommand::RemoveWorkspace => self.remove_workspace(task_id, window, cx),
