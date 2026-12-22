@@ -4,7 +4,8 @@ Look first at the history of the task: `natamux events T-0001`, or **Details > A
 
 | What happens | Do this |
 |---|---|
-| `NATAMUX_TOKEN is not set` | The command runs outside a Natamux terminal. Run it in the terminal of the task |
+| `NATAMUX_TOKEN is not set` | In a task: open a new terminal in the task. Outside one: Strict mode is on, or the app never ran here. The user sets the variable or works in the app |
+| `Natamux is not running` | The command runs outside a Natamux terminal and the app is closed. The user opens the app |
 | 403 from a command | The token of a task may not do this. A person does it in the app |
 | `natamux done` is refused | The stage of this terminal does not run now, for example after it sent the task back. End your turn |
 | A check fails again and again | Read the reasons in **Progress > Show evidence**. After two failures the task waits: the user fixes it and clicks **Mark as done**, or **Approve anyway** |
@@ -24,7 +25,7 @@ Look first at the history of the task: `natamux events T-0001`, or **Details > A
 | Push or Create PR fails | Check `gh auth status`. In offline mode both are off |
 | CI check: no run starts | The CI workflow must run on pushes to `natamux-ci/**` |
 | `.natamux.json` has no effect | The file has an error (open **Settings** of the project), or it was changed only in a worktree |
-| Port 4317 is taken | The app picks another port. Outside a task, set `NATAMUX_URL` to it |
+| Port 4317 is taken | The app picks another port, and `natamux` finds it. Only with `NATAMUX_TOKEN` set by hand outside a task: set `NATAMUX_URL` too |
 | macOS or Windows blocks the app | https://natamux.dev/docs/help/troubleshooting/ |
 
 Still broken: the user can open an issue at https://github.com/lenhatthanh20/natamux/issues

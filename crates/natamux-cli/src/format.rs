@@ -103,8 +103,9 @@ Options:
 Event types: {events}
 
 Environment:
-  NATAMUX_TOKEN         Token of the daemon (required, except for hooks claude-code)
-  NATAMUX_URL           Address of the daemon (default: {DEFAULT_URL})
+  NATAMUX_TOKEN         Token of the daemon (default: the running Natamux app's; not in a
+                        task's terminal, for hook and statusline, or in Strict mode)
+  NATAMUX_URL           Address of the daemon (default: the app's, else {DEFAULT_URL})
   NATAMUX_TASK_ID       The task of this terminal: its hooks, ask and done report on it.
                         Terminals that Natamux opens set it
   NATAMUX_TERMINAL      The terminal of the task, which tells the stage done is about

@@ -14,7 +14,7 @@ nmx <command> [options]
 
 Run `natamux help`, `natamux --help` or `natamux -h` to print the usage text.
 
-Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon address and the task are already set. There the token is the task's own: it reaches only that task, so the gate commands (`stage approve`, `stage skip`, `stage pass`) and commands on another task get 403. Run them in the app, or in a terminal outside a task. Outside one, the command needs `NATAMUX_TOKEN` (and `NATAMUX_URL` when the daemon is not on port 4317). It does not read the desktop app's saved token or port. See [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell) and [Environment](#environment).
+Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon address and the task are already set. There the token is the task's own: it reaches only that task, so the gate commands (`stage approve`, `stage skip`, `stage pass`) and commands on another task get 403. Run them in the app, or in a terminal outside a task. Outside one, the command finds the running desktop app by its saved token and port. In Strict mode, or for another daemon, set `NATAMUX_TOKEN` (and `NATAMUX_URL` when the daemon is not on port 4317). See [Use the natamux command in your own shell](/docs/getting-started/install/#use-the-natamux-command-in-your-own-shell) and [Environment](#environment).
 
 ## Commands
 
@@ -345,15 +345,15 @@ natamux task list --json
 | Code | Meaning |
 |---|---|
 | 0 | Done |
-| 1 | The request failed. The error is on stderr |
-| 2 | The command line is wrong, a task id is missing, or `NATAMUX_TOKEN` is not set |
+| 1 | The request failed, or Natamux is not running. The error is on stderr |
+| 2 | The command line is wrong, a task id is missing, or there is no token to use |
 
 ## Environment
 
 | Variable | Meaning |
 |---|---|
-| `NATAMUX_TOKEN` | The daemon's token. Required, except for `hooks`, `hook` (which then does nothing), `purge-data`, `skill` and `help`. Without it the command exits with code 2. For the desktop app's daemon, read it from the app's `daemon-token` file. In a task terminal it is the task's own token |
-| `NATAMUX_URL` | The daemon's address. Default: `http://127.0.0.1:4317`. The desktop app picks another port when 4317 is taken: set this to its address. It must start with `http://`, else the command exits with code 1 |
+| `NATAMUX_TOKEN` | The daemon's token. Default: the saved token of the desktop app. The command first checks that the daemon at the address owns that token, then sends it. The default is not used in Strict mode, when `NATAMUX_TASK_ID` is set, or when `NATAMUX_URL` is not a loopback address: the command then exits with code 2. `hook` and `statusline` never use it and do nothing without the variable. `hooks`, `purge-data`, `skill` and `help` need no token. In a task terminal it is the task's own token |
+| `NATAMUX_URL` | The daemon's address. Default: the port the desktop app saved when `NATAMUX_TOKEN` is not set, else `http://127.0.0.1:4317`. It must start with `http://`, else the command stops |
 | `NATAMUX_TASK_ID` | The task of this terminal. Used by `ask`, `done`, `task show`, `task create` (for its project) and hooks. Natamux terminals set it |
 | `NATAMUX_TERMINAL` | The terminal of the task. Tells the daemon which stage `done` is about. Natamux terminals set it |
 | `NATAMUX_STAGE_TICKET` | Set by the script of a command stage, so its `stage pass` gets through once. `stage pass` and `stage fail` send it in the `X-Natamux-Stage-Ticket` header |

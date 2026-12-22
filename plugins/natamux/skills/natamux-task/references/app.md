@@ -59,4 +59,4 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 
 ## Command line outside a task
 
-`natamux` (short: `nmx`) also works in the user's own shell with `NATAMUX_TOKEN` set, and `NATAMUX_URL` when the daemon is not on port 4317. How: https://natamux.dev/docs/getting-started/install/
+`natamux` (short: `nmx`) also works in the user's own shell and in a scheduled job: it finds the running app by itself. In Strict mode, or for another daemon, the user sets `NATAMUX_TOKEN` (and `NATAMUX_URL` when the daemon is not on port 4317). How: https://natamux.dev/docs/getting-started/install/

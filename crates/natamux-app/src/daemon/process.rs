@@ -12,12 +12,12 @@ use std::time::{Duration, Instant};
 
 use natamux_client::Config;
 use natamux_client::config::save_access;
+use natamux_client::health_proof::daemon_proves_itself;
 #[cfg(unix)]
 use natamux_core::login_path;
 use natamux_core::workspaces::private_dir::{append_options, private_dir};
 
 use crate::app::view_state;
-use crate::daemon::health_proof::daemon_proves_itself;
 
 const START_WAIT: Duration = Duration::from_secs(30);
 const HEALTH_POLL: Duration = Duration::from_millis(5);

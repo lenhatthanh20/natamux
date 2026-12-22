@@ -107,12 +107,17 @@ mod real_runs {
     fn does_not_pass_on_the_variables_that_reach_the_daemon() {
         // Node stubs the process environment; here the daemon's environment is a parameter.
         let dir = TempDir::new("once");
-        let program = fake_agent(&dir, "echo \"token=$NATAMUX_TOKEN port=$NATAMUX_PORT\"");
+        let program = fake_agent(
+            &dir,
+            "echo \"token=$NATAMUX_TOKEN port=$NATAMUX_PORT task=$NATAMUX_TASK_ID\"",
+        );
         let mut env: Env = std::env::vars().collect();
         env.insert("NATAMUX_TOKEN".to_string(), "secret".to_string());
         env.insert("NATAMUX_PORT".to_string(), "1234".to_string());
+        env.insert("NATAMUX_TASK_ID".to_string(), "T-9".to_string());
         let out = run_with_env(agent_run(&dir, &program, 10_000), &env).unwrap();
-        assert_eq!(out.trim(), "token= port=");
+        // A task id, so that `natamux` does not look for the app's saved token.
+        assert_eq!(out.trim(), "token= port= task=commit-draft");
     }
 
     #[test]

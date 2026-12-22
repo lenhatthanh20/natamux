@@ -128,7 +128,7 @@ A new Windows install keeps the folder in `%LOCALAPPDATA%\Natamux`, so a roaming
 |---|---|
 | `settings.json` | Whether timed update checks are on (`autoUpdate`), and `offline`. An older version also kept its repository here |
 | `daemon-token` | The daemon token, readable only by you. It stays the same between runs |
-| `daemon-port` | The running daemon's loopback port, for the Rust CLI |
+| `daemon-port` | The running daemon's loopback port. The `natamux` command reads it |
 | `data/` | Tasks, the task index and worktrees (`data/tasks`, `data/worktrees`) |
 | `logs/daemon.log` | The daemon's output |
 | `logs/update.log` | Update checks, downloads and installs |
