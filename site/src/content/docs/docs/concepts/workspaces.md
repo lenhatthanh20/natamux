@@ -128,7 +128,7 @@ Rules:
 - Commit the file at the root of the repository, so every new worktree has it.
 - The script runs once, right after the workspace is created.
 - It runs in the first terminal of the task, in the worktree. You can read its output there.
-- If the script fails, the workspace stays. The error shows in the terminal.
+- If the script fails, the workspace stays and the agent still starts. The terminal shows the error, with a line that names the task and the exit code.
 - Without a script file, nothing runs.
 
 ## Ports

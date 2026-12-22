@@ -112,6 +112,15 @@ test("a drawn caret counts only while the cursor is hidden, and only as one cell
   assert.equal(prompt.cut(far, base.cursor), far);
 });
 
+test("an inverse run of wide cells is a highlight, not a caret", () => {
+  const base = answer("prompt-cursor");
+  const lines = structuredClone(base.lines);
+  const at = lines[10].findIndex((r) => r.x);
+  lines[10].splice(at, 0, { ...lines[10][at], t: "界", w: 2 });
+  const two = runs.screenLines(lines);
+  assert.equal(prompt.cut(two, base.cursor), two);
+});
+
 test("limits: rule 8 lines above, band of 12 rows, 12 lines under the box", () => {
   assert.ok(hidden(box({ above: 8 })));
   assert.ok(!hidden(box({ above: 9 })));

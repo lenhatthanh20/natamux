@@ -147,13 +147,16 @@ pub struct BlameAnswer {
     pub runs: Vec<BlameRun>,
 }
 
-/// One commit of a blame. `time` is the author time in unix seconds.
+/// One commit of a blame. `time` is the author time in unix seconds, `tz_offset` the author's
+/// minutes east of UTC (0 from a daemon that does not send it).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BlameCommit {
     pub sha: String,
     pub author: String,
     pub time: i64,
+    #[serde(default)]
+    pub tz_offset: i32,
     pub summary: String,
 }
 
@@ -170,6 +173,14 @@ pub struct BlameRun {
     pub start: u32,
     pub count: u32,
     pub commit: usize,
+}
+
+/// The body of `GET /tasks/:id/commits/:hash`: what `git show` prints for the commit, cut to
+/// `MAX_FILE_BYTES` when `truncated`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+pub struct CommitPatch {
+    pub patch: String,
+    pub truncated: bool,
 }
 
 /// The body of `GET /tasks/:id/changes/file` (`fileDiffSchema`): the text at the last commit and

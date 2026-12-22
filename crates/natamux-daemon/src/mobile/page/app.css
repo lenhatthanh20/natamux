@@ -386,6 +386,8 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
 .chev{color:var(--ph);width:16px;height:16px}
 .pane-files .rows>li+li::before{left:56px}
 .doc-card{margin-top:16px;background:var(--card);border-radius:14px;box-shadow:var(--lift)}
+.doc-cut{margin:16px 0 0;padding:10px 14px;border-radius:10px;background:var(--warn-bg);color:var(--warn);
+ font-size:13px}
 .doc{margin:0;padding:16px;font:12.5px/1.55 ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
  white-space:pre-wrap;overflow-wrap:anywhere}
 .edge{position:absolute;left:0;top:140px;bottom:160px;width:20px;z-index:30;touch-action:none}

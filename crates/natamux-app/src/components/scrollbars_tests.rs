@@ -6,7 +6,7 @@
 use gpui::{Point, ScrollHandle, TestAppContext};
 use ui::prelude::*;
 
-use super::scroll_area;
+use super::{scroll_area, scroll_at_end};
 use crate::app::test_views;
 
 /// A padded area 200 x 100 with `rows` squares of 20 px, in a row or a column.
@@ -39,8 +39,16 @@ impl Render for Area {
 }
 
 fn draw(rows: usize, sideways: bool, cx: &mut TestAppContext) -> ScrollHandle {
+    draw_at(ScrollHandle::new(), rows, sideways, cx)
+}
+
+fn draw_at(
+    handle: ScrollHandle,
+    rows: usize,
+    sideways: bool,
+    cx: &mut TestAppContext,
+) -> ScrollHandle {
     test_views::init(cx);
-    let handle = ScrollHandle::new();
     let shared = handle.clone();
     let (_area, cx) = cx.add_window_view(move |_, _| Area {
         rows,
@@ -70,6 +78,13 @@ fn a_long_column_scrolls_its_rows_only(cx: &mut TestAppContext) {
         handle.max_offset(),
         Point::new(px(0.), px(400. + 24. - 100.))
     );
+}
+
+/// T-0515 M116: the last screen of an ended terminal opens on its last rows.
+#[gpui::test]
+fn a_column_opened_at_its_end_shows_the_last_row(cx: &mut TestAppContext) {
+    let handle = draw_at(scroll_at_end(), 20, false, cx);
+    assert_eq!(handle.offset().y, -handle.max_offset().y);
 }
 
 #[gpui::test]

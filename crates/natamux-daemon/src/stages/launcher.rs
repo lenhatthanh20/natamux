@@ -379,10 +379,14 @@ impl StageRun {
         let ticket = self.options.stage_tickets.issue(task_id, stage_id);
         let pass = format!("natamux stage pass {task_id} --stage {stage_id}");
         let fail = format!("natamux stage fail {task_id} --stage {stage_id}");
+        let reason = "--reason \"Command failed";
         if self.options.windows {
             let set = format!("$env:{STAGE_TICKET_ENV}='{ticket}';");
+            // A cmdlet sets no exit code, so an old one is cleared and then left out.
+            let code = "$(if ($LASTEXITCODE) { ' with exit code ' + $LASTEXITCODE })";
             return Ok(format!(
-                "{command}; if ($?) {{ {set} {pass} }} else {{ {set} {fail} }}"
+                "$global:LASTEXITCODE = 0; {command}; if ($?) {{ {set} {pass} }} \
+                 else {{ {set} {fail} {reason}{code}\" }}"
             ));
         }
         std::fs::create_dir_all(self.data_dir())?;
@@ -393,7 +397,8 @@ impl StageRun {
             "); then",
             &format!("  {STAGE_TICKET_ENV}={ticket} {pass}"),
             "else",
-            &format!("  {STAGE_TICKET_ENV}={ticket} {fail}"),
+            // `$?` here is still the status of the command.
+            &format!("  {STAGE_TICKET_ENV}={ticket} {fail} {reason} with exit code $?\""),
             "fi",
             "",
         ]

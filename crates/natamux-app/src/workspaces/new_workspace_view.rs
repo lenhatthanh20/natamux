@@ -16,6 +16,7 @@ use crate::components::chips::tip_with_keys;
 use crate::components::colors::TileColor;
 use crate::components::dialog::{DialogFrame, cancel_button, primary_button};
 use crate::components::settings_tile::{AlertKind, SettingsAlert, SettingsTile, TileSize};
+use crate::text_view::text_input::actions::Paste;
 
 impl NewWorkspaceDialog {
     /// The Branch field follows the title again (its reset button).
@@ -176,6 +177,13 @@ impl Render for NewWorkspaceDialog {
             .child(rows)
             .footer(cancel)
             .footer(start);
-        div().track_focus(&self.focus).child(frame)
+        div()
+            .track_focus(&self.focus)
+            .capture_action(cx.listener(|this, _: &Paste, _, cx| {
+                if !this.busy && this.paste_files(cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .child(frame)
     }
 }

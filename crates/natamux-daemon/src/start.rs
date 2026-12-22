@@ -193,6 +193,7 @@ fn terminal_service(
     let exited = Arc::clone(&cells.hooks);
     let agent_ended = Arc::clone(&cells.runner);
     let signalled = Arc::clone(&store.signals);
+    let closed = Arc::clone(&store.signals);
     let ended = store.tasks.clone();
     TerminalService::new(TerminalOptions {
         spawn,
@@ -218,6 +219,7 @@ fn terminal_service(
             }
         })),
         on_exit: Some(Arc::new(move |task_id: &str, terminal: &str| {
+            closed.shell_closed(task_id, terminal);
             if let Some(hooks) = exited.get() {
                 hooks.shell_ended(task_id, terminal);
             }

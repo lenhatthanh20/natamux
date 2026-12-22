@@ -41,6 +41,12 @@ impl StageRun {
     ) -> StageResult<Task> {
         let task = self.task(task_id)?;
         let step = self.step_of(&task)?;
+        if step.is_branch() && what != StageAction::Start {
+            return Err(action(format!(
+                "{} has not taken a path of \"{}\" yet. Start it first",
+                task.id, task.stage
+            )));
+        }
         let source = if input.by_agent { "agent" } else { "human" };
         match what {
             StageAction::Start => self.start_action(task_id),

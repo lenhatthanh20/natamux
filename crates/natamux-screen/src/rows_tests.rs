@@ -89,13 +89,25 @@ fn a_wrapped_line_is_one_row_per_grid_row() {
 fn wide_characters_take_one_place_in_the_text_and_two_columns() {
     let mut screen = Screen::new(10, 5);
     screen.write("中文 người\r\n".as_bytes());
-    assert_eq!(screen.last_rows(5), vec![vec![wide("中文 người", 10)]]);
+    let alone = vec![wide("中", 2), wide("文", 2), plain(" người")];
+    assert_eq!(screen.last_rows(5), vec![alone]);
     // A wide character that does not fit at the end of a row moves to the next one.
     let mut narrow = Screen::new(5, 5);
     narrow.write("abcd中x".as_bytes());
     assert_eq!(
         narrow.last_rows(5),
-        vec![vec![plain("abcd")], vec![wide("中x", 3)]]
+        vec![vec![plain("abcd")], vec![wide("中", 2), plain("x")]]
+    );
+}
+
+/// Regression (M307): wide cells in one run drew at the font's width and moved the rest of the row.
+#[test]
+fn a_wide_cell_is_never_joined_with_its_neighbours() {
+    let mut screen = Screen::new(10, 5);
+    screen.write("│界界│".as_bytes());
+    assert_eq!(
+        screen.last_rows(5),
+        vec![vec![plain("│"), wide("界", 2), wide("界", 2), plain("│")]]
     );
 }
 

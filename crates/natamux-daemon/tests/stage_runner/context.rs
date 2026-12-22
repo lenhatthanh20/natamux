@@ -338,6 +338,31 @@ fn writes_the_context_into_a_workspace_made_while_the_issue_was_read() {
     );
 }
 
+// Regression (T-0515 M368): the task showed its new workspace a moment before its stage files were
+// copied there. A check in that moment failed with "context.md is missing".
+#[test]
+fn the_check_finds_a_context_that_is_not_in_the_new_workspace_yet() {
+    let f = Fixture::new();
+    let task = f.created(json!({ "title": "Export tasks" }));
+    let task = f.with_workspace(&task.id);
+    let file = Path::new(task.workspace.as_deref().unwrap()).join(".natamux-task/context.md");
+    fs::remove_file(&file).unwrap();
+    f.apply(
+        &task.id,
+        json!({ "source": "human", "type": "state.overridden", "payload": { "to": "running", "stage": "context" } }),
+    );
+
+    f.runner
+        .run
+        .report_and_check(&task.id, "context", "system", None)
+        .unwrap();
+    f.settle();
+
+    assert!(payloads_of(&f, &task.id, "stage.check-failed").is_empty());
+    let text = fs::read_to_string(file).unwrap();
+    assert!(text.contains("# Export tasks"));
+}
+
 #[test]
 fn reads_an_issue_of_another_repository_from_its_address() {
     let f = Fixture::new();

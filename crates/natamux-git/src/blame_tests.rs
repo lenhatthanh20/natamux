@@ -37,6 +37,16 @@ fn reads_runs_and_commits_in_file_order() {
     assert_eq!(runs, vec![run(0, 2, 0), run(2, 1, 1), run(3, 1, 0)]);
 }
 
+/// M500: `git blame` shows the date in the author's own time zone.
+#[test]
+fn reads_the_time_zone_of_the_author() {
+    for (zone, minutes) in [("+0700", 420), ("-0330", -210), ("+0000", 0), ("x", 0)] {
+        let text = fields(A, 1, 1, "Ann", 100, "First").replace("+0000", zone);
+        let (commits, _) = parse_porcelain(&format!("{text}\tone\n"));
+        assert_eq!(commits[0].tz_offset, minutes, "{zone}");
+    }
+}
+
 #[test]
 fn sorts_lines_that_git_gives_out_of_order() {
     let text = format!(

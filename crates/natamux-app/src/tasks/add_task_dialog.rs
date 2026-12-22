@@ -120,6 +120,26 @@ impl AddTaskDialog {
         .detach();
     }
 
+    fn picked_template(&self) -> Option<&TaskTemplate> {
+        let id = self.template.as_deref()?;
+        self.templates.iter().find(|template| template.id == id)
+    }
+
+    /// The Labels field shows the template's labels, so the user can remove or replace them.
+    fn pick_template(&mut self, id: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let labels = |this: &Self| {
+            this.picked_template()
+                .map(|template| template.labels.clone())
+                .unwrap_or_default()
+        };
+        let old = labels(self);
+        self.template = id;
+        let new = labels(self);
+        self.labels
+            .update(cx, |picker, cx| picker.swap_template(&old, &new, window, cx));
+        cx.notify();
+    }
+
     fn typed(&self, cx: &App) -> String {
         self.title.text(cx).trim().to_string()
     }
@@ -142,17 +162,21 @@ impl AddTaskDialog {
         };
         let title = self.typed(cx);
         let repo = task_repo(&self.dashboard.read(cx).data.repos, self.repo.as_deref());
+        // Not `POST /templates/:id/tasks`: it adds the template's labels again, also the ones the
+        // user removed here.
+        let template = self.picked_template();
         let input = NewTaskInput {
             title,
             parent_id: None,
             repo: repo.clone(),
             labels,
+            description: template.map(|template| template.description.clone()),
+            priority: template.map(|template| template.priority.clone()),
         };
-        let template = self.template.clone();
         self.busy = true;
         let written = self.dashboard.update(cx, |dashboard, cx| {
             dashboard.last_add_repo = repo;
-            dashboard.create_task(input, template, cx)
+            dashboard.create_task(input, cx)
         });
         cx.spawn(async move |this, cx| {
             let result = written.await;
@@ -222,23 +246,18 @@ impl AddTaskDialog {
             ContextMenu::build(window, cx, move |menu, _, _| {
                 let none = this.clone();
                 let entry = pick_entry("No template", "file-text", picked.is_none());
-                let menu = menu.item(entry.handler(move |_, cx| {
-                    none.update(cx, |this, cx| {
-                        this.template = None;
-                        cx.notify();
-                    })
-                    .ok();
+                let menu = menu.item(entry.handler(move |window, cx| {
+                    none.update(cx, |this, cx| this.pick_template(None, window, cx))
+                        .ok();
                 }));
                 templates.into_iter().fold(menu, |menu, template| {
                     let this = this.clone();
                     let checked = picked.as_deref() == Some(template.id.as_str());
                     let entry = pick_entry(template.name, "file-text", checked);
-                    menu.item(entry.handler(move |_, cx| {
-                        this.update(cx, |this, cx| {
-                            this.template = Some(template.id.clone());
-                            cx.notify();
-                        })
-                        .ok();
+                    menu.item(entry.handler(move |window, cx| {
+                        let id = Some(template.id.clone());
+                        this.update(cx, |this, cx| this.pick_template(id, window, cx))
+                            .ok();
                     }))
                 })
             })
@@ -258,9 +277,7 @@ impl AddTaskDialog {
             ("add-task-project", "Project", name, &self.project_focus)
         } else {
             let name = self
-                .templates
-                .iter()
-                .find(|template| Some(&template.id) == self.template.as_ref())
+                .picked_template()
                 .map_or_else(|| "No template".to_string(), |t| t.name.clone());
             ("add-task-template", "Template", name, &self.template_focus)
         };

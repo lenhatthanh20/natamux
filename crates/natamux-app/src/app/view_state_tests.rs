@@ -69,6 +69,8 @@ fn a_saved_view_reads_back_the_same() {
             line_height: LineHeight::Standard,
         },
         recent: vec!["T-2".into(), "T-1".into()],
+        open_task: Some("T-2".into()),
+        selected_task: Some("T-1".into()),
         whats_new_seen: Some("1.0.19".into()),
         clean_on_save: true,
         show_root_folder: false,
@@ -292,7 +294,7 @@ fn keeps_the_newest_folded_sections() {
         state.set_section(&format!("s{at}"), false);
     }
     state.set_section("s10", true);
-    assert_eq!(state.sections.len(), MAX_SECTIONS);
+    assert_eq!(state.sections.len(), parts::MAX_SECTIONS);
     assert_eq!(state.sections.last(), Some(&("s10".to_string(), true)));
     assert!(state.section_open("s0", true));
 }

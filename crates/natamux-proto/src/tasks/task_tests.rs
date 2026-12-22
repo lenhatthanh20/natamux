@@ -121,7 +121,7 @@ fn inputs_send_only_what_is_set_in_the_routes_names() {
         title: "Add subtask".into(),
         parent_id: Some("T-1".into()),
         repo: Some("natamux".into()),
-        labels: Vec::new(),
+        ..Default::default()
     };
     assert_eq!(
         serde_json::to_string(&task).unwrap(),
@@ -141,6 +141,15 @@ fn inputs_send_only_what_is_set_in_the_routes_names() {
         ..Default::default()
     };
     assert_eq!(serde_json::to_string(&plain).unwrap(), r#"{"title":"x"}"#);
+    let filled = NewTaskInput {
+        description: Some("Steps".into()),
+        priority: Some("high".into()),
+        ..plain
+    };
+    assert_eq!(
+        serde_json::to_string(&filled).unwrap(),
+        r#"{"title":"x","description":"Steps","priority":"high"}"#
+    );
     let template = TemplateTaskInput {
         title: "x".into(),
         repo: Some("a".into()),

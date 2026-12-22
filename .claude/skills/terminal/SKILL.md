@@ -22,7 +22,7 @@ PTY shell (daemon) ───────output──▶ Screen (alacritty_termin
 | `crates/natamux-pty/src/` | The PTY: `pty.rs`, `unix.rs`, `windows.rs`. `process_table.rs` parses `ps` once for all shells; `process_tree.rs` signals the whole process tree, then the shell. `input_gap.rs` keeps the DEL gap |
 | `crates/natamux-pty/src/shell_command.rs` | Which shell: `$SHELL` or bash, as a login shell |
 | `crates/natamux-daemon/src/http/terminal_socket.rs`, `tickets.rs` in `terminals/` | WebSocket route. A one-time ticket (`POST /tasks/:id/terminal/ticket`, 30 s) replaces the token, because a WebSocket client cannot always set headers. Answers `ping`, drops a silent socket, closes a resume of a gone shell with the gone close code |
-| `crates/natamux-daemon/src/agents/runner.rs`, `stages/runner.rs` (`stages/shells.rs`) | An agent starts by sourcing `<dataDir>/agent-launch-<id>.sh` in shell 1. The agent counts as running while the foreground program is not a shell |
+| `crates/natamux-daemon/src/agents/runner.rs`, `stages/runner.rs` (`stages/shells.rs`) | An agent starts by sourcing `<dataDir>/agent-launch-<id>.sh` in shell 1. The agent counts as running while the foreground program is not a shell. In a shell where Natamux started no agent, the program must be a known agent (`StageRun::agent_runs`, T-0515) |
 | `crates/natamux-app/src/terminals/terminal_font.rs` | The desktop app's terminal font, also from `font-family` and `font-size` of the Ghostty config files |
 
 ## Rules the code keeps
@@ -110,6 +110,8 @@ Close codes (core): `CLOSE_UNAUTHORIZED` 4401 (bad ticket or query), `CLOSE_REFU
 - **Shared snapshot.** `SnapshotJob` has the clients and the cut offset. A new client joins the running job, unless its frames are being sent, when `cut === -1` (still waiting for a frame), or when nothing was sent since the cut (`cut === session.offset`, empty batch) and the shell size is the same. Otherwise it goes to `nextSnapshot`; its output is dropped until that cut. When the job ends (`endSnapshot`), the next job starts with all of them.
 - **Send.** `snapshot` to every client of the job, then the frames (`splitFrames`) over several turns: at most `SNAPSHOT_SEND_BYTES` (256 KB) or `SERIALIZE_SLICE_MS` per turn, then `setImmediate`. Meanwhile the clients stay in the snapshot phase (new output goes to `waiting`), the job is `sending` (a new client waits for the next job instead of joining), and a client that leaves gets nothing more. Then per client: its `waiting` frames, `replayed {offset}`; then phase `live`.
 - **Always the full history** (T-0403). The app builds a new screen from each snapshot, so rows left out are lost there. A catch-up once sent only `CATCH_UP_HISTORY_ROWS` (1000); that constant now limits only the screen files saved for a restart.
+- **Cut sequence** (T-0515). A read can stop inside an escape sequence. The snapshot ends with the start of it (`natamux-screen` `sequences.rs` `CutSequence`), as the live output goes on with the rest; without it a pane showed `row7G124`. A saved screen (`snapshot_tail`) leaves it out.
+- **`clear` on macOS** (T-0515) prints `ESC[3J ESC[H ESC[2J`, and alacritty moves the erased screen into the history. `take_output` puts the `ESC[3J` last (`clear_history_last`) before the screen, the clients and the ring get the bytes.
 - `settled()` waits for the screen, the running job and the flush. Tests use it.
 
 ## Flow control (daemon)

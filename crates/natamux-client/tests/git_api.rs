@@ -46,6 +46,16 @@ fn reads_the_diff_of_a_file_with_its_path_encoded() {
 }
 
 #[test]
+fn reads_what_a_commit_changed() {
+    let body = r#"{"patch":"commit abc","truncated":true}"#;
+    let (shown, _) = ok("GET /tasks/T-0009/commits/0123abc", body, |client| {
+        client.commit_patch("T-0009", "0123abc")
+    });
+    assert_eq!(shown.patch, "commit abc");
+    assert!(shown.truncated);
+}
+
+#[test]
 fn reads_the_blame_of_one_side() {
     let body = r#"{"path":"a b.ts","tracked":true,"commits":[{"sha":"abc","author":"Ann","time":5,"summary":"Add"}],"runs":[{"start":0,"count":2,"commit":0}]}"#;
     let (blame, _) = ok(

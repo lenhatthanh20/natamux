@@ -204,7 +204,7 @@ It works once and ends in 5 minutes.</p>
 <div class="ap-btns"><button class="btn btn-primary" type="button" id="ap-yes">Approve</button><button class="btn"
  type="button" id="ap-back">Send back</button></div></div><div class="chips" id="chips" hidden></div>
 <div class="comp-row"><label class="sr" for="reply">Answer the agent</label>
-<textarea id="reply" class="field comp-input" rows="1" maxlength="4000" placeholder="Answer the agent"
+<textarea id="reply" class="field comp-input" rows="1" placeholder="Answer the agent"
  autocapitalize="sentences" enterkeyhint="enter"></textarea>
 <button class="send" id="send" type="submit" aria-label="Send" data-state="idle" disabled><span
  class="send-bg"></span><span class="send-okbg"></span><svg class="ic si-idle"><use href="#i-send"/></svg><svg
@@ -218,6 +218,8 @@ It works once and ends in 5 minutes.</p>
 <div class="edge" data-edge="file"></div>
 <div class="sw"><div class="scroll" id="file-scroll"><header class="lt file"><h1 id="f-name"></h1>
 <p class="lt-sub"><span class="tid" id="f-id"></span><span id="f-title"></span></p></header>
+<p class="doc-cut" id="doc-cut" role="status" hidden>This file is over 512 KB, so only its start is shown.
+ Read all of it on the Mac.</p>
 <div class="doc-card"><pre class="doc" id="doc"></pre></div></div></div>
 <header class="nav" id="nav-file"><div class="nav-bg glass"></div><div class="nav-row">
 <button class="icon-btn back" type="button" id="back-file" aria-label="Back to task"><svg class="ic"><use
@@ -234,7 +236,7 @@ It works once and ends in 5 minutes.</p>
 <div class="nt-banner" id="nt-banner" role="alert" hidden><svg class="ic"><use href="#i-warn"/></svg><div><b
  id="nt-banner-t">Could not start the task</b><span id="nt-banner-m"></span></div></div>
 <section class="nt-grp"><h3 class="nt-grp-h">Task</h3><div class="nt-cells">
-<div class="nt-cell"><label class="sr" for="nt-title">Title</label><input id="nt-title" type="text" maxlength="400"
+<div class="nt-cell"><label class="sr" for="nt-title">Title</label><input id="nt-title" type="text"
  placeholder="Title" enterkeyhint="next" autocapitalize="sentences"></div>
 <div class="nt-cell" id="nt-labels-cell"><div class="nt-chips" id="nt-labels" aria-label="Labels"></div></div>
 <div class="nt-cell"><label class="sr" for="nt-label">New label</label><input class="nt-lab-add" id="nt-label"
@@ -308,7 +310,7 @@ It works once and ends in 5 minutes.</p>
 <div class="scrim" id="bscrim" data-on="false"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bs-t">
 <div class="sh-grp glass"><div class="sh-msg sh-form"><h2 id="bs-t">Send back</h2>
 <div class="bs-to" id="bs-to" role="radiogroup" aria-label="Back to"></div>
-<label class="sr" for="bs-why">Reason</label><textarea id="bs-why" class="field bs-why" rows="3" maxlength="4000"
+<label class="sr" for="bs-why">Reason</label><textarea id="bs-why" class="field bs-why" rows="3"
  placeholder="What should change? (optional)" autocapitalize="sentences"></textarea></div>
 <button class="sh-btn sh-go" type="button" id="bs-yes">Send back</button><p class="sh-err" id="bs-err" role="alert"
  hidden></p></div>

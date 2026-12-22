@@ -3,7 +3,7 @@
 use natamux_client::Answer;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, CommitAnswer, CommitMessageDraft, FileDiff, ImageSide, RollbackResult,
+    BlameAnswer, CommitAnswer, CommitMessageDraft, CommitPatch, FileDiff, ImageSide, RollbackResult,
 };
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, ReviewComment, SendReviewAnswer,
@@ -23,6 +23,14 @@ impl Source {
 
     pub fn read_graph(&self, task_id: &str, fresh: bool) -> Answer<GitGraph> {
         self.ask(|c| c.graph(task_id, fresh), |f| f.graph(task_id, fresh))
+    }
+
+    /// What one commit of the graph changed.
+    pub fn commit_patch(&self, task_id: &str, hash: &str) -> Answer<CommitPatch> {
+        self.ask(
+            |c| c.commit_patch(task_id, hash),
+            |f| f.commit_patch(task_id, hash),
+        )
     }
 
     pub fn file_diff(&self, task_id: &str, path: &str) -> Answer<FileDiff> {

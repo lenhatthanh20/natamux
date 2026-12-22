@@ -325,6 +325,10 @@ async fn task(state: Arc<AppState>, id: String) -> Answer {
         if let Some(summary) = &task.summary {
             body["summary"] = json!(summary);
         }
+        // The page sends it back with a reply, so a late answer is told from a new prompt.
+        if let Some(question) = state.questions.waiting(&task) {
+            body["question"] = json!(question);
+        }
         Ok::<_, Box<Answer>>(body)
     })
     .await;
@@ -347,6 +351,14 @@ fn cut(mut text: String, max: usize) -> String {
     text
 }
 
+/// A file as the page reads it. `truncated`: the text is only the start of the file.
+fn file_body(name: &str, text: String) -> Value {
+    let size = text.len();
+    let text = cut(text, MAX_FILE_BYTES);
+    let truncated = text.len() < size;
+    json!({ "name": name, "text": text, "truncated": truncated })
+}
+
 async fn file(state: Arc<AppState>, id: String, name: String) -> Answer {
     let read = tokio::task::spawn_blocking(move || -> Result<Value, Box<Answer>> {
         let task = known_task(&state, &id)?;
@@ -359,7 +371,7 @@ async fn file(state: Arc<AppState>, id: String, name: String) -> Answer {
                 ))
             })?;
         match text {
-            Some(text) => Ok(json!({ "name": name, "text": cut(text, MAX_FILE_BYTES) })),
+            Some(text) => Ok(file_body(&name, text)),
             None => Err(Box::new(error_answer(
                 StatusCode::NOT_FOUND,
                 "not_found",
@@ -439,6 +451,10 @@ async fn reply(state: Arc<AppState>, device: String, id: String, body: Option<Va
             return *answer;
         }
     };
+    let seen = body
+        .as_ref()
+        .and_then(|body| body["question"].as_str())
+        .map(str::to_string);
     let sent = tokio::task::spawn_blocking(move || {
         let task = match known_task(&state, &id) {
             Ok(task) => task,
@@ -448,11 +464,26 @@ async fn reply(state: Arc<AppState>, device: String, id: String, body: Option<Va
             }
         };
         // paste_prompt wakes a paused agent and refuses a shell: a reply never runs as a command.
-        let result = paste_prompt(&state, &task.id, &terminal, &text);
-        let word = if result.is_ok() { "ok" } else { "refused" };
+        let paste = || paste_prompt(&state, &task.id, &terminal, &text);
+        let result = state
+            .questions
+            .reply_typed(&task, &terminal, seen.as_deref(), paste);
+        let word = if matches!(result, Ok(None)) {
+            "ok"
+        } else {
+            "refused"
+        };
         // The length only: the text may hold a secret.
         audit_reply(&state, &device, &task.id, Some(len), word);
-        result.map_err(|error| Box::new(stage_error(&error)))
+        match result {
+            Ok(None) => Ok(()),
+            Ok(Some(_)) => Err(Box::new(error_answer(
+                StatusCode::CONFLICT,
+                "answered",
+                "This question was already answered; nothing sent.",
+            ))),
+            Err(error) => Err(Box::new(stage_error(&error))),
+        }
     })
     .await;
     match sent {

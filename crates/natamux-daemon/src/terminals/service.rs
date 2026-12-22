@@ -363,12 +363,21 @@ impl TerminalService {
     /// The `ps` behind this runs with no session lock held, and its table is shared with the
     /// other shells for a moment.
     pub fn commands(&self, task_id: &str, terminal: &str) -> Option<Vec<String>> {
+        self.read_commands(task_id, terminal, false)
+    }
+
+    /// As `commands`, from a `ps` that starts now. Windows gives no processes for it.
+    pub fn commands_now(&self, task_id: &str, terminal: &str) -> Option<Vec<String>> {
+        self.read_commands(task_id, terminal, true)
+    }
+
+    fn read_commands(&self, task_id: &str, terminal: &str, fresh: bool) -> Option<Vec<String>> {
         let session = self.inner.get(task_id, terminal)?;
         let read = lock(&session).processes.clone();
         let Some(read) = read else {
             return lock(&session).pty.commands();
         };
-        let table = read(false);
+        let table = read(fresh);
         lock(&session).pty.commands_in(&table)
     }
 

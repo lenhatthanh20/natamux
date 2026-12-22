@@ -5,6 +5,7 @@
 const $ = (s) => document.querySelector(s);
 const { h, ic } = NxTerm, enc = encodeURIComponent;
 const NO_LONGER = "This task no longer waits for approval";
+const MAX_REASON = 4000;
 
 // One sheet: open, close, and its Go button that spins while a call runs.
 function sheetOf(scrim, go, no, err, label) {
@@ -43,6 +44,15 @@ function setup(d) {
   }
   const nameOf = (t, id) => ((t.approve.backTo || []).find((x) => x.id === id) || { name: id }).name;
 
+  // A reason over the limit keeps Send back off and says by how much.
+  function limit() {
+    if (back.busy) return;
+    const over = NxTerm.overLimit(why.value, MAX_REASON);
+    $("#bs-yes").disabled = !!over;
+    if (over) back.fail(`The reason is too long: ${over}`); else $("#bs-err").hidden = true;
+  }
+  why.addEventListener("input", limit);
+
   function pick(id) {
     to = id;
     pills.querySelectorAll("[data-to]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.to === id)));
@@ -60,6 +70,7 @@ function setup(d) {
     pills.hidden = list.length <= 1;
     pick(a.to);
     back.open();
+    limit();
   }
   pills.addEventListener("click", (e) => { const b = e.target.closest("[data-to]"); if (b && !back.busy) pick(b.dataset.to); });
   // Keep focus in the reply on press: moving it hides the hint, the composer shrinks and the bar moves
@@ -98,7 +109,7 @@ function setup(d) {
   });
   $("#bs-yes").addEventListener("click", () => {
     const t = S.cur, a = t && t.approve;
-    if (!a) return;
+    if (!a || NxTerm.overLimit(why.value, MAX_REASON)) return;
     const reason = why.value.trim(), dest = to || a.to;
     const body = { action: "send-back", stage: a.stage, to: dest };
     if (reason) body.reason = reason;

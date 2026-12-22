@@ -28,8 +28,10 @@ function bandOf(line) {
   for (const [k, v] of sum) if (v > n) { c = k; n = v; }
   return n >= 20 && 2 * n >= cells(line.text) ? c : null;
 }
-// A program that draws its own caret hides the real cursor; its caret is one inverse cell.
-const caret = (line) => line.runs.some((r) => r.x === true && cells(r.t) === 1);
+// A program that draws its own caret hides the real cursor; its caret is one inverse cell. A wide
+// cell is a run of its own, so an inverse run next to it is one highlight, not a caret.
+const caret = (line) => line.runs.some((r, i, all) =>
+  r.x === true && cells(r.t) === 1 && all[i - 1]?.x !== true && all[i + 1]?.x !== true);
 
 // The anchors to try, in order: the cursor line, then (cursor hidden only) drawn carets near the end.
 function anchors(lines, cursor) {

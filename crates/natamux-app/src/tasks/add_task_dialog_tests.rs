@@ -150,6 +150,29 @@ fn t17_the_project_and_template_menus_pick_what_enter_adds(cx: &mut TestAppConte
     assert_eq!(added[0].labels, labels);
 }
 
+/// T-0515 M4: a picked template shows its labels in the Labels field, and the task gets just what
+/// the field holds.
+#[gpui::test]
+fn the_labels_of_a_template_show_and_can_be_replaced(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    type_text(cx, "Lake");
+    press(cx, "tab tab tab");
+    activate(cx);
+    click_on(cx, "MENU_ITEM-Bug report");
+    let picker = dialog.read_with(cx, |dialog, _| dialog.labels.clone());
+    let shown = |cx: &mut VisualTestContext| picker.read_with(cx, |view, cx| view.labels(cx));
+    assert_eq!(shown(cx), ["bug"]);
+    press(cx, "shift-tab shift-tab backspace");
+    type_text(cx, "sky");
+    press(cx, "enter shift-tab enter");
+    let added = titled(&dashboard, "Lake", cx);
+    assert_eq!(added.len(), 1, "{added:?}");
+    assert_eq!(added[0].labels, ["sky"]);
+    assert_eq!(added[0].priority, "high");
+    assert_eq!(added[0].description, "What happens, and what should happen.");
+}
+
 /// T-0466 acceptance 3 and 3a: the Labels field lists the labels of every task, "rev" + Enter
 /// adds `review`, a new name gets a Create row, Backspace in the empty box removes the last chip,
 /// and the task is made with the labels.

@@ -29,7 +29,6 @@ use crate::sidebar::sidebar_tree::with_fold;
 use crate::tasks::delete_finished::DeleteQueue;
 use crate::tasks::label_filter_rules::LabelFilter;
 use crate::tasks::task_sort::{SortKey, TaskSort, next_sort};
-use crate::terminals::pane_rules::PaneLayout;
 use crate::terminals::terminal_cache::TerminalCache;
 
 /// What views and Root follow besides `cx.notify()`.
@@ -86,6 +85,8 @@ pub struct Dashboard {
     pub toasts: Toasts,
     pub selected: Option<String>,
     pub open_task: Option<String>,
+    /// The first task list has not come: the task of the last run still has to open.
+    resume: bool,
     pub reveal_request: u64,
     /// Main shows the Agents grid (then no task is open).
     pub agents_open: bool,
@@ -143,6 +144,7 @@ impl Dashboard {
             toasts: Toasts::default(),
             selected: None,
             open_task: None,
+            resume: true,
             reveal_request: 0,
             agents_open: false,
             settings: None,
@@ -242,6 +244,7 @@ impl Dashboard {
         self.mark_seen_after(one.as_deref(), cx);
         self.read_events(cx);
         cx.emit(DashboardChange::Tasks(one));
+        self.resume_task(cx);
     }
 
     /// The question or failure reason of each attention card (the web's `LOG_KEYS` reads).
@@ -453,15 +456,6 @@ impl Dashboard {
 
     pub fn toggle_blurred(&mut self, repo: &str, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.toggle_blurred(repo));
-    }
-
-    /// The user's list of the Agents grid; None goes back to the default list.
-    pub fn set_agent_panes(&mut self, ids: Option<Vec<String>>, cx: &mut Context<Self>) {
-        self.update_view(cx, |view| view.agent_panes = ids);
-    }
-
-    pub fn set_pane_layout(&mut self, layout: PaneLayout, cx: &mut Context<Self>) {
-        self.update_view(cx, |view| view.pane_layout = layout);
     }
 
     fn update_view(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ViewState)) {

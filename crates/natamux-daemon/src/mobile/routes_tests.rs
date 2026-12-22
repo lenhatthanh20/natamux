@@ -103,6 +103,16 @@ fn cuts_at_a_character_border() {
     assert_eq!(cut("abc".into(), 10), "abc");
 }
 
+/// Regression (M292): the phone cut a big file and did not say so.
+#[test]
+fn a_cut_file_says_it_is_cut() {
+    let whole = file_body("a.md", "x".repeat(MAX_FILE_BYTES));
+    assert_eq!(whole["truncated"], false);
+    let cut = file_body("a.md", "x".repeat(MAX_FILE_BYTES + 1));
+    assert_eq!(cut["truncated"], true);
+    assert_eq!(cut["text"].as_str().map(str::len), Some(MAX_FILE_BYTES));
+}
+
 /// T-0489: a task that waits for approval needs the user on the phone, first in the list.
 #[test]
 fn a_task_in_review_waits_for_approve_in_needs_you() {

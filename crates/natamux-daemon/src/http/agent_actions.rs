@@ -205,6 +205,7 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
             | ["tree"]
             | ["file"]
             | ["graph"]
+            | ["commits", _]
             | ["symbols"]
             | ["symbols", "definitions" | "state" | "usages"],
         ) => (FilesRwOwn, Scope::Child),

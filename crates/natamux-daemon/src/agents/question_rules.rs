@@ -3,7 +3,7 @@
 
 use natamux_core::js::parse_iso_millis;
 use natamux_proto::events::task_event::StoredEvent;
-use natamux_proto::tasks::task::Task;
+use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::{Map, Value};
 
 use crate::tasks::errors::TaskError;
@@ -131,6 +131,18 @@ pub fn find<'a>(questions: &'a [Question], id: &str) -> Option<&'a Question> {
 /// The id an `agent.asked` of an escalation names.
 pub fn question_id_of(stored: &StoredEvent) -> Option<&str> {
     text(&stored.event.payload, "questionId")
+}
+
+/// The question a subtask in `needs-input` waits for: the one its newest `agent.asked` names.
+pub fn waited_for<'a>(subtask: &Task, events: &'a [StoredEvent]) -> Option<&'a str> {
+    if subtask.state != TaskState::NeedsInput {
+        return None;
+    }
+    let newest = events
+        .iter()
+        .rev()
+        .find(|stored| stored.accepted && stored.event.kind == "agent.asked");
+    newest.and_then(question_id_of)
 }
 
 /// At ask time: the parent has no agent, and none comes back by itself.

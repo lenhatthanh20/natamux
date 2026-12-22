@@ -8,6 +8,7 @@ fn commit(sha: &str, author: &str, summary: &str) -> BlameCommit {
         author: author.into(),
         // 2026-10-30T12:00:00Z
         time: 1_793_361_600,
+        tz_offset: 0,
         summary: summary.into(),
     }
 }
@@ -39,6 +40,19 @@ fn labels_every_line_with_the_same_width_and_stops_at_the_last_line() {
     assert_eq!(labels[2].1, "Not committed              ");
     assert_eq!(labels[3].1, "2026-10-30 Bartholomew Lo  ");
     assert!(labels.iter().all(|(_, label)| label.chars().count() == 27));
+}
+
+/// M500: a commit made at 04:32 +07 showed the day before, its date in UTC.
+#[test]
+fn the_date_is_the_one_of_the_authors_time_zone() {
+    let mut answer = answer();
+    answer.commits[0].tz_offset = 12 * 60;
+    answer.commits[2].tz_offset = -12 * 60 - 1;
+    let labels = line_labels(&answer, 4);
+    assert!(labels[0].1.starts_with("2026-10-31 "), "{}", labels[0].1);
+    assert!(labels[3].1.starts_with("2026-10-29 "), "{}", labels[3].1);
+    let title = menu_title(&answer.commits[0]);
+    assert_eq!(title, "aaaaaaa · Ann · 2026-10-31 — First");
 }
 
 #[test]

@@ -283,7 +283,8 @@ pub(crate) fn paste_prompt(
     let run = &state.stages.run;
     if !run.wake_paused(id, terminal, text)? {
         // Pasted into a shell, the lines of the comment would run as commands.
-        if !run.agent_runs(id, terminal) {
+        // A fresh look: the person may have started the agent a moment ago.
+        if !run.agent_runs_now(id, terminal) {
             return Err(action(format!(
                 "No agent runs in the terminal of {id}. Start the agent first"
             )));

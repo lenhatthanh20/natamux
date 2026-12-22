@@ -6,8 +6,8 @@ use hyper::Method;
 use natamux_proto::tasks::task::{Task, TaskAnswer};
 use natamux_proto::terminals::query::encode;
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, CommitAnswer, CommitInput, CommitMessageDraft, FileDiff, ImageSide, RollbackInput,
-    RollbackResult,
+    BlameAnswer, CommitAnswer, CommitInput, CommitMessageDraft, CommitPatch, FileDiff, ImageSide,
+    RollbackInput, RollbackResult,
 };
 use natamux_proto::workspaces::files::{
     FileList, FileText, SavedFile, TreeEntry, TreeList, WorkspaceFile,
@@ -116,6 +116,16 @@ pub async fn list_changes(
 
 pub async fn graph(config: &Config, task_id: &str, fresh: bool) -> Result<GitGraph, ClientError> {
     let path = format!("/tasks/{}/graph{}", encode(task_id), fresh_query(fresh));
+    call(config, Method::GET, &path).await
+}
+
+/// What one commit of the graph changed, as `git show` prints it.
+pub async fn commit_patch(
+    config: &Config,
+    task_id: &str,
+    hash: &str,
+) -> Result<CommitPatch, ClientError> {
+    let path = format!("/tasks/{}/commits/{}", encode(task_id), encode(hash));
     call(config, Method::GET, &path).await
 }
 

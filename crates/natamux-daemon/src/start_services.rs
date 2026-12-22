@@ -145,7 +145,7 @@ fn run_setup(task: &Task, terminals: &TerminalService, repos: &Repos, tasks: &Ta
     let Some(workspace) = task.workspace.as_deref().map(Path::new) else {
         return;
     };
-    let Some(command) = setup_command(workspace, cfg!(windows)) else {
+    let Some(command) = setup_command(workspace, &task.id, cfg!(windows)) else {
         return;
     };
     if !repos.is_trusted_in(task.repo.as_deref(), workspace) {

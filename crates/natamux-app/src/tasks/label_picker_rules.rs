@@ -1,7 +1,7 @@
 //! The rules of the label picker (T-0466), with no gpui: what the type-ahead offers, the Create
 //! row, adding a label within the name limits, and the comma split of typed text.
 
-use natamux_core::tasks::task::{MAX_LABEL_CHARS, MAX_LABELS};
+use natamux_core::tasks::task::{MAX_LABEL_CHARS, MAX_LABELS, fit_labels, normalise_labels};
 
 use super::edit_rules::parse_labels;
 use crate::components::label_colors::label_key;
@@ -66,6 +66,19 @@ pub fn suggestions(known: &[(String, usize)], chosen: &[String], typed: &str) ->
         list.insert(at, Suggestion::Create(key));
     }
     list
+}
+
+/// The labels when Add task goes from one template to another: the labels of the `old` one leave,
+/// those of the `new` one go before the user's own, which the limit never drops.
+pub fn swap_labels(labels: &[String], old: &[String], new: &[String]) -> Vec<String> {
+    let old = normalise_labels(old);
+    let own: Vec<String> = labels
+        .iter()
+        .filter(|name| !old.contains(name))
+        .cloned()
+        .collect();
+    let all: Vec<String> = new.iter().chain(&own).cloned().collect();
+    fit_labels(&all, &own)
 }
 
 /// Why a label was not added. The daemon has the same limits.

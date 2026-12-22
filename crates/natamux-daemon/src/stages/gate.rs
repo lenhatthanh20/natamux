@@ -131,7 +131,9 @@ impl StageRun {
             return Ok(());
         };
         if stage.kind == StageKind::Context {
-            self.add_attachment_section(&task, stage.output.as_deref().unwrap_or("context.md"));
+            let output = stage.output.as_deref().unwrap_or("context.md");
+            self.bring_context(&task, output);
+            self.add_attachment_section(&task, output);
         }
         // Nothing an agent can fix: the user approves the commands first.
         if stage.check.is_some() && !self.repo_trusted(&task) {

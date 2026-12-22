@@ -24,7 +24,10 @@ use crate::terminals::pane_rules::{PaneLayout, parse_pane_layout};
 #[path = "view_parts.rs"]
 mod parts;
 pub use parts::{DiffFlags, Layout};
-use parts::{associations_of, flag, label_colors_json, label_colors_of, text_or, zoom_level_of};
+use parts::{
+    associations_of, flag, label_colors_json, label_colors_of, text_of, text_or, with_section,
+    zoom_level_of,
+};
 
 pub const FILE_NAME: &str = "view.json";
 /// The sidebar (`sidebarWidth`); the default is `SIDEBAR_WIDTH`.
@@ -38,8 +41,6 @@ pub const DETAILS_MAX: f32 = 560.0;
 pub const FILES_DEFAULT: u32 = 260;
 pub const FILES_MIN: u32 = 200;
 pub const FILES_MAX: u32 = 420;
-/// Folded sections of the details panel kept at most (`natamux.section.<id>`).
-const MAX_SECTIONS: usize = 50;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
@@ -106,6 +107,9 @@ pub struct ViewState {
     pub editor_font: EditorFont,
     /// Task ids of the workspaces opened, newest first (`natamux.recent`).
     pub recent: Vec<String>,
+    /// The task open in main and the one selected, which show again at the next start.
+    pub open_task: Option<String>,
+    pub selected_task: Option<String>,
     /// The version whose release notes the app last showed or skipped (`whatsNewSeen`, T-0301).
     pub whats_new_seen: Option<String>,
     /// The editor tab trims trailing whitespace and ends the file with one newline on save.
@@ -161,6 +165,8 @@ impl Default for ViewState {
             terminal_font: None,
             editor_font: EditorFont::default(),
             recent: Vec::new(),
+            open_task: None,
+            selected_task: None,
             whats_new_seen: None,
             clean_on_save: false,
             show_root_folder: true,
@@ -321,10 +327,9 @@ impl ViewState {
                 .into_iter()
                 .take(MAX_RECENT)
                 .collect(),
-            whats_new_seen: map
-                .get("whatsNewSeen")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
+            open_task: text_of(map.get("openTask")),
+            selected_task: text_of(map.get("selectedTask")),
+            whats_new_seen: text_of(map.get("whatsNewSeen")),
             clean_on_save: flag(map.get("cleanOnSave"), default.clean_on_save),
             show_root_folder: flag(map.get("showRootFolder"), default.show_root_folder),
             code_index: flag(map.get("codeIndex"), default.code_index),
@@ -418,22 +423,11 @@ impl ViewState {
             map.insert("codeIndex".into(), self.code_index.into());
             map.insert("sidebarSort".into(), self.sidebar_sort.as_str().into());
             map.insert("menuBar".into(), self.menu_bar.into());
+            map.insert("openTask".into(), self.open_task.clone().into());
+            map.insert("selectedTask".into(), self.selected_task.clone().into());
         }
         format!("{value:#}\n")
     }
-}
-
-/// The newest choice last; the oldest go when there are too many.
-fn with_section(current: &[(String, bool)], id: &str, open: bool) -> Vec<(String, bool)> {
-    let mut next: Vec<(String, bool)> = current
-        .iter()
-        .filter(|(each, _)| each != id)
-        .cloned()
-        .collect();
-    next.push((id.to_owned(), open));
-    let extra = next.len().saturating_sub(MAX_SECTIONS);
-    next.drain(..extra);
-    next
 }
 
 fn strings(value: Option<&Value>) -> Vec<String> {

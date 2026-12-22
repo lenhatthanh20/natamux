@@ -1,10 +1,11 @@
 //! The `a branch` cases of the event rules.
 
 use natamux_proto::stages::schema::{StageBranch, Step};
-use natamux_proto::tasks::task::TaskState::{Done, Ready, Review, Running};
+use natamux_proto::tasks::task::TaskState::{Done, Draft, Ready, Review, Running};
 use serde_json::{Value, json};
 
 use super::*;
+use crate::events::derive::enters_branch;
 use crate::events::test_fixture::{
     applied, at, branch, event, event_with, on, paths, plan, small, steps, walk,
 };
@@ -165,4 +166,34 @@ fn refuses_a_merge_at_a_stage_of_a_path_before_its_review_stage() {
     };
     assert!(!merge("implement").accepted);
     assert!(merge("review").accepted);
+}
+
+/// T-0515 M150: `--stages` may leave a branch as the first step, with no stage before it.
+#[test]
+fn enters_a_branch_that_is_the_first_step_when_an_event_passes_it() {
+    let all = steps();
+    let picked = &all[1..];
+    let start = on("after-plan", Draft, vec![]);
+    let passed = |payload: Value| event_with("stage.passed", payload);
+
+    let entered = enters_branch(&start, &event("stage.passed"), picked);
+    assert_eq!(entered.map(|branch| branch.id), Some("after-plan".into()));
+    let result = apply_task_event(
+        &start,
+        &passed(json!({"stage": "after-plan", "path": "small"})),
+        picked,
+    );
+    assert_eq!(result, applied(on("implement", Ready, small()), true, true));
+    let none = apply_task_event(&start, &passed(json!({"stage": "after-plan"})), picked);
+    let skipped = on("release", Ready, paths(&[("after-plan", "")]));
+    assert_eq!(none, applied(skipped, true, true));
+
+    // Nothing else moves it: no stage of a path runs before the branch is entered.
+    for other in [
+        event("stage.started"),
+        passed(json!({"stage": "implement"})),
+    ] {
+        let result = apply_task_event(&start, &other, picked);
+        assert_eq!(result, applied(start.clone(), false, false));
+    }
 }

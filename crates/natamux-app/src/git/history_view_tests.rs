@@ -10,11 +10,30 @@ use gpui::TestAppContext;
 use natamux_proto::workspaces::workspace::{GitGraph, GraphCommit};
 use ui::prelude::*;
 
-use super::HistoryView;
+use super::{HistoryView, OnCommit};
+use crate::app::test_driver::click_on;
 use crate::app::test_views;
 
 struct Frame {
     width: f32,
+    /// The hashes of the clicked rows.
+    clicked: Rc<RefCell<Vec<String>>>,
+}
+
+impl Frame {
+    fn new(width: f32) -> Self {
+        Frame {
+            width,
+            clicked: Rc::default(),
+        }
+    }
+
+    fn opened(&self) -> OnCommit {
+        let clicked = self.clicked.clone();
+        Rc::new(move |commit: &GraphCommit, _: &mut Window, _: &mut App| {
+            clicked.borrow_mut().push(commit.hash.clone())
+        })
+    }
 }
 
 impl Render for Frame {
@@ -45,13 +64,14 @@ impl Render for Frame {
             on_show_changes: nothing(),
             on_refresh: nothing(),
             on_terminals: nothing(),
+            on_commit: self.opened(),
         })
     }
 }
 
 fn row_fits(width: f32, cx: &mut TestAppContext) {
     test_views::init(cx);
-    let (_frame, cx) = cx.add_window_view(|_, _| Frame { width });
+    let (_frame, cx) = cx.add_window_view(|_, _| Frame::new(width));
     cx.run_until_parked();
 
     let age = cx
@@ -82,6 +102,17 @@ fn a_long_commit_fits_a_narrow_main(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_long_commit_fits_main(cx: &mut TestAppContext) {
     row_fits(700., cx);
+}
+
+/// M493: a click on a commit did nothing, so what it changed could not be read.
+#[gpui::test]
+fn a_click_on_a_row_opens_its_commit(cx: &mut TestAppContext) {
+    test_views::init(cx);
+    let (frame, cx) = cx.add_window_view(|_, _| Frame::new(700.));
+    cx.run_until_parked();
+    click_on(cx, "history-subject-0");
+    let clicked = frame.read_with(cx, |frame, _| frame.clicked.borrow().clone());
+    assert_eq!(clicked, ["0123456789abcdef0123456789abcdef01234567"]);
 }
 
 /// Lays the same graph out on two frames and keeps what each frame got.

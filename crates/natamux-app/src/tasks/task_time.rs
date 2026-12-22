@@ -43,11 +43,24 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-/// Milliseconds since the epoch of `2026-10-08T09:00:00.000Z`. None when the text is not a time
-/// in that shape (fraction and `Z` are optional).
+/// The minutes east of UTC of `+07:00` or `-03:30`.
+fn parse_offset(text: &str) -> Option<i64> {
+    let (hours, minutes) = text.get(1..)?.split_once(':')?;
+    let (hours, minutes): (i64, i64) = (hours.parse().ok()?, minutes.parse().ok()?);
+    let east = if text.starts_with('-') { -1 } else { 1 };
+    Some(east * (hours * 60 + minutes))
+}
+
+/// Milliseconds since the epoch of `2026-10-08T09:00:00.000Z`, or of git's
+/// `2026-10-08T16:00:00+07:00`. None when the text is not a time in that shape (fraction and `Z`
+/// are optional).
 pub fn parse_iso_ms(text: &str) -> Option<i64> {
     let text = text.strip_suffix('Z').unwrap_or(text);
     let (date, time) = text.split_once('T')?;
+    let (time, offset) = match time.find(['+', '-']) {
+        Some(at) => (&time[..at], parse_offset(&time[at..])?),
+        None => (time, 0),
+    };
     let mut date = date.split('-');
     let year: i64 = date.next()?.parse().ok()?;
     let month: i64 = date.next()?.parse().ok()?;
@@ -63,7 +76,7 @@ pub fn parse_iso_ms(text: &str) -> Option<i64> {
     let digits: String = fraction.chars().chain("000".chars()).take(3).collect();
     let millis: i64 = digits.parse().ok()?;
     let days = days_from_civil(year, month, day);
-    Some(((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000 + millis)
+    Some(((days * 24 + hour) * 60 + minute - offset) * 60_000 + second * 1000 + millis)
 }
 
 /// The local civil date and the seconds into that day.
@@ -191,6 +204,19 @@ mod tests {
             Some(1_791_450_000_000)
         );
         assert_eq!(parse_iso_ms("yesterday"), None);
+    }
+
+    /// M493: git gives a commit's date with its own offset, so the age column was empty.
+    #[test]
+    fn parses_a_time_with_an_offset() {
+        let utc = parse_iso_ms("2026-10-08T09:00:00Z");
+        assert!(utc.is_some());
+        assert_eq!(parse_iso_ms("2026-10-08T16:00:00+07:00"), utc);
+        assert_eq!(parse_iso_ms("2026-10-08T05:30:00-03:30"), utc);
+        assert_eq!(parse_iso_ms("2026-10-08T09:00:00+00:00"), utc);
+        assert_eq!(parse_iso_ms("2026-10-08T09:00:00+x"), None);
+        let age = format_age("2026-10-08T16:00:00+07:00", now(), AgeStyle::Short, 0);
+        assert_eq!(age, "3h");
     }
 
     #[test]

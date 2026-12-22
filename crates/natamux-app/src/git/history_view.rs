@@ -24,6 +24,9 @@ use crate::components::text_size::row_text;
 use crate::tasks::task_time::{AgeStyle, format_age, format_exact};
 use crate::workspaces::finished_banner::OnClick;
 
+/// Runs with the commit of the clicked row.
+pub type OnCommit = Rc<dyn Fn(&GraphCommit, &mut Window, &mut App)>;
+
 /// The sidebar and the lists show times in UTC until the app reads the local zone.
 const OFFSET_MINUTES: i32 = 0;
 
@@ -38,6 +41,7 @@ pub struct HistoryView {
     pub on_show_changes: OnClick,
     pub on_refresh: OnClick,
     pub on_terminals: OnClick,
+    pub on_commit: OnCommit,
 }
 
 fn element_id(prefix: &str, index: usize) -> SharedString {
@@ -205,6 +209,7 @@ fn commit_row(
     lanes: &GraphRow,
     graph: &GitGraph,
     (width, now): (f32, i64),
+    on_commit: &OnCommit,
     cx: &App,
 ) -> AnyElement {
     let head = is_head(graph, index, commit);
@@ -245,8 +250,13 @@ fn commit_row(
     let author = Label::new(commit.author.clone())
         .size(LabelSize::Small)
         .color(Color::Muted);
+    let hover = cx.theme().colors().ghost_element_hover;
+    let (clicked, on_commit) = (commit.clone(), on_commit.clone());
     h_flex()
         .id(element_id("history-row", index))
+        .cursor_pointer()
+        .hover(move |row| row.bg(hover))
+        .on_click(move |_, window, cx| on_commit(&clicked, window, cx))
         .flex_none()
         // uniform_list lays a row out on its own: with no width it takes its content's width, so
         // nothing truncates and the list cuts the end off (T-0231).
@@ -311,6 +321,7 @@ fn layout_of(id: &str, graph: &Rc<GitGraph>, window: &mut Window, cx: &mut App) 
 fn commit_list(
     id: &str,
     graph: &Rc<GitGraph>,
+    on_commit: OnCommit,
     window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
@@ -326,7 +337,7 @@ fn commit_list(
             range
                 .map(|index| {
                     let (commit, lanes) = (&graph.commits[index], &layout.rows[index]);
-                    commit_row(index, commit, lanes, graph, facts, cx)
+                    commit_row(index, commit, lanes, graph, facts, &on_commit, cx)
                 })
                 .collect::<Vec<_>>()
         },
@@ -368,7 +379,7 @@ impl RenderOnce for HistoryView {
                 self.uncommitted,
                 (self.on_show_changes, self.on_refresh, self.on_terminals),
             ))
-            .child(commit_list(&self.id, &graph, window, cx))
+            .child(commit_list(&self.id, &graph, self.on_commit, window, cx))
             .into_any_element()
     }
 }

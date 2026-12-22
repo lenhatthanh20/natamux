@@ -46,6 +46,8 @@ pub struct FakeState {
     /// The program in the foreground; tests set it to pretend an agent runs.
     pub program: Option<String>,
     pub command_lines: Option<Vec<String>>,
+    /// How often the list of processes was read.
+    pub command_reads: usize,
     /// pause() and resume() calls, in order. emit() still delivers output while paused.
     pub flow: Vec<&'static str>,
     pub paused: bool,
@@ -123,7 +125,9 @@ impl Pty for PtySide {
     }
 
     fn commands(&self) -> Option<Vec<String>> {
-        lock(&self.0).command_lines.clone()
+        let mut state = lock(&self.0);
+        state.command_reads += 1;
+        state.command_lines.clone()
     }
 }
 
@@ -394,6 +398,7 @@ pub fn fake_spawner_gated(gate: SpawnGate) -> (Arc<SpawnPty>, Arc<Mutex<Vec<Fake
             orphan: false,
             program: Some("bash".into()),
             command_lines: None,
+            command_reads: 0,
             flow: Vec::new(),
             paused: false,
             queued: Vec::new(),

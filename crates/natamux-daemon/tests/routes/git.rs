@@ -37,6 +37,22 @@ async fn gives_the_history_of_the_task_branch() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn shows_what_a_commit_of_the_graph_changed() {
+    let d = git_daemon("commit-patch").await;
+    d.task_with_workspace().await;
+    let (_, graph) = d.get("/tasks/T-0001/graph").await;
+    let hash = graph["commits"][0]["hash"].as_str().unwrap();
+
+    let (status, shown) = d.get(&format!("/tasks/T-0001/commits/{hash}")).await;
+
+    assert_eq!(status, 200, "{shown}");
+    assert_eq!(shown["truncated"], false);
+    let patch = shown["patch"].as_str().unwrap();
+    assert!(patch.contains("README.md"), "{patch}");
+    assert_eq!(d.get("/tasks/T-0001/commits/HEAD").await.0, 400);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn answers_409_for_a_task_without_a_workspace_and_needs_the_token() {
     let d = git_daemon("graph-409").await;
     d.make_task("Fix the bug").await;

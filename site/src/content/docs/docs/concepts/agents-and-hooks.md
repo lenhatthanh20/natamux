@@ -121,6 +121,8 @@ Natamux reads the terminal for 30 seconds after it types the launch line. If the
 
 Fix the problem, then start the agent again.
 
+If the agent program crashes later, its stage moves to `failed` with a reason such as `agent exited with code 1`. An agent that you end yourself, with `/exit` or `Ctrl+C`, does not fail the stage.
+
 ## Agents without hooks
 
 You can use any command line agent in a task terminal. Without hooks, Natamux has less to go on. Two fallbacks help:

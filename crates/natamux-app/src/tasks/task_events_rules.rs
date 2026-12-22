@@ -196,7 +196,7 @@ fn detail_of(event: &TaskEvent) -> Option<String> {
         let message = event.payload.get("message")?.as_str()?;
         return (!message.is_empty()).then(|| message.to_string());
     }
-    if event.kind == "agent.policy-blocked" {
+    if matches!(event.kind.as_str(), "agent.policy-blocked" | "stage.failed") {
         let reason = event.payload.get("reason")?.as_str()?;
         return (!reason.is_empty()).then(|| reason.to_string());
     }

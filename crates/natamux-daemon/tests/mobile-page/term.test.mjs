@@ -440,3 +440,9 @@ test("vThumb: size follows the part in view, min 24 px, ends touch the track end
   assert.equal(term.vThumb(400, 500, 1000, 900).at, 200); // iOS overscroll past the end stays in the track
   assert.equal(term.vThumb(400, 500, 1000, -40).at, 0);
 });
+
+test("overLimit: the trimmed length in code points; null when it fits", () => {
+  assert.equal(term.overLimit(` ${"x".repeat(4000)}\n`, 4000), null);
+  assert.equal(term.overLimit("x".repeat(4001), 4000), "4001 / 4000");
+  assert.equal(term.overLimit("\u{1f600}".repeat(4000), 4000), null);
+});

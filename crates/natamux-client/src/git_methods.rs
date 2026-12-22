@@ -3,8 +3,8 @@
 use natamux_proto::agents::start::AgentMessage;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, CommitAnswer, CommitInput, CommitMessageDraft, FileDiff, ImageSide, RollbackInput,
-    RollbackResult,
+    BlameAnswer, CommitAnswer, CommitInput, CommitMessageDraft, CommitPatch, FileDiff, ImageSide,
+    RollbackInput, RollbackResult,
 };
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, NewReviewComment, ReviewComment, ReviewCommentPatch,
@@ -27,6 +27,14 @@ impl Client {
         let task_id = task_id.to_string();
         self.with_config(move |config| async move {
             workspaces::api::graph(&config, &task_id, fresh).await
+        })
+    }
+
+    /// What one commit of the graph changed.
+    pub fn commit_patch(&self, task_id: &str, hash: &str) -> Answer<CommitPatch> {
+        let (task_id, hash) = (task_id.to_string(), hash.to_string());
+        self.with_config(move |config| async move {
+            workspaces::api::commit_patch(&config, &task_id, &hash).await
         })
     }
 

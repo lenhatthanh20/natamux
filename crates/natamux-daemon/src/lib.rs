@@ -5,6 +5,7 @@
 
 pub mod agents {
     pub mod access_revoke;
+    mod agent_exit;
     pub mod custom_agents;
     pub mod errors;
     pub mod generic_signals;
@@ -142,6 +143,7 @@ pub mod terminals {
 }
 pub mod stages {
     pub mod act;
+    mod branch_path;
     pub mod ci_approval;
     pub mod context;
     pub mod errors;

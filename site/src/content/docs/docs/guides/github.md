@@ -43,7 +43,7 @@ The dialog shows **Could not load the issues** with the raw error. Click **Retry
 2. Tick the issues you want. The dialog lists up to 100 open issues of the repository, with their labels.
 3. Click **Import N issues**, or press `Mod+Enter`.
 
-Natamux makes one draft task for each issue and says **Imported N issues.** The task has the issue title as its title, the issue text as its notes, and the issue labels as its labels. The notes end with a line such as `Imported from https://github.com/owner/repo/issues/42`.
+Natamux makes one draft task for each issue and says **Imported N issues.** The task has the issue title as its title, the issue text as its notes, and the issue labels as its labels. The notes end with a line such as `Imported from https://github.com/owner/repo/issues/42`. The task is linked to its issue.
 
 An issue becomes a task once. Issues that were imported already are ticked and greyed out, with the id of their task.
 

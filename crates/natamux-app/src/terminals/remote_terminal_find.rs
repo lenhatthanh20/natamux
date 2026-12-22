@@ -32,13 +32,16 @@ impl RemoteTerminal {
         )
     }
 
-    /// Shows the matches of a find, the first one active.
+    /// Shows the matches of a find, the first one active. With none, the match selected before
+    /// goes too: it is no hit of this find.
     pub fn set_matches(&self, matches: Vec<Range>, cx: &mut App) {
         self.terminal.update(cx, |terminal, cx| {
             let found = !matches.is_empty();
             terminal.matches = matches;
             if found {
                 terminal.activate_match(0);
+            } else {
+                terminal.deselect_match();
             }
             cx.notify();
         });

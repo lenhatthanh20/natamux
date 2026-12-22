@@ -119,6 +119,9 @@ export async function newTaskChecks({ inState, check, settle, OUT }) {
   await inState("list", {}, async (page) => {
     await openSheet(page);
     const got = { empty: await reasonOf(page) };
+    await page.fill("#nt-title", "x".repeat(401));
+    got.long = await reasonOf(page);
+    got.kept = (await page.inputValue("#nt-title")).length;
     await page.fill("#nt-title", "Phone task");
     got.ok = await reasonOf(page);
     await pickCtx(page, "A GitHub issue"); got.ref = await reasonOf(page);
@@ -130,6 +133,7 @@ export async function newTaskChecks({ inState, check, settle, OUT }) {
     got.trust = await reasonOf(page);
     const off = await page.evaluate(() => document.querySelector("#nt-go").disabled && !document.querySelector("#nt-trust-f").hidden);
     check("T5", "Start is off with the matching reason", got.empty === "Enter a title" && got.ok === ""
+      && got.long === "The title is too long: 401 / 400" && got.kept === 401
       && got.ref === "Enter the reference of the context" && got.skill === "Pick a skill"
       && got.skillAgent === "Pick an agent to run the skill" && got.one === "Choose an agent for this task flow"
       && got.trust === "Approve this project on the Mac first" && off, JSON.stringify(got));

@@ -25,7 +25,8 @@ fn findable(_: CardButton, button: Button) -> AnyElement {
     button.into_any_element()
 }
 
-/// `running`: the command whose call runs now; its button spins.
+/// `running`: the command whose call runs now; its button spins. Only the first click of a double
+/// click counts: the answer to it can put a button of the next stage in the same place.
 fn button(
     base: Button,
     on: &OnCommand,
@@ -35,7 +36,11 @@ fn button(
     let on = on.clone();
     busy(base, running == Some(&command))
         .label_size(LabelSize::Small)
-        .on_click(move |_, window, cx| on(command.clone(), window, cx))
+        .on_click(move |event: &gpui::ClickEvent, window, cx| {
+            if event.click_count() < 2 {
+                on(command.clone(), window, cx);
+            }
+        })
 }
 
 pub(super) fn actions_row(

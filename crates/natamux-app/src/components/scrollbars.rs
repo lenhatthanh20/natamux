@@ -4,7 +4,7 @@
 
 use std::panic::Location;
 
-use gpui::{Div, ScrollHandle, Stateful};
+use gpui::{Div, ScrollHandle, Stateful, point};
 use ui::prelude::*;
 use ui::{ScrollAxes, ScrollbarShow, Scrollbars, WithScrollbar};
 
@@ -55,6 +55,14 @@ pub fn scroll_area(
         .tracked_scroll_handle(handle)
         .id(Location::caller());
     div().child(area).custom_scrollbars(bars, window, cx)
+}
+
+/// The scroll of an area that opens at its end: the first draw puts it on the last row.
+pub fn scroll_at_end() -> ScrollHandle {
+    let handle = ScrollHandle::new();
+    // Further than any content: the draw takes it back to the end.
+    handle.set_offset(point(px(0.), px(-1_000_000.)));
+    handle
 }
 
 #[cfg(test)]

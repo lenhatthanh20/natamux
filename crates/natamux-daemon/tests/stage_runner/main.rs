@@ -53,6 +53,7 @@ mod single_agent;
 mod skills;
 mod skip_marked;
 mod stage_files_removed;
+mod start_by_hand;
 mod subtasks;
 mod summary;
 mod terminals_agents;

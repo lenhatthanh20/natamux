@@ -256,6 +256,8 @@ pub struct TermModel {
     hovered: Option<gpui::Point<Pixels>>,
     hovered_word: Option<HoveredWord>,
     pub matches: Vec<Match>,
+    /// The selection is the active match, not one the user made.
+    match_selected: bool,
     bell: bool,
     title: Option<String>,
     /// How many times the primary selection was written.
@@ -314,6 +316,7 @@ impl TermModel {
             hovered: None,
             hovered_word: None,
             matches: Vec::new(),
+            match_selected: false,
             bell: false,
             title: None,
             #[cfg(test)]
@@ -520,16 +523,19 @@ impl TermModel {
     }
 
     pub fn set_selection(&mut self, selection: Option<Selection>) {
+        self.match_selected = false;
         self.queue.push_back(Change::SetSelection(selection));
     }
 
     /// A new selection of `kind` from the cell under `position` (window pixels).
     pub fn start_selection(&mut self, kind: SelectionType, position: gpui::Point<Pixels>) {
+        self.match_selected = false;
         self.queue.push_back(Change::StartSelection(kind, position));
     }
 
     /// Moves the end of the selection to the cell under `position` (window pixels).
     pub fn update_selection(&mut self, position: gpui::Point<Pixels>) {
+        self.match_selected = false;
         self.queue.push_back(Change::UpdateSelection(position));
     }
 
@@ -606,7 +612,15 @@ impl TermModel {
         if let Some(found) = self.matches.get(index).cloned() {
             let start = *found.start();
             self.set_selection(Some(simple(found)));
+            self.match_selected = true;
             self.queue.push_back(Change::ScrollToPoint(start));
+        }
+    }
+
+    /// Drops the selection of the active match; a selection the user made stays.
+    pub fn deselect_match(&mut self) {
+        if self.match_selected {
+            self.set_selection(None);
         }
     }
 

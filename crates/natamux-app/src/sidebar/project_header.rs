@@ -24,7 +24,7 @@ use crate::sidebar::sidebar_text::{shown_name, workspace_count};
 use crate::sidebar::tree_entries::EntryAction;
 use crate::sidebar::tree_model::{GroupInfo, Line, TreeModel};
 use crate::sidebar::workspace_groups::{RepoGroup, collapsed_hint};
-use crate::workspaces::{new_workspace_dialog, remove_finished};
+use crate::workspaces::new_workspace_dialog;
 
 /// The 1 px guide in front of the rows under a task: 12 px of indent per level, as Zed's
 /// `ListItem`.
@@ -276,7 +276,6 @@ impl WorkspaceTree {
             .read(cx)
             .bulk
             .running(BulkRun::RemoveFinished);
-        let dashboard = self.dashboard.clone();
         // The pill carries the focus ring, so the frame's own ring stays off.
         let border = pill_border(&key, snap, cx);
         let pill = h_flex()
@@ -314,9 +313,9 @@ impl WorkspaceTree {
             format!("Remove finished workspaces in {name}"),
             group_name.clone(),
             removing,
-            move |_, window, cx| {
-                remove_finished::open(&dashboard, remove_repo.clone(), window, cx);
-            },
+            cx.listener(move |tree, _: &ClickEvent, window, cx| {
+                tree.remove_finished(&remove_repo, window, cx);
+            }),
         )
         .into_any_element();
         // The header's frame, so the hover covers the button too.

@@ -3,6 +3,7 @@
 //! it starts from, the request it sends, and the files it takes.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use natamux_core::tasks::task::{normalise_labels, split_task_id};
 use natamux_core::workspaces::branch_name::branch_name_from;
@@ -336,7 +337,16 @@ pub struct PickedFile {
     pub id: u64,
     pub name: String,
     pub size: u64,
-    pub path: PathBuf,
+    pub data: FileData,
+}
+
+/// Where the bytes of a picked file are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileData {
+    /// Read when the task starts.
+    Path(PathBuf),
+    /// An image from the clipboard.
+    Pasted(Arc<[u8]>),
 }
 
 /// `fitAttachments`: splits added files into those that fit next to the ones already picked and
@@ -409,11 +419,15 @@ pub fn read_uploads(files: &[PickedFile]) -> Result<Vec<AttachmentUpload>, Strin
     files
         .iter()
         .map(|file| {
-            let bytes =
-                std::fs::read(&file.path).map_err(|_| format!("Could not read {}", file.name))?;
+            let data = match &file.data {
+                FileData::Path(path) => std::fs::read(path)
+                    .map(|bytes| base64_encode(&bytes))
+                    .map_err(|_| format!("Could not read {}", file.name))?,
+                FileData::Pasted(bytes) => base64_encode(bytes),
+            };
             Ok(AttachmentUpload {
                 name: file.name.clone(),
-                data: base64_encode(&bytes),
+                data,
             })
         })
         .collect()

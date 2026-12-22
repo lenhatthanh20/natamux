@@ -254,6 +254,30 @@ fn send_back(
     }
 }
 
+/// A task is at a branch itself only when the branch is its first step and it did not start. An
+/// event that ends the branch enters the path it names, as the end of a stage before it does.
+fn enter_first_branch(
+    position: &StagePosition,
+    event: &TaskEvent,
+    steps: &[Step],
+    index: i64,
+    step: &Step,
+    movement: &Move,
+) -> AppliedEvent {
+    let waits = matches!(position.state, TaskState::Draft | TaskState::Ready);
+    let named = payload_string(event, "stage").is_none_or(|stage| stage == step.id());
+    if !waits || !named || movement.to != MoveTo::Finish {
+        return keep(position, false);
+    }
+    let path = payload_string(event, "path");
+    let (position, moved) = finish_lane(steps, index - 1, position, step.id(), path);
+    AppliedEvent {
+        position,
+        accepted: true,
+        moved,
+    }
+}
+
 /// A plain move of a stage or a lane: start, ask, end. An end goes to the gate or on to the next
 /// stage, by the gate of the stage.
 fn move_stage(
@@ -264,6 +288,9 @@ fn move_stage(
     step: &Step,
     movement: &Move,
 ) -> AppliedEvent {
+    if step.is_branch() {
+        return enter_first_branch(position, event, steps, index, step, movement);
+    }
     let group = step.is_group();
     let lane = lane_of(steps, step, position, event, movement, &Vec::new());
     let stage = lane.as_ref().and_then(|lane| {

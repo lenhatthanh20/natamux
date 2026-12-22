@@ -45,12 +45,15 @@ mod runner_isolation;
 pub const AGENT_TITLE: &str = "natamux-agent";
 pub const AGENT_EXITED_TITLE: &str = "natamux-agent-exited";
 /// Set when the agent ends with an error, on every platform, so an agent that ends right after
-/// its start (no login, a bad flag) is seen in its output.
+/// its start (no login, a bad flag), or crashes later, is seen in its output. The exit code
+/// follows after a space.
 pub const AGENT_FAILED_TITLE: &str = "natamux-agent-failed";
 
-/// What the POSIX launch script adds after the agent's command line.
+/// What the POSIX launch script adds after the agent's command line. The exit code is `$status`
+/// in zsh and fish and `$PIPESTATUS` in bash; the other one is empty there. fish refuses a script
+/// with `$?`. In a plain sh both are empty: the mark then names no code.
 pub fn failed_mark() -> String {
-    format!(" || printf '\\033]2;{AGENT_FAILED_TITLE}\\007'")
+    format!(" || printf '\\033]2;{AGENT_FAILED_TITLE} %s\\007' \"$status$PIPESTATUS\"")
 }
 
 /// JS `text.replace(/\s+/g, ' ').trim()`.
@@ -462,9 +465,9 @@ impl AgentRunner {
             let command = with_verify(command, check, &path, platform);
             let title = |text: &str| format!("$Host.UI.RawUI.WindowTitle = '{text}'");
             return Ok(format!(
-                "{}; {command}; if ($LASTEXITCODE -ne 0) {{ {} }}; {}",
+                "{}; {command}; if ($LASTEXITCODE -ne 0) {{ {} + $LASTEXITCODE }}; {}",
                 title(AGENT_TITLE),
-                title(AGENT_FAILED_TITLE),
+                title(&format!("{AGENT_FAILED_TITLE} ")),
                 title(AGENT_EXITED_TITLE)
             ));
         }
@@ -479,7 +482,6 @@ impl AgentRunner {
         };
         let script = launch_dir.join(format!("agent-launch-{task_id}{suffix}.sh"));
         let command = with_verify(&format!("{path}{command}"), check, &path, platform);
-        // `||` and printf, not `$?`, which fish does not have.
         write_private(&script, &format!("{command}{}\n", failed_mark())).map_err(io)?;
         Ok(format!(
             ". {}",

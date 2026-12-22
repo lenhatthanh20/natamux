@@ -81,12 +81,28 @@ pub async fn create_task(state: Arc<AppState>, body: Option<Value>, who: &Caller
         let object = body.clone().unwrap_or_else(|| json!({}));
         let repo = task_repo_body(&object)?;
         let uploads = attachments_body(&object)?;
-        state.repos.get(repo.as_deref())?;
+        check_repo(&state, repo.as_deref(), &object)?;
         let files = decode_attachments(&uploads)?;
         let task = state.tasks.create_task(body.as_ref(), &files, true)?;
         Ok(json!({ "task": to_value(&task) }))
     })
     .await
+}
+
+/// The project of a new task must exist. A subtask that names none is in its parent's project,
+/// not in the default one. An unknown parent is refused when the task is made.
+fn check_repo(state: &AppState, repo: Option<&str>, body: &Value) -> TaskResult<()> {
+    match body.get("parentId").and_then(Value::as_str) {
+        Some(parent) if repo.is_none() => {
+            if let Ok(parent) = state.tasks.get_task(parent) {
+                state.repos.get(parent.repo.as_deref())?;
+            }
+        }
+        _ => {
+            state.repos.get(repo)?;
+        }
+    }
+    Ok(())
 }
 
 pub async fn get_task(state: Arc<AppState>, id: String) -> Answer {

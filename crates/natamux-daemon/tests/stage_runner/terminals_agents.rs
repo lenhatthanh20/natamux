@@ -120,6 +120,43 @@ fn names_no_agent_for_a_program_that_is_not_one() {
     assert_eq!(agent_in(&f, &id, "3"), None);
 }
 
+// Regression (T-0515 M320): any program in a shell opened by hand counted as an agent, so a phone
+// reply was typed into it.
+#[test]
+fn only_a_known_agent_runs_as_an_agent_in_a_shell_opened_by_hand() {
+    let f = Fixture::new();
+    let id = with_task(
+        &f,
+        json!({ "title": "Export tasks", "agent": "claude-code" }),
+    );
+    let pty = typed(&f, &id, "sleep 100", Some("sleep"), &["sleep 100"]);
+    assert!(!f.runner.run.agent_runs(&id, "2"));
+
+    pty.set_program(Some("node"));
+    pty.state().command_lines = Some(vec!["node /usr/local/bin/codex".into()]);
+    assert!(f.runner.run.agent_runs(&id, "2"));
+}
+
+// Regression (T-0515 review 2): a shell with a dev server made a second, fresh `ps` at every poll
+// of the terminal list.
+#[test]
+fn a_busy_shell_with_no_agent_costs_one_shared_read_and_no_fresh_one() {
+    let f = Fixture::new();
+    let id = with_task(
+        &f,
+        json!({ "title": "Export tasks", "agent": "claude-code" }),
+    );
+    let pty = typed(&f, &id, "sleep 100", Some("sleep"), &["sleep 100"]);
+    let before = pty.state().command_reads;
+
+    assert!(!f.runner.run.agent_runs(&id, "2"));
+    assert_eq!(pty.state().command_reads - before, 1);
+
+    // The one-off look of a paste reads once more, from a `ps` that starts now.
+    assert!(!f.runner.run.agent_runs_now(&id, "2"));
+    assert_eq!(pty.state().command_reads - before, 3);
+}
+
 #[test]
 fn names_the_agent_it_started_where_the_processes_cannot_be_listed() {
     let f = Fixture::new();

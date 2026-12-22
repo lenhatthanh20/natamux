@@ -257,7 +257,7 @@ impl RunStyle {
     }
 }
 
-/// Cells next to each other with the same style.
+/// Cells next to each other with the same style; a wide cell is alone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Run {
     pub text: String,
@@ -270,6 +270,7 @@ pub struct Run {
 /// that shows something.
 pub(crate) fn push_runs(line: &mut Vec<Run>, grid: &Grid<Cell>, row: i32) {
     let cells = &grid[Line(row)];
+    let mut after_wide = false;
     for column in 0..row_end(grid, row) {
         let cell = &cells[Column(column)];
         if cell
@@ -279,7 +280,10 @@ pub(crate) fn push_runs(line: &mut Vec<Run>, grid: &Grid<Cell>, row: i32) {
             continue;
         }
         let style = RunStyle::of(cell);
-        if line.last().map(|run| run.style) != Some(style) {
+        // A wide cell is a run of its own, so a client can give it a box of 2 cells: the font that
+        // draws it may not be 2 cells wide.
+        let wide = cell.flags.contains(Flags::WIDE_CHAR);
+        if wide || after_wide || line.last().map(|run| run.style) != Some(style) {
             line.push(Run {
                 text: String::new(),
                 style,
@@ -289,11 +293,8 @@ pub(crate) fn push_runs(line: &mut Vec<Run>, grid: &Grid<Cell>, row: i32) {
         let Some(run) = line.last_mut() else {
             continue;
         };
-        run.cols += if cell.flags.contains(Flags::WIDE_CHAR) {
-            2
-        } else {
-            1
-        };
+        after_wide = wide;
+        run.cols += if wide { 2 } else { 1 };
         let hidden = cell.flags.contains(Flags::HIDDEN);
         run.text.push(match cell.c {
             '\0' | '\t' => ' ',

@@ -285,6 +285,38 @@ fn add_subtask_spins_and_a_second_click_makes_no_second_subtask(cx: &mut TestApp
     });
 }
 
+/// T-0515 M53: a failed Add cleared the typed title.
+#[gpui::test]
+fn a_failed_add_subtask_keeps_the_title_and_one_that_worked_clears_it(cx: &mut TestAppContext) {
+    use crate::tasks::details_commands::PanelCommand;
+
+    test_views::init(cx);
+    let source = Arc::new(Source::FakeDaemon);
+    let dashboard = cx.new(|cx| Dashboard::new(Ok(source), Default::default(), cx));
+    cx.run_until_parked();
+    let (panel_dashboard, workspace_dashboard) = (dashboard.clone(), dashboard.clone());
+    let (panel, cx) = cx.add_window_view(move |window, cx| {
+        let workspace = cx.new(|cx| WorkspaceView::new(workspace_dashboard, cx));
+        DetailsPanel::new(panel_dashboard, workspace, window, cx)
+    });
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.select(Some("T-0137".into()), cx)
+    });
+    panel.update(cx, |panel, cx| panel.sync(cx));
+    panel.update_in(cx, |panel, window, cx| {
+        panel.subtask.set_text("Child", window, cx)
+    });
+
+    crate::app::fake_daemon::shared().fail_next("create_task");
+    for left in ["Child", ""] {
+        panel.update_in(cx, |panel, window, cx| {
+            panel.run(PanelCommand::AddSubtask, window, cx)
+        });
+        cx.run_until_parked();
+        panel.read_with(cx, |panel, cx| assert_eq!(panel.subtask.text(cx), left));
+    }
+}
+
 /// T-0438 B-S9: the panel reads the task as a pointer to the dashboard's, not a copy, and a
 /// one-task event keeps what it holds of other tasks.
 #[gpui::test]
@@ -361,4 +393,36 @@ fn a_waiting_request_does_not_go_to_the_next_task(cx: &mut TestAppContext) {
     panel.update(cx, |panel, _| panel.pending = Some(PanelRequest::SendBack));
     pick("T-0146", cx);
     panel.read_with(cx, |panel, _| assert_eq!(panel.pending, None));
+}
+
+/// M459: a double click on Approve of the action row also blocked the task: Block takes the
+/// place of Approve before the second click comes.
+#[gpui::test]
+fn the_second_click_of_a_double_click_runs_no_action(cx: &mut TestAppContext) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use ui::prelude::*;
+
+    use crate::app::test_driver::{click_again_on, click_on};
+    use crate::components::button_style::action_button;
+    use crate::tasks::details_commands::{OnCommand, PanelCommand};
+
+    struct Row(OnCommand);
+    impl Render for Row {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let run = super::tab::send(&self.0, PanelCommand::TaskEvent("task.blocked"));
+            let button = action_button("block", "Block").on_click(run);
+            div().debug_selector(|| "block".into()).child(button)
+        }
+    }
+
+    let sent: Rc<RefCell<Vec<PanelCommand>>> = Rc::default();
+    let log = sent.clone();
+    let on: OnCommand = Rc::new(move |command, _, _| log.borrow_mut().push(command));
+    let (_, _, cx) = test_views::init_app(cx, move |_, _, cx| cx.new(|_| Row(on)));
+    click_again_on(cx, "block");
+    assert!(sent.borrow().is_empty());
+    click_on(cx, "block");
+    assert_eq!(*sent.borrow(), [PanelCommand::TaskEvent("task.blocked")]);
 }

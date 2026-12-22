@@ -171,7 +171,8 @@ fn runs_a_stage_command_as_one_unit_in_the_same_terminal_each_time() {
         ),
         "else",
         &format!(
-            "  NATAMUX_STAGE_TICKET={ticket} natamux stage fail {} --stage testing",
+            "  NATAMUX_STAGE_TICKET={ticket} natamux stage fail {} --stage testing \
+             --reason \"Command failed with exit code $?\"",
             task.id
         ),
         "fi",

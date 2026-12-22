@@ -194,7 +194,14 @@ impl IssueImporter {
                 "labels": fit_labels(&issue.labels, &[]),
                 "repo": repo,
             });
-            made.push(self.tasks.create_task(Some(&input), &[], true)?);
+            let task = self.tasks.create_task(Some(&input), &[], true)?;
+            // Linked, so nothing offers to open a second issue for it.
+            let link = json!({
+                "provider": "github",
+                "key": format!("#{}", issue.number),
+                "url": issue.url,
+            });
+            made.push(self.tasks.link_issue(&task.id, &link, "system")?);
         }
         Ok(made)
     }

@@ -309,6 +309,11 @@ of these hold:
 2. The subtask is in `needs-input` for it: its newest `agent.asked` has this `questionId`.
 3. The `agent.resumed` is accepted and moves the subtask out of `needs-input`.
 
+A phone reply records it at once, in the same step as the paste. So of two answers at the same time
+one is typed; a later phone reply to that question gets a 409 `answered`. The phone sends the id of
+the question it shows. Keys typed in the desktop terminal go straight to the shell and are not
+checked.
+
 Such an answer is never typed (the agent already has it), and a later `natamux reply` is a no-op.
 Any other `agent.resumed` closes nothing. Why: the hooks (`plan_signal_events`, `end_turn` in
 `natamux-agents/src/hooks.rs`) send `agent.resumed` for every prompt, tool activity and turn end
@@ -386,6 +391,8 @@ frees its place.
   - A stage inside a branch path is picked alone, as a plain stage. The path condition is dropped:
     the caller picked it, so it always runs. A group inside a path is taken whole.
   - A path id is not a stage id.
+  - A branch may come first here, though not in `.natamux.json`. Its conditions are checked when
+    the task starts, in its worktree.
 - Else 400 `Unknown stage "x". Stages of this project: context, spec, build (test-spec, implement), review, release.`
   The list writes a group or branch as `id (a, b)` with its stages flat inside the brackets.
 - A stage that is off (`enabled: false`, or left out of a group or path) gives 400

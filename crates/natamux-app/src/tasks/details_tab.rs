@@ -36,12 +36,18 @@ fn capitalized(text: &str) -> String {
     })
 }
 
-fn send(
+/// Only the first click of a double click counts: the answer to it can put another button in the
+/// same place, such as Block where Approve was.
+pub(super) fn send(
     on: &OnCommand,
     command: PanelCommand,
 ) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static {
     let on = on.clone();
-    move |_, window, cx| on(command.clone(), window, cx)
+    move |event: &gpui::ClickEvent, window, cx| {
+        if event.click_count() < 2 {
+            on(command.clone(), window, cx);
+        }
+    }
 }
 
 impl DetailsPanel {

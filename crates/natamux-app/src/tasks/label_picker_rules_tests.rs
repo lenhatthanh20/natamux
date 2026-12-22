@@ -138,3 +138,18 @@ fn enter_adds_the_highlighted_row_or_the_typed_name() {
     assert_eq!(enter_choice(&all, 1, "", false), None);
     assert_eq!(enter_choice(&all, 1, "", true).as_deref(), Some("ui"));
 }
+
+#[test]
+fn a_template_swaps_its_labels_and_keeps_the_users() {
+    let own = owned(&["hotfix"]);
+    let bug = swap_labels(&own, &[], &owned(&["Bug"]));
+    assert_eq!(bug, ["bug", "hotfix"]);
+    let release = swap_labels(&bug, &owned(&["Bug"]), &owned(&["release"]));
+    assert_eq!(release, ["release", "hotfix"]);
+    assert_eq!(swap_labels(&release, &owned(&["release"]), &[]), own);
+    // Over the limit, labels of the template go, not the user's.
+    let many: Vec<String> = (0..MAX_LABELS).map(|n| format!("l{n}")).collect();
+    let full = swap_labels(&own, &[], &many);
+    assert_eq!(full.len(), MAX_LABELS);
+    assert!(full.contains(&own[0]));
+}

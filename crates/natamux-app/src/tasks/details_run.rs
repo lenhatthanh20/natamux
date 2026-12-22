@@ -320,24 +320,32 @@ impl DetailsPanel {
     }
 
     fn add_subtask(&mut self, task: &Task, window: &mut Window, cx: &mut Context<Self>) {
-        let title = self.subtask.text(cx).trim().to_owned();
+        let typed = self.subtask.text(cx);
+        let title = typed.trim().to_owned();
         if title.is_empty() || self.shown.as_ref().is_some_and(|shown| shown.busy) {
             return;
         }
         let input = NewTaskInput {
             title,
             parent_id: Some(task.id.clone()),
-            repo: None,
-            labels: Vec::new(),
+            ..NewTaskInput::default()
         };
         // `create_task` selects the new task; the web keeps the selection.
         let selected = self.dashboard.read(cx).selected.clone();
-        self.subtask.set_text("", window, cx);
+        let main = window.window_handle();
         // Through `busy_call`, so Add spins and a second click sends nothing.
         self.busy_call(
             cx,
-            move |d, cx| d.create_task(input, None, cx),
-            move |panel, cx| panel.dashboard.update(cx, |d, cx| d.select(selected, cx)),
+            move |d, cx| d.create_task(input, cx),
+            move |panel, cx| {
+                panel.dashboard.update(cx, |d, cx| d.select(selected, cx));
+                // A failed Add keeps the title; text typed during the call stays too.
+                if panel.subtask.text(cx) == typed {
+                    let subtask = panel.subtask.clone();
+                    main.update(cx, |_, window, cx| subtask.clear(window, cx))
+                        .ok();
+                }
+            },
         );
     }
 

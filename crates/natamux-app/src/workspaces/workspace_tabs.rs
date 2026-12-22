@@ -40,6 +40,11 @@ impl WorkspaceView {
             .into_any_element()
     }
 
+    /// The commit box or the comment box has the focus.
+    pub fn changes_editing(&self, window: &Window, cx: &App) -> bool {
+        self.changes.read(cx).editing(window, cx)
+    }
+
     /// The panel's Docs view: the stage files and attachments; the picked one covers main.
     pub fn docs_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(task) = self.task(cx).filter(|task| task.workspace.is_some()) else {

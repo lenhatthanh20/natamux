@@ -166,8 +166,9 @@ impl StageRun {
 
     /// Starts the agent of a stage again when it is gone. It goes on with the last session it
     /// reported in its shell; Claude Code also with its session of the stage, or with `newest`
-    /// the newest of the folder. With none, it gets the stage prompt again. At the daemon's start
-    /// (`restart`) its pane shows a spinner until the agent runs.
+    /// the newest of the folder. With none, it gets the stage prompt again. An agent a person
+    /// picked just now goes before the task's. At the daemon's start (`restart`) its pane shows a
+    /// spinner until the agent runs.
     fn relaunch(&self, task: &Task, stage: &Stage, newest: bool, restart: bool) -> StageResult<()> {
         if !run_by_agent(stage) || task.workspace.is_none() {
             return Ok(());
@@ -177,9 +178,11 @@ impl StageRun {
             return Ok(());
         }
         let own = stage_agent(stage);
+        let chosen = self.state().chosen_agents.get(&task.id).cloned();
         let agent = own
             .agent
             .clone()
+            .or(chosen)
             .or_else(|| task.agent.clone())
             .unwrap_or_else(|| "claude-code".into());
         let claude = agent_kind(&agent) == "claude-code";
@@ -249,9 +252,10 @@ impl StageRun {
     }
 
     /// An agent started by a person: Start agent in the dashboard or the CLI. A stage that waits
-    /// for its agent starts it, with the stage prompt. An agent that runs already is left alone,
-    /// since its command would be typed into it; a prompt goes to it instead. A task with no
-    /// workspace gets one from `make_workspace` first.
+    /// for its agent starts it, with the stage prompt; one whose agent is gone gets it back. An
+    /// agent that runs already gets no second one beside it: the prompt of a stage that waits, or
+    /// the prompt given, goes to it instead. A task with no workspace gets one from
+    /// `make_workspace` first.
     pub fn start_by_hand(
         &self,
         task_id: &str,
@@ -272,8 +276,14 @@ impl StageRun {
         if prompt.is_none() && self.continue_failed(task_id)? {
             return self.task(task_id);
         }
-        if prompt.is_none() && !self.agent_runs(task_id, MAIN_TERMINAL) {
+        if prompt.is_none() {
+            let finished = self.task(task_id)?.state.is_finished();
             self.start_lanes_with(task_id, agent)?;
+            let task = self.task(task_id)?;
+            // A branch with no path to take ended the task: no agent is left to start.
+            if !finished && task.state.is_finished() {
+                return Ok(task);
+            }
         }
         self.prompt_or_start(task_id, agent, prompt)
     }
@@ -295,14 +305,47 @@ impl StageRun {
         made
     }
 
-    /// The stages that wait for an agent start the one a person picked.
+    /// The stages that wait for an agent, or whose agent is gone, start the one a person picked.
     fn start_lanes_with(&self, task_id: &str, agent: &str) -> StageResult<()> {
         self.state()
             .chosen_agents
             .insert(task_id.into(), agent.into());
-        let started = self.start_lanes(task_id, &[TaskState::Draft, TaskState::Ready], None);
+        // First the stages at work: one that fails to start now is not tried twice.
+        let waiting = [TaskState::Draft, TaskState::Ready];
+        let started = self
+            .relaunch_lanes(task_id)
+            .and_then(|()| self.start_lanes(task_id, &waiting, None));
         self.state().chosen_agents.remove(task_id);
         started
+    }
+
+    fn relaunch_lanes(&self, task_id: &str) -> StageResult<()> {
+        let task = self.task(task_id)?;
+        let step = self.step_of(&task)?;
+        for stage in step.stages() {
+            if RESUMED_STATES.contains(&lane_state(&task, &step, &stage.id)) {
+                self.relaunch(&task, stage, false, false)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The terminal of a stage at work whose agent runs. A stage can have a shell of its own, so
+    /// Shell 1 alone does not tell whether the task has an agent.
+    fn lane_with_agent(&self, task_id: &str) -> StageResult<Option<String>> {
+        let task = self.task(task_id)?;
+        let step = self.step_of(&task)?;
+        for stage in step.stages() {
+            let state = lane_state(&task, &step, &stage.id);
+            if !run_by_agent(stage) || !RESUMED_STATES.contains(&state) {
+                continue;
+            }
+            let terminal = self.terminal_of(&task, &stage.id)?;
+            if self.agent_runs(task_id, &terminal) {
+                return Ok(Some(terminal));
+            }
+        }
+        Ok(None)
     }
 
     /// The prompt goes to the agent that runs. With none, the picked agent starts in Shell 1.
@@ -312,11 +355,15 @@ impl StageRun {
         agent: &str,
         prompt: Option<&str>,
     ) -> StageResult<Task> {
-        if self.agent_runs(task_id, MAIN_TERMINAL) {
+        let running = if self.agent_runs(task_id, MAIN_TERMINAL) {
+            Some(MAIN_TERMINAL.to_string())
+        } else {
+            // A task at an unknown stage has no lane, and still takes a prompt.
+            self.lane_with_agent(task_id).unwrap_or_default()
+        };
+        if let Some(terminal) = running {
             if let Some(prompt) = prompt {
-                self.options
-                    .terminals
-                    .paste(task_id, prompt, MAIN_TERMINAL)?;
+                self.options.terminals.paste(task_id, prompt, &terminal)?;
             }
             return self.task(task_id);
         }

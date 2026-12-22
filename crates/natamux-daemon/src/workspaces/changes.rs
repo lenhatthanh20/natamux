@@ -18,9 +18,10 @@ use natamux_git::exec::{GitError, current_branch};
 use natamux_git::file_diff::{read_file_diff, read_file_image, read_inside};
 use natamux_git::graph::{DEFAULT_LIMIT, graph_inputs, read_git_graph};
 use natamux_git::rollback::{has_commit, restore_from_snapshot, rollback_files, rollback_paths};
+use natamux_git::show::{is_hash, show_commit};
 use natamux_git::tracked::list_files;
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, ChangeStatus, FileDiff, ImageSide, MAX_FILE_BYTES,
+    BlameAnswer, ChangeStatus, CommitPatch, FileDiff, ImageSide, MAX_FILE_BYTES,
 };
 use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
 use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
@@ -384,6 +385,15 @@ impl WorkspaceService {
             read_graph(&kept, &key, &workspace, &repo_dir, fresh)
         });
         Ok(block_on(read)?)
+    }
+
+    /// What one commit of the graph changed.
+    pub fn commit_patch(&self, task_id: &str, hash: &str) -> WorkspaceResult<CommitPatch> {
+        let workspace = self.workspace_of(task_id)?;
+        if !is_hash(hash) {
+            return Err(WorkspaceError::BadRequest("Not a commit hash".into()));
+        }
+        Ok(show_commit(&workspace, hash)?)
     }
 
     pub(crate) fn drop_rollback(&self, task_id: &str) {

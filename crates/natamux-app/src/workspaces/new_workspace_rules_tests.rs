@@ -84,7 +84,7 @@ fn file(id: u64, name: &str, size: u64) -> PickedFile {
         id,
         name: name.into(),
         size,
-        path: PathBuf::from(name),
+        data: FileData::Path(PathBuf::from(name)),
     }
 }
 
@@ -372,7 +372,7 @@ fn sends_the_picked_files_as_base64_by_name() {
     let path = dir.join("notes.md");
     std::fs::write(&path, "hello").unwrap();
     let picked = PickedFile {
-        path,
+        data: FileData::Path(path),
         ..file(1, "notes.md", 5)
     };
     assert_eq!(
@@ -382,6 +382,11 @@ fn sends_the_picked_files_as_base64_by_name() {
             data: "aGVsbG8=".into(),
         }]
     );
+    let pasted = PickedFile {
+        data: FileData::Pasted(b"hello".as_slice().into()),
+        ..file(3, "pasted-image.png", 5)
+    };
+    assert_eq!(read_uploads(&[pasted]).unwrap()[0].data, "aGVsbG8=");
     let missing = file(2, "gone.md", 1);
     assert_eq!(
         read_uploads(&[missing]).unwrap_err(),

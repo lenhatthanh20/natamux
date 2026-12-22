@@ -67,7 +67,10 @@ function blockedReason(form, c, trusted) {
   if (form.singleAgent && !form.agent) return "Choose an agent for this task flow";
   const bad = modelError(form.model);
   if (bad) return bad;
-  if (!form.title.trim()) return "Enter a title";
+  const title = form.title.trim();
+  if (!title) return "Enter a title";
+  // `length`, not code points: the daemon counts a title in UTF-16 units.
+  if (title.length > MAX_TITLE) return `The title is too long: ${title.length} / ${MAX_TITLE}`;
   if (c.agentSkill && !form.skill) return "Pick a skill";
   if (c.kind !== "manual" && !form.reference.trim()) return "Enter the reference of the context";
   if (c.agentSkill && !form.agent) return "Pick an agent to run the skill";

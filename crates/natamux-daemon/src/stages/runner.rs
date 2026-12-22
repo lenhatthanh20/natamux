@@ -5,23 +5,16 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use natamux_core::events::apply::complete_event;
-use natamux_core::events::derive::enters_branch;
-use natamux_core::events::schema::validate_task_event;
-use natamux_core::js::iso_from_millis;
 use natamux_core::security::{CiMode, ci_mode};
 use natamux_core::stages::lanes::terminal_lane;
 use natamux_core::stages::terminal_lane::{runs_a_command, stage_of_terminal};
 use natamux_git::worktrees::tracks_path;
 use natamux_proto::events::task_event::{RECORD_ONLY_EVENT_TYPES, TaskEvent};
-use natamux_proto::stages::schema::{Stage, StageKind, Step};
+use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::list::TerminalLane;
 use natamux_stages::actions::{ENDS_STAGE, lane_state};
-use natamux_stages::files::{
-    archive_stage_files, exclude_stage_dir, restore_stage_files, working_dir,
-};
-use natamux_stages::paths::{PathInput, pick_path};
+use natamux_stages::files::{archive_stage_files, exclude_stage_dir, restore_stage_files};
 use natamux_store::attachments::restore_attachments;
 use natamux_store::task_files::STAGE_DIR;
 use serde_json::{Value, json};
@@ -30,9 +23,7 @@ use crate::shared::event_bus::DaemonMessage;
 use crate::stages::ci_approval::{ci_branches_of, clean_ci_refs};
 use crate::stages::errors::{StageError, StageResult};
 use crate::stages::run::{EventInput, StageRun, StageRunOptions, Work, key, step_in};
-use crate::tasks::errors::TaskError;
 use crate::tasks::helpers::position_of;
-use crate::tasks::store::Applied;
 use crate::terminals::limits::MAIN_TERMINAL;
 
 // Logged as a workspace.warning event, which shows its message.
@@ -127,6 +118,7 @@ impl StageRun {
             self.archive(task);
         }
         self.delete_ci_branch(task);
+        self.forget_failed_agent(&task.id, event);
         if event.kind == "workspace.created"
             && let Some(workspace) = &task.workspace
         {
@@ -280,6 +272,9 @@ impl StageRun {
         }
         let task = self.task(task_id)?;
         let step = self.step_of(&task)?;
+        if step.is_branch() {
+            return self.enter_first_branch(&task, states);
+        }
         for stage in step.stages() {
             if states.contains(&lane_state(&task, &step, &stage.id)) {
                 self.start_stage(&task.id, stage, cause)?;
@@ -359,73 +354,6 @@ impl StageRun {
         }
     }
 
-    /// A move into a branch takes the first path whose condition holds. The conditions are
-    /// checked here, before the move, and the event keeps the choice, so a replay of the log never
-    /// runs them.
-    pub fn with_path(&self, task_id: &str, mut input: EventInput) -> StageResult<EventInput> {
-        let task = self.task(task_id)?;
-        let steps = self.steps(&task)?;
-        let position = position_of(&task);
-        let mut probe = input.to_value();
-        if let Some(map) = probe.as_object_mut() {
-            map.insert("taskId".into(), json!(task_id));
-            map.insert("at".into(), json!(iso_from_millis(self.now())));
-        }
-        let event = validate_task_event(&probe).map_err(TaskError::Invalid)?;
-        let event = complete_event(&position, event, &steps, &Vec::new());
-        let Some(branch) = enters_branch(&position, &event, &steps) else {
-            input.payload.shift_remove("path");
-            input.payload.shift_remove("because");
-            return Ok(input);
-        };
-        // The conditions and their order come from the settings now, as names and gates do. A
-        // path whose stages are all off now still runs for a task that has it, so it is checked.
-        let current = self
-            .settings(&task)
-            .stages
-            .into_iter()
-            .find(|step| step.id() == branch.id);
-        let checked = match current {
-            Some(Step::Branch(current)) => current,
-            _ => branch.clone(),
-        };
-        self.check_path_trust(&task, &checked)?;
-        let folder = working_dir(self.data_dir(), &task.id, task.workspace.as_deref());
-        let cwd = task
-            .workspace
-            .as_ref()
-            .map_or_else(|| folder.clone(), PathBuf::from);
-        let paths = branch.paths.iter().map(|path| path.id.clone()).collect();
-        let labels = task.labels.clone();
-        let picked = pick_path(
-            &checked,
-            &PathInput {
-                folder,
-                cwd,
-                paths,
-                labels,
-            },
-            &self.options.run_command,
-        );
-        // Only the daemon picks the path. The stage stays the one the event was for, though the
-        // conditions took a while.
-        let mut payload = event.payload;
-        payload.shift_remove("path");
-        payload.shift_remove("because");
-        if let Some(path) = picked.path {
-            payload.insert("path".into(), json!(path));
-        }
-        payload.insert("because".into(), json!(picked.because));
-        input.payload = payload;
-        Ok(input)
-    }
-
-    /// An event that may end a stage, with the path it takes at a branch it enters.
-    pub fn apply_ending(&self, task_id: &str, input: EventInput) -> StageResult<Applied> {
-        let input = self.with_path(task_id, input)?;
-        self.apply(task_id, &input)
-    }
-
     /// The stage a hook from this terminal is about, and its state. None for a shell that no
     /// stage uses, where the user started an agent by hand. Part 4's hook service calls it.
     /// None also for a command stage: it is pinned to Terminal 1, but its command runs in a
@@ -437,6 +365,10 @@ impl StageRun {
     ) -> StageResult<Option<(String, TaskState)>> {
         let steps = self.steps(task)?;
         let step = step_in(task, &steps)?;
+        // No path is taken yet, so no stage of the branch runs in a terminal.
+        if step.is_branch() {
+            return Ok(None);
+        }
         let pinned = self.pinned(&task.id);
         let stage = stage_of_terminal(&steps, &step, terminal.unwrap_or(MAIN_TERMINAL), &pinned)
             .filter(|stage| !runs_a_command(stage));

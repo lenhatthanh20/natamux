@@ -1,5 +1,7 @@
 //! The watch of an agent that just started: the last text of its terminal, read for a shell that
 //! cannot find the agent, a sign-in screen, or the mark of an agent that ended with an error.
+//! Once the agent had time to come up, only that mark is looked for, in the bytes, until the agent
+//! ends or its shell closes.
 //!
 //! A watch is taken out of the map while a chunk is read, so the text work holds no lock that
 //! the output of the other terminals waits for.
@@ -11,12 +13,15 @@ use natamux_agents::sign_in::sign_in_line;
 
 use super::Job;
 use crate::agents::launch_text::{
-    failed_mark_at, last_line, not_found_in, quoted, tail, without_escapes,
+    failed_code, failed_mark_at, last_line, not_found_in, quoted, tail, without_escapes,
 };
 use crate::agents::runner::AgentLaunch;
 
 /// The last bit of text kept to join a line that came in two pieces, in UTF-16 units.
 const WATCH_TEXT_UNITS: usize = 4000;
+/// Longer than the failed mark with any exit code, in bytes.
+const MARK_BYTES: usize = 64;
+const ESC: u8 = 0x1b;
 
 pub(super) struct LaunchWatch {
     launch: AgentLaunch,
@@ -78,6 +83,7 @@ impl LaunchWatch {
             }));
         }
         let mark = failed_mark_at(&self.text)?;
+        let code = failed_code(&self.text, mark)?;
         let line = last_line(&self.text[..mark]);
         // A restored agent goes on with an old session; one it cannot find is no failure.
         Some((!launch.restored).then(|| Job::Ended {
@@ -85,7 +91,45 @@ impl LaunchWatch {
             launch: launch.clone(),
             at: self.at,
             line,
+            code,
         }))
+    }
+
+    /// As `read`, for an agent that had time to come up: only its failed mark counts now. This
+    /// runs for every chunk until the shell closes, so a chunk with no title in it is not copied.
+    pub(super) fn read_end(&mut self, data: &[u8]) -> Option<Option<Job>> {
+        // Of the text kept so far, only the start of a mark counts.
+        let kept = std::mem::take(&mut self.text);
+        let mut text = mark_start(&kept).to_string();
+        let from = if text.is_empty() { title_at(data)? } else { 0 };
+        text.push_str(&String::from_utf8_lossy(&data[from..]));
+        let mark = failed_mark_at(&text);
+        if let Some(code) = mark.and_then(|mark| failed_code(&text, mark)) {
+            return Some(code.map(|code| Job::Exited {
+                task_id: self.launch.task_id.clone(),
+                launch: self.launch.clone(),
+                code,
+            }));
+        }
+        // A mark can come in two pieces: its start is kept, and no other text.
+        self.text = mark_start(&text).to_string();
+        None
+    }
+}
+
+/// Where the first title (`ESC ]`) starts in a chunk, or an ESC at its end that may start one.
+fn title_at(data: &[u8]) -> Option<usize> {
+    let title = data.windows(2).position(|pair| pair == [ESC, b']']);
+    title.or_else(|| (data.last() == Some(&ESC)).then(|| data.len() - 1))
+}
+
+/// The end of the text where a mark may have started: its last title, when that is short.
+fn mark_start(text: &str) -> &str {
+    let title = text.rfind("\x1b]");
+    let at = title.or_else(|| text.ends_with('\x1b').then(|| text.len() - 1));
+    match at {
+        Some(at) if text.len() - at < MARK_BYTES => &text[at..],
+        _ => "",
     }
 }
 
@@ -111,6 +155,11 @@ impl Launches {
             self.0.remove(task_id);
         }
         Some(watch)
+    }
+
+    /// The shell of a terminal closed: its agent is gone, and so is the watch.
+    pub(super) fn drop_watch(&mut self, task_id: &str, terminal: &str) {
+        self.take(task_id, terminal);
     }
 
     /// Puts a watch back after a chunk. An agent started in the terminal meanwhile has a watch

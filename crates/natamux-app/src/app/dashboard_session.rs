@@ -32,6 +32,7 @@ use crate::components::label_colors;
 use crate::components::toast_rules::ToastTone;
 use crate::files::file_types::{Associations, types_text};
 use crate::tasks::task_attention::Attention;
+use crate::terminals::pane_rules::PaneLayout;
 
 /// The toast when the daemon did not get the code index switch.
 const INDEX_NOT_SAVED: &str = "The code index setting was not saved. Try again.";
@@ -74,6 +75,15 @@ impl Dashboard {
     pub fn set_terminal_font(&mut self, font: Option<Value>, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.terminal_font = font);
         appearance::apply(&self.view, cx);
+    }
+
+    /// The user's list of the Agents grid; None goes back to the default list.
+    pub fn set_agent_panes(&mut self, ids: Option<Vec<String>>, cx: &mut Context<Self>) {
+        self.update_view(cx, |view| view.agent_panes = ids);
+    }
+
+    pub fn set_pane_layout(&mut self, layout: PaneLayout, cx: &mut Context<Self>) {
+        self.update_view(cx, |view| view.pane_layout = layout);
     }
 
     /// The font size and line height of the code views and the diff (Settings > Editor > Font).
@@ -265,14 +275,48 @@ impl Dashboard {
     /// The notify of the dashboard's own state (filter, sort, open task, view state, settings,
     /// toasts): views that read it draw again.
     pub(super) fn touch_view(&mut self, cx: &mut Context<Self>) {
+        self.remember_task(cx);
         self.data.gens.bump(Part::View);
         cx.notify();
     }
 
     /// A key move or a click picked a task: only what shows the selection draws again.
     pub(super) fn touch_selection(&mut self, cx: &mut Context<Self>) {
+        self.remember_task(cx);
         self.data.gens.bump(Part::Selection);
         cx.notify();
+    }
+
+    /// Keeps the open and the selected task for the next start. Until those of the last run are
+    /// back, there is nothing newer to keep.
+    fn remember_task(&mut self, cx: &mut Context<Self>) {
+        let view = &mut self.view;
+        let same = view.open_task == self.open_task && view.selected_task == self.selected;
+        if self.resume || same {
+            return;
+        }
+        view.open_task = self.open_task.clone();
+        view.selected_task = self.selected.clone();
+        self.save_view(cx);
+    }
+
+    /// The first task list came: the task open and the one selected when the app quit show again.
+    pub(super) fn resume_task(&mut self, cx: &mut Context<Self>) {
+        if !self.data.loaded || !std::mem::take(&mut self.resume) || self.agents_open {
+            return;
+        }
+        let known = |id: &Option<String>| id.clone().filter(|id| self.data.task(id).is_some());
+        let open = known(&self.view.open_task);
+        let selected = known(&self.view.selected_task);
+        if let Some(id) = open {
+            // `open` closes Settings, which the user may have opened before the list came.
+            let settings = self.settings.take();
+            self.open(&id, cx);
+            self.settings = settings;
+        }
+        if selected.is_some() {
+            self.select(selected, cx);
+        }
     }
 
     /// A panel edge moved: only what reads the widths draws again, and the file is written

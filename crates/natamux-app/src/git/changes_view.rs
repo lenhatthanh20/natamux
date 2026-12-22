@@ -392,7 +392,7 @@ impl ChangesView {
         self.message.clone()
     }
 
-    pub(super) fn editing(&self, window: &Window, cx: &App) -> bool {
+    pub fn editing(&self, window: &Window, cx: &App) -> bool {
         let focused = |editor: &Option<TextBox>| {
             editor
                 .as_ref()
