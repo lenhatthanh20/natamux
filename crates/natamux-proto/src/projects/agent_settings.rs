@@ -1,5 +1,7 @@
 //! The `agents` part of a project's settings.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 /// An idle agent that no one looks at pauses after this many minutes when the project sets none.
@@ -41,6 +43,9 @@ pub struct AgentSettings {
     pub subtask_quiet_minutes: Option<u64>,
     #[serde(default)]
     pub subtask_review_notice: bool,
+    /// Names of the user's own programs that run a known agent, each with that agent's id.
+    #[serde(default)]
+    pub programs: BTreeMap<String, String>,
 }
 
 fn auto() -> String {
@@ -58,6 +63,7 @@ impl Default for AgentSettings {
             subtask_idle_minutes: None,
             subtask_quiet_minutes: None,
             subtask_review_notice: false,
+            programs: BTreeMap::new(),
         }
     }
 }

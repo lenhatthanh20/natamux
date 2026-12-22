@@ -148,7 +148,7 @@ Files, git, GitHub, terminals and templates.
 | `GET /tasks/:id/file?path=<file>` | One file of the worktree: `{ path, text, binary, tooLarge, version }` |
 | `PUT /tasks/:id/file?path=<file>` | Save a file that exists `{ text }`, with the `version` you read in `If-Match`. Answers 409 when the file changed since |
 | `POST /tasks/:id/agent/message` | Paste a comment into the agent's terminal `{ text }`. Answers 400 when no agent runs there |
-| `POST /tasks/:id/questions` | A subtask asks its parent `{ message, to: "parent", escalate?, terminal?, stage? }`: `{ question: { id } }`, status 201. `message` is 1 to 2000 characters. Answers 409 when the task has no parent |
+| `POST /tasks/:id/questions` | A subtask asks its parent `{ message, to: "parent", escalate?, terminal?, stage? }`: `{ question: { id }, held? }`, status 201. `held` is why the parent does not get it at once, such as `running` or `unsent-text`. `message` is 1 to 2000 characters. Answers 409 when the task has no parent |
 | `POST /tasks/:id/answers` | Answer a question of a subtask of this task `{ question, answer }`: `{ answered, by }`. `answer` is 1 to 4000 characters. The first answer wins: a later one answers `answered: false` and who answered (`parent`, `owner` or `terminal`). Answers 404 for an unknown question |
 | `POST /tasks/:id/tell` | Queue a message `{ text }` for the agent of this subtask: `{ queued: true }`, status 201. `text` is 1 to 4000 characters. It is typed at the next idle of the agent. Answers 409 when the task is no subtask, or is done or cancelled |
 | `POST /tasks/:id/cancel` | Cancel this subtask: `{ task }`. Answers 409 when the task is no subtask, or is done or cancelled already |

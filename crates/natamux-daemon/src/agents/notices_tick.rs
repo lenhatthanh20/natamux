@@ -1,5 +1,5 @@
 //! The one-minute tick of the typing queue: a subtask that may be stalled sends no event, so its
-//! parent is tried again as time passes (docs/design-delegation.md, section 3.8).
+//! parent is tried again as time passes (docs/design-delegation.md, section 3.9).
 
 use std::sync::Arc;
 

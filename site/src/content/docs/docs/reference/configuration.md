@@ -337,6 +337,7 @@ The issue gets the task title. Its body is the spec, or the task notes without o
 | `subtaskQuietMinutes` | whole number, `0` to 1440 | `0` (off) | Tell the parent's agent when a running subtask showed no sign of life for this many minutes. |
 | `subtaskReviewNotice` | `true` or `false` | `false` | Tell the parent's agent when a subtask waits for your review. |
 | `waitForMergedSubtasks` | `true` or `false` | `false` | The next agent stage of a parent task also waits while the pull request of a done subtask is open. It goes on when Natamux sees that the pull request is merged or closed, which needs the app to be connected. To let a waiting parent go on without that, turn this off and start the stage. See [When the parent goes on](/docs/guides/delegation/#when-the-parent-goes-on). |
+| `programs` | object of program name to agent id | none | Programs of your own that run a known agent, such as `{ "my-claude": "claude-code" }`. When you start one by hand in a terminal, Natamux treats it as that agent, so it types [notices](/docs/guides/delegation/) to it. The id is a built-in agent, and the name cannot be a shell. |
 
 The flag of each agent in `auto`:
 

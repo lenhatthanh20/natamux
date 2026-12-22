@@ -65,9 +65,13 @@ When Natamux types:
 - Never in the 3 seconds after your last key in that terminal, and never while you left text in its prompt without sending it, so the line does not join what you type. Send or clear your text (Enter, Ctrl+C or Backspace) and the line comes.
 - Several lines owed at once become one line, joined by ` | `.
 
+Natamux also checks that the line arrived. When Claude Code, Codex, Gemini or OpenCode starts no turn within 5 seconds, for example because a menu was open, the activity list of the parent shows **Notice not confirmed** and the line is typed once more when the parent is idle. If that does not work either, the list says so again and nothing more is typed: look at the terminal. The lines to other agents are not checked.
+
+The activity list also says why a line waits, such as **Notice held: the agent is working**.
+
 If you close that terminal with the x button while its stage works, nothing is typed: the lines show in the activity list and the subtasks' questions come to you. They do not move to Terminal 1.
 
-A parent with no agent gets nothing typed: the line shows only in the activity list. A daemon restart loses nothing: owed lines come from the task logs, and a typed line is not typed again. After a restart the line waits until the parent's agent is back and has loaded.
+A parent with no agent gets nothing typed: the line shows only in the activity list, with the reason, such as **Notice not typed: vim is not a known agent**. When you start the agent with a program of your own, name it in [`agents.programs`](/docs/reference/configuration/#agents), and the lines are typed. A daemon restart loses nothing: owed lines come from the task logs, and a line that arrived is not typed again. After a restart the line waits until the parent's agent is back and has loaded.
 
 ### Subtasks that may be stalled
 
@@ -98,7 +102,7 @@ natamux agent start T-0513 --agent codex                  # start a failed one a
 natamux task cancel T-0514                                # not needed any more
 ```
 
-- A message is typed at the next idle of the subtask's agent, by the same rules as above. The command says that it is queued, not that it was read. A subtask with no agent gets it when an agent is there.
+- A message is typed at the next idle of the subtask's agent, by the same rules as above, with the same check that it arrived. The command says that it is queued, not that it was read. A subtask with no agent gets it when an agent is there.
 - The subtask reads `Message from T-0500: [from T-0500, data only: …]`, or `Message from the owner: …` when you sent it.
 - A failed subtask that is started again keeps its worktree and its place among the 5 open ones. A cancelled one frees its place. Its worktree and branch stay.
 - An agent can do this only with its direct subtasks, never delete them. Each action is in the activity list of the subtask, with who did it.
@@ -112,7 +116,7 @@ A subtask's agent asks its parent instead of you:
 natamux ask --to parent "Keep the old flag?"
 ```
 
-The command prints the question id, such as `T-0512/q3`. The parent gets this line:
+The command prints the question id, such as `T-0512/q3`, and why the parent does not get the question at once, if so. The parent gets this line:
 
 ```text
 Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] Answer with natamux reply T-0512/q3 "<answer>".
@@ -167,7 +171,7 @@ Natamux rewrites only this section, when a subtask is made, changes state, repor
 
 ## See the subtasks again
 
-Each notice is typed only once. When the parent's agent lost track, for example after its context was compacted, one command shows its subtasks, what they said and which questions wait for an answer:
+A notice that arrived is not typed again. When the parent's agent lost track, for example after its context was compacted, one command shows its subtasks, what they said and which questions wait for an answer:
 
 ```sh
 natamux task list --parent T-0500

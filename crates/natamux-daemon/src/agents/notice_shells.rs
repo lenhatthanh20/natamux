@@ -12,12 +12,14 @@ use natamux_proto::stages::schema::Step;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::lane_state;
 use natamux_stages::notice_terminal::recorded_terminal_of_parent;
-use natamux_stages::notices::{AgentHere, NOTICE_TYPED, agent_here};
+use natamux_stages::notices::{AgentHere, agent_here};
 use serde_json::Value;
 
+use crate::agents::generic_signals::has_hooks;
 use crate::agents::notices::{NoticeShells, NoticeTasks, Receiver};
 use crate::agents::question_rules::ParentReach;
 use crate::stages::runner::StageRunner;
+use crate::stages::shells::is_shell;
 use crate::tasks::service::TaskService;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::terminals::open_shells::OpenShells;
@@ -158,6 +160,19 @@ impl NoticeShells for MainShells {
         let woken = self.stages.run.wake_paused(task_id, terminal, line);
         woken.map_err(|error| error.to_string())
     }
+
+    /// Only for agents whose prompt hook ran in a real session: with a hook that never comes, each
+    /// line would be typed twice.
+    fn tells_prompts(&self, task_id: &str, terminal: &str) -> bool {
+        let agent = self.stages.run.agent_in(task_id, terminal);
+        agent.is_some_and(|agent| has_hooks(&agent))
+    }
+
+    fn program(&self, task_id: &str, terminal: &str) -> Option<String> {
+        let program = self.terminals.foreground(task_id, terminal)?;
+        let name = program.rsplit(['/', '\\']).next().unwrap_or(&program);
+        (!is_shell(name)).then(|| name.to_string())
+    }
 }
 
 impl NoticeTasks for TaskService {
@@ -177,9 +192,9 @@ impl NoticeTasks for TaskService {
         self.list_events(task_id).unwrap_or_default()
     }
 
-    fn record(&self, task_id: &str, payload: Value) -> Result<(), String> {
+    fn record(&self, task_id: &str, kind: &str, payload: Value) -> Result<(), String> {
         // The app reads `updated_at` as the last activity and a finished task's end time.
-        let logged = self.record_note(task_id, NOTICE_TYPED, payload, "system");
+        let logged = self.record_note(task_id, kind, payload, "system");
         logged.map(|_| ()).map_err(|error| error.to_string())
     }
 }

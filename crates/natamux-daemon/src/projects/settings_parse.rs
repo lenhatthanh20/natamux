@@ -256,6 +256,9 @@ pub fn settings_json(settings: &ProjectSettings) -> Value {
     if settings.agents.subtask_review_notice {
         agents.insert("subtaskReviewNotice".into(), json!(true));
     }
+    if !settings.agents.programs.is_empty() {
+        agents.insert("programs".into(), json!(settings.agents.programs));
+    }
     let mut json = json!({
         "stages": stages,
         "context": { "sources": sources },

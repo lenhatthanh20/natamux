@@ -4,10 +4,11 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use natamux_core::js::parse_iso_millis;
 use natamux_proto::tasks::task::TaskState;
+use natamux_stages::notice_delivery::{NOTICE_HELD, NOTICE_UNCONFIRMED};
 use serde_json::json;
 
 use super::super::tests::{CHILD, Fixture, PARENT, fixture};
-use super::super::{AgentHere, NoticeOptions, NoticeShells, NoticeTasks};
+use super::super::{AgentHere, NoticeOptions, NoticeShells, NoticeTasks, guard};
 use super::*;
 
 const MINUTE_MS: u64 = 60_000;
@@ -67,6 +68,21 @@ fn an_idle_subtask_is_told_once_with_no_event_and_not_again_after_a_restart() {
 }
 
 #[test]
+fn a_stall_notice_with_no_turn_is_typed_once_more_and_then_no_more() {
+    let f = fixture();
+    *guard(&f.shells.hooks) = true;
+    let (queue, time) = queue_with_stalls(&f);
+    f.moved(CHILD, TaskState::Idle, "agent.finished");
+    minutes_pass(&f, &time, 15);
+    assert_eq!(f.pasted().len(), 1);
+    minutes_pass(&f, &time, 5);
+    assert_eq!(f.pasted().len(), 2);
+    let told = f.told_in(PARENT, NOTICE_UNCONFIRMED, "again");
+    assert_eq!(told, [json!(true), json!(false)]);
+    queue.stop();
+}
+
+#[test]
 fn a_stopped_queue_ticks_no_more() {
     let f = fixture();
     let (queue, time) = queue_with_stalls(&f);
@@ -101,6 +117,8 @@ fn a_message_waits_while_the_subtask_has_no_agent() {
     f.tasks.append(CHILD, "task.messaged", message);
     f.moved(CHILD, TaskState::Idle, "agent.finished");
     assert!(f.hows(CHILD).is_empty());
+    let held = f.told_in(CHILD, NOTICE_HELD, "reason");
+    assert_eq!(held, [json!("no-agent")]);
 
     f.agent(CHILD, AgentHere::Running);
     f.moved(CHILD, TaskState::Idle, "agent.finished");

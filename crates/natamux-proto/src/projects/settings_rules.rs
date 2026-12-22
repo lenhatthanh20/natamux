@@ -7,6 +7,8 @@ use std::ops::RangeInclusive;
 use serde_json::{Map, Value};
 
 use super::agent_settings::{ASK_PARENT_MINUTES, PAUSE_IDLE_MINUTES, SUBTASK_STALL_MINUTES};
+use crate::agents::start::LAUNCHABLE_AGENTS;
+use crate::terminals::list::SHELL_PROGRAMS;
 
 /// The first problem line of the settings in `raw` that is not about `stages`, or None.
 pub fn other_settings_problem(raw: &Map<String, Value>) -> Option<String> {
@@ -62,6 +64,7 @@ pub fn other_settings_problem(raw: &Map<String, Value>) -> Option<String> {
             "agents.subtaskReviewNotice",
             &mut found,
         );
+        agent_programs(agents.get("programs"), &mut found);
     }
     if let Some(git) = object(raw.get("git"), "git", &mut found) {
         branch_name(git.get("branchName"), &mut found);
@@ -155,6 +158,23 @@ fn minutes(
         let zero = if off { "0 (off) or " } else { "" };
         let (first, last) = (range.start(), range.end());
         found.push(format!("{path}: {zero}{first} to {last}"));
+    }
+}
+
+/// `agents.programs`: program names, each with the id of a built-in agent. A shell is refused: a
+/// line typed to an "agent" there would run as a command.
+fn agent_programs(value: Option<&Value>, found: &mut Vec<String>) {
+    let path = "agents.programs";
+    for (name, agent) in object(value, path, found).into_iter().flatten() {
+        let path = format!("{path}.{name}");
+        let base = name.trim().rsplit(['/', '\\']).next().unwrap_or("");
+        let base = base.to_lowercase();
+        let stem = base.trim_end_matches(".exe");
+        let mut shells = SHELL_PROGRAMS.iter();
+        if stem.is_empty() || shells.any(|shell| shell.trim_end_matches(".exe") == stem) {
+            found.push(format!("{path}: Not the name of an agent's program"));
+        }
+        one_of(Some(agent), &path, &LAUNCHABLE_AGENTS, found);
     }
 }
 

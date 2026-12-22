@@ -11,6 +11,7 @@ pub mod agents {
 }
 pub mod events {
     pub mod kind;
+    pub mod notice_reason;
     pub mod task_event;
 }
 pub mod projects {

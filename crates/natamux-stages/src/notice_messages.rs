@@ -5,15 +5,16 @@ use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::Task;
 
 use crate::data_frame::data_frame;
+use crate::notice_delivery::Lines;
 use crate::notice_pieces::{of_kind, text_of};
-use crate::notices::{Owed, Piece, listed};
+use crate::notices::{Owed, Piece};
 
 pub const MESSAGED: &str = "task.messaged";
 
-/// Adds the messages that no `notice.typed` of the subtask lists. The `seq` of the event makes the
+/// Adds the messages that no line told the subtask. The `seq` of the event makes the
 /// id, so two messages never share one.
 pub fn add_messages(owed: &mut Owed, subtask: &Task, events: &[StoredEvent]) {
-    let seen = listed(events, "messages");
+    let seen = Lines::of(events).listed("messages");
     for stored in of_kind(events, MESSAGED) {
         let id = format!("{}/m{}", subtask.id, stored.seq);
         let Some(text) = text_of(stored, "text").filter(|_| !seen.contains(&id)) else {

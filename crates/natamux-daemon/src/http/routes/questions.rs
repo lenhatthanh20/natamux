@@ -81,7 +81,15 @@ async fn ask(state: Arc<AppState>, id: String, body: Option<Value>, by_agent: bo
     };
     run(StatusCode::CREATED, move || {
         let question = state.questions.ask(&id, ask)?;
-        Ok(json!({ "question": { "id": question } }))
+        let mut body = json!({ "question": { "id": &question } });
+        let task = state.tasks.get_task(&id).ok();
+        let parent = task.and_then(|task| task.parent_id);
+        // Why the parent's agent does not get the line at once.
+        let held = parent.and_then(|parent| state.notices.held_now(&parent, &question));
+        if let Some(reason) = held {
+            body["held"] = json!(reason);
+        }
+        Ok(body)
     })
     .await
 }

@@ -380,6 +380,7 @@ pub(super) fn hook_services(
     let seen = Arc::clone(&usage);
     let changed = Arc::clone(&cells.workspaces);
     let (idle, gone) = (Arc::clone(&cells.idle), Arc::clone(&cells.gone));
+    let notices = Arc::clone(&cells.notices);
     let launches = stages.clone();
     let hooks = Arc::new(HookService::new(
         store.tasks.clone(),
@@ -404,6 +405,11 @@ pub(super) fn hook_services(
                     }
                     if let Some(gone) = gone.get() {
                         gone.note_hook(task, terminal);
+                    }
+                    if signal == Signal::Prompt
+                        && let Some(notices) = notices.get()
+                    {
+                        notices.note_prompt(task, terminal);
                     }
                 },
             )),

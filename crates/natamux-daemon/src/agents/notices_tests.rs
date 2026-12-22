@@ -53,6 +53,9 @@ pub(super) struct FakeShells {
     pub(super) recorded: Mutex<Vec<(String, Option<String>)>>,
     /// The state a receiver terminal decides on, by `at`; else the task state.
     pub(super) lane_states: Mutex<HashMap<String, TaskState>>,
+    /// The agents have hooks that tell of each prompt.
+    pub(super) hooks: Mutex<bool>,
+    pub(super) program: Mutex<Option<String>>,
 }
 
 impl NoticeShells for FakeShells {
@@ -102,6 +105,14 @@ impl NoticeShells for FakeShells {
         }
         guard(&self.woken).push((at(task_id, terminal), line.into()));
         Ok(true)
+    }
+
+    fn tells_prompts(&self, _: &str, _: &str) -> bool {
+        *guard(&self.hooks)
+    }
+
+    fn program(&self, _: &str, _: &str) -> Option<String> {
+        guard(&self.program).clone()
     }
 }
 
@@ -166,8 +177,8 @@ impl NoticeTasks for FakeTasks {
         guard(&self.logs).get(task_id).cloned().unwrap_or_default()
     }
 
-    fn record(&self, task_id: &str, payload: Value) -> Result<(), String> {
-        self.append(task_id, NOTICE_TYPED, payload);
+    fn record(&self, task_id: &str, kind: &str, payload: Value) -> Result<(), String> {
+        self.append(task_id, kind, payload);
         Ok(())
     }
 }

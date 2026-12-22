@@ -1,8 +1,8 @@
-//! The notices of a subtask that may be stalled (docs/design-delegation.md, section 3.8): it
+//! The notices of a subtask that may be stalled (docs/design-delegation.md, section 3.9): it
 //! ended its turn without `natamux done`, waits at a review gate, or is quiet for long. A guess,
 //! so each is off by default, says that it is not confirmed, and comes once per stretch.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 use natamux_core::js::parse_iso_millis;
 use natamux_proto::events::task_event::{RECORD_ONLY_EVENT_TYPES, StoredEvent};
@@ -14,7 +14,8 @@ use serde_json::Value;
 
 use crate::actions::lane_state;
 use crate::ci::stages_waiting_for_ci;
-use crate::notices::{Owed, Piece, last_pairs, open_questions};
+use crate::notice_delivery::Lines;
+use crate::notices::{Owed, Piece, open_questions};
 
 /// Background or scheduled work holds a notice for at most this long.
 const HOLD_MINUTES: u64 = 60;
@@ -57,13 +58,10 @@ pub fn add_stalls(
     clock: StallClock,
     settings: &dyn Fn(&Task) -> StallSettings,
 ) {
-    let told: BTreeMap<String, u64> = last_pairs(parent_events)
-        .into_iter()
-        .filter_map(|(id, pair)| Some((id, pair.stalled?)))
-        .collect();
+    let lines = Lines::of(parent_events);
     for (task, events) in subtasks {
         let turn = turn_of(events);
-        let mut stalled = told.get(&task.id).copied().filter(|told| *told == turn);
+        let mut stalled = lines.stall_told(&task.id, turn).then_some(turn);
         if stalled.is_none()
             && let Some(text) = stall_text(task, events, clock, settings(task))
         {

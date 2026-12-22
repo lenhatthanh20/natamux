@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::notice_delivery::NOTICE_UNCONFIRMED;
 use crate::notices::tests::{on, subtask};
 use crate::notices::{owed_for_parent, typed_payload};
 
@@ -91,6 +92,25 @@ fn a_stretch_is_told_once_and_a_new_turn_arms_it_again() {
     events.push(on(4, "agent.resumed", json!({})));
     events.push(on(5, "agent.finished", json!({})));
     assert_eq!(stalls(&told, &task, &events, 99, ON).0.len(), 1);
+}
+
+/// Background work moves the mark of the subtask but not its turn: the count stays.
+#[test]
+fn a_stall_notice_in_a_lost_line_is_owed_once_more_and_then_no_more() {
+    let task = at_work(TaskState::Running);
+    let mut events = vec![on(2, "agent.resumed", json!({}))];
+    let (_, first) = stalls(&[], &task, &events, 30, ON);
+    let mut told = vec![
+        on(9, "notice.typed", first.clone()),
+        on(10, NOTICE_UNCONFIRMED, json!({})),
+    ];
+    events.push(on(3, "agent.waiting", json!({})));
+    let (lines, second) = stalls(&told, &task, &events, 31, ON);
+    assert_eq!(lines.len(), 1);
+    assert_ne!(first["subtasks"], second["subtasks"]);
+    told.push(on(11, "notice.typed", second));
+    told.push(on(12, NOTICE_UNCONFIRMED, json!({})));
+    assert!(stalls(&told, &task, &events, 32, ON).0.is_empty());
 }
 
 /// A line about another subtask lists the idle one too: that is not the stall notice.
