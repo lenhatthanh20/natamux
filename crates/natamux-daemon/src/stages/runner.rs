@@ -139,6 +139,7 @@ impl StageRun {
         if event.kind == "stage.reopened" {
             self.end_left_shells(task);
         }
+        self.follow_slot_task(task, event, moved);
         if moved {
             self.start_in_background(&task.id, &[TaskState::Ready], Some(event.clone()));
         } else if event.kind == "agent.resumed" && event.source != "agent" {

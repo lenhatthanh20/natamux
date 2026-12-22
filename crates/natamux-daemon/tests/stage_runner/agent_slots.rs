@@ -15,14 +15,36 @@ use crate::subtasks::{finish, fixture, start};
 /// One agent may work: the first task has it, the second one waits.
 fn one_works_one_waits(f: &Fixture) -> (Task, Task) {
     f.settings.lock().unwrap().agents.max_running_agents = Some(1);
-    let made = |title: &str| {
-        let task = f.created(json!({ "title": title, "agent": "claude-code" }));
-        f.with_workspace(&task.id);
-        start(f, &task.id);
-        f.settle();
-        f.task(&task.id)
-    };
-    (made("First"), made("Second"))
+    (started(f, "First"), started(f, "Second"))
+}
+
+fn started(f: &Fixture, title: &str) -> Task {
+    let task = f.created(json!({ "title": title, "agent": "claude-code" }));
+    f.with_workspace(&task.id);
+    start(f, &task.id);
+    f.settle();
+    f.task(&task.id)
+}
+
+/// The agent of the task ends its turn, so its slot is free.
+fn turn_ends(f: &Fixture, id: &str) {
+    let ended = json!({ "stage": "implement" });
+    ev(f, id, "agent", "agent.finished", ended);
+    f.settle();
+}
+
+fn block(f: &Fixture, id: &str) {
+    ev(f, id, "human", "task.blocked", json!({}));
+    assert_eq!(f.task(id).state, TaskState::Blocked);
+}
+
+/// The task is ready again, by `kind`, and its stage starts, as there is a free slot.
+fn ready_again_starts(f: &Fixture, id: &str, kind: &str, payload: Value) {
+    ev(f, id, "human", kind, payload);
+    f.settle();
+    let task = f.task(id);
+    assert_eq!(task.state, TaskState::Running, "{kind}");
+    assert!(task.slot_stages.is_empty(), "{kind}");
 }
 
 fn slot_waits(f: &Fixture, id: &str) -> Vec<Value> {
@@ -51,15 +73,67 @@ fn a_stage_waits_for_a_free_slot_and_says_why() {
     assert!(!first.waits_for_slot());
 
     // An agent that ended its turn leaves its slot, so a parent never blocks its subtasks.
-    let ended = json!({ "stage": "implement" });
-    ev(&f, &first.id, "agent", "agent.finished", ended);
-    f.settle();
+    turn_ends(&f, &first.id);
 
     let second = f.task(&second.id);
     assert_eq!(second.state, TaskState::Running);
     assert!(second.slot_stages.is_empty());
     assert_eq!(f.ptys().len(), 2);
     assert_eq!(slot_waits(&f, &second.id).len(), 1);
+}
+
+/// Regression test: the slot came free while the task was blocked. After the unblock it said that
+/// it waits for a slot for good, and nothing started it.
+#[test]
+fn a_blocked_task_that_waited_for_a_slot_starts_once_it_is_ready_again() {
+    for (kind, payload) in [
+        ("task.unblocked", json!({})),
+        ("state.overridden", json!({ "to": "ready" })),
+    ] {
+        let f = fixture();
+        let (first, second) = one_works_one_waits(&f);
+        block(&f, &second.id);
+        turn_ends(&f, &first.id);
+        assert_eq!(f.task(&second.id).state, TaskState::Blocked);
+
+        ready_again_starts(&f, &second.id, kind, payload);
+        assert_eq!(f.ptys().len(), 2);
+    }
+}
+
+#[test]
+fn a_blocked_task_leaves_the_free_slot_to_the_next_one() {
+    let f = fixture();
+    let (first, second) = one_works_one_waits(&f);
+    let third = started(&f, "Third");
+    assert!(third.waits_for_slot());
+    block(&f, &second.id);
+
+    turn_ends(&f, &first.id);
+    assert_eq!(f.task(&third.id).state, TaskState::Running);
+
+    // No slot is free now: the task waits, and says so.
+    ev(&f, &second.id, "human", "task.unblocked", json!({}));
+    f.settle();
+    assert!(f.task(&second.id).waits_for_slot());
+
+    turn_ends(&f, &third.id);
+    assert_eq!(f.task(&second.id).state, TaskState::Running);
+}
+
+#[test]
+fn a_task_that_was_blocked_over_a_restart_starts_after_its_unblock() {
+    let mut f = fixture();
+    let (first, second) = one_works_one_waits(&f);
+    block(&f, &second.id);
+    f.runner.stop();
+    finish(&f, &first.id);
+    restart(&mut f, &second.id, &[]);
+    f.runner.run.resume_agents();
+    f.settle();
+    assert_eq!(f.task(&second.id).state, TaskState::Blocked);
+
+    ready_again_starts(&f, &second.id, "task.unblocked", json!({}));
 }
 
 #[test]
@@ -102,9 +176,7 @@ fn a_failed_stage_that_waited_for_a_slot_before_goes_on_at_once() {
     run.start_by_hand(&second.id, "claude-code", None, None)
         .unwrap();
     assert!(run.waits_for_slot(&second.id));
-    let ended = json!({ "stage": "implement" });
-    ev(&f, &first.id, "agent", "agent.finished", ended);
-    f.settle();
+    turn_ends(&f, &first.id);
     assert_eq!(f.task(&second.id).state, TaskState::Running);
     let failed = json!({ "stage": "implement", "sessionId": "s-1" });
     ev(&f, &second.id, "agent", "agent.failed", failed);
@@ -188,9 +260,7 @@ fn by_hand(f: &Fixture, id: &str, pick: Pick<'_>) {
 
 /// The slot comes free: `agent` starts on Implement, as the pick for it, with no words of Codex.
 fn starts_the_pick(f: &Fixture, first: &str, child: &str, agent: &str) {
-    let ended = json!({ "stage": "implement" });
-    ev(f, first, "agent", "agent.finished", ended);
-    f.settle();
+    turn_ends(f, first);
 
     assert_eq!(f.task(child).state, TaskState::Running);
     let launched = payloads_of(f, child, "agent.launched");

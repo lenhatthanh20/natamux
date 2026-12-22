@@ -228,6 +228,30 @@ impl StageRun {
         self.start_waiting_for_slot();
     }
 
+    /// Keeps the list of the waiting tasks in step with an event of one.
+    pub(super) fn follow_slot_task(&self, task: &Task, event: &TaskEvent, moved: bool) {
+        if moved {
+            // The move starts the stage itself, with its cause: a second start could come first and
+            // lose the reason of a send back. With no free slot it waits again.
+            self.slots.lock().waiting.remove(&task.id);
+        } else if event.source != "system" && self.slot_stage_ready(task) {
+            // An unblock starts nothing by itself, and a restart while blocked forgot the wait. Not
+            // for the daemon's own events: a start that fails must not try again without end.
+            self.slots.lock().waiting.insert(task.id.clone());
+        }
+    }
+
+    /// Whether a stage that waits for a slot can start: not while the task is blocked.
+    fn slot_stage_ready(&self, task: &Task) -> bool {
+        !task.slot_stages.is_empty()
+            && self.step_of(task).is_ok_and(|step| {
+                step.stages().iter().any(|stage| {
+                    task.slot_stages.contains(&stage.id)
+                        && lane_state(task, &step, &stage.id) == TaskState::Ready
+                })
+            })
+    }
+
     /// Starts the stages that wait for a slot, as many as there are free ones.
     pub(super) fn start_waiting_for_slot(&self) {
         let ids: Vec<String> = self.slots.lock().waiting.iter().cloned().collect();
@@ -236,8 +260,11 @@ impl StageRun {
         }
         let limit_of = |id: String| {
             let task = self.task(&id).ok().filter(|task| !task.state.is_finished());
+            let ready = task
+                .as_ref()
+                .is_some_and(|task| self.slot_stage_ready(task));
             let limit = task.map(|task| self.settings(&task).agents.running_agents_limit());
-            (id, limit)
+            (id, limit, ready)
         };
         let waiting: Vec<_> = ids.into_iter().map(limit_of).collect();
         let mut lanes = self.lanes_at_work();
@@ -245,12 +272,13 @@ impl StageRun {
         {
             let mut slots = self.slots.lock();
             lanes.extend(slots.starting.iter().cloned());
-            for (id, limit) in waiting {
+            for (id, limit, ready) in waiting {
                 let Some(limit) = limit else {
                     slots.waiting.remove(&id);
                     continue;
                 };
-                if limit.is_some_and(|limit| lanes.len() + free.len() >= limit) {
+                // One that cannot start keeps its wait and leaves the slot to the next task.
+                if !ready || limit.is_some_and(|limit| lanes.len() + free.len() >= limit) {
                     continue;
                 }
                 if slots.waiting.remove(&id) {
