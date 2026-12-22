@@ -91,12 +91,7 @@ pub fn create_task_input(value: Option<&Value>) -> Result<Map<String, Value>, Zo
             string(Some(v), &path("parentId"), &TASK_ID, issues).map(Value::from)
         });
         put(out, "parentId", parent);
-        // Who made the subtask; the daemon uses it only with a parent.
-        if let Some(terminal) = map.get("terminal") {
-            let rule = [Rule::Regex(TERMINAL)];
-            let value = string(Some(terminal), &path("terminal"), &rule, issues);
-            put(out, "terminal", value.map(Value::from));
-        }
+        maker_fields(map, out, issues);
         let repo = nullable(map.get("repo"), |v| {
             string(Some(v), &path("repo"), &REPO_ID, issues).map(Value::from)
         });
@@ -108,6 +103,21 @@ pub fn create_task_input(value: Option<&Value>) -> Result<Map<String, Value>, Zo
             Some(each) => put(out, "context", task_context(each, &path("context"), issues)),
         }
     })
+}
+
+/// The terminal that made the subtask, and the key its maker gave it. The daemon uses them only
+/// with a parent.
+fn maker_fields(map: &Map<String, Value>, out: &mut Map<String, Value>, issues: &mut Issues) {
+    if let Some(terminal) = map.get("terminal") {
+        let rule = [Rule::Regex(TERMINAL)];
+        let value = string(Some(terminal), &[json!("terminal")], &rule, issues);
+        put(out, "terminal", value.map(Value::from));
+    }
+    if let Some(key) = map.get("key") {
+        let rules = [Rule::Min(1), Rule::Max(100)];
+        let value = string(Some(key), &[json!("key")], &rules, issues);
+        put(out, "key", value.map(Value::from));
+    }
 }
 
 /// `updateTaskInputSchema`: partial and strict; only the keys sent.

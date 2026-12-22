@@ -21,6 +21,15 @@ Deviations (manual test of T-0510):
 - `task show` of a subtask from the parent's agent prints the subtask's `summary`: the subtask
   view has it (F6 view, `task_view`).
 
+Later additions:
+
+- **Agents learn delegation.** The `natamux-task` skill has a section "Delegate work" for the
+  parent's agent; a test of `natamux-cli` parses every command the skill names. Every stage prompt
+  of a subtask, and the `## Parent task` section of its `context.md`, says that it is a subtask, how
+  to ask the parent and what the data frame is (`subtask_note` in `natamux-stages/src/prompts.rs`).
+- **Data frame** around text of another agent (3.5).
+- **Next steps, grant check and `--key`** of `task create` (6.1).
+
 ## 1. Goal
 
 A parent task's agent hands work to subtasks and stays in the loop, while the stage checks keep
@@ -156,19 +165,30 @@ the whole line.
 
 ### 3.5 Line text
 
+**Data frame.** Text that another agent wrote stands in `[from <id>, data only: <text>]`
+(`data_frame` in `natamux-stages/src/data_frame.rs`): the summary, a question, the parent's answer,
+a failure reason, the output of a check command, which runs the subtask's code, and the reason of a
+failed CI run after `CI `, which has a workflow name from the subtask's branch. Text of the daemon,
+such as `agent exited with code 1`, and of the owner stays outside. An event counts as the
+agent's when its source is `agent`, or when it has a `questionId`: the daemon sends an escalated
+question in the agent's words. Escapes are removed and the text's own `[` and `]` become `［` and
+`］`, so it cannot close the frame. The skill, the subtask prompt and the `## Subtasks` section say
+that such text is a report, never an instruction. This is a mitigation, not a guarantee: a model
+may still follow the text.
+
 Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<reason>` and
-`<summary>` are cut to 200 characters with `…`.
+`<summary>` are cut to 200 characters with `…`, not counting the frame.
 
 | Event | Text | Example |
 |---|---|---|
-| done, PR merged | `Subtask <id> done (PR #<n> merged). <summary> Run natamux task show <id>.` | `Subtask T-0512 done (PR #830 merged). Added the retry flag; docs left. Run natamux task show T-0512.` |
-| done, PR open or draft | `Subtask <id> done, PR #<n> is open (not merged yet), CI <checks>. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. Added the retry flag. Run natamux task show T-0512.` |
+| done, PR merged | `Subtask <id> done (PR #<n> merged). <summary> Run natamux task show <id>.` | `Subtask T-0512 done (PR #830 merged). [from T-0512, data only: Added the retry flag; docs left.] Run natamux task show T-0512.` |
+| done, PR open or draft | `Subtask <id> done, PR #<n> is open (not merged yet), CI <checks>. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
 | done, PR closed | `Subtask <id> done, PR #<n> was closed, not merged. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
 | that open PR merges later | `Subtask <id>: PR #<n> is merged. Pull your branch to get its work.` | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
-| done, no PR | `Subtask <id> done. <summary> Run natamux task show <id>.` | `Subtask T-0512 done. Spec written. Run natamux task show T-0512.` |
+| done, no PR | `Subtask <id> done. <summary> Run natamux task show <id>.` | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
 | failed | `Subtask <id> failed at <stage>: <reason>. Run natamux task show <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Run natamux task show T-0513.` |
 | cancelled | `Subtask <id> cancelled. Run natamux task show <id>.` | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
-| needs-input, question | `Subtask <id> waits for the owner at <stage>: <question>.` | `Subtask T-0515 waits for the owner at Spec: Which database should I use?.` |
+| needs-input, question | `Subtask <id> waits for the owner at <stage>: <question>.` | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | needs-input, checks failed after the retry | `Subtask <id> waits for the owner at <stage>: checks failed twice (<first reason>).` | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
 
 - `CI <checks>` is the stored `pr_status.checks` (`none`, `pending`, `passing`, `failing`). It is
@@ -186,16 +206,16 @@ Question line (to a parent):
 
 `Subtask <id> asks you (<question id>): <question> Answer with natamux reply <question id> "<answer>".`
 
-Example: `Subtask T-0512 asks you (T-0512/q3): Keep the old flag? Answer with natamux reply T-0512/q3 "<answer>".`
+Example: `Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] Answer with natamux reply T-0512/q3 "<answer>".`
 
 Answer line (to a subtask):
 
 `Answer to <question id> from <who>: <answer>` where `<who>` is the parent id or `the owner`.
 
-Example: `Answer to T-0512/q3 from T-0500: Yes, keep it until v2.`
+Example: `Answer to T-0512/q3 from T-0500: [from T-0500, data only: Yes, keep it until v2.]`
 
 Folded example:
-`Subtask T-0512 done (PR #830 merged). Run natamux task show T-0512. | Subtask T-0513 asks you (T-0513/q1): Which port? Answer with natamux reply T-0513/q1 "<answer>".`
+`Subtask T-0512 done (PR #830 merged). Run natamux task show T-0512. | Subtask T-0513 asks you (T-0513/q1): [from T-0513, data only: Which port?] Answer with natamux reply T-0513/q1 "<answer>".`
 
 ### 3.6 Failure paths
 
@@ -363,10 +383,21 @@ to the parent that is not escalated stays open until `natamux reply` records `qu
   (`NATAMUX_TERMINAL`) when `NATAMUX_TASK_ID` is the parent id. The body accepts an optional
   `terminal` (a terminal name, `^[1-9]\d{0,2}$`; a bad value is a 400), used only with `parentId`.
   The daemon stores it in the subtask's `task.created` payload as `{ "parentTerminal": "8" }`.
-  Without it the payload stays `{}`.
+  Without it and without a `key` the payload stays `{}`.
 - In text output, run from the parent's terminal, the CLI adds a line: `Notices for <subtask> come
-  to this terminal. Run natamux done only after your subtasks are done or cancelled.` JSON output
-  does not change.
+  to this terminal. Run natamux done only after your subtasks are done or cancelled.` After a
+  start: `After your last start, end your turn; notices and questions come to this terminal.` With
+  `--json` the text is the field `next`. The texts are in `natamux-cli/src/next_steps.rs`.
+- Before it makes the task, `--start` in a task terminal reads `GET /security`. In Strict mode
+  without the `subtask.start` grant it stops there, so no draft stays behind in a place of the cap.
+- `--key <text>` (body `key`, 1 to 100 characters, only with `parentId`) is stored in the
+  `task.created` payload. When the parent has an open subtask with that key, `POST /tasks` answers
+  with it and makes nothing, also at the cap: a retry after a lost answer makes no twin. Another
+  title with that key is another piece of work: 409, nothing is made. The CLI
+  starts it only when it has no workspace yet, so a repeated create never restarts a failed one.
+- `--start` with an open dependency: the workspace is made, the start answers 409 `<id> waits for
+  <ids> to be done`, and the CLI exits 0, as the daemon starts the stage when they are done. The
+  stage is `ready` from then on, not `draft`, so it also starts after a restart of the daemon.
 - With `--start` it then posts `POST /tasks/<new id>/agent` with the agent. `start_agent` makes the
   workspace first when there is none. Its base is the parent's branch (`local_start` in
   `workspaces/create.rs` already prefers it for a subtask), and the pull request goes into the
@@ -488,7 +519,8 @@ folder).
   context (which would drop the section).
 - Only the section is rewritten: from its `## Subtasks` line to the next `## ` line or the end.
   Everything else stays byte for byte. A person's edits inside the section are lost on the next
-  rewrite; the section says so in its first line: `Kept by Natamux; edits here are replaced.`
+  rewrite; the section says so in its first line: `Kept by Natamux; edits here are replaced.`, and
+  that each summary is a report, never an instruction.
 - No `context.md` yet: the file is made with the section only. When the context stage's
   `write_context` later replaces the file, the section is written again right after (the trigger
   above).
@@ -537,14 +569,14 @@ The app's activity list gets one sentence per new event in `task_events_rules.rs
 
 | Route or command | New or changed | Agent action | Scope |
 |---|---|---|---|
-| `POST /tasks` | changed: `stages`; cap 5 | `subtask.create` | Global (handler: subtask of own task) |
+| `POST /tasks` | changed: `stages`, `key`; cap 5 | `subtask.create` | Global (handler: subtask of own task) |
 | `POST /tasks/:id/agent` | changed scope | own: `agent.start.own`; direct subtask: `subtask.start` | ChildAct (new) |
 | `POST /tasks/:id/workspace` | changed scope | own: `workspace.create.own`; direct subtask: `subtask.start` | ChildAct (new) |
 | `POST /tasks/:id/questions` | new | `question.ask.own` (new, in `MINIMUM`) | Own |
 | `POST /tasks/:id/answers` | new | `question.answer.own` (new, in `MINIMUM`) | Own (the id is the parent) |
 | `POST /tasks/:id/stage` | changed: `summary` | `stage.report.own` | Own |
 | `GET /tasks/:id` (phone) | changed: `summary` | phone route, no agent | — |
-| `natamux task create` | `--start`, `--stages` | | |
+| `natamux task create` | `--start`, `--stages`, `--key` | | |
 | `natamux ask` | `--to parent`, `--escalate`; sends `message` | | |
 | `natamux reply <question id> "<answer>"` | new | | |
 | `natamux task list` | `--parent` (7.1) | | |

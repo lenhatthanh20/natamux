@@ -68,6 +68,7 @@ const OPTIONS: &[Spec] = &[
     spec("escalate", Kind::Flag),
     spec("start", Kind::Flag),
     spec("stages", Kind::Text),
+    spec("key", Kind::Text),
     spec("summary", Kind::Text),
 ];
 

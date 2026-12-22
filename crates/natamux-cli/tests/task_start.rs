@@ -244,15 +244,20 @@ fn sends_the_terminal_of_the_parent_and_says_where_notices_come() {
     );
 }
 
-/// T-0511 8: JSON output does not change.
 #[test]
-fn prints_no_notice_line_with_json() {
+fn puts_the_notice_line_in_next_with_json() {
     let mut argv = MAKE.to_vec();
     argv.push("--json");
     let result = run_with(&argv, env_of("T-0001", "8"), b"", daemon(Some("gemini")));
 
     assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
-    let printed: Value = serde_json::from_str(&result.stdout).unwrap();
+    let mut printed: Value = serde_json::from_str(&result.stdout).unwrap();
+    let next = printed.as_object_mut().unwrap().remove("next").unwrap();
+    assert_eq!(
+        next,
+        "Notices for T-0002 come to this terminal. \
+         Run natamux done only after your subtasks are done or cancelled."
+    );
     assert_eq!(printed, serde_json::to_value(child()).unwrap());
 }
 
@@ -267,4 +272,90 @@ fn sends_no_terminal_from_another_task_or_without_one() {
         assert!(result.calls[0].json().unwrap().get("terminal").is_none());
         assert_eq!(result.stdout, "Created T-0002  Part\n");
     }
+}
+
+/// `daemon` in the security mode `strict` with these grants.
+fn guarded(strict: bool, grants: &'static str) -> impl Fn(&Call) -> Reply {
+    move |call| {
+        if call.url.ends_with("/security") {
+            let grants = json!({ "value": grants, "blocked": false, "reason": null });
+            let body = json!({ "strict": strict, "keys": { "agentApi.grants": grants } });
+            return json_reply(body);
+        }
+        daemon(Some("gemini"))(call)
+    }
+}
+
+/// In Strict mode the start got a 403 after the create, so a draft stayed behind for each try.
+#[test]
+fn without_the_grant_in_strict_mode_a_start_makes_nothing() {
+    for grants in ["", "agent.start.own, tasks.list"] {
+        let env = env_of("T-0001", "1");
+        let result = run_with(&START, env, b"", guarded(true, grants));
+
+        assert_eq!(result.code, EXIT_FAILED);
+        assert_eq!(result.stdout, "");
+        assert!(result.stderr.contains("grant subtask.start"));
+        assert!(result.calls.iter().all(|call| call.method == "GET"));
+    }
+}
+
+#[test]
+fn starts_with_the_grant_or_in_personal_mode_and_says_to_end_the_turn() {
+    for (strict, grants) in [(true, "tasks.list, subtask.start"), (false, "")] {
+        let env = env_of("T-0001", "1");
+        let result = run_with(&START, env, b"", guarded(strict, grants));
+
+        assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+        let tail = "Started gemini in the terminal of T-0002\n\
+             After your last start, end your turn; notices and questions come to this terminal.\n";
+        assert!(result.stdout.ends_with(tail), "{}", result.stdout);
+    }
+}
+
+#[test]
+fn a_start_with_json_has_the_next_step() {
+    let mut argv = START.to_vec();
+    argv.push("--json");
+    let result = run_with(&argv, env_of("T-0001", "1"), b"", guarded(false, ""));
+    let printed: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(printed["id"], "T-0002");
+    let next = printed["next"].as_str().unwrap();
+    assert!(next.contains("end your turn"), "{next}");
+}
+
+/// The error told the agent to start it by hand, but the daemon starts it.
+#[test]
+fn a_start_that_waits_for_another_task_is_no_failure() {
+    let result = run(&START, |call| {
+        if call.url.ends_with("/agent") {
+            let message = "T-0002 waits for T-0009 to be done";
+            return json_status(409, json!({ "message": message }));
+        }
+        daemon(Some("gemini"))(call)
+    });
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(
+        result.stdout,
+        "Created T-0002  Part\nT-0002 waits for T-0009 to be done. It starts by itself then.\n"
+    );
+}
+
+#[test]
+fn sends_the_key_and_does_not_start_again_what_was_started() {
+    let mut argv = START.to_vec();
+    argv.extend(["--key", "api"]);
+    let first = run(&argv, daemon(Some("gemini")));
+    assert_eq!(first.code, EXIT_OK, "{}", first.stderr);
+    assert_has(&first.calls[1].json().unwrap(), &json!({ "key": "api" }));
+    assert_eq!(first.calls.len(), 3);
+
+    let again = run(&argv, |call| match call.method.as_str() {
+        "POST" => task_created(&started()),
+        _ => daemon(Some("gemini"))(call),
+    });
+    assert_eq!(again.code, EXIT_OK, "{}", again.stderr);
+    assert_eq!(again.calls.len(), 2);
+    let said = "T-0002 was made before with this key";
+    assert!(again.stdout.contains(said), "{}", again.stdout);
 }

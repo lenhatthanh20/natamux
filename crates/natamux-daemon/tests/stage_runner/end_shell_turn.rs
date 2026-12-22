@@ -300,6 +300,9 @@ fn a_limit_of_zero_makes_the_first_agent_send_back_wait_for_a_person() {
         .and_then(|(_, payload)| payload["message"].as_str().map(str::to_string))
         .unwrap_or_default();
     assert!(asked.contains("sent the task back 0 times."), "{asked}");
+    // The daemon's words: a notice to a parent does not frame them as the agent's.
+    let source = f.last_of(&task.id, "agent.asked").unwrap().source;
+    assert_eq!(source, "system");
 }
 
 #[test]

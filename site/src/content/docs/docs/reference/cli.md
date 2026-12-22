@@ -63,6 +63,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--parent <id>` | `task list` | Only the subtasks of this task, with their stage, summary and the ids of their unanswered questions |
 | `--start` | `task create` | Make the task's workspace and start its agent at once. A subtask starts from the parent's branch. Without `--parent`, `--agent` is required. If the start fails, the task stays and the error says how to start it |
 | `--stages <ids>` | `task create` | Only these steps of the project, in project order, such as `implement,review`. A group or branch id takes the whole group or branch. The id of a stage inside a group or branch takes only that stage |
+| `--key <text>` | `task create --parent` | A name of your own for the subtask, 1 to 100 characters. While that subtask is open, the same call again gives it back and makes no second one. Another title with that key is refused |
 | `--context <source>` | `task create` | Where the context comes from: `manual`, `github-issue`, `skill` or `mcp`, as `source` or `source:ref`, such as `github-issue:42` |
 | `--repo <id>` | `task create` | The project of the task. Default: the project of the `NATAMUX_TASK_ID` task, or the only project |
 | `--attach <path>` | `task create` | A file for the agents to read, such as a document or a screenshot. Repeat for more. At most 20 files, 20 MB each and 50 MB together |
@@ -117,7 +118,10 @@ natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
   Stages must keep the project order: context, spec, build (test-spec, implement), review, release.
   ```
 
-- `task create --parent` run from the parent's terminal prints one more line: `Notices for <subtask> come to this terminal. Run natamux done only after your subtasks are done or cancelled.`
+- `task create --parent` run from the parent's terminal prints one more line: `Notices for <subtask> come to this terminal. Run natamux done only after your subtasks are done or cancelled.` With `--start`, it also says to end the turn after the last start.
+- `task create --start` in a task's terminal first checks the security mode. In Strict mode without the `subtask.start` grant it makes nothing.
+- `task create --start` of a task that depends on one that is not done exits with 0 and prints, for example, `T-0513 waits for T-0512 to be done. It starts by itself then.`
+- With `--key`, a subtask that was already started is not started again: the command prints its state.
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.
 - `task edit` needs at least one of `--title`, `--description`, `--priority`, `--label` or `--depends-on`.
 - `task show` without an id shows the task of this terminal (`NATAMUX_TASK_ID`). A subtask shows its **Parent**, and a parent ends with a **Subtasks** table: the same as `task list --parent`.
@@ -165,7 +169,7 @@ natamux reply T-0512/q3 "Use the REST API."
   - the parent has no agent, and none can come back in its terminal;
   - the parent's agent goes away later, for example after a crash, and is still gone a minute later;
   - no answer comes within `agents.askParentMinutes` (default 15, see [Configuration](/docs/reference/configuration/#agents)).
-- `reply` answers from the parent's agent or from you. The first answer wins: a later `reply` sends nothing and says who answered. Typing the answer in the subtask's terminal also counts, once the question came to you.
+- `reply` answers from the parent's agent or from you, and prints `Answered T-0512/q3. Sent; typed at its next idle.` The first answer wins: a later `reply` sends nothing and says who answered. Typing the answer in the subtask's terminal also counts, once the question came to you.
 - A task without a parent cannot ask one: use `natamux ask`.
 - For the lines the parent and the subtask get, see [Delegate work to subtasks](/docs/guides/delegation/#ask-the-parent).
 
@@ -292,7 +296,7 @@ natamux hook copilot agentStop
 
 ## JSON output
 
-Add `--json` to print JSON. Tasks come as task objects, `task list` as an array (with `--parent`, each task also has `openQuestions`), `events` as an array of stored events, `event` and `ask` as `{ task, accepted }`, `workspace remove` as `{ task, branchDeleted }`.
+Add `--json` to print JSON. Tasks come as task objects, `task list` as an array (with `--parent`, each task also has `openQuestions`), `events` as an array of stored events, `event` and `ask` as `{ task, accepted }`, `workspace remove` as `{ task, branchDeleted }`. `task create --parent` and `reply` add a `next` field when there is a next step for the agent.
 
 ```sh
 natamux task list --json

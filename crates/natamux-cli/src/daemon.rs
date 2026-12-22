@@ -6,6 +6,7 @@ use std::future::Future;
 use natamux_client::{Config, Method};
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::projects::repo::{Repo, RepoList};
+use natamux_proto::projects::security::SecurityView;
 use natamux_proto::stages::actions::STAGE_TICKET_HEADER;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::query::encode;
@@ -82,6 +83,9 @@ pub struct CreateTaskRequest {
     /// The terminal of the parent's agent that makes the subtask: its notices go there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal: Option<String>,
+    /// Gives back the open subtask of the same parent and key instead of making a second one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -269,6 +273,11 @@ impl<T: Transport> DaemonClient<T> {
         let body = self.call(Method::GET, "/repos", None::<&()>).await?;
         let list: RepoList = parse(body, "project list")?;
         Ok(list.repos)
+    }
+
+    pub async fn security(&self) -> Result<SecurityView, String> {
+        let body = self.call(Method::GET, "/security", None::<&()>).await?;
+        parse(body, "security settings")
     }
 
     pub async fn get_task(&self, id: &str) -> Result<Task, String> {
