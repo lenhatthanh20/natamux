@@ -297,7 +297,7 @@ async fn agent_or_stage<T: Transport>(
             answer,
             json,
         } => {
-            let text = reply(question, answer, *json, cx.client).await?;
+            let text = reply(question, answer.as_deref(), *json, cx.client).await?;
             cx.io.stdout(&text);
             Ok(())
         }

@@ -450,6 +450,26 @@ fn a_reply_after_a_timeout_still_counts() {
 }
 
 #[test]
+fn the_parent_passes_a_question_on_to_the_owner_once() {
+    let setup = setup();
+    let id = setup.ask("Which API?", false).unwrap();
+    let pass_on = |by: &str| setup.questions.pass_on(by, &id);
+    for _ in 0..2 {
+        assert_eq!(pass_on(&setup.parent).unwrap(), None);
+        assert_escalated(&setup, &id, "parent", true);
+    }
+    assert_eq!(setup.state(&setup.subtask), TaskState::NeedsInput);
+    // The timeout does not escalate it again.
+    setup.wait(20 * MINUTE);
+    assert_escalated(&setup, &id, "parent", true);
+    let got = setup.answer(&id, "REST", By::Owner).unwrap();
+    assert_eq!(got, answered(true, "owner"));
+    assert_eq!(pass_on(&setup.parent).unwrap().as_deref(), Some("owner"));
+    let error = pass_on(&setup.subtask).unwrap_err();
+    assert!(matches!(error, QuestionError::NoQuestion { .. }));
+}
+
+#[test]
 fn a_subtask_that_finished_still_takes_its_answer() {
     for finish in ["done", "cancelled"] {
         let setup = setup();

@@ -30,7 +30,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `agent start <id>` | Start an agent in the task's terminal |
 | `ask <question>` | For an agent: say the task waits for you |
 | `ask --to parent <question>` | For the agent of a subtask: ask the parent task instead of you |
-| `reply <question id> <answer>` | Answer a subtask's question, such as `T-0512/q3` |
+| `reply <question id> <answer>` | Answer a subtask's question, such as `T-0512/q3`. `--to-owner` in place of the answer: pass it on to you |
 | `done` | For an agent: say the stage is done, so the daemon checks it |
 | `stage <command> <id>` | `approve`, `back`, `skip`, `pass`, `fail` or `start` the task's stage |
 | `stage workflow <id> on\|off` | Run a stage as a workflow the next time it starts (needs `--stage`) |
@@ -79,6 +79,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--to <id>` | `stage back` | The stage to go back to. Default: the last agent stage |
 | `--to parent` | `ask` | Ask the parent task, not you. `parent` is the only value |
 | `--escalate` | `ask --to parent` | Also ask you at once: the subtask goes to needs input |
+| `--to-owner` | `reply` | In place of an answer: only you can decide, so the question comes to you now |
 | `--summary <text>` | `done` | What the stage did, found and left. Cut at 600 characters, with a note. Shown in the task details, `task show`, the phone page, the parent's notice line and the parent's `context.md`. **Create PR** uses it as the pull request body |
 | `--reason <text>` | `stage back`, `stage fail` | Why, for the agent and the log |
 | `--issue <key>` | `task link` | The issue or ticket, such as `#42` or `ABC-123` |
@@ -185,16 +186,19 @@ The agent of a subtask can ask the agent of its parent task instead of you:
 natamux ask --to parent "Which API should the client use?"
 natamux ask --to parent --escalate "Delete the old table?"
 natamux reply T-0512/q3 'Use the REST API.'
+natamux reply T-0512/q3 --to-owner
 ```
 
 - `ask --to parent` prints the question id, such as `T-0512/q3`, and tells the agent to end its turn. The subtask does not wait for you, so it stays out of **Needs me**. When the parent does not get the question at once, a second line says why, such as `Not typed into T-0500 yet: the agent is working.`
 - The question comes to you (the subtask moves to needs input) when:
   - you pass `--escalate`;
+  - the parent's agent passes it on with `reply --to-owner`;
   - the parent task is done or cancelled;
   - the parent has no agent, and none can come back in its terminal;
   - the parent's agent goes away later, for example after a crash, and is still gone a minute later;
   - no answer comes within `agents.askParentMinutes` (default 15, see [Configuration](/docs/reference/configuration/#agents)).
 - `reply` answers from the parent's agent or from you, and prints `Answered T-0512/q3. Sent; typed at its next idle.` The first answer wins: a later `reply` sends nothing and says who answered. When you answer, the parent's agent is told. Typing the answer in the subtask's terminal also counts, once the question came to you.
+- `reply --to-owner` prints `T-0512/q3 went to the owner.` The parent gets no notice that the subtask waits for you, as it passed the question on itself. Your answer goes to the subtask. After an answer, the command sends nothing and says who answered.
 - A task without a parent cannot ask one: use `natamux ask`.
 - For the lines the parent and the subtask get, see [Delegate work to subtasks](/docs/guides/delegation/#ask-the-parent).
 

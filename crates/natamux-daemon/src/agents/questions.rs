@@ -24,6 +24,13 @@ use crate::tasks::service::{TaskService, is_task_ended};
 #[path = "questions_tick.rs"]
 mod tick;
 
+fn no_question(question: &str, parent: &str) -> QuestionError {
+    QuestionError::NoQuestion {
+        question: question.into(),
+        parent: parent.into(),
+    }
+}
+
 /// The id and state of a subtask, None for another task.
 fn subtask_state(task: &Task) -> Option<(String, TaskState)> {
     task.parent_id.as_ref()?;
@@ -237,19 +244,9 @@ impl Questions {
         Ok(())
     }
 
-    /// `POST /tasks/:id/answers`, `parent_id` the `:id`. The first answer wins; a later one
-    /// writes nothing and names who answered.
-    pub fn answer(
-        &self,
-        parent_id: &str,
-        question_id: &str,
-        answer: &str,
-        by: By,
-    ) -> Result<Answered, QuestionError> {
-        let missing = || QuestionError::NoQuestion {
-            question: question_id.to_string(),
-            parent: parent_id.to_string(),
-        };
+    /// The id of the direct subtask of `parent_id` that a question id names.
+    fn asker(&self, parent_id: &str, question_id: &str) -> Result<String, QuestionError> {
+        let missing = || no_question(question_id, parent_id);
         let Some(subtask_id) = subtask_of(question_id) else {
             return Err(missing());
         };
@@ -261,11 +258,46 @@ impl Questions {
         if subtask.parent_id.as_deref() != Some(parent_id) {
             return Err(missing());
         }
+        Ok(subtask_id.to_string())
+    }
+
+    /// `POST /tasks/:id/answers` with `toOwner`: the parent cannot decide, so the question goes to
+    /// the owner now. Gives who answered it before; None: it is with the owner. Passing it on
+    /// again writes nothing.
+    pub fn pass_on(
+        &self,
+        parent_id: &str,
+        question_id: &str,
+    ) -> Result<Option<String>, QuestionError> {
+        let subtask_id = self.asker(parent_id, question_id)?;
         let _writing = self.write_lock();
-        let events = self.options.tasks.list_events(subtask_id)?;
+        let events = self.options.tasks.list_events(&subtask_id)?;
         let questions = questions_of(&events);
         let Some(question) = find(&questions, question_id) else {
-            return Err(missing());
+            return Err(no_question(question_id, parent_id));
+        };
+        if question.answered_by.is_none() && !question.escalated {
+            self.escalate(&subtask_id, question_id, "parent", &question.asked)?;
+            self.forget(question_id);
+        }
+        Ok(question.answered_by.clone())
+    }
+
+    /// `POST /tasks/:id/answers`, `parent_id` the `:id`. The first answer wins; a later one
+    /// writes nothing and names who answered.
+    pub fn answer(
+        &self,
+        parent_id: &str,
+        question_id: &str,
+        answer: &str,
+        by: By,
+    ) -> Result<Answered, QuestionError> {
+        let subtask_id = self.asker(parent_id, question_id)?;
+        let _writing = self.write_lock();
+        let events = self.options.tasks.list_events(&subtask_id)?;
+        let questions = questions_of(&events);
+        let Some(question) = find(&questions, question_id) else {
+            return Err(no_question(question_id, parent_id));
         };
         let answer = checked(answer, "answer", MAX_ANSWER)?;
         if let Some(first) = &question.answered_by {
@@ -286,7 +318,7 @@ impl Questions {
             payload["tell"] = json!("parent");
         }
         let tasks = &self.options.tasks;
-        tasks.record_event(subtask_id, ANSWERED, payload, source)?;
+        tasks.record_event(&subtask_id, ANSWERED, payload, source)?;
         self.forget(question_id);
         Ok(Answered {
             answered: true,

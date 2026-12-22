@@ -124,6 +124,7 @@ fn every_command_in_the_skill_parses() {
         "--key",
         "--depends-on",
         "reply",
+        "--to-owner",
         "tell",
         "cancel",
     ] {

@@ -161,10 +161,10 @@ pub enum Command {
     SupportBundle(crate::support_command::SupportCommand),
     PurgeData(crate::purge_data_command::PurgeCommand),
     Skill(&'static crate::skill_command::Topic),
-    /// The answer to a subtask's question, sent to its parent.
+    /// The answer to a subtask's question, sent to its parent. None: passed on to the owner.
     Reply {
         question: String,
-        answer: String,
+        answer: Option<String>,
         json: bool,
     },
 }

@@ -38,6 +38,11 @@ fn text(body: &Option<Value>, key: &str) -> Option<String> {
     body.as_ref()?.get(key)?.as_str().map(str::to_string)
 }
 
+fn flag(body: &Option<Value>, key: &str) -> bool {
+    let value = body.as_ref().and_then(|body| body.get(key));
+    value.and_then(Value::as_bool).unwrap_or(false)
+}
+
 pub(crate) fn question_error(error: &QuestionError) -> Answer {
     let message = error.to_string();
     match error {
@@ -71,11 +76,7 @@ async fn ask(state: Arc<AppState>, id: String, body: Option<Value>, by_agent: bo
     };
     let ask = Ask {
         message: text(&body, "message").unwrap_or_default(),
-        escalate: body
-            .as_ref()
-            .and_then(|body| body.get("escalate"))
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
+        escalate: flag(&body, "escalate"),
         terminal: text(&body, "terminal"),
         stage: text(&body, "stage"),
         by_agent,
@@ -95,7 +96,8 @@ async fn ask(state: Arc<AppState>, id: String, body: Option<Value>, by_agent: bo
     .await
 }
 
-/// `id` is the parent. An agent token answers as the parent, the user token as the owner.
+/// `id` is the parent. An agent token answers as the parent, the user token as the owner. With
+/// `toOwner` nobody answers: the question goes on to the owner.
 async fn answer(state: Arc<AppState>, id: String, body: Option<Value>, by_agent: bool) -> Answer {
     let id = match task_id_param(&id) {
         Ok(id) => id,
@@ -103,8 +105,15 @@ async fn answer(state: Arc<AppState>, id: String, body: Option<Value>, by_agent:
     };
     let question = text(&body, "question").unwrap_or_default();
     let answer = text(&body, "answer").unwrap_or_default();
+    let to_owner = flag(&body, "toOwner");
     let by = if by_agent { By::Parent } else { By::Owner };
     run(StatusCode::OK, move || {
+        if to_owner {
+            return Ok(match state.questions.pass_on(&id, &question)? {
+                Some(by) => json!({ "answered": false, "by": by }),
+                None => json!({ "answered": false, "toOwner": true }),
+            });
+        }
         let answered = state.questions.answer(&id, &question, &answer, by)?;
         Ok(json!({ "answered": answered.answered, "by": answered.by }))
     })

@@ -66,10 +66,20 @@ fn reads_reply_and_refuses_a_missing_or_bad_id_or_a_missing_answer() {
         parse(&["reply", "T-0512/q3", "Use", "REST"]).unwrap(),
         Command::Reply {
             question: "T-0512/q3".into(),
-            answer: "Use REST".into(),
+            answer: Some("Use REST".into()),
             json: false,
         }
     );
+    assert_eq!(
+        parse(&["reply", "T-0512/q3", "--to-owner"]).unwrap(),
+        Command::Reply {
+            question: "T-0512/q3".into(),
+            answer: None,
+            json: false,
+        }
+    );
+    let both = parse(&["reply", "T-0512/q3", "REST", "--to-owner"]).unwrap_err();
+    assert!(both.contains("takes no answer"), "{both}");
     let no_id = parse(&["reply"]).unwrap_err();
     assert!(no_id.contains("question id is required"), "{no_id}");
     let no_answer = parse(&["reply", "T-0512/q3"]).unwrap_err();
@@ -203,6 +213,39 @@ fn reply_with_json_has_the_next_step_only_when_the_answer_was_sent() {
         assert_eq!(printed["next"], next);
         assert_eq!(printed["answered"], answered);
     }
+}
+
+#[test]
+fn reply_to_owner_passes_the_question_on_and_says_what_comes_next() {
+    let passed = |argv: &[&str], answer: Value| {
+        let handler = move |call: &Call| {
+            if call.method == "POST" {
+                json_reply(answer.clone())
+            } else {
+                task_reply(&child())
+            }
+        };
+        run(argv, handler)
+    };
+    let argv = ["reply", "T-0512/q3", "--to-owner"];
+    let went = json!({ "answered": false, "toOwner": true });
+    let result = passed(&argv, went.clone());
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(
+        result.calls[1].json().unwrap(),
+        json!({ "question": "T-0512/q3", "toOwner": true })
+    );
+    let next = "The subtask gets the answer; do not ask the question again yourself.";
+    assert_eq!(
+        result.stdout,
+        format!("T-0512/q3 went to the owner. {next}\n")
+    );
+    let result = passed(&["reply", "T-0512/q3", "--to-owner", "--json"], went);
+    let printed: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(printed["next"], next);
+    let late = passed(&argv, json!({ "answered": false, "by": "owner" }));
+    let expected = "T-0512/q3 was already answered by the owner; nothing sent.\n";
+    assert_eq!(late.stdout, expected);
 }
 
 #[test]

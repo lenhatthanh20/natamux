@@ -93,17 +93,34 @@ pub(crate) fn cancelled_by_parent(events: &[StoredEvent]) -> bool {
         })
 }
 
-/// Whether the subtask waits only because a restart cut its turn. One restart can cut every
-/// subtask, and only the owner's Resume ends that wait, so the parent needs no line about it.
-pub(crate) fn cut_by_restart(events: &[StoredEvent]) -> bool {
+/// The daemon's own `agent.asked`, when a subtask in `needs-input` waits for it.
+fn asked_by_daemon(events: &[StoredEvent]) -> Option<&StoredEvent> {
     let moves = |stored: &&StoredEvent| {
         stored.accepted && !RECORD_ONLY_EVENT_TYPES.contains(&stored.event.kind.as_str())
     };
-    events.iter().rev().find(moves).is_some_and(|stored| {
-        stored.event.kind == "agent.asked"
-            && stored.event.source == "system"
-            && text_of(stored, "reason") == Some(INTERRUPTED)
+    let newest = events.iter().rev().find(moves)?;
+    (newest.event.kind == "agent.asked" && newest.event.source == "system").then_some(newest)
+}
+
+/// Whether the subtask waits only because a restart cut its turn. One restart can cut every
+/// subtask, and only the owner's Resume ends that wait, so the parent needs no line about it.
+pub(crate) fn cut_by_restart(events: &[StoredEvent]) -> bool {
+    asked_by_daemon(events).is_some_and(|asked| text_of(asked, "reason") == Some(INTERRUPTED))
+}
+
+/// Whether the parent itself passed the question on to the owner.
+pub(crate) fn passed_on(events: &[StoredEvent], question_id: &str) -> bool {
+    of_kind(events, "question.escalated").any(|stored| {
+        text_of(stored, "id") == Some(question_id) && text_of(stored, "reason") == Some("parent")
     })
+}
+
+/// Whether the subtask waits for the owner's answer to a question the parent passed on: a line
+/// about that would cost the parent a turn for what it did itself.
+pub(crate) fn waits_for_passed_on(events: &[StoredEvent]) -> bool {
+    asked_by_daemon(events)
+        .and_then(|asked| text_of(asked, "questionId"))
+        .is_some_and(|id| passed_on(events, id))
 }
 
 /// The line of a failed subtask: why, and what the parent can do.

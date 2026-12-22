@@ -310,6 +310,30 @@ fn an_escalated_question_is_the_agent_s_text() {
     );
 }
 
+/// The parent passed the question on: a line about it would only cost it a turn.
+#[test]
+fn a_question_the_parent_passed_on_does_not_come_back_to_it() {
+    let q1 = "T-0513/q1";
+    let owed = |reason: &str, more: &[StoredEvent]| {
+        let escalated = json!({ "id": q1, "reason": reason });
+        let mut events = vec![
+            on(3, "question.asked", json!({ "id": q1, "to": "parent" })),
+            on(4, "question.escalated", escalated),
+            on(5, "agent.asked", json!({ "questionId": q1 })),
+        ];
+        events.extend_from_slice(more);
+        let task = subtask("T-0513", TaskState::NeedsInput);
+        let owed = owed_for_parent(&[], &[(task, events)]);
+        (owed.notices.len(), owed.questions.len())
+    };
+    assert_eq!(owed("parent", &[]), (0, 0));
+    assert_eq!(owed("timeout", &[]), (1, 1));
+    // The subtask waits for something else now.
+    let failed = on(7, "stage.check-failed", json!({ "final": true }));
+    let more = [on(6, "agent.resumed", json!({})), failed];
+    assert_eq!(owed("parent", &more), (1, 0));
+}
+
 #[test]
 fn the_output_of_a_failed_check_is_data_and_its_first_line_is_not() {
     let task = subtask("T-0516", TaskState::NeedsInput);
