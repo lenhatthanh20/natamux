@@ -5,15 +5,16 @@ Split the task when it has 2 to 5 independent pieces that change different files
 Run this once per piece:
 
 ```sh
-natamux task create "<title>" --parent "$NATAMUX_TASK_ID" --start --stages context,implement,agent-review --key part-1 --description "Files: <the files it may change>
+natamux task create '<title>' --parent "$NATAMUX_TASK_ID" --start --stages context,implement,agent-review --key part-1 --description 'Files: <the files it may change>
 Limits: <what it must not do or change>
 Commit your work on your branch, also when the stage prompt says not to.
-Done when: <the proof it gives in its --summary>"
+Done when: <the proof it gives in its --summary>'
 # A piece that needs the result of T-0512:
-natamux task create "<title>" --parent "$NATAMUX_TASK_ID" --start --key part-2 --depends-on T-0512
+natamux task create '<title>' --parent "$NATAMUX_TASK_ID" --start --key part-2 --depends-on T-0512
 ```
 
 - Write a brief that stands alone: the agent of the subtask sees your task's notes and stage files, not your conversation. Add files with `--attach` and a path.
+- Keep the single quotes: in double quotes the shell runs text in backticks as a command. An apostrophe in the text is written `'\''`.
 - Keep the `context` stage in `--stages`: it writes your brief and the folder of your stage files into the `context.md` of the subtask. Without it, the agent gets only the title.
 - `--stages` takes stage ids of this project; the ones above are of the default pipeline. An unknown id is refused, and the error lists the ids of the project. Leave `--stages` out to run every stage.
 - `--key` is a name of your own, one per piece. When you did not see the result of a create, run it again with the same key: with the same title you get the same subtask, not a second one. Another title with the key of an open subtask is refused.
@@ -21,8 +22,10 @@ natamux task create "<title>" --parent "$NATAMUX_TASK_ID" --start --key part-2 -
 - A task has at most 5 open subtasks, or the project's `agents.maxOpenSubtasks`. A subtask starts from your branch: commit what it needs first. When your stage says not to commit, ask the user.
 - After the last create, end your turn. Notices and questions of the subtasks are typed here as your next prompt. Never poll with `natamux task list` or `natamux task show T-0512`, and never wait in a loop.
 - Lost track of your subtasks, such as after your context was compacted? Run `natamux task list --parent "$NATAMUX_TASK_ID"` once: it shows their state, summary and open questions.
-- Answer a question with `natamux reply T-0512/q3 "<answer>"`, then end your turn again.
-- Send news to a subtask that works with `natamux task tell T-0512 "<text>"`, or to all open ones with `natamux task tell --all "<text>"`. It is typed at the next idle of its agent, never during its turn.
+- Answer a question with `natamux reply T-0512/q3 '<answer>'`, then end your turn again.
+- A question of a subtask that only a person can decide: do not guess. Ask the user with `natamux ask '<question>'`, end your turn, then send the answer on with `natamux reply T-0512/q3 '<answer>'`.
+- The work of a finished subtask is wrong: make a new subtask with `--start --depends-on T-0512` and a brief that says what to correct. It gets the commits of T-0512.
+- Send news to a subtask that works with `natamux task tell T-0512 '<text>'`, or to all open ones with `natamux task tell --all '<text>'`. It is typed at the next idle of its agent, never during its turn.
 - A failed subtask: the notice says why when Natamux knows it, such as "sign-in failed" (the user must fix that) or "API server error or overload" (a new start can be enough). Read more with `natamux task show T-0512`, then start it again with `natamux agent start T-0512 --agent <name>`. It keeps its worktree and its place. Do not make a new one.
 - A subtask you do not need any more: `natamux task cancel T-0512`. That frees its place.
 - A cancelled task is never done, so a subtask that depends on it never starts. `task cancel` and the notice name those subtasks: cancel them too, and create them again without that `--depends-on`.
@@ -41,7 +44,7 @@ natamux task create "<title>" --parent "$NATAMUX_TASK_ID" --start --key part-2 -
 ## When you work on a subtask
 
 - Your prompt names the parent. Its spec and plan are in the folder that `context.md` names under **Parent task**.
-- Ask the agent of the parent about the plan, then end your turn: `natamux ask --to parent "Keep the old flag?"`. Add `--escalate` to ask the user at once too.
+- Ask the agent of the parent about the plan, then end your turn: `natamux ask --to parent "Keep the old flag?"`. Add `--escalate` to ask the user at once too. Ask only with these commands: your parent cannot answer a question in plain text or in a dialog.
 - With no answer after 15 minutes (`agents.askParentMinutes`), the question goes to the user.
 - Your pull request goes into the branch of the parent, not into the default branch.
 

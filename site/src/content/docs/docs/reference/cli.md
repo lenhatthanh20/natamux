@@ -111,12 +111,13 @@ natamux task list --parent T-42
 natamux task show T-42
 natamux task edit T-42 --title "Fix the login redirect" --label auth
 natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
-natamux task tell T-43 "The API field is now userId."
-natamux task tell --all "Rebase on the parent branch."
+natamux task tell T-43 'The API field is now userId.'
+natamux task tell --all 'Rebase on the parent branch.'
 natamux task cancel T-43
 ```
 
 - `task create` needs a title. All words after `create` form the title.
+- Put text that has backticks or `$` in single quotes: in double quotes, the shell runs text in backticks as a command before `natamux` sees it. Write an apostrophe as `'\''` (in PowerShell as `''`). `cmd.exe` knows only double quotes.
 - `--stages` errors name the stages of the project, with the stages of a group or branch in brackets:
 
   ```text
@@ -169,7 +170,7 @@ The agent of a subtask can ask the agent of its parent task instead of you:
 ```sh
 natamux ask --to parent "Which API should the client use?"
 natamux ask --to parent --escalate "Delete the old table?"
-natamux reply T-0512/q3 "Use the REST API."
+natamux reply T-0512/q3 'Use the REST API.'
 ```
 
 - `ask --to parent` prints the question id, such as `T-0512/q3`, and tells the agent to end its turn. The subtask does not wait for you, so it stays out of **Needs me**. When the parent does not get the question at once, a second line says why, such as `Not typed into T-0500 yet: the agent is working.`

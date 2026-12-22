@@ -15,7 +15,7 @@ Look first at the history of the task: `natamux events T-0001`, or **Details > A
 | A stage stays ready | It waits for a dependency, an open subtask, a free slot (`agents.maxRunningAgents`) or the setup script. The activity list says which |
 | Automated tests does not start | A stage of the group before it still waits for approval |
 | Review sends the task back without end | Set `agents.maxSendBacks`, for example to 2 |
-| A subtask does not answer | Run `natamux task show T-0512` once, then tell it what to do with `natamux task tell T-0512 "Go on with step 2."` |
+| A subtask does not answer | Run `natamux task show T-0512` once, then tell it what to do with `natamux task tell T-0512 'Go on with step 2.'` |
 | Notices do not reach the parent | They wait while its agent works, asks the user, or has unsent text in its prompt. The activity list says why |
 | The workspace cannot be removed | It has uncommitted files. Commit or discard them |
 | "unable to read tree" | The repository lost objects: `git fetch --refetch origin` in the project folder |

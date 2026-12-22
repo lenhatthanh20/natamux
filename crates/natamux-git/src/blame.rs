@@ -11,13 +11,11 @@ use crate::exec::{GitError, git};
 /// Blame of a big file with a long history can take a while; it runs only on a click.
 const BLAME_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The blame of `path` in the working tree, or at the last commit when `at_head`. A file git does
-/// not track answers `tracked: false` and no runs.
-pub fn read_blame(worktree: &Path, path: &str, at_head: bool) -> Result<BlameAnswer, GitError> {
+/// The blame of `path` in the working tree, or at the commit `at`. A file git does not track
+/// answers `tracked: false` and no runs.
+pub fn read_blame(worktree: &Path, path: &str, at: Option<&str>) -> Result<BlameAnswer, GitError> {
     let mut args = vec!["blame", "--porcelain"];
-    if at_head {
-        args.push("HEAD");
-    }
+    args.extend(at);
     args.extend(["--", path]);
     match git(worktree, &args, Some(BLAME_TIMEOUT), &[]) {
         Ok(text) => {

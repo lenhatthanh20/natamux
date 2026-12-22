@@ -44,7 +44,7 @@ pub(crate) fn tell_command(line: &Line) -> Result<Command, UsageError> {
     };
     let text = words.join(" ").trim().to_string();
     if text.is_empty() {
-        return usage("A message is required: natamux task tell T-0512 \"<text>\"");
+        return usage("A message is required: natamux task tell T-0512 '<text>'");
     }
     Ok(Command::Subtask(SubtaskCommand::Tell {
         to,

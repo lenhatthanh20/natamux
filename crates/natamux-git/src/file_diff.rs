@@ -117,8 +117,13 @@ fn object_size(worktree: &Path, source: &str) -> Result<u64, GitError> {
     Ok(natamux_core::js::js_trim(&output).parse().unwrap_or(0))
 }
 
-/// Both sides of one changed file: the last commit, and the file as it is now.
-pub fn read_file_diff(worktree: &Path, change: &ChangeEntry) -> Result<FileDiff, FileDiffError> {
+/// Both sides of one changed file: the commit `from` that the list compared with, and the file as
+/// it is now.
+pub fn read_file_diff(
+    worktree: &Path,
+    from: &str,
+    change: &ChangeEntry,
+) -> Result<FileDiff, FileDiffError> {
     let diff = |original: Option<String>, modified: Option<String>, binary, too_large| FileDiff {
         path: change.path.clone(),
         status: change.status,
@@ -130,11 +135,14 @@ pub fn read_file_diff(worktree: &Path, change: &ChangeEntry) -> Result<FileDiff,
 
     let mut original: Option<Vec<u8>> = None;
     if change.status != ChangeStatus::Added && change.status != ChangeStatus::Untracked {
-        let from = change.original_path.as_ref().unwrap_or(&change.path);
-        let source = format!("HEAD:{from}");
-        match git_blob_limited(worktree, &source, MAX_FILE_BYTES)? {
-            BlobRead::TooLarge => return Ok(diff(None, None, false, true)),
-            BlobRead::Content(bytes) => original = Some(bytes),
+        let old_path = change.original_path.as_ref().unwrap_or(&change.path);
+        let source = format!("{from}:{old_path}");
+        match git_blob_limited(worktree, &source, MAX_FILE_BYTES) {
+            Ok(BlobRead::TooLarge) => return Ok(diff(None, None, false, true)),
+            Ok(BlobRead::Content(bytes)) => original = Some(bytes),
+            // A file that both sides of a merge added is in conflict, and `from` may not have it.
+            Err(_) if change.status == ChangeStatus::Conflict => {}
+            Err(error) => return Err(error.into()),
         }
     }
 
@@ -241,10 +249,11 @@ impl From<OutsideWorkspaceError> for FileImageError {
     }
 }
 
-/// One side of a changed image: the last commit (`Original`) or the file now (`Modified`). Gives
+/// One side of a changed image: the commit `from` (`Original`) or the file now (`Modified`). Gives
 /// the MIME type and the bytes.
 pub fn read_file_image(
     worktree: &Path,
+    from: &str,
     change: &ChangeEntry,
     side: ImageSide,
 ) -> Result<(String, Vec<u8>), FileImageError> {
@@ -263,12 +272,12 @@ pub fn read_file_image(
         let Some(original_type) = original_type.filter(|_| !new_file) else {
             return Err(missing());
         };
-        let from = format!("HEAD:{source}");
-        return match git_blob_limited(worktree, &from, MAX_IMAGE_BYTES) {
+        let blob = format!("{from}:{source}");
+        return match git_blob_limited(worktree, &blob, MAX_IMAGE_BYTES) {
             Ok(BlobRead::Content(bytes)) => Ok((original_type.to_string(), bytes)),
             Ok(BlobRead::TooLarge) => Err(FileImageError::TooLarge(path.clone())),
             // Ask git once more so the error text stays the one `cat-file -s` gives.
-            Err(error) => Err(object_size(worktree, &from).err().unwrap_or(error).into()),
+            Err(error) => Err(object_size(worktree, &blob).err().unwrap_or(error).into()),
         };
     }
 
