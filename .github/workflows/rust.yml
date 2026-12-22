@@ -15,7 +15,8 @@ on:
     # daemon-bench read the cache of net-trace.
     branches: [main, 'natamux-ci/**']
   pull_request:
-    branches: [main]
+    # Temporary: the PRs into natamux/ideas-root need CI too. Remove before the merge into main.
+    branches: [main, natamux/ideas-root]
 
 permissions:
   contents: read
