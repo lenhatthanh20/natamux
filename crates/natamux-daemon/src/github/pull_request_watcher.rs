@@ -6,14 +6,16 @@
 //! Threads: the timer (on the `Scheduler` thread), `wake` and the bus listener only put work on a
 //! channel. One worker thread takes it and runs gh. `check` runs on the caller's thread.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 
-use natamux_git::gh::{RunGh, read_pull_request_status};
+use natamux_git::gh::{RunGh, parse_pull_request_ref, read_pull_request_status};
+use natamux_proto::projects::repo::GitHubFailure;
 use natamux_proto::tasks::task::{Task, TaskState};
 
+use crate::projects::repos::DEFAULT_REPO;
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::shared::scheduler::{Scheduler, TimerId};
 use crate::tasks::errors::TaskError;
@@ -141,6 +143,8 @@ struct State {
     last_check_at: Option<u64>,
     /// Checks in a row that had a failure.
     failures: u32,
+    /// By project.
+    reads: BTreeMap<String, finder::ProjectRead>,
 }
 
 struct Inner {
@@ -260,6 +264,11 @@ impl PullRequestWatcher {
 
     pub fn check(&self, task_id: &str) -> Result<Task, WatchError> {
         self.inner.check(task_id)
+    }
+
+    /// The projects whose last status read failed.
+    pub fn github_failures(&self) -> BTreeMap<String, GitHubFailure> {
+        self.inner.github_failures()
     }
 
     /// Like the auto fetch of VS Code: slower when nothing is about to change, and after failures.
@@ -467,7 +476,13 @@ impl Inner {
             return Ok(task);
         };
         let folder = (self.options.cwd_of)(task.repo.as_deref());
-        let status = read_pull_request_status(Path::new(&folder), url, &self.options.gh)?;
-        Ok(tasks.record_pull_request_status(task_id, status)?)
+        let read = read_pull_request_status(Path::new(&folder), url, &self.options.gh);
+        // A failure for another kind of address says nothing about GitHub.
+        if parse_pull_request_ref(url).is_some() {
+            let project = task.repo.as_deref().unwrap_or(DEFAULT_REPO).to_string();
+            let error = read.as_ref().err().map(finder::error_line);
+            self.note_reads([(project, error)].into());
+        }
+        Ok(tasks.record_pull_request_status(task_id, read?)?)
     }
 }

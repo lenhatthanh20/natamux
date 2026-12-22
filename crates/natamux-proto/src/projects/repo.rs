@@ -1,5 +1,7 @@
 //! Projects and their settings.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 pub use super::agent_settings::{
@@ -60,6 +62,19 @@ pub struct RepoList {
     pub repos: Vec<Repo>,
     #[serde(default)]
     pub worktrees_dir: Option<String>,
+    /// By project id: only the projects whose last pull request check failed.
+    #[serde(default)]
+    pub github_failures: BTreeMap<String, GitHubFailure>,
+}
+
+/// Why the last read of a project's pull requests failed. `last_good_at`: the last one that
+/// worked; None when none did since the daemon started.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitHubFailure {
+    pub error: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_good_at: Option<String>,
 }
 
 /// The branches a new workspace can start from (`BranchList`, `GET /git/branches`).

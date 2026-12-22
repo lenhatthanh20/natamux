@@ -43,7 +43,12 @@ impl DashboardData {
             DashboardEvent::Repos {
                 repos,
                 worktrees_dir,
-            } => self.repos != *repos || self.worktrees_dir != *worktrees_dir,
+                github_failures,
+            } => {
+                self.repos != *repos
+                    || self.worktrees_dir != *worktrees_dir
+                    || self.github_failures != *github_failures
+            }
             DashboardEvent::Jobs(jobs) => self.jobs != *jobs,
             DashboardEvent::Activity(activity) => self.activity != *activity,
             DashboardEvent::ActivityOf { task_id, activity } => match self.activity.get(task_id) {
@@ -81,7 +86,21 @@ impl DashboardData {
                 }
                 &[Part::Tasks, Part::Terminals, Part::Events]
             }
-            DashboardEvent::Repos { .. } => &[Part::Repos],
+            // The followers of the projects read settings again; a failed check is not for them.
+            DashboardEvent::Repos {
+                repos,
+                worktrees_dir,
+                github_failures,
+            } => {
+                if self.github_failures != *github_failures {
+                    self.gens.bump(Part::GitHub);
+                }
+                if self.repos != *repos || self.worktrees_dir != *worktrees_dir {
+                    &[Part::Repos]
+                } else {
+                    &[]
+                }
+            }
             DashboardEvent::Jobs(_) => &[Part::Jobs],
             DashboardEvent::Activity(_) | DashboardEvent::ActivityOf { .. } => &[Part::Activity],
             DashboardEvent::Usage(_) | DashboardEvent::UsageOf { .. } => &[Part::Usage],

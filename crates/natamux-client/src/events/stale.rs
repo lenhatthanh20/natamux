@@ -8,7 +8,7 @@ use futures::channel::mpsc::UnboundedSender;
 use natamux_proto::agents::activity::{TaskActivity, TaskUsage};
 use natamux_proto::agents::limits::AgentLimits;
 use natamux_proto::events::kind::{IndexFailedMessage, PreparingMessage, Resource};
-use natamux_proto::projects::repo::Repo;
+use natamux_proto::projects::repo::{GitHubFailure, Repo};
 use natamux_proto::tasks::job::Job;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::list::TerminalList;
@@ -39,6 +39,7 @@ pub enum DashboardEvent {
     Repos {
         repos: Vec<Repo>,
         worktrees_dir: Option<String>,
+        github_failures: BTreeMap<String, GitHubFailure>,
     },
     Jobs(Vec<Job>),
     /// By task id.
@@ -397,6 +398,7 @@ impl Stale {
             self.repos = self.pass("repos", read, events, |list| DashboardEvent::Repos {
                 repos: list.repos,
                 worktrees_dir: list.worktrees_dir,
+                github_failures: list.github_failures,
             })?;
         }
         if self.preparing && self.ready("preparing") {

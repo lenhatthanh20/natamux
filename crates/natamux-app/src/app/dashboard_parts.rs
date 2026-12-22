@@ -27,9 +27,11 @@ pub enum Part {
     Widths,
     /// `GET /security`: Strict mode and its warning.
     Security,
+    /// The projects whose last pull request check failed.
+    GitHub,
 }
 
-const PARTS: usize = 15;
+const PARTS: usize = 16;
 
 /// How often each part changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

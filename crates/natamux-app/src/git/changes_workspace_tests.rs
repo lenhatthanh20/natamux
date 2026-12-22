@@ -331,3 +331,29 @@ fn a_comment_on_a_removed_line_shows_in_uncommitted_only(cx: &mut TestAppContext
         assert_eq!(shown(changes).len(), 2);
     });
 }
+
+#[gpui::test]
+fn a_comment_on_a_stage_file_opens_docs_and_leaves_the_switch(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    let fake = fake_daemon::shared();
+    let mut ids = Vec::new();
+    for side in [CommentSide::Old, CommentSide::New] {
+        let spec = ".natamux-task/spec.md";
+        let added = fake.add_review_comment(TASK, spec, side, (1, 1), "Why?".into());
+        ids.push(added.expect("the comment").id);
+    }
+    // In neither list: the rules for files of the code would move the switch.
+    for (scope, id) in [ChangeScope::Branch, ChangeScope::Uncommitted]
+        .into_iter()
+        .zip(&ids)
+    {
+        set_scope(&changes, scope, cx);
+        changes.update(cx, |changes, cx| changes.go_to_comment(id, cx));
+        let dashboard = changes.read_with(cx, |changes, _| {
+            assert_eq!(changes.scope(), scope);
+            changes.dashboard.clone()
+        });
+        let asked = dashboard.update(cx, |dashboard, _| dashboard.take_doc_request(TASK));
+        assert_eq!(asked.as_deref(), Some("spec.md"));
+    }
+}

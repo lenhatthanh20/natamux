@@ -1,23 +1,30 @@
 //! The part of the watcher that looks for pull requests and reads their status. Runs on the
 //! worker thread, or on the thread of `check_all` and `check`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
+use natamux_core::js::iso_now;
+use natamux_core::privacy::redact::redact_text;
 use natamux_git::gh::{
     GitHubError, PullRequestRef, find_pull_request, find_pull_requests, parse_pull_request_ref,
     read_pull_request_statuses,
 };
+use natamux_proto::projects::repo::GitHubFailure;
 use natamux_proto::tasks::task::Task;
 use serde_json::json;
 
 use super::{Inner, candidate, is_watched, locked};
 use crate::projects::repos::DEFAULT_REPO;
+use crate::shared::event_bus::DaemonMessage;
 use crate::tasks::errors::TaskError;
 use crate::tasks::helpers::compare_text;
 
 /// How long the branch list of a project is kept for the checks of single tasks.
 const BRANCHES_KEPT_MS: u64 = 10_000;
+
+/// A gh that fails without a word gives its whole command, with the query.
+const ERROR_LINE_CHARS: usize = 200;
 
 #[derive(Debug)]
 pub enum WatchError {
@@ -52,10 +59,26 @@ impl From<TaskError> for WatchError {
 }
 
 /// The watched tasks of one GitHub repository. `folder`: the Natamux repository of the first one.
+/// `projects`: the ids of the projects of all of them.
 struct RepoBatch {
     folder: Option<String>,
     repo: PullRequestRef,
     tasks: Vec<(String, u64)>,
+    projects: BTreeSet<String>,
+}
+
+/// What the last status read of a project's pull requests said.
+#[derive(Default)]
+pub(super) struct ProjectRead {
+    last_good_at: Option<String>,
+    /// None: the last read was good.
+    error: Option<String>,
+}
+
+/// The first line of the error, for the app: as in the log, no secret of a URL is in it.
+pub(super) fn error_line(error: &GitHubError) -> String {
+    let first = error.message.lines().next().unwrap_or_default();
+    redact_text(first).chars().take(ERROR_LINE_CHARS).collect()
 }
 
 /// The fields of a watched task that `read_all` needs.
@@ -249,24 +272,78 @@ impl Inner {
                 continue;
             };
             let entry = (task.id.clone(), repo.number);
+            let project = task.repo.as_deref().unwrap_or(DEFAULT_REPO).to_string();
             let same = |batch: &RepoBatch| {
                 (&batch.repo.host, &batch.repo.owner, &batch.repo.name)
                     == (&repo.host, &repo.owner, &repo.name)
             };
             match batches.iter_mut().find(|batch| same(batch)) {
-                Some(batch) => batch.tasks.push(entry),
+                Some(batch) => {
+                    batch.tasks.push(entry);
+                    batch.projects.insert(project);
+                }
                 None => batches.push(RepoBatch {
                     folder: task.repo.clone(),
                     repo: repo.clone(),
                     tasks: vec![entry],
+                    projects: [project].into(),
                 }),
             }
         }
+        let mut reads: BTreeMap<String, Option<String>> = BTreeMap::new();
         for batch in &batches {
-            if let Err(error) = self.read_batch(batch) {
-                self.fail(failed, &error);
+            let read = self.read_batch(batch);
+            let error = match &read {
+                Err(WatchError::GitHub(error)) => Some(error_line(error)),
+                _ => None,
+            };
+            for project in &batch.projects {
+                // A project with pull requests in two repositories failed when one of them did.
+                let kept = reads.entry(project.clone()).or_default();
+                *kept = kept.take().or_else(|| error.clone());
+            }
+            if let Err(error) = &read {
+                self.fail(failed, error);
             }
         }
+        self.note_reads(reads);
+    }
+
+    /// Keeps what a status read said of each project, and tells the dashboards when an error
+    /// came, changed or went.
+    pub(super) fn note_reads(&self, reads: BTreeMap<String, Option<String>>) {
+        let now = iso_now();
+        let mut changed = false;
+        {
+            let mut state = locked(&self.state);
+            for (project, error) in reads {
+                let read = state.reads.entry(project).or_default();
+                changed |= read.error != error;
+                if error.is_none() {
+                    read.last_good_at = Some(now.clone());
+                }
+                read.error = error;
+            }
+        }
+        if let (true, Some(bus)) = (changed, &self.options.bus) {
+            bus.publish(DaemonMessage::ReposChanged);
+        }
+    }
+
+    pub(super) fn github_failures(&self) -> BTreeMap<String, GitHubFailure> {
+        // Offline, a read is refused on purpose: that is no failure to tell.
+        if natamux_core::egress::loopback() {
+            return BTreeMap::new();
+        }
+        let state = locked(&self.state);
+        let failed = state.reads.iter().filter_map(|(project, read)| {
+            let failure = GitHubFailure {
+                error: read.error.clone()?,
+                last_good_at: read.last_good_at.clone(),
+            };
+            Some((project.clone(), failure))
+        });
+        failed.collect()
     }
 
     fn read_batch(&self, batch: &RepoBatch) -> Result<(), WatchError> {

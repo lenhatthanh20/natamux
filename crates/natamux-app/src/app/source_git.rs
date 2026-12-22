@@ -150,4 +150,17 @@ impl Source {
             |f| f.send_review_comments(task_id),
         )
     }
+
+    pub fn send_back_with_comments(
+        &self,
+        task_id: &str,
+        to: String,
+        reason: Option<String>,
+    ) -> Answer<SendReviewAnswer> {
+        let fake = (to.clone(), reason.clone());
+        self.ask(
+            |c| c.send_back_with_comments(task_id, to, reason),
+            |f| f.send_back_with_comments(task_id, fake.0, fake.1),
+        )
+    }
 }

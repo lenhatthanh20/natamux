@@ -246,3 +246,34 @@ fn add_comment_takes_the_quote_then_the_cursor_then_the_file() {
     assert_eq!(target(None, None), file);
     assert_eq!(target(None, Some(0)), file);
 }
+
+#[test]
+fn docs_lists_the_open_comments_on_stage_files_and_every_draft() {
+    let new = CommentSide::New;
+    let on_spec = |id| comment(id, ".natamux-task/spec.md", new, (3, 3));
+    let comments = [
+        on_spec("c1"),
+        with_state(on_spec("c2"), CommentState::Sent),
+        with_state(on_spec("c3"), CommentState::Resolved),
+        comment("c4", "a.ts", new, (1, 1)),
+        with_state(comment("c5", "a.ts", new, (2, 2)), CommentState::Sent),
+    ];
+    let shown = docs_comments(&comments);
+    let ids: Vec<&str> = shown.iter().map(|c| c.id.as_str()).collect();
+    assert_eq!(ids, ["c1", "c2", "c4"]);
+    assert_eq!(draft_count(&shown), draft_count(&comments));
+}
+
+#[test]
+fn a_path_in_the_stage_folder_names_its_stage_file() {
+    assert_eq!(stage_file_of(".natamux-task/plan.md"), Some("plan.md"));
+    assert_eq!(stage_file_of("docs/plan.md"), None);
+    assert_eq!(stage_file_of(".natamux-tasks/plan.md"), None);
+}
+
+#[test]
+fn the_send_back_button_counts_the_drafts() {
+    assert_eq!(send_back_label(0), "Send back");
+    assert_eq!(send_back_label(1), "Send back with 1 comment");
+    assert_eq!(send_back_label(3), "Send back with 3 comments");
+}

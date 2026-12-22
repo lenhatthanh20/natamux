@@ -285,10 +285,10 @@ function listView({ main, tasks, depth, open, fx, q }) {
     const a = $(".age", li), txt = age(t), had = li._a;
     if (had !== txt) { a.textContent = txt; li._a = txt; if (had) anim(a, "tick"); }
     $(".row", li).setAttribute("aria-label",
-      `${t.title}, ${t.id}, ${t.stage}, ` + (t.state === "needs" ? `${waitWord(t).toLowerCase()} ${txt}` : t.label));
+      `${t.title}, ${t.id}, ${t.stage}, ` + (t.state === "needs" ? `${waitWord(t).toLowerCase()} ${txt}${t.reason ? ", failed: " + t.reason : ""}` : t.label));
   }
   function updateRow(li, t, k) {
-    const key = [t.state, t.label, t.stage, t.title, t.project, t.waits, k].join("|"), needs = t.state === "needs";
+    const key = [t.state, t.label, t.stage, t.title, t.project, t.waits, k, t.reason].join("|"), needs = t.state === "needs";
     li._t = t;
     if (li._key !== key) {
       const rt = $(".rt", li);
@@ -296,7 +296,7 @@ function listView({ main, tasks, depth, open, fx, q }) {
       // Needs-you rows show their wait age as the badge; the section already says "Needs you".
       rt.replaceChildren(needs ? waitEl(t.waits === "approve" ? "Approve" : "") : h("span", "when age"));
       $(".row-meta", li).replaceChildren(h("span", "tid", t.id), h("span", "stage", cap1(t.stage || "")),
-        needs ? projEl(t) : stateEl(t));
+        needs ? projEl(t) : stateEl(t), ...(needs && t.reason ? [h("span", "row-why", "Failed: " + t.reason)] : []));
       $(".row", li).dataset.s = t.state;
       if (li._key && li._key.split("|")[0] !== t.state) anim(rt.firstElementChild, "pop");
       li._key = key;
@@ -429,7 +429,7 @@ function applyTasks(byMap, j, first) {
     const label = t.state === "working" ? "Working" : cap1(String(a.state || "idle"));
     const made = Date.parse(a.createdAt) || 0;
     Object.assign(t, { title: a.title, project: a.project || "", stage: a.stage || "", label, at, made,
-      raw: a.state, parent: a.parentId || null, subs: a.subtasks || [] });
+      raw: a.state, parent: a.parentId || null, subs: a.subtasks || [], reason: a.reason || "" });
     // A task that waits at a manual gate; its stage and Back to list come with the task read.
     t.waits = a.waits === "approve" ? "approve" : null;
     if (!t.waits) t.approve = null;
