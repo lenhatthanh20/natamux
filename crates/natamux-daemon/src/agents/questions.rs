@@ -330,7 +330,10 @@ impl Questions {
         {
             let payload = json!({ "id": question.id, "by": "terminal" });
             if let Err(error) = tasks.record_event(&task.id, ANSWERED, payload, "system") {
-                eprintln!("The phone's answer to {} is not logged: {error}", question.id);
+                eprintln!(
+                    "The phone's answer to {} is not logged: {error}",
+                    question.id
+                );
             }
         }
         Ok(None)

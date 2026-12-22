@@ -242,9 +242,11 @@ impl WorkspaceView {
             on_refresh: Rc::new(move |_: &mut Window, cx: &mut App| {
                 this.update(cx, |view, cx| view.read_git_fresh(cx)).ok();
             }),
-            on_commit: Rc::new(move |commit: &GraphCommit, window: &mut Window, cx: &mut App| {
-                commit_dialog::open(&commits, &task, commit, window, cx)
-            }),
+            on_commit: Rc::new(
+                move |commit: &GraphCommit, window: &mut Window, cx: &mut App| {
+                    commit_dialog::open(&commits, &task, commit, window, cx)
+                },
+            ),
         }
         .into_any_element()
     }

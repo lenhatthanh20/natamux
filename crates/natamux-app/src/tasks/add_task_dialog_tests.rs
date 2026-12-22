@@ -170,7 +170,10 @@ fn the_labels_of_a_template_show_and_can_be_replaced(cx: &mut TestAppContext) {
     assert_eq!(added.len(), 1, "{added:?}");
     assert_eq!(added[0].labels, ["sky"]);
     assert_eq!(added[0].priority, "high");
-    assert_eq!(added[0].description, "What happens, and what should happen.");
+    assert_eq!(
+        added[0].description,
+        "What happens, and what should happen."
+    );
 }
 
 /// T-0466 acceptance 3 and 3a: the Labels field lists the labels of every task, "rev" + Enter

@@ -99,7 +99,11 @@ fn an_agent_that_is_up_keeps_no_text_but_the_start_of_a_mark() {
 #[test]
 fn a_mark_that_started_before_the_agent_was_up_is_still_read() {
     let mut watch = watch_at("1", 10, false);
-    assert!(watch.read(b"Welcome\r\n\x1b]2;natamux-agent-failed 3").is_none());
+    assert!(
+        watch
+            .read(b"Welcome\r\n\x1b]2;natamux-agent-failed 3")
+            .is_none()
+    );
 
     let seen = watch.read_end(b"\x07");
     assert!(matches!(seen, Some(Some(Job::Exited { code: 3, .. }))));

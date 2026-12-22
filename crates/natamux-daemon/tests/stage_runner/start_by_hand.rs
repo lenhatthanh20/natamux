@@ -152,11 +152,19 @@ fn starts_no_agent_when_the_first_branch_has_no_path_to_take() {
     let f = Fixture::new();
     f.set_stages(json!([
         { "id": "plan", "kind": "agent", "gate": "auto" },
-        { "id": "route", "paths": [{
-            "id": "yes",
-            "when": { "type": "command", "run": "test -f .yes" },
-            "stages": [{ "id": "inner", "kind": "agent", "gate": "auto" }],
-        }] },
+        // A branch has 2 to 4 paths. Both have a condition, so none is the Otherwise path.
+        { "id": "route", "paths": [
+            {
+                "id": "yes",
+                "when": { "type": "command", "run": "test -f .yes" },
+                "stages": [{ "id": "inner", "kind": "agent", "gate": "auto" }],
+            },
+            {
+                "id": "maybe",
+                "when": { "type": "command", "run": "test -f .maybe" },
+                "stages": [{ "id": "notes", "kind": "agent", "gate": "auto" }],
+            },
+        ] },
     ]));
     f.set_run_command(|_, _| Ran {
         code: 1,

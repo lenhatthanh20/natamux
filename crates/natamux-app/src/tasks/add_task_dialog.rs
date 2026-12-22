@@ -135,8 +135,9 @@ impl AddTaskDialog {
         let old = labels(self);
         self.template = id;
         let new = labels(self);
-        self.labels
-            .update(cx, |picker, cx| picker.swap_template(&old, &new, window, cx));
+        self.labels.update(cx, |picker, cx| {
+            picker.swap_template(&old, &new, window, cx)
+        });
         cx.notify();
     }
 
