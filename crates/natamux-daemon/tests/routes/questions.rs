@@ -41,7 +41,9 @@ async fn a_subtask_asks_its_own_parent_and_no_other_task() {
     let path = "/tasks/T-0003/questions";
     for id in ["T-0003/q1", "T-0003/q2"] {
         let answer = post(&d, path, &child, ask.clone()).await;
-        assert_eq!(answer, (201, json!({ "question": { "id": id } })));
+        // The parent never started, so the line waits.
+        let receipt = json!({ "question": { "id": id }, "held": "draft" });
+        assert_eq!(answer, (201, receipt));
     }
     let other = post(&d, "/tasks/T-0002/questions", &child, ask.clone()).await;
     assert_eq!(other.0, 403);

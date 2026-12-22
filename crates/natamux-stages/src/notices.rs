@@ -2,7 +2,7 @@
 //! (docs/design-delegation.md, sections 3.1, 3.2, 3.4, 3.5). Pure: everything is derived from the
 //! tasks and their event logs each time, nothing is kept.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use natamux_proto::events::task_event::{
     RECORD_ONLY_EVENT_TYPES, StoredEvent, WaitReason, wait_reason,
@@ -13,23 +13,15 @@ use natamux_proto::terminals::text::plain_text;
 use serde_json::{Value, json};
 
 use crate::data_frame::data_frame;
+use crate::notice_delivery::Lines;
 use crate::subtasks_section::{pr_name, pr_note};
 
-pub const NOTICE_TYPED: &str = "notice.typed";
+pub use crate::notice_delivery::{NOTICE_TYPED, Pair};
 
 /// The longest reason or summary in a notice, in characters.
 pub const MAX_PIECE_CHARS: usize = 200;
 
 const JOINER: &str = " | ";
-
-/// A subtask state and its mark: the `seq` of its newest accepted event that is not record-only.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Pair {
-    pub state: String,
-    pub mark: u64,
-    /// Done with an open pull request: the parent is owed one more line when it merges.
-    pub pr_open: bool,
-}
 
 /// One piece of the line: a notice (its subtask id), a question or an answer (its question id).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,6 +51,22 @@ impl Owed {
         self.questions.extend(other.questions);
         self.answers.extend(other.answers);
         self.pairs.extend(other.pairs);
+    }
+
+    /// Whether the line of a `notice.typed` payload said a piece of this, as it is now.
+    pub fn was_in(&self, line: &serde_json::Map<String, Value>) -> bool {
+        let lists = |name: &str, pieces: &[Piece]| {
+            let listed = line.get(name).and_then(Value::as_array);
+            let mut listed = listed.into_iter().flatten();
+            listed.any(|id| pieces.iter().any(|piece| id == piece.id.as_str()))
+        };
+        // A line lists the pair of every subtask: one that moved since has another pair.
+        let now = pairs_value(&self.pairs);
+        let then = line.get("subtasks");
+        let told = |piece: &Piece| then.and_then(|then| then.get(&piece.id)) == now.get(&piece.id);
+        self.notices.iter().any(told)
+            || lists("questions", &self.questions)
+            || lists("answers", &self.answers)
     }
 }
 
@@ -154,23 +162,6 @@ fn pair_of(task: &Task, events: &[StoredEvent]) -> Pair {
     }
 }
 
-/// The ids every `notice.typed` of a log lists under `name`.
-fn listed(events: &[StoredEvent], name: &str) -> HashSet<String> {
-    of_kind(events, NOTICE_TYPED)
-        .filter_map(|stored| stored.event.payload.get(name)?.as_array())
-        .flatten()
-        .filter_map(|id| id.as_str().map(String::from))
-        .collect()
-}
-
-fn pair_in(payload: &Value) -> Option<Pair> {
-    Some(Pair {
-        state: payload.get("state")?.as_str()?.into(),
-        mark: payload.get("mark")?.as_u64()?,
-        pr_open: payload.get("prOpen").and_then(Value::as_bool) == Some(true),
-    })
-}
-
 /// A notice is owed in these states only.
 fn told(state: TaskState) -> bool {
     matches!(
@@ -184,14 +175,12 @@ pub fn owed_for_parent(
     parent_events: &[StoredEvent],
     subtasks: &[(Task, Vec<StoredEvent>)],
 ) -> Owed {
-    let newest = of_kind(parent_events, NOTICE_TYPED)
-        .last()
-        .and_then(|stored| stored.event.payload.get("subtasks"));
-    let seen_questions = listed(parent_events, "questions");
+    let lines = Lines::of(parent_events);
+    let seen_questions = lines.listed("questions");
     let mut owed = Owed::default();
     for (task, events) in subtasks {
         let pair = pair_of(task, events);
-        let last = newest.and_then(|subtasks| pair_in(subtasks.get(&task.id)?));
+        let last = lines.last_pair(&task.id);
         let same = |last: &Pair| last.state == pair.state && last.mark == pair.mark;
         let text = if told(task.state) && !last.as_ref().is_some_and(same) {
             Some(notice_text(task, events))
@@ -225,7 +214,7 @@ pub fn owed_for_parent(
 /// Answers owed to a subtask (3.1): `by: "parent"` or `"owner"`, not listed in its own
 /// `notice.typed`.
 pub fn owed_for_subtask(subtask: &Task, events: &[StoredEvent]) -> Owed {
-    let seen = listed(events, "answers");
+    let seen = Lines::of(events).listed("answers");
     let mut owed = Owed::default();
     for stored in of_kind(events, "question.answered") {
         let (Some(id), Some(by)) = (text_of(stored, "id"), text_of(stored, "by")) else {

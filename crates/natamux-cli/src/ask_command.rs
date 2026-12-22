@@ -2,6 +2,7 @@
 //! question for the parent task, and the answer to one.
 
 use natamux_client::Method;
+use natamux_proto::events::notice_reason::{is_only_recorded, reason_text};
 use natamux_proto::tasks::question::subtask_of;
 use natamux_proto::terminals::query::encode;
 use serde::Serialize;
@@ -137,8 +138,16 @@ pub async fn ask_parent<T: Transport>(
     let question = body["question"]["id"].as_str().ok_or_else(unexpected)?;
     let task = client.get_task(ask.id).await?;
     let parent = task.parent_id.unwrap_or_default();
+    let held = match body["held"].as_str() {
+        Some(reason) => {
+            let yet = if is_only_recorded(reason) { "" } else { " yet" };
+            format!("Not typed into {parent}{yet}: {}.\n", reason_text(reason))
+        }
+        None => String::new(),
+    };
     Ok(format!(
-        "Asked {parent} ({question}). End your turn now; the answer comes as your next prompt.\n"
+        "Asked {parent} ({question}). End your turn now; the answer comes as your next prompt.\n\
+         {held}"
     ))
 }
 

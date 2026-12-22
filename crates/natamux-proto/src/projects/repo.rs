@@ -1,5 +1,7 @@
 //! Projects and their settings.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::stages::schema::Step;
@@ -164,6 +166,9 @@ pub struct AgentSettings {
     /// The next stage of a parent also waits while the pull request of a done subtask is open.
     #[serde(default)]
     pub wait_for_merged_subtasks: bool,
+    /// Names of the user's own programs that run a known agent, each with that agent's id.
+    #[serde(default)]
+    pub programs: BTreeMap<String, String>,
 }
 
 fn auto() -> String {
@@ -178,6 +183,7 @@ impl Default for AgentSettings {
             pause_idle_after_minutes: None,
             ask_parent_minutes: None,
             wait_for_merged_subtasks: false,
+            programs: BTreeMap::new(),
         }
     }
 }

@@ -1,7 +1,8 @@
 //! The typing queue (docs/design-delegation.md, sections 3.2, 3.3, 3.6): types the notice,
 //! question and answer lines a receiver task is owed into its receiver terminal (3.7), only when
 //! that terminal's agent is idle and the owner did not type there in the last 3 s, and records
-//! each line as one `notice.typed`.
+//! each line as one `notice.typed`. Whether the agent took a line, and why one was not typed, is
+//! in `notices_confirm.rs`.
 //! What is owed comes from the event logs at each try (`natamux_stages::notices`), never from
 //! memory.
 
@@ -9,6 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
+use natamux_proto::events::notice_reason::{LOADING, NOT_TAKEN, TYPING, UNSENT_TEXT};
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::notice_terminal::recorded_terminal;
@@ -16,10 +18,13 @@ use natamux_stages::notices::{
     Act, AgentHere, NOTICE_TYPED, Owed, answer_waited_for, baseline_payload, decide, fold,
     owed_for_parent, owed_for_subtask, typed_payload,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::shared::scheduler::{Scheduler, TimerId};
+
+#[path = "notices_confirm.rs"]
+mod confirm;
 
 /// How long the owner's last key holds a line.
 pub const HOLD_MS: u64 = 3_000;
@@ -50,6 +55,10 @@ pub trait NoticeShells: Send + Sync {
     fn paste(&self, task_id: &str, terminal: &str, line: &str) -> Result<(), String>;
     /// Wakes the paused agent with the line as its prompt. False when none is paused there.
     fn wake(&self, task_id: &str, terminal: &str, line: &str) -> Result<bool, String>;
+    /// Whether the agent in the terminal has hooks that tell of each prompt it takes.
+    fn tells_prompts(&self, task_id: &str, terminal: &str) -> bool;
+    /// The program in front of the terminal's shell; None: the shell itself, or not known.
+    fn program(&self, task_id: &str, terminal: &str) -> Option<String>;
 }
 
 /// What the queue needs of the tasks: the task service, or a fake in tests.
@@ -59,8 +68,8 @@ pub trait NoticeTasks: Send + Sync {
     fn tasks(&self) -> Vec<Task>;
     fn subtasks(&self, task_id: &str) -> Vec<Task>;
     fn events(&self, task_id: &str) -> Vec<StoredEvent>;
-    /// Appends a `notice.typed` event to the task's log.
-    fn record(&self, task_id: &str, payload: Value) -> Result<(), String>;
+    /// Appends a `notice.*` event to the task's log.
+    fn record(&self, task_id: &str, kind: &str, payload: Value) -> Result<(), String>;
 }
 
 pub struct NoticeOptions {
@@ -71,14 +80,40 @@ pub struct NoticeOptions {
     pub data_dir: PathBuf,
 }
 
+/// A typed line that waits for its prompt hook (3.8).
+struct Wait {
+    number: u64,
+    terminal: String,
+    /// Gives up.
+    timer: TimerId,
+}
+
 #[derive(Default)]
 struct State {
     subscription: Option<u64>,
     /// The hold timer of each receiver (3.3).
     timers: HashMap<String, TimerId>,
+    /// By receiver. No other line goes in meanwhile.
+    waits: HashMap<String, Wait>,
+    /// The `number` of the newest wait.
+    last_wait: u64,
     /// One lock per receiver: derive, decide, act and record happen under it.
     gates: HashMap<String, Arc<Mutex<()>>>,
     stopped: bool,
+}
+
+/// Why a line waits, and when to try again; None: at the next event.
+struct Held {
+    reason: &'static str,
+    until: Option<u64>,
+}
+
+/// What a try does with what a receiver is owed.
+struct Plan {
+    terminal: String,
+    state: TaskState,
+    act: Act,
+    held: Option<Held>,
 }
 
 pub struct NoticeQueue {
@@ -142,6 +177,9 @@ impl NoticeQueue {
             for (_, timer) in state.timers.drain() {
                 self.options.scheduler.cancel(timer);
             }
+            for (_, wait) in state.waits.drain() {
+                self.options.scheduler.cancel(wait.timer);
+            }
             state.gates.values().cloned().collect()
         };
         for gate in gates {
@@ -163,8 +201,8 @@ impl NoticeQueue {
         if !accepted && event.kind != "pr.merged" {
             return;
         }
-        // The queue's own record changes nothing that is owed.
-        if event.kind == NOTICE_TYPED {
+        // The queue's own records need no try: it runs one itself after `notice.unconfirmed`.
+        if event.kind.starts_with("notice.") {
             return;
         }
         self.later(&task.id);
@@ -199,7 +237,11 @@ impl NoticeQueue {
             return;
         };
         let _held = guard(&gate);
-        if self.state().stopped {
+        let busy = {
+            let state = self.state();
+            state.stopped || state.waits.contains_key(receiver)
+        };
+        if busy {
             return;
         }
         let tasks = &self.options.tasks;
@@ -212,30 +254,59 @@ impl NoticeQueue {
         if owed.is_empty() {
             return;
         }
+        let plan = self.plan(&task, &events, &subtasks, &owed);
+        let Some(held) = &plan.held else {
+            self.act(receiver, &plan, &owed, &events);
+            return;
+        };
+        self.note_held(receiver, &events, held.reason);
+        if let Some(at) = held.until {
+            self.try_at(receiver, at);
+        }
+    }
+
+    fn plan(
+        &self,
+        task: &Task,
+        events: &[StoredEvent],
+        subtasks: &[(Task, Vec<StoredEvent>)],
+        owed: &Owed,
+    ) -> Plan {
+        let receiver = task.id.as_str();
         let shells = &self.options.shells;
-        let recorded = recorded_terminal(&events, &subtasks, &owed);
-        let Receiver { terminal, state } = shells.receiver(&task, recorded.as_deref());
+        let recorded = recorded_terminal(events, subtasks, owed);
+        let Receiver { terminal, state } = shells.receiver(task, recorded.as_deref());
         let agent = match state {
             TaskState::Idle | TaskState::NeedsInput => shells.agent_here(receiver, &terminal),
             _ => AgentHere::None,
         };
-        let waited_for = answer_waited_for(&events, &owed);
+        let waited_for = answer_waited_for(events, owed);
         let act = decide(state, agent, waited_for);
         let would_type = decide(state, AgentHere::Running, waited_for) == Act::Paste;
-        if agent == AgentHere::Waiting && would_type {
+        let held = if agent == AgentHere::Waiting && would_type {
             // No bus message may come when the agent is back and ready, so try again then.
             let now = self.options.scheduler.now();
             let ready = shells.ready_at(receiver, &terminal).filter(|at| *at > now);
-            self.try_at(receiver, ready.unwrap_or(now + HOLD_MS));
-            return;
+            Some(Held {
+                reason: LOADING,
+                until: Some(ready.unwrap_or(now + HOLD_MS)),
+            })
+        } else {
+            match act {
+                Act::Paste | Act::Wake => self.held_by_owner(receiver, &terminal),
+                Act::Hold => Some(Held {
+                    reason: state.name(),
+                    until: None,
+                }),
+                Act::Record => None,
+            }
+        };
+        Plan {
+            terminal,
+            state,
+            act,
+            held,
         }
-        if matches!(act, Act::Paste | Act::Wake)
-            && let Some(at) = self.held_by_owner(receiver, &terminal)
-        {
-            self.try_at(receiver, at);
-            return;
-        }
-        self.act(receiver, &terminal, act, &owed);
     }
 
     /// The subtasks of a task, each with its log.
@@ -253,7 +324,7 @@ impl NoticeQueue {
     /// When the owner's typing lets a line through: 3 s after the last key. Unsent text holds
     /// too, as a paste would join it and Enter would send both: the queue looks again every 3 s.
     /// None: not held.
-    fn held_by_owner(&self, receiver: &str, terminal: &str) -> Option<u64> {
+    fn held_by_owner(&self, receiver: &str, terminal: &str) -> Option<Held> {
         let shells = &self.options.shells;
         let now = self.options.scheduler.now();
         let typed = shells.last_typed_at(receiver, terminal);
@@ -261,9 +332,15 @@ impl NoticeQueue {
             .map(|at| at.saturating_add(HOLD_MS))
             .filter(|at| *at > now);
         if shells.has_draft(receiver, terminal) {
-            return Some(free_at.unwrap_or(now + HOLD_MS));
+            return Some(Held {
+                reason: UNSENT_TEXT,
+                until: Some(free_at.unwrap_or(now + HOLD_MS)),
+            });
         }
-        free_at
+        free_at.map(|at| Held {
+            reason: TYPING,
+            until: Some(at),
+        })
     }
 
     /// One timer per receiver, which tries again at `at`.
@@ -286,31 +363,50 @@ impl NoticeQueue {
         }
     }
 
-    /// Types first and records right after; a failed paste or wake records nothing, so the line
+    /// Types first and records right after; a failed paste or wake records only why, so the line
     /// stays owed for the next trigger.
-    fn act(&self, receiver: &str, terminal: &str, act: Act, owed: &Owed) {
-        let Some(how) = act.how() else {
+    fn act(&self, receiver: &str, plan: &Plan, owed: &Owed, events: &[StoredEvent]) {
+        let Some(how) = plan.act.how() else {
             return;
         };
         let line = fold(owed);
         let shells = &self.options.shells;
-        let typed = match act {
+        let terminal = plan.terminal.as_str();
+        if plan.act == Act::Paste && shells.tells_prompts(receiver, terminal) {
+            self.await_prompt(receiver, terminal);
+        }
+        let typed = match plan.act {
             Act::Paste => shells.paste(receiver, terminal, &line).map(|()| true),
             Act::Wake => shells.wake(receiver, terminal, &line),
             Act::Record | Act::Hold => Ok(true),
         };
-        match typed {
+        let failure = match typed {
             Ok(true) => {
-                let payload = typed_payload(owed, how);
-                if let Err(error) = self.options.tasks.record(receiver, payload) {
-                    eprintln!("The notice typed into {receiver} is not logged: {error}");
+                let mut payload = typed_payload(owed, how);
+                if plan.act == Act::Record {
+                    let (reason, program) = self.not_typed(receiver, plan);
+                    payload["reason"] = json!(reason);
+                    if let Some(program) = program {
+                        payload["program"] = json!(program);
+                    }
+                }
+                match self.options.tasks.record(receiver, NOTICE_TYPED, payload) {
+                    Ok(()) => return,
+                    Err(error) => format!("The notice in {receiver} is not logged: {error}"),
                 }
             }
             Ok(false) => {
-                eprintln!("No paused agent in {receiver}/{terminal} took the notice; it waits")
+                self.note_held(receiver, events, NOT_TAKEN);
+                format!("No paused agent in {receiver}/{terminal} took the notice; it waits")
             }
-            Err(error) => eprintln!("The notice for {receiver} is not typed: {error}"),
-        }
+            Err(error) => {
+                self.note_held(receiver, events, NOT_TAKEN);
+                format!("The notice for {receiver} is not typed: {error}")
+            }
+        };
+        // With no record of this line, an unconfirmed one would count for the line before it.
+        self.end_wait(receiver);
+        eprintln!("{failure}");
     }
 
     /// The first start with the queue: each parent records its current subtask states and old
@@ -330,7 +426,7 @@ impl NoticeQueue {
         let mut all_logged = true;
         for parent in parents {
             let subtasks = self.with_events(&parent);
-            if let Err(error) = tasks.record(&parent, baseline_payload(&subtasks)) {
+            if let Err(error) = tasks.record(&parent, NOTICE_TYPED, baseline_payload(&subtasks)) {
                 eprintln!("The notice baseline of {parent} is not logged: {error}");
                 all_logged = false;
             }
@@ -357,6 +453,10 @@ fn owed_of(task: &Task, events: &[StoredEvent], subtasks: &[(Task, Vec<StoredEve
 #[cfg(test)]
 #[path = "notices_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "notices_confirm_tests.rs"]
+mod confirm_tests;
 
 #[cfg(test)]
 #[path = "notices_start_tests.rs"]

@@ -97,6 +97,7 @@ struct Cells {
     idle: IdleCell,
     gone: GoneCell,
     hooks: HookCell,
+    notices: Arc<OnceLock<Arc<crate::agents::notices::NoticeQueue>>>,
 }
 
 fn agent_runner(
@@ -370,6 +371,7 @@ pub async fn start(
         &stages,
         &scheduler,
     );
+    let _ = cells.notices.set(Arc::clone(&notices));
     // Before the listen, so no dashboard attaches to a shell before it is known to wait.
     open_shells.start();
     stages.run.load_open_shells();

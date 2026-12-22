@@ -114,7 +114,7 @@ impl StageRun {
             let own = started.get(&terminal);
             let agent = own
                 .map(|own| own.agent.clone())
-                .or_else(|| self.agent_of_commands(commands.as_deref()));
+                .or_else(|| self.agent_of_commands(task_id, commands.as_deref()));
             let program = self.options.terminals.foreground(task_id, &terminal);
             let busy = program.as_deref().is_some_and(|program| !is_shell(program));
             if busy && agent.is_none() && commands.is_some() {

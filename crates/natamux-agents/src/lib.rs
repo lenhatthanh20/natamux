@@ -13,6 +13,7 @@ pub mod launch_ask;
 pub mod launch_isolation;
 mod launch_platform;
 pub mod launch_policy;
+pub mod own_programs;
 mod paths;
 pub mod sign_in;
 pub mod skill_list;

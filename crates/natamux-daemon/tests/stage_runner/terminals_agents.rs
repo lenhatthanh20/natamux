@@ -137,6 +137,20 @@ fn only_a_known_agent_runs_as_an_agent_in_a_shell_opened_by_hand() {
     assert!(f.runner.run.agent_runs(&id, "2"));
 }
 
+#[test]
+fn a_program_that_the_project_lists_runs_as_its_agent() {
+    let f = Fixture::new();
+    let id = with_task(&f, json!({ "title": "Export tasks" }));
+    let lines = ["/opt/tools/my-claude --verbose"];
+    typed(&f, &id, "my-claude", Some("my-claude"), &lines);
+    assert!(!f.runner.run.agent_runs(&id, "2"));
+
+    let own = ("my-claude".to_string(), "claude-code".to_string());
+    f.settings.lock().unwrap().agents.programs = [own].into();
+    assert!(f.runner.run.agent_runs(&id, "2"));
+    assert_eq!(agent_in(&f, &id, "2").as_deref(), Some("claude-code"));
+}
+
 // Regression (T-0515 review 2): a shell with a dev server made a second, fresh `ps` at every poll
 // of the terminal list.
 #[test]
