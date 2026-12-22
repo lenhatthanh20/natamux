@@ -374,6 +374,12 @@ async fn an_accepted_ticketed_fail_spends_its_ticket() {
     let tickets = &d.daemon.state.stages.run.options.stage_tickets;
     let ticket = tickets.issue("T-0001", "implement");
     assert_eq!(fail_with(&d, agent_token, &ticket).await, 200);
+    // The words of the daemon's script, not of the agent whose token it has.
+    let events = d.daemon.state.tasks.list_events("T-0001").unwrap();
+    let failed = events
+        .iter()
+        .rfind(|stored| stored.event.kind == "stage.failed");
+    assert_eq!(failed.unwrap().event.source, "system");
 
     send_event(&d, "agent.resumed").await;
     assert_eq!(pass_with(&d, agent_token, &ticket).await, 403);

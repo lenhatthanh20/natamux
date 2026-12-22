@@ -144,7 +144,7 @@ fn leaves_the_agent_of_a_stage_in_review_alone_on_a_second_start() {
 }
 
 #[test]
-fn starts_codex_in_review_or_running_again_with_the_stage_prompt_even_with_a_session() {
+fn starts_codex_in_review_or_running_again_on_its_session() {
     for in_review in [true, false] {
         let f = Fixture::new();
         let task = if in_review {
@@ -158,8 +158,8 @@ fn starts_codex_in_review_or_running_again_with_the_stage_prompt_even_with_a_ses
         assert_eq!(f.task(&task.id).state, task.state);
         let script = f.launch_script(&task.id, "1");
         assert!(script.starts_with("codex "));
-        assert!(script.contains("Task: Export tasks"));
-        assert!(starts_fresh(&script));
+        assert!(script.contains("'s-1'"), "{script}");
+        assert!(!script.contains("Task: Export tasks"), "{script}");
     }
 }
 

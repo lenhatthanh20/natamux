@@ -159,8 +159,9 @@ the whole line.
 
 **Data frame.** Text that another agent wrote stands in `[from <id>, data only: <text>]`
 (`data_frame` in `natamux-stages/src/data_frame.rs`): the summary, a question, the parent's answer,
-a failure reason, and the output of a check command, which runs the subtask's code. Text of the
-daemon, such as `agent exited with code 1`, and of the owner stays outside. An event counts as the
+a failure reason, the output of a check command, which runs the subtask's code, and the reason of a
+failed CI run after `CI `, which has a workflow name from the subtask's branch. Text of the daemon,
+such as `agent exited with code 1`, and of the owner stays outside. An event counts as the
 agent's when its source is `agent`, or when it has a `questionId`: the daemon sends an escalated
 question in the agent's words. Escapes are removed and the text's own `[` and `]` become `［` and
 `］`, so it cannot close the frame. The skill, the subtask prompt and the `## Subtasks` section say
@@ -371,10 +372,12 @@ to the parent that is not escalated stays open until `natamux reply` records `qu
   without the `subtask.start` grant it stops there, so no draft stays behind in a place of the cap.
 - `--key <text>` (body `key`, 1 to 100 characters, only with `parentId`) is stored in the
   `task.created` payload. When the parent has an open subtask with that key, `POST /tasks` answers
-  with it and makes nothing, also at the cap: a retry after a lost answer makes no twin. The CLI
+  with it and makes nothing, also at the cap: a retry after a lost answer makes no twin. Another
+  title with that key is another piece of work: 409, nothing is made. The CLI
   starts it only when it has no workspace yet, so a repeated create never restarts a failed one.
 - `--start` with an open dependency: the workspace is made, the start answers 409 `<id> waits for
-  <ids> to be done`, and the CLI exits 0, as the daemon starts the stage when they are done.
+  <ids> to be done`, and the CLI exits 0, as the daemon starts the stage when they are done. The
+  stage is `ready` from then on, not `draft`, so it also starts after a restart of the daemon.
 - With `--start` it then posts `POST /tasks/<new id>/agent` with the agent. `start_agent` makes the
   workspace first when there is none. Its base is the parent's branch (`local_start` in
   `workspaces/create.rs` already prefers it for a subtask), and the pull request goes into the

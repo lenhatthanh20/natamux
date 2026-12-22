@@ -28,6 +28,9 @@ pub struct StageActionInput {
     pub reason: Option<String>,
     /// The request came with the agent token of a task shell.
     pub by_agent: bool,
+    /// The request came from the script of a command stage, with its ticket: the daemon's words,
+    /// not the agent's.
+    pub by_script: bool,
     /// report: what the agent did, found and left (`natamux done --summary`).
     pub summary: Option<String>,
 }
@@ -47,7 +50,11 @@ impl StageRun {
                 task.id, task.stage
             )));
         }
-        let source = if input.by_agent { "agent" } else { "human" };
+        let source = match input.by_agent {
+            true if input.by_script => "system",
+            true => "agent",
+            false => "human",
+        };
         match what {
             StageAction::Start => self.start_action(task_id),
             StageAction::Report => self.report(&task, &step, input, source),
@@ -298,7 +305,7 @@ impl StageRun {
         if send_back_limit_reached(self.max_send_backs(task), before) {
             let name = stage_name_of_id(&from);
             let input = EventInput::new(
-                "agent",
+                "system",
                 "agent.asked",
                 json!({
                     "stage": from,

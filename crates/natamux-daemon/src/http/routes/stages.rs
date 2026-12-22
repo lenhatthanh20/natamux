@@ -68,6 +68,7 @@ fn stage_body(value: Option<&Value>) -> Result<(StageAction, StageActionInput), 
                 &mut issues,
             ),
             by_agent: false,
+            by_script: false,
             // No length rule: the report cuts a long summary, never refuses it.
             summary: optional_string(map, "summary", &[], &mut issues),
         };
@@ -156,6 +157,7 @@ pub async fn act(
         return forbidden(&format!("{} a stage", what.as_str()));
     }
     input.by_agent = by_agent;
+    input.by_script = held.is_some();
     stage_answer(StatusCode::OK, move || {
         let task = state.stages.run.act(&id, what, &input)?;
         if let Some(ticket) = held {

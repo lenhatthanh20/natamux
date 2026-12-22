@@ -310,9 +310,13 @@ fn framed(id: &str, stored: &StoredEvent, text: &str) -> String {
 }
 
 /// The first reason of a failed check: the daemon's line, then the output of the check command,
-/// which runs the subtask's own code.
+/// which runs the subtask's own code. The reason of a failed CI run has a workflow name, from a
+/// file on the subtask's own branch.
 fn check_reason(id: &str, reason: &str) -> String {
     let reason = cut(reason);
+    if let Some(run) = reason.strip_prefix("CI ") {
+        return format!("CI {}", data_frame(id, run));
+    }
     match reason.split_once('\n') {
         Some((line, output)) => format!("{line} {}", data_frame(id, output)),
         None => reason,
@@ -331,7 +335,9 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
                 .and_then(|stored| text_of(stored, "summary"))
                 .map(cut)
                 .filter(|summary| !summary.is_empty())
-                .map_or(String::new(), |summary| format!("{} ", data_frame(id, &summary)));
+                .map_or(String::new(), |summary| {
+                    format!("{} ", data_frame(id, &summary))
+                });
             format!("Subtask {id} done{}. {summary}{show}", merged_note(task))
         }
         TaskState::Failed => {

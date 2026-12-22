@@ -76,7 +76,7 @@ natamux task create "<title>" --parent "$NATAMUX_TASK_ID" --start --key part-2 -
 
 - Write a brief that stands alone: the agent of the subtask sees your task's notes and stage files, not your conversation.
 - `--stages` takes stage ids of this project. Leave it out to run every stage.
-- `--key` is a name of your own, one per piece. When you did not see the result of a create, run it again with the same key: you get the same subtask, not a second one.
+- `--key` is a name of your own, one per piece. When you did not see the result of a create, run it again with the same key: with the same title you get the same subtask, not a second one. Another title with the key of an open subtask is refused.
 - A piece with `--depends-on` starts by itself when the other subtask is done.
 - A task has at most 5 open subtasks. A subtask starts from your branch: commit what it needs first.
 - After the last create, end your turn. Notices and questions of the subtasks are typed here as your next prompt. Never poll with `natamux task list` or `natamux task show T-0512`, and never wait in a loop.

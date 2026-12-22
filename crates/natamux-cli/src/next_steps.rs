@@ -1,7 +1,7 @@
 //! What an agent does next, in the answer of a delegation command (docs/design-delegation.md,
 //! 6.1): each text once, printed as text and as the `next` field of `--json`.
 
-use natamux_proto::tasks::task::Task;
+use natamux_proto::tasks::task::{Task, TaskState};
 use serde::Serialize;
 
 /// After `task create --start` in the parent's terminal. Not "end your turn" alone: the agent may
@@ -30,6 +30,12 @@ pub fn waits_next(reason: &str) -> String {
 /// `--key` gave back a subtask that has a workspace, so an earlier call reached its start.
 pub fn made_before_next(task: &Task, agent: &str) -> String {
     let (id, state) = (&task.id, task.state.name());
+    if task.state == TaskState::Ready && !task.depends_on.is_empty() {
+        return format!(
+            "{id} was made before with this key. It starts by itself once the tasks it depends \
+             on are done."
+        );
+    }
     format!(
         "{id} was made before with this key and is {state}. If no agent works on it, start one \
          with natamux agent start {id} --agent {agent}."
@@ -47,8 +53,6 @@ pub struct Receipt<'a> {
 
 #[cfg(test)]
 mod tests {
-    use natamux_proto::tasks::task::TaskState;
-
     use super::*;
 
     #[test]
@@ -76,6 +80,15 @@ mod tests {
             "T-0002 was made before with this key and is running. If no agent works on it, start \
              one with natamux agent start T-0002 --agent codex."
         );
+        // A start by hand would be refused: the tasks it depends on hold it.
+        let held = Task {
+            state: TaskState::Ready,
+            depends_on: vec!["T-0001".into()],
+            ..task
+        };
+        let next = made_before_next(&held, "codex");
+        assert!(next.contains("starts by itself"), "{next}");
+        assert!(!next.contains("agent start"), "{next}");
     }
 
     #[test]

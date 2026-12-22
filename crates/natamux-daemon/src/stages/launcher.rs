@@ -15,8 +15,8 @@ use natamux_proto::projects::repo_trust::UNTRUSTED_REASON;
 use natamux_proto::stages::actions::STAGE_TICKET_ENV;
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::stages::terminal_lane::free_terminal;
-use natamux_proto::tasks::task::Task;
-use natamux_stages::actions::send_back_reason;
+use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::actions::{lane_state, send_back_reason};
 use natamux_stages::checks::current_head;
 use natamux_stages::files::exclude_stage_dir;
 use natamux_stages::git::pull_fast_forward;
@@ -167,8 +167,14 @@ impl StageRun {
         // when they are.
         // As the old list read: a failed read holds nothing back.
         let blockers = self.options.tasks.blockers(task).unwrap_or_default();
-        if !blockers.waiting_on.is_empty() || (!resumed && !blockers.open_subtasks.is_empty()) {
+        let depends = !blockers.waiting_on.is_empty();
+        if depends || (!resumed && !blockers.open_subtasks.is_empty()) {
             self.state().waiting_for_tasks.insert(task.id.clone());
+            // The list is gone after a restart, which waits again for a ready stage only: a
+            // draft may be one that nobody started.
+            if depends && lane_state(task, &self.step_of(task)?, &stage.id) == TaskState::Draft {
+                self.apply_system(&task.id, "task.readied", json!({ "stage": stage.id }))?;
+            }
             return Ok(());
         }
         let chosen = self.state().chosen_agents.get(&task.id).cloned();

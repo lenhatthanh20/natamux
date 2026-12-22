@@ -184,6 +184,26 @@ fn gives_back_the_open_subtask_made_with_the_same_key() {
     assert!(matches!(refused, TaskError::Conflict(_)));
 }
 
+/// The maker was told that its new piece was created, but got the old one.
+#[test]
+fn refuses_the_key_of_an_open_subtask_with_another_title() {
+    let fx = Fixture::new();
+    let parent = create(&fx.service, "Release 1.0");
+    create_with(&fx.service, with_key(&parent.id, "Api", "part-1"));
+    let before = fx.service.list_tasks(None).unwrap().len();
+
+    let docs = with_key(&parent.id, "Docs", "part-1");
+    let error = fx.service.create_task(Some(&docs), &[], true).unwrap_err();
+
+    assert!(matches!(error, TaskError::Conflict(_)));
+    assert_eq!(
+        error.to_string(),
+        "The open subtask T-0002 (Api) has this key, so nothing was made. Use another key for \
+         another piece."
+    );
+    assert_eq!(fx.service.list_tasks(None).unwrap().len(), before);
+}
+
 #[test]
 fn makes_a_new_subtask_for_another_parent_or_after_the_first_one_ended() {
     let fx = Fixture::new();

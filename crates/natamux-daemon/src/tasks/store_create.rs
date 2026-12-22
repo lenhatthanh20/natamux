@@ -29,7 +29,8 @@ const NESTING_NEXT: &str =
 impl Store {
     /// The attachments are written before the task is published. A title that starts with an id,
     /// such as "ABC-12: Fix it", picks the id, unless `split_id` is false. With the key of an open
-    /// subtask of the same parent, gives that subtask back: its maker lost the first answer.
+    /// subtask of the same parent, gives that subtask back: its maker lost the first answer. With
+    /// another title it is another piece of work, so the key is refused.
     pub fn create_task(
         &mut self,
         raw: Option<&Value>,
@@ -44,20 +45,6 @@ impl Store {
             .get("parentId")
             .and_then(Value::as_str)
             .map(str::to_string);
-        // Before the cap: nothing is made.
-        if let (Some(parent_id), Some(key)) = (&parent_id, &key)
-            && let Some(made) = self.open_subtask_with(parent_id, key)?
-        {
-            return Ok(made);
-        }
-        let parent = match parent_id {
-            Some(parent_id) => Some(self.check_parent(&parent_id)?),
-            None => None,
-        };
-        if let Some(parent) = &parent {
-            check_not_on_parent(&parent.id, &ids(input.get("dependsOn")))?;
-            subtask_repo(parent, &mut input)?;
-        }
         let title = input
             .get("title")
             .and_then(Value::as_str)
@@ -68,6 +55,27 @@ impl Store {
         } else {
             (None, title)
         };
+        // Before the cap: nothing is made.
+        if let (Some(parent_id), Some(key)) = (&parent_id, &key)
+            && let Some(made) = self.open_subtask_with(parent_id, key)?
+        {
+            if made.title != title {
+                return Err(TaskError::Conflict(format!(
+                    "The open subtask {} ({}) has this key, so nothing was made. Use another key \
+                     for another piece.",
+                    made.id, made.title
+                )));
+            }
+            return Ok(made);
+        }
+        let parent = match parent_id {
+            Some(parent_id) => Some(self.check_parent(&parent_id)?),
+            None => None,
+        };
+        if let Some(parent) = &parent {
+            check_not_on_parent(&parent.id, &ids(input.get("dependsOn")))?;
+            subtask_repo(parent, &mut input)?;
+        }
         if let Some(id) = &id {
             let on_disk = read_task_file(&self.data_dir(), id)
                 .map_err(|error| TaskError::Failed(error.to_string()))?;

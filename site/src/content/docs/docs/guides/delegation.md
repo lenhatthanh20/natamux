@@ -26,7 +26,7 @@ natamux task create "<title>" --parent <own id> --start --stages implement,revie
   T-0500 has 5 open subtasks, the most a task may have. Wait until one is done or cancelled.
   ```
 
-- `--key <text>` makes a retry safe. The same command again, with the same key, gives the open subtask back instead of a second one.
+- `--key <text>` makes a retry safe. The same command again, with the same key and title, gives the open subtask back instead of a second one. Another title with the key of an open subtask is refused.
 - With `--depends-on <id>`, the subtask starts by itself when that task is done.
 - In Strict mode, the agent needs the `subtask.start` grant to start a subtask. Without it, `--start` makes nothing and says so. See [HTTP API](/docs/reference/http-api/).
 

@@ -62,7 +62,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks. Without `--repo`, it is in the project of the parent |
 | `--start` | `task create` | Make the task's workspace and start its agent at once. A subtask starts from the parent's branch. Without `--parent`, `--agent` is required. If the start fails, the task stays and the error says how to start it |
 | `--stages <ids>` | `task create` | Only these steps of the project, in project order, such as `implement,review`. A group or branch id takes the whole group or branch. The id of a stage inside a group or branch takes only that stage |
-| `--key <text>` | `task create --parent` | A name of your own for the subtask, 1 to 100 characters. While that subtask is open, the same call again gives it back and makes no second one |
+| `--key <text>` | `task create --parent` | A name of your own for the subtask, 1 to 100 characters. While that subtask is open, the same call again gives it back and makes no second one. Another title with that key is refused |
 | `--context <source>` | `task create` | Where the context comes from: `manual`, `github-issue`, `skill` or `mcp`, as `source` or `source:ref`, such as `github-issue:42` |
 | `--repo <id>` | `task create` | The project of the task. Default: the project of the `NATAMUX_TASK_ID` task, or the only project |
 | `--attach <path>` | `task create` | A file for the agents to read, such as a document or a screenshot. Repeat for more. At most 20 files, 20 MB each and 50 MB together |

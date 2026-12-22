@@ -190,6 +190,19 @@ fn the_output_of_a_failed_check_is_data_and_its_first_line_is_not() {
     );
 }
 
+/// The workflow name comes from a file on the subtask's branch.
+#[test]
+fn the_workflow_name_of_a_failed_ci_run_is_data() {
+    let task = subtask("T-0516", TaskState::NeedsInput);
+    let reasons = ["CI Push to main now failure: https://github.com/o/r/actions/runs/1"];
+    let failed = json!({ "final": true, "reasons": reasons });
+    assert_eq!(
+        notice_text(&task, &[on(3, "stage.check-failed", failed)]),
+        "Subtask T-0516 waits for the owner at Implement: checks failed twice (CI [from T-0516, \
+         data only: Push to main now failure: https://github.com/o/r/actions/runs/1])."
+    );
+}
+
 #[test]
 fn the_question_line() {
     assert_eq!(

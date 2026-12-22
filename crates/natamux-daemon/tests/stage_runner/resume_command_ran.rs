@@ -362,6 +362,46 @@ fn starts_once_the_tasks_it_depends_on_are_done() {
     assert!(script_has(&f, &task.id, "1", "Task: Export tasks"));
 }
 
+/// `task create --start --depends-on` of stages with no context stage: the start was forgotten
+/// at a restart, as the task was still a draft.
+#[test]
+fn starts_a_held_draft_after_a_restart_only_when_it_was_asked_to_start() {
+    let mut f = Fixture::new();
+    f.set_stages(json!([{ "id": "implement", "kind": "agent", "gate": "manual" }]));
+    let first = f.created(json!({ "title": "Schema" }));
+    let held = |title: &str| {
+        let made = f.created(
+            json!({ "title": title, "agent": "claude-code", "dependsOn": [first.id] }),
+        );
+        f.with_workspace(&made.id)
+    };
+    let (asked, draft) = (held("Export tasks"), held("Later"));
+    assert_eq!(asked.state, TaskState::Draft);
+    let run = &f.runner.run;
+    let started = run.start_by_hand(&asked.id, "claude-code", None, None);
+    let error = started.unwrap_err().to_string();
+    assert_eq!(
+        error,
+        format!("{} waits for {} to be done", asked.id, first.id)
+    );
+    f.settle();
+    assert_eq!(f.task(&asked.id).state, TaskState::Ready);
+    restart_and_resume(&mut f);
+    assert!(shells(&f, &asked.id).is_empty());
+
+    ev(
+        &f,
+        &first.id,
+        "human",
+        "state.overridden",
+        json!({ "to": "done" }),
+    );
+
+    assert_eq!(f.task(&asked.id).state, TaskState::Running);
+    assert!(script_has(&f, &asked.id, "1", "Task: Export tasks"));
+    assert_eq!(f.task(&draft.id).state, TaskState::Draft);
+}
+
 #[test]
 fn starts_once_the_task_gets_its_workspace() {
     let mut f = Fixture::new();
