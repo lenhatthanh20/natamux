@@ -478,6 +478,26 @@ fn reads_the_ask_parent_minutes_and_writes_them_only_when_set() {
 }
 
 #[test]
+fn reads_wait_for_merged_subtasks_and_writes_it_only_when_on() {
+    let setup = setup();
+    let waits = || {
+        let settings = setup.repos.settings_of(None);
+        settings.agents.wait_for_merged_subtasks
+    };
+    assert!(!waits());
+    let agents = setup.load()["settings"]["agents"].clone();
+    assert!(agents.get("waitForMergedSubtasks").is_none());
+
+    let on = r#"{ "agents": { "waitForMergedSubtasks": true } }"#;
+    write(setup.file(), on).unwrap();
+    touch(&setup.file(), 1);
+    setup.later(1000);
+    assert!(waits());
+    let agents = setup.load()["settings"]["agents"].clone();
+    assert_eq!(agents["waitForMergedSubtasks"], true);
+}
+
+#[test]
 fn gives_tasks_of_a_removed_repository_the_defaults_but_does_not_load_or_save_it() {
     let setup = setup();
     assert_eq!(setup.repos.settings_of(Some("gone")), default_settings());

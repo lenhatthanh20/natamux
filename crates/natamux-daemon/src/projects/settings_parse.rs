@@ -242,6 +242,9 @@ pub fn settings_json(settings: &ProjectSettings) -> Value {
     if let Some(minutes) = settings.agents.ask_parent_minutes {
         agents.insert("askParentMinutes".into(), json!(minutes));
     }
+    if settings.agents.wait_for_merged_subtasks {
+        agents.insert("waitForMergedSubtasks".into(), json!(true));
+    }
     let mut json = json!({
         "stages": stages,
         "context": { "sources": sources },

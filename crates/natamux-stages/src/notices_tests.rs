@@ -1,3 +1,5 @@
+use natamux_proto::tasks::task::PullRequestStatus;
+
 use super::*;
 
 pub(super) fn event(seq: u64, accepted: bool, kind: &str, payload: Value) -> StoredEvent {
@@ -284,6 +286,37 @@ fn record_only_or_refused_events_do_not_move_the_mark() {
         json!([]),
     )];
     assert!(owed_for_parent(&parent, &[(task, events)]).is_empty());
+}
+
+/// `task` with pull request 830 in this state.
+fn with_pr(mut task: Task, state: &str) -> Task {
+    task.pr = Some("https://github.com/o/r/pull/830".into());
+    task.pr_status = Some(PullRequestStatus {
+        state: state.into(),
+        checks: "passing".into(),
+    });
+    task
+}
+
+#[test]
+fn a_parent_told_of_an_open_pull_request_is_told_once_when_it_merges() {
+    let owed_when = |parent: &[StoredEvent], pr_state: &str| {
+        let done = with_pr(subtask("T-0512", TaskState::Done), pr_state);
+        owed_for_parent(parent, &[(done, started())])
+    };
+    let owed = owed_when(&[], "open");
+    assert_eq!(owed.notices.len(), 1);
+    let mut parent = vec![on(9, NOTICE_TYPED, typed_payload(&owed, "paste"))];
+    assert!(owed_when(&parent, "open").is_empty());
+    assert!(owed_when(&parent, "closed").is_empty());
+
+    let owed = owed_when(&parent, "merged");
+    assert_eq!(
+        fold(&owed),
+        "Subtask T-0512: PR #830 is merged. Pull your branch to get its work."
+    );
+    parent.push(on(10, NOTICE_TYPED, typed_payload(&owed, "paste")));
+    assert!(owed_when(&parent, "merged").is_empty());
 }
 
 fn asked(seq: u64, id: &str) -> StoredEvent {

@@ -26,10 +26,7 @@ pub fn other_settings_problem(raw: &Map<String, Value>) -> Option<String> {
             &when,
             &mut found,
         );
-        match tracker.get("linkInPr") {
-            None | Some(Value::Bool(_)) => {}
-            Some(other) => found.push(wrong_type("tracker.linkInPr", "boolean", other)),
-        }
+        flag(tracker.get("linkInPr"), "tracker.linkInPr", &mut found);
     }
     if let Some(agents) = object(raw.get("agents"), "agents", &mut found) {
         let path = "agents.permissionMode";
@@ -46,6 +43,11 @@ pub fn other_settings_problem(raw: &Map<String, Value>) -> Option<String> {
         );
         idle_minutes(agents.get("pauseIdleAfterMinutes"), &mut found);
         ask_parent_minutes(agents.get("askParentMinutes"), &mut found);
+        flag(
+            agents.get("waitForMergedSubtasks"),
+            "agents.waitForMergedSubtasks",
+            &mut found,
+        );
     }
     if let Some(git) = object(raw.get("git"), "git", &mut found) {
         branch_name(git.get("branchName"), &mut found);
@@ -93,6 +95,14 @@ fn branch_name(value: Option<&Value>, found: &mut Vec<String>) {
             }
         }
         other => found.push(wrong_type_of(path, "string", other)),
+    }
+}
+
+/// `z.boolean().optional()`.
+fn flag(value: Option<&Value>, path: &str, found: &mut Vec<String>) {
+    match value {
+        None | Some(Value::Bool(_)) => {}
+        Some(other) => found.push(wrong_type(path, "boolean", other)),
     }
 }
 
@@ -396,6 +406,17 @@ mod tests {
         assert_eq!(
             ask(json!("5")).as_deref(),
             Some("agents.askParentMinutes: Invalid input: expected number, received string")
+        );
+    }
+
+    #[test]
+    fn takes_only_a_boolean_to_wait_for_merged_subtasks() {
+        let wait = |value: Value| problem(json!({"agents": {"waitForMergedSubtasks": value}}));
+        assert_eq!(wait(json!(true)), None);
+        assert_eq!(wait(json!(false)), None);
+        assert_eq!(
+            wait(json!("yes")).as_deref(),
+            Some("agents.waitForMergedSubtasks: Invalid input: expected boolean, received string")
         );
     }
 

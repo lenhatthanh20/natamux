@@ -161,6 +161,9 @@ pub struct AgentSettings {
     pub pause_idle_after_minutes: Option<u64>,
     #[serde(default)]
     pub ask_parent_minutes: Option<u64>,
+    /// The next stage of a parent also waits while the pull request of a done subtask is open.
+    #[serde(default)]
+    pub wait_for_merged_subtasks: bool,
 }
 
 fn auto() -> String {
@@ -174,6 +177,7 @@ impl Default for AgentSettings {
             max_send_backs: None,
             pause_idle_after_minutes: None,
             ask_parent_minutes: None,
+            wait_for_merged_subtasks: false,
         }
     }
 }

@@ -19,6 +19,7 @@ pub(crate) fn task_command(line: &Line) -> Result<Command, UsageError> {
                     .text("state")
                     .map(|state| one_of(state, &TASK_STATES, "--state"))
                     .transpose()?,
+                parent_id: parent_id(line)?,
                 json: line.json,
             })
         }
@@ -35,6 +36,11 @@ pub(crate) fn task_command(line: &Line) -> Result<Command, UsageError> {
             line.second.unwrap_or_default()
         )),
     }
+}
+
+fn parent_id(line: &Line) -> Result<Option<String>, UsageError> {
+    let parent = line.values.text("parent");
+    parent.map(|id| task_id(Some(id))).transpose()
 }
 
 fn task_create(line: &Line) -> Result<Command, UsageError> {
@@ -57,10 +63,7 @@ fn task_create(line: &Line) -> Result<Command, UsageError> {
         depends_on: task_ids(values.texts("depends-on").unwrap_or_default())?,
         context: values.text("context").map(context_option).transpose()?,
         repo: values.text("repo").map(repo_id).transpose()?,
-        parent_id: values
-            .text("parent")
-            .map(|id| task_id(Some(id)))
-            .transpose()?,
+        parent_id: parent_id(line)?,
         attach: values.texts("attach").map(<[String]>::to_vec),
         json: line.json,
         start,

@@ -58,7 +58,8 @@ Options:
   --context <source>    task create: where its context comes from, such as github-issue:42
   --repo <id>           task create: the project (default: the project of NATAMUX_TASK_ID's
                         task, or the only project)
-  --parent <id>         task create: the parent task; makes a subtask (at most 5 open)
+  --parent <id>         task create: the parent task; makes a subtask (at most 5 open);
+                        task list: only its subtasks, with their open questions and summary
   --start               task create: make its workspace and start its agent at once
   --stages <ids>        task create: only these stages, in project order, such as
                         implement,review; also ids inside a group or branch
@@ -121,7 +122,7 @@ fn js_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-fn table(header: &[&str], rows: &[Vec<String>]) -> String {
+pub(crate) fn table(header: &[&str], rows: &[Vec<String>]) -> String {
     let widths: Vec<usize> = header
         .iter()
         .enumerate()
@@ -231,6 +232,9 @@ pub fn format_task(task: &Task) -> String {
         format!("Repo:       {}", task.repo.as_deref().unwrap_or("default")),
         format!("Depends on: {}", joined_or_dash(&task.depends_on)),
     ];
+    if let Some(parent) = &task.parent_id {
+        lines.push(format!("Parent:     {parent}"));
+    }
     if let Some(summary) = &task.summary {
         lines.push(format!("Summary:    {summary}"));
     }

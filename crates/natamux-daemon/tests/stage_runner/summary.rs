@@ -261,10 +261,10 @@ fn parent(f: &Fixture) -> Task {
     parent
 }
 
-fn merged() -> PullRequestStatus {
+fn pr_status(state: &str, checks: &str) -> PullRequestStatus {
     PullRequestStatus {
-        state: "merged".into(),
-        checks: "passing".into(),
+        state: state.into(),
+        checks: checks.into(),
     }
 }
 
@@ -300,8 +300,17 @@ fn rewrites_the_section_on_each_change_of_a_subtask() {
     f.tasks
         .record_git(id, "pr.opened", json!({ "url": url }))
         .unwrap();
+    // Pending checks log no event, and still change the line.
+    for checks in ["passing", "pending"] {
+        let open = pr_status("open", checks);
+        f.tasks.record_pull_request_status(id, open).unwrap();
+        f.bus.deliver_all();
+        let line = format!("done, PR #830 is open (not merged yet), CI {checks}\n");
+        assert!(read(&parent).contains(&line), "{}", read(&parent));
+    }
     // A merge of a done task is refused, and still sets the status the section reads.
-    f.tasks.record_pull_request_status(id, merged()).unwrap();
+    let merged = pr_status("merged", "passing");
+    f.tasks.record_pull_request_status(id, merged).unwrap();
     f.bus.deliver_all();
     assert_eq!(
         read(&parent),

@@ -244,7 +244,10 @@ impl StageRun {
     /// Rewrites the section of every parent this change may touch.
     pub(crate) fn refresh_for(&self, message: &DaemonMessage) {
         match message {
-            DaemonMessage::TaskCreated { task } => self.refresh_parent_of(task),
+            // `TaskChanged`: the checks of a pull request may change with no event.
+            DaemonMessage::TaskCreated { task } | DaemonMessage::TaskChanged { task } => {
+                self.refresh_parent_of(task);
+            }
             // Not only accepted ones: a refused `pr.merged` still sets the PR status.
             DaemonMessage::TaskUpdated { task, event, .. } => {
                 self.refresh_parent_of(task);

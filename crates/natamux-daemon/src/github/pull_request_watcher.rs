@@ -47,12 +47,7 @@ pub type SyncBranch = Arc<dyn Fn(&str) -> Result<Task, TaskError> + Send + Sync>
 
 /// A task is watched while it has an open pull request and is not cancelled.
 pub fn is_watched(task: &Task) -> bool {
-    if task.pr.is_none() || matches!(task.state, TaskState::Cancelled) {
-        return false;
-    }
-    task.pr_status
-        .as_ref()
-        .is_none_or(|status| status.state == "open" || status.state == "draft")
+    task.has_open_pull_request() && !matches!(task.state, TaskState::Cancelled)
 }
 
 /// The workspace and branch of a task whose pull request may have been opened outside Natamux, by

@@ -1,7 +1,7 @@
 //! The done summary of a task (`natamux done --summary`) and the `## Subtasks` section the daemon
 //! keeps in a parent's `context.md` (docs/design-delegation.md, section 7).
 
-use natamux_proto::tasks::task::Task;
+use natamux_proto::tasks::task::{Task, TaskState};
 
 /// The longest summary kept, in characters (Unicode scalar values).
 pub const MAX_SUMMARY_CHARS: usize = 600;
@@ -41,7 +41,7 @@ pub fn subtasks_section(subtasks: &[Task]) -> String {
             task.id,
             one_line(&task.title),
             task.state.name(),
-            merged_note(task),
+            pr_note(task),
         ));
     }
     text
@@ -105,18 +105,31 @@ fn one_line(text: &str) -> String {
     text.replace("\r\n", " ").replace(['\n', '\r'], " ")
 }
 
-pub(crate) fn merged_note(task: &Task) -> String {
-    let merged = task
-        .pr_status
-        .as_ref()
-        .is_some_and(|status| status.state == "merged");
-    if !merged {
+/// "PR #830", or "PR" when its address has no number.
+pub(crate) fn pr_name(task: &Task) -> String {
+    match task.pr.as_deref().and_then(pr_number) {
+        Some(number) => format!("PR #{number}"),
+        None => "PR".into(),
+    }
+}
+
+/// What the pull request adds to the state before it. A done subtask whose pull request is not
+/// merged says so: the parent's branch does not have its work.
+pub(crate) fn pr_note(task: &Task) -> String {
+    let name = pr_name(task);
+    let status = task.pr_status.as_ref();
+    let state = status.map(|status| status.state.as_str());
+    if state == Some("merged") {
+        return format!(" ({name} merged)");
+    }
+    if task.state != TaskState::Done || task.pr.is_none() {
         return String::new();
     }
-    match task.pr.as_deref().and_then(pr_number) {
-        Some(number) => format!(" (PR #{number} merged)"),
-        None => " (PR merged)".into(),
+    if !task.has_open_pull_request() {
+        return format!(", {name} was closed, not merged");
     }
+    let ci = status.map_or(String::new(), |status| format!(", CI {}", status.checks));
+    format!(", {name} is open (not merged yet){ci}")
 }
 
 /// The number of a pull request address such as `https://github.com/o/r/pull/830`.

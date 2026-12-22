@@ -57,6 +57,8 @@ pub enum Command {
     TaskCreate(NewTask),
     TaskList {
         state: Option<String>,
+        /// Only the subtasks of this task.
+        parent_id: Option<String>,
         json: bool,
     },
     TaskEdit {
