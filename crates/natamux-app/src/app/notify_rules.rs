@@ -270,16 +270,26 @@ fn new_result(before: &Seen, task: &Task) -> bool {
 /// rings again when another of its terminals starts to wait), the stages whose agent ended its
 /// turn, then the tasks that became done.
 pub fn rings<T: Borrow<Task>>(previous: &States, tasks: &[T], repos: &[Repo]) -> Vec<Ring> {
-    rings_with(previous, tasks, repos, false)
+    rings_with(previous, tasks, repos, false, |_| None)
+}
+
+/// The agent of a live parent is told of a done subtask, so the owner need not hear it.
+fn parent_hears<'a>(task: &Task, find: impl Fn(&str) -> Option<&'a Task>) -> bool {
+    task.parent_id
+        .as_deref()
+        .and_then(find)
+        .is_some_and(|parent| parent.agent.is_some() && parent.state.has_live_agent())
 }
 
 /// `rings`, where a turn that background work started rings only when `results` is on: a loop
-/// may end such a turn every few minutes. The user's own turn ends ring as before.
-pub fn rings_with<T: Borrow<Task>>(
+/// may end such a turn every few minutes. The user's own turn ends ring as before. `find` gives
+/// any task by id: a parent may not be among `tasks`.
+pub fn rings_with<'a, T: Borrow<Task>>(
     previous: &States,
     tasks: &[T],
     repos: &[Repo],
     results: bool,
+    find: impl Fn(&str) -> Option<&'a Task>,
 ) -> Vec<Ring> {
     let started: HashSet<&str> = tasks_that_started_waiting(previous, tasks)
         .iter()
@@ -324,6 +334,7 @@ pub fn rings_with<T: Borrow<Task>>(
     ring.extend(
         tasks_that_finished(previous, tasks)
             .into_iter()
+            .filter(|task| !parent_hears(task, &find))
             .map(|task| Ring {
                 task_id: task.id.clone(),
                 stage: None,
