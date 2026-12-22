@@ -17,7 +17,7 @@ use crate::data_frame::data_frame;
 use crate::notice_delivery::Lines;
 use crate::notice_pieces::{
     asked_text, cancelled_by_parent, cut, cut_by_restart, failed_text, of_kind, owner_answers,
-    text_of,
+    passed_on, text_of, waits_for_passed_on,
 };
 use crate::subtasks_section::{pr_name, pr_note};
 
@@ -191,7 +191,8 @@ pub fn owed_for_parent(
         let same = |last: &Pair| last.state == pair.state && last.mark == pair.mark;
         let known = last.as_ref().is_some_and(same)
             || (task.state == TaskState::Cancelled && cancelled_by_parent(events))
-            || (task.state == TaskState::NeedsInput && cut_by_restart(events));
+            || (task.state == TaskState::NeedsInput
+                && (cut_by_restart(events) || waits_for_passed_on(events)));
         let text = if told(task.state) && !known {
             Some(with_stuck(notice_text(task, events), task, subtasks))
         } else if last.is_some_and(|last| last.pr_open) {
@@ -208,7 +209,7 @@ pub fn owed_for_parent(
         }
         owed.pairs.insert(task.id.clone(), pair);
         for (id, stored) in open_questions(events) {
-            if !seen_questions.contains(&id) {
+            if !seen_questions.contains(&id) && !passed_on(events, &id) {
                 let question = text_of(stored, "message").unwrap_or_default();
                 owed.questions.push(Piece {
                     text: question_text(&task.id, &id, question),

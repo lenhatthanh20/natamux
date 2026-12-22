@@ -12,6 +12,10 @@ pub const START_NEXT: &str =
 
 pub const REPLY_NEXT: &str = "Sent; typed at its next idle.";
 
+/// After `reply --to-owner`.
+pub const PASSED_ON_NEXT: &str =
+    "The subtask gets the answer; do not ask the question again yourself.";
+
 /// `task tell`, after the ids it is queued for.
 pub const QUEUED_NEXT: &str = "Typed at the next idle of its agent.";
 

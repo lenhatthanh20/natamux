@@ -77,6 +77,7 @@ Options:
                         ask: parent, to ask the parent task
   --reason <text>       stage back, stage fail: why, for the agent and the log
   --escalate            ask --to parent: also ask the user at once
+  --to-owner            reply: in place of an answer, pass the question on to the user
   --summary <text>      done: what was done, found and left (cut at 600 characters)
   --issue <key>         task link: the issue or ticket, such as #42 or ABC-123
   --url <address>       task link: its address

@@ -402,6 +402,13 @@ fn names_the_question_its_text_and_who_answered_it() {
         ),
         "Question T-2/q1 went to the owner (timeout)"
     );
+    assert_eq!(
+        describe(
+            "question.escalated",
+            json!({"id": "T-2/q1", "reason": "parent"})
+        ),
+        "The parent passed question T-2/q1 on to the owner"
+    );
     for (by, who) in [
         ("parent", "the parent"),
         ("owner", "the owner"),

@@ -160,6 +160,10 @@ fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -
     let text = |key: &str| payload.get(key).and_then(Value::as_str);
     match kind {
         "question.asked" => Some(format!("Asked the parent: {}", text("message")?)),
+        "question.escalated" if text("reason") == Some("parent") => Some(format!(
+            "The parent passed question {} on to the owner",
+            text("id")?
+        )),
         "question.escalated" => Some(format!(
             "Question {} went to the owner ({})",
             text("id")?,

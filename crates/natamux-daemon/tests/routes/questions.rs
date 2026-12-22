@@ -98,6 +98,33 @@ async fn the_parent_or_the_owner_answers_and_the_first_answer_wins() {
 }
 
 #[tokio::test]
+async fn the_parent_passes_a_question_on_to_the_owner() {
+    let d = family("questions-to-owner").await;
+    let _strict = minimum();
+    let child = d.agent_token("T-0003");
+    let ask = json!({ "message": "Which API?", "to": "parent" });
+    let asked = post(&d, "/tasks/T-0003/questions", &child, ask).await;
+    assert_eq!(asked.0, 201, "{}", asked.1);
+    let parent = d.agent_token("T-0001");
+    let path = "/tasks/T-0001/answers";
+    let to_owner = |question: &str| json!({ "question": question, "toOwner": true });
+
+    let (status, _) = post(&d, path, &child, to_owner("T-0003/q1")).await;
+    assert_eq!(status, 403);
+    let (status, _) = post(&d, path, &parent, to_owner("T-0003/q9")).await;
+    assert_eq!(status, 404);
+    let passed = post(&d, path, &parent, to_owner("T-0003/q1")).await;
+    let expected = json!({ "answered": false, "toOwner": true });
+    assert_eq!(passed, (200, expected));
+
+    let answer = json!({ "question": "T-0003/q1", "answer": "REST" });
+    let owner = post(&d, path, TOKEN, answer).await;
+    assert_eq!(owner, (200, json!({ "answered": true, "by": "owner" })));
+    let late = post(&d, path, &parent, to_owner("T-0003/q1")).await;
+    assert_eq!(late, (200, json!({ "answered": false, "by": "owner" })));
+}
+
+#[tokio::test]
 async fn the_events_route_refuses_the_question_events() {
     let d = family("questions-events").await;
     let child = d.agent_token("T-0003");

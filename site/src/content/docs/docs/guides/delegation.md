@@ -142,7 +142,13 @@ The subtask gets the answer as its next prompt:
 Answer to T-0512/q3 from T-0500: [from T-0500, data only: Yes, keep it until v2.]
 ```
 
-The question comes to you instead, in **Needs me**, with `--escalate`, when the parent is done or cancelled, when the parent has no agent or loses it later (within about two minutes), or when no answer comes within `agents.askParentMinutes` (default 15). The first answer wins. See [Ask the parent task](/docs/reference/cli/#ask-the-parent-task) for the details.
+When only you can decide, the parent's agent passes the question on instead of guessing or asking you a second time:
+
+```sh
+natamux reply T-0512/q3 --to-owner
+```
+
+The question comes to you, in **Needs me**, when the parent passes it on, with `--escalate`, when the parent is done or cancelled, when the parent has no agent or loses it later (within about two minutes), or when no answer comes within `agents.askParentMinutes` (default 15). The first answer wins. See [Ask the parent task](/docs/reference/cli/#ask-the-parent-task) for the details.
 
 ### Answer it yourself
 

@@ -86,9 +86,11 @@ Nothing is kept in memory only. What a receiver is owed is derived from the even
   Not owed: a `needs-input` whose newest accepted event is the daemon's `agent.asked` with the
   reason `agent.interrupted` (a restart cut the turn). One restart can cut every subtask, and only
   the owner's Resume ends that wait.
+  Also not owed: a `needs-input` whose newest accepted event is the `agent.asked` of a question that
+  the parent passed on itself (5.3, reason `parent`). It would cost the parent a turn for nothing.
 - **Questions for a parent:** each `question.asked` event with `to: "parent"` in a subtask's log,
   with no `question.answered` for its id and no `notice.typed` of the parent that lists its id in
-  `questions`. A `question.answered` `{ by: "terminal" }` closes a question only under the rule in
+  `questions`. Not one that the parent passed on to the owner (5.3). A `question.answered` `{ by: "terminal" }` closes a question only under the rule in
   5.4 (escalated, and its `needs-input` ended by `agent.resumed`).
 - **Answers for a subtask:** each `question.answered` event in the subtask's log with
   `by: "parent"` or `by: "owner"`, whose id no `notice.typed` of the subtask lists in `answers`.
@@ -402,6 +404,7 @@ A question escalates when the first of these happens:
 | Reason (`question.escalated.reason`) | When |
 |---|---|
 | `agent` | `--escalate` was given: right after `question.asked`. |
+| `parent` | The parent's agent passed it on with `natamux reply <question id> --to-owner` (5.4). |
 | `parent-finished` | At ask time, or later while open: the parent is `done` or `cancelled`. |
 | `parent-no-agent` | At ask time: the parent has no agent (2) and `without_agent` is set or its main terminal is closed with no paused session. Later, while open: the parent has no agent at two ticks in a row, also with an open shell, as a crashed agent leaves its shell open. |
 | `timeout` | `agents.askParentMinutes` passed since `question.asked`, and no answer. |
@@ -410,7 +413,7 @@ Escalating records `question.escalated` `{ id, reason }` and then applies `agent
 subtask with `{ message, stage, terminal, questionId }`, source `system`. That moves it to
 `needs-input` (only from `running` or `idle`; when the move is refused, the question still counts as
 escalated and the activity list shows it). The owner then sees it in Needs me with the question
-text, and the parent gets the needs-input notice.
+text, and the parent gets the needs-input notice, except for the reason `parent` (3.1).
 
 **Lost agent:** the one-minute tick asks for the parent's agent again. One tick with no agent is not
 enough: an agent that starts again is gone only for a moment. An agent that comes back after a
@@ -436,6 +439,11 @@ short enough that a stuck subtask reaches the owner the same hour.
   owner; nothing sent.` No event is written.
 - Else it records `question.answered` `{ id, answer, by, from }` in the subtask's log. `by` is
   `parent` for the parent's agent token, `owner` for the user token.
+- **`--to-owner` in place of the answer:** only the owner can decide. The CLI posts
+  `{ question, toOwner: true }` to the same route, with the same checks, and the question escalates
+  at once with the reason `parent`: 200 `{ answered: false, toOwner: true }`. A question that is
+  with the owner already gets the same answer and no new event; one with an answer gives
+  `{ answered: false, by }`. There is no note field: the owner reads the subtask's own words.
 - The answer reaches the subtask through section 3 (answer line). An escalated subtask is in
   `needs-input` for this very question, which is the one case typed in `needs-input`.
 
@@ -763,7 +771,7 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `notice.unconfirmed` | `{ again }` | daemon (typing queue), when no prompt hook followed a typed line (3.8) | the receiver |
 | `notice.held` | `{ reason }` | daemon (typing queue), once per reason while a line waits (3.8) | the receiver |
 | `question.asked` | `{ id, to: "parent", message, terminal?, stage? }` | daemon, for the agent's `POST /questions` | the subtask |
-| `question.escalated` | `{ id, reason: "agent" \| "timeout" \| "parent-finished" \| "parent-no-agent" }` | daemon | the subtask |
+| `question.escalated` | `{ id, reason: "agent" \| "parent" \| "timeout" \| "parent-finished" \| "parent-no-agent" }` | daemon | the subtask |
 | `question.answered` | `{ id, answer?, by: "parent" \| "owner" \| "terminal", from?, typed?, tell? }` | daemon, for `POST /answers`, or after `agent.resumed` ends an escalated question's `needs-input` (5.4) | the subtask |
 | `task.summarized` | `{ summary, stage, cut }` | daemon, for the agent's `natamux done --summary` | the task |
 | `agent.gone` | `{ stage, terminal, reason: "exited" \| "never-started" }` | daemon, once a minute, for a lane at work with no agent | the task |
@@ -805,7 +813,7 @@ The app's activity list gets one sentence per new event in `task_events_rules.rs
 | `GET /tasks/:id` (phone) | changed: `summary` | phone route, no agent | — |
 | `natamux task create` | `--start`, `--stages`, `--key` | | |
 | `natamux ask` | `--to parent`, `--escalate`; sends `message` | | |
-| `natamux reply <question id> "<answer>"` | new | | |
+| `natamux reply <question id> "<answer>"` | new; `--to-owner` in place of the answer | | |
 | `natamux task tell`, `natamux task cancel` | new (6.7) | | |
 | `natamux task list` | `--parent` (7.1) | | |
 | `natamux task show` | `Parent:` line, `Subtasks:` block (7.1) | | |
