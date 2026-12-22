@@ -10,6 +10,7 @@ use natamux_agents::usage::limits::read_codex_limits;
 use natamux_agents::usage::session_file;
 use natamux_proto::tasks::task::TaskState;
 
+use super::agent_exit::stage_left;
 use super::codex_turns::{CODEX, SilentTurn};
 use super::errors::HookError;
 use super::hook_service::HookService;
@@ -34,6 +35,10 @@ impl HookService {
             .map_err(HookError::Failed)?;
         // A lane that waits for the user already says why.
         if !matches!(lane, Some((_, TaskState::Running))) {
+            return Ok(());
+        }
+        // The checks of a stage reported with `natamux done` go on without the agent.
+        if stage_left(&self.tasks, task_id, terminal).is_none() {
             return Ok(());
         }
         // Before the event: its reason says when the plan resets.

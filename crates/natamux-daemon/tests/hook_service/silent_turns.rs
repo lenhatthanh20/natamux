@@ -73,6 +73,23 @@ impl Silent {
         std::fs::write(&self.file, text).unwrap();
     }
 
+    /// `natamux done`, as the stage runner logs it.
+    fn report(&self) {
+        self.log("agent", "stage.reported");
+        assert!(self.last_accepted());
+    }
+
+    fn log(&self, source: &str, kind: &str) {
+        let stage = self.fx.task(&self.task).stage;
+        let input = json!({ "source": source, "type": kind, "payload": { "stage": stage } });
+        self.fx.apply(&self.task, input);
+    }
+
+    fn last_accepted(&self) -> bool {
+        let events = self.fx.tasks.list_events(&self.task).unwrap();
+        events.last().unwrap().accepted
+    }
+
     fn state(&self) -> TaskState {
         self.fx.state(&self.task)
     }
@@ -146,4 +163,41 @@ fn a_turn_that_ended_waits_or_lost_its_shell_is_not_failed() {
     closed.service.shell_ended(&closed.task, "1");
     closed.scheduler.advance(5 * MINUTE);
     assert_eq!(closed.state(), TaskState::Running);
+}
+
+/// Regression: the closing message after `natamux done` hit the limit while the checks still ran.
+/// The stage failed, and the checks that passed later were refused.
+#[test]
+fn a_stage_already_reported_done_is_not_failed_and_its_checks_still_count() {
+    let s = silent();
+    s.report();
+    s.write_failure();
+    s.scheduler.advance(5 * MINUTE);
+    assert_eq!(s.state(), TaskState::Running);
+
+    s.log("system", "stage.checked");
+    assert!(s.last_accepted());
+}
+
+#[test]
+fn a_reported_stage_that_works_again_fails_as_any_other() {
+    let checks_failed = silent();
+    checks_failed.report();
+    checks_failed.log("system", "stage.check-failed");
+    checks_failed.write_failure();
+    checks_failed.scheduler.advance(3 * MINUTE);
+    assert_eq!(checks_failed.state(), TaskState::Failed);
+
+    // Set back by hand, and started by a prompt in its terminal.
+    let again = silent();
+    again.report();
+    let ready = json!({
+        "source": "human", "type": "state.overridden", "payload": { "to": "ready" },
+    });
+    again.fx.apply(&again.task, ready);
+    again.send("UserPromptSubmit");
+    assert_eq!(again.state(), TaskState::Running);
+    again.write_failure();
+    again.scheduler.advance(3 * MINUTE);
+    assert_eq!(again.state(), TaskState::Failed);
 }
