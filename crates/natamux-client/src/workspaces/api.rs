@@ -6,8 +6,8 @@ use hyper::Method;
 use natamux_proto::tasks::task::{Task, TaskAnswer};
 use natamux_proto::terminals::query::encode;
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, CommitAnswer, CommitInput, CommitMessageDraft, CommitPatch, FileDiff, ImageSide,
-    RollbackInput, RollbackResult,
+    BlameAnswer, ChangeScope, CommitAnswer, CommitInput, CommitMessageDraft, CommitPatch, FileDiff,
+    ImageSide, RollbackInput, RollbackResult,
 };
 use natamux_proto::workspaces::files::{
     FileList, FileText, SavedFile, TreeEntry, TreeList, WorkspaceFile,
@@ -103,13 +103,25 @@ fn fresh_query(fresh: bool) -> &'static str {
     if fresh { "?fresh=1" } else { "" }
 }
 
-/// The files that are not committed.
+/// The query of `scope`, after `mark` (`?` or `&`). An older daemon does not know it, so the
+/// default sends nothing.
+fn scope_query(scope: ChangeScope, mark: char) -> String {
+    match scope {
+        ChangeScope::Uncommitted => String::new(),
+        ChangeScope::Branch => format!("{mark}scope={}", scope.name()),
+    }
+}
+
+/// The files of `scope`: not committed, or changed by the whole branch.
 pub async fn list_changes(
     config: &Config,
     task_id: &str,
+    scope: ChangeScope,
     fresh: bool,
 ) -> Result<Vec<ChangeEntry>, ClientError> {
-    let path = format!("/tasks/{}/changes{}", encode(task_id), fresh_query(fresh));
+    let fresh = fresh_query(fresh);
+    let scope = scope_query(scope, if fresh.is_empty() { '?' } else { '&' });
+    let path = format!("/tasks/{}/changes{fresh}{scope}", encode(task_id));
     let list: ChangeList = call(config, Method::GET, &path).await?;
     Ok(list.changes)
 }
@@ -133,12 +145,14 @@ pub async fn commit_patch(
 pub async fn file_diff(
     config: &Config,
     task_id: &str,
+    scope: ChangeScope,
     file: &str,
 ) -> Result<FileDiff, ClientError> {
     let path = format!(
-        "/tasks/{}/changes/file?path={}",
+        "/tasks/{}/changes/file?path={}{}",
         encode(task_id),
-        encode(file)
+        encode(file),
+        scope_query(scope, '&')
     );
     call(config, Method::GET, &path).await
 }
@@ -147,30 +161,35 @@ pub async fn file_diff(
 pub async fn file_image(
     config: &Config,
     task_id: &str,
+    scope: ChangeScope,
     file: &str,
     side: ImageSide,
 ) -> Result<Vec<u8>, ClientError> {
     let path = format!(
-        "/tasks/{}/changes/image?path={}&side={}",
+        "/tasks/{}/changes/image?path={}&side={}{}",
         encode(task_id),
         encode(file),
-        side.name()
+        side.name(),
+        scope_query(scope, '&')
     );
     Ok(send(config, Method::GET, &path, None).await?.to_vec())
 }
 
-/// Who last changed each line of `file`: the working tree, or the last commit (`Original`).
+/// Who last changed each line of `file`: the working tree, or the commit `scope` compares with
+/// (`Original`).
 pub async fn blame(
     config: &Config,
     task_id: &str,
+    scope: ChangeScope,
     file: &str,
     side: ImageSide,
 ) -> Result<BlameAnswer, ClientError> {
     let path = format!(
-        "/tasks/{}/blame?path={}&side={}",
+        "/tasks/{}/blame?path={}&side={}{}",
         encode(task_id),
         encode(file),
-        side.name()
+        side.name(),
+        scope_query(scope, '&')
     );
     call(config, Method::GET, &path).await
 }

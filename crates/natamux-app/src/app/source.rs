@@ -19,6 +19,7 @@ use natamux_proto::tasks::task::{DeleteTaskAnswer, NewTaskInput, Task, TaskChang
 use natamux_proto::tasks::template::{TaskTemplate, TemplateInput};
 use natamux_proto::terminals::ended::EndedShell;
 use natamux_proto::terminals::list::TerminalList;
+use natamux_proto::workspaces::changes::ChangeScope;
 use natamux_proto::workspaces::workspace::{
     ChangeEntry, FanOutInput, GitGraph, NewWorkspaceInput, RemoveWorkspaceAnswer,
 };
@@ -140,7 +141,7 @@ impl Source {
     /// The files not committed in a task's workspace.
     pub fn list_changes(&self, task_id: &str) -> Answer<Vec<ChangeEntry>> {
         self.ask(
-            |c| c.list_changes(task_id, false),
+            |c| c.list_changes(task_id, ChangeScope::Uncommitted, false),
             |f| f.list_changes(task_id, false),
         )
     }

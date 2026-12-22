@@ -112,7 +112,7 @@ fn stall_text(
             Some(format!(
                 "Subtask {id} ended its turn {minutes} min ago at {stage} without natamux done \
                  (not confirmed as stalled).{said} Run natamux task show {id}, then tell it what \
-                 to do with natamux task tell {id} \"<text>\"."
+                 to do with natamux task tell {id} '<text>'."
             ))
         }
         TaskState::Review if settings.review => Some(format!(
@@ -123,7 +123,7 @@ fn stall_text(
             let minutes = quiet_minutes(task, events, clock, settings.quiet_minutes?)?;
             Some(format!(
                 "Subtask {id} is quiet for {minutes} min at {stage} (not confirmed as stuck). Run \
-                 natamux task show {id}. It reads natamux task tell {id} \"<text>\" at its next \
+                 natamux task show {id}. It reads natamux task tell {id} '<text>' at its next \
                  idle."
             ))
         }

@@ -71,7 +71,7 @@ fn blames_a_real_file_with_an_uncommitted_line() {
     run_git(&repo, &["commit", "-m", "Add a"]);
     std::fs::write(repo.join("a.txt"), "one\ntwo\nthree\n").unwrap();
 
-    let now = read_blame(&repo, "a.txt", false).unwrap();
+    let now = read_blame(&repo, "a.txt", None).unwrap();
     assert!(now.tracked);
     assert_eq!(now.runs.len(), 2);
     assert_eq!((now.runs[0].start, now.runs[0].count), (0, 2));
@@ -79,7 +79,7 @@ fn blames_a_real_file_with_an_uncommitted_line() {
     assert_eq!(now.commits[now.runs[1].commit].sha, UNCOMMITTED_SHA);
     assert!(!now.commits[now.runs[1].commit].committed());
 
-    let head = read_blame(&repo, "a.txt", true).unwrap();
+    let head = read_blame(&repo, "a.txt", Some("HEAD")).unwrap();
     assert_eq!(head.runs, vec![run(0, 2, 0)]);
 }
 
@@ -87,7 +87,7 @@ fn blames_a_real_file_with_an_uncommitted_line() {
 fn an_untracked_file_is_not_tracked() {
     let (_root, repo) = test_repo();
     std::fs::write(repo.join("new.txt"), "x\n").unwrap();
-    let answer = read_blame(&repo, "new.txt", false).unwrap();
+    let answer = read_blame(&repo, "new.txt", None).unwrap();
     assert!(!answer.tracked);
     assert!(answer.runs.is_empty());
 }

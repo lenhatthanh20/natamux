@@ -14,12 +14,10 @@ use super::files::FILES_LIMITS;
 use crate::app::dashboard_data::Part;
 use crate::app::layout_mode::effective_sidebar_width;
 use crate::components::colors::change_color;
-use crate::components::empty_state::EmptyState;
 use crate::components::menu::{MenuLayer, icon_entry};
 use crate::components::resize_handle::ResizeHandle;
 use crate::components::resize_rules::{Edge, Resize};
-use crate::components::skeleton::{Loading, SkeletonList};
-use crate::components::text_size::{TREE_ROW_HEIGHT, row_text};
+use crate::components::text_size::row_text;
 use crate::files::file_icon_view::file_icon;
 use crate::git::change_rules::{split_path, status_tone};
 use crate::git::change_tree::{FileViewMode, entry_counts};
@@ -40,32 +38,15 @@ impl ChangesView {
         }
         let root = v_flex().key_context(context).size_full();
         let root = self.with_actions(root, cx);
-        if let Some(error) = self.error.clone().filter(|_| self.list.is_none()) {
-            return root
-                .child(div().p_4().child(Label::new(error).color(Color::Error)))
-                .into_any_element();
-        }
-        let Some(list) = self.list.as_ref() else {
-            let skeleton = SkeletonList::new(6, TREE_ROW_HEIGHT);
-            return root
-                .child(Loading::new("changes-panel-loading", true, skeleton).content(div()))
-                .into_any_element();
-        };
-        if list.is_empty() {
-            return root
-                .child(
-                    v_flex().flex_1().w_full().justify_center().child(
-                        EmptyState::new("changes-panel-empty", "file-diff", "No changes")
-                            .body("The workspace matches its last commit."),
-                    ),
-                )
-                .into_any_element();
+        let root = root.child(self.render_scope(cx));
+        if let Some(body) = self.no_files("changes-panel-loading", "changes-panel-empty") {
+            return root.child(body).into_any_element();
         }
         let viewport = f32::from(window.viewport_size().width);
         let stored = self.dashboard.read(cx).view().details_width;
         let width = effective_sidebar_width(stored, Some(viewport));
         root.child(self.render_files(width, window, cx))
-            .child(self.render_commit_box(window, cx))
+            .children(self.render_commit_box(window, cx))
             .into_any_element()
     }
 
@@ -127,6 +108,13 @@ impl ChangesView {
                 });
                 MenuLayer::open(menu, event.position(), window, cx);
             });
+        let rollback = (!self.is_whole_branch()).then(|| {
+            icon_button("changes-rollback-narrow", "undo-2")
+                .tooltip(Tooltip::text("Rollback…"))
+                .on_click(cx.listener(move |view, _: &ClickEvent, window, cx| {
+                    view.open_rollback(view.list.clone().unwrap_or_default(), window, cx)
+                }))
+        });
         h_flex()
             .h(rems_from_px(36.0_f32))
             .flex_none()
@@ -135,13 +123,7 @@ impl ChangesView {
             .border_b_1()
             .border_color(cx.theme().colors().border)
             .child(div().flex_1().min_w_0().child(picker))
-            .child(
-                icon_button("changes-rollback-narrow", "undo-2")
-                    .tooltip(Tooltip::text("Rollback…"))
-                    .on_click(cx.listener(move |view, _: &ClickEvent, window, cx| {
-                        view.open_rollback(view.list.clone().unwrap_or_default(), window, cx)
-                    })),
-            )
+            .children(rollback)
             .child(
                 icon_button("changes-refresh-narrow", "rotate-ccw")
                     .tooltip(Tooltip::text("Refresh (Shift+R)"))

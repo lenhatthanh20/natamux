@@ -3,8 +3,8 @@
 use natamux_proto::agents::start::AgentMessage;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, CommitAnswer, CommitInput, CommitMessageDraft, CommitPatch, FileDiff, ImageSide,
-    RollbackInput, RollbackResult,
+    BlameAnswer, ChangeScope, CommitAnswer, CommitInput, CommitMessageDraft, CommitPatch, FileDiff,
+    ImageSide, RollbackInput, RollbackResult,
 };
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, NewReviewComment, ReviewComment, ReviewCommentPatch,
@@ -16,10 +16,15 @@ use crate::{Answer, Client, agents, workspaces};
 
 impl Client {
     /// `fresh`: read git again, not the daemon's short cache (the Refresh button).
-    pub fn list_changes(&self, task_id: &str, fresh: bool) -> Answer<Vec<ChangeEntry>> {
+    pub fn list_changes(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        fresh: bool,
+    ) -> Answer<Vec<ChangeEntry>> {
         let task_id = task_id.to_string();
         self.with_config(move |config| async move {
-            workspaces::api::list_changes(&config, &task_id, fresh).await
+            workspaces::api::list_changes(&config, &task_id, scope, fresh).await
         })
     }
 
@@ -38,24 +43,36 @@ impl Client {
         })
     }
 
-    pub fn file_diff(&self, task_id: &str, path: &str) -> Answer<FileDiff> {
+    pub fn file_diff(&self, task_id: &str, scope: ChangeScope, path: &str) -> Answer<FileDiff> {
         let (task_id, path) = (task_id.to_string(), path.to_string());
         self.with_config(move |config| async move {
-            workspaces::api::file_diff(&config, &task_id, &path).await
+            workspaces::api::file_diff(&config, &task_id, scope, &path).await
         })
     }
 
-    pub fn file_image(&self, task_id: &str, path: &str, side: ImageSide) -> Answer<Vec<u8>> {
+    pub fn file_image(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        path: &str,
+        side: ImageSide,
+    ) -> Answer<Vec<u8>> {
         let (task_id, path) = (task_id.to_string(), path.to_string());
         self.with_config(move |config| async move {
-            workspaces::api::file_image(&config, &task_id, &path, side).await
+            workspaces::api::file_image(&config, &task_id, scope, &path, side).await
         })
     }
 
-    pub fn blame(&self, task_id: &str, path: &str, side: ImageSide) -> Answer<BlameAnswer> {
+    pub fn blame(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        path: &str,
+        side: ImageSide,
+    ) -> Answer<BlameAnswer> {
         let (task_id, path) = (task_id.to_string(), path.to_string());
         self.with_config(move |config| async move {
-            workspaces::api::blame(&config, &task_id, &path, side).await
+            workspaces::api::blame(&config, &task_id, scope, &path, side).await
         })
     }
 

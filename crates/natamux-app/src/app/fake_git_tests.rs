@@ -107,10 +107,41 @@ fn a_diff_of_a_path_that_is_not_changed_is_404() {
 }
 
 #[test]
+fn the_whole_branch_has_the_committed_files_too() {
+    let fake = FakeDaemon::default();
+    let whole = |task: &str| -> Vec<(String, ChangeStatus)> {
+        let list = fake.list_changes_in(task, ChangeScope::Branch).unwrap();
+        list.into_iter()
+            .map(|entry| (entry.path, entry.status))
+            .collect()
+    };
+    let checkout = ("src/checkout.ts".to_string(), ChangeStatus::Modified);
+    let coupon = "test/coupon.test.ts".to_string();
+    let cart = ("src/cart.ts".to_string(), ChangeStatus::Modified);
+    let before = [
+        cart.clone(),
+        checkout.clone(),
+        (coupon.clone(), ChangeStatus::Untracked),
+    ];
+    assert_eq!(whole(REVIEWED), before);
+    let missing = fake.file_diff(REVIEWED, "src/cart.ts").unwrap_err();
+    assert_eq!(code(missing).0, 404);
+
+    fake.commit(REVIEWED, "Clamp the coupon".into()).unwrap();
+    assert!(paths(&fake, REVIEWED).is_empty());
+    let after = [cart, checkout, (coupon, ChangeStatus::Added)];
+    assert_eq!(whole(REVIEWED), after);
+    let scope = ChangeScope::Branch;
+    let diff = fake.file_diff_in(REVIEWED, scope, "src/checkout.ts");
+    assert!(diff.unwrap().modified.is_some());
+}
+
+#[test]
 fn an_image_is_a_480_by_300_png_and_other_cases_are_refused() {
     let fake = FakeDaemon::default();
+    let scope = ChangeScope::Uncommitted;
     let bytes = fake
-        .file_image(IMAGE, "public/banner.png", ImageSide::Modified)
+        .file_image(IMAGE, scope, "public/banner.png", ImageSide::Modified)
         .unwrap();
     assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
     assert_eq!(&bytes[12..16], b"IHDR");
@@ -122,11 +153,11 @@ fn an_image_is_a_480_by_300_png_and_other_cases_are_refused() {
         u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]),
         300
     );
-    let not_image = fake.file_image(REVIEWED, "src/checkout.ts", ImageSide::Modified);
+    let not_image = fake.file_image(REVIEWED, scope, "src/checkout.ts", ImageSide::Modified);
     assert_eq!(code(not_image.unwrap_err()).0, 400);
-    let new_file = fake.file_image(IMAGE, "public/banner.png", ImageSide::Original);
+    let new_file = fake.file_image(IMAGE, scope, "public/banner.png", ImageSide::Original);
     assert_eq!(code(new_file.unwrap_err()).0, 404);
-    let unchanged = fake.file_image(IMAGE, "public/other.png", ImageSide::Modified);
+    let unchanged = fake.file_image(IMAGE, scope, "public/other.png", ImageSide::Modified);
     assert_eq!(code(unchanged.unwrap_err()).0, 404);
 }
 

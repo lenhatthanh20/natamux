@@ -35,6 +35,16 @@
    }
   ]
  },
+ "committed": {
+  "T-0143": [
+   {
+    "path": "src/cart.ts",
+    "status": "M",
+    "added": 2,
+    "removed": 1
+   }
+  ]
+ },
  "graphs": {
   "T-0143": {
    "branch": "natamux/t-0143-rust-migration-phase-1",
@@ -179,6 +189,12 @@
     "status": "U",
     "original": null,
     "modified": "import { expect, test } from 'vitest'\nimport { checkout } from '../src/checkout.js'\ntest('a big coupon never makes the total negative', () => {\n  expect(checkout([{ price: 5 }], 9)).toBe(0)\n})\n"
+   },
+   {
+    "path": "src/cart.ts",
+    "status": "M",
+    "original": "export type Item = { price: number }\n\nexport const total = (items: Item[]) => items.reduce((sum, item) => sum + item.price, 0)\n\nexport const fits = (bytes: number) => bytes <= 1_000_000\n",
+    "modified": "export type Item = { price: number }\n\nexport const total = (items: Item[]) => items.reduce((sum, item) => sum + item.price, 0)\n\nconst MAX_FILE_BYTES = 1_000_000\nexport const fits = (bytes: number) => bytes <= MAX_FILE_BYTES\n"
    }
   ],
   "T-0147": [
