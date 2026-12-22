@@ -5,13 +5,14 @@
 use std::collections::{BTreeMap, HashSet};
 
 use natamux_proto::events::task_event::{
-    RECORD_ONLY_EVENT_TYPES, StoredEvent, WaitReason, latest_question, wait_reason,
+    RECORD_ONLY_EVENT_TYPES, StoredEvent, WaitReason, wait_reason,
 };
 use natamux_proto::stages::capabilities::stage_name_of_id;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::text::plain_text;
 use serde_json::{Value, json};
 
+use crate::data_frame::data_frame;
 use crate::subtasks_section::merged_note;
 
 pub const NOTICE_TYPED: &str = "notice.typed";
@@ -228,9 +229,14 @@ pub fn owed_for_subtask(subtask: &Task, events: &[StoredEvent]) -> Owed {
                 .unwrap_or("the parent"),
         };
         let answer = text_of(stored, "answer").unwrap_or_default();
+        // The owner's answer is no other agent's text.
+        let answer = match by {
+            "owner" => answer.to_string(),
+            _ => data_frame(who, answer),
+        };
         owed.answers.push(Piece {
             id: id.into(),
-            text: answer_text(id, who, answer),
+            text: answer_text(id, who, &answer),
             order: stored.seq,
         });
     }
@@ -293,6 +299,26 @@ pub fn cut(text: &str) -> String {
     kept
 }
 
+/// The text of a subtask's event: in the data frame, unless the daemon or the owner wrote it. An
+/// escalated question comes from the daemon, but in the agent's words.
+fn framed(id: &str, stored: &StoredEvent, text: &str) -> String {
+    if stored.event.source == "agent" || text_of(stored, "questionId").is_some() {
+        data_frame(id, text)
+    } else {
+        text.into()
+    }
+}
+
+/// The first reason of a failed check: the daemon's line, then the output of the check command,
+/// which runs the subtask's own code.
+fn check_reason(id: &str, reason: &str) -> String {
+    let reason = cut(reason);
+    match reason.split_once('\n') {
+        Some((line, output)) => format!("{line} {}", data_frame(id, output)),
+        None => reason,
+    }
+}
+
 /// The notice line of a subtask in one of the four states (3.5); empty in any other.
 pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
     let id = &task.id;
@@ -305,7 +331,7 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
                 .and_then(|stored| text_of(stored, "summary"))
                 .map(cut)
                 .filter(|summary| !summary.is_empty())
-                .map_or(String::new(), |summary| format!("{summary} "));
+                .map_or(String::new(), |summary| format!("{} ", data_frame(id, &summary)));
             format!("Subtask {id} done{}. {summary}{show}", merged_note(task))
         }
         TaskState::Failed => {
@@ -315,16 +341,21 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
                 .find(|stored| {
                     matches!(stored.event.kind.as_str(), "agent.failed" | "stage.failed")
                 })
-                .and_then(|stored| stored.event.failure_reason())
-                .map_or(String::new(), |reason| format!(": {}", cut(reason)));
+                .and_then(|stored| Some((stored, stored.event.failure_reason()?)))
+                .map_or(String::new(), |(stored, reason)| {
+                    format!(": {}", framed(id, stored, &cut(reason)))
+                });
             format!("Subtask {id} failed at {stage}{reason}. {show}")
         }
         TaskState::Cancelled => format!("Subtask {id} cancelled. {show}"),
         TaskState::NeedsInput => {
-            let question = latest_question(events);
+            let question = events
+                .iter()
+                .rev()
+                .find_map(|stored| Some(framed(id, stored, &stored.event.question()?)));
             let what = match wait_reason(Some(events)) {
                 WaitReason::CheckFailed { reasons } => match reasons.first() {
-                    Some(first) => format!("checks failed twice ({})", cut(first)),
+                    Some(first) => format!("checks failed twice ({})", check_reason(id, first)),
                     None => "checks failed twice".into(),
                 },
                 _ => question.unwrap_or_else(|| "a question".into()),
@@ -336,13 +367,14 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
 }
 
 pub fn question_text(subtask_id: &str, question_id: &str, question: &str) -> String {
+    let question = data_frame(subtask_id, question);
     format!(
         "Subtask {subtask_id} asks you ({question_id}): {question} Answer with natamux reply \
          {question_id} \"<answer>\"."
     )
 }
 
-/// `who`: the parent id or `the owner`.
+/// `who`: the parent id or `the owner`. `answer`: in the data frame when it is the parent's.
 pub fn answer_text(question_id: &str, who: &str, answer: &str) -> String {
     format!("Answer to {question_id} from {who}: {answer}")
 }

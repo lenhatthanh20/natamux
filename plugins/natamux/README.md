@@ -1,6 +1,6 @@
 # Natamux plugin for Claude Code
 
-A skill that teaches Claude Code to work inside a Natamux task with the `natamux` CLI: read the task, work stage by stage, ask the user, report each stage done with `natamux done`, file follow-up tasks.
+A skill that teaches Claude Code to work inside a Natamux task with the `natamux` CLI: read the task, work stage by stage, ask the user, report each stage done with `natamux done`, split work into subtasks, file follow-up tasks.
 
 Install, in Claude Code:
 

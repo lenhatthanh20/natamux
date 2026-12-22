@@ -298,7 +298,13 @@ fn refuses_a_task_that_waits_for_another_one() {
         &OwnAgent::default(),
     );
 
-    assert!(matches!(result, Err(AgentError::Waiting { .. })));
+    let error = result.unwrap_err();
+    assert!(matches!(error, AgentError::Waiting { .. }));
+    // `task create --start` of the CLI knows a dependent start by this text.
+    assert_eq!(
+        error.to_string(),
+        format!("{} waits for {} to be done", task.id, before.id)
+    );
     assert_eq!(env.pty_count(), 0);
 }
 

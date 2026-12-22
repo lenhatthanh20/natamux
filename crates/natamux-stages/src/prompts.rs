@@ -11,6 +11,7 @@ use natamux_proto::tasks::task::Task;
 use natamux_store::attachments::attachment_path;
 use natamux_store::task_files::STAGE_DIR;
 
+use crate::data_frame::FRAME_RULE;
 use crate::issue::{ISSUE_NOTE, fenced, imported_url};
 
 /// A prompt of your own may say when not to run it, for example after a send back.
@@ -99,6 +100,7 @@ pub fn stage_prompt(stage: &Stage, task: &Task, workflow: bool) -> String {
     if workflow {
         lines.push(WORKFLOW_LINE.to_string());
     }
+    lines.extend(task.parent_id.as_deref().map(subtask_note));
     lines.push(DONE.to_string());
     lines.join("\n")
 }
@@ -123,8 +125,20 @@ pub fn context_prompt(
     let title = title_value(task);
     let mut lines = vec![fill(&ask, &values(task, &title))];
     lines.extend(attachment_lines(attachments));
+    lines.extend(task.parent_id.as_deref().map(subtask_note));
     lines.push(DONE.to_string());
     lines.join("\n")
+}
+
+/// What the agent of a subtask must know. In every stage prompt, as each stage may have a new
+/// agent and a subtask may have no context stage.
+pub fn subtask_note(parent_id: &str) -> String {
+    format!(
+        "This task is a subtask of {parent_id}. Ask the agent of {parent_id} about the plan with \
+         `natamux ask --to parent \"<question>\"`, then end your turn. Ask the owner with \
+         `natamux ask \"<question>\"` only for what a person must decide. The agent of \
+         {parent_id} reads the --summary of your `natamux done`. {FRAME_RULE}"
+    )
 }
 
 /// Without a resolution the skill is called the way Claude Code calls it.
@@ -179,6 +193,8 @@ pub fn with_parent_section(text: &str, parent: &Task, folder: &str) -> String {
         format!("{text}{gap}## Parent task"),
         String::new(),
         format!("{}: {}", parent.id, parent.title),
+        String::new(),
+        subtask_note(&parent.id),
         String::new(),
         notes_of(parent),
         String::new(),

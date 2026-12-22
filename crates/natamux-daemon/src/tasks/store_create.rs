@@ -22,9 +22,14 @@ use crate::tasks::picked_steps::picked_steps;
 /// The sidebar nests subtasks under their parent; more open rows stop being readable.
 pub const MAX_OPEN_SUBTASKS: usize = 5;
 
+/// What the agent of a subtask can do instead of making a subtask of its own.
+const NESTING_NEXT: &str =
+    "Its agent can ask the parent with natamux ask --to parent \"<question>\".";
+
 impl Store {
     /// The attachments are written before the task is published. A title that starts with an id,
-    /// such as "ABC-12: Fix it", picks the id, unless `split_id` is false.
+    /// such as "ABC-12: Fix it", picks the id, unless `split_id` is false. With the key of an open
+    /// subtask of the same parent, gives that subtask back: its maker lost the first answer.
     pub fn create_task(
         &mut self,
         raw: Option<&Value>,
@@ -32,12 +37,19 @@ impl Store {
         split_id: bool,
     ) -> TaskResult<Task> {
         let mut input = create_task_input(raw)?;
-        // Only a subtask keeps it: the terminal of the stage agent that made it.
+        // Only a subtask keeps them: the terminal of the stage agent that made it, and its key.
         let terminal = input.remove("terminal");
+        let key = input.remove("key");
         let parent_id = input
             .get("parentId")
             .and_then(Value::as_str)
             .map(str::to_string);
+        // Before the cap: nothing is made.
+        if let (Some(parent_id), Some(key)) = (&parent_id, &key)
+            && let Some(made) = self.open_subtask_with(parent_id, key)?
+        {
+            return Ok(made);
+        }
         let parent = match parent_id {
             Some(parent_id) => Some(self.check_parent(&parent_id)?),
             None => None,
@@ -65,8 +77,12 @@ impl Store {
         }
         let at = self.timestamp();
         let task = Arc::new(self.new_task(input, id, title, &at)?);
-        let parent_terminal = terminal.filter(|_| task.parent_id.is_some());
-        self.store_new_task(&task, attachments, &at, parent_terminal)?;
+        let mut created = Map::new();
+        if task.parent_id.is_some() {
+            created.extend(terminal.map(|terminal| ("parentTerminal".to_string(), terminal)));
+            created.extend(key.map(|key| ("key".to_string(), key)));
+        }
+        self.store_new_task(&task, attachments, &at, Value::Object(created))?;
         self.publish(DaemonMessage::TaskCreated {
             task: Arc::clone(&task),
         });
@@ -134,20 +150,32 @@ impl Store {
         parse_task(input)
     }
 
-    /// Stores a new task, its creation and its attachments.
+    fn open_subtask_with(&mut self, parent_id: &str, key: &Value) -> TaskResult<Option<Task>> {
+        for task in self.subtasks(parent_id) {
+            if task.state.is_finished() {
+                continue;
+            }
+            let events = self.sync.list_events(&task.id).map_err(TaskError::Failed)?;
+            let same = events.iter().any(|stored| {
+                stored.event.kind == "task.created" && stored.event.payload.get("key") == Some(key)
+            });
+            if same {
+                return Ok(Some(task));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Stores a new task, its creation (the event has the payload `created`) and its attachments.
     fn store_new_task(
         &mut self,
         task: &Arc<Task>,
         attachments: &[AttachmentFile],
         at: &str,
-        parent_terminal: Option<Value>,
+        created: Value,
     ) -> TaskResult<()> {
         let at = at.to_string();
-        let payload = match parent_terminal {
-            Some(terminal) => json!({ "parentTerminal": terminal }),
-            None => json!({}),
-        };
-        let created = event_at(&task.id, "system", "task.created", payload, at.clone());
+        let created = event_at(&task.id, "system", "task.created", created, at.clone());
         self.sync
             .store(Arc::clone(task), &[logged(created, true)], true)?;
         save_attachments(&self.data_dir(), &task.id, attachments)?;
@@ -175,7 +203,7 @@ impl Store {
             .ok_or_else(|| TaskError::Edit(format!("No such task: {parent_id}")))?;
         if parent.parent_id.is_some() {
             return Err(TaskError::Edit(format!(
-                "{parent_id} is a subtask; a subtask cannot have subtasks"
+                "{parent_id} is a subtask; a subtask cannot have subtasks. {NESTING_NEXT}"
             )));
         }
         if self.blockers(&parent).open_subtasks.len() >= MAX_OPEN_SUBTASKS {

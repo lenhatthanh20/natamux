@@ -7,7 +7,7 @@ use natamux_cli::ask_command::ESCALATE_ALONE;
 use natamux_cli::command::{Command, parse_command};
 use natamux_cli::run::{EXIT_FAILED, EXIT_OK, EXIT_USAGE, Env};
 use natamux_proto::tasks::task::Task;
-use serde_json::json;
+use serde_json::{Value, json};
 use support::*;
 
 fn parse(argv: &[&str]) -> Result<Command, String> {
@@ -159,7 +159,28 @@ fn reply_sends_the_answer_to_the_parent_and_says_so() {
         result.calls[1].json().unwrap(),
         json!({ "question": "T-0512/q3", "answer": "Use REST" })
     );
-    assert_eq!(result.stdout, "Answered T-0512/q3.\n");
+    assert_eq!(
+        result.stdout,
+        "Answered T-0512/q3. Sent; typed at its next idle.\n"
+    );
+}
+
+#[test]
+fn reply_with_json_has_the_next_step_only_when_the_answer_was_sent() {
+    let sent = json!("Sent; typed at its next idle.");
+    for (answered, next) in [(true, sent), (false, Value::Null)] {
+        let handler = move |call: &Call| {
+            if call.method == "POST" {
+                json_reply(json!({ "answered": answered, "by": "parent" }))
+            } else {
+                task_reply(&child())
+            }
+        };
+        let result = run(&["reply", "T-0512/q3", "REST", "--json"], handler);
+        let printed: Value = serde_json::from_str(&result.stdout).unwrap();
+        assert_eq!(printed["next"], next);
+        assert_eq!(printed["answered"], answered);
+    }
 }
 
 #[test]

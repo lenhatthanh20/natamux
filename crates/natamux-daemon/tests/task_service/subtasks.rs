@@ -159,3 +159,43 @@ fn makes_a_new_subtask_after_one_is_cancelled_or_done() {
         );
     }
 }
+
+fn with_key(parent: &str, title: &str, key: &str) -> Value {
+    json!({ "title": title, "parentId": parent, "key": key })
+}
+
+/// A retry after a lost answer made a twin. The cap does not refuse it, as nothing is made.
+#[test]
+fn gives_back_the_open_subtask_made_with_the_same_key() {
+    let fx = Fixture::new();
+    let parent = create(&fx.service, "Release 1.0");
+    let first = create_with(&fx.service, with_key(&parent.id, "Notes", "notes"));
+    open_subtasks(&fx.service, &parent.id, 4);
+    let before = fx.service.list_tasks(None).unwrap().len();
+
+    let again = create_with(&fx.service, with_key(&parent.id, "Notes", "notes"));
+
+    assert_eq!(again.id, first.id);
+    assert_eq!(fx.service.list_tasks(None).unwrap().len(), before);
+    let events = fx.service.list_events(&first.id).unwrap();
+    assert_eq!(events[0].event.payload["key"], "notes");
+    let other = with_key(&parent.id, "Site", "site");
+    let refused = fx.service.create_task(Some(&other), &[], true).unwrap_err();
+    assert!(matches!(refused, TaskError::Conflict(_)));
+}
+
+#[test]
+fn makes_a_new_subtask_for_another_parent_or_after_the_first_one_ended() {
+    let fx = Fixture::new();
+    let parent = create(&fx.service, "Release 1.0");
+    let other = create(&fx.service, "Release 2.0");
+    let first = create_with(&fx.service, with_key(&parent.id, "Notes", "notes"));
+
+    let elsewhere = create_with(&fx.service, with_key(&other.id, "Notes", "notes"));
+    human(&fx.service, &first.id, "task.cancelled");
+    let next = create_with(&fx.service, with_key(&parent.id, "Notes", "notes"));
+
+    assert_ne!(elsewhere.id, first.id);
+    assert_ne!(next.id, first.id);
+    assert_eq!(next.parent_id.as_deref(), Some(parent.id.as_str()));
+}
