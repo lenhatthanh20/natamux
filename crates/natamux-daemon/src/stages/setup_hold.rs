@@ -368,16 +368,14 @@ impl StageRun {
     /// the log: the question outlives the daemon.
     fn asked_about_setup(&self, task_id: &str, stage_id: &str) -> bool {
         let events = self.events(task_id);
-        let of_stage = |event: &TaskEvent| {
-            payload_text(event, "stage").is_none_or(|stage| stage == stage_id)
-        };
+        let of_stage =
+            |event: &TaskEvent| payload_text(event, "stage").is_none_or(|stage| stage == stage_id);
         let asks = |event: &TaskEvent| {
             let reason = payload_text(event, "reason").unwrap_or_default();
             event.kind == "agent.asked" && [SETUP_FAILED, SETUP_SLOW].contains(&reason)
         };
-        let starts = |event: &TaskEvent| {
-            ["agent.launched", "stage.started"].contains(&event.kind.as_str())
-        };
+        let starts =
+            |event: &TaskEvent| ["agent.launched", "stage.started"].contains(&event.kind.as_str());
         let mut newest_first = events.iter().rev().map(|stored| &stored.event);
         let newest = newest_first.find(|event| of_stage(event) && (asks(event) || starts(event)));
         newest.is_some_and(asks)
