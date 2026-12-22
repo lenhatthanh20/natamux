@@ -230,7 +230,7 @@ The header of the workspace has two buttons.
 
 Both buttons are off, with a reason in the tooltip, when the task has no branch or has 0 commits ahead of the base. When files are not committed yet, the reason is **Commit your N changed files first**, and **Commit…** takes the place of **Push**: it opens the Changes tab with the cursor in the commit message, and drafts a message when the box is empty. **Create PR** is drawn as the main button only when it can be used.
 
-The pull request gets the task title as its title and the task notes as its body. When the task has a linked GitHub issue, the body ends with `Closes #N`. See [GitHub](/docs/guides/github/).
+The pull request gets the task title as its title. Its body is the task's summary (`natamux done --summary`, the newest one), else the task notes, else `Task T-0001 in Natamux.`. When the task has a linked GitHub issue, the body ends with `Closes #N`. See [GitHub](/docs/guides/github/).
 
 After a pull request exists, **Create PR** becomes **Open pull request** (**Open PR** in a narrow window). It opens the pull request in a new tab.
 
