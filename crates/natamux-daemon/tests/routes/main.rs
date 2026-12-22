@@ -28,6 +28,7 @@ mod hook_client;
 mod hooks;
 mod mobile;
 mod mobile_approve;
+mod mobile_changes;
 mod mobile_new_task;
 mod mobile_questions;
 mod mobile_terminals;

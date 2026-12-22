@@ -83,6 +83,7 @@ pub mod mobile {
     mod answers;
     mod approve;
     pub mod audit;
+    mod changes;
     pub mod devices;
     pub mod edge;
     mod list;

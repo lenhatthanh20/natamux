@@ -77,6 +77,20 @@
 .pr-chip[href]::after{content:"\2197"}
 /* The 28 px chip gets a 44 px hit area. */
 .pr-chip::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
+/* ---- the changed files of the task, under its stage files (changes.js) ---- */
+.ch-h{margin-top:22px}
+.crow{display:flex;align-items:center;gap:12px;min-height:44px;padding:7px 14px}
+.c-st{flex:none;width:30px;height:24px;border-radius:7px;display:grid;place-items:center;background:var(--warn-bg);
+ color:var(--warn);font:600 12px ui-monospace,"SF Mono",Menlo,monospace}
+.c-st:is([data-s=A],[data-s=U]){background:var(--ok-bg);color:var(--ok)}
+.c-st:is([data-s=D],[data-s=C]){background:var(--err-bg);color:var(--err)}
+.c-st[data-s=R]{background:var(--info-bg);color:var(--info)}
+.cname{flex:1;min-width:0;font:500 13px/1.35 ui-monospace,"SF Mono",Menlo,monospace;overflow-wrap:anywhere}
+.cname small{display:block;font-size:11px;color:var(--muted)}
+.c-n{flex:none;display:inline-flex;gap:6px;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.c-n>:empty{display:none}
+.files-h .c-n{margin-left:4px}
+.c-add{color:var(--ok)}.c-del{color:var(--err)}
 /* ---- reply notes: no agent in this terminal; a draft kept after its terminal closed ---- */
 .composer[data-off] .comp-note{display:flex}
 .comp-input:disabled{opacity:.6}
