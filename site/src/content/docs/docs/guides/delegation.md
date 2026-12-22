@@ -14,11 +14,13 @@ The parent's agent does all of this with `natamux` commands in its terminal. You
 The parent's agent runs, once per subtask:
 
 ```sh
-natamux task create "<title>" --parent <own id> --start --stages implement,agent-review
+natamux task create "<title>" --parent <own id> --start --stages context,implement,agent-review
 ```
 
 - `--start` makes the subtask's workspace and starts its agent at once. Add `--agent <name>` for another agent than the parent's.
 - The subtask starts from the parent's branch. Its pull request goes into the parent's branch.
+- Keep `context` in `--stages`. That stage writes the notes of the subtask (`--description`) and the folder of the parent's stage files into its `context.md`. Without it, the subtask's agent gets only the title.
+- Without the `release` stage, no pull request opens by itself. Then the subtask must commit its work, and the parent's agent merges the branch of the subtask. The default Implement prompt says not to commit, so say it in the notes.
 - `--stages` runs only those stages of the project, in project order, whatever order you write them in. The ids come from the pipeline of the project: `implement` and `agent-review` are in the default one. An unknown id is refused, and the error lists the ids you can use. A group or branch id takes the whole group or branch. The conditions of a branch that comes first are checked when the subtask starts. The id of a stage inside a group, such as `implement` in `build (test-spec, implement)`, takes only that stage.
 - A task has at most 5 open subtasks, or as many as [`agents.maxOpenSubtasks`](/docs/reference/configuration/#agents) says. One more is refused with:
 
@@ -222,17 +224,17 @@ The parent's prompt, written by you:
 
 ```text
 Split this task into three parts: the API, the client and the docs.
-Start a subtask for each with the implement and agent-review stages.
-Answer their questions. Wait until all are done, then check the results in context.md and report.
+Start a subtask for each with the context, implement and agent-review stages, and tell it to commit.
+Answer their questions. Wait until all are done, merge their branches, check the result and report.
 ```
 
 The commands, in order:
 
 ```sh
 # The parent starts three subtasks.
-natamux task create "API" --parent T-0500 --start --stages implement,agent-review
-natamux task create "Client" --parent T-0500 --start --stages implement,agent-review
-natamux task create "Docs" --parent T-0500 --start --stages implement,agent-review
+natamux task create "API" --parent T-0500 --start --stages context,implement,agent-review
+natamux task create "Client" --parent T-0500 --start --stages context,implement,agent-review
+natamux task create "Docs" --parent T-0500 --start --stages context,implement,agent-review
 
 # The client subtask asks, the parent answers.
 natamux ask --to parent "Which API should the client use?"   # in T-0502

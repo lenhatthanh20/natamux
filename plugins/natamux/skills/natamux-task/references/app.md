@@ -9,8 +9,9 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 - States: draft, ready, running, idle, needs-input, review, blocked, failed, done, cancelled. "Needs you" is needs-input, review, failed, blocked, and a running task with no sign of life for 10 minutes.
 - `idle`: the agent ended its turn without `natamux done` and without a question.
 - A task with `--depends-on` waits until those tasks are done, then starts by itself.
+- **Save as template** in the menu of a task keeps it as a template for **Add a task**.
 - Files can be attached (20 files, 20 MB each). Agents find them in `.natamux-task/attachments/`.
-- **Run more tries...** in the menu of the task copies it 1 to 5 times and starts Claude Code in each. **Keep this try** cancels the others. Only a person can do this.
+- **Run more tries...** in the menu of the task copies it 1 to 5 times and, when the user keeps the tick, starts Claude Code in each. **Keep this try** cancels the others. Only a person can do this.
 
 ## Workspaces
 
@@ -50,7 +51,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 
 ## App settings (`Mod+,`)
 
-- **General**: notifications, menu bar item (macOS), updates (timed checks are off by default).
+- **General**: notifications (on by default: a task that needs the user or is done while the app is not in front), menu bar item (macOS), updates (timed checks are off by default).
 - **Appearance**: theme, UI size, terminal font, task ids in the sidebar.
 - **Editor**, **Agents**, **Security** (Strict mode), **Phone**, **Projects**.
 

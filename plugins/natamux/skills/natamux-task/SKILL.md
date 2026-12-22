@@ -44,7 +44,7 @@ When the stage is finished (and committed, for a code stage), say so:
 natamux done --summary "<what you did, found and left, in 3 sentences>"
 ```
 
-- `done` ends the current stage only. Run it once per stage prompt.
+- `done` ends the current stage only. Run it once per stage prompt, and not after you sent the task back.
 - `--summary` is optional, cut at 600 characters. The user sees it in the task details; the agent of a parent task gets it as a notice and in its `context.md`.
 - Natamux then checks the stage: the file and its sections, commits, a clean worktree, a check command.
 - When a check fails, the failure comes back as a prompt. Fix it and run `natamux done` again.
@@ -77,7 +77,7 @@ Work that is out of scope is not a bigger change. Name it at the end of your sum
 
 - Stay in the workspace folder. Other folders belong to other tasks.
 - `PORT` is this task's own port for a dev server.
-- Commit on the task branch. Do not push or open a pull request unless the user asks; the dashboard has buttons for both.
+- Commit only when the prompt, the brief or the user asks, and only on the task branch. Do not push or open a pull request unless the user asks; the dashboard has buttons for both.
 - Your token reaches only this task and its direct subtasks. You cannot approve, skip or pass a stage, approve the commands of a project, or change the security mode. A 403 means that a person must do it: say so, do not work around it.
 
 ## More topics

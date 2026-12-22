@@ -104,7 +104,7 @@ natamux task create "Fix the login bug" --priority high --label bug
 natamux task create "Add export" --depends-on T-41 --context github-issue:42
 natamux task create "Update the docs" --repo my-app
 natamux task create "Part A" --parent T-42
-natamux task create "Part B" --parent T-42 --start --stages implement,agent-review
+natamux task create "Part B" --parent T-42 --start --stages context,implement,agent-review
 natamux task create "ABC-12: Fix the login bug"
 natamux task list --state running
 natamux task list --parent T-42

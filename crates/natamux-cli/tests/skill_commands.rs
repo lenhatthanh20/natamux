@@ -148,6 +148,10 @@ fn the_stages_in_the_skill_are_in_the_default_pipeline() {
         let Ok(Command::TaskCreate(task)) = parse_command(&words) else {
             continue;
         };
+        // Without the context stage, a subtask never reads its brief.
+        if let Some(stages) = &task.stages {
+            assert!(stages.iter().any(|id| id == "context"), "{stages:?}");
+        }
         for id in task.stages.unwrap_or_default() {
             assert!(known.contains(&id.as_str()), "{id} is not in {known:?}");
             read += 1;

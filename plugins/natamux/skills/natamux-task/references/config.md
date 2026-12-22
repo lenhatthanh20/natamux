@@ -44,7 +44,7 @@ Leave `stages` out to use it. Copy it to change it:
 
 - A prompt can use `{id}`, `{title}`, `{description}`, `{dir}` (the folder `.natamux-task`), `{ref}` and `{skill:name}`.
 - Natamux adds the line about `natamux done` itself. When the agent must not run it, for example after a send back, the prompt must say so.
-- Ids with a default prompt, checks and settings (the catalog): `research`, `clarify`, `spec`, `ux-design`, `architecture`, `threat-model`, `plan`, `test-spec`, `implement`, `migration`, `refactor`, `docs`, `i18n`, `lint`, `self-review`, `security`, `performance`, `accessibility`, `agent-review`, `review`, `testing`, `e2e`, `qa`, `design-review`, `changelog`, `staging`, `release`.
+- Ids of the catalog, which bring their own settings and, for most agent stages, a prompt: `research`, `clarify`, `spec`, `ux-design`, `architecture`, `threat-model`, `plan`, `test-spec`, `implement`, `agent`, `migration`, `refactor`, `docs`, `i18n`, `lint`, `self-review`, `security`, `performance`, `accessibility`, `agent-review`, `review`, `testing`, `e2e`, `qa`, `design-review`, `changelog`, `staging`, `release`.
 
 ## Rules of the pipeline
 
