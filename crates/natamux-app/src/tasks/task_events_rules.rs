@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 59] = [
+const EVENT_SENTENCE: [(&str, &str); 63] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -75,6 +75,10 @@ const EVENT_SENTENCE: [(&str, &str); 59] = [
     ("question.answered", "Question answered"),
     ("task.summarized", "Summary written"),
     ("notice.typed", "Notice typed"),
+    ("agent.gone", "Agent gone"),
+    ("agent.unconfirmed", "Agent start not confirmed"),
+    ("agent.resume-failed", "Agent did not come back"),
+    ("agent.not-restored", "Agent not started again"),
 ];
 
 /// The name of a path of a branch by its id.
@@ -191,6 +195,29 @@ pub struct ActivityLine {
     pub detail: Option<String>,
 }
 
+/// Why an agent failed, went away or did not come back, then the last lines its terminal showed.
+fn agent_detail(event: &TaskEvent) -> Option<String> {
+    const WITH_CAUSE: [&str; 5] = [
+        "agent.failed",
+        "agent.gone",
+        "agent.unconfirmed",
+        "agent.resume-failed",
+        "agent.not-restored",
+    ];
+    if !WITH_CAUSE.contains(&event.kind.as_str()) {
+        return None;
+    }
+    let text = |key: &str| event.payload.get(key).and_then(Value::as_str);
+    let cause = text("reason").or_else(|| text("message"));
+    let output = text("lastOutput").map(|lines| lines.replace('\n', " / "));
+    let parts: Vec<&str> = [cause, output.as_deref()]
+        .into_iter()
+        .flatten()
+        .filter(|part| !part.is_empty())
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
+}
+
 fn detail_of(event: &TaskEvent) -> Option<String> {
     if event.kind == "workspace.failed" || event.kind == "workspace.warning" {
         let message = event.payload.get("message")?.as_str()?;
@@ -199,6 +226,9 @@ fn detail_of(event: &TaskEvent) -> Option<String> {
     if matches!(event.kind.as_str(), "agent.policy-blocked" | "stage.failed") {
         let reason = event.payload.get("reason")?.as_str()?;
         return (!reason.is_empty()).then(|| reason.to_string());
+    }
+    if let Some(detail) = agent_detail(event) {
+        return Some(detail);
     }
     if event.kind == "workspace.branch-changed" {
         let to = event.payload.get("to")?.as_str()?;

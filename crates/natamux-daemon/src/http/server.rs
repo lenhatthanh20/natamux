@@ -78,6 +78,7 @@ pub struct AppState {
     pub issues: Arc<IssueImporter>,
     pub issue_linker: Arc<IssueLinker>,
     pub idle_pause: Arc<IdlePause>,
+    pub agent_gone: Arc<crate::agents::agent_gone::AgentGone>,
     pub security: Arc<SecurityStore>,
     pub mobile: Arc<crate::mobile::listener::MobileState>,
     pub questions: Arc<crate::agents::questions::Questions>,

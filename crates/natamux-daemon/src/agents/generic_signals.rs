@@ -5,7 +5,8 @@
 //! - a shell that cannot find the agent fails the task;
 //! - an agent that shows its sign-in screen moves the task to needs input: it waits for the user,
 //!   and no hook runs before the login;
-//! - an agent that ends with an error right after its start, before it reported, fails the task;
+//! - an agent that ends with an error right after its start, before it reported, fails the task,
+//!   or asks the owner when it was restored in its shell after a restart;
 //! - an agent that ends with an error later fails the stage it leaves (`agent_exit`).
 //!
 //! `on_output` runs on the terminal's output path, so it only takes a lock on a small map, checks
@@ -13,18 +14,16 @@
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use natamux_agents::custom::{agent_kind, custom_agent};
-use natamux_core::js::parse_iso_millis;
-use serde_json::{Value, json};
+use natamux_agents::custom::agent_kind;
 
 use self::launch_watch::{LaunchWatch, Launches};
-use super::agent_exit::{is_error, stage_left};
+use self::signal_worker::Worker;
+use super::failure_cause::ResetOf;
 use super::launch_text::BellScan;
 use super::runner::AgentLaunch;
 use crate::shared::jobs::{Clock, system_clock};
-use crate::tasks::records::ActivityOptions;
 use crate::tasks::service::TaskService;
 use crate::terminals::limits::MAIN_TERMINAL;
 
@@ -34,6 +33,12 @@ use crate::terminals::limits::MAIN_TERMINAL;
 /// only.
 const AGENTS_WITH_HOOKS: [&str; 4] = ["claude-code", "codex", "gemini", "opencode"];
 
+/// Whether the hooks of an agent tell when it works and when it waits. A custom agent counts by
+/// its base.
+pub(super) fn has_hooks(agent: &str) -> bool {
+    AGENTS_WITH_HOOKS.contains(&agent_kind(agent).as_str())
+}
+
 /// Output comes in many small pieces. Looking at the task for each would read its file each time.
 const LOOK_EVERY_MS: i64 = 10_000;
 /// Some agents ring the bell as they start (GitHub Copilot does); that is not a question.
@@ -42,47 +47,6 @@ pub const START_BELL_MS: i64 = 15_000;
 /// screen, or an agent that ended. As long as the launch grace of a shell: an agent installed
 /// with npm can take more than 15 s to show its first screen on a cold start.
 pub const LAUNCH_WATCH_MS: i64 = 30_000;
-
-/// The part of the daemon's variables for an agent: `NATAMUX_<name>_COMMAND`.
-fn variable_name(agent: &str) -> String {
-    if agent == "claude-code" {
-        "CLAUDE".to_string()
-    } else {
-        agent.to_uppercase()
-    }
-}
-
-/// Where the user changes an agent's command: the variable the daemon reads, or Settings > Agents
-/// for a custom agent.
-fn command_hint(agent: &str) -> String {
-    if custom_agent(agent).is_some() {
-        return "change its command in Settings > Agents".into();
-    }
-    let name = variable_name(agent);
-    format!("set NATAMUX_{name}_COMMAND to its command")
-}
-
-/// Where the user changes the words an agent starts with.
-fn words_hint(agent: &str) -> String {
-    if custom_agent(agent).is_some() {
-        return "its command in Settings > Agents".into();
-    }
-    let name = variable_name(agent);
-    format!("the words in NATAMUX_{name}_ARGS")
-}
-
-/// The words hint, after the task's model when one was passed: a wrong name can end the agent.
-fn launch_hint(launch: &AgentLaunch) -> String {
-    let words = words_hint(&launch.agent);
-    match &launch.model {
-        Some(model) => format!("the model {model} (Edit the task), {words}"),
-        None => words,
-    }
-}
-
-fn terminal_label(terminal: &str) -> String {
-    format!("Terminal {terminal}")
-}
 
 #[derive(Default)]
 struct Watching {
@@ -142,11 +106,14 @@ enum Job {
         at: i64,
         line: Option<String>,
         code: Option<i64>,
+        /// The last lines its terminal showed.
+        output: Option<String>,
     },
     Exited {
         task_id: String,
         launch: AgentLaunch,
         code: i64,
+        output: Option<String>,
     },
     /// Answered when every job before it is done.
     Barrier(Sender<()>),
@@ -157,6 +124,7 @@ pub struct GenericSignals {
     windows: bool,
     watching: Mutex<Watching>,
     jobs: Mutex<Sender<Job>>,
+    resets: Arc<OnceLock<ResetOf>>,
 }
 
 impl GenericSignals {
@@ -168,7 +136,11 @@ impl GenericSignals {
     /// As `new`, for the launch lines of Windows or not.
     pub fn with_platform(tasks: TaskService, now: Option<Clock>, windows: bool) -> GenericSignals {
         let (sender, receiver) = channel::<Job>();
-        let work = Worker { tasks };
+        let resets: Arc<OnceLock<ResetOf>> = Arc::default();
+        let work = Worker {
+            tasks,
+            resets: Arc::clone(&resets),
+        };
         // Ends when the service is dropped: the channel closes. If no thread can be made, jobs
         // are dropped and the signals are lost, which only costs the sign of life.
         let _ = std::thread::Builder::new()
@@ -183,7 +155,14 @@ impl GenericSignals {
             windows,
             watching: Mutex::new(Watching::default()),
             jobs: Mutex::new(sender),
+            resets,
         }
+    }
+
+    /// Where the reset time of an agent's plan limit is asked. Set once, at the daemon's start: the
+    /// plan limits are read by a service made later.
+    pub fn read_resets(&self, reset_of: ResetOf) {
+        let _ = self.resets.set(reset_of);
     }
 
     fn send(&self, job: Job) {
@@ -264,203 +243,10 @@ impl GenericSignals {
     }
 }
 
-/// The signals thread: the only one that writes the task store for output.
-struct Worker {
-    tasks: TaskService,
-}
-
-impl Worker {
-    fn run(&self, job: Job) {
-        match job {
-            Job::Look {
-                task_id,
-                terminal,
-                bell,
-                now,
-            } => self.look(&task_id, &terminal, bell, now),
-            Job::Failed {
-                task_id,
-                launch,
-                at,
-                line,
-            } => {
-                // The words may come from a prompt that quotes them, not from the shell.
-                if self.reported_since(&task_id, at) {
-                    return;
-                }
-                let reason = format!(
-                    "The agent did not start: \"{line}\". Install {}, or {}, then start the agent \
-                     again.",
-                    launch.program,
-                    command_hint(&launch.agent)
-                );
-                self.apply(
-                    &task_id,
-                    json!({
-                        "source": "system",
-                        "type": "agent.failed",
-                        "payload": { "reason": reason, "terminal": launch.terminal },
-                    }),
-                );
-            }
-            Job::SignIn {
-                task_id,
-                launch,
-                line,
-            } => {
-                let message = format!(
-                    "{} asks you to sign in: \"{line}\". Sign in in {}. If the agent then lost \
-                     the prompt, send it again.",
-                    launch.program,
-                    terminal_label(&launch.terminal)
-                );
-                self.apply(
-                    &task_id,
-                    json!({
-                        "source": "system",
-                        "type": "agent.asked",
-                        "payload": {
-                            "reason": "sign in",
-                            "message": message,
-                            "terminal": launch.terminal,
-                        },
-                    }),
-                );
-            }
-            Job::Ended {
-                task_id,
-                launch,
-                at,
-                line,
-                code,
-            } => match code {
-                Some(code) if self.reported_since(&task_id, at) => {
-                    self.exited(&task_id, &launch, code);
-                }
-                _ => self.ended(&task_id, &launch, at, line.as_deref()),
-            },
-            Job::Exited {
-                task_id,
-                launch,
-                code,
-            } => self.exited(&task_id, &launch, code),
-            Job::Barrier(done) => {
-                let _ = done.send(());
-            }
-        }
-    }
-
-    /// An agent event exists at or after the launch: the agent works, so a failure line is
-    /// not about its start. An unreadable event list counts as reported.
-    fn reported_since(&self, task_id: &str, at: i64) -> bool {
-        let Ok(events) = self.tasks.list_events(task_id) else {
-            return true;
-        };
-        events.iter().any(|entry| {
-            entry.event.source == "agent"
-                && parse_iso_millis(&entry.event.at).is_some_and(|when| when >= at)
-        })
-    }
-
-    /// Fails the stage that an agent leaves when it ends with an error after it was up.
-    fn exited(&self, task_id: &str, launch: &AgentLaunch, code: i64) {
-        if !is_error(code) {
-            return;
-        }
-        let Some(stage) = stage_left(&self.tasks, task_id, &launch.terminal) else {
-            return;
-        };
-        self.apply(
-            task_id,
-            json!({
-                "source": "system",
-                "type": "agent.failed",
-                "payload": {
-                    "reason": format!("agent exited with code {code}"),
-                    "stage": stage,
-                    "terminal": launch.terminal,
-                },
-            }),
-        );
-    }
-
-    /// Fails the task of an agent that ended with an error right after its start. One that
-    /// reported since its launch was up: left alone, as its exit code is not known here.
-    fn ended(&self, task_id: &str, launch: &AgentLaunch, at: i64, line: Option<&str>) {
-        if self.reported_since(task_id, at) {
-            return;
-        }
-        let said = line.map_or(String::new(), |line| format!(": \"{line}\""));
-        let reason = format!(
-            "The agent ended right after it started{said}. Read {} for the cause (sign-in, \
-             version, {}), fix it, then start the agent again.",
-            terminal_label(&launch.terminal),
-            launch_hint(launch)
-        );
-        self.apply(
-            task_id,
-            json!({
-                "source": "system",
-                "type": "agent.failed",
-                "payload": { "reason": reason, "terminal": launch.terminal },
-            }),
-        );
-    }
-
-    fn apply(&self, task_id: &str, input: Value) {
-        if let Err(error) = self.tasks.apply_event(task_id, Some(&input)) {
-            eprintln!("Could not apply a signal of {task_id}: {error}");
-        }
-    }
-
-    fn look(&self, task_id: &str, terminal: &str, bell: bool, now: i64) {
-        let Ok(task) = self.tasks.get_task(task_id) else {
-            return;
-        };
-        if task.state != natamux_proto::tasks::task::TaskState::Running {
-            return;
-        }
-        let has_hooks = task
-            .agent
-            .as_deref()
-            .is_some_and(|agent| AGENTS_WITH_HOOKS.contains(&agent_kind(agent).as_str()));
-        if !has_hooks && bell {
-            let launched = self.tasks.list_events(task_id).ok().and_then(|events| {
-                events
-                    .into_iter()
-                    .rfind(|entry| entry.event.kind == "agent.launched")
-            });
-            let just_started = launched.is_some_and(|entry| {
-                parse_iso_millis(&entry.event.at).is_some_and(|at| now - at < START_BELL_MS)
-            });
-            if just_started {
-                return;
-            }
-            self.apply(
-                task_id,
-                json!({
-                    "source": "agent",
-                    "type": "agent.asked",
-                    // Inside a group, the terminal tells which stage asks.
-                    "payload": { "reason": "terminal bell", "terminal": terminal },
-                }),
-            );
-            return;
-        }
-        // Output also comes from a redraw or the user's typing, so only a hook ends a background
-        // wait.
-        let options = ActivityOptions {
-            ends_wait: false,
-            ..ActivityOptions::default()
-        };
-        if let Err(error) = self.tasks.record_activity(task_id, options) {
-            eprintln!("Could not record the activity of {task_id}: {error}");
-        }
-    }
-}
-
 #[path = "launch_watch.rs"]
 mod launch_watch;
+#[path = "signal_worker.rs"]
+mod signal_worker;
 
 #[cfg(test)]
 mod tests {

@@ -276,7 +276,7 @@ fn leaves_alone_a_stage_in_review_that_no_agent_runs() {
     }
 }
 
-// Only a running stage takes the failed check. A stage in review already waits for you, so it
+// Only a stage at work asks for you. A stage in review already waits for you, so it
 // stays there with no agent, as a waiting one does.
 #[test]
 fn keeps_a_stage_in_review_when_its_agent_cannot_start_first_or_last() {
@@ -299,9 +299,8 @@ fn keeps_a_stage_in_review_when_its_agent_cannot_start_first_or_last() {
             "{review_first}"
         );
         assert!(shells(&f, &review.id).is_empty(), "{review_first}");
-        let (accepted, _, _) = last_event(&f, &review.id);
-        assert!(!accepted, "{review_first}");
-        check_failed_with_no_shell(&f, &review.id, "spec");
+        assert_eq!(last_event(&f, &review.id).1, "agent.resume-failed");
+        resume_failed_with_no_shell(&f, &review.id, "spec");
         assert_eq!(
             f.task(&running.id).state,
             TaskState::Running,

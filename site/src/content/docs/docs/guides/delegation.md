@@ -49,6 +49,9 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 | Cancelled | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | Waits for you: a question | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | Waits for you: checks failed twice | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
+| Waits for you: no agent | `Subtask T-0517 waits for the owner at Spec: The setup script failed with exit code 1, so no agent started. Fix it in Terminal 1, then resume the stage.` |
+
+The last kind of line also comes when the subtask's agent went away, never came up, or did not come back after a restart. See [Launch failures](/docs/concepts/agents-and-hooks/#launch-failures).
 
 The summary and the reason are cut to 200 characters. A line without a summary or a reason leaves that part out.
 

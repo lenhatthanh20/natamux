@@ -2,6 +2,7 @@
 //! agent, the mark of an agent that ended with an error, the agent's own last line, and the bell.
 
 use natamux_core::js::{js_trim, utf16_len};
+use natamux_core::privacy::redact::redact_text;
 
 use super::runner::AGENT_FAILED_TITLE;
 
@@ -16,6 +17,10 @@ const NOT_FOUND: [&str; 4] = [
 /// A line quoted in a reason is cut to this many characters: a full-screen agent may glue its
 /// rows into one line.
 const QUOTE_CHARS: usize = 200;
+
+/// How much of the output goes with a failure: lines, and UTF-16 units of all of them.
+const OUTPUT_LINES: usize = 3;
+const OUTPUT_UNITS: usize = 300;
 
 /// The text without colors and cursor moves, which would split the words of a line:
 /// `ESC [ params letter`, and `ESC ] ... (BEL | ESC \)`. A cursor move becomes a space: full-screen
@@ -101,17 +106,22 @@ fn holds_lower(line: &str, words: &str) -> bool {
 /// Where the title that the launch line sets on an error starts. The typed line on Windows holds
 /// the title's text too, but not the escape before it.
 pub fn failed_mark_at(text: &str) -> Option<usize> {
+    mark_at(text, AGENT_FAILED_TITLE)
+}
+
+/// Where the first terminal title that begins with `mark` starts.
+pub fn mark_at(text: &str, mark: &str) -> Option<usize> {
     // Looked for in place, with no pattern built: this runs for every chunk.
     let is_mark = |title: &str| {
         let name = title.strip_prefix("0;");
         let name = name.or_else(|| title.strip_prefix("2;"));
-        name.is_some_and(|name| name.starts_with(AGENT_FAILED_TITLE))
+        name.is_some_and(|name| name.starts_with(mark))
     };
     let mut starts = text.match_indices("\x1b]").map(|(at, _)| at);
     starts.find(|at| is_mark(&text[at + 2..]))
 }
 
-/// The exit code in the failed title that starts at `mark`. None while the end of the title is
+/// The exit code at the end of the title that starts at `mark`. None while the end of the title is
 /// still to come, Some(None) when the shell named no code.
 pub fn failed_code(text: &str, mark: usize) -> Option<Option<i64>> {
     let title = &text[mark + 2..];
@@ -170,6 +180,20 @@ pub fn last_line(text: &str) -> Option<String> {
         .map(quoted)
 }
 
+/// The last lines with words in them, for the cause of a failure: no escapes, no secrets Natamux
+/// knows, and not the line that started the agent.
+pub fn last_output(text: &str) -> Option<String> {
+    let plain = without_escapes(text);
+    let lines: Vec<&str> = plain
+        .split(['\r', '\n'])
+        .map(js_trim)
+        .filter(|line| !line.is_empty() && !line.contains("agent-launch"))
+        .collect();
+    let last = lines[lines.len().saturating_sub(OUTPUT_LINES)..].join("\n");
+    let clean = redact_text(&last).replace(|c: char| c.is_control() && c != '\n', "");
+    (!clean.is_empty()).then(|| tail(clean, OUTPUT_UNITS))
+}
+
 /// A line cut for a reason.
 pub fn quoted(line: &str) -> String {
     line.chars().take(QUOTE_CHARS).collect()
@@ -213,6 +237,20 @@ mod tests {
         assert_eq!(failed_mark_at(&text), Some(other.len()));
         assert_eq!(failed_mark_at("\x1b]"), None);
         assert_eq!(failed_mark_at("\x1b]2;natamux-agent-fail"), None);
+    }
+
+    #[test]
+    fn the_last_output_is_three_lines_with_no_escapes_and_no_secrets() {
+        let text = ". '/d/agent-launch-T-1.sh'\r\none\r\n\x1b[31mtwo\x1b[0m\r\n\r\n\
+                    three ghp_0123456789abcdef\r\nfour\x07\r\n";
+        let found = last_output(text).unwrap();
+        assert!(found.starts_with("two\nthree "), "{found}");
+        assert!(found.ends_with("\nfour"), "{found}");
+        assert!(!found.contains("0123456789"), "{found}");
+
+        assert_eq!(last_output(". '/d/agent-launch-T-1.sh'\r\n"), None);
+        let long = last_output(&"x".repeat(1000)).unwrap();
+        assert_eq!(long.len(), OUTPUT_UNITS);
     }
 
     #[test]

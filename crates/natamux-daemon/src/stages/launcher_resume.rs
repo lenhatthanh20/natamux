@@ -13,8 +13,9 @@ use natamux_stages::actions::{KEEPS_TURN, RESUMED_STATES, lane_state, run_by_age
 use natamux_stages::ci::stages_waiting_for_ci;
 use serde_json::{Value, json};
 
+use crate::agents::lane_report::{NOT_RESTORED, RESUME_FAILED, report_lane};
 use crate::agents::runner::OwnAgent;
-use crate::stages::errors::StageResult;
+use crate::stages::errors::{StageResult, action};
 use crate::stages::launcher::GO_ON_PROMPT;
 use crate::stages::run::{EventInput, StageRun};
 use crate::terminals::limits::MAIN_TERMINAL;
@@ -82,19 +83,36 @@ impl StageRun {
             if task.state.is_finished() {
                 continue;
             }
+            self.setup_cut_off(task);
             // A stage the settings no longer have: the task waits for a person, the daemon starts.
             let Ok(step) = self.step_of(task) else {
                 continue;
             };
             for stage in step.stages() {
                 if let Err(error) = self.resume_lane(task, &step, stage, &all) {
-                    eprintln!("Could not bring back the agent of {}: {error}", task.id);
+                    let reason = error.to_string();
+                    let message = format!(
+                        "After a restart, the agent of the {} stage did not come back: {reason}",
+                        stage.id
+                    );
+                    self.not_back(task, stage, RESUME_FAILED, &reason, &message);
                 }
             }
         }
         if let Some(open) = &self.options.open_shells {
             open.release_held();
         }
+    }
+
+    /// A lane whose agent is not back after a restart. It must not look at work with nobody there.
+    fn not_back(&self, task: &Task, stage: &Stage, kind: &str, reason: &str, message: &str) {
+        let terminal = self
+            .terminal_of(task, &stage.id)
+            .unwrap_or_else(|_| MAIN_TERMINAL.into());
+        let lane = (stage.id.as_str(), terminal.as_str());
+        let facts = json!({ "reason": reason });
+        report_lane(&self.options.tasks, &task.id, lane, kind, facts, message);
+        self.options.bus.deliver_all();
     }
 
     fn resume_lane(
@@ -135,10 +153,21 @@ impl StageRun {
         let stays = self.options.open_shells.as_ref().is_some_and(|open| {
             !open.was_running(&task.id, &terminal) || open.is_paused(&task.id, &terminal)
         });
-        // Another CLI (no hooks, no sessions) is not started again.
-        if working && agent.as_deref().is_some_and(has_adapter) && !stays {
+        let Some(agent) = agent.filter(|_| working && !stays) else {
+            return Ok(());
+        };
+        if has_adapter(&agent) {
             // In a group, the newest session of the folder may be the other stage's.
-            self.relaunch(task, stage, !step.is_group(), true)?;
+            return self.relaunch(task, stage, !step.is_group(), true);
+        }
+        // Another CLI (no hooks, no sessions) is not started again.
+        let at_work = matches!(state, TaskState::Running | TaskState::Idle);
+        if at_work && run_by_agent(stage) && task.workspace.is_some() {
+            let message = format!(
+                "Natamux cannot start {agent} again after a restart. Start it in Terminal \
+                 {terminal}, or go on with another agent"
+            );
+            self.not_back(task, stage, NOT_RESTORED, "no adapter", &message);
         }
         Ok(())
     }
@@ -187,6 +216,7 @@ impl StageRun {
             .agent
             .clone()
             .or(chosen)
+            .or_else(|| self.picked_before_setup(&task.id))
             .or_else(|| task.agent.clone())
             .unwrap_or_else(|| "claude-code".into());
         let claude = agent_kind(&agent) == "claude-code";
@@ -201,7 +231,7 @@ impl StageRun {
             None => (self.prompt_of(task, stage, None))(&agent).text,
             Some(_) => String::new(),
         };
-        self.launch(
+        let launched = self.try_launch(
             &task.id,
             &stage.id,
             &agent,
@@ -209,7 +239,13 @@ impl StageRun {
             &text,
             session.as_deref(),
             &own,
-        )?;
+        );
+        match launched {
+            // `resume_agents` tells it: no check failed.
+            Err(reason) if restart => return Err(action(reason)),
+            Err(reason) => return self.fail_stage(&task.id, &stage.id, &reason),
+            Ok(()) => {}
+        }
         if restart && let Some(open) = &self.options.open_shells {
             open.mark_starting(&task.id, &terminal, &agent);
         }
@@ -274,15 +310,30 @@ impl StageRun {
         make_workspace: Option<&dyn Fn() -> StageResult<()>>,
     ) -> StageResult<Task> {
         self.options.tasks.set_without_agent(task_id, false)?;
+        let mut made = false;
         if let Some(make) = make_workspace
             && self.task(task_id)?.workspace.is_none()
         {
             // The new workspace starts the stage that waits for it. It must start the agent
             // picked here, not the task's own.
             self.start_in_new_workspace(task_id, agent, make)?;
+            made = true;
         }
         // A new workspace may be starting the stage right now.
         self.wait_for_start(task_id);
+        // The setup script of the new worktree goes before the agent of a subtask.
+        if self.hold_start(task_id, agent, prompt, made)? {
+            return self.task(task_id);
+        }
+        self.start_picked(task_id, agent, prompt)
+    }
+
+    pub(super) fn start_picked(
+        &self,
+        task_id: &str,
+        agent: &str,
+        prompt: Option<&str>,
+    ) -> StageResult<Task> {
         if prompt.is_none() && self.continue_failed(task_id)? {
             return self.task(task_id);
         }
@@ -316,7 +367,7 @@ impl StageRun {
     }
 
     /// The stages that wait for an agent, or whose agent is gone, start the one a person picked.
-    fn start_lanes_with(&self, task_id: &str, agent: &str) -> StageResult<()> {
+    pub(super) fn start_lanes_with(&self, task_id: &str, agent: &str) -> StageResult<()> {
         self.state()
             .chosen_agents
             .insert(task_id.into(), agent.into());

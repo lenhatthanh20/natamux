@@ -216,3 +216,16 @@ fn a_siblings_restored_launch_does_not_discard_this_lanes_wait() {
     );
     assert_eq!(wait(&[bell(), launch]), Wait::Hook);
 }
+
+#[test]
+fn a_wait_the_daemon_raised_for_a_silent_agent_ends_with_any_hook() {
+    let asked = |reason: &str| {
+        let payload = json!({ "stage": "implement", "reason": reason, "terminal": "1" });
+        let mut stored = event("agent.asked", true, payload);
+        stored.event.source = "system".into();
+        stored
+    };
+    assert_eq!(wait(&[asked("agent.unconfirmed")]), Wait::Hook);
+    assert_eq!(wait(&[asked("agent.gone")]), Wait::Hook);
+    assert_eq!(wait(&[asked("sign in")]), Wait::Answer);
+}

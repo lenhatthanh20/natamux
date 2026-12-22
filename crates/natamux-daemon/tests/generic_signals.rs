@@ -277,6 +277,7 @@ fn launch_of(task_id: &str, agent: &str, program: &str, restored: bool) -> Agent
         session: None,
         restored,
         model: None,
+        prompted: !restored,
     }
 }
 
@@ -651,7 +652,7 @@ fn takes_an_ignored_failed_mark_for_no_bell() {
 }
 
 #[test]
-fn leaves_an_agent_that_reported_ended_late_or_was_restored() {
+fn leaves_an_agent_that_reported_or_ended_late() {
     let f = Fixture::new();
     let reported = f.running_task(Some("claude-code"));
     launch(&f, &reported.id);
@@ -672,7 +673,13 @@ fn leaves_an_agent_that_reported_ended_late_or_was_restored() {
     f.later(31);
     f.output(&late.id, "1", &format!("{ECHO}{FAILED_MARK}"));
     assert_eq!(f.task(&late.id).state, TaskState::Running);
+}
 
+// The lane looked at work for ever: a restored agent that could not find its session ended with
+// no event.
+#[test]
+fn asks_for_you_when_a_restored_agent_cannot_resume_its_session() {
+    let f = Fixture::new();
     let restored = f.running_task(Some("claude-code"));
     launch_as(&f, &restored.id, "claude-code", "claude", true);
     f.output(
@@ -680,7 +687,23 @@ fn leaves_an_agent_that_reported_ended_late_or_was_restored() {
         "1",
         &format!("{ECHO}No conversation found\r\n{FAILED_MARK}"),
     );
-    assert_eq!(f.task(&restored.id).state, TaskState::Running);
+
+    assert_eq!(f.task(&restored.id).state, TaskState::NeedsInput);
+    let events = f.tasks.list_events(&restored.id).unwrap();
+    let failed = &events[events.len() - 2].event;
+    assert_eq!(failed.kind, "agent.resume-failed");
+    assert_eq!(failed.payload["reason"], "could not resume its session");
+    assert_eq!(failed.payload["stage"], json!(restored.stage));
+    assert_eq!(failed.payload["lastOutput"], "No conversation found");
+    let asked = last_event(&f, &restored.id);
+    assert_eq!(asked.kind, "agent.asked");
+    assert_eq!(asked.payload["reason"], "agent.resume-failed");
+
+    // Ctrl+C in the restored agent is a person's act.
+    let stopped = f.running_task(Some("claude-code"));
+    launch_as(&f, &stopped.id, "claude-code", "claude", true);
+    f.output(&stopped.id, "1", "\x1b]2;natamux-agent-failed 130\x07$ ");
+    assert_eq!(f.task(&stopped.id).state, TaskState::Running);
 }
 
 /// A running Claude Code that sent a hook event after its launch.
@@ -721,6 +744,34 @@ fn fails_the_stage_of_an_agent_that_was_up_and_ends_with_an_error() {
         assert_eq!(failed.payload["stage"], json!(task.stage));
         assert_eq!(failed.payload["terminal"], "1");
     }
+}
+
+// "agent exited with code 1" did not tell whether a new start could help.
+#[test]
+fn a_crash_carries_its_last_lines_and_a_plan_limit_its_reset_time() {
+    let f = Fixture::new();
+    f.signals.read_resets(Arc::new(|agent: &str| {
+        (agent == "claude-code").then(|| "2026-10-08T14:20:00.000Z".to_string())
+    }));
+    let crashed = reporting_agent(&f);
+    f.output(&crashed.id, "1", "one\r\ntwo\r\nthree\r\npanic: boom\r\n");
+    f.output(&crashed.id, "1", "\x1b]2;natamux-agent-failed 1\x07$ ");
+    let failed = last_event(&f, &crashed.id);
+    assert_eq!(failed.payload["reason"], "agent exited with code 1");
+    assert_eq!(failed.payload["lastOutput"], "two\nthree\npanic: boom");
+    assert!(!failed.payload.contains_key("resetsAt"));
+
+    let limited = reporting_agent(&f);
+    f.later(600);
+    f.output(&limited.id, "1", "Claude usage limit reached\r\n");
+    f.output(&limited.id, "1", "\x1b]2;natamux-agent-failed 1\x07$ ");
+    let failed = last_event(&f, &limited.id);
+    assert_eq!(
+        failed.payload["reason"],
+        "plan limit, resets 2026-10-08 14:20 UTC: agent exited with code 1"
+    );
+    assert_eq!(failed.payload["resetsAt"], "2026-10-08T14:20:00.000Z");
+    assert_eq!(failed.payload["lastOutput"], "Claude usage limit reached");
 }
 
 // Regression (T-0515 review 2): the watch of an agent outlived its shell.
@@ -839,6 +890,7 @@ fn reads_a_custom_agent_as_its_base_and_names_settings_when_its_command_is_missi
         session: None,
         restored: false,
         model: None,
+        prompted: true,
     });
     f.output(
         &task.id,

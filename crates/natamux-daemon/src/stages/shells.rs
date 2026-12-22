@@ -14,6 +14,7 @@ use natamux_stages::actions::lane_state;
 use natamux_stages::notice_terminal::parent_terminal;
 use serde_json::Value;
 
+use crate::agents::lane_report::RESUME_FAILED;
 use crate::shared::scheduler::TimerId;
 use crate::stages::run::{StageRun, key};
 use crate::terminals::limits::SHELL_PROGRAMS;
@@ -310,7 +311,7 @@ impl StageRun {
     /// launch no longer counts, so a retry starts a new agent at once, not after the grace time.
     pub(super) fn forget_failed_agent(&self, task_id: &str, event: &TaskEvent) {
         let terminal = event.payload.get("terminal").and_then(Value::as_str);
-        if event.kind == "agent.failed"
+        if ["agent.failed", RESUME_FAILED].contains(&event.kind.as_str())
             && event.source == "system"
             && let Some(terminal) = terminal
         {
@@ -412,6 +413,7 @@ impl StageRun {
     /// title that says it has ended (/exit, a crash). Nothing else runs on the output path.
     pub fn on_output(&self, task_id: &str, terminal: &str, data: &[u8]) {
         self.options.agents.on_output(task_id, terminal, data);
+        self.read_setup(task_id, terminal, data);
         if !self.options.windows {
             return;
         }

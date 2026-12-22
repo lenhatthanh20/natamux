@@ -62,6 +62,7 @@ mod qwen {
         failed["error_details"] = json!("Too many requests");
         let found = normalize("qwen", failed).unwrap();
         assert_eq!(found.details["message"], json!("Too many requests"));
+        assert_eq!(found.details["error"], json!("rate_limit"));
     }
 
     #[test]

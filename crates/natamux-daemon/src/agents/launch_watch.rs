@@ -13,7 +13,8 @@ use natamux_agents::sign_in::sign_in_line;
 
 use super::Job;
 use crate::agents::launch_text::{
-    failed_code, failed_mark_at, last_line, not_found_in, quoted, tail, without_escapes,
+    failed_code, failed_mark_at, last_line, last_output, not_found_in, quoted, tail,
+    without_escapes,
 };
 use crate::agents::runner::AgentLaunch;
 
@@ -21,6 +22,8 @@ use crate::agents::runner::AgentLaunch;
 const WATCH_TEXT_UNITS: usize = 4000;
 /// Longer than the failed mark with any exit code, in bytes.
 const MARK_BYTES: usize = 64;
+/// Enough bytes for the last lines of a terminal, with their colors.
+const RECENT_BYTES: usize = 4096;
 const ESC: u8 = 0x1b;
 
 pub(super) struct LaunchWatch {
@@ -30,6 +33,9 @@ pub(super) struct LaunchWatch {
     /// Windows types the whole launch line, prompt and all, and the terminal echoes it. Its first
     /// line is left out once, so a prompt that names a sign-in line does not match.
     echo_left: bool,
+    /// The last bytes of the terminal, for the cause of a failure. Only copied here: nothing is
+    /// read in them until the failed mark comes.
+    recent: Vec<u8>,
 }
 
 impl LaunchWatch {
@@ -39,7 +45,24 @@ impl LaunchWatch {
             at,
             text: String::new(),
             echo_left,
+            recent: Vec::new(),
         }
+    }
+
+    fn keep_recent(&mut self, data: &[u8]) {
+        let from = data.len().saturating_sub(RECENT_BYTES);
+        self.recent.extend_from_slice(&data[from..]);
+        // Twice the length, so most chunks move nothing.
+        if self.recent.len() > 2 * RECENT_BYTES {
+            let old = self.recent.len() - RECENT_BYTES;
+            self.recent.drain(..old);
+        }
+    }
+
+    /// The last lines before the failed mark.
+    fn output(&self) -> Option<String> {
+        let text = String::from_utf8_lossy(&self.recent);
+        last_output(&text[..failed_mark_at(&text)?])
     }
 
     /// Reads a chunk of the terminal. None: nothing was seen, the watch goes on. Else the watch
@@ -58,6 +81,7 @@ impl LaunchWatch {
                 None => chunk = "",
             }
         }
+        self.keep_recent(chunk.as_bytes());
         let mut text = std::mem::take(&mut self.text);
         text.push_str(chunk);
         self.text = tail(text, WATCH_TEXT_UNITS);
@@ -85,19 +109,21 @@ impl LaunchWatch {
         let mark = failed_mark_at(&self.text)?;
         let code = failed_code(&self.text, mark)?;
         let line = last_line(&self.text[..mark]);
-        // A restored agent goes on with an old session; one it cannot find is no failure.
-        Some((!launch.restored).then(|| Job::Ended {
+        Some(Some(Job::Ended {
             task_id: task_id(),
             launch: launch.clone(),
             at: self.at,
             line,
             code,
+            output: self.output(),
         }))
     }
 
     /// As `read`, for an agent that had time to come up: only its failed mark counts now. This
-    /// runs for every chunk until the shell closes, so a chunk with no title in it is not copied.
+    /// runs for every chunk until the shell closes, so of a chunk with no title in it only the
+    /// last bytes are copied.
     pub(super) fn read_end(&mut self, data: &[u8]) -> Option<Option<Job>> {
+        self.keep_recent(data);
         // Of the text kept so far, only the start of a mark counts.
         let kept = std::mem::take(&mut self.text);
         let mut text = mark_start(&kept).to_string();
@@ -109,6 +135,7 @@ impl LaunchWatch {
                 task_id: self.launch.task_id.clone(),
                 launch: self.launch.clone(),
                 code,
+                output: self.output(),
             }));
         }
         // A mark can come in two pieces: its start is kept, and no other text.

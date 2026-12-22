@@ -53,6 +53,7 @@ impl StageRun {
         } else {
             self.options.terminals.close(task_id);
         }
+        self.setups.forget(task_id);
         let prefix = key(task_id, "");
         let mut state = self.state();
         state

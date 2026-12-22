@@ -13,6 +13,8 @@ use natamux_store::task_index::TaskIndex;
 use serde_json::{Value, json};
 
 use super::{Cells, TaskStore};
+use crate::agents::agent_gone::{AgentGone, AgentGoneOptions};
+use crate::agents::failure_cause::{ResetOf, reset_in};
 use crate::agents::generic_signals::GenericSignals;
 use crate::agents::hook_service::{HookOptions, HookService};
 use crate::agents::idle_pause::{IdlePause, IdlePauseOptions, PausableShells};
@@ -99,6 +101,9 @@ pub(super) fn github_services(
     (issues, linker, pull_requests)
 }
 
+/// How long the agent of a subtask waits for the setup script before the owner is asked.
+const SETUP_SLOW_MS: u64 = 15 * 60_000;
+
 /// The workspace service, which ends and types into the terminals and asks the agents for their
 /// programs.
 pub(super) fn workspace_service(
@@ -108,6 +113,7 @@ pub(super) fn workspace_service(
     terminals: &TerminalService,
     agents: &Arc<AgentRunner>,
     linker: &Arc<IssueLinker>,
+    stages: &StageRunner,
 ) -> Arc<WorkspaceService> {
     let mut options = WorkspaceOptions::new(
         config.data_dir.clone(),
@@ -122,8 +128,21 @@ pub(super) fn workspace_service(
     options.close_terminals = Arc::new(move |task_id: &str| closing.close_and_wait(task_id).wait());
     let typing = terminals.clone();
     let (trust, logging) = (Arc::clone(&store.repos), store.tasks.clone());
+    let (holding, trusted) = (stages.clone(), Arc::clone(&store.repos));
+    let timers = Arc::clone(scheduler);
+    options.before_created = Some(Arc::new(move |task: &Task, worktree: &Path| {
+        let has_script = setup_command(worktree, &task.id, cfg!(windows)).is_some();
+        if has_script && trusted.is_trusted_in(task.repo.as_deref(), worktree) {
+            holding.run.setup_starts(task);
+            let (slow, task_id) = (holding.clone(), task.id.clone());
+            timers.after(SETUP_SLOW_MS, move || slow.run.setup_slow(&task_id));
+        }
+    }));
+    let running = stages.clone();
     options.on_created = Some(Arc::new(move |task: &Task| {
-        run_setup(task, &typing, &trust, &logging);
+        if !run_setup(task, &typing, &trust, &logging) {
+            running.run.setup_ended(&task.id, None);
+        }
     }));
     let programs = Arc::clone(agents);
     options.program_of = Arc::new(move |agent: &str| programs.program_of(agent));
@@ -139,14 +158,14 @@ pub(super) fn workspace_service(
     service
 }
 
-/// Types the setup script of a new worktree into its first terminal. A project whose commands
-/// are not approved gets a line in the task's log instead.
-fn run_setup(task: &Task, terminals: &TerminalService, repos: &Repos, tasks: &TaskService) {
+/// Types the setup script of a new worktree into its first terminal, and says whether it did. A
+/// project whose commands are not approved gets a line in the task's log instead.
+fn run_setup(task: &Task, terminals: &TerminalService, repos: &Repos, tasks: &TaskService) -> bool {
     let Some(workspace) = task.workspace.as_deref().map(Path::new) else {
-        return;
+        return false;
     };
     let Some(command) = setup_command(workspace, &task.id, cfg!(windows)) else {
-        return;
+        return false;
     };
     if !repos.is_trusted_in(task.repo.as_deref(), workspace) {
         let payload = json!({ "message": SETUP_SKIPPED });
@@ -155,10 +174,12 @@ fn run_setup(task: &Task, terminals: &TerminalService, repos: &Repos, tasks: &Ta
             let id = &task.id;
             eprintln!("The skipped setup script of {id} is not logged: {error}");
         }
-        return;
+        return false;
     }
     // A failed setup run is not a failed workspace.
-    let _ = terminals.run(&task.id, &command, MAIN_TERMINAL, DEFAULT_SIZE);
+    terminals
+        .run(&task.id, &command, MAIN_TERMINAL, DEFAULT_SIZE)
+        .is_ok()
 }
 
 /// Whether a project is approved as the folder (a task's worktree) is now, asked at each use.
@@ -226,6 +247,40 @@ pub(super) fn idle_pause(
             if let Err(error) = logged {
                 eprintln!("The pause of terminal {terminal} of {task_id} is not logged: {error}");
             }
+        }),
+    })
+}
+
+/// How many lines of its screen go with an agent that told of no turn.
+const SCREEN_LINES: usize = 8;
+
+/// The watch of agents that ended, or never came up, with nobody told.
+pub(super) fn agent_gone(
+    config: &Config,
+    store: &TaskStore,
+    terminals: &TerminalService,
+    open_shells: &Arc<OpenShells>,
+    stages: &StageRunner,
+    scheduler: &Arc<Scheduler>,
+) -> Arc<AgentGone> {
+    let (runs, open, shown) = (stages.clone(), Arc::clone(open_shells), terminals.clone());
+    let processes = terminals.clone();
+    AgentGone::new(AgentGoneOptions {
+        scheduler: Arc::clone(scheduler),
+        minute_ms: config.idle_minute_ms,
+        tasks: store.tasks.clone(),
+        agent_runs: Arc::new(move |task_id: &str, terminal: &str| {
+            runs.run.agent_runs(task_id, terminal)
+        }),
+        commands: Arc::new(move |task_id: &str, terminal: &str| {
+            processes.commands(task_id, terminal)
+        }),
+        asleep: Arc::new(move |task_id: &str, terminal: &str| {
+            open.is_paused(task_id, terminal)
+                || open.waiting(task_id).iter().any(|name| name == terminal)
+        }),
+        screen_of: Arc::new(move |task_id: &str, terminal: &str| {
+            shown.last_screen(task_id, terminal, SCREEN_LINES)
         }),
     })
 }
@@ -324,7 +379,7 @@ pub(super) fn hook_services(
     let noted = Arc::clone(open_shells);
     let seen = Arc::clone(&usage);
     let changed = Arc::clone(&cells.workspaces);
-    let idle = Arc::clone(&cells.idle);
+    let (idle, gone) = (Arc::clone(&cells.idle), Arc::clone(&cells.gone));
     let launches = stages.clone();
     let hooks = Arc::new(HookService::new(
         store.tasks.clone(),
@@ -347,6 +402,9 @@ pub(super) fn hook_services(
                     if let Some(idle) = idle.get() {
                         idle.note_signal(task, terminal, signal);
                     }
+                    if let Some(gone) = gone.get() {
+                        gone.note_hook(task, terminal);
+                    }
                 },
             )),
             usage_seen: Some(Arc::new(
@@ -357,6 +415,10 @@ pub(super) fn hook_services(
             home,
         },
     ));
+    let limits = Arc::clone(&usage);
+    let reset_of: ResetOf = Arc::new(move |agent: &str| reset_in(&limits.limits(), agent));
+    store.signals.read_resets(Arc::clone(&reset_of));
+    hooks.read_resets(reset_of);
     (hooks, usage)
 }
 

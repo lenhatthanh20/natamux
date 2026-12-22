@@ -44,11 +44,12 @@ pub fn last_event(f: &Fixture, id: &str) -> (bool, String, Value) {
     (stored.accepted, stored.event.kind, payload)
 }
 
-pub fn check_failed_with_no_shell(f: &Fixture, id: &str, stage: &str) {
-    let (_, kind, payload) = last_event(f, id);
-    assert_eq!(kind, "stage.check-failed");
-    assert_eq!(payload["stage"], stage);
-    assert_eq!(payload["reasons"], json!(["No shell"]));
+/// The daemon could not bring back the agent of the stage after a restart, and says why.
+pub fn resume_failed_with_no_shell(f: &Fixture, id: &str, stage: &str) {
+    let failed = f.last_of(id, "agent.resume-failed").unwrap();
+    assert_eq!(failed.source, "system");
+    assert_eq!(failed.payload["stage"], stage);
+    assert_eq!(failed.payload["reason"], "No shell");
 }
 
 pub fn script_has(f: &Fixture, id: &str, terminal: &str, text: &str) -> bool {

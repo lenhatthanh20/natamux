@@ -10,21 +10,36 @@ pub const SETUP_SCRIPT_WINDOWS: &str = ".natamux-setup.ps1";
 pub const WORKSPACE_WARNING_EVENT: &str = "workspace.warning";
 pub const SETUP_SKIPPED: &str = "Setup script skipped: repo commands are not approved";
 
+/// The terminal title the command line sets when the script ended, with the exit code after a
+/// space, so the daemon sees the end in the output.
+pub const SETUP_ENDED_TITLE: &str = "natamux-setup-ended";
+
 /// The command line that runs the setup script of a worktree, or None when it has none. A
 /// failed script ends with a line that names the task and the exit code.
 pub fn setup_command(worktree: &Path, task_id: &str, windows: bool) -> Option<String> {
     let failed = format!("Natamux: the setup script of {task_id} failed with exit code");
     if windows {
+        // A script that throws, and Ctrl+C, end the whole line but for the `finally`. Inside a
+        // `try`, an error of one statement that PowerShell would step over ends the script too.
         return regular_file(&worktree.join(SETUP_SCRIPT_WINDOWS)).then(|| {
             format!(
-                "& ./{SETUP_SCRIPT_WINDOWS}; if (-not $?) {{ \
-                 Write-Host \"{failed} $LASTEXITCODE\" -ForegroundColor Red }}"
+                "$global:LASTEXITCODE = 0; $code = 1; try {{ & ./{SETUP_SCRIPT_WINDOWS}; \
+                 $ok = $?; $code = $(if ($ok) {{ 0 }} elseif ($LASTEXITCODE) {{ $LASTEXITCODE }} \
+                 else {{ 1 }}) }} finally {{ if ($code) {{ \
+                 Write-Host \"{failed} $code\" -ForegroundColor Red }}; \
+                 $Host.UI.RawUI.WindowTitle = \"{SETUP_ENDED_TITLE} $code\" }}"
             )
         });
     }
-    // Inside `sh -c`, so `$?` also works when the shell of the terminal is fish.
-    regular_file(&worktree.join(SETUP_SCRIPT))
-        .then(|| format!("sh -c 'sh ./{SETUP_SCRIPT} || echo \"{failed} $?\"'"))
+    // Inside `sh -c`, so `$?` also works when the shell of the terminal is fish. The trap lets
+    // the line after a script that Ctrl+C ended run.
+    regular_file(&worktree.join(SETUP_SCRIPT)).then(|| {
+        format!(
+            "sh -c 'trap : INT; sh ./{SETUP_SCRIPT}; code=$?; \
+             [ $code -eq 0 ] || echo \"{failed} $code\"; \
+             printf \"\\033]2;{SETUP_ENDED_TITLE} %s\\007\" $code'"
+        )
+    })
 }
 
 /// A link could point somewhere else between the trust check and the run, so only a regular
@@ -49,8 +64,9 @@ mod tests {
         assert_eq!(
             setup_command(folder.path(), "T-1", false).as_deref(),
             Some(
-                "sh -c 'sh ./.natamux-setup || echo \"Natamux: the setup script of T-1 failed \
-                 with exit code $?\"'"
+                "sh -c 'trap : INT; sh ./.natamux-setup; code=$?; [ $code -eq 0 ] || echo \
+                 \"Natamux: the setup script of T-1 failed with exit code $code\"; \
+                 printf \"\\033]2;natamux-setup-ended %s\\007\" $code'"
             )
         );
     }
@@ -63,8 +79,42 @@ mod tests {
 
         std::fs::write(folder.path().join(SETUP_SCRIPT_WINDOWS), "pnpm install\n").unwrap();
         let line = setup_command(folder.path(), "T-1", true).unwrap();
-        assert!(line.starts_with("& ./.natamux-setup.ps1; if (-not $?)"));
-        assert!(line.contains("setup script of T-1 failed with exit code $LASTEXITCODE"));
+        assert!(line.contains("& ./.natamux-setup.ps1; $ok = $?;"));
+        assert!(line.contains("setup script of T-1 failed with exit code $code"));
+        assert!(line.ends_with("WindowTitle = \"natamux-setup-ended $code\" }"));
+    }
+
+    // A regression test: a script that threw ended the line before it told of its end, so the
+    // agent of a subtask waited for ever.
+    #[cfg(windows)]
+    #[test]
+    fn tells_the_end_of_a_power_shell_script_that_throws() {
+        let folder = TempDir::new("setup");
+        for (script, code) in [
+            ("Write-Output ok", 0),
+            ("exit 7", 7),
+            ("throw 'no registry'", 1),
+            ("$ErrorActionPreference = 'Stop'; Get-Item ./none", 1),
+            ("[int]'x'\nexit 7", 1),
+        ] {
+            std::fs::write(folder.path().join(SETUP_SCRIPT_WINDOWS), script).unwrap();
+            let line = setup_command(folder.path(), "T-1", true).unwrap();
+            // The title is no output, so the test prints it.
+            let line = line.replace("$Host.UI.RawUI.WindowTitle =", "Write-Host");
+
+            let output = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive"])
+                .args(["-ExecutionPolicy", "Bypass", "-Command", &line])
+                .current_dir(folder.path())
+                .output()
+                .unwrap();
+
+            let shown = String::from_utf8_lossy(&output.stdout);
+            let mark = format!("natamux-setup-ended {code}");
+            assert!(shown.contains(&mark), "{script}: {shown}");
+            let failed = format!("setup script of T-1 failed with exit code {code}");
+            assert_eq!(shown.contains(&failed), code != 0, "{script}: {shown}");
+        }
     }
 
     // A regression test: a failed script did not name the task or its exit code (M49).
@@ -83,7 +133,8 @@ mod tests {
 
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
-            "Natamux: the setup script of T-1 failed with exit code 7\n"
+            "Natamux: the setup script of T-1 failed with exit code 7\n\
+             \x1b]2;natamux-setup-ended 7\x07"
         );
     }
 

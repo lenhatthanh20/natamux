@@ -13,12 +13,9 @@ use natamux_agents::launch::{
 };
 use natamux_agents::launch_ask::{ask_flags, with_ask_env};
 use natamux_agents::trust::{TrustPaths, trust_workspace};
-use natamux_core::js::is_js_space;
 use natamux_proto::agents::model::{is_model_name, model_of};
 use natamux_proto::agents::start::LAUNCHABLE_AGENTS;
 use natamux_proto::tasks::task::Task;
-use natamux_proto::terminals::text::plain_text;
-use natamux_stages::issue::{ISSUE_NOTE, fence_of, imported_url};
 use natamux_stages::prompts::{arg_values, fill};
 
 use crate::agents::errors::AgentError;
@@ -38,6 +35,11 @@ use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
 
 #[path = "runner_isolation.rs"]
 mod runner_isolation;
+#[path = "runner_prompt.rs"]
+mod runner_prompt;
+
+pub use runner_prompt::first_prompt;
+use runner_prompt::start_text;
 
 /// On Windows the program of a terminal is always the shell, so the end of an agent cannot be
 /// seen there. Its launch line sets these window titles, which reach the terminal as escape
@@ -54,14 +56,6 @@ pub const AGENT_FAILED_TITLE: &str = "natamux-agent-failed";
 /// with `$?`. In a plain sh both are empty: the mark then names no code.
 pub fn failed_mark() -> String {
     format!(" || printf '\\033]2;{AGENT_FAILED_TITLE} %s\\007' \"$status$PIPESTATUS\"")
-}
-
-/// JS `text.replace(/\s+/g, ' ').trim()`.
-fn one_line(text: &str) -> String {
-    text.split(is_js_space)
-        .filter(|word| !word.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// The words of a stage's `args`, each quoted, so no shell sign in them runs (S-11). A quoted
@@ -83,22 +77,6 @@ pub fn task_model<'a>(task: &'a Task, agent: &str, stage_args: Option<&str>) -> 
     let kind = agent_kind(agent);
     let built_in = LAUNCHABLE_AGENTS.contains(&kind.as_str()) && takes_model(&kind);
     (its_agent && built_in && model_of(stage_args).is_none()).then_some(model)
-}
-
-/// The first prompt: the task title, then its description. On one line, because the shell runs
-/// the command at the first line end. An imported issue's title and text go together inside a
-/// fence longer than any run of backticks in them, so the text cannot end the fence.
-pub fn first_prompt(task: &Task) -> String {
-    let text = [one_line(&task.title), one_line(&task.description)]
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join(" - ");
-    if imported_url(&task.description).is_some() {
-        let fence = fence_of(&text);
-        return format!("{ISSUE_NOTE} {fence} {text} {fence}");
-    }
-    text
 }
 
 /// A stage with its own agent or words names itself, so the task keeps its agent. So does an
@@ -123,6 +101,8 @@ pub struct AgentLaunch {
     pub restored: bool,
     /// The task's model passed as `--model`, if any.
     pub model: Option<String>,
+    /// It got a prompt, so its hooks must tell of a turn soon.
+    pub prompted: bool,
 }
 
 pub type OnLaunch = Arc<dyn Fn(&AgentLaunch) + Send + Sync>;
@@ -295,6 +275,7 @@ impl AgentRunner {
                 session: resumed.map(str::to_string),
                 restored: own.restored,
                 model: self.model_for(&task, agent, own, gate.trusted()),
+                prompted: !start_text(&task, session, prompt).is_empty(),
             });
         }
         let restored_in = own.restored.then_some(shell);
@@ -488,13 +469,4 @@ impl AgentRunner {
             quote_argument(&script.to_string_lossy(), platform)
         ))
     }
-}
-
-/// The prompt of a start: the task's first prompt when none is given, none for a bare resume.
-fn start_text(task: &Task, session: Option<&str>, prompt: Option<&str>) -> String {
-    if session.is_some() && prompt.is_none() {
-        return String::new();
-    }
-    let text = prompt.map_or_else(|| first_prompt(task), str::to_string);
-    one_line(&plain_text(&text))
 }
