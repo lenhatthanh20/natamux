@@ -11,6 +11,7 @@ pub mod format;
 mod hook;
 mod hooks;
 pub mod mobile_command;
+mod next_steps;
 pub mod purge_data_command;
 pub mod repo_trust;
 pub mod run;

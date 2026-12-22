@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 use crate::command::{Command, Line, UsageError, usage};
 use crate::daemon::{DaemonClient, SendEventRequest, Transport};
 use crate::format::format_event_result;
+use crate::next_steps::REPLY_NEXT;
 
 pub const ESCALATE_ALONE: &str = "--escalate needs --to parent; natamux ask already asks the owner";
 
@@ -164,12 +165,16 @@ pub async fn reply<T: Transport>(
     let path = format!("/tasks/{}/answers", encode(&parent));
     let request = Reply { question, answer };
     let body = client.call(Method::POST, &path, Some(&request)).await?;
-    let body = body.unwrap_or(Value::Null);
+    let mut body = body.unwrap_or(Value::Null);
+    let answered = body["answered"] == true;
     if json {
+        if let (true, Some(fields)) = (answered, body.as_object_mut()) {
+            fields.insert("next".into(), REPLY_NEXT.into());
+        }
         return pretty(&body);
     }
-    if body["answered"] == true {
-        return Ok(format!("Answered {question}.\n"));
+    if answered {
+        return Ok(format!("Answered {question}. {REPLY_NEXT}\n"));
     }
     let by = if body["by"] == "parent" {
         "the parent"

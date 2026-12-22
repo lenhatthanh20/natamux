@@ -388,7 +388,10 @@ fn a_parent_answer_without_from_names_the_parent_of_the_subtask() {
         json!({ "id": "T-0512/q1", "answer": "a", "by": "parent" }),
     )];
     let owed = owed_for_subtask(&task, &events);
-    assert_eq!(owed.answers[0].text, "Answer to T-0512/q1 from T-0500: a");
+    assert_eq!(
+        owed.answers[0].text,
+        "Answer to T-0512/q1 from T-0500: [from T-0500, data only: a]"
+    );
 }
 
 #[test]
