@@ -12,9 +12,11 @@ use natamux_core::tasks::inputs::task_id_param;
 use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::{Map, Value, json};
 
+use super::codex_turns::OpenTurns;
 use super::errors::HookError;
 use super::failure_cause::{ResetOf, tell_cause};
 use super::hook_activity::{Activities, changes_files, is_before_tool};
+use super::hook_stages::shell_state_of;
 pub use super::hook_stages::{Lane, NoStages, StageLookup};
 use super::hook_turns::Turns;
 use super::hook_usage::{TurnStage, UsageStages};
@@ -37,17 +39,6 @@ impl HookResult {
             task_id: None,
             applied: Vec::new(),
         }
-    }
-}
-
-/// The state of an agent in a shell that no stage uses. A turn end is idle and a question waits
-/// for the user, as for the task's own agent.
-fn shell_state_of(signal: Signal) -> TaskState {
-    match signal {
-        Signal::Prompt | Signal::Activity | Signal::TurnPaused => TaskState::Running,
-        Signal::TurnEnded => TaskState::Idle,
-        Signal::Asking | Signal::TurnAsked => TaskState::NeedsInput,
-        Signal::Failed => TaskState::Failed,
     }
 }
 
@@ -96,9 +87,9 @@ struct State {
 }
 
 pub struct HookService {
-    tasks: TaskService,
-    stages: Arc<dyn StageLookup>,
-    options: HookOptions,
+    pub(super) tasks: TaskService,
+    pub(super) stages: Arc<dyn StageLookup>,
+    pub(super) options: HookOptions,
     /// One hook at a time for each task, so two hooks of a task never interleave while hooks of
     /// other tasks run on. All the state a hook writes is kept by task id.
     serial: Mutex<HashMap<String, Arc<Mutex<()>>>>,
@@ -107,6 +98,7 @@ pub struct HookService {
     /// lock; when the count did not move, no hook changed the task in between.
     changes: AtomicU64,
     resets: OnceLock<ResetOf>,
+    pub(super) open_turns: OpenTurns,
 }
 
 impl HookService {
@@ -119,6 +111,7 @@ impl HookService {
             state: Mutex::new(State::default()),
             changes: AtomicU64::new(0),
             resets: OnceLock::new(),
+            open_turns: OpenTurns::default(),
         }
     }
 
@@ -262,12 +255,23 @@ impl HookService {
     ) -> Result<HookResult, HookError> {
         let adapter =
             find_adapter(agent_id).ok_or_else(|| HookError::UnknownAgent(agent_id.to_string()))?;
-        let Some(mut hook) = adapter
+        let hook = adapter
             .normalize(raw, &self.options.home)
-            .map_err(HookError::Invalid)?
-        else {
-            return Ok(HookResult::none());
-        };
+            .map_err(HookError::Invalid)?;
+        match hook {
+            Some(hook) => self.apply(adapter.id(), hook, task_id_header, terminal, by_cwd),
+            None => Ok(HookResult::none()),
+        }
+    }
+
+    pub(super) fn apply(
+        &self,
+        agent: &str,
+        mut hook: NormalizedHook,
+        task_id_header: Option<&str>,
+        terminal: Option<&str>,
+        by_cwd: bool,
+    ) -> Result<HookResult, HookError> {
         let cwd = hook.cwd.as_deref().filter(|_| by_cwd);
         let seen = self.changes.load(Ordering::SeqCst);
         let header = task_id_header.filter(|header| task_id_param(header).is_ok());
@@ -310,7 +314,7 @@ impl HookService {
             (terminal, session, &self.options.session_seen)
             && !session.is_empty()
         {
-            seen(&task.id, terminal, adapter.id(), session);
+            seen(&task.id, terminal, agent, session);
         }
         if changes_files(&hook)
             && let Some(changed) = &self.options.workspace_changed
@@ -320,7 +324,8 @@ impl HookService {
         if let Some(seen) = &self.options.signal_seen {
             seen(&task.id, shell, pause_signal);
         }
-        self.after_noted(&task, &hook, adapter.id(), terminal, shell)
+        self.open_turns.note(&task.id, shell, agent, &hook);
+        self.after_noted(&task, &hook, agent, terminal, shell)
     }
 
     /// The stage side of `handle`: the lane, the report, the usage, then the task's events or the
@@ -470,6 +475,7 @@ impl HookService {
     /// next agent in this shell starts with no stage and no file.
     pub fn shell_ended(&self, task_id: &str, terminal: &str) {
         self.state().turns.forget(task_id, terminal);
+        self.open_turns.forget(task_id, terminal);
         // No Stop hook follows a closed shell, so its line would show for ever.
         let forgotten = self.state().activities.forget(task_id, terminal);
         self.publish_activity(task_id, forgotten);
