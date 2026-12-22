@@ -436,7 +436,12 @@ fn codex_asks_when_its_turn_ends_on_a_question() {
     assert_eq!(asked.signal, Signal::TurnAsked);
     assert_eq!(asked.details.get("message"), Some(&json!("Merge it?")));
     let report = json!({ "hook_event_name": "Stop", "last_assistant_message": "Merged." });
-    assert_eq!(signal_of("codex", report), Some("turn-ended"));
+    let ended = normalize("codex", report).unwrap();
+    assert_eq!(ended.signal, Signal::TurnEnded);
+    assert_eq!(ended.details.get("lastMessage"), Some(&json!("Merged.")));
+    let stopped = json!({ "hook_event_name": "Interrupt", "last_assistant_message": "Merged." });
+    let stopped = normalize("codex", stopped).unwrap();
+    assert!(!stopped.details.contains_key("lastMessage"));
     let ask = json!({ "command": ["bash", "-lc", "natamux ask x"] });
     let end = json!({ "hook_event_name": "PostToolUse", "tool_input": ask });
     assert_eq!(signal_of("codex", end), None);

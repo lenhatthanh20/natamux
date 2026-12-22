@@ -186,6 +186,30 @@ fn a_turn_that_ends_on_a_report_or_without_a_message_just_ends() {
     assert_eq!(signal_of("Stop", json!({})), Some("turn-ended"));
 }
 
+#[test]
+fn a_plain_turn_end_keeps_the_last_line_of_the_message() {
+    let last = |extra: Value| {
+        let found = hook("Stop", extra).unwrap();
+        found.details.get("lastMessage").cloned()
+    };
+    let report = "Done.\n\nI left  step 3 out.\n```\n";
+    assert_eq!(
+        last(json!({ "last_assistant_message": report })),
+        Some(json!("I left step 3 out."))
+    );
+    for none in [Value::Null, json!(7), json!(""), json!("```\n---")] {
+        let extra = json!({ "last_assistant_message": none });
+        assert_eq!(last(extra), None, "{none}");
+    }
+    // A question is the `message` of `agent.asked`, and a paused turn did not stop.
+    assert_eq!(last(json!({ "last_assistant_message": "Merge?" })), None);
+    let paused = json!({
+        "last_assistant_message": "Tests run.",
+        "background_tasks": [{ "type": "shell", "command": "make test" }],
+    });
+    assert_eq!(last(paused), None);
+}
+
 // Review rev 1: an odd last message must not lose the turn end.
 #[test]
 fn a_null_or_odd_last_message_still_ends_the_turn() {

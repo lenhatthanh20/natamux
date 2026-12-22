@@ -8,7 +8,7 @@ Look first at the history of the task: `natamux events T-0001`, or **Details > A
 | 403 from a command | The token of a task may not do this. A person does it in the app |
 | `natamux done` is refused | The stage of this terminal does not run now, for example after it sent the task back. End your turn |
 | A check fails again and again | Read the reasons in **Progress > Show evidence**. After two failures the task waits: the user fixes it and clicks **Mark as done**, or **Approve anyway** |
-| The task stays idle | The agent ended its turn without `natamux done`. Type in the terminal, or click **Resume** |
+| The task stays idle | The agent ended its turn without `natamux done`. The activity shows its last line (Claude Code, Codex). Type in the terminal, or click **Resume** |
 | The state does not follow the agent | The agent was started by hand, or its hooks did not load. Use **Start agent**. Check `command -v natamux`. Behind a proxy, add `127.0.0.1` to `NO_PROXY` |
 | `command not found` for an agent | Install the agent and log in once, then restart Natamux. Another path: `NATAMUX_CLAUDE_COMMAND` (one variable per agent) |
 | "The agent ended right after it started" | Read the terminal: not logged in, a wrong word in the arguments, or a version that is too old |

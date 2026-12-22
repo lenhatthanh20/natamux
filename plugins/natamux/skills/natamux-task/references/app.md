@@ -7,7 +7,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 - A task has a title, notes, labels, a priority, a state and a place in the stages. **Start a task** (`c`) makes it with a workspace and an agent. **Add a task** (`n`) makes a draft.
 - A title that starts with an id, such as `ABC-12: Fix login`, gives the task that id.
 - States: draft, ready, running, idle, needs-input, review, blocked, failed, done, cancelled. "Needs you" is needs-input, review, failed, blocked, a running task with no sign of life for 10 minutes, and an open pull request with a failed check, a conflict or requested changes while no agent is at work on the task.
-- `idle`: the agent ended its turn without `natamux done` and without a question.
+- `idle`: the agent ended its turn without `natamux done` and without a question. For Claude Code and Codex, the activity in **Details** shows the last line it wrote.
 - A task with `--depends-on` waits until those tasks are done, then starts by itself.
 - **Save as template** in the menu of a task keeps it as a template for **Add a task**.
 - Files can be attached (20 files, 20 MB each). Agents find them in `.natamux-task/attachments/`.
