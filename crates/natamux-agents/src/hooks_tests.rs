@@ -234,8 +234,8 @@ fn keeps_waiting_for_an_answer_while_the_agent_works() {
     );
 }
 
-// A subagent's tool is no answer to the permission another subagent asked for. All else ends that
-// wait as any permission wait.
+// A subagent's tool is no answer to a permission it did not ask for. All else ends that wait as any
+// permission wait.
 #[test]
 fn keeps_waiting_while_another_subagent_works() {
     let kept = kinds_in(TaskState::NeedsInput, Wait::OtherAgent, Signal::Activity);

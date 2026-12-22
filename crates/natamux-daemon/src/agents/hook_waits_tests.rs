@@ -236,7 +236,7 @@ fn a_wait_the_daemon_raised_for_a_silent_agent_ends_with_any_hook() {
 }
 
 #[test]
-fn a_permission_waits_for_the_subagent_that_asked() {
+fn a_permission_waits_for_the_agent_that_asked() {
     let asked = |agent: Option<&str>| {
         let mut payload = json!({
             "stage": "implement", "hook": "PermissionRequest", "sessionId": "same",
@@ -254,9 +254,10 @@ fn a_permission_waits_for_the_subagent_that_asked() {
     for (asker, now, expected) in [
         (Some("a1"), Some("a2"), Wait::OtherAgent),
         (Some("a1"), Some("a1"), Wait::Hook),
-        // Without both ids nothing tells the two apart.
+        // After a denied call the main thread going on can be the only sign.
         (Some("a1"), None, Wait::Hook),
-        (None, Some("a2"), Wait::Hook),
+        // The main thread asked, and a subagent cannot answer for it.
+        (None, Some("a2"), Wait::OtherAgent),
         (None, None, Wait::Hook),
     ] {
         let mut events = vec![asked(asker)];
@@ -265,6 +266,28 @@ fn a_permission_waits_for_the_subagent_that_asked() {
         events.push(launch.clone());
         assert_eq!(wait_for(&events, now), expected, "{asker:?} {now:?}");
     }
+}
+
+#[test]
+fn only_a_hook_that_names_its_subagent_tells_that_the_main_thread_asked() {
+    for (mut payload, expected) in [
+        (json!({ "hook": "PermissionRequest" }), Wait::OtherAgent),
+        (json!({ "hook": "PreToolUse" }), Wait::OtherAgent),
+        (json!({ "hook": "Notification" }), Wait::Hook),
+    ] {
+        payload["stage"] = json!("implement");
+        let asked = [event("agent.asked", true, payload)];
+        assert_eq!(wait_for(&asked, Some("a2")), expected, "{asked:?}");
+        assert_eq!(wait_for(&asked, None), Wait::Hook, "{asked:?}");
+    }
+    assert_eq!(wait_for(&[bell()], Some("a2")), Wait::Hook);
+    let mut gone = event(
+        "agent.asked",
+        true,
+        json!({ "stage": "implement", "reason": "agent.gone" }),
+    );
+    gone.event.source = "system".into();
+    assert_eq!(wait_for(&[gone], Some("a2")), Wait::Hook);
 }
 
 // Claude Code's later notification of the same permission names no agent.

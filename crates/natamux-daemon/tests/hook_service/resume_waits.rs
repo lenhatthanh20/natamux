@@ -297,7 +297,33 @@ fn a_permission_wait_ends_only_for_the_subagent_that_asked() {
 }
 
 #[test]
-fn a_missing_agent_id_on_either_side_ends_the_wait_as_before() {
+fn a_wait_of_the_main_thread_ends_only_for_the_main_thread() {
+    for asking in [
+        hook("PermissionRequest", json!({ "tool_name": "Bash" })),
+        hook("PreToolUse", json!({ "tool_name": "AskUserQuestion" })),
+    ] {
+        for done in ["PostToolUse", "PostToolUseFailure"] {
+            let fx = Fx::new();
+            let service = fx.service();
+            let id = fx.make("Lead").id;
+            step(&service, &id, "UserPromptSubmit");
+            assert_eq!(
+                claude(&service, &id, &asking, None).applied,
+                ["agent.asked"]
+            );
+
+            let other = in_agent(done, "a1");
+            assert_eq!(claude(&service, &id, &other, None), nothing_for(&id));
+            assert_eq!(fx.state(&id), TaskState::NeedsInput);
+
+            assert_eq!(step(&service, &id, done).applied, ["agent.resumed"]);
+            assert_eq!(fx.state(&id), TaskState::Running);
+        }
+    }
+}
+
+#[test]
+fn a_tool_of_the_main_thread_ends_the_wait_of_a_subagent() {
     let fx = Fx::new();
     let service = fx.service();
     let id = asked_by_a1(&fx, &service);
@@ -305,10 +331,21 @@ fn a_missing_agent_id_on_either_side_ends_the_wait_as_before() {
         step(&service, &id, "PostToolUse").applied,
         ["agent.resumed"]
     );
+}
 
-    step(&service, &id, "PermissionRequest");
+#[test]
+fn a_notification_names_no_agent_so_any_finished_tool_ends_its_wait() {
+    let fx = Fx::new();
+    let service = fx.service();
+    let id = fx.make("Notified").id;
+    step(&service, &id, "UserPromptSubmit");
+    let asking = hook(
+        "Notification",
+        json!({ "notification_type": "permission_prompt" }),
+    );
+    claude(&service, &id, &asking, None);
     assert_eq!(fx.state(&id), TaskState::NeedsInput);
-    let other = in_agent("PostToolUse", "a2");
+    let other = in_agent("PostToolUse", "a1");
     assert_eq!(
         claude(&service, &id, &other, None).applied,
         ["agent.resumed"]

@@ -3,7 +3,7 @@
 use natamux_agents::hooks::Wait;
 use natamux_core::events::moves::move_of;
 use natamux_proto::events::task_event::StoredEvent;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::lane_report::is_lane_report;
 
@@ -91,11 +91,7 @@ fn wait_in(
                 return Ok(Wait::Answer);
             }
             if stored.accepted {
-                // Only two named agents can be told apart: a missing id proves nothing.
-                let held = match (text("agentId"), agent) {
-                    (Some(asked), Some(now)) if asked != now => Wait::OtherAgent,
-                    _ => Wait::Hook,
-                };
+                let held = held_against(&event.payload, agent);
                 let Some(resumed) = resumed_session else {
                     return Ok(held);
                 };
@@ -110,6 +106,22 @@ fn wait_in(
         }
     }
     Err(Wait::Answer)
+}
+
+/// The hook wait that `asked`, the payload of an `agent.asked`, is for a hook of the subagent
+/// `agent` (None: the main thread).
+fn held_against(asked: &Map<String, Value>, agent: Option<&str>) -> Wait {
+    let text = |key| asked.get(key).and_then(Value::as_str);
+    // These two hooks name their subagent, so without an id the main thread asked. A
+    // notification, a terminal bell or the daemon does not say who waits.
+    let names_asker = matches!(text("hook"), Some("PermissionRequest" | "PreToolUse"));
+    match (text("agentId"), agent) {
+        (Some(asker), Some(now)) if asker != now => Wait::OtherAgent,
+        (None, Some(_)) if names_asker => Wait::OtherAgent,
+        // Also the main thread after a subagent asked: when that call was denied, the main
+        // thread going on can be the only sign that the wait is over.
+        _ => Wait::Hook,
+    }
 }
 
 /// The session of a wait, as far as the events given tell.
