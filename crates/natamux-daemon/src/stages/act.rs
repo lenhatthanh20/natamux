@@ -28,8 +28,8 @@ pub struct StageActionInput {
     pub reason: Option<String>,
     /// The request came with the agent token of a task shell.
     pub by_agent: bool,
-    /// The request came from the script of a command stage, with its ticket: the daemon's words,
-    /// not the agent's.
+    /// fail: the script of a command stage sent it, with its ticket. The reason is the daemon's
+    /// words, not the agent's.
     pub by_script: bool,
     /// report: what the agent did, found and left (`natamux done --summary`).
     pub summary: Option<String>,

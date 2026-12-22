@@ -157,7 +157,8 @@ pub async fn act(
         return forbidden(&format!("{} a stage", what.as_str()));
     }
     input.by_agent = by_agent;
-    input.by_script = held.is_some();
+    // The reason of a fail is the script's. A pass has none, and stays logged with its token's side.
+    input.by_script = what == StageAction::Fail && held.is_some();
     stage_answer(StatusCode::OK, move || {
         let task = state.stages.run.act(&id, what, &input)?;
         if let Some(ticket) = held {
