@@ -175,7 +175,11 @@ impl StageRun {
     fn wait_again(&self, task: &Task, stage: &Stage, all: &[Task]) {
         if task.workspace.is_none() {
             self.state().waiting_for_workspace.insert(task.id.clone());
-        } else if run_by_agent(stage) && !waiting_on(task, all).is_empty() {
+            return;
+        }
+        let blockers = self.options.tasks.blockers(task).unwrap_or_default();
+        let waits = !waiting_on(task, all).is_empty() || self.waits_for_subtasks(task, &blockers);
+        if run_by_agent(stage) && waits {
             self.state().waiting_for_tasks.insert(task.id.clone());
         }
     }

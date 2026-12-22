@@ -17,6 +17,7 @@ pub mod repo_trust;
 pub mod run;
 pub mod security_command;
 mod statusline;
+mod subtasks_view;
 pub mod support_command;
 mod task_command;
 mod task_execute;

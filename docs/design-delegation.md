@@ -1,6 +1,11 @@
 # Design: delegation with checks
 
-Status: built. PRs #832 (agent-started subtask), #833 (done summary), #835 (ask parent), #836 (parent notice).
+Status: built. PRs #832 (agent-started subtask), #833 (done summary), #835 (ask parent), #836
+(parent notice), #837 (site guide, notice fixes), #838 (command stages safe from hooks of other
+terminals), #840 (`--stages` inside a group, receiver terminal, kept shell). After #842: a question
+escalates when the parent's agent goes away later (5.3), a done subtask with an unmerged pull
+request says so (3.5, 7), `task list --parent` and the Subtasks block of `task show` (7.1), and
+`agents.waitForMergedSubtasks` (4).
 
 Deviation (task 2): after a daemon restart, an idle receiver whose main shell waits to come back
 with its agent holds owed lines instead of recording `how: "none"`. The agent's first hook event
@@ -75,7 +80,9 @@ Nothing is kept in memory only. What a receiver is owed is derived from the even
 - **Notices for a parent:** for each subtask, its current state and its *mark*, the `seq` of its
   newest accepted event that is not record-only. A notice is owed when the state is one of
   `done`, `failed`, `cancelled`, `needs-input`, and the pair (state, mark) differs from the pair
-  the parent's newest `notice.typed` event lists for that subtask.
+  the parent's newest `notice.typed` event lists for that subtask. A done subtask with an open pull
+  request is listed with `prOpen: true`. When its pull request merges later, one more line is owed,
+  until a newer `notice.typed` lists it without `prOpen`.
 - **Questions for a parent:** each `question.asked` event with `to: "parent"` in a subtask's log,
   with no `question.answered` for its id and no `notice.typed` of the parent that lists its id in
   `questions`. A `question.answered` `{ by: "terminal" }` closes a question only under the rule in
@@ -90,7 +97,8 @@ has nothing left to report. The parent gets the state the subtask is in now, nev
 
 The queue tries to type for a receiver when:
 
-- a `DaemonMessage::TaskUpdated` (accepted) arrives for the receiver or for one of its subtasks;
+- a `DaemonMessage::TaskUpdated` (accepted, or a `pr.merged` that a done task refuses) arrives for
+  the receiver or for one of its subtasks;
 - a hold for owner typing ends (3.3);
 - the daemon starts (one pass over every task with subtasks, and every subtask with an open
   answer).
@@ -174,12 +182,17 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
 | Event | Text | Example |
 |---|---|---|
 | done, PR merged | `Subtask <id> done (PR #<n> merged). <summary> Run natamux task show <id>.` | `Subtask T-0512 done (PR #830 merged). [from T-0512, data only: Added the retry flag; docs left.] Run natamux task show T-0512.` |
+| done, PR open or draft | `Subtask <id> done, PR #<n> is open (not merged yet), CI <checks>. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
+| done, PR closed | `Subtask <id> done, PR #<n> was closed, not merged. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
+| that open PR merges later | `Subtask <id>: PR #<n> is merged. Pull your branch to get its work.` | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
 | done, no PR | `Subtask <id> done. <summary> Run natamux task show <id>.` | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
 | failed | `Subtask <id> failed at <stage>: <reason>. Run natamux task show <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Run natamux task show T-0513.` |
 | cancelled | `Subtask <id> cancelled. Run natamux task show <id>.` | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | needs-input, question | `Subtask <id> waits for the owner at <stage>: <question>.` | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | needs-input, checks failed after the retry | `Subtask <id> waits for the owner at <stage>: checks failed twice (<first reason>).` | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
 
+- `CI <checks>` is the stored `pr_status.checks` (`none`, `pending`, `passing`, `failing`). It is
+  left out while GitHub was not asked yet.
 - `<summary>` is the newest `task.summarized` payload of the subtask; with none, the text and its
   space are left out.
 - The failed reason is `failure_reason()` of the newest `agent.failed` or `stage.failed`; with none,
@@ -253,6 +266,9 @@ Everything is in section 3. In short:
   `needs-input` (`move_of` in `natamux-core/src/events/moves.rs`), so it is covered.
 - **No change** to `open_subtasks` blockers: the parent's next stage still waits for open subtasks
   (`launcher.rs`, `start_agent`). A notice never starts or moves a stage.
+- **`agents.waitForMergedSubtasks`** (`.natamux.json`, default `false`): the parent's next stage
+  also waits while the pull request of a done subtask is open. A merge or a close lets it go on.
+  Off by default, as a pull request that waits for a person would hold the parent without a word.
 - **Stored:** only the `notice.typed` event in the receiver's log. No new file.
 
 ## 5. Feature 3: ask parent
@@ -291,7 +307,7 @@ A question escalates when the first of these happens:
 |---|---|
 | `agent` | `--escalate` was given: right after `question.asked`. |
 | `parent-finished` | At ask time, or later while open: the parent is `done` or `cancelled`. |
-| `parent-no-agent` | At ask time: the parent has no agent (2) and `without_agent` is set or its main terminal is closed with no paused session. |
+| `parent-no-agent` | At ask time: the parent has no agent (2) and `without_agent` is set or its main terminal is closed with no paused session. Later, while open: the parent has no agent at two ticks in a row, also with an open shell, as a crashed agent leaves its shell open. |
 | `timeout` | `agents.askParentMinutes` passed since `question.asked`, and no answer. |
 
 Escalating records `question.escalated` `{ id, reason }` and then applies `agent.asked` to the
@@ -299,6 +315,10 @@ subtask with `{ message, stage, terminal, questionId }`, source `system`. That m
 `needs-input` (only from `running` or `idle`; when the move is refused, the question still counts as
 escalated and the activity list shows it). The owner then sees it in Needs me with the question
 text, and the parent gets the needs-input notice.
+
+**Lost agent:** the one-minute tick asks for the parent's agent again. One tick with no agent is not
+enough: an agent that starts again is gone only for a moment. An agent that comes back after a
+daemon restart counts as there.
 
 **Timeout:** `.natamux.json` key `agents.askParentMinutes`, a whole number 1 to 1440, default 15.
 Read when the timer checks, so a change counts for open questions. A one-minute tick (like
@@ -494,10 +514,12 @@ parent's `.natamux-task/context.md` (`working_dir` of the parent: its workspace,
 folder).
 
 - One line per subtask, oldest first: `- T-0512 <title>: <state>` plus ` (PR #830 merged)` when
-  merged, then the summary on the next line, indented two spaces, or `  (no summary)`.
+  merged, or the unmerged texts of 3.5 after `done`
+  (`done, PR #830 is open (not merged yet), CI pending`), then the summary on the next line,
+  indented two spaces, or `  (no summary)`.
 - Rewritten when: a subtask is made or deleted, a subtask's state changes, `task.summarized` is
-  recorded, a subtask's PR opens or merges, and after `write_context` writes the parent's context
-  (which would drop the section).
+  recorded, a subtask's PR or its checks change, and after `write_context` writes the parent's
+  context (which would drop the section).
 - Only the section is rewritten: from its `## Subtasks` line to the next `## ` line or the end.
   Everything else stays byte for byte. A person's edits inside the section are lost on the next
   rewrite; the section says so in its first line: `Kept by Natamux; edits here are replaced.`, and
@@ -508,6 +530,20 @@ folder).
 
 Why a section in `context.md`: the parent's agent already reads that file at each stage; the
 section gives it every subtask's result without a command.
+
+### 7.1 The parent's view in the CLI
+
+Notices are typed once. After its context was compacted, the parent's agent gets the picture back
+with one read:
+
+- `natamux task list --parent <id>`: a table of the subtasks with ID, STATE, STAGE, ASKS and
+  SUMMARY (80 characters). ASKS holds the ids of the questions with no `question.answered`, read
+  from the log of each subtask that is not done or cancelled. `--state` works with it. `--json`
+  gives the tasks, each with `openQuestions`.
+- `natamux task show <id>`: a `Parent:` line for a subtask, and the same table under `Subtasks:`
+  for a parent.
+- Both read `GET /tasks/:id/subtasks`, which is `subtask.read.status` on the own task. Strict mode
+  gives that to every agent, so no `tasks.list` grant is needed.
 
 ## 8. Cross-cutting
 
@@ -520,7 +556,7 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 
 | Event | Payload | Emitted by | In log of |
 |---|---|---|---|
-| `notice.typed` | `{ subtasks: { "<id>": { state, mark } }, questions: [id], answers: [id], text, how: "paste" \| "wake" \| "none" \| "baseline" }` | daemon (typing queue) | the receiver |
+| `notice.typed` | `{ subtasks: { "<id>": { state, mark, prOpen? } }, questions: [id], answers: [id], text, how: "paste" \| "wake" \| "none" \| "baseline" }` | daemon (typing queue) | the receiver |
 | `question.asked` | `{ id, to: "parent", message, terminal?, stage? }` | daemon, for the agent's `POST /questions` | the subtask |
 | `question.escalated` | `{ id, reason: "agent" \| "timeout" \| "parent-finished" \| "parent-no-agent" }` | daemon | the subtask |
 | `question.answered` | `{ id, answer?, by: "parent" \| "owner" \| "terminal", from? }` | daemon, for `POST /answers`, or after `agent.resumed` ends an escalated question's `needs-input` (5.4) | the subtask |
@@ -551,6 +587,8 @@ The app's activity list gets one sentence per new event in `task_events_rules.rs
 | `natamux task create` | `--start`, `--stages`, `--key` | | |
 | `natamux ask` | `--to parent`, `--escalate`; sends `message` | | |
 | `natamux reply <question id> "<answer>"` | new | | |
+| `natamux task list` | `--parent` (7.1) | | |
+| `natamux task show` | `Parent:` line, `Subtasks:` block (7.1) | | |
 | `natamux done` | `--summary` | | |
 
 `question.ask.own` and `question.answer.own` are in `MINIMUM`: asking and answering touch only the
@@ -655,9 +693,18 @@ they ship.
 
 ## 11. Open points
 
-- **A half-typed draft.** After the 3 s hold, a pasted line joins a draft the owner left in the
-  input box. Claude Code shows the joined text before Enter only for a moment. A later version
-  could read the screen's input line and hold while it is not empty.
+- **A half-typed draft.** Built: unsent owner text holds a line (3.3). The text is guessed from the
+  owner's keys, not read from the screen, so a draft the agent itself put in its input box is not
+  seen.
+- **An open pull request nobody watches.** The daemon asks GitHub only while a dashboard is
+  connected (`pull_request_watcher.rs`). With none, the merged line and
+  `agents.waitForMergedSubtasks` wait until one connects.
+- **A held parent shows no reason.** With `agents.waitForMergedSubtasks`, the parent stays `ready`
+  and the app does not name the pull request it waits for. Turning the setting off does not start
+  it: the owner starts the stage.
+- **A command stage never waits for subtasks** (`launcher.rs`, `start_command`), open or unmerged.
+- **A parent in a command stage** has no agent, so an open question goes to the owner after two
+  ticks although an agent stage may follow.
 - **One notice terminal per parent.** Lines go to one terminal: the one of the agent that made the
   newest subtask. Two agents of one parent that both make subtasks share it.
 - **Kept shell.** A stage shell with `endShell: true` stays open while an open subtask names its

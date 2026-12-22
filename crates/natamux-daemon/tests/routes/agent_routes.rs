@@ -30,6 +30,7 @@ GET /terminal
 GET /ended-shells
 GET /terminals
 GET /events
+GET /subtasks
 GET /attachments
 GET /attachments/a.png
 GET /review-comments
@@ -139,6 +140,9 @@ async fn the_allowed_routes_answer_as_for_the_user() {
         "/events",
         "/tasks/T-0001",
         "/tasks/T-0001/events",
+        "/tasks/T-0001/subtasks",
+        "/tasks/T-0001/subtasks?state=draft",
+        "/tasks/T-0001/subtasks?state=nope",
         "/tasks/T-0001/terminals",
         "/tasks/T-0001/files",
         "/tasks/T-0001/files/shot.png/raw",

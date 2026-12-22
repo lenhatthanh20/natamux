@@ -13,7 +13,7 @@ use natamux_proto::terminals::text::plain_text;
 use serde_json::{Value, json};
 
 use crate::data_frame::data_frame;
-use crate::subtasks_section::merged_note;
+use crate::subtasks_section::{pr_name, pr_note};
 
 pub const NOTICE_TYPED: &str = "notice.typed";
 
@@ -27,6 +27,8 @@ const JOINER: &str = " | ";
 pub struct Pair {
     pub state: String,
     pub mark: u64,
+    /// Done with an open pull request: the parent is owed one more line when it merges.
+    pub pr_open: bool,
 }
 
 /// One piece of the line: a notice (its subtask id), a question or an answer (its question id).
@@ -148,6 +150,7 @@ fn pair_of(task: &Task, events: &[StoredEvent]) -> Pair {
     Pair {
         state: task.state.name().into(),
         mark: mark_of(events),
+        pr_open: task.state == TaskState::Done && task.has_open_pull_request(),
     }
 }
 
@@ -164,6 +167,7 @@ fn pair_in(payload: &Value) -> Option<Pair> {
     Some(Pair {
         state: payload.get("state")?.as_str()?.into(),
         mark: payload.get("mark")?.as_u64()?,
+        pr_open: payload.get("prOpen").and_then(Value::as_bool) == Some(true),
     })
 }
 
@@ -188,10 +192,18 @@ pub fn owed_for_parent(
     for (task, events) in subtasks {
         let pair = pair_of(task, events);
         let last = newest.and_then(|subtasks| pair_in(subtasks.get(&task.id)?));
-        if told(task.state) && last.as_ref() != Some(&pair) {
+        let same = |last: &Pair| last.state == pair.state && last.mark == pair.mark;
+        let text = if told(task.state) && !last.as_ref().is_some_and(same) {
+            Some(notice_text(task, events))
+        } else if last.is_some_and(|last| last.pr_open) {
+            merged_text(task)
+        } else {
+            None
+        };
+        if let Some(text) = text {
             owed.notices.push(Piece {
                 id: task.id.clone(),
-                text: notice_text(task, events),
+                text,
                 order: pair.mark,
             });
         }
@@ -338,7 +350,7 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
                 .map_or(String::new(), |summary| {
                     format!("{} ", data_frame(id, &summary))
                 });
-            format!("Subtask {id} done{}. {summary}{show}", merged_note(task))
+            format!("Subtask {id} done{}. {summary}{show}", pr_note(task))
         }
         TaskState::Failed => {
             let reason = events
@@ -370,6 +382,19 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
         }
         _ => String::new(),
     }
+}
+
+/// The line of a done subtask whose pull request merged after the parent read that it was open.
+/// None: not merged.
+fn merged_text(task: &Task) -> Option<String> {
+    let merged = task.pr_status.as_ref()?.state == "merged";
+    merged.then(|| {
+        format!(
+            "Subtask {}: {} is merged. Pull your branch to get its work.",
+            task.id,
+            pr_name(task)
+        )
+    })
 }
 
 pub fn question_text(subtask_id: &str, question_id: &str, question: &str) -> String {
@@ -407,7 +432,10 @@ fn pairs_value(pairs: &BTreeMap<String, Pair>) -> Value {
     let map: serde_json::Map<String, Value> = pairs
         .iter()
         .map(|(id, pair)| {
-            let value = json!({ "state": pair.state, "mark": pair.mark });
+            let mut value = json!({ "state": pair.state, "mark": pair.mark });
+            if pair.pr_open {
+                value["prOpen"] = json!(true);
+            }
             (id.clone(), value)
         })
         .collect();

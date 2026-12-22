@@ -11,7 +11,7 @@ use natamux_core::tasks::inputs::{
     task_id_param, task_repo_body, template_id_param,
 };
 use natamux_proto::tasks::attachments::MAX_TASK_ATTACHMENT_SIZE;
-use natamux_proto::tasks::task::TaskState;
+use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_store::attachments::{list_attachments, read_attachment};
 use serde_json::{Value, json};
 
@@ -25,6 +25,7 @@ use crate::http::routes::stages::stage_answer;
 use crate::http::routes::workspaces::bool_query;
 use crate::http::server::AppState;
 use crate::privacy::audit;
+use crate::shared::event_bus::task_view;
 use crate::stages::run::EventInput;
 use crate::tasks::errors::{TaskError, TaskResult};
 use crate::tasks::upload::decode_attachments;
@@ -58,6 +59,31 @@ pub async fn list_tasks(state: Arc<AppState>, state_query: Option<Value>) -> Ans
     answer(StatusCode::OK, move || {
         let filter = wanted.and_then(|name| serde_json::from_value::<TaskState>(json!(name)).ok());
         Ok(json!({ "tasks": to_value(&state.tasks.list_tasks(filter)?) }))
+    })
+    .await
+}
+
+/// The direct subtasks of a task. An agent gets the short view of each, as when it reads one.
+pub async fn list_subtasks(
+    state: Arc<AppState>,
+    id: String,
+    state_query: Option<Value>,
+    by_agent: bool,
+) -> Answer {
+    let wanted = match list_query(state_query.as_ref()) {
+        Ok(wanted) => wanted,
+        Err(error) => return zod_answer(&error),
+    };
+    answer(StatusCode::OK, move || {
+        let id = task_id_param(&id)?;
+        state.tasks.get_task(&id)?;
+        let mut subtasks = state.tasks.subtasks_of(&id)?;
+        if let Some(wanted) = &wanted {
+            subtasks.retain(|task| task.state.name() == wanted);
+        }
+        let view: fn(&Task) -> Value = if by_agent { task_view } else { to_value };
+        let tasks: Vec<Value> = subtasks.iter().map(view).collect();
+        Ok(json!({ "tasks": tasks }))
     })
     .await
 }

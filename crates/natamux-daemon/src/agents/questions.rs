@@ -21,6 +21,9 @@ use crate::shared::scheduler::{Scheduler, TimerId};
 use crate::tasks::errors::TaskError;
 use crate::tasks::service::{TaskService, is_task_ended};
 
+#[path = "questions_tick.rs"]
+mod tick;
+
 /// The id and state of a subtask, None for another task.
 fn subtask_state(task: &Task) -> Option<(String, TaskState)> {
     task.parent_id.as_ref()?;
@@ -50,6 +53,8 @@ struct Pending {
     subtask: String,
     id: String,
     at_ms: i64,
+    /// The parent had no agent at the last tick.
+    agent_gone: bool,
 }
 
 #[derive(Default)]
@@ -141,6 +146,7 @@ impl Questions {
                 subtask: task_id.to_string(),
                 id: question.id,
                 at_ms: question.at_ms,
+                agent_gone: false,
             })
             .collect()
     }
@@ -189,6 +195,7 @@ impl Questions {
                 subtask: task_id.to_string(),
                 id: id.clone(),
                 at_ms: parse_iso_millis(&recorded.updated_at).unwrap_or(0),
+                agent_gone: false,
             }),
         }
         Ok(id)
@@ -404,80 +411,6 @@ impl Questions {
         let tasks = &self.options.tasks;
         if let Err(error) = tasks.record_event(task_id, ANSWERED, payload, "system") {
             eprintln!("The answer to {question_id} typed in the terminal is not logged: {error}");
-        }
-    }
-
-    fn arm(&self) {
-        let mut state = self.lock();
-        if state.stopped {
-            return;
-        }
-        let this = self.this.clone();
-        let timer = self
-            .options
-            .scheduler
-            .after(self.options.minute_ms, move || {
-                if let Some(this) = this.upgrade() {
-                    this.tick();
-                }
-            });
-        state.timer = Some(timer);
-    }
-
-    fn tick(&self) {
-        // No thread for an empty round.
-        if !self.lock().pending.is_empty() {
-            let this = self.this.clone();
-            self.options.scheduler.off_thread(move || {
-                if let Some(this) = this.upgrade() {
-                    this.check();
-                }
-            });
-        }
-        self.arm();
-    }
-
-    /// Escalates each open question whose parent finished, or whose time is up.
-    pub fn check(&self) {
-        let now = (self.options.now)();
-        let pending = self.lock().pending.clone();
-        for each in pending {
-            let Ok(subtask) = self.options.tasks.get_task(&each.subtask) else {
-                self.forget(&each.id);
-                continue;
-            };
-            let Some(parent_id) = subtask.parent_id.as_deref() else {
-                continue;
-            };
-            let reason = if is_task_ended(&self.options.tasks, parent_id) {
-                Some("parent-finished")
-            } else {
-                let minutes = (self.options.minutes_of)(&subtask);
-                let wait = minutes.saturating_mul(self.options.minute_ms);
-                let wait = i64::try_from(wait).unwrap_or(i64::MAX);
-                let due = each.at_ms.saturating_add(wait);
-                (now >= due).then_some("timeout")
-            };
-            if let Some(reason) = reason {
-                self.escalate_pending(&each, reason);
-            }
-        }
-    }
-
-    fn escalate_pending(&self, pending: &Pending, reason: &str) {
-        let _writing = self.write_lock();
-        self.forget(&pending.id);
-        let tasks = &self.options.tasks;
-        let events = tasks.list_events(&pending.subtask).unwrap_or_default();
-        let questions = questions_of(&events);
-        let Some(question) = find(&questions, &pending.id) else {
-            return;
-        };
-        if question.escalated || question.answered_by.is_some() {
-            return;
-        }
-        if let Err(error) = self.escalate(&pending.subtask, &pending.id, reason, &question.asked) {
-            eprintln!("Question {} did not go to the owner: {error}", pending.id);
         }
     }
 }

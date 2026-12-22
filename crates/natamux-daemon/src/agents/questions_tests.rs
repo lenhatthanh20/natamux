@@ -326,6 +326,32 @@ fn the_tick_escalates_when_the_parent_finishes_later() {
     assert_escalated(&setup, &id, "parent-finished", true);
 }
 
+/// Regression test: the parent's agent was checked only at ask time, so the question of a parent
+/// whose agent crashed later waited for the timeout.
+#[test]
+fn the_tick_escalates_when_the_parent_has_no_agent_at_two_ticks_in_a_row() {
+    let setup = setup();
+    let has_agent = |has_agent: bool| {
+        // The shell of a crashed agent stays open.
+        *setup.world.reach.lock().unwrap() = ParentReach {
+            has_agent,
+            main_open: true,
+        };
+    };
+    let id = setup.ask("Which API?", false).unwrap();
+    // One tick with no agent is an agent that starts again.
+    for there in [true, false, true, false] {
+        has_agent(there);
+        setup.wait(MINUTE);
+        assert!(setup.logged(ESCALATED).is_empty());
+    }
+    setup.wait(MINUTE);
+    assert_escalated(&setup, &id, "parent-no-agent", true);
+    assert_eq!(setup.state(&setup.subtask), TaskState::NeedsInput);
+    setup.wait(5 * MINUTE);
+    assert_eq!(setup.logged(ESCALATED).len(), 1);
+}
+
 #[test]
 fn a_deadline_passed_while_the_daemon_was_down_escalates_on_the_first_tick() {
     let setup = setup();

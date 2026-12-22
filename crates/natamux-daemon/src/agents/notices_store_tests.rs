@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicI64, Ordering};
 
+use natamux_proto::tasks::task::PullRequestStatus;
 use natamux_store::task_index::TaskIndex;
 use serde_json::json;
 
@@ -115,5 +116,48 @@ fn a_none_record_keeps_a_done_parents_updated_at() {
     s.scheduler.advance(0);
     assert_eq!(s.hows(&parent.id), ["none"]);
     assert_eq!(s.updated_at(&parent.id), before);
+    queue.stop();
+}
+
+/// Regression test: the store refuses `pr.merged` of a done task, so no try ran for the parent.
+#[test]
+fn a_merge_after_the_subtask_was_done_is_told_to_the_parent() {
+    let s = setup();
+    std::fs::write(s.dir.0.join(BASELINE_FILE), "1\n").unwrap();
+    let parent = s.create(json!({ "title": "Release" }));
+    let child = s.create(json!({ "title": "Notes", "parentId": parent.id }));
+    s.done(&parent.id);
+    let queue = s.start();
+    let status = |state: &str| {
+        let status = PullRequestStatus {
+            state: state.into(),
+            checks: "passing".into(),
+        };
+        let recorded = s.service.record_pull_request_status(&child.id, status);
+        recorded.unwrap();
+        s.scheduler.advance(0);
+    };
+    let url = json!({ "url": "https://github.com/o/r/pull/830" });
+    s.service.record_git(&child.id, "pr.opened", url).unwrap();
+    status("open");
+    s.done(&child.id);
+    s.scheduler.advance(0);
+    status("merged");
+    let events = s.service.list_events(&parent.id).unwrap();
+    let typed = events.iter().filter(|e| e.event.kind == NOTICE_TYPED);
+    let texts: Vec<&str> = typed
+        .filter_map(|e| e.event.payload["text"].as_str())
+        .collect();
+    let id = &child.id;
+    assert_eq!(
+        texts,
+        [
+            format!(
+                "Subtask {id} done, PR #830 is open (not merged yet), CI passing. \
+                 Run natamux task show {id}."
+            ),
+            format!("Subtask {id}: PR #830 is merged. Pull your branch to get its work."),
+        ]
+    );
     queue.stop();
 }

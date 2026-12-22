@@ -19,6 +19,7 @@ use crate::format::{
     format_workspace_removed,
 };
 use crate::run::{Env, Io};
+use crate::subtasks_view::{list_subtasks, show_task};
 
 /// `JSON.stringify(data, null, 2)` and a new line.
 pub fn print_json(io: &mut dyn Io, data: &impl Serialize) {
@@ -133,10 +134,7 @@ pub async fn execute<T: Transport>(
         | Command::HooksFile(_)
         | Command::PurgeData(_) => Ok(()),
         Command::TaskCreate(task) => crate::task_execute::create_task(task, cx).await,
-        Command::TaskList { state, json } => list_tasks(state.as_deref(), *json, cx).await,
-        Command::TaskShow { id, json } => {
-            show_task(id.as_deref().unwrap_or_default(), *json, cx).await
-        }
+        Command::TaskList { .. } | Command::TaskShow { .. } => read_tasks(command, cx).await,
         Command::EventSend {
             id,
             kind,
@@ -197,6 +195,21 @@ pub async fn execute<T: Transport>(
             Ok(())
         }
         _ => agent_or_stage(command, cx).await,
+    }
+}
+
+async fn read_tasks<T: Transport>(command: &Command, cx: &mut Ctx<'_, T>) -> Result<(), String> {
+    match command {
+        Command::TaskList {
+            state,
+            parent_id: Some(parent),
+            json,
+        } => list_subtasks(parent, state.as_deref(), *json, cx).await,
+        Command::TaskList { state, json, .. } => list_tasks(state.as_deref(), *json, cx).await,
+        Command::TaskShow { id, json } => {
+            show_task(id.as_deref().unwrap_or_default(), *json, cx).await
+        }
+        _ => Ok(()),
     }
 }
 
@@ -299,12 +312,6 @@ async fn list_tasks<T: Transport>(
     output(cx.io, json, &tasks, || {
         format!("{}\n", format_task_list(&tasks))
     });
-    Ok(())
-}
-
-async fn show_task<T: Transport>(id: &str, json: bool, cx: &mut Ctx<'_, T>) -> Result<(), String> {
-    let task = cx.client.get_task(id).await?;
-    output(cx.io, json, &task, || format!("{}\n", format_task(&task)));
     Ok(())
 }
 

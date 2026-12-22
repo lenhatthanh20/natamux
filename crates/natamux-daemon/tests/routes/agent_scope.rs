@@ -338,6 +338,42 @@ async fn strict_refuses_global_reads_and_ungranted_actions_until_granted() {
     }
 }
 
+/// Regression test: `task show` read `GET /tasks` to find the subtasks, which Strict refuses, so
+/// each run of it wrote a denial to the audit log.
+#[tokio::test]
+async fn strict_lets_a_parent_list_its_subtasks_without_a_grant() {
+    let d = three_tasks("scope-strict-subtasks").await;
+    let a = d.agent_token("T-0001");
+    let c = d.agent_token("T-0003");
+    let _strict = strict(&[]);
+    let path = "/tasks/T-0001/subtasks";
+    let (status, listed) = d.call(Method::GET, path, Some(&a)).await;
+    assert_eq!(status, 200, "{listed}");
+    assert_eq!(ids(&listed), ["T-0003"].map(String::from).to_vec());
+    // The short view, as when it reads the subtask itself.
+    assert_eq!(listed["tasks"][0]["parentId"], "T-0001");
+    assert!(!listed.to_string().contains("C-MARK"), "{listed}");
+    // A task with no subtasks is no refusal.
+    let (status, none) = d
+        .call(Method::GET, "/tasks/T-0003/subtasks", Some(&c))
+        .await;
+    assert_eq!((status, none), (200, json!({ "tasks": [] })));
+    assert_eq!(denied_lines(&d), 0);
+
+    // The subtasks of another task stay closed, and the desktop gets the whole tasks.
+    assert_eq!(d.call(Method::GET, path, Some(&c)).await.0, 403);
+    let (_, full) = d.call(Method::GET, path, Some(TOKEN)).await;
+    assert_eq!(full["tasks"][0]["description"], "C-MARK");
+    let (_, done) = d
+        .call(Method::GET, &format!("{path}?state=done"), Some(TOKEN))
+        .await;
+    assert_eq!(done, json!({ "tasks": [] }));
+    let (status, _) = d
+        .call(Method::GET, "/tasks/T-0042/subtasks", Some(TOKEN))
+        .await;
+    assert_eq!(status, 404);
+}
+
 #[tokio::test]
 async fn strict_takes_the_agent_token_on_events_in_the_header_only() {
     let d = three_tasks("scope-strict-events").await;

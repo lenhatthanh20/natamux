@@ -93,6 +93,38 @@ fn says_pr_merged_without_a_number() {
     assert!(subtasks_section(&[merged]).contains("- T-1 Title of T-1: draft (PR merged)\n"));
 }
 
+/// Regression test: a done subtask whose pull request was not merged read as merged work.
+#[test]
+fn says_that_the_pull_request_of_a_done_subtask_is_not_merged() {
+    let line = |status: Option<(&str, &str)>| {
+        let done = task("T-1", "2026-12-01T09:00:00Z", |task| {
+            task.state = TaskState::Done;
+            task.pr = Some("https://github.com/o/r/pull/830".into());
+            task.pr_status = status.map(|(state, checks)| PullRequestStatus {
+                state: state.into(),
+                checks: checks.into(),
+            });
+        });
+        let section = subtasks_section(&[done]);
+        section.lines().nth(4).unwrap_or_default().to_string()
+    };
+    let open = "- T-1 Title of T-1: done, PR #830 is open (not merged yet)";
+    assert_eq!(
+        line(Some(("open", "failing"))),
+        format!("{open}, CI failing")
+    );
+    assert_eq!(
+        line(Some(("draft", "pending"))),
+        format!("{open}, CI pending")
+    );
+    // GitHub was not asked yet.
+    assert_eq!(line(None), open);
+    assert_eq!(
+        line(Some(("closed", "none"))),
+        "- T-1 Title of T-1: done, PR #830 was closed, not merged"
+    );
+}
+
 #[test]
 fn says_no_subtasks_when_none_is_left() {
     assert_eq!(subtasks_section(&[]), format!("{NOTE}(no subtasks)\n"));
