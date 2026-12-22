@@ -116,6 +116,8 @@ fn the_answer_box_sends_the_answer_and_closes(cx: &mut TestAppContext) {
     assert_eq!(logged_answer().as_deref(), Some("Drop them."));
     assert_eq!(open_questions(&dashboard, cx), 0);
     assert!(details.read_with(cx, |panel, _| panel.answer_box().is_none()));
+    // The box is gone: the panel has the focus, so the shortcuts still work.
+    assert!(is_focused(&details, cx));
     // The user's own answer is no answer from elsewhere.
     assert!(dashboard.read_with(cx, |dashboard, _| dashboard.toasts.toasts.is_empty()));
     // The card of the parent counts none now.
@@ -144,6 +146,7 @@ fn an_answer_from_elsewhere_closes_the_box_and_keeps_the_text(cx: &mut TestAppCo
     assert!(first.unwrap().answered);
     cx.run_until_parked();
     assert!(details.read_with(cx, |panel, _| panel.answer_box().is_none()));
+    assert!(is_focused(&details, cx));
     dashboard.read_with(cx, |dashboard, _| {
         let toast = dashboard.toasts.toasts.last().expect("a toast");
         assert_eq!(toast.text, "Too late. The question is closed already.");

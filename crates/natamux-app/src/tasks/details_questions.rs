@@ -149,6 +149,22 @@ impl DetailsPanel {
         cx.notify();
     }
 
+    /// The box closed with the caret in it: the panel takes the focus. With the focus on a view
+    /// that is gone, no shortcut works until a click.
+    pub(super) fn follow_answer_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.answer.as_ref().map(|open| open.text.focus_handle(cx));
+        if open == self.answer_focus {
+            return;
+        }
+        if let Some(gone) = std::mem::replace(&mut self.answer_focus, open) {
+            cx.defer_in(window, move |panel, window, cx| {
+                if gone.is_focused(window) {
+                    window.focus(&panel.focus, cx);
+                }
+            });
+        }
+    }
+
     /// Under a subtask's title: its stage and the badge, then the question, or its answer box.
     pub(super) fn asking(
         &self,
