@@ -60,6 +60,17 @@ To jump to an extra terminal of any workspace, press `Mod+J` outside a terminal,
 
 `Cmd+F` on macOS, or `Ctrl+Shift+F` on Windows and Linux, opens **Find**. (`Cmd+Shift+F` on macOS opens **Find in Files**, and so does `Ctrl+Shift+F` on Windows and Linux outside a terminal.) Press `Enter` for the next match and `Shift+Enter` for the previous one. **Match case** and **Use regular expression** are toggles. `Esc` closes the bar.
 
+### Open a file from the output
+
+In the desktop app, hold `Cmd` on macOS, or `Ctrl` on Windows and Linux, and move the pointer over a file path in the output, such as `src/app.ts:120` or `src/app.ts:120:5`. When the task's workspace has that file, the path is underlined. Click it to open the file in an editor tab, on that line and column.
+
+- The path must start at the root of the workspace. A path that starts with `/` or `../` stays plain text, so nothing outside the workspace opens.
+- The text needs a `/` or a line number. `app.ts` alone stays plain text.
+- A path that wraps onto the next row, or that has a space, stays plain text. [`Mod+P`](/docs/guides/dashboard/#files-of-the-worktree) finds such a file by a part of its name.
+- Files that git ignores stay plain text.
+
+### Scroll back
+
 When you scroll up, **Jump to latest** brings you back to the end. Links to web addresses open in a new tab. A terminal keeps its screen and the history above it while no one looks at it, so when you switch tasks or reload the dashboard, you can scroll back as far as the pane could. In the desktop app, a terminal that fell far behind its output (an agent that prints a lot while the pane is hidden, or a lost connection) comes back with only its last 1,000 lines of history, so it shows again sooner. When the pane is narrower or wider than before, long lines wrap again to fit it, as in any terminal.
 
 Like Ghostty, the history is limited by memory, about 10 MB for each terminal, not by a number of lines. So a narrow pane keeps more lines than a wide one:

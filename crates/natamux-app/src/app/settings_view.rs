@@ -5,10 +5,9 @@
 //! keys as a dialog does: Esc, Mod+Enter and a Tab ring.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 use gpui::{Entity, FocusHandle, Focusable, KeyDownEvent, KeystrokeEvent, Subscription};
-use ui::{ToggleButtonGroup, ToggleButtonGroupStyle, ToggleButtonSimple, prelude::*};
+use ui::prelude::*;
 
 use super::dashboard::Dashboard;
 use super::dashboard_data::{Part, Seen};
@@ -24,7 +23,7 @@ use super::shortcuts::AddProject;
 use super::update::UpdateChanged;
 use crate::components::dialog::DialogLayer;
 use crate::components::form::text_editor;
-use crate::components::input_rules::{DialogKey, dialog_key, ring_step, segment_step};
+use crate::components::input_rules::{DialogKey, dialog_key, ring_step};
 use crate::components::menu::press_of;
 use crate::projects::project_settings_page::{Discarded, ProjectSettingsPage};
 use crate::projects::repo_trust_dialog::rules::repo_name;
@@ -51,6 +50,7 @@ pub struct SettingsView {
     notify_background_focus: FocusHandle,
     flag_background_focus: FocusHandle,
     menu_bar_focus: FocusHandle,
+    keep_awake_focus: FocusHandle,
     sidebar_ids_focus: FocusHandle,
     clean_focus: FocusHandle,
     root_folder_focus: FocusHandle,
@@ -129,6 +129,7 @@ impl SettingsView {
             notify_background_focus: cx.focus_handle(),
             flag_background_focus: cx.focus_handle().tab_stop(true),
             menu_bar_focus: cx.focus_handle(),
+            keep_awake_focus: cx.focus_handle(),
             sidebar_ids_focus: cx.focus_handle(),
             clean_focus: cx.focus_handle(),
             root_folder_focus: cx.focus_handle(),
@@ -316,6 +317,9 @@ impl SettingsView {
                 if SettingRow::MenuBar.available() {
                     ring.push(self.menu_bar_focus.clone());
                 }
+                if SettingRow::KeepAwake.available() {
+                    ring.push(self.keep_awake_focus.clone());
+                }
                 ring.extend([self.check_focus.clone(), self.update_focus.clone()]);
             }
             SettingsPage::Editor => {
@@ -359,6 +363,7 @@ impl SettingsView {
             SettingRow::NotifyBackground => vec![self.notify_background_focus.clone()],
             SettingRow::FlagBackground => vec![self.flag_background_focus.clone()],
             SettingRow::MenuBar => vec![self.menu_bar_focus.clone()],
+            SettingRow::KeepAwake => vec![self.keep_awake_focus.clone()],
             SettingRow::UpdatesVersion => vec![self.check_focus.clone()],
             SettingRow::UpdatesAuto => vec![self.update_focus.clone()],
             SettingRow::EditorFontSize => self.editor_size.stops(cx),
@@ -444,40 +449,6 @@ mod security_page;
 #[path = "settings_phone.rs"]
 mod phone;
 use phone::PhoneRows;
-
-/// Text-only segmented control. Arrow keys and Home / End pick, as in `Segmented`.
-fn segment<const N: usize>(
-    name: &'static str,
-    focus: &FocusHandle,
-    labels: [&'static str; N],
-    selected: usize,
-    on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let on_change = Rc::new(on_change);
-    let buttons: [ToggleButtonSimple; N] = std::array::from_fn(|index| {
-        let pick = on_change.clone();
-        ToggleButtonSimple::new(labels[index], move |_, window, cx| pick(index, window, cx))
-            .selected(index == selected)
-    });
-    div()
-        .id(name)
-        .flex_none()
-        .track_focus(focus)
-        .on_key_down(move |event: &KeyDownEvent, window, cx| {
-            if let Some(next) = segment_step(N, selected, &event.keystroke.key) {
-                if next != selected {
-                    on_change(next, window, cx);
-                }
-                cx.stop_propagation();
-            }
-        })
-        .child(
-            ToggleButtonGroup::single_row(name, buttons)
-                .style(ToggleButtonGroupStyle::Outlined)
-                .selected_index(selected)
-                .auto_width(),
-        )
-}
 
 impl Focusable for SettingsView {
     fn focus_handle(&self, _: &App) -> FocusHandle {

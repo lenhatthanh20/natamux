@@ -5,12 +5,14 @@ use std::sync::Arc;
 
 use hyper::StatusCode;
 use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_stages::subtasks_section::pr_number;
 use serde_json::{Value, json};
 
-use super::subtasks::{Sub, add_subtasks, sub_of};
+use super::subtasks::{Sub, add_subtasks, failure_note, sub_of};
 use crate::http::errors::{Answer, internal_error, json_answer};
 use crate::http::server::AppState;
 use crate::projects::repos::DEFAULT_REPO;
+use crate::tasks::service::TaskService;
 
 /// The groups of the desktop sidebar (`row_tier`), but a task that waits for approval needs the
 /// user: answering what waits is what the phone is for.
@@ -75,6 +77,19 @@ pub(super) fn view(state: &AppState, task: &Task) -> Value {
     row_json(&project, &row_of(task))
 }
 
+/// The pull request of the single task view. The page makes a link of the address, so only an https
+/// one is sent. `state` and `checks` are null until GitHub was asked.
+pub(super) fn pr_view(task: &Task) -> Option<Value> {
+    let url = task.pr.as_deref()?;
+    let status = task.pr_status.as_ref();
+    Some(json!({
+        "number": pr_number(url).and_then(|digits| digits.parse::<u64>().ok()),
+        "url": url.starts_with("https://").then_some(url),
+        "state": status.map(|status| status.state.as_str()),
+        "checks": status.map(|status| status.checks.as_str()),
+    }))
+}
+
 /// The open tasks as the phone list shows them: needs-you first, then newest created, as the
 /// desktop sidebar's default sort (`newest_first` in natamux-app).
 fn list_body(rows: Vec<Row>, names: &HashMap<String, String>) -> Value {
@@ -93,6 +108,16 @@ fn list_body(rows: Vec<Row>, names: &HashMap<String, String>) -> Value {
         })
         .collect();
     json!({ "tasks": list })
+}
+
+/// Adds to each failed row why it failed.
+fn add_reasons(tasks: &TaskService, body: &mut Value) {
+    for row in body["tasks"].as_array_mut().into_iter().flatten() {
+        if row["state"] == TaskState::Failed.name() {
+            let reason = row["id"].as_str().and_then(|id| failure_note(tasks, id));
+            row["reason"] = json!(reason);
+        }
+    }
 }
 
 /// The tasks the desktop sidebar lists (`workspace_groups_of` in natamux-app): a workspace, not
@@ -123,6 +148,7 @@ pub(super) async fn tasks(state: Arc<AppState>) -> Answer {
             .map(|repo| (repo.id, repo.name))
             .collect();
         let mut body = list_body(rows, &names);
+        add_reasons(&state.tasks, &mut body);
         add_subtasks(
             &state.tasks,
             &mut body,

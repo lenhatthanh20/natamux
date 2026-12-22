@@ -4,7 +4,7 @@
 // The image diff uses these; they were ported first, with their tests.
 #![cfg_attr(not(test), allow(dead_code))]
 
-use natamux_proto::workspaces::changes::{ChangeStatus, ImageSide};
+use natamux_proto::workspaces::changes::{ChangeScope, ChangeStatus, ImageSide};
 
 /// The text for a 413 answer of the image route.
 pub const TOO_LARGE_TEXT: &str = "This image is larger than 5 MB, so it is not shown.";
@@ -29,10 +29,11 @@ pub fn image_sides(status: ChangeStatus) -> (bool, bool) {
     }
 }
 
-pub fn side_caption(side: ImageSide) -> &'static str {
-    match side {
-        ImageSide::Original => "Before (last commit)",
-        ImageSide::Modified => "After (working tree)",
+pub fn side_caption(side: ImageSide, scope: ChangeScope) -> &'static str {
+    match (side, scope) {
+        (ImageSide::Original, ChangeScope::Uncommitted) => "Before (last commit)",
+        (ImageSide::Original, ChangeScope::Branch) => "Before (start of the branch)",
+        (ImageSide::Modified, _) => "After (working tree)",
     }
 }
 
@@ -45,8 +46,13 @@ pub fn side_short(side: ImageSide) -> &'static str {
 }
 
 /// The caption: the side, then the pixel size and the byte size when they are known.
-pub fn caption_text(side: ImageSide, size: Option<(u32, u32)>, bytes: Option<u64>) -> String {
-    let mut text = side_caption(side).to_string();
+pub fn caption_text(
+    side: ImageSide,
+    scope: ChangeScope,
+    size: Option<(u32, u32)>,
+    bytes: Option<u64>,
+) -> String {
+    let mut text = side_caption(side, scope).to_string();
     if let Some((width, height)) = size {
         text.push_str(&format!(" · {width} × {height} px"));
     }

@@ -4,6 +4,7 @@
 //! rules are in `review_rules.rs`; the blocks in the diff are in `review_blocks.rs`.
 
 use gpui::{Focusable, Task};
+use natamux_proto::workspaces::changes::ChangeScope;
 use natamux_proto::workspaces::review_comments::{CommentSide, CommentState, ReviewComment};
 use ui::prelude::*;
 
@@ -75,11 +76,16 @@ impl ChangesView {
         }));
     }
 
-    /// The comments the diff draws: resolved ones only when asked for.
+    /// The comments the diff draws: resolved ones only when asked for. The line of an old-side
+    /// comment is one of the last commit, which the whole branch does not show.
     pub(super) fn shown_comments(&self) -> Vec<ReviewComment> {
         let show = self.review.show_resolved;
-        let visible = self.review.comments.iter().filter(|c| is_visible(c, show));
-        visible.cloned().collect()
+        let new_only = self.is_whole_branch();
+        let comments = self.review.comments.iter();
+        comments
+            .filter(|c| is_visible(c, show) && !(new_only && c.side == CommentSide::Old))
+            .cloned()
+            .collect()
     }
 
     pub(super) fn toggle_resolved(&mut self, cx: &mut Context<Self>) {
@@ -257,7 +263,8 @@ impl ChangesView {
         cx.notify();
     }
 
-    /// A click on a row of the list: its file shows and the cursor goes to its first line.
+    /// A click on a row of the list: its file shows and the cursor goes to its first line. The
+    /// switch moves when only the other scope can show it.
     pub(super) fn go_to_comment(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(comment) = self.review.comments.iter().find(|c| c.id == id).cloned() else {
             return;
@@ -268,6 +275,15 @@ impl ChangesView {
                 dashboard.open_stage_file(task, name, cx)
             });
             return;
+        }
+        let listed = self
+            .list
+            .as_ref()
+            .is_some_and(|list| list.iter().any(|entry| entry.path == comment.path));
+        if comment.side == CommentSide::Old {
+            self.set_scope(ChangeScope::Uncommitted, cx);
+        } else if !listed {
+            self.set_scope(ChangeScope::Branch, cx);
         }
         self.pick(&comment.path, cx);
         self.dashboard.update(cx, |dashboard, cx| {

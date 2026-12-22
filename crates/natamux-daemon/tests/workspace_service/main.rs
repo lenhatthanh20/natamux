@@ -10,6 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod base_branch;
+mod branch_changes;
 mod branch_sync;
 mod changes;
 mod create;

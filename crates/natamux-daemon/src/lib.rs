@@ -188,6 +188,7 @@ pub mod workspaces {
     pub mod agent_once;
     pub mod branch_name;
     pub mod branch_sync;
+    pub mod change_lists;
     pub mod changes;
     pub mod create;
     pub mod create_repair;

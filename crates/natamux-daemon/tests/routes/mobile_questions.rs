@@ -118,3 +118,24 @@ async fn a_bad_answer_changes_nothing() {
     // The call with no device leaves no line.
     assert_eq!(answer_lines(&d).len(), 4);
 }
+
+/// The row of a failed task said nothing about the cause; only a subtask did.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_task_says_why_in_its_row_and_under_its_parent() {
+    let (d, phone, cookie) = family("mobile-failed-reason").await;
+    let list = phone.get("/tasks", &cookie).await.json();
+    assert!(list["tasks"][0].get("reason").is_none(), "{list}");
+
+    move_to(&d, "T-0001", "running").await;
+    for (id, reason) in [("T-0001", "sign-in failed"), ("T-0002", "model not found")] {
+        let payload = json!({ "reason": reason });
+        let failed = json!({ "source": "system", "type": "agent.failed", "payload": payload });
+        let answer = send(&d, &format!("/tasks/{id}/events"), failed).await;
+        assert_eq!(answer["task"]["state"], "failed", "{answer}");
+    }
+
+    let list = phone.get("/tasks", &cookie).await.json();
+    let row = &list["tasks"][0];
+    assert_eq!(row["reason"], "sign-in failed", "{list}");
+    assert_eq!(row["subtasks"][0]["note"], "model not found", "{list}");
+}

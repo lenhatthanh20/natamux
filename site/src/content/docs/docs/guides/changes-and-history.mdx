@@ -21,6 +21,29 @@ The tab lists every file in the workspace that differs from the last commit of t
 
 When no file differs, the tab says **No changes** and **The workspace matches its last commit.**
 
+### Uncommitted or the whole branch
+
+In the desktop app, a switch over the file list says what the files are compared with. It is always there, also when the list is empty.
+
+- **Uncommitted** compares with the last commit: the work that is not committed yet. Every task starts here.
+- **Whole branch** compares with the commit where the branch left its base: all the work of the branch, committed or not, with the new files that git does not track yet. The base is the default branch of the project, or the parent's branch for a [subtask](/docs/concepts/tasks/#subtasks).
+
+Use **Whole branch** to review everything before a pull request, also after the agent committed. Natamux remembers the choice of each task until you quit the app. The number on the **Changes** icon always counts the files that are not committed.
+
+In **Whole branch** you read and comment. These work in **Uncommitted** only:
+
+- **Commit all**, **Rollback…** and the arrows that revert one change.
+- Comments on removed lines. Comments on the other lines work in both, and stay when you switch.
+
+When git cannot compare the branch, the tab says why:
+
+- The branch has more than one merge base with its base, for example after the two were merged into each other. Merge the base into the branch, then press `Shift+R`.
+- The branch and its base have no commit in common.
+
+When the files were listed before, they stay in the list under the message. They can be old then.
+
+A task that works on the default branch itself has no other base, so both views show the same files.
+
 ### Changed files
 
 The header of the file list shows the number of changed files and the total lines added and removed. Each file shows a status letter.
@@ -85,7 +108,7 @@ In the desktop app the toolbar has **Ignore whitespace** (on by default) and **S
 
 ### Image diffs
 
-A changed PNG, JPEG, GIF, WebP or SVG file shows as images, not text. You see **Before (last commit)** and **After (working tree)**, side by side or stacked. A new image has only the after side. A deleted one has only the before side.
+A changed PNG, JPEG, GIF, WebP or SVG file shows as images, not text. You see **Before (last commit)** and **After (working tree)**, side by side or stacked. In **Whole branch** the first one is **Before (start of the branch)**. A new image has only the after side. A deleted one has only the before side.
 
 An SVG file shows as text first. Click **Show image preview** to see it drawn.
 

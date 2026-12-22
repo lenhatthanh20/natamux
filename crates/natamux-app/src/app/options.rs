@@ -113,6 +113,7 @@ pub enum Shot {
     WorkspaceChangesDiff,
     WorkspaceChangesAsk,
     WorkspaceChangesComments,
+    WorkspaceChangesBranch,
     Rollback,
     ImageDiff,
     WorkspaceHistory,
@@ -280,7 +281,7 @@ pub enum Shot {
 }
 
 impl Shot {
-    pub const ALL: [Shot; 211] = [
+    pub const ALL: [Shot; 212] = [
         Shot::TasksTable,
         Shot::TasksBoard,
         Shot::BoardHoverCard,
@@ -324,6 +325,7 @@ impl Shot {
         Shot::WorkspaceChangesDiff,
         Shot::WorkspaceChangesAsk,
         Shot::WorkspaceChangesComments,
+        Shot::WorkspaceChangesBranch,
         Shot::Rollback,
         Shot::ImageDiff,
         Shot::WorkspaceHistory,
@@ -539,6 +541,7 @@ impl Shot {
             Shot::WorkspaceChangesDiff => "workspace-changes-diff",
             Shot::WorkspaceChangesAsk => "workspace-changes-ask",
             Shot::WorkspaceChangesComments => "workspace-changes-comments",
+            Shot::WorkspaceChangesBranch => "workspace-changes-branch",
             Shot::Rollback => "rollback",
             Shot::ImageDiff => "image-diff",
             Shot::WorkspaceHistory => "workspace-history",

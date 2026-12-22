@@ -3,14 +3,19 @@
 //! Send now, with the lines that Ask agent quoted).
 
 use gpui::{ClickEvent, Focusable, KeyContext};
+use natamux_proto::workspaces::changes::ChangeScope;
 use ui::{Tooltip, prelude::*};
 
 use super::ChangesView;
+use super::scope::OLD_SIDE_OFF;
 use crate::agents::agent_choices::{DEFAULT_AGENT, agent_label, base_in, custom_agents};
 use crate::app::source::reason;
 use crate::components::button_rows::{end_row, lead_row};
 use crate::components::button_style::{action_button, busy, key_hint, quiet_button};
 use crate::components::form::{input_box, text_editor};
+use crate::components::toast_rules::ToastTone;
+use crate::components::toasts::toast;
+use crate::git::change_rules::Side;
 use crate::git::comment_rules::{
     REMOVE_QUOTE_LABEL, SENT_TEXT, chip_text, comment_for_agent, comment_label, comment_spinners,
     placeholder, send_reason, sent_status,
@@ -63,12 +68,22 @@ impl ChangesView {
     /// Commit… of the header, the banner and the files-not-committed dialog: once the files are
     /// read, the box takes the focus and drafts a message when it is empty.
     pub(super) fn take_commit_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(id), Some(list)) = (self.task_id.clone(), self.list.as_ref()) else {
+        let Some(id) = self.task_id.clone() else {
             return;
         };
         if self.dashboard.read(cx).commit_request.as_deref() != Some(id.as_str()) {
             return;
         }
+        if self.is_whole_branch() {
+            // The commit box is in Uncommitted: the request waits for its files.
+            cx.defer_in(window, |view, _, cx| {
+                view.set_scope(ChangeScope::Uncommitted, cx)
+            });
+            return;
+        }
+        let Some(list) = self.list.as_ref() else {
+            return;
+        };
         let has_files = !list.is_empty();
         cx.defer_in(window, move |view, window, cx| {
             if !view
@@ -199,6 +214,10 @@ impl ChangesView {
     /// Mod+Shift+A: quote the picked lines (Ask agent), or just go to the box.
     pub(super) fn comment_on_diff(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(quote) = self.diff.update(cx, |diff, cx| diff.selection(window, cx)) {
+            // The daemon pins an old-side comment to the last commit, which does not show here.
+            if self.is_whole_branch() && quote.side == Side::Old {
+                return toast(OLD_SIDE_OFF, ToastTone::Info, cx);
+            }
             self.quote = Some(quote);
             self.sent = None;
         }
@@ -211,7 +230,10 @@ impl ChangesView {
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Option<AnyElement> {
+        if self.is_whole_branch() {
+            return None;
+        }
         let message = self.message_box(window, cx);
         let text = message.text(cx);
         let committing = self.pending == Some(GitStep::Commit);
@@ -249,7 +271,7 @@ impl ChangesView {
         };
         let mut context = KeyContext::default();
         context.add("NatamuxCommitBox");
-        v_flex()
+        let commit_box = v_flex()
             .key_context(context)
             .flex_none()
             .p_2()
@@ -263,8 +285,8 @@ impl ChangesView {
                 }
             }))
             .child(input_box(&message, cx))
-            .child(lead_row(generate, commit, COMMIT_MIN))
-            .into_any_element()
+            .child(lead_row(generate, commit, COMMIT_MIN));
+        Some(commit_box.into_any_element())
     }
 
     /// The chip of the lines Ask agent quoted, with its remove button.

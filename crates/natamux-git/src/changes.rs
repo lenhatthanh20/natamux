@@ -42,7 +42,11 @@ pub fn status_from_codes(index: char, worktree: char) -> ChangeStatus {
     ChangeStatus::Modified
 }
 
-fn entry(path: &str, status: ChangeStatus, original_path: Option<String>) -> ChangeEntry {
+pub(crate) fn entry(
+    path: &str,
+    status: ChangeStatus,
+    original_path: Option<String>,
+) -> ChangeEntry {
     ChangeEntry {
         path: path.to_string(),
         status,
@@ -208,7 +212,7 @@ fn read_tracked_counts(worktree: &Path) -> HashMap<String, LineCounts> {
     read_counts(worktree, &["-M", "HEAD"]).unwrap_or_default()
 }
 
-fn apply_line_counts(
+pub(crate) fn apply_line_counts(
     worktree: &Path,
     entries: Vec<ChangeEntry>,
     tracked: &HashMap<String, LineCounts>,
@@ -272,29 +276,27 @@ pub fn locale_sort_key(text: &str) -> (Vec<(u32, u32)>, Vec<bool>) {
     (primary, text.chars().map(char::is_uppercase).collect())
 }
 
+/// What `parse_status` reads.
+pub(crate) fn read_status(worktree: &Path) -> Result<String, GitError> {
+    let args = ["status", "--porcelain=v1", "-z", "--untracked-files=all"];
+    git(worktree, &args, None, &read_env())
+}
+
 /// The files of a worktree that differ from its last commit, including files not tracked yet,
 /// sorted by path. With `counts`, each file also has the lines it adds and removes (None when not
 /// known). Without, it costs one git call and the counts are None: Node leaves the keys out, which
 /// `change_json` does with `with_counts` false.
 pub fn list_changes(worktree: &Path, counts: bool) -> Result<Vec<ChangeEntry>, GitError> {
-    let status = || {
-        git(
-            worktree,
-            &["status", "--porcelain=v1", "-z", "--untracked-files=all"],
-            None,
-            &read_env(),
-        )
-    };
     let (output, tracked) = if counts {
         // The numstat does not need the status output, so the two git calls overlap.
         std::thread::scope(|scope| {
             let numstat = scope.spawn(|| read_tracked_counts(worktree));
-            let output = status();
+            let output = read_status(worktree);
             // A numstat thread that panicked leaves the tracked files without counts.
             (output, Some(numstat.join().unwrap_or_default()))
         })
     } else {
-        (status(), None)
+        (read_status(worktree), None)
     };
     let mut entries = parse_status(&output?);
     entries.sort_by_cached_key(|entry| locale_sort_key(&entry.path));

@@ -89,7 +89,7 @@ Natamux can also tell the parent's agent about a subtask that did not end but ma
 Each line says that it is not confirmed and names the next command:
 
 ```text
-Subtask T-0512 ended its turn 15 min ago at Implement without natamux done (not confirmed as stalled). Run natamux task show T-0512, then tell it what to do with natamux task tell T-0512 "<text>".
+Subtask T-0512 ended its turn 15 min ago at Implement without natamux done (not confirmed as stalled). Run natamux task show T-0512, then tell it what to do with natamux task tell T-0512 '<text>'.
 ```
 
 A line comes once. It comes again only after the subtask went on and stalled again, also after a restart of the daemon. Work in the background or a scheduled prompt of the subtask holds the line for up to one hour.
@@ -99,8 +99,8 @@ A line comes once. It comes again only after the subtask went on and stalled aga
 The parent's agent can act on its open subtasks, and so can you:
 
 ```sh
-natamux task tell T-0512 "The API field is now userId."   # one subtask
-natamux task tell --all "Rebase on the parent branch."    # every open subtask
+natamux task tell T-0512 'The API field is now userId.'   # one subtask
+natamux task tell --all 'Rebase on the parent branch.'    # every open subtask
 natamux agent start T-0513 --agent codex                  # start a failed one again
 natamux task cancel T-0514                                # not needed any more
 ```
@@ -113,7 +113,7 @@ natamux task cancel T-0514                                # not needed any more
 
 ## Ask the parent
 
-A subtask's agent asks its parent instead of you:
+A subtask's agent asks its parent instead of you. Each of its prompts tells it to ask only with `natamux ask`, as the parent cannot answer a question in plain text or in a dialog.
 
 ```sh
 natamux ask --to parent "Keep the old flag?"
@@ -122,13 +122,13 @@ natamux ask --to parent "Keep the old flag?"
 The command prints the question id, such as `T-0512/q3`, and why the parent does not get the question at once, if so. The parent gets this line:
 
 ```text
-Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] Answer with natamux reply T-0512/q3 "<answer>".
+Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] Answer with natamux reply T-0512/q3 '<answer>'.
 ```
 
 The parent's agent answers:
 
 ```sh
-natamux reply T-0512/q3 "Yes, keep it until v2."
+natamux reply T-0512/q3 'Yes, keep it until v2.'
 ```
 
 The subtask gets the answer as its next prompt:
@@ -238,7 +238,7 @@ natamux task create "Docs" --parent T-0500 --start --stages context,implement,ag
 
 # The client subtask asks, the parent answers.
 natamux ask --to parent "Which API should the client use?"   # in T-0502
-natamux reply T-0502/q1 "Use the REST API."                  # in T-0500
+natamux reply T-0502/q1 'Use the REST API.'                  # in T-0500
 
 # Each subtask reports its stage with a summary.
 natamux done --summary "Client uses the REST API. Tests added."   # in T-0502

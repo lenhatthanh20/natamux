@@ -453,6 +453,7 @@ impl Render for ShellPanes {
         let mut panes = Vec::new();
         for (fact, restoring) in facts.into_iter().zip(restoring) {
             let terminal = TerminalCache::terminal(&source, &task_id, &fact.name, window, cx);
+            super::file_links::connect_files(&terminal, &self.dashboard, cx);
             if self.focus_next.as_deref() == Some(fact.name.as_str()) {
                 self.focus_next = None;
                 // Read then: the first layout builds the view again (`build_at`).
