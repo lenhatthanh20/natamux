@@ -46,6 +46,15 @@ pub struct Answered {
     pub by: String,
 }
 
+/// A phone reply to a terminal of a task.
+#[derive(Clone, Copy, Debug)]
+pub struct Reply<'a> {
+    pub terminal: &'a str,
+    /// The question the page showed. None from a page older than the ids, or with none open.
+    pub seen: Option<&'a str>,
+    pub text: &'a str,
+}
+
 #[derive(Debug)]
 pub enum QuestionError {
     /// 409.
@@ -97,6 +106,11 @@ pub fn text<'a>(payload: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     payload.get(key).and_then(Value::as_str)
 }
 
+/// Who a `question.answered` says answered.
+pub fn answered_by(stored: &StoredEvent) -> String {
+    text(&stored.event.payload, "by").unwrap_or("owner").into()
+}
+
 /// The questions of a subtask, oldest first.
 pub fn questions_of(events: &[StoredEvent]) -> Vec<Question> {
     let mut questions: Vec<Question> = Vec::new();
@@ -116,7 +130,7 @@ pub fn questions_of(events: &[StoredEvent]) -> Vec<Question> {
             }),
             (ESCALATED, Some(question)) => question.escalated = true,
             (ANSWERED, Some(question)) if question.answered_by.is_none() => {
-                question.answered_by = Some(text(&event.payload, "by").unwrap_or("owner").into());
+                question.answered_by = Some(answered_by(stored));
             }
             _ => {}
         }
@@ -133,16 +147,53 @@ pub fn question_id_of(stored: &StoredEvent) -> Option<&str> {
     text(&stored.event.payload, "questionId")
 }
 
-/// The question a subtask in `needs-input` waits for: the one its newest `agent.asked` names.
-pub fn waited_for<'a>(subtask: &Task, events: &'a [StoredEvent]) -> Option<&'a str> {
-    if subtask.state != TaskState::NeedsInput {
+/// The id of what an `agent.asked` asks the owner: the question it escalates, else
+/// `<task>/a<seq>`. No event holds the second form until its answer does.
+fn ask_id(stored: &StoredEvent) -> String {
+    match question_id_of(stored) {
+        Some(id) => id.to_string(),
+        None => format!("{}/a{}", stored.event.task_id, stored.seq),
+    }
+}
+
+/// Whether the stage of an event waits for the user. An event with no stage is about the task.
+fn stage_waits(task: &Task, stored: &StoredEvent) -> bool {
+    let lane = text(&stored.event.payload, "stage").and_then(|stage| task.lanes.get(stage));
+    lane.is_none_or(|state| state.as_str() == Some(TaskState::NeedsInput.name()))
+}
+
+/// The id of the question a task in `needs-input` waits for: of the newest `agent.asked` that no
+/// `agent.resumed` ended. None: it waits for something else, such as a failed check.
+pub fn waited_for(task: &Task, events: &[StoredEvent]) -> Option<String> {
+    if task.state != TaskState::NeedsInput {
         return None;
     }
-    let newest = events
+    let newest = events.iter().rev().find(|stored| {
+        let kind = stored.event.kind.as_str();
+        stored.accepted
+            && matches!(kind, "agent.asked" | "agent.resumed")
+            && stage_waits(task, stored)
+    })?;
+    (newest.event.kind == "agent.asked").then(|| ask_id(newest))
+}
+
+/// The first `question.answered` of an id.
+pub fn first_answer<'a>(events: &'a [StoredEvent], id: &str) -> Option<&'a StoredEvent> {
+    events.iter().find(|stored| {
+        stored.event.kind == ANSWERED && text(&stored.event.payload, "id") == Some(id)
+    })
+}
+
+/// The terminal whose agent asked a question. None: not known.
+pub fn asked_in<'a>(events: &'a [StoredEvent], id: &str) -> Option<&'a str> {
+    let asked = events
         .iter()
-        .rev()
-        .find(|stored| stored.accepted && stored.event.kind == "agent.asked");
-    newest.and_then(question_id_of)
+        .find(|stored| match stored.event.kind.as_str() {
+            ASKED => text(&stored.event.payload, "id") == Some(id),
+            "agent.asked" => stored.accepted && ask_id(stored) == id,
+            _ => false,
+        });
+    asked.and_then(|stored| text(&stored.event.payload, "terminal"))
 }
 
 /// At ask time: the parent has no agent, and none comes back by itself.

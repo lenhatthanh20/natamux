@@ -126,7 +126,7 @@ pub(super) fn terminals(state: &AppState, task: &Task) -> Value {
                 "stage": lane.stage,
                 "agent": agent,
                 "state": lane.state,
-                "group": lane.state.map_or("idle", super::routes::group),
+                "group": lane.state.map_or("idle", super::list::group),
                 "program": program,
             })
         })

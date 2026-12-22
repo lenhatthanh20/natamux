@@ -8,6 +8,7 @@ use natamux_core::js::parse_iso_millis;
 use natamux_core::tasks::task::issue_link;
 use natamux_core::zod::{Issues, ZodError};
 use natamux_proto::events::task_event::TaskEvent;
+use natamux_proto::tasks::open_question::follow_question;
 use natamux_proto::tasks::task::{IssueLink, PullRequestStatus, Task, TaskState};
 use serde_json::{Value, json};
 
@@ -406,8 +407,9 @@ impl Store {
         payload: Value,
         source: &str,
     ) -> TaskResult<Task> {
-        let task = self.get_task(task_id)?;
+        let mut task = self.get_task(task_id)?;
         let event = self.event(task_id, source, kind, payload);
+        follow_question(&mut task.questions, kind, &event.payload, &event.at);
         let updated = Task {
             updated_at: event.at.clone(),
             ..task

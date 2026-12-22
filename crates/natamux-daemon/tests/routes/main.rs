@@ -29,6 +29,7 @@ mod hooks;
 mod mobile;
 mod mobile_approve;
 mod mobile_new_task;
+mod mobile_questions;
 mod mobile_terminals;
 mod privacy;
 mod questions;

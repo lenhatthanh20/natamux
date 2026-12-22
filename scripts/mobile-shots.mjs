@@ -8,6 +8,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { NEW_FILES, newTaskChecks, newTaskRoute, withMade } from "./mobile-shots-newtask.mjs";
+import { QUESTION_FILES, questionChecks, questionRoute } from "./mobile-shots-questions.mjs";
 import { themeChecks } from "./mobile-shots-theme.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,7 +34,7 @@ const FILES = {
   "/icon.png": ["icon.png", "image/png"],
   ...Object.fromEntries(["Regular", "Bold", "Italic", "BoldItalic"].map((face) => [`/lilex-${face.toLowerCase()}.ttf`,
     [`../../../../natamux-app/assets/fonts/lilex/Lilex-${face}.ttf`, "font/ttf"]])),
-  ...NEW_FILES,
+  ...NEW_FILES, ...QUESTION_FILES,
 };
 const SCREENS = { "T-0412": "claude-menu", "T-0431": "claude-cursor", "T-0388": "yn" };
 const XSS = "<img src=x onerror=alert(1)>";
@@ -154,6 +155,7 @@ const server = http.createServer(async (req, res) => {
     replies.push({ id: parts[1], ...JSON.parse(await readBody(req)) });
     return json(200, { ok: true });
   }
+  if (await questionRoute(req, parts, { json, readBody })) return;
   if (await newTaskRoute(req, url, parts, { json, readBody, fixture })) return;
   const list = () => {
     const all = JSON.parse(fixture(mode === "empty" ? "tasks-empty.json" : mode === "xss" ? "tasks-xss.json" : "tasks.json"));
@@ -2332,6 +2334,7 @@ terms = null; termScreens = {};
 
 await newTaskChecks({ inState, check, settle, OUT });
 await themeChecks({ inState, check, settle, OUT, setPatch: (f) => { patchList = f; } });
+await questionChecks({ inState, check, settle, OUT, setPatch: (f) => { patchList = f; } });
 // T-0498: the phone never sets the shell's size, so no read of the whole run names one.
 check("-", "no screen read carries cols=, rows= or fit=", screenReads.length > 0 && !sizedReads.length,
   sizedReads.slice(0, 3).join(" "));

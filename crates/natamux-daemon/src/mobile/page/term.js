@@ -257,7 +257,8 @@ function pane({ term, lines, bar, vbar, chipsEl, fol, fx, task, needs, others, s
 
 // The task list: a block for Needs you, then one per project, a row per task, and the head
 // (headline, status line, meter) from the same counts. Rows keep their elements between polls.
-function listView({ main, tasks, depth, open, fx }) {
+// q: the questions and the subtasks under a parent (questions.js).
+function listView({ main, tasks, depth, open, fx, q }) {
   const { M, anim, roll, flip, playIn } = fx, rows = {}, secs = {};
   const pkey = (p) => "p:" + p;
   function makeSec(k, label) {
@@ -299,13 +300,15 @@ function listView({ main, tasks, depth, open, fx }) {
       $(".row", li).dataset.s = t.state;
       if (li._key && li._key.split("|")[0] !== t.state) anim(rt.firstElementChild, "pop");
       li._key = key;
-      li._a = null;
+      li._a = null; li._kids = null;
     }
+    q.kids(li, t);
     setAge(li, t);
   }
   // The head sentence, its status line, the nav title and the meter, all from the same counts.
-  function hero(n) {
-    const T = tasks(), work = T.filter((t) => t.state === "working").length, idle = T.length - n - work;
+  function hero() {
+    const T = tasks(), wait = T.filter((t) => t.state === "needs").length, n = wait + q.extra();
+    const work = T.filter((t) => t.state === "working").length, idle = T.length - wait - work;
     const w = n ? (n === 1 ? "needs you" : "need you") : "Nothing needs you";
     roll($("#roll-needs"), n);
     $("#roll-needs").hidden = !n;
@@ -313,7 +316,7 @@ function listView({ main, tasks, depth, open, fx }) {
     $("#hl").setAttribute("aria-label", n ? `${n} ${w}` : w);
     $("#nav-t").textContent = n ? `${n} ${w}` : "Tasks";
     $("#list-sum").textContent = `${work} working, ${idle} idle`;
-    const segs = { needs: n, work, idle }, all = T.length || 1;
+    const segs = { needs: wait, work, idle }, all = T.length || 1;
     let x = 0;
     $$(".m-seg").forEach((e) => {
       const f = segs[e.dataset.k] / all;
@@ -323,7 +326,7 @@ function listView({ main, tasks, depth, open, fx }) {
     $("#meter").setAttribute("aria-label", `${n} need you, ${work} working, ${idle} idle`);
   }
   function render(first) {
-    const T = tasks(), shown = main.offsetParent !== null && depth() === 0, before = new Map();
+    const T = tasks().filter((t) => !q.nested(t)), shown = main.offsetParent !== null && depth() === 0, before = new Map();
     if (shown) $$(".row-li").forEach((li) => {
       if (li.offsetParent) before.set(li.dataset.id, li.getBoundingClientRect().top);
     });
@@ -364,7 +367,7 @@ function listView({ main, tasks, depth, open, fx }) {
     }
     const live = new Set(T.map((t) => t.id));
     for (const id in rows) if (!live.has(id)) { rows[id].remove(); delete rows[id]; }
-    hero(needs.length);
+    hero();
     if (shown && M()) $$(".row-li").forEach((li) => {
       const b0 = before.get(li.dataset.id), dy = b0 == null ? 0 : b0 - li.getBoundingClientRect().top;
       if (Math.abs(dy) >= 2) flip(li, dy);
@@ -374,9 +377,10 @@ function listView({ main, tasks, depth, open, fx }) {
     else if (shown) playIn(fresh);
   }
   const tick = () => {
-    for (const id in rows) if (rows[id]._t && rows[id].offsetParent) setAge(rows[id], rows[id]._t);
+    q.tick();
+    for (const id in rows) if (rows[id]._t && rows[id].offsetParent) { q.kids(rows[id], rows[id]._t); setAge(rows[id], rows[id]._t); }
   };
-  const clear = () => { for (const id in rows) { rows[id].remove(); delete rows[id]; } };
+  const clear = () => { q.clear(); for (const id in rows) { rows[id].remove(); delete rows[id]; } };
   return { rows, render, tick, clear };
 }
 
@@ -424,7 +428,8 @@ function applyTasks(byMap, j, first) {
     t.key = key;
     const label = t.state === "working" ? "Working" : cap1(String(a.state || "idle"));
     const made = Date.parse(a.createdAt) || 0;
-    Object.assign(t, { title: a.title, project: a.project || "", stage: a.stage || "", label, at, made });
+    Object.assign(t, { title: a.title, project: a.project || "", stage: a.stage || "", label, at, made,
+      raw: a.state, parent: a.parentId || null, subs: a.subtasks || [] });
     // A task that waits at a manual gate; its stage and Back to list come with the task read.
     t.waits = a.waits === "approve" ? "approve" : null;
     if (!t.waits) t.approve = null;
@@ -436,7 +441,7 @@ function applyTasks(byMap, j, first) {
 // The row of a stage answer, shown at once; the next poll confirms it.
 function applyRow(t, a) {
   const st = KIND[a.group] || "idle", label = st === "working" ? "Working" : cap1(String(a.state || "idle"));
-  Object.assign(t, { state: st, label, stage: a.stage || t.stage, key: a.state + "|" + a.updatedAt, hold: 0,
+  Object.assign(t, { state: st, label, stage: a.stage || t.stage, raw: a.state, key: a.state + "|" + a.updatedAt, hold: 0,
     waits: a.waits === "approve" ? "approve" : null });
 }
 

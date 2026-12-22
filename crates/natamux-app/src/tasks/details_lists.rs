@@ -1,5 +1,5 @@
-//! The list sections of the Details tab: Usage (`UsageSection.tsx`), Subtasks (`Subtasks.tsx`),
-//! Tries (`CompareTries.tsx`), Details and Activity (`Timeline.tsx`).
+//! The list sections of the Details tab: Usage (`UsageSection.tsx`), Tries (`CompareTries.tsx`),
+//! Details and Activity (`Timeline.tsx`). Subtasks is in `details_subtasks.rs`.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -17,9 +17,8 @@ use crate::app::clock::now_ms;
 use crate::components::button_style::{action_button, busy as busy_button, quiet_button};
 use crate::components::chips::StateChip;
 use crate::components::detail_section::{DetailSection, field};
-use crate::components::form::input_box;
 use crate::tasks::details_commands::{OnCommand, PanelCommand};
-use crate::tasks::details_rules::{details_fields, subtasks_aside};
+use crate::tasks::details_rules::details_fields;
 use crate::tasks::table_rules::pull_request_number;
 use crate::tasks::task_events_rules::{
     ActivityLine, IGNORED_EVENT, NO_ACTIVITY, describe_line, timeline_lines,
@@ -131,63 +130,6 @@ impl DetailsPanel {
                     .color(Color::Muted),
             ),
         )
-    }
-
-    fn subtasks(&self, task: &Task, on: &OnCommand, cx: &mut Context<Self>) -> impl IntoElement {
-        let dashboard = self.dashboard.read(cx);
-        let subtasks: Vec<Task> = dashboard
-            .data
-            .tasks
-            .iter()
-            .filter(|each| each.parent_id.as_deref() == Some(task.id.as_str()))
-            .map(|each| Task::clone(each))
-            .collect();
-        let busy = self.shown.as_ref().is_some_and(|shown| shown.busy);
-        let empty = self.subtask.text(cx).trim().is_empty();
-        let rows = subtasks.iter().map(|subtask| {
-            let on = on.clone();
-            let id = subtask.id.clone();
-            h_flex()
-                .id(SharedString::from(format!("subtask-{}", subtask.id)))
-                .gap_2()
-                .rounded_sm()
-                .cursor_pointer()
-                .hover(|style| style.bg(cx.theme().colors().ghost_element_hover))
-                .on_click(move |_, window, cx| on(PanelCommand::OpenTask(id.clone()), window, cx))
-                .child(
-                    small(subtask.id.clone())
-                        .color(Color::Muted)
-                        .buffer_font(cx),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(small(subtask.title.clone()).truncate()),
-                )
-                .child(StateChip::new(subtask.state))
-                .into_any_element()
-        });
-        let rows: Vec<AnyElement> = rows.collect();
-        let add = on.clone();
-        let adding = self.runs(&PanelCommand::AddSubtask);
-        let open = self.open_of("subtasks", true, cx);
-        DetailSection::new("subtasks", "Subtasks", open, self.fold("subtasks", cx))
-            .aside(subtasks_aside(&subtasks))
-            .children(rows)
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(div().flex_1().child(input_box(&self.subtask, cx)))
-                    .child(
-                        busy_button(action_button("details-add-subtask", "Add"), adding)
-                            .label_size(LabelSize::Small)
-                            .disabled(busy || empty)
-                            .on_click(move |_, window, cx| {
-                                add(PanelCommand::AddSubtask, window, cx)
-                            }),
-                    ),
-            )
     }
 
     fn tries(

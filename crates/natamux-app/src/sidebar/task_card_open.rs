@@ -16,7 +16,7 @@ use super::task_card::{CONTENT_INSET, inset};
 use super::workspace_row::{task_title_size, title_color};
 use super::workspace_tree::{Snapshot, WorkspaceTree};
 use crate::components::button_style::action_button;
-use crate::components::chips::label_tag;
+use crate::components::chips::{ask_chip, label_tag};
 use crate::components::colors::{project_color, state_colors};
 use crate::sidebar::card_rules::{WaitButton, Waiting, pr_chip, stage_chip};
 use crate::sidebar::project_color::project_color as project_color_index;
@@ -24,6 +24,7 @@ use crate::sidebar::shell_rows::ShellRow;
 use crate::sidebar::tree_entries::EntryAction;
 use crate::sidebar::tree_model::TreeModel;
 use crate::sidebar::workspace_groups::DEFAULT_REPO_ID;
+use crate::tasks::subtask_rules::ask_count;
 use crate::tasks::task_table_cells::diff_label;
 
 impl WorkspaceTree {
@@ -156,6 +157,19 @@ impl WorkspaceTree {
                 small(format!("{count} subtasks")).into_any_element(),
                 cx,
             ));
+        }
+        if let Some(&count) = snap.questions.get(&task.id) {
+            let id = task.id.clone();
+            let ask = ask_chip(ask_count(count), cx)
+                .id(SharedString::from(format!("questions-{id}")))
+                .debug_selector(|| format!("questions-{id}"))
+                .cursor_pointer()
+                .on_click(cx.listener(move |tree, _: &ClickEvent, _window, cx| {
+                    tree.dashboard
+                        .update(cx, |dashboard, cx| dashboard.show_question(&id, cx));
+                    cx.stop_propagation();
+                }));
+            chips.push(ask.into_any_element());
         }
         // The row wraps, so every label shows and no `+N` is needed.
         for name in &task.labels {

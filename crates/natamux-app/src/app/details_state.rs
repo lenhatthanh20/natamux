@@ -21,6 +21,8 @@ pub enum PanelRequest {
     Edit,
     /// `stage.send-back`: the Send back dialog of the stage that waits.
     SendBack,
+    /// The question count of a card: the row of the oldest question of the subtasks.
+    Question,
 }
 
 impl Dashboard {
@@ -148,9 +150,19 @@ impl Dashboard {
         if request == PanelRequest::SendBack {
             self.set_details_view(DetailsView::Progress, cx);
         }
+        if request == PanelRequest::Question {
+            self.set_details_view(DetailsView::Details, cx);
+            self.set_section("subtasks", true, cx);
+        }
         self.set_details_open(true, cx);
         self.panel_request = Some((id.to_owned(), request));
         self.touch_view(cx);
+    }
+
+    /// The question count of a card: the task opens with its Details at the question.
+    pub fn show_question(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.open(id, cx);
+        self.request_panel(id, PanelRequest::Question, cx);
     }
 
     /// The panel takes the request meant for its task, once.

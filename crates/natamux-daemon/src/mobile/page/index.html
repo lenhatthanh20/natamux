@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="term.css">
 <link rel="stylesheet" href="newtask.css">
+<link rel="stylesheet" href="questions.css">
 </head>
 <body>
 <svg class="nx-sprite" width="0" height="0" aria-hidden="true" focusable="false">
@@ -142,7 +143,9 @@ It works once and ends in 5 minutes.</p>
 <div class="rows"><div class="sk-row"><div class="sk-b"></div><div class="sk-b"></div></div>
 <div class="sk-row"><div class="sk-b"></div><div class="sk-b"></div></div></div>
 </div>
-<div id="list-main" hidden></div>
+<div id="list-main" hidden><section class="sec sec-q" id="q-sec" aria-label="Questions for a parent" hidden><h2 class="sec-h">
+<span>Questions for a parent</span><span class="q-n"></span></h2><ul class="rows"></ul></section>
+<div id="list-secs"></div></div>
 <div class="cu cu-ok" id="st-empty" hidden><div class="cu-ic"><svg class="ic"><use href="#i-check"/></svg></div>
 <h2>Nothing is waiting</h2><p>No open tasks. Done and cancelled tasks are not listed here.</p></div>
 <div class="cu cu-bad" id="st-offline" hidden><div class="cu-ic"><svg class="ic"><use href="#i-wifioff"/></svg></div>
@@ -343,6 +346,7 @@ It works once and ends in 5 minutes.</p>
 <script src="newtask-rules.js"></script>
 <script src="newtask-data.js"></script>
 <script src="newtask.js"></script>
+<script src="questions.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

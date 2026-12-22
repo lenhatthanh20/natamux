@@ -109,7 +109,7 @@ fn one_line(text: &str) -> String {
 }
 
 /// "PR #830", or "PR" when its address has no number.
-pub(crate) fn pr_name(task: &Task) -> String {
+pub fn pr_name(task: &Task) -> String {
     match task.pr.as_deref().and_then(pr_number) {
         Some(number) => format!("PR #{number}"),
         None => "PR".into(),

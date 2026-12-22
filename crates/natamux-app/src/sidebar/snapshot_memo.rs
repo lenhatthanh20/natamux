@@ -36,6 +36,8 @@ pub(super) struct Snapshot {
     pub(super) waiting: BTreeMap<String, crate::sidebar::card_rules::Waiting>,
     /// "1/2": subtasks done, of all, by parent id.
     pub(super) subtasks: BTreeMap<String, String>,
+    /// The open questions of the subtasks, by parent id.
+    pub(super) questions: BTreeMap<String, usize>,
     pub(super) now_ms: i64,
     /// The tree has focus, so the row with the tab stop shows the focus ring.
     pub(super) focused: bool,
@@ -148,6 +150,7 @@ impl Snapshot {
             diff_stats: dashboard.data.diff_stats.clone(),
             waiting: BTreeMap::new(),
             subtasks: BTreeMap::new(),
+            questions: BTreeMap::new(),
             now_ms: 0,
             focused: false,
             stop: None,

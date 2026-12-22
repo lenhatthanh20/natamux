@@ -6,6 +6,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::open_question::OpenQuestion;
+
 /// `TASK_STATES`.
 pub const TASK_STATES: [&str; 10] = [
     "draft",
@@ -181,6 +183,9 @@ pub struct Task {
     /// From the newest `task.summarized`: what the agent did, found and left.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// The questions to the parent with no answer yet, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<OpenQuestion>,
     #[serde(default)]
     pub created_at: String,
     /// ISO 8601 in UTC, so it sorts as text. Absent in the subtask view an agent gets.
@@ -220,6 +225,15 @@ impl Task {
     /// A live terminal makes sense only for a task with a workspace that is not finished.
     pub fn has_live_terminal(&self) -> bool {
         self.workspace.is_some() && !self.state.is_finished()
+    }
+
+    /// The questions that wait for an answer: none of a finished task, as nobody reads it there.
+    pub fn open_questions(&self) -> &[OpenQuestion] {
+        if self.state.is_finished() {
+            &[]
+        } else {
+            &self.questions
+        }
     }
 }
 

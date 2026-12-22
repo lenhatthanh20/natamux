@@ -4,12 +4,14 @@ use hyper::Method;
 use natamux_proto::events::task_event::{EventList, StoredEvent, TaskEventInput};
 use natamux_proto::tasks::attachments::{Attachment, AttachmentList};
 use natamux_proto::tasks::job::{Job, JobList};
+use natamux_proto::tasks::open_question::AnsweredQuestion;
 use natamux_proto::tasks::task::{
     DeleteTaskAnswer, NewTaskInput, Task, TaskAnswer, TaskChanges, TaskList, TemplateTaskInput,
 };
 use natamux_proto::tasks::template::{TaskTemplate, TemplateAnswer, TemplateInput, TemplateList};
 use natamux_proto::terminals::query::encode;
 use serde::Deserialize;
+use serde_json::json;
 
 use crate::config::Config;
 use crate::error::ClientError;
@@ -100,6 +102,18 @@ pub async fn create_issue(config: &Config, task_id: &str) -> Result<Task, Client
     let path = format!("/tasks/{}/issue", encode(task_id));
     let answer: TaskAnswer = call(config, Method::POST, &path).await?;
     Ok(answer.task)
+}
+
+/// Answers a subtask's question to its parent, as the owner.
+pub async fn answer_question(
+    config: &Config,
+    parent: &str,
+    question: &str,
+    answer: &str,
+) -> Result<AnsweredQuestion, ClientError> {
+    let path = format!("/tasks/{}/answers", encode(parent));
+    let body = json!({ "question": question, "answer": answer });
+    call_with(config, Method::POST, &path, &body).await
 }
 
 /// Deletes the task, and its workspace with its branch. Uncommitted changes refuse it, unless

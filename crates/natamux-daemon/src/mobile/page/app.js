@@ -32,8 +32,12 @@ function layout() {
 }
 
 /* ---------- list ---------- */
+const qs = NxQuestions.setup({
+  api, down, box: $("#q-sec"), all: () => T, open: (id) => openTask(id), unauth: () => unauth(),
+  changed: () => { if (S.list === "ok") renderList(); },
+});
 const list = NxTerm.listView({
-  main: $("#list-main"), tasks: () => T, depth: () => S.depth, open: (id, li) => openTask(id, li), fx: NxMotion,
+  main: $("#list-secs"), tasks: () => T, depth: () => S.depth, open: (id, li) => openTask(id, li), fx: NxMotion, q: qs,
 });
 const rows = list.rows, renderList = list.render;
 const PANELS = { loading: "#skel", ok: "#list-main", empty: "#st-empty", offline: "#st-offline", unpaired: "#st-401" };
@@ -100,11 +104,11 @@ async function pollList() {
   if (r.status === 401) return unauth();
   if (down(r) || !r.ok || !r.j) { setList("offline"); return; }
   const arrivals = NxTerm.applyTasks(byMap, r.j, !S.everOk), wasOk = S.list === "ok";
-  T = [...byMap.values()]; foot.count(needsList().length);
+  T = [...byMap.values()]; foot.count(needsList().length); qs.update(r.j.questions || []);
   if (S.cur && !byMap.has(S.cur.id)) dropCur();
   const cur = S.cur;
   Object.assign(S, { everOk: true, listAt: Date.now() });
-  if (!T.length) { list.clear(); setList("empty"); }
+  if (!T.length && !qs.any()) { list.clear(); setList("empty"); }
   else if (!wasOk) setList("ok"); else { renderList(); setConn("ok"); }
   if (S.depth === 0) blip();
   // Metadata follows any shown field; the chips also follow how many tasks wait.

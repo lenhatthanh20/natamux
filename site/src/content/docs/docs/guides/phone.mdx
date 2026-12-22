@@ -150,6 +150,14 @@ The saved setting stays on, but the listener does not start again while Strict i
   caption="A task with three terminals. The agent that needs you is on screen. Made-up test data."
 />
 
+### Questions for a parent
+
+When the agent of a subtask [asks its parent](/docs/guides/delegation/), the question shows at the top of the task list under **Questions for a parent**, oldest first. Type an answer and tap send: the subtask gets it, and the parent's agent is told.
+
+- The first answer counts. If the parent's agent or someone at the computer was faster, the card says **Too late. Nothing was sent.** and who answered. Your text stays until you tap **Close**.
+- A task with subtasks lists them under its row, with their state, stage, pull request and summary. A subtask that itself needs you also stays under **Needs you**.
+- Every question an agent asks has an id. A reply to a question that has its answer already is refused, for a task without subtasks too.
+
 ### Waiting for approval
 
 When a stage with a manual gate ends, the task waits for you to approve it. The phone lists it under **Needs you** with **Approve** and a wait time, and the banner says **T-0412 waits for approval**.

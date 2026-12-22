@@ -75,6 +75,9 @@ pub enum PanelCommand {
     ViewChanges,
     CheckPullRequest,
     AddSubtask,
+    /// Opens or closes the answer box of a subtask's question, by the question's id.
+    ToggleAnswer(String),
+    SendAnswer(String),
     KeepTry(String),
     OpenTask(String),
     CopyText {

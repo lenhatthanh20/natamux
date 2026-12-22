@@ -14,7 +14,9 @@ use serde_json::{Value, json};
 
 use crate::data_frame::data_frame;
 use crate::notice_delivery::Lines;
-use crate::notice_pieces::{asked_text, cancelled_by_parent, cut, failed_text, of_kind, text_of};
+use crate::notice_pieces::{
+    asked_text, cancelled_by_parent, cut, failed_text, of_kind, owner_answers, text_of,
+};
 use crate::subtasks_section::{pr_name, pr_note};
 
 pub use crate::notice_delivery::{NOTICE_TYPED, Pair};
@@ -171,13 +173,14 @@ fn told(state: TaskState) -> bool {
     )
 }
 
-/// Notices and questions owed to a parent (3.1). `subtasks`: each with its log, oldest first.
+/// Notices, questions, and the owner's answers to questions, owed to a parent (3.1). `subtasks`: each with its log, oldest first.
 pub fn owed_for_parent(
     parent_events: &[StoredEvent],
     subtasks: &[(Task, Vec<StoredEvent>)],
 ) -> Owed {
     let lines = Lines::of(parent_events);
     let seen_questions = lines.listed("questions");
+    let seen_answers = lines.listed("answers");
     let mut owed = Owed::default();
     for (task, events) in subtasks {
         let pair = pair_of(task, events);
@@ -210,12 +213,15 @@ pub fn owed_for_parent(
                 });
             }
         }
+        let answers = owner_answers(&task.id, events);
+        owed.answers
+            .extend(answers.filter(|piece| !seen_answers.contains(&piece.id)));
     }
     owed
 }
 
 /// Answers owed to a subtask (3.1): `by: "parent"` or `"owner"`, not listed in its own
-/// `notice.typed`.
+/// `notice.typed`, and not typed already by the phone reply that gave it.
 pub fn owed_for_subtask(subtask: &Task, events: &[StoredEvent]) -> Owed {
     let seen = Lines::of(events).listed("answers");
     let mut owed = Owed::default();
@@ -223,7 +229,8 @@ pub fn owed_for_subtask(subtask: &Task, events: &[StoredEvent]) -> Owed {
         let (Some(id), Some(by)) = (text_of(stored, "id"), text_of(stored, "by")) else {
             continue;
         };
-        if seen.contains(id) || !matches!(by, "parent" | "owner") {
+        let typed = stored.event.payload.contains_key("typed");
+        if typed || seen.contains(id) || !matches!(by, "parent" | "owner") {
             continue;
         }
         let who = match by {
