@@ -291,11 +291,15 @@ fn detail_of(event: &TaskEvent) -> Option<String> {
     if event.kind == "agent.finished" {
         let next = event
             .payload
-            .get("scheduled")?
-            .as_array()?
-            .first()?
-            .as_str()?;
-        return Some(format!("Finished its turn \u{b7} next: {next}"));
+            .get("scheduled")
+            .and_then(Value::as_array)
+            .and_then(|prompts| prompts.first())
+            .and_then(Value::as_str);
+        return match (event.last_message(), next) {
+            (Some(said), Some(next)) => Some(format!("{said} \u{b7} next: {next}")),
+            (Some(said), None) => Some(said.to_string()),
+            (None, next) => next.map(|next| format!("Finished its turn \u{b7} next: {next}")),
+        };
     }
     if !matches!(event.kind.as_str(), "agent.waiting" | "agent.asked") {
         return None;
@@ -350,8 +354,13 @@ pub fn group_events<'a>(
     lines
 }
 
-/// "Details edited ×4 · You"
-pub fn describe_line(line: &ActivityLine) -> String {
+/// "Details edited ×4 · You". A blurred project hides what an agent said at the end of its turn,
+/// also where a notice quotes it (`data_frame` of natamux-stages).
+pub fn describe_line(line: &ActivityLine, blurred: bool) -> String {
+    let sentence = match line.sentence.split_once("[from ") {
+        Some((before, _)) if blurred => format!("{before}…"),
+        _ => line.sentence.clone(),
+    };
     let times = if line.count > 1 {
         format!(" ×{}", line.count)
     } else {
@@ -360,8 +369,9 @@ pub fn describe_line(line: &ActivityLine) -> String {
     let detail = line
         .detail
         .as_ref()
+        .filter(|_| !blurred || line.kind != "agent.finished")
         .map_or(String::new(), |detail| format!(": {detail}"));
-    format!("{}{times}{detail} · {}", line.sentence, line.actor)
+    format!("{sentence}{times}{detail} · {}", line.actor)
 }
 
 /// The Activity section's lines, newest first. "Agent is working" lines, in logs written before

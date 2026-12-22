@@ -33,7 +33,7 @@ Facts below come from the Claude Code docs (`code.claude.com/docs/en/hooks` and 
 | `PreToolUse` | any | none (a sign of life) | unchanged; the tool and its file or command become the task's one-line summary, such as "Edit src/a.ts" |
 | `Stop` whose `last_assistant_message` ends on a question | running or idle | `agent.asked` (the question in `message`) | needs input |
 | `Stop` whose `last_assistant_message` ends on a question | needs input from a hook | `agent.resumed`, `agent.asked` | needs input, for the answer |
-| `Stop` with no background work | running | `agent.finished` | idle; the app still rings "Finished its turn" |
+| `Stop` with no background work | running | `agent.finished` (payload `lastMessage`) | idle; the app still rings "Finished its turn" |
 | `Stop` with background work | running | `agent.waiting` | running |
 | `Stop` with only scheduled prompts left | running | `agent.finished` (payload `scheduled`) | idle; the cron is kept |
 | `Stop` on a question, background work or not | running | `agent.asked` (with `waitingFor`) | needs input; the work runs on |
@@ -43,6 +43,8 @@ Facts below come from the Claude Code docs (`code.claude.com/docs/en/hooks` and 
 | `StopFailure` | needs input | `agent.resumed`, `agent.failed` | failed |
 
 A question is the last line of `last_assistant_message` (markdown such as `**` around it dropped) ending in `?` or `？`. A list of options at the end (`1. `, `2) `, `- `, `* `, `a) `) is skipped first, so "Which one?" followed by its options counts. A question in the middle of the message, or one without a question mark, counts as none: the task is then idle, and stays unseen until you open it, so a missed question is not lost. Codex's `Stop` has the same field and follows the same rule. Every agent's after-tool hook of a shell command that runs `natamux ask` is dropped.
+
+**The last line.** A plain turn end keeps the last line with words of `last_assistant_message` as `lastMessage` in `agent.finished`: no escapes, secrets masked by `redact_text`, then cut to 200 UTF-16 units (`last_line` in `natamux-agents/src/hooks.rs`). Not in the `agent.resumed` before it, nor in `agent.waiting`. A turn with `natamux done` logs no `agent.finished`, so it keeps no line. The Activity list shows it, and the notice of an idle subtask quotes it in the data frame. Codex's `Stop` follows the same rule; no other agent was seen to send the field.
 
 **Two kinds of needs input.** The daemon keeps, for each terminal, whether its needs input came from a hook (`PermissionRequest`, a `Notification`, `PreToolUse` of `AskUserQuestion`, and the same hooks of other agents). That wait ends when the agent works again or ends its turn. Any other needs input (`natamux ask`, a turn that ended on a question, a send back over the limit, or one from before a restart) waits for an answer: only a prompt, Answer or a stage action ends it.
 

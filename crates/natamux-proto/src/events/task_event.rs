@@ -199,6 +199,13 @@ impl TaskEvent {
         self.text("reason")
             .filter(|reason| failed && !reason.is_empty())
     }
+
+    /// The last line the agent wrote before an `agent.finished`. None when it said nothing, or
+    /// its hook does not tell.
+    pub fn last_message(&self) -> Option<&str> {
+        self.text("lastMessage")
+            .filter(|line| self.kind == "agent.finished" && !line.trim().is_empty())
+    }
 }
 
 /// What the agent asked, from the newest accepted-or-not `agent.asked` event that carries a

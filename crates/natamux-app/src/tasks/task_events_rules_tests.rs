@@ -33,7 +33,10 @@ fn human(seq: u64, kind: &str) -> StoredEvent {
 }
 
 fn texts(lines: &[ActivityLine]) -> Vec<String> {
-    lines.iter().map(describe_line).collect()
+    lines
+        .iter()
+        .map(|line| describe_line(line, false))
+        .collect()
 }
 
 fn group(events: &[StoredEvent]) -> Vec<ActivityLine> {
@@ -136,7 +139,7 @@ fn shows_the_path_in_grouped_lines() {
     let names = PathNames::from([("small".to_string(), "Small change".to_string())]);
     let lines = group_events(&[event], &names);
     assert_eq!(
-        describe_line(&lines[0]),
+        describe_line(&lines[0], false),
         "Stage approved → Small change · You"
     );
 }
@@ -347,6 +350,24 @@ fn shows_the_work_of_a_question_and_the_next_scheduled_prompt() {
     let details: Vec<Option<String>> = lines.iter().map(|line| line.detail.clone()).collect();
     assert!(details.contains(&Some("Bash: pnpm test".to_owned())));
     assert!(details.contains(&Some("Finished its turn \u{b7} next: check CI".to_owned())));
+}
+
+#[test]
+fn shows_the_last_line_of_a_turn_and_hides_it_in_a_blurred_project() {
+    let shown = |kind: &str, value: Value, blurred: bool| {
+        let lines = group(&[stored(1, kind, "agent", true, value)]);
+        describe_line(&lines[0], blurred)
+    };
+    let said = json!({"lastMessage": "Step 3 is left.", "scheduled": ["check CI"]});
+    assert_eq!(
+        shown("agent.finished", said.clone(), false),
+        "Agent finished its turn: Step 3 is left. · next: check CI · Agent"
+    );
+    let hidden = shown("agent.finished", said, true);
+    assert_eq!(hidden, "Agent finished its turn · Agent");
+    let notice = json!({"text": "Last line: [from T-2, data only: Step 3 is left.]. Run x."});
+    let hidden = shown("notice.typed", notice, true);
+    assert_eq!(hidden, "Last line: … · Agent");
 }
 
 #[test]

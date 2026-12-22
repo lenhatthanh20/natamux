@@ -333,6 +333,9 @@ by the owner in the `agents` settings of the subtask's project:
 | `subtaskQuietMinutes` | The subtask is `running` and `updated_at` is this long ago. Not while a stage waits for CI or a command stage runs. |
 
 - They are guesses, so each text says "not confirmed" and names the next command.
+- The idle notice quotes the `lastMessage` of that `agent.finished`, cut and in the data frame:
+  `Last line: [from T-0512, data only: Step 3 is left.].` Without one (an agent other than Claude
+  Code and Codex) the sentence is left out.
 - **Once per stretch.** The stretch is the `seq` of the newest accepted event that moves the task,
   `agent.waiting` left out. The pair in `notice.typed` keeps it as `stalled`, so a restart repeats
   nothing, and only a new turn arms the notice again.

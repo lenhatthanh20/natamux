@@ -7,8 +7,8 @@ use serde_json::{Map, Value, json};
 
 use super::fields;
 use super::{
-    BACKGROUND, HookResult, NormalizedHook, PROMPT_HEAD_KEY, SUMMARY_LENGTH, Signal, WAKE_KEY,
-    input_runs_ask, question_of, shorten, slice_utf16,
+    BACKGROUND, HookResult, LAST_MESSAGE_KEY, NormalizedHook, PROMPT_HEAD_KEY, SUMMARY_LENGTH,
+    Signal, WAKE_KEY, input_runs_ask, last_line, question_of, shorten, slice_utf16,
 };
 
 const MAX_MESSAGE_LENGTH: usize = 500;
@@ -293,9 +293,15 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
         _ if !waiting_for.is_empty() => Some(waiting_summary(waiting_for)),
         _ => None,
     };
+    let mut details = details(&input, &work);
+    if signal == Signal::TurnEnded
+        && let Some(line) = input.last_assistant_message.as_deref().and_then(last_line)
+    {
+        details.insert(LAST_MESSAGE_KEY.into(), json!(line));
+    }
     Ok(Some(NormalizedHook {
         signal,
-        details: details(&input, &work),
+        details,
         cwd: input.cwd,
         summary,
         tool: input.tool_name,
