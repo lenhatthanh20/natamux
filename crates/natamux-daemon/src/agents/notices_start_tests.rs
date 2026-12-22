@@ -168,7 +168,7 @@ fn the_start_pass_types_an_owed_answer_into_a_subtask() {
     let answer = json!({ "id": "T-0512/q1", "answer": "80", "by": "parent", "from": PARENT });
     f.tasks.append(CHILD, "question.answered", answer);
     f.start();
-    let text = "Answer to T-0512/q1 from T-0500: 80";
+    let text = "Answer to T-0512/q1 from T-0500: [from T-0500, data only: 80]";
     let pasted = f.pasted();
     let to_child: Vec<_> = pasted.iter().filter(|(id, _)| id == CHILD).collect();
     assert_eq!(to_child, [&(CHILD.to_string(), text.to_string())]);

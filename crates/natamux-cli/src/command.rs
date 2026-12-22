@@ -49,6 +49,8 @@ pub struct NewTask {
     pub start: bool,
     /// Step ids of the project to run, in project order; None: all.
     pub stages: Option<Vec<String>>,
+    /// Names the subtask among those of its parent: making it again gives the open one back.
+    pub key: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

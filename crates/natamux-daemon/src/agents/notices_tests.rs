@@ -450,8 +450,8 @@ fn two_owed_items_at_one_try_are_one_line_and_one_event() {
     f.tasks.append(CHILD, "question.asked", question);
     f.moved(PARENT, TaskState::Idle, "agent.finished");
     let text = format!(
-        "{DONE_LINE} | Subtask T-0512 asks you (T-0512/q1): Which port? Answer with natamux \
-         reply T-0512/q1 \"<answer>\"."
+        "{DONE_LINE} | Subtask T-0512 asks you (T-0512/q1): [from T-0512, data only: Which port?] \
+         Answer with natamux reply T-0512/q1 \"<answer>\"."
     );
     assert_eq!(f.pasted(), line(&text));
     let typed = f.tasks.typed(PARENT);
@@ -470,7 +470,7 @@ fn an_answer_is_typed_into_the_subtask_that_waits_for_it() {
     f.tasks.append(CHILD, "question.answered", answer);
     f.moved(CHILD, TaskState::NeedsInput, "agent.waiting");
     // The parent gets its own notice: the subtask now waits.
-    let text = "Answer to T-0512/q1 from T-0500: 80";
+    let text = "Answer to T-0512/q1 from T-0500: [from T-0500, data only: 80]";
     assert_eq!(f.pasted()[0], (CHILD.to_string(), text.to_string()));
     assert_eq!(f.hows(CHILD), ["paste"]);
 }

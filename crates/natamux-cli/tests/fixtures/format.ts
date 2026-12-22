@@ -64,6 +64,8 @@ Options:
   --start               task create: make its workspace and start its agent at once
   --stages <ids>        task create: only these stages, in project order, such as
                         implement,review; also ids inside a group or branch
+  --key <text>          task create --parent: a name of your own for the subtask; the same call
+                        again gives the open subtask back, not a second one
   --attach <path>       task create: a file for the agents to read (repeat for more)
   --stage <id>          stage, done, ask: the stage, when two run side by side; stage workflow,
                         stage ci: the stage to change

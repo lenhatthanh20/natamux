@@ -123,7 +123,7 @@ fn waits_for_the_tasks_it_depends_on_then_starts() {
     let f = fixture();
     let first = f.created(json!({ "title": "Schema" }));
     let task = started(&f, json!({ "dependsOn": [first.id] }));
-    assert_eq!(task.state, TaskState::Draft);
+    assert_eq!(task.state, TaskState::Ready);
     assert!(f.ptys().is_empty());
 
     f.apply(

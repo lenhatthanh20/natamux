@@ -48,6 +48,10 @@ fn task_create(line: &Line) -> Result<Command, UsageError> {
     if start && values.text("parent").is_none() && values.text("agent").is_none() {
         return usage("Add --agent <name> to start a task that has no parent.");
     }
+    let key = line.text("key").map(|key| key.trim().to_string());
+    if key.is_some() && values.text("parent").is_none() {
+        return usage("--key needs --parent: it names a subtask of that task.");
+    }
     Ok(Command::TaskCreate(NewTask {
         title,
         description: line.text("description"),
@@ -65,6 +69,7 @@ fn task_create(line: &Line) -> Result<Command, UsageError> {
         json: line.json,
         start,
         stages: values.text("stages").map(stage_ids).transpose()?,
+        key,
     }))
 }
 

@@ -8,6 +8,7 @@ pub mod actions;
 pub mod checks;
 pub mod ci;
 pub mod ci_check;
+pub mod data_frame;
 pub mod files;
 pub mod git;
 pub mod issue;

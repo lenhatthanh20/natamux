@@ -47,6 +47,18 @@ fn a_new_task_accepts_only_the_one_agent_mode() {
     assert!(error.describe().contains("mode:"));
 }
 
+#[test]
+fn a_new_task_keeps_a_key_of_1_to_100_characters() {
+    let body = json!({"title": "x", "key": "api"});
+    let map = create_task_input(Some(&body)).unwrap();
+    assert_eq!(map["key"], "api");
+    for bad in [json!(""), json!("k".repeat(101)), json!(7)] {
+        let body = json!({"title": "x", "key": bad});
+        let error = failed(create_task_input(Some(&body)));
+        assert!(error.describe().starts_with("key: "));
+    }
+}
+
 /// T-0506 (design 6.4): `stages` is a list of at least one non-empty id; left out, no key.
 #[test]
 fn a_new_task_keeps_its_stage_ids() {

@@ -99,6 +99,7 @@ fn reads_every_option() {
             json: true,
             start: false,
             stages: None,
+            key: None,
         })
     );
 }
@@ -114,6 +115,19 @@ fn reads_parent_as_parent_id_and_rejects_a_bad_id() {
     fails_with(
         &["task", "create", "x", "--parent", "nope"],
         "not a task id",
+    );
+}
+
+#[test]
+fn reads_a_key_only_with_a_parent() {
+    let argv = ["task", "create", "x", "--parent", "T-1", "--key", "api"];
+    let Command::TaskCreate(NewTask { key, .. }) = ok(&argv) else {
+        panic!("not task.create");
+    };
+    assert_eq!(key, text("api"));
+    fails_with(
+        &["task", "create", "x", "--key", "api"],
+        "--key needs --parent",
     );
 }
 

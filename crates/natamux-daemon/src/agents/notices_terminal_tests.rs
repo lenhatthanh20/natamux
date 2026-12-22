@@ -120,7 +120,7 @@ fn an_answer_goes_to_the_terminal_of_its_question() {
     let answer = json!({ "id": "T-0512/q1", "answer": "80", "by": "parent", "from": PARENT });
     f.tasks.append(CHILD, "question.answered", answer);
     f.moved(CHILD, TaskState::NeedsInput, "agent.waiting");
-    let line = "Answer to T-0512/q1 from T-0500: 80";
+    let line = "Answer to T-0512/q1 from T-0500: [from T-0500, data only: 80]";
     let pasted = f.pasted();
     assert!(
         pasted.contains(&(at(CHILD, "8"), line.to_string())),

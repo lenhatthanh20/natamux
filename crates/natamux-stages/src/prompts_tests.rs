@@ -247,8 +247,11 @@ fn adds_the_parent_its_notes_and_its_stage_folder_after_the_context() {
             &parent(" Use CSV. "),
             "/w/.natamux-task"
         ),
-        "# Part A\n\n(No notes.)\n\n## Parent task\n\nT-0001: Export\n\nUse CSV.\n\n\
-         Stage files of the parent: /w/.natamux-task\n"
+        format!(
+            "# Part A\n\n(No notes.)\n\n## Parent task\n\nT-0001: Export\n\n{}\n\nUse CSV.\n\n\
+             Stage files of the parent: /w/.natamux-task\n",
+            subtask_note("T-0001")
+        )
     );
 }
 
@@ -256,8 +259,33 @@ fn adds_the_parent_its_notes_and_its_stage_folder_after_the_context() {
 fn says_there_are_no_notes_and_keeps_a_blank_line_after_a_context_with_no_line_end() {
     assert_eq!(
         with_parent_section("# Part A", &parent(""), "/d"),
-        "# Part A\n\n## Parent task\n\nT-0001: Export\n\n(No notes.)\n\nStage files of the parent: /d\n"
+        format!(
+            "# Part A\n\n## Parent task\n\nT-0001: Export\n\n{}\n\n(No notes.)\n\n\
+             Stage files of the parent: /d\n",
+            subtask_note("T-0001")
+        )
     );
+}
+
+/// The agent of a subtask did not know that it has a parent it can ask.
+#[test]
+fn tells_the_agent_of_a_subtask_its_parent_and_how_to_ask_it() {
+    let part = Task {
+        parent_id: Some("T-0001".into()),
+        ..task()
+    };
+    let stage = stage_prompt(&default_stage("implement"), &part, false);
+    let context = context_prompt(&skill_source(), &part, &[], None);
+    for prompt in [stage, context] {
+        let note = "This task is a subtask of T-0001.";
+        assert!(prompt.contains(note), "{prompt}");
+        let ask = "`natamux ask --to parent \"<question>\"`";
+        assert!(prompt.contains(ask), "{prompt}");
+        assert!(prompt.contains(FRAME_RULE), "{prompt}");
+        assert!(prompt.ends_with(DONE), "{prompt}");
+    }
+    let top = stage_prompt(&default_stage("implement"), &task(), false);
+    assert!(!top.contains("subtask"), "{top}");
 }
 
 // Cases of my own.

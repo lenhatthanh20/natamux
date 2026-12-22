@@ -155,7 +155,7 @@ For the whole flow, with notices to the parent, questions and summaries, see [De
 
 A new subtask is a draft. You start it yourself, unless it was made with `--start`. Then:
 
-- Its `context.md` ends with a `## Parent task` section: the id, title and notes of the parent, and the folder of the parent's stage files, so the agent can read the spec and the plan.
+- Its `context.md` ends with a `## Parent task` section: the id, title and notes of the parent, how the agent asks it, and the folder of the parent's stage files, so the agent can read the spec and the plan.
 - Its workspace starts from the branch of the parent, when that branch exists. A base you choose wins.
 - Its pull request goes into the branch of the parent, not the default branch. Natamux pushes the parent's branch first. When the pull request is merged, the subtask is done.
 - A subtask cannot depend on its parent. Natamux refuses it.
