@@ -13,8 +13,8 @@ fn check_examples(page: &str) -> usize {
         .map(|block| block.split_once("\n```").unwrap().0)
         .collect();
     for (index, example) in examples.iter().enumerate() {
-        let parsed = parse_text(example)
-            .unwrap_or_else(|error| panic!("Example {}: {error}", index + 1));
+        let parsed =
+            parse_text(example).unwrap_or_else(|error| panic!("Example {}: {error}", index + 1));
         let issues = pipeline_issues(&parsed.settings.stages);
         assert!(issues.is_empty(), "Example {}: {issues:?}", index + 1);
     }
@@ -32,8 +32,7 @@ fn published_use_case_settings_pass_the_daemon_parser() {
 
 #[test]
 fn the_settings_agents_learn_from_the_skill_pass_the_daemon_parser() {
-    let page =
-        include_str!("../../../plugins/natamux/skills/natamux-task/references/config.md");
+    let page = include_str!("../../../plugins/natamux/skills/natamux-task/references/config.md");
     assert_eq!(check_examples(page), 3);
 }
 
