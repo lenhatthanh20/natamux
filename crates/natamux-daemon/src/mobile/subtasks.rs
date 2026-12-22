@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use natamux_core::tasks::dependencies::{waited_name, waits_sentence};
-use natamux_proto::events::task_event::latest_question;
+use natamux_proto::events::task_event::{StoredEvent, latest_question};
 use natamux_proto::tasks::open_question::OpenQuestion;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::subtasks_section::pr_name;
@@ -13,6 +13,10 @@ use crate::tasks::service::TaskService;
 
 /// The longest second line of a subtask: the page shows one line of it.
 const MAX_NOTE: usize = 200;
+
+/// The events read from the end of the log for the cause of a failure. The phone asks every few
+/// seconds, and little is logged after the failure of a task that is still failed.
+const LAST_EVENTS: usize = 100;
 
 /// The fields of a subtask the phone shows.
 pub(super) struct Sub {
@@ -50,18 +54,26 @@ fn first_line(text: &str) -> Option<String> {
     Some(line.chars().take(MAX_NOTE).collect())
 }
 
+/// The cause of the last failure. An older one is no answer when the last has none.
+fn failure_of(events: &[StoredEvent]) -> Option<String> {
+    let last = events.iter().rev().find(|stored| {
+        let kind = stored.event.kind.as_str();
+        stored.accepted && matches!(kind, "agent.failed" | "stage.failed")
+    })?;
+    last.event.failure_reason().and_then(first_line)
+}
+
+/// Why a failed task failed, on one line.
+pub(super) fn failure_note(tasks: &TaskService, id: &str) -> Option<String> {
+    let events = tasks.last_events(id).ok()?.read(LAST_EVENTS).ok()?;
+    failure_of(&events)
+}
+
 /// What the second line says after the stage: why it failed, what it asks or waits for, or what
 /// its agent did.
 fn note(tasks: &TaskService, sub: &Sub) -> Option<String> {
     let why = match sub.state {
-        TaskState::Failed => {
-            let events = tasks.list_events(&sub.id).unwrap_or_default();
-            let reason = events
-                .iter()
-                .rev()
-                .find_map(|stored| stored.event.failure_reason());
-            reason.and_then(first_line)
-        }
+        TaskState::Failed => failure_note(tasks, &sub.id),
         TaskState::NeedsInput => {
             let events = tasks.list_events(&sub.id).unwrap_or_default();
             latest_question(&events).as_deref().and_then(first_line)

@@ -28,3 +28,28 @@ fn a_finished_subtask_has_no_open_question() {
     let done = sub_of(&task(TaskState::Done)).unwrap();
     assert!(done.questions.is_empty());
 }
+
+/// Regression: a failure with no cause showed the cause of an older one.
+#[test]
+fn only_the_last_failure_says_why() {
+    let event = |kind: &str, accepted: bool, payload: Value| -> StoredEvent {
+        let event = json!({
+            "taskId": "T-0002", "type": kind, "at": "t", "source": "agent", "payload": payload,
+        });
+        let stored = json!({ "seq": 1, "accepted": accepted, "event": event });
+        serde_json::from_value(stored).unwrap()
+    };
+    let mut events = vec![
+        event(
+            "agent.failed",
+            true,
+            json!({ "reason": "sign-in failed\n" }),
+        ),
+        event("git.committed", true, json!({})),
+        event("agent.failed", false, json!({ "reason": "not this one" })),
+    ];
+    assert_eq!(failure_of(&events).as_deref(), Some("sign-in failed"));
+    events.push(event("agent.failed", true, json!({})));
+    assert_eq!(failure_of(&events), None);
+    assert_eq!(failure_of(&[]), None);
+}

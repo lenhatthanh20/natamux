@@ -23,7 +23,7 @@ natamux task create "<title>" --parent "$NATAMUX_TASK_ID" --start --key part-2 -
 - Lost track of your subtasks, such as after your context was compacted? Run `natamux task list --parent "$NATAMUX_TASK_ID"` once: it shows their state, summary and open questions.
 - Answer a question with `natamux reply T-0512/q3 "<answer>"`, then end your turn again.
 - Send news to a subtask that works with `natamux task tell T-0512 "<text>"`, or to all open ones with `natamux task tell --all "<text>"`. It is typed at the next idle of its agent, never during its turn.
-- A failed subtask: read why with `natamux task show T-0512`, then start it again with `natamux agent start T-0512 --agent <name>`. It keeps its worktree and its place. Do not make a new one.
+- A failed subtask: the notice says why when Natamux knows it, such as "sign-in failed" (the user must fix that) or "API server error or overload" (a new start can be enough). Read more with `natamux task show T-0512`, then start it again with `natamux agent start T-0512 --agent <name>`. It keeps its worktree and its place. Do not make a new one.
 - A subtask you do not need any more: `natamux task cancel T-0512`. That frees its place.
 - A cancelled task is never done, so a subtask that depends on it never starts. `task cancel` and the notice name those subtasks: cancel them too, and create them again without that `--depends-on`.
 - A notice that says "not confirmed" is a guess of Natamux from the time that passed. Run `natamux task show T-0512` once, then tell the subtask what to do, or end your turn and wait.

@@ -9,7 +9,8 @@ Facts below come from the Claude Code docs (`code.claude.com/docs/en/hooks` and 
 - **Hooks** run at points in a session. They live in `~/.claude/settings.json`, `.claude/settings.json`, `.claude/settings.local.json`, in a plugin, or in the JSON given with `claude --settings`.
 - A hook can be of type `command`, `http`, `mcp_tool`, `prompt` or `agent`. An **`http` hook** POSTs the same JSON a command hook would get on stdin, to a URL. Header values may use `$VAR` from the environment, but only for variables listed in `allowedEnvVars`.
 - A hook that cannot reach its endpoint, or gets a non-2xx answer, is a non-blocking error. Claude Code goes on.
-- Every hook gets `session_id`, `cwd` (the directory the session started in), `transcript_path`, `hook_event_name` and `permission_mode`. `agent_id` is added inside a subagent.
+- Every hook gets `session_id`, `cwd` (the directory the session started in), `transcript_path`, `hook_event_name` and `permission_mode`. `agent_id` is added inside a subagent; the main thread sends none (docs read again on 2026-12-23). The hook schema text in Claude Code 2.1.356 says the same, also for `--agent` sessions, and says to use this field to tell the two apart.
+- `PostToolUseFailure` fires when a tool that started fails. It does not fire for a denied permission. `PermissionRequest` has no `tool_use_id`, so a request cannot be matched to the end of its call.
 - `Stop` fires **whenever Claude finishes responding, not only when a task is done**. It does not fire when the user interrupts. An API error fires `StopFailure` instead.
 - `Stop` also gets `background_tasks` (work still in flight: `shell`, `subagent`, `monitor`, `workflow` and more, each with `type`, `status`, `description`, and `command` for a shell) and `session_crons` (scheduled prompts of the session). The docs (read 2026-10-11) say they tell "session is done" from "session is paused waiting for background work to wake it back up". Both are missing in older versions.
 - `Notification` has a `notification_type`. Among them: `permission_prompt` (an approval waited about six seconds), `idle_prompt` (Claude finished about 60 seconds ago and nobody typed), `elicitation_dialog`, `agent_needs_input`.
@@ -26,10 +27,12 @@ Facts below come from the Claude Code docs (`code.claude.com/docs/en/hooks` and 
 | `PermissionRequest` | running | `agent.asked` | needs input |
 | `Notification` (`permission_prompt`, `elicitation_dialog`, `agent_needs_input`) | running | `agent.asked` | needs input |
 | `PreToolUse` of `AskUserQuestion` | running | `agent.asked` | needs input (its dialog of options waits) |
-| `PreToolUse`, `PostToolUse` | needs input from a hook | `agent.resumed` | running (the permission was answered) |
-| `PreToolUse`, `PostToolUse` | needs input for an answer | none | needs input: `natamux ask` returns at once, so a tool after it is no answer |
-| `PostToolUse` of a Bash call that ran `natamux ask` | any | none, not logged | unchanged: the CLI already asked, and the end of the call is no answer (T-0304) |
-| `PreToolUse`, `PostToolUse` | failed | `agent.resumed` | running (the agent works again) |
+| `PostToolUse`, `PostToolUseFailure` | needs input from a hook | `agent.resumed` | running (the permission was answered) |
+| `PostToolUse`, `PostToolUseFailure` of a subagent that did not ask | needs input from a hook | none | needs input: the main thread or another subagent still waits |
+| `PreToolUse` | needs input from a hook | none | needs input: it can fire before the permission card |
+| `PreToolUse`, `PostToolUse`, `PostToolUseFailure` | needs input for an answer | none | needs input: `natamux ask` returns at once, so a tool after it is no answer |
+| `PostToolUse`, `PostToolUseFailure` of a Bash call that ran `natamux ask` | any | none, not logged | unchanged: the CLI already asked, and the end of the call is no answer (T-0304) |
+| `PreToolUse`, `PostToolUse`, `PostToolUseFailure` | failed | `agent.resumed` | running (the agent works again) |
 | `PreToolUse` | any | none (a sign of life) | unchanged; the tool and its file or command become the task's one-line summary, such as "Edit src/a.ts" |
 | `Stop` whose `last_assistant_message` ends on a question | running or idle | `agent.asked` (the question in `message`) | needs input |
 | `Stop` whose `last_assistant_message` ends on a question | needs input from a hook | `agent.resumed`, `agent.asked` | needs input, for the answer |
@@ -46,6 +49,8 @@ A question is the last line of `last_assistant_message` (markdown such as `**` a
 
 **Two kinds of needs input.** The daemon keeps, for each terminal, whether its needs input came from a hook (`PermissionRequest`, a `Notification`, `PreToolUse` of `AskUserQuestion`, and the same hooks of other agents). That wait ends when the agent works again or ends its turn. Any other needs input (`natamux ask`, a turn that ended on a question, a send back over the limit, or one from before a restart) waits for an answer: only a prompt, Answer or a stage action ends it.
 
+**Who asked.** The main thread or a subagent can wait for a permission while another subagent finishes a tool. The adapter puts `agent_id` in the event's payload as `agentId`, so `agent.asked` keeps who asked, also over a restart. A finished tool of a subagent ends the wait only when that subagent asked. A `PermissionRequest` or `PreToolUse` without an id is of the main thread, so no subagent ends that wait: the next finished tool of the main thread does. A `Notification`, a terminal bell or a wait the daemon raised does not say who asked, so any finished tool ends it. A finished tool of the main thread ends every hook wait, also one a subagent opened: after a denied call, the main thread going on can be the only sign that the wait is over. So one case still ends a wait too early: a subagent waits and the main thread finishes a tool. A prompt, `Stop` and `StopFailure` end the wait whoever asked. The `permission_prompt` notification that follows a request names no agent; it is dropped while the task waits, so it does not replace who asked. A second request while the task waits is dropped too, so the end of the first one shows the task as running.
+
 Everything else is ignored and not logged, so the event log does not fill with calls that change nothing. `idle_prompt` is ignored: `Stop` already moved the task to idle or needs input.
 
 **A choice to know about:** `Stop` fires after every answer. A turn that ends on a question puts the task in needs input; any other turn end puts it in idle, and the desktop app rings "Finished its turn" so you can read the report. The Dock counts that idle task until you open it. A task that waits for an answer (`natamux ask`, a question) keeps waiting at a turn end; a hook's wait (a permission) ends with it. The stage is done only when the agent runs `natamux done`; the daemon drops the `Stop` that follows that report, runs the checks, and the stage then waits for approval ("in review") or moves on. A person can also mark the stage as done, or type the next prompt, which resumes it.
@@ -54,6 +59,8 @@ Everything else is ignored and not logged, so the event log does not fill with c
 
 - When the daemon starts, after it listens: each stage that is `running`, `needs-input` or `review`, when its shell still had its agent (see the list of open shells below). The task keeps its state; a stage in review moves to running only when you type to the agent. A task no agent was started for, whose agent Natamux cannot launch, or whose agent the person quit before the app closed, is left alone; **Resume** starts it.
 - When a person clicks **Resume** (or sends `agent.resumed` from the CLI or the API) and no agent runs in the stage's terminal.
+
+**Why it failed.** `StopFailure` carries `error`, a code such as `authentication_failed` or `server_error` ([hooks reference](https://code.claude.com/docs/en/hooks#stopfailure-input), checked 2026-12-22). The daemon puts it in words as the `reason` of `agent.failed`. `last_assistant_message` is not used.
 
 **A failed stage goes on.** `StopFailure` fails the stage, but the Claude Code session lives on. Typing to the agent takes the stage up again (table above). **Start agent** on a failed agent stage logs `agent.resumed` for that stage and goes on as **Resume** does: an agent that still runs is asked to go on; with none left, the stage's agent starts again in its terminal, on the stage's last session. On a stage that is `ready` after a **Retry**, the agent that still runs gets the stage prompt. On a stage at work whose agent is gone, the agent starts again as after a failure.
 
@@ -167,6 +174,7 @@ Checked on 2026-11-26 in the transcript of a Claude Code 2.1.322 session of 2026
 ## Not verified
 
 - The permission path (`PermissionRequest`, and `Notification` with `permission_prompt`). In the test, Claude Code did not ask for permission to create a file, so those hooks never fired. The tester's guess is that the session ran in an auto permission mode (not checked). Skipped on purpose; it is covered only by tests with made-up input.
+- `agent_id` on `PermissionRequest` and on the tool hooks of a subagent. Built from the docs and the schema text of Claude Code only, which list it as a field of every hook that fires in a subagent. To check: record both payloads in one session with two subagents. If `PermissionRequest` of a subagent came without it, the wait would count as one of the main thread: the subagent's own finished tool would not end it, only the next one of the main thread, a prompt, `Stop` or `StopFailure`.
 - How fast a permission prompt moves the task to "needs input".
 - How Claude Code behaves when the daemon answers slowly. The hooks use a 5 second timeout.
 - `Stop` with background work. Built from the docs only. Still to check with a real session: the `status` values of `background_tasks`, which hook comes first when a background shell ends, and whether a scheduled wakeup shows in `session_crons`.
