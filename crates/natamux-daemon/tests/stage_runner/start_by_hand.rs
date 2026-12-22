@@ -148,7 +148,6 @@ fn starts_the_picked_agent_with_the_stage_prompt_not_the_session_of_the_agent_be
         let script = f.launch_script(&task.id, "1");
         assert_eq!(script.starts_with("codex "), picked == "codex", "{script}");
         assert!(script.contains("Task: Export tasks"), "{picked}: {script}");
-        // Quoted: the temp folder name can hold "s-1" too ("stages-1").
         assert!(!script.contains("'s-1'"), "{picked}: {script}");
         assert_eq!(
             (after.stage, after.state),
