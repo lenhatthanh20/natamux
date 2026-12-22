@@ -23,6 +23,7 @@ fn done_with_a_merged_pull_request() {
     task.pr_status = Some(PullRequestStatus {
         state: "merged".into(),
         checks: "none".into(),
+        ..PullRequestStatus::default()
     });
     let mut events = started();
     events.push(on(
@@ -45,6 +46,7 @@ fn done_with_an_open_pull_request() {
     task.pr_status = Some(PullRequestStatus {
         state: "open".into(),
         checks: "passing".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(
         notice_text(&task, &started()),
@@ -186,6 +188,20 @@ fn cancelled() {
     let own = [by_agent(3, "task.cancelled", json!({ "by": "parent" }))];
     let owed = owed_for_parent(&[], &[(task, own.to_vec())]);
     assert_eq!(owed.notices.len(), 1);
+}
+
+#[test]
+fn a_cancelled_subtask_names_the_siblings_that_depend_on_it() {
+    let cancelled = subtask("T-0514", TaskState::Cancelled);
+    let mut next = subtask("T-0515", TaskState::Ready);
+    next.depends_on = vec!["T-0514".into()];
+    let events = vec![on(3, "task.cancelled", json!({ "by": "owner" }))];
+    let owed = owed_for_parent(&[], &[(cancelled, events), (next, started())]);
+    assert_eq!(
+        owed.notices[0].text,
+        "Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will \
+         not start: cancel it and create it again without T-0514."
+    );
 }
 
 #[test]
@@ -363,6 +379,7 @@ fn the_folded_example_matches() {
     done.pr_status = Some(PullRequestStatus {
         state: "merged".into(),
         checks: "none".into(),
+        ..PullRequestStatus::default()
     });
     let asking = subtask("T-0513", TaskState::Idle);
     let asked = vec![on(

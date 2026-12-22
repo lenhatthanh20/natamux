@@ -1,6 +1,7 @@
 //! An agent started by a person, or by `task create --start`: one agent per stage, in the
 //! terminal of the stage and with its prompt (T-0515 M128, M129, M145, M148, M152, M241).
 
+use natamux_daemon::shared::scheduler::Scheduler;
 use natamux_daemon::stages::shells::LAUNCH_GRACE_MS;
 use natamux_proto::stages::schema::{Gate, Stage, StageKind};
 use natamux_proto::tasks::task::{Task, TaskState};
@@ -9,6 +10,7 @@ use natamux_stages::checks::Ran;
 use serde_json::{Value, json};
 
 use crate::context::{act_to, payloads_of, set_stages};
+use crate::resume_helpers::ev;
 use crate::{FakePty, Fixture, expect_submitted};
 
 /// Implement has words of its own, so its agent runs in Terminal 6, not in Terminal 1.
@@ -67,12 +69,19 @@ fn starts_no_second_agent_beside_a_stage_in_a_shell_of_its_own() {
 
 #[test]
 fn gives_a_prompt_to_the_agent_of_a_stage_in_a_shell_of_its_own() {
-    let f = Fixture::new();
+    let scheduler = Scheduler::manual();
+    let f = Fixture::on(scheduler.clone());
     let task = in_own_shell(&f);
     let pty = f.pty(0);
     pty.set_program(Some("node"));
+    let ended = json!({ "stage": "implement" });
+    ev(&f, &task.id, "agent", "agent.finished", ended);
+    // The agent is up.
+    scheduler.advance(10_000);
 
     start(&f, &task.id, "claude-code", Some("Also add a test"));
+    // The Enter follows the paste.
+    scheduler.advance(1_000);
 
     assert_eq!(f.terminals.list(&task.id), ["6"]);
     expect_submitted(&pty, "Also add a test");

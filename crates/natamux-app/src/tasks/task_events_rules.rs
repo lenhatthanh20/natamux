@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 67] = [
+const EVENT_SENTENCE: [(&str, &str); 68] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -80,6 +80,7 @@ const EVENT_SENTENCE: [(&str, &str); 67] = [
     ("agent.unconfirmed", "Agent start not confirmed"),
     ("agent.resume-failed", "Agent did not come back"),
     ("agent.not-restored", "Agent not started again"),
+    ("agent.interrupted", "Turn cut off by a restart"),
     ("task.messaged", "Message to the agent"),
     ("subtask.started", "Started by the parent"),
     ("notice.unconfirmed", "Notice not confirmed"),
@@ -175,6 +176,7 @@ fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -
         "task.messaged" => {
             let by = match text("by")? {
                 "parent" => "the parent",
+                "agent" => "the task's own agent",
                 _ => "the owner",
             };
             Some(format!("Message from {by}: {}", text("text")?))

@@ -8,6 +8,7 @@ fn status(state: &str, checks: &str) -> PullRequestStatus {
     PullRequestStatus {
         state: state.into(),
         checks: checks.into(),
+        ..PullRequestStatus::default()
     }
 }
 
@@ -92,4 +93,27 @@ fn logs_a_merge_that_does_not_fit_the_state_as_not_accepted() {
     let last = last_event(&fx.service, &task.id);
     assert!(!last.accepted);
     assert_eq!(last.event.kind, "pr.merged");
+}
+
+#[test]
+fn a_conflict_stays_while_github_has_no_answer_for_the_same_commit() {
+    let fx = Fixture::new();
+    let task = task_in_review_with_pr(&fx);
+    let record = |mergeable: Option<&str>, head: &str| {
+        let status = PullRequestStatus {
+            mergeable: mergeable.map(str::to_string),
+            head: Some(head.into()),
+            ..status("open", "none")
+        };
+        let updated = fx.service.record_pull_request_status(&task.id, status);
+        updated.unwrap().pr_status.unwrap().mergeable
+    };
+
+    let conflict = Some("conflicting".to_string());
+    assert_eq!(record(Some("conflicting"), "a"), conflict);
+    assert_eq!(record(None, "a"), conflict);
+    assert_eq!(record(Some("mergeable"), "a").as_deref(), Some("mergeable"));
+    assert_eq!(record(Some("conflicting"), "a"), conflict);
+    // A new commit may have solved it.
+    assert_eq!(record(None, "b"), None);
 }

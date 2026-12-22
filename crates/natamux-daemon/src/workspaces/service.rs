@@ -47,6 +47,18 @@ pub type IsInstalled = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 /// The body of a task's pull request. Its error (an issue that could not be opened) refuses the
 /// pull request.
 pub type PullRequestBody = Arc<dyn Fn(&Task) -> WorkspaceResult<String> + Send + Sync>;
+
+/// The body without the closing line of an issue. The summary comes first: it says what changed,
+/// the notes only what was asked.
+pub fn pull_request_text(task: &Task) -> String {
+    [task.summary.as_deref(), Some(task.description.as_str())]
+        .into_iter()
+        .flatten()
+        .map(js_trim)
+        .find(|text| !text.is_empty())
+        .map_or_else(|| format!("Task {} in Natamux.", task.id), str::to_string)
+}
+
 /// Runs an agent once for a message: the output, or why it gave none.
 pub type RunAgentOnce = Arc<dyn Fn(AgentRun) -> Result<String, String> + Send + Sync>;
 /// Where a failed draft and the times of a new workspace are written down.
@@ -111,14 +123,7 @@ impl WorkspaceOptions {
             program_of: Arc::new(|agent| default_program(agent).to_string()),
             // Every program counts as installed; the wiring sets the PATH check.
             is_installed: Arc::new(|_| true),
-            pull_request_body: Arc::new(|task| {
-                let notes = js_trim(&task.description);
-                Ok(if notes.is_empty() {
-                    format!("Task {} in Natamux.", task.id)
-                } else {
-                    notes.to_string()
-                })
-            }),
+            pull_request_body: Arc::new(|task| Ok(pull_request_text(task))),
             run_gh: default_run_gh(),
             run_agent_once: Arc::new(|_| Err("No agent runner is set".to_string())),
             log: Arc::new(|message| eprintln!("{message}")),

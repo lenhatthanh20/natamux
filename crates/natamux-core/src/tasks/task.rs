@@ -295,7 +295,16 @@ fn pull_request_status(value: &Value, path: &[Value], issues: &mut Issues) -> Op
         &CHECK_STATES,
         issues,
     );
-    Some(json!({ "state": state?, "checks": checks? }))
+    let mut status = Map::new();
+    status.insert("state".into(), json!(state?));
+    status.insert("checks".into(), json!(checks?));
+    // Words of GitHub, kept as they are. One that is no text is left out: the task still reads.
+    for name in ["mergeable", "review", "head"] {
+        if let Some(text @ Value::String(_)) = map.get(name) {
+            status.insert(name.into(), text.clone());
+        }
+    }
+    Some(Value::Object(status))
 }
 
 /// `pr`: a bad link reads as none (`.catch(null)`).

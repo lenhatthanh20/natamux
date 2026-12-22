@@ -109,7 +109,8 @@ fn row_button(
             running,
         ),
         CardButton::Resume => {
-            let resume = button(quiet("resume", "Resume"), on, PanelCommand::Resume, None);
+            let command = PanelCommand::Resume(stage.clone());
+            let resume = button(quiet("resume", "Resume"), on, command, None);
             busy(resume, actions.resuming)
         }
         CardButton::PickAgent => {

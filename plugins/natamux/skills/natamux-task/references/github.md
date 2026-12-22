@@ -14,6 +14,7 @@ Natamux uses the `gh` command with the user's login (`gh auth login`). It has no
 - **Create PR** in **Changes** pushes the branch and opens the pull request. Agents do not push or open one unless the user or the stage prompt asks.
 - Natamux also finds a pull request that was opened another way, such as with `gh pr create`, and links it to the task.
 - The pull request of a subtask goes into the branch of its parent.
+- The body that **Create PR** writes is the task's newest `--summary`, else its notes.
 - With a linked issue, the body ends with `Closes #42`.
 - When the pull request is merged and the task is at its `review` or `release` stage or later, the task is done. The default Review by an agent does not count.
 - Natamux asks GitHub for the state only while the app is connected. **Check now** asks at once. When the last check failed, **Details** says why and when the last good one was, so the state above it may be old.

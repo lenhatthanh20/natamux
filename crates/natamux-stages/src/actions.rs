@@ -10,6 +10,10 @@ use serde_json::Value;
 /// Events of an agent that leave it where it was: still at the end of its turn.
 pub const KEEPS_TURN: [&str; 1] = ["agent.active"];
 
+/// A restart cut the turn of an agent, or ended the background work it waited for. Also the
+/// `reason` of the question to the owner about it.
+pub const INTERRUPTED: &str = "agent.interrupted";
+
 /// `STAGE_ACTIONS`.
 pub const STAGE_ACTIONS: [StageAction; 7] = [
     StageAction::Approve,

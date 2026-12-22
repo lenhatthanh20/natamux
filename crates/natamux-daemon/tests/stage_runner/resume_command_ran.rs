@@ -261,8 +261,9 @@ fn runs_the_command_of_a_lane_again_and_resumes_the_agent_of_the_other_lane() {
             .count(),
         2
     );
-    let both = json!({ "implement": "running", "testing": "running" });
-    assert_eq!(lanes_of(&f, &made.id), both);
+    let lanes = json!({ "implement": "needs-input", "testing": "running" });
+    assert_eq!(lanes_of(&f, &made.id), lanes);
+    assert_eq!(payloads_of("agent.interrupted")[0]["background"], true);
     assert!(script_has(&f, &made.id, "1", "--resume 's-1'"));
     assert_eq!(shells(&f, &made.id), ["1", "2"]);
     assert_eq!(written_of_last(&f), [sh_line(&f, &made.id)]);

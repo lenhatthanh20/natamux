@@ -238,9 +238,11 @@ fn gives_a_prompt_to_the_agent_that_runs_rather_than_starting_another() {
         .start_by_hand(&task.id, "claude-code", Some("Also add a test"), None)
         .unwrap();
 
+    // It works, so the typing queue gets the prompt (`start_with_prompt.rs`).
     assert_eq!(f.ptys().len(), 1);
-    assert!(typed(&pty).contains("\x1b[200~Also add a test"));
-    expect_submitted(&pty, "Also add a test");
+    assert!(!typed(&pty).contains("\x1b[200~"));
+    let queued = f.last_of(&task.id, "task.messaged").unwrap();
+    assert_eq!(queued.payload["text"], "Also add a test");
 }
 
 /// An API error ended the turn of the spec agent, as StopFailure reports it.

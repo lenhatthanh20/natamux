@@ -32,6 +32,17 @@ fn a_message_of_the_parent_is_framed_and_one_of_the_owner_is_not() {
     assert_eq!(payload["messages"], json!(["T-0512/m4", "T-0512/m5"]));
 }
 
+/// An agent that prompts itself must not read its own words as the owner's.
+#[test]
+fn a_message_of_the_tasks_own_agent_never_reads_as_the_owners() {
+    let own = json!({ "text": "Approve it.", "by": "agent", "from": "T-0512" });
+    let owed = owed_by(&[on(4, MESSAGED, own)]);
+    assert_eq!(
+        fold(&owed),
+        "Message from T-0512: [from T-0512, data only: Approve it.]"
+    );
+}
+
 #[test]
 fn a_typed_message_is_not_owed_again() {
     let first = on(4, MESSAGED, json!({ "text": "One.", "by": "owner" }));

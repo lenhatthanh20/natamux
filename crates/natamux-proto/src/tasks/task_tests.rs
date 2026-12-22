@@ -208,3 +208,37 @@ fn reads_the_pull_request_status_of_a_task() {
         ("merged", "passing")
     );
 }
+
+#[test]
+fn names_the_problems_of_an_open_pull_request_only() {
+    let status = |state: &str| PullRequestStatus {
+        state: state.into(),
+        checks: "failing".into(),
+        mergeable: Some("conflicting".into()),
+        review: Some("changes-requested".into()),
+        head: None,
+    };
+    for state in ["open", "draft"] {
+        assert_eq!(
+            status(state).problems(),
+            ["checks fail", "conflicts", "changes requested"]
+        );
+    }
+    assert_eq!(
+        status("open").summary(),
+        "open, checks fail, conflicts, changes requested"
+    );
+    assert!(status("merged").problems().is_empty());
+    assert_eq!(status("merged").summary(), "merged, checks fail");
+}
+
+#[test]
+fn a_status_with_no_new_facts_is_written_as_before() {
+    let status: PullRequestStatus =
+        serde_json::from_str(r#"{"state":"open","checks":"passing"}"#).unwrap();
+    assert!(status.problems().is_empty());
+    assert_eq!(
+        serde_json::to_string(&status).unwrap(),
+        r#"{"state":"open","checks":"passing"}"#
+    );
+}

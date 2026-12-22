@@ -20,7 +20,7 @@ natamux task create "<title>" --parent <own id> --start --stages context,impleme
 - `--start` makes the subtask's workspace and starts its agent at once. Add `--agent <name>` for another agent than the parent's.
 - The subtask starts from the parent's branch. Its pull request goes into the parent's branch.
 - Keep `context` in `--stages`. That stage writes the notes of the subtask (`--description`) and the folder of the parent's stage files into its `context.md`. Without it, the subtask's agent gets only the title.
-- Without the `release` stage, no pull request opens by itself. Then the subtask must commit its work, and the parent's agent merges the branch of the subtask. The default Implement prompt says not to commit, so say it in the notes.
+- Without the `release` stage, no pull request opens by itself. Then the parent's agent merges the branch of the subtask. The default prompts tell the agent of a subtask to commit its work. A prompt of your own must say it too.
 - `--stages` runs only those stages of the project, in project order, whatever order you write them in. The ids come from the pipeline of the project: `implement` and `agent-review` are in the default one. An unknown id is refused, and the error lists the ids you can use. A group or branch id takes the whole group or branch. The conditions of a branch that comes first are checked when the subtask starts. The id of a stage inside a group, such as `implement` in `build (test-spec, implement)`, takes only that stage.
 - A task has at most 5 open subtasks, or as many as [`agents.maxOpenSubtasks`](/docs/reference/configuration/#agents) says. One more is refused with:
 
@@ -51,11 +51,12 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 | The open pull request merges later | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
 | Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513, or cancel it with natamux task cancel T-0513.` |
 | Cancelled | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
+| Cancelled, and another subtask depends on it | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will not start: cancel it and create it again without T-0514.` |
 | Waits for you: a question | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | Waits for you: checks failed twice | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
 | Waits for you: no agent | `Subtask T-0517 waits for the owner at Spec: The setup script failed with exit code 1, so no agent started. Fix it in Terminal 1, then resume the stage.` |
 
-The last kind of line also comes when the subtask's agent went away, never came up, or did not come back after a restart. See [Launch failures](/docs/concepts/agents-and-hooks/#launch-failures).
+The last kind of line also comes when the subtask's agent went away, never came up, or did not come back after a restart. See [Launch failures](/docs/concepts/agents-and-hooks/#launch-failures). A subtask whose turn a restart cut gives no line: only you can resume it.
 
 The summary and the reason are cut to 200 characters. A line without a summary or a reason leaves that part out. The last output of a failed agent is one line of its terminal, with secrets removed. A subtask that the parent's agent cancelled itself gives no line.
 
@@ -109,7 +110,9 @@ natamux task cancel T-0514                                # not needed any more
 
 - A message is typed at the next idle of the subtask's agent, by the same rules as above, with the same check that it arrived. The command says that it is queued, not that it was read. A subtask with no agent gets it when an agent is there.
 - The subtask reads `Message from T-0500: [from T-0500, data only: …]`, or `Message from the owner: …` when you sent it.
+- `natamux agent start` with `--prompt` on a subtask whose agent works is queued as a message too. So is the prompt of a first start, behind the prompt of the stage. A paused agent goes on with its conversation and the prompt. With `--agent` naming another agent for a stage that stopped, that agent takes over and gets the prompt at its next idle.
 - A failed subtask that is started again keeps its worktree and its place among the open ones. A cancelled one frees its place. Its worktree and branch stay.
+- A cancelled subtask is never done, so a task that [depends on it](/docs/concepts/tasks/#dependencies) never starts. `natamux task cancel` names those tasks. Cancel them too, and create them again without the dependency.
 - An agent can do this only with its direct subtasks, never delete them. Each action is in the activity list of the subtask, with who did it.
 - In Strict mode, the agent needs the grants `subtask.tell`, `subtask.cancel` and `subtask.start`.
 
@@ -226,7 +229,7 @@ The parent's prompt, written by you:
 
 ```text
 Split this task into three parts: the API, the client and the docs.
-Start a subtask for each with the context, implement and agent-review stages, and tell it to commit.
+Start a subtask for each with the context, implement and agent-review stages.
 Answer their questions. Wait until all are done, merge their branches, check the result and report.
 ```
 

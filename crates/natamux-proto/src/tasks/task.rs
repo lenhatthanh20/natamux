@@ -238,11 +238,64 @@ impl Task {
 }
 
 /// What GitHub last said about a task's pull request and its checks (`pullRequestStatusSchema`).
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct PullRequestStatus {
     pub state: String,
     #[serde(default = "no_checks")]
     pub checks: String,
+    /// `conflicting` or `mergeable`. None while GitHub has no answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mergeable: Option<String>,
+    /// The review decision: `approved`, `changes-requested` or `review-required`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<String>,
+    /// The newest commit of the pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+}
+
+impl PullRequestStatus {
+    fn is_open(&self) -> bool {
+        self.state == "open" || self.state == "draft"
+    }
+
+    /// The open pull request cannot merge into its base branch.
+    pub fn conflicts(&self) -> bool {
+        self.is_open() && self.mergeable.as_deref() == Some("conflicting")
+    }
+
+    pub fn changes_requested(&self) -> bool {
+        self.is_open() && self.review.as_deref() == Some("changes-requested")
+    }
+
+    /// Why an open pull request wants a look: red checks, a conflict, requested changes.
+    pub fn problems(&self) -> Vec<&'static str> {
+        let red = self.is_open() && self.checks == "failing";
+        [
+            (red, "checks fail"),
+            (self.conflicts(), "conflicts"),
+            (self.changes_requested(), "changes requested"),
+        ]
+        .into_iter()
+        .filter_map(|(is_so, text)| is_so.then_some(text))
+        .collect()
+    }
+
+    /// "open, checks pass, conflicts".
+    pub fn summary(&self) -> String {
+        let checks = match self.checks.as_str() {
+            "passing" => Some("checks pass"),
+            "failing" => Some("checks fail"),
+            "pending" => Some("checks running"),
+            _ => None,
+        };
+        let parts: Vec<&str> = std::iter::once(self.state.as_str())
+            .chain(checks)
+            .chain(self.conflicts().then_some("conflicts"))
+            .chain(self.changes_requested().then_some("changes requested"))
+            .collect();
+        parts.join(", ")
+    }
 }
 
 fn no_checks() -> String {
@@ -268,7 +321,7 @@ impl Task {
             && self
                 .pr_status
                 .as_ref()
-                .is_none_or(|status| status.state == "open" || status.state == "draft")
+                .is_none_or(PullRequestStatus::is_open)
     }
 }
 

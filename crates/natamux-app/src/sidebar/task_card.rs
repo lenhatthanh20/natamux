@@ -9,7 +9,7 @@ use super::blur_bar::{BlurBar, private_text};
 use super::card_labels::GUIDE;
 use super::sidebar::{mono, small};
 use super::task_card_open::{is_blurred, open_title};
-use super::workspace_row::{age_label, right_slot, title_label};
+use super::workspace_row::{right_slot, title_label};
 use super::workspace_tree::{Snapshot, WorkspaceTree};
 use crate::agents::agent_choices::agent_label;
 use crate::app::view_rules::is_unseen;
@@ -358,7 +358,8 @@ impl WorkspaceTree {
             .into_any_element()
     }
 
-    /// A row under "N finished": no frame, glyph, title, age.
+    /// A row under "N finished": no frame, glyph, title, then the age or what its pull request
+    /// needs.
     fn finished_task_row(
         &self,
         task: &Task,
@@ -389,7 +390,7 @@ impl WorkspaceTree {
                     .flex_1()
                     .child(title_label(task, blurred, snap.show_ids, cx)),
             )
-            .child(age_label(task, snap))
+            .child(right_slot(task, snap, cx))
             .on_click(cx.listener(move |tree, _: &ClickEvent, window, cx| {
                 tree.focus_key(open_key.clone(), window, cx);
                 tree.activate(&open_key, cx);

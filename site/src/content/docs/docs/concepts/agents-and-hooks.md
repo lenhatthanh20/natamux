@@ -142,6 +142,16 @@ An agent that you end yourself, with `/exit` or `Ctrl+C`, does not fail the stag
 
 Natamux does not end or restart anything here. Look at the terminal, then resume the stage.
 
+### A turn cut off by a restart
+
+Quitting or updating Natamux stops the agents. When you open it again, an agent goes on with its conversation, but not with the turn it was in. Its stage goes to `needs-input`, and the task says that the turn was cut.
+
+Click **Resume**. Natamux then tells the agent to check whether its last action completed, and to go on. When the agent waited for background work, such as a test run, the message says that this work is gone. If the agent still loads, the message waits up to 30 seconds. It also waits while you have unsent text in the agent's terminal. You can also type to the agent yourself: when you press `Enter` in its terminal after the click, Natamux does not send its message.
+
+When two stages run at the same time, both can be cut. Click **Resume** on the card of each stage in the **Progress** view.
+
+Natamux sends nothing without your click: a turn that you stopped with `Esc` just before the restart looks the same as one that was cut.
+
 ## The last line of a turn
 
 When Claude Code or Codex ends its turn without `natamux done` and without a question, the **Activity** list of the task shows the last line it wrote: "Agent finished its turn: The staging config is missing, so step 3 is left." So you know why the task is idle before you open its terminal. In a parallel step, each agent has its own line.

@@ -2,7 +2,7 @@
 //! the agent avatars and the pull request chip.
 
 use natamux_proto::events::task_event::StoredEvent;
-use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 
 use crate::sidebar::comet::comet_of;
 use crate::sidebar::pull_request_text::pull_request_number;
@@ -199,17 +199,30 @@ pub struct PrChip {
 pub fn pr_chip(task: &Task) -> Option<PrChip> {
     let url = task.pr.as_deref()?;
     let number = pull_request_number(url);
-    let checks = task.pr_status.as_ref().map(|status| status.checks.as_str());
-    let (mark, tone) = match checks {
+    let status = task.pr_status.as_ref();
+    let conflicts = status.is_some_and(PullRequestStatus::conflicts);
+    let changes = status.is_some_and(PullRequestStatus::changes_requested);
+    let (mark, tone) = match status.map(|status| status.checks.as_str()) {
         Some("passing") => (" ✓", Some(TaskState::Done)),
         Some("failing") => (" ✕", Some(TaskState::Failed)),
         Some("pending") => (" ●", Some(TaskState::Running)),
         _ => ("", None),
     };
-    Some(PrChip {
-        text: format!("{number}{mark}"),
-        tone,
-    })
+    // The worst news gives the colour: green checks do not hide a conflict.
+    let tone = match tone {
+        _ if conflicts => Some(TaskState::Failed),
+        Some(TaskState::Failed) => tone,
+        _ if changes => Some(TaskState::NeedsInput),
+        _ => tone,
+    };
+    let mut text = format!("{number}{mark}");
+    if conflicts {
+        text.push_str(" · conflicts");
+    }
+    if changes {
+        text.push_str(" · changes requested");
+    }
+    Some(PrChip { text, tone })
 }
 
 #[cfg(test)]

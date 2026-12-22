@@ -62,7 +62,8 @@ struct Data {
     next_number: u32,
     feeds: Vec<UnboundedSender<DashboardEvent>>,
     link: FakeLink,
-    /// The (task, kind) of each `send_event`, for the flow tests.
+    /// The (task, kind) of each `send_event`, for the flow tests. The kind carries the stage when
+    /// the event names one: "agent.resumed review".
     #[cfg(test)]
     sent: Vec<(String, String)>,
     #[cfg(test)]
@@ -433,7 +434,12 @@ impl FakeDaemon {
     pub fn send_event(&self, task_id: &str, input: TaskEventInput) -> Answer<SendEventAnswer> {
         let mut data = self.data();
         #[cfg(test)]
-        data.sent.push((task_id.to_owned(), input.kind.clone()));
+        {
+            let stage = input.payload.get("stage").and_then(|stage| stage.as_str());
+            let named = stage.map(|stage| format!("{} {stage}", input.kind));
+            let kind = named.unwrap_or_else(|| input.kind.clone());
+            data.sent.push((task_id.to_owned(), kind));
+        }
         let next = state_after(&input.kind);
         let task = data.task_mut(task_id)?;
         if let Some(state) = next {

@@ -97,6 +97,52 @@ fn keeps_the_agent_a_start_by_hand_picked_until_the_script_is_done() {
     assert_eq!(started[0]["agent"], "codex");
 }
 
+// The prompt of a parent's agent must not read as the owner's once the script is done.
+#[test]
+fn keeps_who_gave_the_prompt_until_the_script_is_done() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+    let parent = child.parent_id.as_deref();
+    let prompt = Some("Use the v2 API");
+
+    let run = &f.runner.run;
+    let started = run
+        .start_by(&child.id, "codex", prompt, None, parent)
+        .unwrap();
+    assert!(!started.queued);
+    script_ends(&f, &child.id, 0);
+
+    // The agent just started on the stage prompt, so the other one waits.
+    assert_eq!(launches(&f, &child.id).len(), 1);
+    let queued = f.last_of(&child.id, "task.messaged").unwrap();
+    assert_eq!(queued.payload["text"], "Use the v2 API");
+    assert_eq!(queued.payload["by"], "parent");
+}
+
+// Regression test: the caller of the start is gone, so the refused prompt was lost with no word.
+#[test]
+fn logs_a_prompt_that_is_refused_after_the_script() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+    let run = &f.runner.run;
+    // Natamux cannot tell when this agent is idle.
+    let started = run.start_by(&child.id, "muse", Some("Use the v2 API"), None, None);
+    assert!(!started.unwrap().queued);
+
+    script_ends(&f, &child.id, 0);
+
+    assert_eq!(launches(&f, &child.id).len(), 1);
+    assert!(f.last_of(&child.id, "task.messaged").is_none());
+    let warnings = payloads_of(&f, &child.id, "workspace.warning");
+    let warning = warnings
+        .iter()
+        .find(|warning| warning["kind"] == "prompt-not-sent")
+        .unwrap();
+    let message = warning["message"].as_str().unwrap();
+    assert!(message.contains("cannot tell when it is idle"), "{message}");
+    assert!(message.ends_with("Prompt: Use the v2 API"), "{message}");
+}
+
 // `task create --start`: the script can fail before the request that made the worktree goes on.
 #[test]
 fn holds_the_start_that_made_the_worktree_when_its_script_failed_at_once() {

@@ -109,7 +109,7 @@ When an agent asks something, the task goes to **Needs input** and the current s
 
 When an agent ends its turn without a question and without `natamux done`, the task goes to **Idle**, shown as a grey speech bubble. Idle is not red. The desktop app notifies once (**Finished its turn**) and counts the task on the Dock until you open it. Type in the terminal to give the agent its next prompt, or click **Resume** in the stage card to ask it to go on with the stage.
 
-After you quit and open the app again, Natamux starts the agent of each running, idle, waiting or in-review task again, in its terminal. An agent that told Natamux its session (Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor and the others with hooks) goes on with the same conversation; an agent with no session starts again with the stage prompt. **Resume** after you quit the agent in its terminal does the same. The task keeps its state. The other terminals of the task come back too, see [A terminal after a daemon restart](#a-terminal-after-a-daemon-restart).
+After you quit and open the app again, Natamux starts the agent of each running, idle, waiting or in-review task again, in its terminal. An agent that told Natamux its session (Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor and the others with hooks) goes on with the same conversation; an agent with no session starts again with the stage prompt. **Resume** after you quit the agent in its terminal does the same. A task whose agent was in the middle of a turn goes to **Needs input**: click **Resume** to let the agent go on, see [A turn cut off by a restart](/docs/concepts/agents-and-hooks/#a-turn-cut-off-by-a-restart). Every other task keeps its state. The other terminals of the task come back too, see [A terminal after a daemon restart](#a-terminal-after-a-daemon-restart).
 
 ### Send a message to the agent
 
@@ -159,7 +159,7 @@ Natamux remembers the terminals of each task that is not done or cancelled. Afte
 
 - The agent of a running, idle, waiting or in-review stage starts again at once, as in [Type to the agent](#type-to-the-agent).
 - Every other terminal comes back with the same name when you open its task, or when the **Agents** view shows its Terminal 1. Until then nothing runs in it, so the start stays fast.
-- An agent comes back on its last conversation, with no new prompt. It waits for you, and the task keeps its state.
+- An agent comes back on its last conversation, with no new prompt, and waits for you. The task keeps its state, except when the restart cut a turn: then it goes to **Needs input**.
 - A plain terminal, and a terminal whose agent never named its conversation, come back as a plain terminal in the workspace folder.
 - A terminal you closed, or that a stage closed with `endShell`, does not come back. A terminal whose agent you quit comes back as a plain terminal.
 

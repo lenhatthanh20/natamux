@@ -179,6 +179,7 @@ mod tests {
         Some(PullRequestStatus {
             state: state.into(),
             checks: "passing".into(),
+            ..PullRequestStatus::default()
         })
     }
 

@@ -3,7 +3,7 @@
 //! who stopped the agent is no failure. The parent of a subtask hears it as any other question.
 
 use natamux_proto::tasks::task::TaskState;
-use natamux_stages::actions::lane_state;
+use natamux_stages::actions::{INTERRUPTED, lane_state};
 use serde_json::{Value, json};
 
 use crate::stages::run::step_in;
@@ -31,6 +31,7 @@ pub(super) fn is_lane_report(reason: &str) -> bool {
         UNCONFIRMED,
         RESUME_FAILED,
         NOT_RESTORED,
+        INTERRUPTED,
         SETUP_FAILED,
         SETUP_SLOW,
     ];

@@ -5,9 +5,11 @@
 
 use std::collections::BTreeMap;
 
+/// Nothing when the task waits for no one.
+pub use natamux_core::tasks::dependencies::waits_sentence as waits_for_text;
 use natamux_proto::projects::repo::{BranchList, GitHubFailure};
 use natamux_proto::stages::progress::StageProgress;
-use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 use natamux_proto::terminals::list::{TerminalLane, TerminalList};
 
 use super::task_attention::{Attention, next_row_change_ms};
@@ -70,11 +72,6 @@ pub fn quiet_banner(updated_at: &str, now_ms: i64, offset_minutes: i32) -> Strin
 pub fn background_quiet_banner(updated_at: &str, now_ms: i64, offset_minutes: i32) -> String {
     let age = format_age(updated_at, now_ms, AgeStyle::Short, offset_minutes);
     format!("Background work with no sign of life for {age}. It may hang.")
-}
-
-/// Nothing when the task waits for no one.
-pub fn waits_for_text(waiting_for: &[String]) -> Option<String> {
-    (!waiting_for.is_empty()).then(|| format!("Waits for {} to be done", waiting_for.join(", ")))
 }
 
 /// The branch a new workspace starts from: the parent's branch when it is in the list, else the
@@ -269,18 +266,7 @@ pub const PORTS_HINT: &str = " (first is $PORT)";
 
 /// "open, checks fail", or None when GitHub was not asked yet.
 pub fn pull_request_summary(task: &Task) -> Option<String> {
-    let status = task.pull_request_status()?;
-    let checks = match status.checks.as_str() {
-        "passing" => Some("checks pass"),
-        "failing" => Some("checks fail"),
-        "pending" => Some("checks running"),
-        _ => None,
-    };
-    let parts: Vec<&str> = [Some(status.state.as_str()), checks]
-        .into_iter()
-        .flatten()
-        .collect();
-    Some(parts.join(", "))
+    task.pr_status.as_ref().map(PullRequestStatus::summary)
 }
 
 /// Why the state of the task's pull request may be old. None for a pull request the daemon asks

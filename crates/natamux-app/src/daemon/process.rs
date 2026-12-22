@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 
 use natamux_client::Config;
 use natamux_client::config::save_access;
+#[cfg(unix)]
+use natamux_core::login_path;
 use natamux_core::workspaces::private_dir::{append_options, private_dir};
 
 use crate::app::view_state;
@@ -19,6 +21,9 @@ use crate::daemon::health_proof::daemon_proves_itself;
 
 const START_WAIT: Duration = Duration::from_secs(30);
 const HEALTH_POLL: Duration = Duration::from_millis(5);
+/// Longer than the 10 s limit of `login_shell_path`.
+#[cfg(unix)]
+const PATH_WAIT: Duration = Duration::from_secs(15);
 
 /// The daemon's stdin. Closing it stops the daemon; the login PATH thread writes to it too.
 type ParentPipe = Arc<Mutex<Option<std::process::ChildStdin>>>;
@@ -135,9 +140,15 @@ impl OwnedDaemon {
         let parent_pipe: ParentPipe = Arc::new(Mutex::new(child.stdin.take()));
         // A slow shell rc holds up neither the health polls nor a quit, which closes the pipe.
         #[cfg(unix)]
-        let _ = send_path_later(Arc::clone(&parent_pipe), || {
-            login_shell_path().unwrap_or_else(|| std::env::var("PATH").unwrap_or_default())
-        });
+        {
+            // The app itself runs the user's notification command on this PATH.
+            login_path::expect(PATH_WAIT);
+            let _ = send_path_later(Arc::clone(&parent_pipe), || {
+                let path = login_shell_path();
+                login_path::set(path.clone());
+                path.unwrap_or_else(|| std::env::var("PATH").unwrap_or_default())
+            });
+        }
         wait_for_healthy_child(&mut child, port, &token, &log_path, START_WAIT)?;
         if let Err(error) = save_access(&port_file, &port.to_string()) {
             let mut pipe = take_pipe(&parent_pipe);

@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use natamux_proto::events::task_event::{RECORD_ONLY_EVENT_TYPES, StoredEvent};
-use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 use natamux_proto::workspaces::workspace::GitGraph;
 
 use super::finished_rules::{
@@ -93,6 +93,16 @@ fn checks_text(checks: &str) -> Option<&'static str> {
         "pending" => Some("Checks running"),
         _ => None,
     }
+}
+
+/// "Checks pass · Conflicts". None with nothing to say.
+fn pull_request_detail(status: &PullRequestStatus) -> Option<String> {
+    let parts: Vec<&str> = checks_text(&status.checks)
+        .into_iter()
+        .chain(status.conflicts().then_some("Conflicts"))
+        .chain(status.changes_requested().then_some("Changes requested"))
+        .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 fn banner(title: &str, text: impl Into<String>, primary: FinishedAction) -> FinishedBannerText {
@@ -242,11 +252,9 @@ fn pull_request_row(task: &Task, graph: Option<&GitGraph>) -> WrapUpRow {
     };
     let name = pull_request_name(pr);
     let status = task.pull_request_status();
-    let detail = status
-        .as_ref()
-        .and_then(|status| checks_text(&status.checks));
+    let detail = status.as_ref().and_then(pull_request_detail);
     let with = |tone, text: String| WrapUpRow {
-        detail: detail.map(String::from),
+        detail: detail.clone(),
         action: Some(FinishedAction::OpenPullRequest),
         ..row(id, tone, text)
     };

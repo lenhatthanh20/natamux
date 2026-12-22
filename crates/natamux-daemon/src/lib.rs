@@ -154,6 +154,7 @@ pub mod stages {
     mod branch_path;
     pub mod ci_approval;
     pub mod context;
+    pub mod cut_turns;
     pub mod errors;
     mod gate;
     mod gate_ci;
@@ -167,6 +168,7 @@ pub mod stages {
     pub mod shells;
     mod shells_finish;
     pub mod stage_tickets;
+    pub mod start_prompt;
     mod subtask_work;
 }
 pub mod start;

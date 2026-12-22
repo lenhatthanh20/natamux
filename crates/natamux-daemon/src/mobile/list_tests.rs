@@ -97,6 +97,7 @@ fn the_pull_request_has_a_link_only_over_https() {
     let failing = PullRequestStatus {
         state: "open".into(),
         checks: "failing".into(),
+        ..PullRequestStatus::default()
     };
     let url = "https://github.com/o/r/pull/851";
     assert_eq!(

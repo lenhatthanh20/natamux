@@ -21,6 +21,7 @@ pub mod merge;
 mod numstat;
 pub mod offline;
 pub mod process;
+mod pull_request_status;
 pub mod ref_files;
 pub mod repair;
 pub mod rollback;

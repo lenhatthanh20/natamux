@@ -73,6 +73,32 @@ fn a_start_by_hand_waits_for_a_slot_too() {
     assert_eq!(slot_waits(&f, &second.id).len(), 1);
 }
 
+/// Regression test: a stage that waited for a slot, ran and failed answered a new start with
+/// "waits for a slot", although it went on at once.
+#[test]
+fn a_failed_stage_that_waited_for_a_slot_before_goes_on_at_once() {
+    let f = fixture();
+    let (first, second) = one_works_one_waits(&f);
+    let run = &f.runner.run;
+    run.start_by_hand(&second.id, "claude-code", None, None)
+        .unwrap();
+    assert!(run.waits_for_slot(&second.id));
+    let ended = json!({ "stage": "implement" });
+    ev(&f, &first.id, "agent", "agent.finished", ended);
+    f.settle();
+    assert_eq!(f.task(&second.id).state, TaskState::Running);
+    let failed = json!({ "stage": "implement", "sessionId": "s-1" });
+    ev(&f, &second.id, "agent", "agent.failed", failed);
+    assert_eq!(f.task(&second.id).state, TaskState::Failed);
+
+    run.start_by_hand(&second.id, "claude-code", None, None)
+        .unwrap();
+    f.settle();
+
+    assert!(!run.waits_for_slot(&second.id));
+    assert_eq!(f.task(&second.id).state, TaskState::Running);
+}
+
 /// The slot comes free while no daemon runs, then the daemon starts.
 fn free_and_restart(f: &mut Fixture, works: &str, waits: &str) {
     f.runner.stop();

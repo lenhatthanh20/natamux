@@ -36,7 +36,7 @@ Every place Natamux keeps data on your machine, how private it is, and how it go
 | `daemon-token` | Token of the app's daemon | High: full API access | 0600 | app | Until removed | yes |
 | `daemon-port` | Port of the running daemon | None | 0600 | app | Until removed | yes |
 | `logs/app.log`, `logs/daemon.log`, `logs/update.log` | Link changes, daemon output, update steps. Lines Natamux writes (git errors, HTTP errors, the pull request watcher, app and update lines) have URLs and known tokens masked; the raw output of the daemon and of programs it starts in `daemon.log` is not masked | Medium: paths, task ids, error text | 0600 | app, daemon | Cut to `data.logMaxBytes` at each app start | yes |
-| `settings.json`, `view.json` | Update and offline settings, theme and layout | None | 0600 | app | Until you change it | no |
+| `settings.json`, `view.json` | Update and offline settings, theme and layout, and your notification command | Low: the command as you typed it | 0600 | app | Until you change it | no |
 | Settings file of the machine (outside the app folder: `/Library/Application Support/Natamux/settings.json`, `/etc/natamux/settings.json`, `C:\ProgramData\Natamux\settings.json`) | Keys `offline`, `strict`, `updates` that an administrator sets for every user | None | set by the administrator | administrator | Until the administrator changes it | no |
 | `updates/` | Downloaded update files | None | 0700 | app | Until the next update | no |
 

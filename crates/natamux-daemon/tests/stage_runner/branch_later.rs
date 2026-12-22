@@ -106,7 +106,8 @@ fn keeps_the_path_over_a_restart_and_starts_the_stage_of_the_path_again() {
     f.settle();
     assert!(f.ptys().len() > launches);
     let lane = f.runner.run.lane_for(&f.task(&task.id), Some("1")).unwrap();
-    assert_eq!(lane, Some(("implement".to_string(), TaskState::Running)));
+    // Its turn was cut, so it waits for you.
+    assert_eq!(lane, Some(("implement".to_string(), TaskState::NeedsInput)));
 }
 
 #[test]

@@ -55,7 +55,7 @@ pub enum PanelCommand {
     Start(String),
     SendBack(String),
     AnswerInTerminal,
-    Resume,
+    Resume(String),
     /// The agent picker of a card.
     PickAgent(StagePick),
     /// Starts the picked agent for this stage.

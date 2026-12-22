@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use natamux_core::tasks::dependencies::stuck_note;
 use natamux_proto::events::task_event::{
     RECORD_ONLY_EVENT_TYPES, StoredEvent, WaitReason, wait_reason,
 };
@@ -15,7 +16,8 @@ use serde_json::{Value, json};
 use crate::data_frame::data_frame;
 use crate::notice_delivery::Lines;
 use crate::notice_pieces::{
-    asked_text, cancelled_by_parent, cut, failed_text, of_kind, owner_answers, text_of,
+    asked_text, cancelled_by_parent, cut, cut_by_restart, failed_text, of_kind, owner_answers,
+    text_of,
 };
 use crate::subtasks_section::{pr_name, pr_note};
 
@@ -188,9 +190,10 @@ pub fn owed_for_parent(
         let last = lines.last_pair(&task.id);
         let same = |last: &Pair| last.state == pair.state && last.mark == pair.mark;
         let known = last.as_ref().is_some_and(same)
-            || (task.state == TaskState::Cancelled && cancelled_by_parent(events));
+            || (task.state == TaskState::Cancelled && cancelled_by_parent(events))
+            || (task.state == TaskState::NeedsInput && cut_by_restart(events));
         let text = if told(task.state) && !known {
-            Some(notice_text(task, events))
+            Some(with_stuck(notice_text(task, events), task, subtasks))
         } else if last.is_some_and(|last| last.pr_open) {
             merged_text(task)
         } else {
@@ -219,6 +222,15 @@ pub fn owed_for_parent(
             .extend(answers.filter(|piece| !seen_answers.contains(&piece.id)));
     }
     owed
+}
+
+/// The line of a cancelled subtask also names the siblings that depend on it.
+fn with_stuck(line: String, task: &Task, subtasks: &[(Task, Vec<StoredEvent>)]) -> String {
+    let siblings = subtasks.iter().map(|(other, _)| other);
+    match stuck_note(&task.id, siblings).filter(|_| task.state == TaskState::Cancelled) {
+        Some(note) => format!("{line} {note}"),
+        None => line,
+    }
 }
 
 /// Answers owed to a subtask (3.1): `by: "parent"` or `"owner"`, not listed in its own

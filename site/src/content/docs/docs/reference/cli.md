@@ -71,7 +71,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--context <source>` | `task create` | Where the context comes from: `manual`, `github-issue`, `skill` or `mcp`, as `source` or `source:ref`, such as `github-issue:42` |
 | `--repo <id>` | `task create` | The project of the task. Default: the project of the `NATAMUX_TASK_ID` task, or the only project |
 | `--attach <path>` | `task create` | A file for the agents to read, such as a document or a screenshot. Repeat for more. At most 20 files, 20 MB each and 50 MB together |
-| `--prompt <text>` | `agent start` | First prompt. Default: the task title and notes |
+| `--prompt <text>` | `agent start` | First prompt. Default: the task title and notes. When the task has an agent already, that agent gets it (see [agent start](#agent-start)) |
 | `--task <id>` | `ask`, `done` | The task. Default: `NATAMUX_TASK_ID` |
 | `--task <id>` | `repo trust`, `repo verify-launch`, `stage ci-approve` | The task whose worktree is read (`repo trust`: optional; the other two: required) |
 | `--stage <id>` | `stage`, `done`, `ask` | The stage, when two run side by side. For `stage workflow` and `stage ci`: the stage to change |
@@ -79,7 +79,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--to <id>` | `stage back` | The stage to go back to. Default: the last agent stage |
 | `--to parent` | `ask` | Ask the parent task, not you. `parent` is the only value |
 | `--escalate` | `ask --to parent` | Also ask you at once: the subtask goes to needs input |
-| `--summary <text>` | `done` | What the stage did, found and left. Cut at 600 characters, with a note. Shown in the task details, `task show`, the phone page, the parent's notice line and the parent's `context.md` |
+| `--summary <text>` | `done` | What the stage did, found and left. Cut at 600 characters, with a note. Shown in the task details, `task show`, the phone page, the parent's notice line and the parent's `context.md`. **Create PR** uses it as the pull request body |
 | `--reason <text>` | `stage back`, `stage fail` | Why, for the agent and the log |
 | `--issue <key>` | `task link` | The issue or ticket, such as `#42` or `ABC-123` |
 | `--url <address>` | `task link` | Its address |
@@ -130,6 +130,7 @@ natamux task cancel T-43
 - `task create --start` in a task's terminal first checks the security mode. In Strict mode without the `subtask.start` grant it makes nothing.
 - `task create --start` of a task that depends on one that is not done exits with 0 and prints, for example, `T-0513 waits for T-0512 to be done. It starts by itself then.`
 - `task create --start` and `agent start` of a workspace whose setup script still runs print, for example, `codex starts in the terminal of T-0513 when the setup script is done.`
+- `task cancel` of a subtask that other open tasks depend on also prints, for example, `T-0514 waits for T-0513 and will not start: cancel it and create it again without T-0513.` With `--json`, that line is the `next` field.
 - `task tell` and `task cancel` are for an open subtask, from the agent of its parent or from you. A message has at most 4000 characters. The answer `Queued for T-43. Typed at the next idle of its agent.` says that the message is stored, not that the agent read it. In Strict mode, an agent needs the grants `subtask.tell` and `subtask.cancel`. See [Steer a subtask](/docs/guides/delegation/#steer-a-subtask).
 - With `--key`, a subtask that was already started is not started again: the command prints its state.
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.
@@ -147,7 +148,21 @@ natamux agent start T-42 --base develop
 
 The agent is one of `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`, `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro` or `muse`. If the task has no workspace, `agent start` creates one first, from `--base` when you give it.
 
-Without `--agent`, the task goes on with the agent it has. On a stage that failed, is idle or needs input, another `--agent` takes over: the agent before it ends, and the new one starts in the same worktree with the prompt of the stage. With `--prompt`, the text goes to the agent that runs. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
+Without `--agent`, the task goes on with the agent it has. On a stage that failed, is idle or needs input, another `--agent` takes over: the agent before it ends, and the new one starts in the same worktree with the prompt of the stage. A `--prompt` waits for the first idle of the new agent. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
+
+A task that has an agent already gets no second one. Its agent gets the `--prompt`, and never in the middle of a turn, in an open question or in text you did not send:
+
+| The agent | What happens with your prompt |
+|---|---|
+| is idle, or its stage failed | It is typed at once |
+| works, still starts, or you typed in its terminal in the last 3 seconds or left unsent text there | It is queued. The command prints `Queued for T-42. Typed at the next idle of its agent.`, and the agent reads `Message from the owner: …` |
+| waits for your answer | It is refused. Answer first, or resume the stage |
+| is [paused](/docs/guides/terminal/#an-idle-agent-pauses) | It goes on with its conversation, with your prompt |
+| works, and is one that Natamux follows only by its terminal, such as Aider or Amp | It is refused, as Natamux cannot tell when that agent is idle. Type it in the terminal |
+
+When the task had no workspace, or another `--agent` takes over a stage that stopped, the stage starts with its own prompt, and yours is typed after that turn: `Started codex in the terminal of T-42. Your prompt is typed at its next idle.` When a start waited for the setup script and its prompt is refused after that, the activity list says why and keeps the prompt.
+
+A failed stage never gets an idle by itself, so a prompt for it is refused too while its terminal has unsent text. The prompt that an agent gives to its subtask is always queued, like `task tell`, unless the subtask failed or its agent is paused.
 
 ## ask and done
 

@@ -6,7 +6,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 
 - A task has a title, notes, labels, a priority, a state and a place in the stages. **Start a task** (`c`) makes it with a workspace and an agent. **Add a task** (`n`) makes a draft.
 - A title that starts with an id, such as `ABC-12: Fix login`, gives the task that id.
-- States: draft, ready, running, idle, needs-input, review, blocked, failed, done, cancelled. "Needs you" is needs-input, review, failed, blocked, and a running task with no sign of life for 10 minutes.
+- States: draft, ready, running, idle, needs-input, review, blocked, failed, done, cancelled. "Needs you" is needs-input, review, failed, blocked, a running task with no sign of life for 10 minutes, and an open pull request with a failed check, a conflict or requested changes while no agent is at work on the task.
 - `idle`: the agent ended its turn without `natamux done` and without a question. For Claude Code and Codex, the activity in **Details** shows the last line it wrote.
 - A task with `--depends-on` waits until those tasks are done, then starts by itself.
 - **Save as template** in the menu of a task keeps it as a template for **Add a task**.
@@ -41,7 +41,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 ## Terminals
 
 - Terminal 1 is for the task's agent. The app shows up to 6 terminals per task. The split button in the header of a terminal adds one.
-- The daemon owns the terminals. Quitting the app ends them. After a restart, agents with hooks go on with their last conversation. **Restart to Update** ends them too: while a task is running it lists the tasks and asks first.
+- The daemon owns the terminals. Quitting the app ends them. After a restart, agents with hooks go on with their last conversation. A turn that was cut does not go on by itself: the task needs input until the user clicks **Resume**. **Restart to Update** ends them too: while a task is running it lists the tasks and asks first.
 - `Cmd+click` (`Ctrl+click` on Windows and Linux) on `path:line` in the output opens the file in the app's editor. The path must start at the root of the workspace and stand on one row, so print paths that way for the user.
 - An agent that is idle for 30 minutes and not on screen is paused. It starts again on the same conversation when it is shown or gets a prompt.
 
@@ -53,7 +53,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 
 ## App settings (`Mod+,`)
 
-- **General**: notifications (on by default: a task that needs the user or is done while the app is not in front), menu bar item (macOS), **Keep the Mac awake** (macOS, on by default: no idle sleep while an agent works, or while the phone page is on and a task needs the user; a closed lid on battery still sleeps), updates (timed checks are off by default).
+- **General**: notifications (on by default: a task that needs the user or is done while the app is not in front), **Run a command when a task needs you** (the user's own shell command; one JSON line on stdin with `task`, `state`, `stage`, `reason`; also with notifications off; 10 s limit; off in Strict mode), menu bar item (macOS), **Keep the Mac awake** (macOS, on by default: no idle sleep while an agent works, or while the phone page is on and a task needs the user; a closed lid on battery still sleeps), updates (timed checks are off by default).
 - **Appearance**: theme, UI size, terminal font, task ids in the sidebar.
 - **Editor**, **Agents**, **Security** (Strict mode), **Phone**, **Projects**.
 

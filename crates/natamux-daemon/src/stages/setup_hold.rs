@@ -46,6 +46,8 @@ struct HeldStart {
     /// As the person named it: with no agent, each stage goes on with the one it has.
     pick: HeldPick,
     prompt: Option<String>,
+    /// The task whose agent asked for the start; None: a person.
+    by: Option<String>,
 }
 
 struct Setup {
@@ -294,13 +296,8 @@ impl StageRun {
                 Ok(())
             };
         };
-        let (pick, prompt) = (start.pick.get(), start.prompt.as_deref());
-        // As in a new workspace with no script: the stage prompt first, then the person's own.
-        if setup.lanes && prompt.is_some() {
-            self.start_lanes_with(task_id, pick)?;
-        }
-        self.start_picked(task_id, pick, prompt)?;
-        Ok(())
+        let (prompt, by) = (start.prompt.as_deref(), start.by.as_deref());
+        self.start_after_setup(task_id, start.pick.get(), prompt, by, setup.lanes)
     }
 
     fn start_waiting_lanes(&self, task_id: &str) -> StageResult<()> {
@@ -401,6 +398,7 @@ impl StageRun {
         pick: Pick<'_>,
         prompt: Option<&str>,
         made: bool,
+        by: Option<&str>,
     ) -> StageResult<bool> {
         let (asks, first) = {
             let mut all = self.setups.lock();
@@ -418,6 +416,7 @@ impl StageRun {
             setup.start = Some(HeldStart {
                 pick: HeldPick::new(pick),
                 prompt: prompt.map(String::from),
+                by: by.map(String::from),
             });
             (asks, first)
         };

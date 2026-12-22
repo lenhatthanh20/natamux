@@ -175,6 +175,26 @@ fn the_start_pass_types_an_owed_answer_into_a_subtask() {
     assert_eq!(f.hows(CHILD), ["paste"]);
 }
 
+/// A prompt of `natamux agent start` waits in the log of any task, not only of a subtask.
+#[test]
+fn the_start_pass_types_a_message_into_a_task_with_no_parent_or_subtasks() {
+    const ALONE: &str = "T-0600";
+    let f = fixture();
+    let alone = Task {
+        id: ALONE.into(),
+        state: TaskState::Idle,
+        ..Task::default()
+    };
+    guard(&f.tasks.tasks).insert(ALONE.into(), alone);
+    f.agent(ALONE, AgentHere::Running);
+    let message = json!({ "text": "Also add a test", "by": "owner" });
+    f.tasks.append(ALONE, "task.messaged", message);
+    f.start();
+    let text = "Message from the owner: Also add a test";
+    assert_eq!(f.pasted(), [(ALONE.to_string(), text.to_string())]);
+    assert_eq!(f.hows(ALONE), ["paste"]);
+}
+
 #[test]
 fn stop_cancels_a_pending_hold_timer() {
     let f = fixture();

@@ -65,7 +65,7 @@ fn goes_on_with_the_session_of_a_running_stage_with_no_new_prompt() {
 
     resume_all(&f);
 
-    assert_eq!(f.task(&task.id).state, TaskState::Running);
+    assert_eq!(f.task(&task.id).state, TaskState::NeedsInput);
     assert!(typed_launch(&f, &task.id));
     assert!(script_has(&f, &task.id, "1", "--resume 's-1'"));
     assert!(!script_has(&f, &task.id, "1", "Task: Export tasks"));
@@ -155,7 +155,12 @@ fn goes_on_with_the_session_of_codex_in_review_or_running_with_no_new_prompt() {
 
         resume_all(&f);
 
-        assert_eq!(f.task(&task.id).state, task.state);
+        let expected = if in_review {
+            TaskState::Review
+        } else {
+            TaskState::NeedsInput
+        };
+        assert_eq!(f.task(&task.id).state, expected);
         let script = f.launch_script(&task.id, "1");
         assert!(script.starts_with("codex resume "), "{in_review}: {script}");
         assert!(script.contains("'s-1'"), "{in_review}: {script}");
@@ -303,7 +308,7 @@ fn keeps_a_stage_in_review_when_its_agent_cannot_start_first_or_last() {
         resume_failed_with_no_shell(&f, &review.id, "spec");
         assert_eq!(
             f.task(&running.id).state,
-            TaskState::Running,
+            TaskState::NeedsInput,
             "{review_first}"
         );
         assert!(

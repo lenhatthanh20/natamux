@@ -224,18 +224,30 @@ impl StageRun {
     /// on only when another agent takes over: for its own one there is Resume. False when no
     /// stage goes on.
     pub(super) fn go_on_by_hand(&self, task_id: &str, pick: Pick<'_>) -> StageResult<bool> {
+        Ok(!self.resume_stopped(task_id, pick, true)?.is_empty())
+    }
+
+    /// Resumes the stopped stages of the current step that another agent takes over, and with
+    /// `own_too` also the failed ones that go on with their own. Returns their terminals.
+    pub(super) fn resume_stopped(
+        &self,
+        task_id: &str,
+        pick: Pick<'_>,
+        own_too: bool,
+    ) -> StageResult<Vec<String>> {
         let task = self.task(task_id)?;
         let step = self.step_of(&task)?;
         let mut resumed = Vec::new();
+        let mut terminals = Vec::new();
         for stage in step.stages() {
             if !run_by_agent(stage) {
                 continue;
             }
             let picked = pick.agent_for(&stage.id);
+            let terminal = self.terminal_of(&task, &stage.id)?;
             let goes_on = match (lane_state(&task, &step, &stage.id), picked) {
-                (TaskState::Failed, _) => true,
-                (TaskState::Idle | TaskState::NeedsInput, Some(agent)) => {
-                    let terminal = self.terminal_of(&task, &stage.id)?;
+                (TaskState::Failed, _) if own_too => true,
+                (TaskState::Failed | TaskState::Idle | TaskState::NeedsInput, Some(agent)) => {
                     self.other_agent_in(task_id, &terminal, agent)
                 }
                 _ => false,
@@ -248,12 +260,13 @@ impl StageRun {
                 payload["agent"] = json!(agent);
             }
             resumed.push(payload);
+            terminals.push(terminal);
         }
         for payload in &resumed {
             let input = EventInput::new("human", "agent.resumed", payload.clone());
             self.apply(task_id, &input)?;
         }
-        Ok(!resumed.is_empty())
+        Ok(terminals)
     }
 
     /// Before `agent` starts in a terminal: another one that still runs there ends, so no two

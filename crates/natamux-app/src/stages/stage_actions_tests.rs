@@ -148,13 +148,13 @@ fn t24_send_back_opens_its_dialog_and_sends_nothing(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn t24_resume_sends_agent_resumed(cx: &mut TestAppContext) {
-    let seen = after_click(PanelCommand::Resume, cx);
+fn t24_resume_sends_agent_resumed_of_the_stage(cx: &mut TestAppContext) {
+    let seen = after_click(PanelCommand::Resume(STAGE.into()), cx);
     assert_eq!(
         seen,
         [
             "events []",
-            "sent [(\"T-0143\", \"agent.resumed\")]",
+            "sent [(\"T-0143\", \"agent.resumed review\")]",
             "send back dialog false",
             "Running at review, agent Some(\"claude-code\"), open None",
         ]

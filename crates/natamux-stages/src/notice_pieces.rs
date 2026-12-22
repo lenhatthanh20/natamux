@@ -1,10 +1,11 @@
 //! The parts that the lines of the typing queue share, and the line of a failed subtask
 //! (docs/design-delegation.md, section 3.5).
 
-use natamux_proto::events::task_event::StoredEvent;
+use natamux_proto::events::task_event::{RECORD_ONLY_EVENT_TYPES, StoredEvent};
 use natamux_proto::stages::capabilities::stage_name_of_id;
 use natamux_proto::tasks::task::Task;
 
+use crate::actions::INTERRUPTED;
 use crate::data_frame::data_frame;
 use crate::notices::Piece;
 
@@ -90,6 +91,19 @@ pub(crate) fn cancelled_by_parent(events: &[StoredEvent]) -> bool {
         .is_some_and(|stored| {
             stored.event.source == "system" && text_of(stored, "by") == Some("parent")
         })
+}
+
+/// Whether the subtask waits only because a restart cut its turn. One restart can cut every
+/// subtask, and only the owner's Resume ends that wait, so the parent needs no line about it.
+pub(crate) fn cut_by_restart(events: &[StoredEvent]) -> bool {
+    let moves = |stored: &&StoredEvent| {
+        stored.accepted && !RECORD_ONLY_EVENT_TYPES.contains(&stored.event.kind.as_str())
+    };
+    events.iter().rev().find(moves).is_some_and(|stored| {
+        stored.event.kind == "agent.asked"
+            && stored.event.source == "system"
+            && text_of(stored, "reason") == Some(INTERRUPTED)
+    })
 }
 
 /// The line of a failed subtask: why, and what the parent can do.

@@ -90,6 +90,23 @@ async fn a_cancelled_subtask_frees_its_place_and_takes_no_more_messages() {
     assert_eq!(late.0, 409);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_names_the_open_tasks_that_depend_on_the_subtask() {
+    let d = three_tasks("subtask-cancel-stuck").await;
+    let parent = d.agent_token("T-0001");
+    let next = json!({ "title": "Next", "parentId": "T-0001", "dependsOn": ["T-0003"] });
+    assert_eq!(post(&d, "/tasks", &parent, &next).await.0, 201);
+
+    let (status, answer) = post(&d, "/tasks/T-0003/cancel", &parent, &json!({})).await;
+
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(
+        answer["next"],
+        "T-0004 waits for T-0003 and will not start: cancel it and create it again without \
+         T-0003."
+    );
+}
+
 /// The owner cancels a task of their own in the app, not here.
 #[tokio::test(flavor = "multi_thread")]
 async fn cancel_refuses_a_task_with_no_parent() {

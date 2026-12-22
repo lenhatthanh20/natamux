@@ -233,6 +233,8 @@ See [Status icons](/docs/guides/status-icons/) for every icon and what to do abo
 
 A task needs you when it is in Needs input, In review, Failed or Blocked state, or when it is running but has shown no sign of life for 10 minutes (it shows as quiet).
 
+A task with an open pull request also needs you when a check fails, the pull request conflicts with its base branch, or a reviewer asked for changes. This counts only while no agent is at work on the task: at **Release**, in the Idle or In review state, when the task is done, or when it is ready and has no agent (**No agent, a plain terminal**). While an agent works, or the next stage is about to start, only the pull request text shows the problem. The row in the sidebar says **Checks fail**, **Conflicts** or **Changes requested** in place of the age. The task stays in the list until the pull request is fixed, merged or closed. The phone page does not list it for this reason.
+
 - In the status bar, a count ("2 need you" in its tooltip) shows them. Click it to open a palette of those tasks, tasks without a workspace too. It ignores the filter.
 - In the sidebar, a task that waits on you, failed or is blocked is a tinted card with the agent's question. See [Sidebar](#sidebar).
 
@@ -254,6 +256,7 @@ When a task starts to wait for you, or is done, while the app is not in front, m
 
 - The title is the task title.
 - The first line says what happened, at which stage, and in which terminal: **Needs your input at Spec · Terminal 5**, **Spec waits for your approval**, **Failed at Build**, **Blocked at Plan** or **Done**.
+- For a pull request, the first line names what is wrong: **Pull request #12: checks fail, conflicts**. It comes once per commit, so a check that you run again does not notify twice.
 - The second line is the task id and its project, such as `T-0003 · storefront`.
 
 To get them also while you use the app, even for the task you have open, turn on **Always notify** in **Settings → General**.
@@ -265,6 +268,36 @@ An agent that ends its turn with a report, not a question, also notifies: **Fini
 Click it to bring the app forward and open the task on the terminal it names. A newer notification of the same terminal replaces the older one.
 
 The app icon in the Dock shows how many tasks need you, plus idle tasks whose finished turn you have not opened yet, also with **Notify me** off. **(N) Natamux** in the window title counts only the tasks that need you. The count goes away when nothing waits.
+
+### Run your own command
+
+To hear of a task away from the computer, let Natamux run a command of yours, such as a script that sends a message to your phone. Type it in **Settings → General → Run a command when a task needs you**. It saves when you press Enter or leave the field. **Test** runs it now with a made-up task and says whether it worked.
+
+The command runs each time a task starts to wait for you, an agent ends its turn, a task is done, or a pull request needs you. It also runs while you use the app and with **Notify me** off. Background results count only with **Notify when a background result arrives** on. It reads one line of JSON on stdin:
+
+```json
+{"task":"T-42","state":"needs-input","stage":"spec","reason":"Needs your input at Spec"}
+```
+
+| Field | Value |
+|---|---|
+| `task` | The task id |
+| `state` | `needs-input`, `review`, `failed`, `blocked`, `idle` (the agent ended its turn) or `done`. For a background result or a pull request, the state the task has, such as `ready` |
+| `stage` | The stage id, or `null` when no stage is named, as for a done task or a pull request |
+| `reason` | What happened, in the words of the notification |
+
+An example for macOS and Linux that sends the line to a topic on [ntfy](https://ntfy.sh). Anyone who knows the topic name can read it, so pick one that is hard to guess. Save it as `~/bin/needs-me.sh`, run `chmod +x ~/bin/needs-me.sh`, and type `~/bin/needs-me.sh` in the field:
+
+```sh
+#!/bin/sh
+curl -fsS --data-binary @- https://ntfy.sh/your-topic
+```
+
+- The task title is not in the JSON. What your command sends leaves your machine, so the title leaves only when your script looks it up and sends it.
+- It runs with `sh` (`cmd.exe` on Windows), in your home folder, with the `PATH` of your login shell (on Windows, the one the app has). After 10 seconds Natamux stops it.
+- It only observes: its output and exit code change nothing in a task. The reason of a failed run goes to `logs/app.log`.
+- The command is a setting of the app on this computer. Natamux never reads it from a repository. It is kept as plain text, so put a password in the script, not in the field.
+- In Strict mode it does not run.
 
 ## Repositories
 
@@ -293,7 +326,7 @@ Run **Import GitHub issues** in the command palette to turn open GitHub issues i
 
 **Settings** gathers the app-wide settings in one dialog. Open it with **Settings…** in the Account menu or `Mod+,`. Changes apply at once.
 
-- **General**: **Notify me**, **Always notify** and other notification switches, **Keep the Mac awake** (macOS), and **Updates** (the running version and **Check for updates automatically**, the same as the tick in the app menu). See [Desktop app](/docs/guides/desktop-app/#menu) and [Keep the Mac awake](/docs/guides/desktop-app/#keep-the-mac-awake).
+- **General**: **Notify me**, **Always notify** and other notification switches, [a command of your own](#run-your-own-command), **Keep the Mac awake** (macOS), and **Updates** (the running version and **Check for updates automatically**, the same as the tick in the app menu). See [Desktop app](/docs/guides/desktop-app/#menu) and [Keep the Mac awake](/docs/guides/desktop-app/#keep-the-mac-awake).
 - **Appearance**: **Theme**, **UI size** and **Terminal font**, the same as in the Account menu, and **Task ids in the sidebar**. **Light theme** and **Dark theme** pick the theme of each look, and **Theme** picks which look shows:
 
   | Look | Themes |
