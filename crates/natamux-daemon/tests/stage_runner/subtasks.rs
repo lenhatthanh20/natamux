@@ -2,11 +2,12 @@
 
 use natamux_daemon::stages::act::StageActionInput;
 use natamux_proto::stages::schema::{Gate, Stage, StageKind};
-use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 use natamux_stages::actions::StageAction;
 use serde_json::json;
 
 use crate::context::set_stages;
+use crate::shells_come_back::restart;
 use crate::{Fixture, run_git};
 
 /// The `beforeEach` of the group.
@@ -180,6 +181,64 @@ fn fails_the_stage_when_the_pull_fails() {
             .contains("Could not pull the work of the subtasks")
     );
     assert!(f.ptys().is_empty());
+}
+
+fn pr_is(f: &Fixture, id: &str, state: &str) {
+    let status = PullRequestStatus {
+        state: state.into(),
+        checks: "passing".into(),
+    };
+    f.tasks.record_pull_request_status(id, status).unwrap();
+    f.settle();
+}
+
+/// A waiting parent whose subtask is done with an open pull request, and
+/// `agents.waitForMergedSubtasks`.
+fn parent_with_an_unmerged_subtask(f: &Fixture, wait: bool) -> (Task, Task) {
+    f.settings.lock().unwrap().agents.wait_for_merged_subtasks = wait;
+    let (parent, child) = waiting_parent(f);
+    let url = json!({ "url": "https://github.com/o/r/pull/830" });
+    f.tasks.record_git(&child.id, "pr.opened", url).unwrap();
+    pr_is(f, &child.id, "open");
+    finish(f, &child.id);
+    (f.task(&parent.id), child)
+}
+
+#[test]
+fn an_unmerged_subtask_holds_the_next_stage_only_with_the_setting() {
+    let f = fixture();
+    let (parent, _) = parent_with_an_unmerged_subtask(&f, false);
+    assert_eq!(parent.state, TaskState::Running);
+
+    for end in ["merged", "closed"] {
+        let f = fixture();
+        let (parent, child) = parent_with_an_unmerged_subtask(&f, true);
+        assert_eq!(parent.state, TaskState::Draft);
+        assert!(f.ptys().is_empty());
+        pr_is(&f, &child.id, end);
+        assert_eq!(f.task(&parent.id).state, TaskState::Running, "{end}");
+    }
+}
+
+/// Regression test: a restart forgot that a ready stage waited for its subtasks, so it never
+/// started.
+#[test]
+fn a_ready_stage_waits_for_its_subtasks_again_after_a_restart() {
+    let mut f = fixture();
+    let (parent, child) = waiting_parent(&f);
+    f.apply(
+        &parent.id,
+        json!({ "source": "human", "type": "task.readied" }),
+    );
+    assert_eq!(f.task(&parent.id).state, TaskState::Ready);
+    restart(&mut f, &parent.id, &[]);
+    f.runner.run.resume_agents();
+    f.settle();
+    assert_eq!(f.task(&parent.id).state, TaskState::Ready);
+
+    finish(&f, &child.id);
+
+    assert_eq!(f.task(&parent.id).state, TaskState::Running);
 }
 
 /// T-0506 F3 (design 6.6): `task create --start` makes the workspace, then the agent does not

@@ -168,7 +168,7 @@ impl StageRun {
         // As the old list read: a failed read holds nothing back.
         let blockers = self.options.tasks.blockers(task).unwrap_or_default();
         let depends = !blockers.waiting_on.is_empty();
-        if depends || (!resumed && !blockers.open_subtasks.is_empty()) {
+        if depends || (!resumed && self.waits_for_subtasks(task, &blockers)) {
             self.state().waiting_for_tasks.insert(task.id.clone());
             // The list is gone after a restart, which waits again for a ready stage only: a
             // draft may be one that nobody started.
@@ -187,7 +187,7 @@ impl StageRun {
         let pull_error = if resumed {
             None
         } else {
-            self.pull_subtasks(workspace, blockers.merged_subtask)
+            self.pull_subtasks(workspace, blockers.done_subtask)
         };
         let head = current_head(workspace);
         let own = stage_agent(stage);
@@ -237,8 +237,8 @@ impl StageRun {
 
     /// Merged subtasks are in the remote copy of the task's branch: the stage goes on with them.
     /// Gives git's message when the pull fails.
-    fn pull_subtasks(&self, workspace: &Path, merged: bool) -> Option<String> {
-        if !merged {
+    fn pull_subtasks(&self, workspace: &Path, done: bool) -> Option<String> {
+        if !done {
             return None;
         }
         pull_fast_forward(workspace)

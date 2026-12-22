@@ -33,6 +33,22 @@ fn done_with_a_merged_pull_request() {
     );
 }
 
+/// Regression test: the line was the plain "done", as for merged work.
+#[test]
+fn done_with_an_open_pull_request() {
+    let mut task = subtask("T-0512", TaskState::Done);
+    task.pr = Some("https://github.com/o/r/pull/830".into());
+    task.pr_status = Some(PullRequestStatus {
+        state: "open".into(),
+        checks: "passing".into(),
+    });
+    assert_eq!(
+        notice_text(&task, &started()),
+        "Subtask T-0512 done, PR #830 is open (not merged yet), CI passing. Run natamux task show \
+         T-0512."
+    );
+}
+
 #[test]
 fn done_without_a_pull_request_and_without_a_summary() {
     let task = subtask("T-0512", TaskState::Done);

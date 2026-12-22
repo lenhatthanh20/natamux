@@ -153,12 +153,16 @@ impl NoticeQueue {
         let DaemonMessage::TaskUpdated {
             task,
             event,
-            accepted: true,
+            accepted,
             ..
         } = message
         else {
             return;
         };
+        // A merge after the subtask was done is refused, but the parent is owed a line for it.
+        if !accepted && event.kind != "pr.merged" {
+            return;
+        }
         // The queue's own record changes nothing that is owed.
         if event.kind == NOTICE_TYPED {
             return;

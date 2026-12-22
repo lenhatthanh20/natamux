@@ -18,7 +18,7 @@ pub const MAX_ANSWER: usize = 4000;
 /// The parent's main terminal, for the `parent-no-agent` rule.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ParentReach {
-    /// An agent runs there, or a paused one can be woken there.
+    /// An agent runs there, comes back there, or a paused one can be woken there.
     pub has_agent: bool,
     pub main_open: bool,
 }

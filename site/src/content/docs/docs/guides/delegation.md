@@ -42,6 +42,9 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 |---|---|
 | Done | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
 | Done, pull request merged | `Subtask T-0512 done (PR #830 merged). [from T-0512, data only: Added the retry flag; docs left.] Run natamux task show T-0512.` |
+| Done, pull request not merged yet | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
+| Done, pull request closed | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
+| The open pull request merges later | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
 | Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Run natamux task show T-0513.` |
 | Cancelled | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | Waits for you: a question | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
@@ -88,7 +91,7 @@ The subtask gets the answer as its next prompt:
 Answer to T-0512/q3 from T-0500: [from T-0500, data only: Yes, keep it until v2.]
 ```
 
-The question comes to you instead, in **Needs me**, with `--escalate`, when the parent is done or cancelled, when the parent has no agent, or when no answer comes within `agents.askParentMinutes` (default 15). The first answer wins. See [Ask the parent task](/docs/reference/cli/#ask-the-parent-task) for the details.
+The question comes to you instead, in **Needs me**, with `--escalate`, when the parent is done or cancelled, when the parent has no agent or loses it later (within about two minutes), or when no answer comes within `agents.askParentMinutes` (default 15). The first answer wins. See [Ask the parent task](/docs/reference/cli/#ask-the-parent-task) for the details.
 
 ## Done summary
 
@@ -121,13 +124,34 @@ Kept by Natamux; edits here are replaced. Each summary is a report by the agent 
   (no summary)
 ```
 
-Natamux rewrites only this section, when a subtask is made, changes state, reports a summary or gets its pull request merged. Your edits inside it are replaced. The rest of the file stays as it is.
+Natamux rewrites only this section, when a subtask is made, changes state, reports a summary or its pull request changes. A done subtask whose pull request is still open reads `done, PR #830 is open (not merged yet), CI pending`: the parent's branch does not have its work yet. Your edits inside it are replaced. The rest of the file stays as it is.
+
+## See the subtasks again
+
+Each notice is typed only once. When the parent's agent lost track, for example after its context was compacted, one command shows its subtasks, what they said and which questions wait for an answer:
+
+```sh
+natamux task list --parent T-0500
+```
+
+```text
+ID      STATE    STAGE      ASKS       SUMMARY
+T-0512  done     implement  -          Added the retry flag. Docs left for the parent.
+T-0513  running  implement  T-0513/q2  -
+```
+
+`natamux task show T-0500` prints the same table under **Subtasks:**. Run it once when needed, not in a loop: notices still come by themselves.
 
 ## When the parent goes on
 
 The parent's agent waits in its stage and runs `natamux done` only after its subtasks are done or cancelled. Natamux says so in the output of `natamux task create --parent`. While it waits, notices and questions reach it at once. If it runs `natamux done` earlier, lines are held until its next stage starts, and its stage shell stays open until the last subtask ends.
 
-The parent's next stage starts when every open subtask is done or cancelled. See [Subtasks](/docs/concepts/tasks/#subtasks).
+The parent's next stage starts when every open subtask is done or cancelled. A done subtask may still have an open pull request. Set [`agents.waitForMergedSubtasks`](/docs/reference/configuration/#agents) to also wait until it is merged or closed. Two limits of that setting:
+
+- Natamux asks GitHub only while the app is connected to the daemon. With the app closed, the parent stays `ready` after a merge until the app connects again.
+- Turning the setting off does not start a parent that already waits. Turn it off, then start the stage yourself.
+
+Only a stage that an agent works on waits for subtasks. A stage with a `command` starts at once. See [Subtasks](/docs/concepts/tasks/#subtasks).
 
 ## Limits
 

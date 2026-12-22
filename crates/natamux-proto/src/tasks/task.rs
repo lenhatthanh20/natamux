@@ -247,6 +247,15 @@ impl Task {
     pub fn pull_request_status(&self) -> Option<PullRequestStatus> {
         self.pr_status.clone()
     }
+
+    /// The task has a pull request that is not known to be merged or closed.
+    pub fn has_open_pull_request(&self) -> bool {
+        self.pr.is_some()
+            && self
+                .pr_status
+                .as_ref()
+                .is_none_or(|status| status.state == "open" || status.state == "draft")
+    }
 }
 
 /// The body of `POST /tasks`: only what the dashboard sends. Every other field takes its default.

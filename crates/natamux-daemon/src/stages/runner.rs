@@ -24,6 +24,7 @@ use crate::stages::ci_approval::{ci_branches_of, clean_ci_refs};
 use crate::stages::errors::{StageError, StageResult};
 use crate::stages::run::{EventInput, StageRun, StageRunOptions, Work, key, step_in};
 use crate::tasks::helpers::position_of;
+use crate::tasks::store::Blockers;
 use crate::terminals::limits::MAIN_TERMINAL;
 
 // Logged as a workspace.warning event, which shows its message.
@@ -93,6 +94,13 @@ impl StageRun {
                 accepted: true,
                 moved,
             } => self.on_updated(task, event, *moved == Some(true)),
+            // Refused for a done subtask, whose pull request the parent may wait for.
+            DaemonMessage::TaskUpdated { task, event, .. }
+                if task.parent_id.is_some()
+                    && matches!(event.kind.as_str(), "pr.merged" | "pr.closed") =>
+            {
+                self.start_waiting();
+            }
             _ => {}
         }
     }
@@ -235,6 +243,14 @@ impl StageRun {
         }
     }
 
+    /// Whether a new stage of the task waits for its subtasks: the open ones, and with
+    /// `agents.waitForMergedSubtasks` also the done ones whose pull request is open.
+    pub(super) fn waits_for_subtasks(&self, task: &Task, blockers: &Blockers) -> bool {
+        !blockers.open_subtasks.is_empty()
+            || (!blockers.unmerged_subtasks.is_empty()
+                && self.settings(task).agents.wait_for_merged_subtasks)
+    }
+
     /// Starts the stages that waited for other tasks, once those are done.
     fn start_waiting(&self) {
         if self.state().waiting_for_tasks.is_empty() {
@@ -245,9 +261,11 @@ impl StageRun {
             // A map lookup of the task and its subtasks: no copy of every task. A failed read
             // counts as no task, as the old list read did.
             let blockers = self.options.tasks.blockers_of(&id).unwrap_or_default();
-            let free = blockers
-                .as_ref()
-                .is_none_or(|held| held.waiting_on.is_empty() && held.open_subtasks.is_empty());
+            let free = blockers.as_ref().is_none_or(|held| {
+                let task = self.task(&id).ok();
+                held.waiting_on.is_empty()
+                    && task.is_some_and(|task| !self.waits_for_subtasks(&task, held))
+            });
             if free {
                 self.state().waiting_for_tasks.remove(&id);
                 self.close_kept_shells(&id);

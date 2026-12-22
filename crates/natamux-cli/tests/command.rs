@@ -214,9 +214,23 @@ fn lists_all_tasks() {
         ok(&["task", "list"]),
         Command::TaskList {
             state: None,
+            parent_id: None,
             json: false,
         }
     );
+}
+
+#[test]
+fn lists_the_subtasks_of_a_task() {
+    assert_eq!(
+        ok(&["task", "list", "--parent", "T-42", "--json"]),
+        Command::TaskList {
+            state: None,
+            parent_id: text("T-42"),
+            json: true,
+        }
+    );
+    fails_with(&["task", "list", "--parent", "42"], "not a task id");
 }
 
 #[test]

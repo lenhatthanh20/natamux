@@ -97,13 +97,9 @@ impl MainShells {
             }
             None => MAIN_TERMINAL.to_string(),
         };
-        let run = &self.stages.run;
-        let paused = self
-            .open_shells
-            .agent_of(parent_id, &terminal)
-            .is_some_and(|agent| run.paused_session(parent_id, &terminal, &agent).is_some());
         ParentReach {
-            has_agent: paused || run.agent_runs(parent_id, &terminal),
+            // Counts an agent that comes back after a daemon restart.
+            has_agent: self.agent_here(parent_id, &terminal) != AgentHere::None,
             main_open: self.terminals.is_open(parent_id, &terminal),
         }
     }

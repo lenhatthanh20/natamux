@@ -60,6 +60,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--agent <name>` | `task create`, `agent start` | The agent that works on the task, or the agent to start (default for `agent start`: `claude-code`; for `task create --start` with `--parent`: the parent's agent) |
 | `--depends-on <id>` | `task create`, `task edit` | A task that must finish first. Repeat for more |
 | `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks. Without `--repo`, it is in the project of the parent |
+| `--parent <id>` | `task list` | Only the subtasks of this task, with their stage, summary and the ids of their unanswered questions |
 | `--start` | `task create` | Make the task's workspace and start its agent at once. A subtask starts from the parent's branch. Without `--parent`, `--agent` is required. If the start fails, the task stays and the error says how to start it |
 | `--stages <ids>` | `task create` | Only these steps of the project, in project order, such as `implement,review`. A group or branch id takes the whole group or branch. The id of a stage inside a group or branch takes only that stage |
 | `--key <text>` | `task create --parent` | A name of your own for the subtask, 1 to 100 characters. While that subtask is open, the same call again gives it back and makes no second one. Another title with that key is refused |
@@ -102,6 +103,7 @@ natamux task create "Part A" --parent T-42
 natamux task create "Part B" --parent T-42 --start --stages implement,review
 natamux task create "ABC-12: Fix the login bug"
 natamux task list --state running
+natamux task list --parent T-42
 natamux task show T-42
 natamux task edit T-42 --title "Fix the login redirect" --label auth
 natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
@@ -122,7 +124,7 @@ natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
 - With `--key`, a subtask that was already started is not started again: the command prints its state.
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.
 - `task edit` needs at least one of `--title`, `--description`, `--priority`, `--label` or `--depends-on`.
-- `task show` without an id shows the task of this terminal (`NATAMUX_TASK_ID`).
+- `task show` without an id shows the task of this terminal (`NATAMUX_TASK_ID`). A subtask shows its **Parent**, and a parent ends with a **Subtasks** table: the same as `task list --parent`.
 - `task link` needs `--issue` and `--url`.
 
 ## agent start
@@ -164,7 +166,8 @@ natamux reply T-0512/q3 "Use the REST API."
 - The question comes to you (the subtask moves to needs input) when:
   - you pass `--escalate`;
   - the parent task is done or cancelled;
-  - the parent has no agent, and none can come back in its first terminal;
+  - the parent has no agent, and none can come back in its terminal;
+  - the parent's agent goes away later, for example after a crash, and is still gone a minute later;
   - no answer comes within `agents.askParentMinutes` (default 15, see [Configuration](/docs/reference/configuration/#agents)).
 - `reply` answers from the parent's agent or from you, and prints `Answered T-0512/q3. Sent; typed at its next idle.` The first answer wins: a later `reply` sends nothing and says who answered. Typing the answer in the subtask's terminal also counts, once the question came to you.
 - A task without a parent cannot ask one: use `natamux ask`.
@@ -293,7 +296,7 @@ natamux hook copilot agentStop
 
 ## JSON output
 
-Add `--json` to print JSON. Tasks come as task objects, `task list` as an array, `events` as an array of stored events, `event` and `ask` as `{ task, accepted }`, `workspace remove` as `{ task, branchDeleted }`. `task create --parent` and `reply` add a `next` field when there is a next step for the agent.
+Add `--json` to print JSON. Tasks come as task objects, `task list` as an array (with `--parent`, each task also has `openQuestions`), `events` as an array of stored events, `event` and `ask` as `{ task, accepted }`, `workspace remove` as `{ task, branchDeleted }`. `task create --parent` and `reply` add a `next` field when there is a next step for the agent.
 
 ```sh
 natamux task list --json
