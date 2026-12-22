@@ -7,9 +7,12 @@ use std::collections::{BTreeMap, HashSet};
 use natamux_core::js::parse_iso_millis;
 use natamux_proto::events::task_event::{RECORD_ONLY_EVENT_TYPES, StoredEvent};
 use natamux_proto::stages::capabilities::stage_name_of_id;
+use natamux_proto::stages::position::step_to_run;
+use natamux_proto::stages::schema::{StageKind, Step};
 use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::Value;
 
+use crate::actions::lane_state;
 use crate::ci::stages_waiting_for_ci;
 use crate::notices::{Owed, Piece, last_pairs, open_questions};
 
@@ -158,6 +161,18 @@ fn quiet_minutes(
     let held = background.is_some_and(|since| clock.minutes_since(since) < HOLD_MINUTES);
     let stalled = minutes >= after && !held && stages_waiting_for_ci(events).is_empty();
     stalled.then_some(minutes)
+}
+
+/// Whether a command stage of the subtask runs now. Its command tells its own end, and may print
+/// nothing, or in a terminal that is not watched, for long.
+pub fn runs_command(task: &Task, steps: &[Step]) -> bool {
+    step_to_run(steps, &task.stage).is_some_and(|step| {
+        step.stages().into_iter().any(|stage| {
+            stage.kind == StageKind::Testing
+                && stage.command.is_some()
+                && lane_state(task, &step, &stage.id) == TaskState::Running
+        })
+    })
 }
 
 /// The parents of the open subtasks whose project wants a stall notice.

@@ -13,7 +13,7 @@ use natamux_proto::terminals::text::plain_text;
 use serde_json::{Value, json};
 
 use crate::data_frame::data_frame;
-use crate::notice_pieces::{cancelled_by_parent, cut, failed_text, framed, of_kind, text_of};
+use crate::notice_pieces::{asked_text, cancelled_by_parent, cut, failed_text, of_kind, text_of};
 use crate::subtasks_section::{pr_name, pr_note};
 
 pub const NOTICE_TYPED: &str = "notice.typed";
@@ -346,7 +346,7 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
             let question = events
                 .iter()
                 .rev()
-                .find_map(|stored| Some(framed(id, stored, &stored.event.question()?)));
+                .find_map(|stored| asked_text(id, stored));
             let what = match wait_reason(Some(events)) {
                 WaitReason::CheckFailed { reasons } => match reasons.first() {
                     Some(first) => format!("checks failed twice ({})", check_reason(id, first)),

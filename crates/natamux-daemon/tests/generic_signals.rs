@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 use natamux_core::js::parse_iso_millis;
 use natamux_daemon::agents::generic_signals::GenericSignals;
 use natamux_daemon::agents::hook_service::{HookOptions, HookService, NoStages};
+use natamux_daemon::agents::parent_verbs::{note_start, tell};
 use natamux_daemon::agents::runner::AgentLaunch;
 use natamux_daemon::shared::event_bus::EventBus;
 use natamux_daemon::shared::jobs::Clock;
@@ -330,6 +331,32 @@ fn fails_the_task_with_what_the_shell_said() {
     }
 }
 
+/// Regression test: what the parent did right after the launch read as a sign of life of the
+/// subtask's agent, so a start that failed was never told.
+#[test]
+fn a_start_and_a_message_of_the_parent_do_not_hide_an_agent_that_did_not_start() {
+    let f = Fixture::new();
+    let parent = f.running_task(Some("claude-code"));
+    let input = json!({ "title": "Part A", "agent": "codex", "parentId": parent.id });
+    let child = f.tasks.create_task(Some(&input), &[], true).unwrap();
+    f.apply(
+        &child.id,
+        json!({ "source": "human", "type": "task.readied" }),
+    );
+    f.apply(
+        &child.id,
+        json!({ "source": "agent", "type": "agent.started" }),
+    );
+    launch_as(&f, &child.id, "codex", "codex", false);
+    note_start(&f.tasks, &child.id, "codex", &parent.id);
+    tell(&f.tasks, &child.id, "Use userId.", Some(&parent.id)).unwrap();
+
+    f.output(&child.id, "1", "zsh: command not found: codex\r\n");
+
+    assert_eq!(f.task(&child.id).state, TaskState::Failed);
+    assert_eq!(last_event(&f, &child.id).kind, "agent.failed");
+}
+
 #[test]
 fn a_command_not_found_line_after_an_agent_event_fails_nothing() {
     let f = Fixture::new();
@@ -393,6 +420,7 @@ fn moves_the_task_to_needs_input_when_the_agent_asks_to_sign_in() {
     assert_eq!(asked.kind, "agent.asked");
     assert_eq!(asked.payload["reason"], "sign in");
     assert_eq!(asked.payload["terminal"], "1");
+    assert_eq!(asked.payload["quote"], "Not logged in · Please run /login");
     let message = asked.payload["message"].as_str().unwrap();
     assert!(
         message.contains("\"Not logged in · Please run /login\""),

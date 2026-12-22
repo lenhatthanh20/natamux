@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use natamux_agents::hook_files::WorkspaceHooks;
 use natamux_agents::trust::trust_paths;
+use natamux_daemon::agents::parent_verbs::note_start;
 use natamux_daemon::agents::runner::{AgentRunner, AgentRunnerOptions};
 use natamux_daemon::stages::launcher::GO_ON_PROMPT;
 use natamux_daemon::stages::run::StageRunOptions;
@@ -305,6 +306,27 @@ fn asks_the_agent_that_still_runs_to_go_on() {
     let text = pty.written()[written..].concat();
     assert_eq!(text.matches(&format!("\x1b[200~{GO_ON_PROMPT}")).count(), 1);
     assert!(!text.contains("agent-launch-"));
+}
+
+/// Regression test: a start by the parent read as the last thing the subtask's agent did, so the
+/// next one typed nothing.
+#[test]
+fn asks_the_agent_to_go_on_after_a_note_of_the_parent() {
+    let f = Fixture::new();
+    let task = failed_spec(&f);
+    let pty = f.ptys().pop().unwrap();
+    pty.set_program(Some("node"));
+    note_start(&f.tasks, &task.id, "claude-code", "T-0500");
+    let written = pty.written().len();
+
+    f.runner
+        .run
+        .start_by_hand(&task.id, "claude-code", None, None)
+        .unwrap();
+    f.settle();
+
+    let text = pty.written()[written..].concat();
+    assert_eq!(text.matches(&format!("\x1b[200~{GO_ON_PROMPT}")).count(), 1);
 }
 
 // A quick double click sends it twice.

@@ -109,6 +109,9 @@ impl Worker {
                 launch,
                 line,
             } => {
+                // One space between words, as in the question that the notice reads.
+                let words: Vec<&str> = line.split_whitespace().collect();
+                let line = quoted(&redact_text(&words.join(" ")));
                 let message = format!(
                     "{} asks you to sign in: \"{line}\". Sign in in {}. If the agent then lost \
                      the prompt, send it again.",
@@ -123,6 +126,7 @@ impl Worker {
                         "payload": {
                             "reason": "sign in",
                             "message": message,
+                            "quote": line,
                             "terminal": launch.terminal,
                         },
                     }),

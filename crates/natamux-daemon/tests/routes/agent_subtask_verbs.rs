@@ -33,6 +33,8 @@ async fn a_message_is_logged_with_who_sent_it() {
     let sent = post(&d, path, &parent, &json!({ "text": " Use userId. " })).await;
     assert_eq!(sent, (201, json!({ "queued": true })));
     let event = last_event(&d, "task.messaged").await;
+    // `agent` would read as a sign of life of the subtask's own agent.
+    assert_eq!(event["source"], "system");
     assert_eq!(
         event["payload"],
         json!({ "text": "Use userId.", "by": "parent", "from": "T-0001" })

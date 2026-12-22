@@ -99,8 +99,13 @@ pub fn event_sentence(kind: &str) -> Option<&'static str> {
 /// A CI send back can go to the stage it came from, so "an earlier stage" would be wrong for it.
 /// An event that chose a path of a branch ends with "-> <path name>"; without a name the id is
 /// shown. A kind with no sentence reads as its own name.
-pub fn describe_event(kind: &str, payload: &Map<String, Value>, path_names: &PathNames) -> String {
-    if let Some(sentence) = delegation_sentence(kind, payload) {
+pub fn describe_event(
+    kind: &str,
+    source: &str,
+    payload: &Map<String, Value>,
+    path_names: &PathNames,
+) -> String {
+    if let Some(sentence) = delegation_sentence(kind, source, payload) {
         return sentence;
     }
     if kind == "agent.paused"
@@ -135,7 +140,7 @@ pub fn describe_event(kind: &str, payload: &Map<String, Value>, path_names: &Pat
 
 /// The sentences of the events between a subtask and its parent name the question or the message,
 /// or who acted.
-fn delegation_sentence(kind: &str, payload: &Map<String, Value>) -> Option<String> {
+fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -> Option<String> {
     let text = |key: &str| payload.get(key).and_then(Value::as_str);
     match kind {
         "question.asked" => Some(format!("Asked the parent: {}", text("message")?)),
@@ -159,7 +164,10 @@ fn delegation_sentence(kind: &str, payload: &Map<String, Value>) -> Option<Strin
             };
             Some(format!("Message from {by}: {}", text("text")?))
         }
-        "task.cancelled" if text("by") == Some("parent") => Some("Cancelled by the parent".into()),
+        // An agent that cancels its own task may send any `by`.
+        "task.cancelled" if source != "agent" && text("by") == Some("parent") => {
+            Some("Cancelled by the parent".into())
+        }
         _ => None,
     }
 }
@@ -284,7 +292,7 @@ pub fn group_events<'a>(
         let event = &stored.event;
         let actor = actor_of(&event.source);
         let detail = detail_of(event);
-        let sentence = describe_event(&event.kind, &event.payload, path_names);
+        let sentence = describe_event(&event.kind, &event.source, &event.payload, path_names);
         match lines.last_mut() {
             Some(last)
                 if last.sentence == sentence

@@ -378,9 +378,8 @@ impl StageRun {
     /// Whether a start by hand waits for the setup script to end.
     pub fn waits_for_setup(&self, task_id: &str) -> bool {
         let all = self.setups.lock();
-        all.get(task_id).is_some_and(|setup| {
-            setup.start.is_some() && !matches!(setup.phase, Phase::Failed(_))
-        })
+        all.get(task_id)
+            .is_some_and(|setup| setup.start.is_some() && !matches!(setup.phase, Phase::Failed(_)))
     }
 
     /// The agent a person picked before the script failed: Resume starts that one.

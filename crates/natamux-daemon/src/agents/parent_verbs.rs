@@ -10,6 +10,12 @@ use crate::agents::question_rules::{MAX_ANSWER, QuestionError, checked};
 use crate::tasks::errors::{TaskError, TaskResult};
 use crate::tasks::service::TaskService;
 
+/// The source of an action. A parent's is the daemon's, never `agent`: in the subtask's log that is
+/// its own agent, and reads as a sign of life of it.
+fn source_of(parent: Option<&str>) -> &'static str {
+    if parent.is_some() { "system" } else { "human" }
+}
+
 /// `by` and `from` of an action. `parent`: the parent whose agent acts; None: the owner.
 fn signed(mut payload: Value, parent: Option<&str>) -> Value {
     match parent {
@@ -34,8 +40,7 @@ fn check_open_subtask(tasks: &TaskService, id: &str) -> TaskResult<()> {
     Ok(())
 }
 
-/// `POST /tasks/:id/tell`: the typing queue types the message at the subtask's next idle. A note,
-/// so it does not look like a sign of life of the subtask.
+/// `POST /tasks/:id/tell`: the typing queue types the message at the subtask's next idle.
 pub fn tell(
     tasks: &TaskService,
     id: &str,
@@ -44,18 +49,17 @@ pub fn tell(
 ) -> Result<(), QuestionError> {
     let text = checked(text, "text", MAX_ANSWER)?;
     check_open_subtask(tasks, id)?;
-    let source = if parent.is_some() { "agent" } else { "human" };
     let payload = signed(json!({ "text": text }), parent);
-    tasks.record_note(id, MESSAGED, payload, source)?;
+    tasks.record_note(id, MESSAGED, payload, source_of(parent))?;
     Ok(())
 }
 
-/// `POST /tasks/:id/cancel`. The source of a parent's cancel is the daemon: an agent may send
-/// `task.cancelled` for its own task, and the notice to its parent must tell the two apart.
+/// `POST /tasks/:id/cancel`. An agent may send `task.cancelled` for its own task: its source tells
+/// the two apart in the notice to the parent.
 pub fn cancel(tasks: &TaskService, id: &str, parent: Option<&str>) -> TaskResult<Task> {
     check_open_subtask(tasks, id)?;
     let input = json!({
-        "source": if parent.is_some() { "system" } else { "human" },
+        "source": source_of(parent),
         "type": "task.cancelled",
         "payload": signed(json!({}), parent),
     });
@@ -68,8 +72,9 @@ pub fn cancel(tasks: &TaskService, id: &str, parent: Option<&str>) -> TaskResult
 
 /// Logs that the parent's agent started the agent of the subtask, for the first time or again.
 pub fn note_start(tasks: &TaskService, id: &str, agent: &str, parent: &str) {
-    let payload = signed(json!({ "agent": agent }), Some(parent));
-    if let Err(error) = tasks.record_note(id, "subtask.started", payload, "agent") {
+    let by = Some(parent);
+    let payload = signed(json!({ "agent": agent }), by);
+    if let Err(error) = tasks.record_note(id, "subtask.started", payload, source_of(by)) {
         eprintln!("The start of {id} by {parent} is not logged: {error}");
     }
 }

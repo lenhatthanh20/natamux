@@ -179,3 +179,27 @@ fn only_parents_of_open_subtasks_with_a_setting_are_checked() {
     let parents = parents_to_check(&tasks, &settings);
     assert_eq!(parents, HashSet::from(["T-0500".to_string()]));
 }
+
+#[test]
+fn a_command_stage_that_runs_is_found_alone_and_in_a_group() {
+    let steps: Vec<Step> = serde_json::from_value(json!([
+        { "id": "implement", "kind": "agent", "gate": "auto" },
+        { "id": "testing", "kind": "testing", "gate": "auto", "command": "make test" },
+        { "id": "checks", "parallel": [
+            { "id": "lint", "kind": "testing", "gate": "auto", "command": "make lint" },
+            { "id": "docs", "kind": "agent", "gate": "auto" },
+        ] },
+    ]))
+    .unwrap();
+    let at = |stage: &str, lint: &str| {
+        let mut task = at_work(TaskState::Running);
+        task.stage = stage.into();
+        task.lanes.insert("lint".into(), json!(lint));
+        task.lanes.insert("docs".into(), json!("running"));
+        runs_command(&task, &steps)
+    };
+    assert!(!at("implement", "running"));
+    assert!(at("testing", "done"));
+    assert!(at("checks", "running"));
+    assert!(!at("checks", "done"));
+}

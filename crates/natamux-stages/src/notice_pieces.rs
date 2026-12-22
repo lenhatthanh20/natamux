@@ -40,7 +40,7 @@ fn cut_to(text: &str, most: usize) -> String {
 
 /// The text of a subtask's event: in the data frame, unless the daemon or the owner wrote it. An
 /// escalated question comes from the daemon, but in the agent's words.
-pub(crate) fn framed(id: &str, stored: &StoredEvent, text: &str) -> String {
+fn framed(id: &str, stored: &StoredEvent, text: &str) -> String {
     if stored.event.source == "agent" || text_of(stored, "questionId").is_some() {
         data_frame(id, text)
     } else {
@@ -48,12 +48,21 @@ pub(crate) fn framed(id: &str, stored: &StoredEvent, text: &str) -> String {
     }
 }
 
-/// Whether the parent itself cancelled the subtask: it needs no line about that.
+/// What a subtask asked the owner. The daemon's words about a sign-in quote the terminal.
+pub(crate) fn asked_text(id: &str, stored: &StoredEvent) -> Option<String> {
+    let question = stored.event.question()?;
+    Some(with_quote(id, stored, &question).unwrap_or_else(|| framed(id, stored, &question)))
+}
+
+/// Whether the parent itself cancelled the subtask: it needs no line about that. The source tells
+/// it from a cancel by the subtask's agent, which may send any `by`.
 pub(crate) fn cancelled_by_parent(events: &[StoredEvent]) -> bool {
     of_kind(events, "task.cancelled")
         .filter(|stored| stored.accepted)
         .last()
-        .is_some_and(|stored| text_of(stored, "by") == Some("parent"))
+        .is_some_and(|stored| {
+            stored.event.source == "system" && text_of(stored, "by") == Some("parent")
+        })
 }
 
 /// The line of a failed subtask: why, and what the parent can do.
@@ -79,10 +88,8 @@ pub(crate) fn failed_text(task: &Task, events: &[StoredEvent]) -> String {
 /// `: <reason>`, and the last line of the agent's terminal when the reason does not quote it.
 fn cause_of(id: &str, stored: &StoredEvent) -> String {
     let reason = stored.event.failure_reason();
-    if let (Some(reason), Some(quote)) = (reason, text_of(stored, "quote"))
-        && let Some((before, after)) = reason.split_once(&format!("\"{quote}\""))
-    {
-        return format!(": {}", quoting(id, before, quote, after));
+    if let Some(text) = reason.and_then(|reason| with_quote(id, stored, reason)) {
+        return format!(": {text}");
     }
     let reason = reason.map_or(String::new(), |reason| {
         format!(": {}", framed(id, stored, &cut(reason)))
@@ -97,7 +104,17 @@ fn cause_of(id: &str, stored: &StoredEvent) -> String {
     format!("{reason}{last}")
 }
 
-/// A reason of the daemon with a line of the terminal in it. That line may hold any text, so it
+/// A text of the daemon with the `quote` of its event in the data frame. None: the event quotes
+/// nothing, or an agent sent it, and then all its text goes into the frame.
+fn with_quote(id: &str, stored: &StoredEvent, text: &str) -> Option<String> {
+    let quote = text_of(stored, "quote").filter(|_| stored.event.source != "agent")?;
+    Some(match text.split_once(&format!("\"{quote}\"")) {
+        Some((before, after)) => quoting(id, before, quote, after),
+        None => data_frame(id, &cut(text)),
+    })
+}
+
+/// A text of the daemon with a line of the terminal in it. That line may hold any text, so it
 /// goes into the data frame. What does not fit in the cap goes, the advice after the quote first.
 fn quoting(id: &str, before: &str, quote: &str, after: &str) -> String {
     let room = MAX_PIECE_CHARS.saturating_sub(before.chars().count());

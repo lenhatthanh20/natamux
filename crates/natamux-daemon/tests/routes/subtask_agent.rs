@@ -22,6 +22,11 @@ async fn start_child(d: &TestDaemon) -> (u16, Value) {
         .await
 }
 
+/// Waits for the work that the stage runner does on its own threads.
+fn settle(d: &TestDaemon) {
+    tokio::task::block_in_place(|| d.daemon.state.stages.settle());
+}
+
 async fn task(d: &TestDaemon, id: &str) -> Value {
     let (_, body) = d
         .call(Method::GET, &format!("/tasks/{id}"), Some(TOKEN))
@@ -110,13 +115,18 @@ async fn starts_the_branch_of_a_subtask_from_the_branch_of_its_parent() {
 async fn the_parent_starts_a_failed_subtask_again() {
     let d = git_daemon("subtask-retry").await;
     with_subtask(&d).await;
+    // It starts the stage in the new workspace, so that the stage can fail.
+    d.start_runner();
     let (status, answer) = start_child(&d).await;
     assert_eq!(status, 200, "{answer}");
+    settle(&d);
+    assert_eq!(task(&d, "T-0002").await["state"], "running");
     let workspace = answer["task"]["workspace"].clone();
     let failed = json!({ "source": "system", "type": "agent.failed", "payload": {
         "reason": "The agent did not start", "terminal": "1",
     } });
     let (_, answer) = d.post("/tasks/T-0002/events", &failed).await;
+    assert_eq!(answer["accepted"], true, "{answer}");
     assert_eq!(answer["task"]["state"], "failed", "{answer}");
 
     let parent = d.agent_token("T-0001");
@@ -126,6 +136,7 @@ async fn the_parent_starts_a_failed_subtask_again() {
         .await;
 
     assert_eq!(status, 200, "{answer}");
+    settle(&d);
     let after = task(&d, "T-0002").await;
     assert_eq!(after["state"], "running");
     assert_eq!(after["workspace"], workspace);
@@ -138,6 +149,7 @@ async fn the_parent_starts_a_failed_subtask_again() {
         .collect();
     // The owner's own start before it has no such line.
     assert_eq!(started.len(), 1);
+    assert_eq!(started[0]["event"]["source"], "system");
     assert_eq!(
         started[0]["event"]["payload"],
         json!({ "agent": "claude-code", "by": "parent", "from": "T-0001" })

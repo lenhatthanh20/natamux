@@ -99,7 +99,9 @@ async fn open_subtasks<T: Transport>(
     let mut subtasks = client.list_subtasks(parent, None).await?;
     subtasks.retain(|task| !task.state.is_finished());
     if subtasks.is_empty() {
-        return Err(format!("{parent} has no open subtask, so nothing was sent."));
+        return Err(format!(
+            "{parent} has no open subtask, so nothing was sent."
+        ));
     }
     Ok(subtasks.into_iter().map(|task| task.id).collect())
 }

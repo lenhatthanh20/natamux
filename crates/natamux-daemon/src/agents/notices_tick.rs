@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::task::Task;
-use natamux_stages::notice_stalls::{StallClock, StallSettings, add_stalls, parents_to_check};
+use natamux_stages::notice_stalls::{
+    StallClock, StallSettings, add_stalls, parents_to_check, runs_command,
+};
 use natamux_stages::notices::Owed;
 
 use super::NoticeQueue;
@@ -30,10 +32,14 @@ impl Stalls {
             minute_ms,
             now: system_clock(),
             settings_of: Arc::new(move |task: &Task| {
-                let agents = repos.settings_of(task.repo.as_deref()).agents;
+                let settings = repos.settings_of(task.repo.as_deref());
+                let agents = &settings.agents;
+                let command = runs_command(task, &settings.stages);
                 StallSettings {
                     idle_minutes: agents.subtask_idle_minutes.filter(|minutes| *minutes > 0),
-                    quiet_minutes: agents.subtask_quiet_minutes.filter(|minutes| *minutes > 0),
+                    quiet_minutes: agents
+                        .subtask_quiet_minutes
+                        .filter(|minutes| *minutes > 0 && !command),
                     review: agents.subtask_review_notice,
                 }
             }),

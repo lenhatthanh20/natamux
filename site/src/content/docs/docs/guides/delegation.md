@@ -77,7 +77,7 @@ Natamux can also tell the parent's agent about a subtask that did not end but ma
 |---|---|
 | `subtaskIdleMinutes` | The subtask ended its turn this many minutes ago without `natamux done`. Not while it waits for an answer of the parent |
 | `subtaskReviewNotice` | The subtask waits for your review |
-| `subtaskQuietMinutes` | The subtask runs, but gave no sign of life for this many minutes |
+| `subtaskQuietMinutes` | The subtask runs, but gave no sign of life for this many minutes. Not while a command stage runs or CI is awaited. For an agent without hooks, only output in Terminal 1 counts |
 
 Each line says that it is not confirmed and names the next command:
 

@@ -278,12 +278,14 @@ by the owner in the `agents` settings of the subtask's project:
 |---|---|
 | `subtaskIdleMinutes` | The subtask is `idle`, its newest event is `agent.finished`, and that is this long ago. Not while a question to the parent is open. |
 | `subtaskReviewNotice` | The subtask is in `review`. |
-| `subtaskQuietMinutes` | The subtask is `running` and `updated_at` is this long ago. Not while a stage waits for CI. |
+| `subtaskQuietMinutes` | The subtask is `running` and `updated_at` is this long ago. Not while a stage waits for CI or a command stage runs. |
 
 - They are guesses, so each text says "not confirmed" and names the next command.
 - **Once per stretch.** The stretch is the `seq` of the newest accepted event that moves the task,
   `agent.waiting` left out. The pair in `notice.typed` keeps it as `stalled`, so a restart repeats
   nothing, and only a new turn arms the notice again.
+- **Sign of life.** `updated_at` moves on each hook of an agent, and on output in Terminal 1. An agent
+  without hooks in another terminal shows none while it prints.
 - **Background work.** Open background work (`background_since`) and a scheduled prompt hold the
   notice, for one hour at most.
 - No event comes when time passes, so the queue tries the parents of such subtasks once a minute
@@ -525,6 +527,8 @@ task, the subtask itself and a finished subtask are refused.
 | `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place | `subtask.started` `{ by, from, agent }` |
 
 - `by` is `parent` or `owner`, from the token, never from the body. `from` is the parent's id.
+- The source of a parent's event is `system`. `agent` in this log is the subtask's own agent: it would
+  hide that the agent did not start.
 - The scope is `Scope::ChildOnly`: a direct subtask, never the own task. `subtask.tell` and
   `subtask.cancel` are in `OPT_IN`, like `subtask.start`. `DELETE` stays denied.
 - The daemon never starts a failed subtask again by itself: the parent decides.
