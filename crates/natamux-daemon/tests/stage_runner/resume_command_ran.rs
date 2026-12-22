@@ -370,9 +370,8 @@ fn starts_a_held_draft_after_a_restart_only_when_it_was_asked_to_start() {
     f.set_stages(json!([{ "id": "implement", "kind": "agent", "gate": "manual" }]));
     let first = f.created(json!({ "title": "Schema" }));
     let held = |title: &str| {
-        let made = f.created(
-            json!({ "title": title, "agent": "claude-code", "dependsOn": [first.id] }),
-        );
+        let made =
+            f.created(json!({ "title": title, "agent": "claude-code", "dependsOn": [first.id] }));
         f.with_workspace(&made.id)
     };
     let (asked, draft) = (held("Export tasks"), held("Later"));
