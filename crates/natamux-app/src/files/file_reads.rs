@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 
 use gpui::{App, Context, Global};
+use natamux_proto::workspaces::changes::ChangeScope;
 use natamux_proto::workspaces::files::TreeEntry;
 use natamux_proto::workspaces::workspace::ChangeEntry;
 
@@ -137,7 +138,7 @@ impl FileTree {
         let Some(source) = self.dashboard.read(cx).source().cloned() else {
             return;
         };
-        let answer = source.read_changes(&self.task_id, fresh);
+        let answer = source.read_changes(&self.task_id, ChangeScope::Uncommitted, fresh);
         cx.spawn(async move |tree, cx| {
             // A failed read keeps the marks shown.
             if let Ok(changes) = answer.await {

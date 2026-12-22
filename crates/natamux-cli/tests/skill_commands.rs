@@ -63,21 +63,22 @@ fn an_agent_is_told_to_make_subtasks_only() {
     }
 }
 
-/// The words of each command line in `text`, as a shell reads them: double quotes hold spaces
-/// and line breaks.
+/// The words of each command line in `text`, as a shell reads them: quotes hold spaces, line
+/// breaks and the other kind of quote.
 fn command_lines(text: &str) -> Vec<Vec<String>> {
     let mut lines = vec![vec![String::new()]];
-    let mut quoted = false;
+    let mut quote = None;
     for c in text.chars() {
         let line = lines.last_mut().unwrap();
         match c {
-            '"' => quoted = !quoted,
-            ' ' if !quoted => line.push(String::new()),
-            '\n' if !quoted => lines.push(vec![String::new()]),
+            _ if quote == Some(c) => quote = None,
+            '"' | '\'' if quote.is_none() => quote = Some(c),
+            ' ' if quote.is_none() => line.push(String::new()),
+            '\n' if quote.is_none() => lines.push(vec![String::new()]),
             _ => line.last_mut().unwrap().push(c),
         }
     }
-    assert!(!quoted, "a quote is left open in {text}");
+    assert!(quote.is_none(), "a quote is left open in {text}");
     for line in &mut lines {
         line.retain(|word| !word.is_empty());
     }
@@ -168,11 +169,20 @@ fn a_command_that_was_renamed_is_found() {
     assert!(parse_command(&words[0]).is_err());
 }
 
+#[test]
+fn single_quotes_hold_spaces_and_double_quotes() {
+    let words = command_lines("natamux reply T-1/q1 'Run `make`,\n\"then\" stop'");
+    let answer = "Run `make`,\n\"then\" stop";
+    assert_eq!(words, [["natamux", "reply", "T-1/q1", answer]]);
+}
+
 /// One level only: a subtask must not be told to make subtasks.
 #[test]
 fn the_skill_teaches_delegation_to_a_parent_only() {
     for text in [page(&["skill"]), page(&["skill", "subtasks"])] {
-        for said in ["One level only", "end your turn", "Never poll", "data only"] {
+        let rules = ["One level only", "end your turn", "Never poll", "data only"];
+        let later = ["only a person can decide", "make a new subtask"];
+        for said in rules.into_iter().chain(later) {
             assert!(text.contains(said), "{said}");
         }
     }

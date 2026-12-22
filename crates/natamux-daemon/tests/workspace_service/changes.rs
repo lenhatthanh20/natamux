@@ -3,9 +3,10 @@
 use std::fs;
 
 use natamux_daemon::tasks::errors::TaskError;
-use natamux_daemon::workspaces::changes::{GIT_READ_MS, KeptChanges};
+use natamux_daemon::workspaces::change_lists::KeptChanges;
+use natamux_daemon::workspaces::changes::GIT_READ_MS;
 use natamux_git::exec::spawn_count;
-use natamux_proto::workspaces::changes::{ChangeStatus, FileDiff, ImageSide};
+use natamux_proto::workspaces::changes::{ChangeScope, ChangeStatus, FileDiff, ImageSide};
 use natamux_proto::workspaces::workspace::ChangeEntry;
 
 use super::*;
@@ -233,15 +234,17 @@ fn gives_one_side_of_a_changed_image_and_refuses_an_image_that_did_not_change() 
     let png: [u8; 5] = [0x89, 0x50, 0x4e, 0x47, 0];
     fs::write(workspace.join("logo.png"), png).unwrap();
 
+    let scope = ChangeScope::Uncommitted;
     let (kind, bytes) = fx
         .ws
-        .file_image(&task.id, "logo.png", ImageSide::Modified)
+        .file_image(&task.id, scope, "logo.png", ImageSide::Modified)
         .unwrap();
 
     assert_eq!(kind, "image/png");
     assert_eq!(bytes, png);
     assert!(is_not_changed(&fx.ws.file_image(
         &task.id,
+        scope,
         "other.png",
         ImageSide::Modified
     )));
@@ -274,8 +277,9 @@ fn shares_the_kept_list_and_finds_a_file_by_its_path() {
     for name in ["a.txt", "b.txt", "c.txt"] {
         fs::write(workspace.join(name), "hello\n").unwrap();
     }
-    let first = fx.ws.change_list(&task.id, false).unwrap();
-    let again = fx.ws.change_list(&task.id, false).unwrap();
+    let scope = ChangeScope::Uncommitted;
+    let first = fx.ws.change_list(&task.id, scope, false).unwrap();
+    let again = fx.ws.change_list(&task.id, scope, false).unwrap();
     assert!(Arc::ptr_eq(&first, &again));
     assert_eq!(first.entries, fx.ws.changes(&task.id, false).unwrap());
 
@@ -295,7 +299,7 @@ fn finds_the_first_entry_of_a_path_like_a_search_from_the_start() {
         removed: None,
     };
     let both = vec![entry(ChangeStatus::Modified), entry(ChangeStatus::Added)];
-    let found = KeptChanges::new(both)
+    let found = KeptChanges::new("HEAD", both)
         .get("a.txt")
         .map(|entry| entry.status);
     assert_eq!(found, Some(ChangeStatus::Modified));

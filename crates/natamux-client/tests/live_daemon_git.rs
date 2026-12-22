@@ -15,7 +15,7 @@ use futures::FutureExt;
 use live::{Made, finish, runtime};
 use natamux_client::{Client, ClientError, Config};
 use natamux_proto::tasks::task::NewTaskInput;
-use natamux_proto::workspaces::changes::ImageSide;
+use natamux_proto::workspaces::changes::{ChangeScope, ImageSide};
 
 #[test]
 #[ignore = "needs a daemon: NATAMUX_URL, NATAMUX_TOKEN"]
@@ -54,7 +54,8 @@ async fn screen_4(client: &Client, made: &Made) {
     client.create_workspace(&task.id, None).await.unwrap();
     let id = task.id.as_str();
 
-    let changes = client.list_changes(id, false).await.unwrap();
+    let scope = ChangeScope::Uncommitted;
+    let changes = client.list_changes(id, scope, false).await.unwrap();
     assert!(changes.is_empty(), "{changes:?}");
     let graph = client.graph(id, true).await.unwrap();
     assert!(!graph.head.is_empty());
@@ -65,14 +66,14 @@ async fn screen_4(client: &Client, made: &Made) {
     assert_eq!(status_of(client.commit(id, "x".into()).await), 409);
     assert_eq!(status_of(client.undo_rollback(id).await), 409);
     assert_eq!(
-        status_of(client.file_diff(id, "no/such/file.ts").await),
+        status_of(client.file_diff(id, scope, "no/such/file.ts").await),
         404
     );
     // The daemon checks that the file changed before it checks that it is an image.
     assert_eq!(
         status_of(
             client
-                .file_image(id, "README.md", ImageSide::Modified)
+                .file_image(id, scope, "README.md", ImageSide::Modified)
                 .await
         ),
         404

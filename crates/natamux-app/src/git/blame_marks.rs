@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{ClipboardItem, EventEmitter, WeakEntity};
-use natamux_proto::workspaces::changes::{BlameAnswer, ImageSide};
+use natamux_proto::workspaces::changes::{BlameAnswer, ChangeScope, ImageSide};
 use ui::{ContextMenu, prelude::*};
 
 use super::blame_rules::{BlameItem, NOT_TRACKED, commit_at, line_labels, menu_items};
@@ -36,6 +36,8 @@ pub struct BlameMarks {
     source: Option<Arc<Source>>,
     task_id: String,
     path: String,
+    /// Says which commit the original side is of.
+    scope: ChangeScope,
     on: bool,
     sides: Vec<Side>,
     blocked: Option<Blocked>,
@@ -52,6 +54,7 @@ impl BlameMarks {
             source: None,
             task_id: String::new(),
             path: String::new(),
+            scope: ChangeScope::default(),
             on: false,
             sides: Vec::new(),
             blocked,
@@ -69,7 +72,7 @@ impl BlameMarks {
     pub fn attach(
         &mut self,
         source: Arc<Source>,
-        (task_id, path): (&str, &str),
+        (task_id, path, scope): (&str, &str, ChangeScope),
         sides: Vec<(Rc<dyn BlameTarget>, ImageSide)>,
         cx: &mut Context<Self>,
     ) {
@@ -79,6 +82,7 @@ impl BlameMarks {
         self.source = Some(source);
         self.task_id = task_id.to_owned();
         self.path = path.to_owned();
+        self.scope = scope;
         let marks = cx.weak_entity();
         self.sides = sides
             .into_iter()
@@ -138,7 +142,7 @@ impl BlameMarks {
         self.asked += 1;
         let asked = self.asked;
         for (index, side) in self.sides.iter().enumerate() {
-            let answer = source.blame(&self.task_id, &self.path, side.side);
+            let answer = source.blame(&self.task_id, self.scope, &self.path, side.side);
             cx.spawn(async move |this, cx| {
                 let answer = answer.await;
                 this.update(cx, |this, cx| {
@@ -352,7 +356,7 @@ mod tests {
             let source = Arc::new(Source::FakeDaemon);
             marks.attach(
                 source,
-                ("T-1", "a.txt"),
+                ("T-1", "a.txt", ChangeScope::Uncommitted),
                 vec![(target, ImageSide::Modified)],
                 cx,
             );

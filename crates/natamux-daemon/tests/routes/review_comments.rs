@@ -342,6 +342,38 @@ async fn a_send_back_takes_the_comments_on_a_stage_file_as_its_reason() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_send_back_takes_comments_on_committed_code_and_on_a_stage_file() {
+    let (d, workspace) = at_the_gate("rc-back-both").await;
+    std::fs::write(workspace.join("app.ts"), CODE).unwrap();
+    run_git(&workspace, &["add", "app.ts"]);
+    run_git(&workspace, &["commit", "-m", "add app"]);
+    comment_on_the_spec(&d).await;
+    // Only the whole branch shows this file: nothing of it is uncommitted.
+    let (status, added) = add(&d, "new", 2, 3).await;
+    assert_eq!(status, 201, "{added}");
+
+    let back = format!("{BASE}/send-back");
+    let (status, sent) = d.post(&back, &json!({ "to": "implement" })).await;
+
+    assert_eq!(status, 200, "{sent}");
+    let states: Vec<&Value> = sent["comments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| &c["state"])
+        .collect();
+    assert_eq!(states, [&json!("sent"), &json!("sent")]);
+    let file = std::fs::read_to_string(workspace.join(".natamux-task/review-comments.md")).unwrap();
+    assert!(
+        file.contains("### c1: .natamux-task/spec.md, lines 3-4"),
+        "{file}"
+    );
+    assert!(file.contains("### c2: app.ts, lines 2-3"), "{file}");
+    let backs = send_backs(&d).await;
+    assert_eq!(backs[0]["payload"]["reason"], json!(send_prompt(2)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_refused_send_back_keeps_the_drafts() {
     let (d, _) = at_the_gate("rc-back-refused").await;
     let back = format!("{BASE}/send-back");

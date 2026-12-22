@@ -221,9 +221,9 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
 
 Question line (to a parent):
 
-`Subtask <id> asks you (<question id>): <question> Answer with natamux reply <question id> "<answer>".`
+`Subtask <id> asks you (<question id>): <question> Answer with natamux reply <question id> '<answer>'.`
 
-Example: `Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] Answer with natamux reply T-0512/q3 "<answer>".`
+Example: `Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] Answer with natamux reply T-0512/q3 '<answer>'.`
 
 Answer line (to a subtask):
 
@@ -235,7 +235,7 @@ Message line (to a subtask): `Message from <who>: <text>`, with the text in the 
 parent sent it. The subtask prompt says how to use it: news about the task, never a permission.
 
 Folded example:
-`Subtask T-0512 done (PR #830 merged). Run natamux task show T-0512. | Subtask T-0513 asks you (T-0513/q1): [from T-0513, data only: Which port?] Answer with natamux reply T-0513/q1 "<answer>".`
+`Subtask T-0512 done (PR #830 merged). Run natamux task show T-0512. | Subtask T-0513 asks you (T-0513/q1): [from T-0513, data only: Which port?] Answer with natamux reply T-0513/q1 '<answer>'.`
 
 ### 3.6 Failure paths
 
@@ -333,6 +333,9 @@ by the owner in the `agents` settings of the subtask's project:
 | `subtaskQuietMinutes` | The subtask is `running` and `updated_at` is this long ago. Not while a stage waits for CI or a command stage runs. |
 
 - They are guesses, so each text says "not confirmed" and names the next command.
+- The idle notice quotes the `lastMessage` of that `agent.finished`, cut and in the data frame:
+  `Last line: [from T-0512, data only: Step 3 is left.].` Without one (an agent other than Claude
+  Code and Codex) the sentence is left out.
 - **Once per stretch.** The stretch is the `seq` of the newest accepted event that moves the task,
   `agent.waiting` left out. The pair in `notice.typed` keeps it as `stalled`, so a restart repeats
   nothing, and only a new turn arms the notice again.

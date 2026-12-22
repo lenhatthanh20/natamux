@@ -7,7 +7,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 - A task has a title, notes, labels, a priority, a state and a place in the stages. **Start a task** (`c`) makes it with a workspace and an agent. **Add a task** (`n`) makes a draft.
 - A title that starts with an id, such as `ABC-12: Fix login`, gives the task that id.
 - States: draft, ready, running, idle, needs-input, review, blocked, failed, done, cancelled. "Needs you" is needs-input, review, failed, blocked, and a running task with no sign of life for 10 minutes.
-- `idle`: the agent ended its turn without `natamux done` and without a question.
+- `idle`: the agent ended its turn without `natamux done` and without a question. For Claude Code and Codex, the activity in **Details** shows the last line it wrote.
 - A task with `--depends-on` waits until those tasks are done, then starts by itself.
 - **Save as template** in the menu of a task keeps it as a template for **Add a task**.
 - Files can be attached (20 files, 20 MB each). Agents find them in `.natamux-task/attachments/`.
@@ -28,7 +28,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 | **All tasks** | Table, board or progress view, with filters by state and label |
 | **Agents** | Up to 6 agent terminals of different tasks in one grid |
 | **Progress** (rail at the right) | The stages with **Approve**, **Send back**, **Skip**, **Run with a workflow**, **Check on CI** |
-| **Changes** (`2`) | The diff, comments for the agent, commit, **Push**, **Create PR** |
+| **Changes** (`2`) | The diff (**Uncommitted**, or **Whole branch** against its base), comments for the agent, commit, **Push**, **Create PR** |
 | **History** (`3`) | The commits of the branch |
 | **Docs** (`4`) | The stage files, such as `spec.md`. The user can edit them before approving, or comment on their lines and send the task back with the comments |
 | **Files** | The worktree, with an editor |
