@@ -126,6 +126,49 @@ fn starts_the_picked_agent_for_a_running_stage_whose_agent_is_gone() {
     assert!(f.launch_script(&task.id, "1").starts_with("codex "));
 }
 
+// T-0515 review 5: the picked agent got the session id of the agent that ran before it.
+#[test]
+fn starts_the_picked_agent_with_the_stage_prompt_not_the_session_of_the_agent_before() {
+    for (first, picked) in [("claude-code", "codex"), ("codex", "claude-code")] {
+        let f = Fixture::new();
+        let made = f.created(json!({ "title": "Export tasks", "agent": first }));
+        let task = f.with_workspace(&made.id);
+        f.apply(
+            &task.id,
+            json!({ "source": "agent", "type": "agent.finished", "payload": {
+                "stage": "spec", "sessionId": "s-1",
+            } }),
+        );
+        let before = f.task(&task.id);
+        f.pty(0).set_program(Some("zsh"));
+        f.advance(LAUNCH_GRACE_MS + 1);
+
+        let after = start(&f, &task.id, picked, None);
+
+        let script = f.launch_script(&task.id, "1");
+        assert_eq!(script.starts_with("codex "), picked == "codex", "{script}");
+        assert!(script.contains("Task: Export tasks"), "{picked}: {script}");
+        assert!(!script.contains("s-1"), "{picked}: {script}");
+        assert_eq!(
+            (after.stage, after.state),
+            (before.stage, before.state),
+            "{picked}"
+        );
+        // The same agent started again goes on with its own session.
+        f.apply(
+            &task.id,
+            json!({ "source": "agent", "type": "agent.finished", "payload": {
+                "stage": "spec", "sessionId": "s-2",
+            } }),
+        );
+        f.ptys().last().unwrap().set_program(Some("zsh"));
+        f.advance(LAUNCH_GRACE_MS + 1);
+        start(&f, &task.id, picked, None);
+        let script = f.launch_script(&task.id, "1");
+        assert!(script.contains("'s-2'"), "{picked}: {script}");
+    }
+}
+
 #[test]
 fn restart_after_a_retry_gives_the_stage_prompt_to_the_agent_that_still_runs() {
     let f = Fixture::new();

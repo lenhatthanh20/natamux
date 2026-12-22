@@ -169,8 +169,8 @@ impl StageRun {
     }
 
     /// Starts the agent of a stage again when it is gone. It goes on with the last session it
-    /// reported in its shell; Claude Code also with its session of the stage, or with `newest`
-    /// the newest of the folder. With none, it gets the stage prompt again. An agent a person
+    /// reported in its shell, else with its session of the stage; Claude Code with `newest` also
+    /// with the newest of the folder. With none, it gets the stage prompt again. An agent a person
     /// picked just now goes before the task's. At the daemon's start (`restart`) its pane shows a
     /// spinner until the agent runs.
     fn relaunch(&self, task: &Task, stage: &Stage, newest: bool, restart: bool) -> StageResult<()> {
@@ -216,7 +216,8 @@ impl StageRun {
         Ok(())
     }
 
-    /// The last session that Claude Code reported from this stage. Other agents start new ones.
+    /// The last session that the agent reported from this stage. A hook event does not name its
+    /// agent, so the session is this agent's only when the launch before it in this shell is.
     pub fn last_session(
         &self,
         task: &Task,
@@ -224,16 +225,15 @@ impl StageRun {
         agent: &str,
         terminal: &str,
     ) -> Option<String> {
-        if agent_kind(agent) != "claude-code" {
-            return None;
-        }
         let steps = self.steps(task).ok()?;
         let pinned = self.pinned(&task.id);
         let shell_of =
             |id: &str| find_step(&steps, id).map(|_| terminal_of_stage_pinned(&steps, id, &pinned));
+        let mut found: Option<String> = None;
         for stored in self.events(&task.id).iter().rev() {
             let event = &stored.event;
-            // A session from before another agent was started in this shell is not this agent's.
+            // A session from before another agent was started in this shell is not this agent's,
+            // and neither is one that another agent reported after its start (T-0515 M579).
             // The own agent of a stage in another shell does not count.
             let launch_stage = event.payload.get("stage").and_then(Value::as_str);
             let launch_shell = event.payload.get("terminal").and_then(Value::as_str);
@@ -241,18 +241,24 @@ impl StageRun {
                 stage != stage_id && shell_of(stage).as_deref() != Some(terminal)
             }) || launch_shell.is_some_and(|shell| shell != terminal);
             let other_agent = event.payload.get("agent").and_then(Value::as_str) != Some(agent);
-            if event.kind == "agent.launched" && other_agent && !other_shell {
-                return None;
+            if event.kind == "agent.launched" && !other_shell {
+                if other_agent {
+                    return None;
+                }
+                if found.is_some() {
+                    return found;
+                }
             }
             let session = event.payload.get("sessionId").and_then(Value::as_str);
             let from_stage = event.source == "agent" && launch_stage == Some(stage_id);
-            if let (true, Some(session)) = (from_stage, session)
+            if let (true, None, Some(session)) = (from_stage, &found, session)
                 && !session.is_empty()
             {
-                return Some(session.into());
+                found = Some(session.into());
             }
         }
-        None
+        // A log with no launch keeps the session.
+        found
     }
 
     /// An agent started by a person: Start agent in the dashboard or the CLI. A stage that waits
