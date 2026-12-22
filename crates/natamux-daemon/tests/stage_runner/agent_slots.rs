@@ -47,14 +47,33 @@ fn a_stage_waits_for_a_free_slot_and_says_why() {
          1). It starts by itself"
     );
 
+    assert!(second.waits_for_slot());
+    assert!(!first.waits_for_slot());
+
     // An agent that ended its turn leaves its slot, so a parent never blocks its subtasks.
     let ended = json!({ "stage": "implement" });
     ev(&f, &first.id, "agent", "agent.finished", ended);
     f.settle();
 
-    assert_eq!(f.task(&second.id).state, TaskState::Running);
+    let second = f.task(&second.id);
+    assert_eq!(second.state, TaskState::Running);
+    assert!(second.slot_stages.is_empty());
     assert_eq!(f.ptys().len(), 2);
     assert_eq!(slot_waits(&f, &second.id).len(), 1);
+}
+
+#[test]
+fn a_task_that_ended_and_is_opened_again_waits_and_says_so_again() {
+    let f = fixture();
+    let (_, second) = one_works_one_waits(&f);
+
+    finish(&f, &second.id);
+    assert!(f.task(&second.id).slot_stages.is_empty());
+    let again = json!({ "to": "ready", "stage": "implement" });
+    ev(&f, &second.id, "human", "state.overridden", again);
+
+    assert!(f.task(&second.id).waits_for_slot());
+    assert_eq!(slot_waits(&f, &second.id).len(), 2);
 }
 
 #[test]

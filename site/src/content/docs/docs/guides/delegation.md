@@ -30,7 +30,7 @@ natamux task create "<title>" --parent <own id> --start --stages context,impleme
 
 - `--key <text>` makes a retry safe. The same command again, with the same key and title, gives the open subtask back instead of a second one. Another title with the key of an open subtask is refused.
 - With `--depends-on <id>`, the subtask starts by itself when that task is done. When both are subtasks of the same parent, it gets the commits of that task first: from the parent's branch on GitHub, and from the local branch of the task while its pull request is not merged. The work of a pull request that was closed does not come in, and the agent is told.
-- [`agents.maxRunningAgents`](/docs/reference/configuration/#agents) limits how many agents work at once. A new stage then waits as **ready**, its activity list says why, and it starts by itself.
+- [`agents.maxRunningAgents`](/docs/reference/configuration/#agents) limits how many agents work at once. A new stage then waits as **ready**, the task says **Waits for a free agent slot**, and it starts by itself.
 - When the project has a setup script, the agent starts once the script is done. The command says so.
 - In Strict mode, the agent needs the `subtask.start` grant to start a subtask. Without it, `--start` makes nothing and says so. See [HTTP API](/docs/reference/http-api/).
 

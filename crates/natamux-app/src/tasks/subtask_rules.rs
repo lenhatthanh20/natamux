@@ -3,11 +3,11 @@
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 
+use natamux_core::tasks::dependencies::waits_text;
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::open_question::OpenQuestion;
 use natamux_proto::tasks::task::{Task, TaskState};
 
-use super::details_rules::waits_for_text;
 use super::table_rules::pull_request_number;
 use super::task_rules::stage_label;
 use super::task_time::{AgeStyle, format_age};
@@ -112,7 +112,7 @@ pub fn subtask_line(
         TaskState::Failed | TaskState::NeedsInput | TaskState::Blocked => {
             waiting_of(task, events).and_then(|waiting| first_line(&waiting.text))
         }
-        TaskState::Ready | TaskState::Draft => waits_for_text(waiting),
+        TaskState::Ready | TaskState::Draft => waits_text(task, waiting),
         _ => None,
     };
     let state = task.pull_request_status().map(|status| status.state);

@@ -12,6 +12,7 @@ use ui::{Chip, Tooltip, prelude::*};
 use super::table_columns::{CELL_PAD, ColumnKey, LABELS_WIDTH};
 use super::table_rules::{
     ChecksTone, diff_size, format_tokens, format_usd, pull_request_cell, pull_request_number,
+    waits_names,
 };
 use super::task_attention::{Attention, is_quiet};
 use super::task_rules::{lane_summary, stage_state_label};
@@ -36,7 +37,7 @@ pub struct RowData {
     pub usage: Option<TaskUsage>,
     /// What the agent does now, while it runs.
     pub note: Option<String>,
-    /// "T-0003, T-0004": what the task still waits for. Empty: nothing.
+    /// "T-0003, T-0004" or "a free agent slot": what the task still waits for. Empty: nothing.
     pub waits: String,
     pub show_repo: bool,
     pub now: i64,
@@ -56,7 +57,7 @@ impl RowData {
             stat: data.diff_stats.get(&task.id).cloned(),
             usage: data.usage.get(&task.id).cloned(),
             note,
-            waits: data.waits_for(task).join(", "),
+            waits: waits_names(task, &data.waits_for(task)),
             show_repo: data.repos.len() > 1,
             now: at.now_ms,
         }

@@ -576,6 +576,9 @@ stages are `running`. A context stage with a skill or an MCP server counts and w
 - The stage stays `ready`, and its log says why once per wait (`workspace.warning`, `agent-slot`).
   It starts by itself, the lowest task id first, with the agent a person picked and the reason of a
   send back. All of it is read from the log entry, so it holds over a restart too.
+- `Task.slotStages` holds the stages that wait, from that log entry to their next `stage.started` or
+  the end of the task. Details, subtask rows (also on the phone), the board and the table say
+  `Waits for a free agent slot`. The text has no count, as the logged one gets old.
 - Not held: a stage that goes on after a turn, a resume or a restart, a command stage, and an agent
   started by hand with a prompt of its own.
 - `POST /tasks/:id/agent` answers `waitsForSlot: true`, and the CLI says so.

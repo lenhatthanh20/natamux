@@ -228,6 +228,10 @@ fn tail_fields(
     // Follows the log, so a bad value reads as none and the task still reads.
     let questions = get("questions").filter(|v| Vec::<OpenQuestion>::deserialize(*v).is_ok());
     put("questions", questions.cloned());
+    put(
+        "slotStages",
+        get("slotStages").and_then(|v| stage_list(Some(v))),
+    );
     for key in ["createdAt", "updatedAt"] {
         put(
             key,

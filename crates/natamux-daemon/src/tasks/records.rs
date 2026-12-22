@@ -9,6 +9,7 @@ use natamux_core::tasks::task::issue_link;
 use natamux_core::zod::{Issues, ZodError};
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::tasks::open_question::follow_question;
+use natamux_proto::tasks::slot_wait::follow_slot_wait;
 use natamux_proto::tasks::task::{IssueLink, PullRequestStatus, Task, TaskState};
 use serde_json::{Value, json};
 
@@ -422,6 +423,7 @@ impl Store {
         let mut task = self.get_task(task_id)?;
         let event = self.event(task_id, source, kind, payload);
         follow_question(&mut task.questions, kind, &event.payload, &event.at);
+        follow_slot_wait(&mut task.slot_stages, kind, &event.payload);
         let updated = Task {
             updated_at: event.at.clone(),
             ..task

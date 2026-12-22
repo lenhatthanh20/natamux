@@ -7,6 +7,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::stages::schema::{Stage, StageKind};
+use natamux_proto::tasks::slot_wait::AGENT_SLOT;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{lane_state, run_by_agent, send_back_reason};
 use serde_json::{Value, json};
@@ -15,9 +16,6 @@ use crate::stages::errors::StageResult;
 use crate::stages::run::{StageRun, key};
 use crate::stages::runner::payload_text;
 use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
-
-/// The `kind` of the warning that a stage waits for a slot.
-const AGENT_SLOT: &str = "agent-slot";
 
 #[derive(Default)]
 struct SlotState {
@@ -112,11 +110,14 @@ impl StageRun {
         // The task's agent goes without saying, but not when it takes the place of the stage's own.
         let picked = chosen.filter(|agent| of_stage || task.agent.as_deref() != Some(*agent));
         let reason = send_back_reason(cause);
-        let logged = self.slot_wait(&task.id, &stage.id).is_some_and(|wait| {
-            payload_text(&wait, "agent") == picked
-                && is_of_stage(&wait) == of_stage
-                && payload_text(&wait, "reason") == reason.as_deref()
-        });
+        // A wait that ended with the task, or one from before the task kept its waits, is logged
+        // again: the app reads the wait from the task, which follows the log.
+        let logged = task.slot_stages.contains(&stage.id)
+            && self.slot_wait(&task.id, &stage.id).is_some_and(|wait| {
+                payload_text(&wait, "agent") == picked
+                    && is_of_stage(&wait) == of_stage
+                    && payload_text(&wait, "reason") == reason.as_deref()
+            });
         if !logged {
             let message = format!(
                 "The {} stage waits for a free agent slot ({working} at work, \

@@ -186,6 +186,10 @@ pub struct Task {
     /// The questions to the parent with no answer yet, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub questions: Vec<OpenQuestion>,
+    /// The stages that wait for a free agent slot. Ask `waits_for_slot`: a stage that the task
+    /// left may still be here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub slot_stages: Vec<String>,
     #[serde(default)]
     pub created_at: String,
     /// ISO 8601 in UTC, so it sorts as text. Absent in the subtask view an agent gets.
@@ -234,6 +238,17 @@ impl Task {
         } else {
             &self.questions
         }
+    }
+
+    /// A stage the task is at now waits for a free agent slot, and nothing else of it runs.
+    pub fn waits_for_slot(&self) -> bool {
+        let is_ready = |stage: &String| match self.lanes.get(stage) {
+            Some(lane) => lane == TaskState::Ready.name(),
+            None => *stage == self.stage,
+        };
+        self.state == TaskState::Ready
+            && self.workspace.is_some()
+            && self.slot_stages.iter().any(is_ready)
     }
 }
 
