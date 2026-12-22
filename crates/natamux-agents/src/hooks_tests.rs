@@ -417,3 +417,31 @@ fn shortens_in_utf16_units() {
     assert_eq!(line, format!("{}…", "😀".repeat(39)));
     assert_eq!(shorten("  a \t\n b  ", 80), "a b");
 }
+
+#[test]
+fn the_last_line_is_clean_masked_and_short() {
+    assert_eq!(
+        last_line("a\n\x1b[1mPushed\x07 to https://me:pw@host/x\n").as_deref(),
+        Some("Pushed to https://host/x")
+    );
+    // Cut first, the start of the token would be too short to be known as one.
+    let token = format!("{} ghp_{}", "x".repeat(190), "a".repeat(36));
+    let line = last_line(&token).unwrap();
+    assert!(!line.contains("ghp_"), "{line}");
+    let long = last_line(&"x".repeat(5000)).unwrap();
+    assert_eq!(utf16_len(&long), 200);
+    assert_eq!(last_line(""), None);
+}
+
+#[test]
+fn only_the_turn_end_carries_the_last_line() {
+    let mut payload = Map::new();
+    payload.insert("hook".into(), json!("Stop"));
+    payload.insert(LAST_MESSAGE_KEY.into(), json!("Done."));
+    let planned = plan_signal_events(TaskState::Idle, Wait::Hook, Signal::TurnEnded, &payload);
+    let said: Vec<bool> = planned
+        .iter()
+        .map(|event| event.payload.contains_key(LAST_MESSAGE_KEY))
+        .collect();
+    assert_eq!(said, [false, true]);
+}

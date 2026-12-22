@@ -682,7 +682,7 @@ Shared shell:
 - Edit mode: the title block and Notes become the form (no duplicate title, NAV-09); focus moves to the Title field; sticky footer 52 with [Cancel] [Save `Mod Enter`].
 - "..." menu: Save as template / separator / Cancel task (danger, confirm) / Delete task (danger, confirm).
 - Copy: "Run 2 more tries" (not "Try 2 more in parallel / Fan out"), "Keep this try, cancel the others" with confirm, "Tries of T-0002" (not `tries-t-0002`) (NAV-14). Fan-out lives in the "..." menu and is hidden for running tasks (WS-17).
-- Activity: relative times with exact time tooltip; repeats grouped ("Details edited ×4 · You"); actor "You" / "Agent" / "Daemon" (NAV-12).
+- Activity: relative times with exact time tooltip; repeats grouped ("Details edited ×4 · You"); actor "You" / "Agent" / "Daemon" (NAV-12). A turn end shows the last line the agent wrote: "Agent finished its turn: <line> · Agent"; turn ends with different lines are not grouped. In a blurred project that line is left out, and a notice stops with "…" before the text it quotes of another agent.
 
 ### 4.28 Status bar items (`features/app/StatusBar.tsx`)
 - Item: height 24, pad 0 6, radius 6, gap 6, icon 14, text 12/16 muted; hover bg-hover + ink; clickable items are buttons with tooltips. Bar pad 0 6, gap 2.
