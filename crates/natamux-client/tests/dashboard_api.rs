@@ -143,7 +143,7 @@ fn creates_a_task_and_a_subtask() {
             title: "Fix it".into(),
             parent_id: Some("T-0001".into()),
             repo: Some("natamux".into()),
-            labels: Vec::new(),
+            ..NewTaskInput::default()
         })
     });
     assert_eq!(task.id, "T-0009");

@@ -197,7 +197,7 @@ fn runs_the_reads_and_writes_of_screen_1() {
                 title: "Rust screen 1 test".into(),
                 parent_id: None,
                 repo: repo.clone(),
-                labels: Vec::new(),
+                ..NewTaskInput::default()
             })
             .await
             .unwrap();
@@ -211,7 +211,7 @@ fn runs_the_reads_and_writes_of_screen_1() {
                 title: "Rust screen 1 subtask".into(),
                 parent_id: Some(task.id.clone()),
                 repo: repo.clone(),
-                labels: Vec::new(),
+                ..NewTaskInput::default()
             })
             .await
             .unwrap();
@@ -299,7 +299,7 @@ async fn screen_2(client: &Client, made: &Made) {
             title: "Rust screen 2 test".into(),
             parent_id: None,
             repo,
-            labels: Vec::new(),
+            ..NewTaskInput::default()
         })
         .await
         .unwrap();
@@ -352,7 +352,7 @@ async fn screen_3(client: &Client, made: &Made) {
             title: "Rust screen 3 test".into(),
             parent_id: None,
             repo: repo.clone(),
-            labels: Vec::new(),
+            ..NewTaskInput::default()
         })
         .await
         .unwrap();

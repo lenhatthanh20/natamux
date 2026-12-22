@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{Entity, Subscription};
+use gpui::{Entity, ScrollHandle, Subscription};
 use natamux_proto::agents::activity::TaskActivity;
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::projects::repo::BranchList;
@@ -56,7 +56,8 @@ struct Shown {
     stopping: BTreeSet<String>,
     /// Open a new terminal of the wrap-up: the panes show in place of it.
     shells_wanted: bool,
-    shown_screen: Option<String>,
+    /// The ended terminal whose last screen shows in the wrap-up, and how far it is scrolled.
+    shown_screen: Option<(String, ScrollHandle)>,
     /// The state and workspace last seen, to read again when they change.
     seen: Option<(TaskState, bool)>,
     git_reads: ReadPace,

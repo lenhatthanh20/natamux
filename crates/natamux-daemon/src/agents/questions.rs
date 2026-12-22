@@ -12,7 +12,8 @@ use serde_json::{Map, Value, json};
 
 use crate::agents::question_rules::{
     ANSWERED, ASKED, Answered, Ask, By, ESCALATED, MAX_ANSWER, MAX_QUESTION, ParentReach,
-    QuestionError, checked, find, parent_has_no_agent, question_id_of, questions_of,
+    QuestionError, checked, find, parent_has_no_agent, question_id_of, questions_of, text,
+    waited_for,
 };
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::shared::jobs::Clock;
@@ -281,6 +282,61 @@ impl Questions {
             answered: true,
             by: name.into(),
         })
+    }
+
+    /// The open question a subtask waits for now, None for another task.
+    pub fn waiting(&self, task: &Task) -> Option<String> {
+        task.parent_id.as_ref()?;
+        let events = self.options.tasks.list_events(&task.id).ok()?;
+        let questions = questions_of(&events);
+        let question = find(&questions, waited_for(task, &events)?)?;
+        question.answered_by.is_none().then(|| question.id.clone())
+    }
+
+    /// A phone reply, which `paste` types into `terminal`. `seen` is the question the page
+    /// showed: when it has an answer by now, nothing is typed and this gives who answered.
+    /// Without it the reply is a new prompt, as an agent with no hooks stays in `needs-input`
+    /// after its answer. The lock is held to the end of the paste, so of two answers at once,
+    /// from any route, one goes through.
+    pub fn reply_typed<E>(
+        &self,
+        task: &Task,
+        terminal: &str,
+        seen: Option<&str>,
+        paste: impl FnOnce() -> Result<(), E>,
+    ) -> Result<Option<String>, E> {
+        if task.parent_id.is_none() {
+            return paste().map(|()| None);
+        }
+        let _writing = self.write_lock();
+        let tasks = &self.options.tasks;
+        let events = tasks.list_events(&task.id).unwrap_or_default();
+        // Read again under the lock: the reply before this one may have moved the task.
+        let now = tasks.get_task(&task.id).ok();
+        let waits = now.as_ref().and_then(|now| waited_for(now, &events));
+        let questions = questions_of(&events);
+        let question = seen
+            .or(waits)
+            .and_then(|id| find(&questions, id))
+            .filter(|question| text(&question.asked, "terminal").is_none_or(|own| own == terminal));
+        let answered = question.and_then(|question| question.answered_by.clone());
+        if seen.is_some() && answered.is_some() {
+            return Ok(answered);
+        }
+        paste()?;
+        if answered.is_none()
+            && let Some(question) = question
+            && Some(question.id.as_str()) == waits
+        {
+            let payload = json!({ "id": question.id, "by": "terminal" });
+            if let Err(error) = tasks.record_event(&task.id, ANSWERED, payload, "system") {
+                eprintln!(
+                    "The phone's answer to {} is not logged: {error}",
+                    question.id
+                );
+            }
+        }
+        Ok(None)
     }
 
     fn on_message(&self, message: &DaemonMessage) {

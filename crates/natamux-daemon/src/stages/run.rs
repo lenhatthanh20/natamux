@@ -113,6 +113,8 @@ impl StageRunOptions {
 pub struct Launched {
     pub agent: String,
     pub at: i64,
+    /// A hook of the agent came in after this launch: it was up.
+    pub reported: bool,
 }
 
 /// Work that runs in the background; others can wait for its end.
@@ -376,7 +378,8 @@ impl StageRun {
             .map_or_else(|_| PathBuf::new(), PathBuf::from)
     }
 
-    /// The step the task runs now. In a branch, that is the stage of the path it is at.
+    /// The step the task runs now. In a branch, that is the stage of the path it is at; the branch
+    /// itself only when it is the first step and no path is taken yet.
     pub fn step_of(&self, task: &Task) -> StageResult<Step> {
         step_in(task, &self.steps(task)?)
     }
@@ -409,11 +412,10 @@ impl StageRun {
 
 /// `step_of` for a caller that has the steps of the task.
 pub fn step_in(task: &Task, steps: &[Step]) -> StageResult<Step> {
-    match step_to_run(steps, &task.stage) {
-        Some(step) if !step.is_branch() => Ok(step),
-        _ => Err(action(format!(
+    step_to_run(steps, &task.stage).ok_or_else(|| {
+        action(format!(
             "{} is at an unknown stage \"{}\"",
             task.id, task.stage
-        ))),
-    }
+        ))
+    })
 }

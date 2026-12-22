@@ -16,8 +16,10 @@ mod rows;
 mod rows_tests;
 mod screen;
 mod scroll_bound;
+mod sequences;
 mod serialize;
 mod settle;
 
 pub use rows::{Run, RunColor, RunStyle};
 pub use screen::Screen;
+pub use sequences::clear_history_last;

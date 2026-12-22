@@ -115,8 +115,8 @@ pub(super) fn terminals(state: &AppState, task: &Task) -> Value {
                 });
             }
             let lane = lane_of(state, task, name);
-            // A reply goes to any program that is not a shell (`paste_prompt`), so one that is
-            // no agent Natamux knows shows by its own name, not as a plain shell.
+            // An agent Natamux started may run under a name it does not know: it takes a reply
+            // (`paste_prompt`), so it shows by its program's name, not as a plain shell.
             let agent = lane
                 .agent
                 .or_else(|| program.clone())

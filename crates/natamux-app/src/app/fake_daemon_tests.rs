@@ -100,8 +100,7 @@ fn a_feed_gets_everything_then_each_change() {
         .create_task(NewTaskInput {
             title: "Add a subtask".into(),
             parent_id: Some("T-0146".into()),
-            repo: None,
-            labels: Vec::new(),
+            ..NewTaskInput::default()
         })
         .unwrap();
     assert_eq!(task.id, "T-0201");
@@ -270,23 +269,10 @@ fn each_terminal_opens_with_its_own_screen() {
 }
 
 #[test]
-fn removes_a_project_and_creates_from_a_template() {
+fn removes_a_project() {
     let fake = FakeDaemon::default();
     fake.remove_repo("natamux-site").unwrap();
     assert!(fake.remove_repo("natamux-site").is_err());
-    let task = fake
-        .create_from_template(
-            "bug",
-            TemplateTaskInput {
-                title: "Fix: the toast".into(),
-                repo: None,
-                labels: vec!["UI".into(), "bug".into()],
-            },
-        )
-        .unwrap();
-    // The picker's labels come after the template's, normalised, repeats once.
-    assert_eq!(task.labels, ["bug", "ui"]);
-    assert_eq!(task.priority, "high");
 }
 
 #[test]

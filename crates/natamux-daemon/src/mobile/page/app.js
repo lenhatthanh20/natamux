@@ -330,7 +330,7 @@ async function loadTask(t) {
   if (r.status === 401) return unauth();
   t.filesErr = !r.ok || !r.j;
   t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : []; // on a failed read an old list must not look current
-  if (!t.filesErr) Object.assign(t, { approve: r.j.approve || null, summary: r.j.summary || "" });
+  if (!t.filesErr) Object.assign(t, { approve: r.j.approve || null, summary: r.j.summary || "", question: r.j.question || null });
   if (S.cur !== t) return;
   // The list poll reloads every 5 s: redraw the rows only when they changed.
   const fk = JSON.stringify([t.files, t.filesErr]);
@@ -414,12 +414,14 @@ async function openFile(n) {
   const t = S.cur;
   $("#f-name").textContent = $("#f-name-s").textContent = n;
   $("#doc").textContent = "Loading...";
+  $("#doc-cut").hidden = true;
   $("#file-scroll").scrollTop = 0;
   foldFile();
   S.depth = 2; layout();
   const ep = S.ep, q = ++S.fq, r = await api(`/tasks/${enc(t.id)}/files/${enc(n)}`);
   if (S.cur !== t || ep !== S.ep || q !== S.fq) return;
   if (r.status === 401) return unauth();
+  $("#doc-cut").hidden = !(r.ok && r.j && r.j.truncated === true);
   // textContent only: file text is never parsed as HTML.
   $("#doc").textContent = r.ok && r.j && typeof r.j.text === "string" ? r.j.text
     : down(r) ? "Could not reach your Mac." : "This file could not be loaded.";

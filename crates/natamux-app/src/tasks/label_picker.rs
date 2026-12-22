@@ -17,7 +17,7 @@ use super::label_picker_parts::{
     suggestion_row,
 };
 use super::label_picker_rules::{
-    Suggestion, add_label, enter_choice, remove_label, split_typed, step, suggestions,
+    Suggestion, add_label, enter_choice, remove_label, split_typed, step, suggestions, swap_labels,
 };
 use super::task_rules::all_labels;
 use crate::app::dashboard::Dashboard;
@@ -163,6 +163,17 @@ impl LabelPicker {
                 None
             }
         }
+    }
+
+    /// Add task went from a template with the labels `old` to one with `new`.
+    pub fn swap_template(
+        &mut self,
+        old: &[String],
+        new: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_labels(swap_labels(&self.labels, old, new), window, cx);
     }
 
     /// The text box, for the edit form's flow tests.

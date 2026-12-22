@@ -150,7 +150,9 @@ function setup(d) {
   function render() {
     setVal($("#nt-title"), s.title); setVal($("#nt-notes"), s.notes); setVal($("#nt-ref"), s.reference);
     setVal($("#nt-model"), s.model);
-    $("#nt-tcnt").textContent = s.title.length > 340 ? `${s.title.length} / ${R.MAX_TITLE}` : "";
+    const titled = s.title.trim().length;
+    $("#nt-tcnt").textContent = titled > 340 ? `${titled} / ${R.MAX_TITLE}` : "";
+    $("#nt-tcnt").parentElement.classList.toggle("bad", titled > R.MAX_TITLE);
     renderLabels(); renderContext(); renderFiles(); renderWorkspace(); renderAgent();
     const why = reason(), can = !why && !busy;
     $("#nt-go").disabled = $("#nt-go-top").disabled = !can;

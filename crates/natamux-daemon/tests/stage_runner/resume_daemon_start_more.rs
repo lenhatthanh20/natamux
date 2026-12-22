@@ -80,7 +80,7 @@ fn starts_a_stage_of_a_group_with_no_session_with_its_prompt() {
 }
 
 #[test]
-fn starts_each_other_agent_again_with_the_stage_prompt() {
+fn starts_each_other_agent_again_on_its_session() {
     for agent in OTHER_AGENTS {
         let f = Fixture::new();
         let task = running_after_restart(&f, "s-1", agent);
@@ -89,8 +89,8 @@ fn starts_each_other_agent_again_with_the_stage_prompt() {
 
         assert!(typed_launch(&f, &task.id), "{agent}");
         let script = f.launch_script(&task.id, "1");
-        assert!(script.contains("Task: Export tasks"), "{agent}");
-        assert!(starts_fresh(&script), "{agent}");
+        assert!(script.contains("'s-1'"), "{agent}: {script}");
+        assert!(!script.contains("Task: Export tasks"), "{agent}");
     }
 }
 

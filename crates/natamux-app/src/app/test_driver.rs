@@ -6,7 +6,8 @@
 use std::ops::Range;
 
 use gpui::{
-    ClipboardItem, Focusable, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, VisualTestContext,
+    ClipboardItem, Focusable, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton,
+    MouseDownEvent, MouseUpEvent, VisualTestContext,
 };
 
 use crate::text_view::text_box::TextBox;
@@ -66,6 +67,27 @@ pub fn click_on(cx: &mut VisualTestContext, selector: &'static str) {
         .debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector} is not drawn"));
     cx.simulate_click(bounds.center(), Modifiers::none());
+}
+
+/// The second press and release of a double click, in the middle of that element.
+pub fn click_again_on(cx: &mut VisualTestContext, selector: &'static str) {
+    let bounds = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is not drawn"));
+    let (position, modifiers) = (bounds.center(), Modifiers::none());
+    cx.simulate_event(MouseDownEvent {
+        position,
+        modifiers,
+        button: MouseButton::Left,
+        click_count: 2,
+        first_mouse: false,
+    });
+    cx.simulate_event(MouseUpEvent {
+        position,
+        modifiers,
+        button: MouseButton::Left,
+        click_count: 2,
+    });
 }
 
 pub fn text_of(text_box: &TextBox, cx: &mut VisualTestContext) -> String {

@@ -1,12 +1,13 @@
 //! The attachments of the Start a task dialog (T-0305, option A): the bar under the context
-//! box with the paperclip and a chip per file, the file picker, dropped files and their sizes.
+//! box with the paperclip and a chip per file, the file picker, dropped and pasted files and
+//! their sizes.
 
 use std::path::PathBuf;
 
-use gpui::{AnyElement, Hsla, PathPromptOptions};
+use gpui::{AnyElement, ClipboardEntry, Hsla, ImageFormat, PathPromptOptions};
 use ui::{Tooltip, prelude::*};
 
-use super::super::new_workspace_rules::{PickedFile, fit_attachments, format_bytes};
+use super::super::new_workspace_rules::{FileData, PickedFile, fit_attachments, format_bytes};
 use super::NewWorkspaceDialog;
 use crate::components::settings_card::foot_text;
 
@@ -95,33 +96,61 @@ impl NewWorkspaceDialog {
                     let name = path
                         .file_name()
                         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-                    (name, size, path)
+                    (name, size, FileData::Path(path))
                 })
                 .collect::<Vec<_>>()
         });
         cx.spawn(async move |this, cx| {
             let sizes = sizes.await;
-            this.update(cx, |this, cx| {
-                let added = sizes
-                    .into_iter()
-                    .map(|(name, size, path)| {
-                        this.next_file += 1;
-                        PickedFile {
-                            id: this.next_file,
-                            name,
-                            size,
-                            path,
-                        }
-                    })
-                    .collect();
-                let (kept, refused) = fit_attachments(&this.files, added);
-                this.files.extend(kept);
-                this.refused = refused;
-                cx.notify();
-            })
-            .ok();
+            this.update(cx, |this, cx| this.add_files(sizes, cx)).ok();
         })
         .detach();
+    }
+
+    fn add_files(&mut self, files: Vec<(String, u64, FileData)>, cx: &mut Context<Self>) {
+        let mut added = Vec::new();
+        for (name, size, data) in files {
+            self.next_file += 1;
+            added.push(PickedFile {
+                id: self.next_file,
+                name,
+                size,
+                data,
+            });
+        }
+        let (kept, refused) = fit_attachments(&self.files, added);
+        self.files.extend(kept);
+        self.refused = refused;
+        cx.notify();
+    }
+
+    /// The paste key in any box of the dialog, before the box takes it: an image or copied files
+    /// are attached. False: the clipboard has text, which is the box's.
+    pub(super) fn paste_files(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(item) = cx.read_from_clipboard() else {
+            return false;
+        };
+        let image = match item.entries().first() {
+            Some(ClipboardEntry::Image(image)) if !image.bytes.is_empty() => image,
+            Some(ClipboardEntry::ExternalPaths(paths)) => {
+                self.add_paths(paths.paths().to_vec(), cx);
+                return true;
+            }
+            _ => return false,
+        };
+        let kind = match image.format {
+            ImageFormat::Jpeg => "jpg",
+            ImageFormat::Gif => "gif",
+            ImageFormat::Webp => "webp",
+            ImageFormat::Svg => "svg",
+            ImageFormat::Bmp => "bmp",
+            ImageFormat::Tiff => "tiff",
+            _ => "png",
+        };
+        let name = format!("pasted-image.{kind}");
+        let data = FileData::Pasted(image.bytes.as_slice().into());
+        self.add_files(vec![(name, image.bytes.len() as u64, data)], cx);
+        true
     }
 
     fn remove_file(&mut self, id: u64, cx: &mut Context<Self>) {

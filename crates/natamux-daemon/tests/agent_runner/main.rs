@@ -260,7 +260,7 @@ fn dummy_runner() -> AgentRunner {
 /// What Windows types: the command between the window titles that tell its start and its end.
 fn windows_line(command: &str) -> String {
     format!(
-        "$Host.UI.RawUI.WindowTitle = 'natamux-agent'; {command}; if ($LASTEXITCODE -ne 0) {{ $Host.UI.RawUI.WindowTitle = 'natamux-agent-failed' }}; $Host.UI.RawUI.WindowTitle = 'natamux-agent-exited'\r"
+        "$Host.UI.RawUI.WindowTitle = 'natamux-agent'; {command}; if ($LASTEXITCODE -ne 0) {{ $Host.UI.RawUI.WindowTitle = 'natamux-agent-failed ' + $LASTEXITCODE }}; $Host.UI.RawUI.WindowTitle = 'natamux-agent-exited'\r"
     )
 }
 

@@ -12,6 +12,7 @@ use crate::cold::{ColdRows, type_lines};
 use crate::repaint::Repaint;
 use crate::rows::{Run, content_end, push_runs};
 use crate::scroll_bound::ScrollBound;
+use crate::sequences::{CutSequence, SyncFrame};
 use crate::serialize::{normal_bytes, serialize, with_normal};
 use crate::settle::{history_config, set_history, settle};
 
@@ -25,6 +26,7 @@ pub struct Screen {
     term: Term<VoidListener>,
     parser: Processor<Unbuffered>,
     sync: SyncFrame,
+    cut: CutSequence,
     /// History rows older than the hot ones, as snapshot bytes.
     cold: ColdRows,
     bound: ScrollBound,
@@ -53,6 +55,7 @@ impl Screen {
             term: Term::new(history_config(history_cap), &size, VoidListener),
             parser: Processor::new(),
             sync: SyncFrame::default(),
+            cut: CutSequence::default(),
             cold: ColdRows::new(limit),
             bound: ScrollBound::default(),
             hot_rows,
@@ -64,6 +67,7 @@ impl Screen {
 
     pub fn write(&mut self, data: &[u8]) {
         self.sync.scan(data);
+        self.cut.scan(data);
         self.repaint.scan(data);
         // alacritty ignores a soft reset (DECSTR); xterm.js shows the cursor again and resets the
         // modes. The parts of it that keep the cursor where it is go in at the same point.
@@ -219,11 +223,16 @@ impl Screen {
     }
 
     /// The screen and the lines above it, as escape sequences for a terminal that was just reset.
+    /// It ends with the sequence the output stopped inside of: the output after the snapshot
+    /// starts with the rest of it, which would show as text without its start.
     pub fn snapshot(&mut self) -> Vec<u8> {
-        serialize(&mut self.term, &self.cold, None)
+        let mut bytes = serialize(&mut self.term, &self.cold, None);
+        bytes.extend_from_slice(self.cut.start());
+        bytes
     }
 
-    /// Like `snapshot`, with only the newest `max_history` rows above the screen.
+    /// The same for a terminal that does not get the output after it, as a saved screen: only the
+    /// newest `max_history` rows above the screen, and no cut sequence.
     pub fn snapshot_tail(&mut self, max_history: usize) -> Vec<u8> {
         serialize(&mut self.term, &self.cold, Some(max_history))
     }
@@ -449,47 +458,6 @@ const SOFT_RESET_PARTS: &[u8] = b"\x1b[?25h\x1b[4l\x1b[?7h\x1b[?1l\x1b>\x1b[0m";
 
 fn find(bytes: &[u8], needle: &[u8]) -> Option<usize> {
     memchr::memmem::find(bytes, needle)
-}
-
-const BEGIN_SYNC: &[u8] = b"\x1b[?2026h";
-const END_SYNC: &[u8] = b"\x1b[?2026l";
-
-/// Follows the begin and end of synchronized frames, also when a sequence is cut between reads.
-#[derive(Default)]
-struct SyncFrame {
-    open: bool,
-    tail: Vec<u8>,
-}
-
-impl SyncFrame {
-    // Every marker starts with ESC, which plain output rarely has: only those places are looked at.
-    fn scan(&mut self, data: &[u8]) {
-        let marker_at = |bytes: &[u8], at: usize| {
-            let rest = &bytes[at..];
-            if rest.starts_with(BEGIN_SYNC) {
-                Some(true)
-            } else if rest.starts_with(END_SYNC) {
-                Some(false)
-            } else {
-                None
-            }
-        };
-        let last = memchr::memrchr_iter(0x1b, data).find_map(|at| marker_at(data, at));
-        let keep = BEGIN_SYNC.len() - 1;
-        let found = last.or_else(|| {
-            // A marker cut between two writes starts in the tail.
-            let mut joined = self.tail.clone();
-            let tail_len = joined.len();
-            joined.extend_from_slice(&data[..data.len().min(keep)]);
-            (0..tail_len).rev().find_map(|at| marker_at(&joined, at))
-        });
-        if let Some(open) = found {
-            self.open = open;
-        }
-        let mut tail = std::mem::take(&mut self.tail);
-        tail.extend_from_slice(&data[data.len().saturating_sub(keep)..]);
-        self.tail = tail.split_off(tail.len().saturating_sub(keep));
-    }
 }
 
 #[cfg(test)]

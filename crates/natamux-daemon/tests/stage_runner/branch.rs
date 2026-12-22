@@ -380,6 +380,9 @@ fn goes_from_stage_to_stage_in_the_path_then_to_the_step_after_the_branch() {
 #[path = "branch_later.rs"]
 mod later;
 
+#[path = "branch_first.rs"]
+mod first;
+
 // The bug path runs Reproduce and Investigate side by side, then Fix.
 fn bug_pipeline(f: &Fixture) {
     f.set_stages(json!([

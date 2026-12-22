@@ -259,6 +259,34 @@ async fn asks_for_a_project_first_when_a_task_names_none_and_there_is_no_default
     assert_eq!(d.get("/repos").await.0, 200);
 }
 
+/// T-0515 M53, M125, M126, M127: a new install has no project with the id `default`.
+#[tokio::test(flavor = "multi_thread")]
+async fn puts_a_subtask_that_names_no_repository_in_the_one_of_its_parent() {
+    let d = git_daemon("repos-subtask").await;
+    let other = make_repo(&d, "other", true);
+    add(&d, json!({ "path": path_text(&other) })).await;
+    d.delete("/repos/default").await;
+    let (_, parent) = d
+        .post("/tasks", &json!({ "title": "Parent", "repo": "other" }))
+        .await;
+    let parent_id = &parent["task"]["id"];
+
+    for body in [
+        json!({ "title": "Missing", "parentId": parent_id }),
+        json!({ "title": "Null", "parentId": parent_id, "repo": null }),
+    ] {
+        let (status, created) = d.post("/tasks", &body).await;
+        assert_eq!(status, 201, "{created}");
+        assert_eq!(created["task"]["repo"], "other");
+        assert_eq!(&created["task"]["parentId"], parent_id);
+    }
+
+    let body = json!({ "title": "Lost", "parentId": "T-0404" });
+    let (status, lost) = d.post("/tasks", &body).await;
+    assert_eq!(status, 400, "{lost}");
+    assert_eq!(lost["message"], "No such task: T-0404");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn puts_a_task_that_names_no_repository_or_null_in_the_default_one() {
     let d = git_daemon("repos-default").await;

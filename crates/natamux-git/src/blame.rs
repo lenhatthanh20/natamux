@@ -38,6 +38,12 @@ pub fn read_blame(worktree: &Path, path: &str, at_head: bool) -> Result<BlameAns
     }
 }
 
+/// The minutes east of UTC of git's `+0700` or `-0330`; 0 for another text.
+fn tz_minutes(zone: &str) -> i32 {
+    let value: i32 = zone.parse().unwrap_or(0);
+    value / 100 * 60 + value % 100
+}
+
 /// The commits in order of first use, and the runs of lines in file order. Each entry is a header
 /// (`<sha> <old line> <new line> [<count>]`), the commit's fields the first time it shows, then
 /// the line's text after a tab.
@@ -80,6 +86,8 @@ pub fn parse_porcelain(text: &str) -> (Vec<BlameCommit>, Vec<BlameRun>) {
             commit.author = author.to_string();
         } else if let Some(time) = line.strip_prefix("author-time ") {
             commit.time = time.trim().parse().unwrap_or(0);
+        } else if let Some(zone) = line.strip_prefix("author-tz ") {
+            commit.tz_offset = tz_minutes(zone.trim());
         } else if let Some(summary) = line.strip_prefix("summary ") {
             commit.summary = summary.to_string();
         }

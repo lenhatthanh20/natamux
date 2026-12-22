@@ -19,7 +19,7 @@ natamux task create "<title>" --parent <own id> --start --stages implement,revie
 
 - `--start` makes the subtask's workspace and starts its agent at once. Add `--agent <name>` for another agent than the parent's.
 - The subtask starts from the parent's branch. Its pull request goes into the parent's branch.
-- `--stages` runs only those stages of the project, in project order, whatever order you write them in. A group or branch id takes the whole group or branch. The id of a stage inside a group, such as `implement` in `build (test-spec, implement)`, takes only that stage.
+- `--stages` runs only those stages of the project, in project order, whatever order you write them in. A group or branch id takes the whole group or branch. The conditions of a branch that comes first are checked when the subtask starts. The id of a stage inside a group, such as `implement` in `build (test-spec, implement)`, takes only that stage.
 - A task has at most 5 open subtasks. A sixth is refused with:
 
   ```text

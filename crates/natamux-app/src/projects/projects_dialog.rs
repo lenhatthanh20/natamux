@@ -307,7 +307,7 @@ pub(super) fn alert_line(text: impl Into<SharedString>) -> impl IntoElement {
         .child(Label::new(text).size(LabelSize::Small).color(Color::Error))
 }
 
-/// A row of the Add a project card: the input, Browse… for a folder, the problem under the label.
+/// A row of the Add a project card: the input, Browse… for a folder, the problem under them.
 fn input_row(
     label: &'static str,
     input: SettingsInput,

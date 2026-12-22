@@ -7,11 +7,14 @@ use std::rc::Rc;
 
 use gpui::StyleRefinement;
 use natamux_proto::tasks::task::Task;
+use natamux_proto::workspaces::workspace::GraphCommit;
 use ui::prelude::*;
 
 use super::{Shown, WorkspaceView};
 use crate::agents::agent_choices::{DEFAULT_AGENT, is_startable};
 use crate::app::view_rules::{DetailsView, WorkspaceTab};
+use crate::components::scrollbars::scroll_at_end;
+use crate::git::commit_dialog;
 use crate::git::history_view::HistoryView;
 use crate::tasks::state_filter::width_probe;
 use crate::terminals::terminal_cache::{Owner, TerminalCache};
@@ -160,11 +163,9 @@ impl WorkspaceView {
                 let name = name.to_owned();
                 this.update(cx, |view, cx| {
                     if let Some(shown) = view.shown.as_mut() {
-                        shown.shown_screen = if shown.shown_screen.as_deref() == Some(name.as_str())
-                        {
-                            None
-                        } else {
-                            Some(name)
+                        shown.shown_screen = match shown.shown_screen.take() {
+                            Some((open, _)) if open == name => None,
+                            _ => Some((name, scroll_at_end())),
                         };
                     }
                     cx.notify();
@@ -222,6 +223,7 @@ impl WorkspaceView {
         let this = cx.weak_entity();
         let dashboard = self.dashboard.clone();
         let terminals = dashboard.clone();
+        let (commits, task) = (dashboard.clone(), task_id.to_owned());
         HistoryView {
             id: task_id.to_owned(),
             graph: shown.graph.clone(),
@@ -240,6 +242,11 @@ impl WorkspaceView {
             on_refresh: Rc::new(move |_: &mut Window, cx: &mut App| {
                 this.update(cx, |view, cx| view.read_git_fresh(cx)).ok();
             }),
+            on_commit: Rc::new(
+                move |commit: &GraphCommit, window: &mut Window, cx: &mut App| {
+                    commit_dialog::open(&commits, &task, commit, window, cx)
+                },
+            ),
         }
         .into_any_element()
     }

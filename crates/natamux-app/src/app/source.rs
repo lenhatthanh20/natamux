@@ -14,9 +14,7 @@ use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::events::task_event::{StoredEvent, TaskEventInput};
 use natamux_proto::projects::repo::{BranchList, LoadedSettings, RemoteBranchList, SkillList};
 use natamux_proto::stages::actions::{StageActionInput, StageFile};
-use natamux_proto::tasks::task::{
-    DeleteTaskAnswer, NewTaskInput, Task, TaskChanges, TemplateTaskInput,
-};
+use natamux_proto::tasks::task::{DeleteTaskAnswer, NewTaskInput, Task, TaskChanges};
 use natamux_proto::tasks::template::{TaskTemplate, TemplateInput};
 use natamux_proto::terminals::ended::EndedShell;
 use natamux_proto::terminals::list::TerminalList;
@@ -158,19 +156,6 @@ impl Source {
         match self {
             Source::Daemon(client) => client.create_task(input),
             Source::FakeDaemon => ready(fake_daemon::shared().create_task(input)),
-        }
-    }
-
-    pub fn create_from_template(
-        &self,
-        template_id: &str,
-        input: TemplateTaskInput,
-    ) -> Answer<Task> {
-        match self {
-            Source::Daemon(client) => client.create_from_template(template_id, input),
-            Source::FakeDaemon => {
-                ready(fake_daemon::shared().create_from_template(template_id, input))
-            }
         }
     }
 

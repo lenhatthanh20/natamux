@@ -267,6 +267,18 @@ pub async fn graph(state: Arc<AppState>, id: String, query: &str) -> Answer {
     .await
 }
 
+/// What one commit of the graph changed.
+pub async fn commit_patch(state: Arc<AppState>, id: String, hash: String) -> Answer {
+    let id = match param(&id) {
+        Ok(id) => id,
+        Err(answer) => return *answer,
+    };
+    answer(StatusCode::OK, move || {
+        Ok(to_value(&state.workspaces.commit_patch(&id, &hash)?))
+    })
+    .await
+}
+
 /// A graph as Node sends it, in its key order (`GitGraph` only reads JSON).
 fn graph_json(graph: &GitGraph) -> Value {
     let push = match graph.push {

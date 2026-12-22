@@ -92,6 +92,7 @@ fn known_repos_of<'a>(
 /// `held_id`: a task that finished while it was open stays among the open rows.
 /// `held_state`: its last open state, which it sorts by under State, so it does not jump.
 /// `sort`: the order of the open rows only; pins, finished rows and subtasks keep theirs.
+#[cfg(test)]
 pub fn workspace_groups(
     repos: &[RepoRef],
     tasks: &[Arc<Task>],

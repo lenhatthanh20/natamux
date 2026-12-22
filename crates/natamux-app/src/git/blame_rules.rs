@@ -1,5 +1,5 @@
 //! The text of the blame column (Annotate with Git Blame) and of its right-click menu. Dates are
-//! in UTC, as every other time of the app.
+//! in the time zone of the commit's author, as `git blame` shows them.
 
 use natamux_core::js::iso_from_millis;
 use natamux_proto::workspaces::changes::{BlameAnswer, BlameCommit};
@@ -36,7 +36,7 @@ pub fn menu_items(on: bool, blocked: bool, commit: Option<&BlameCommit>) -> Vec<
 /// `<short sha> · <author> · <date> — <summary>`, cut to 80 characters.
 pub fn menu_title(commit: &BlameCommit) -> String {
     let short: String = commit.sha.chars().take(7).collect();
-    let date = date_of(commit.time);
+    let date = date_of(commit);
     let title = format!("{short} · {} · {date} — {}", commit.author, commit.summary);
     if title.chars().count() <= TITLE_CHARS {
         return title;
@@ -45,9 +45,10 @@ pub fn menu_title(commit: &BlameCommit) -> String {
     format!("{cut}…")
 }
 
-/// `YYYY-MM-DD` of a unix time in seconds.
-pub fn date_of(time: i64) -> String {
-    iso_from_millis(time.saturating_mul(1000))
+/// `YYYY-MM-DD` of the commit, where its author was.
+fn date_of(commit: &BlameCommit) -> String {
+    let local = commit.time.saturating_add(i64::from(commit.tz_offset) * 60);
+    iso_from_millis(local.saturating_mul(1000))
         .chars()
         .take(10)
         .collect()
@@ -78,11 +79,7 @@ pub fn commit_at(answer: &BlameAnswer, line: u32) -> Option<&BlameCommit> {
 
 fn label_of(commit: &BlameCommit) -> String {
     let text = if commit.committed() {
-        format!(
-            "{} {}",
-            date_of(commit.time),
-            fit(&commit.author, AUTHOR_CHARS)
-        )
+        format!("{} {}", date_of(commit), fit(&commit.author, AUTHOR_CHARS))
     } else {
         fit("Not committed", DATE_CHARS + AUTHOR_CHARS)
     };

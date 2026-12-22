@@ -151,50 +151,33 @@ fn dock(dashboard: &Entity<Dashboard>, view: DetailsView, cx: &mut VisualTestCon
     cx.run_until_parked();
 }
 
-/// Today the single keys do not reach the docked commit box (see "Bugs found" of the MIT move):
-/// the box sits under the panel's NatamuxDetails, whose context keeps not_editing because
-/// `DetailsPanel::editing` knows only its own boxes. So `a` approves the task (`r` then has no
-/// review to answer) and `e` opens the edit form, which takes the focus. The test records that;
-/// S3 keeps it until the owner decides.
+/// M510: the box sits under the panel's NatamuxDetails, so `a` typed in it approved the task and
+/// `e` opened the edit form. The draft also stays when another task shows for a while.
 #[gpui::test]
-fn t3_single_keys_are_taken_in_the_commit_box_of_the_docked_changes(cx: &mut TestAppContext) {
+fn t3_single_keys_type_into_the_commit_box_of_the_docked_changes(cx: &mut TestAppContext) {
     let (root, dashboard, cx) = root(cx);
     dock(&dashboard, DetailsView::Changes, cx);
-    let (details, changes) = root.read_with(cx, |root, cx| {
-        let changes = root.workspace_view().read(cx).changes_view().clone();
-        (root.details.clone(), changes)
-    });
-    let commit = changes.read_with(cx, |changes, _| changes.commit_box());
-    let commit = commit.expect("the docked Changes view drew no commit box");
-    let handle = handle_of(&commit, cx);
-    focus(&handle, cx);
-    press(cx, "mod-a backspace");
-    let mut seen = vec![format!("not_editing {:?}", not_editing(cx))];
-    let mut calls = 0;
-    for keys in ["a", &SINGLE_KEYS[1..]] {
-        type_text(cx, keys);
-        let sent = fake_daemon::shared().sent();
-        let new: Vec<_> = sent[calls..]
-            .iter()
-            .map(|(_, event)| event.clone())
-            .collect();
-        calls = sent.len();
-        let form = details.read_with(cx, |details, cx| details.boxes(cx).1.len());
-        let dialog = cx.update(|_, cx| DialogLayer::is_open(cx));
-        let in_box = cx.update(|window, cx| handle.contains_focused(window, cx));
-        seen.push(format!(
-            "{keys}: box {:?}, sent {new:?}, form {form}, dialog {dialog}, in box {in_box}",
-            text_of(&commit, cx)
-        ));
+    let commit_box = |cx: &mut VisualTestContext| {
+        let commit = root.read_with(cx, |root, cx| {
+            let changes = root.workspace_view().read(cx).changes_view().clone();
+            changes.read(cx).commit_box()
+        });
+        commit.expect("the docked Changes view drew no commit box")
+    };
+    let commit = commit_box(cx);
+    let mut wrong = Vec::new();
+    if let Some(text) = typed_into(&commit, cx) {
+        wrong.push(format!("commit box: has {text:?}"));
     }
-    assert_eq!(
-        seen,
-        [
-            "not_editing Some(true)",
-            "a: box \"\", sent [\"review.approved\"], form 0, dialog false, in box true",
-            "reicnjk/?: box \"\", sent [], form 4, dialog false, in box false",
-        ]
-    );
+    wrong.extend(side_effects(&dashboard, cx));
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+
+    dashboard.update(cx, |dashboard, cx| dashboard.open("T-0141", cx));
+    cx.run_until_parked();
+    dashboard.update(cx, |dashboard, cx| dashboard.open(REVIEWED, cx));
+    cx.run_until_parked();
+    let back = commit_box(cx);
+    assert_eq!(text_of(&back, cx), SINGLE_KEYS);
 }
 
 #[gpui::test]

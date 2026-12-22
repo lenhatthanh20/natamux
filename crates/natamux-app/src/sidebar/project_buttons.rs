@@ -122,6 +122,22 @@ impl WorkspaceTree {
             .collect()
     }
 
+    /// Remove finished workspaces of the menu and of the "N finished" row: exactly the rows of
+    /// that fold, as the filter leaves them.
+    pub(super) fn remove_finished(
+        &self,
+        repo_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut groups = self.model.iter().flat_map(|model| &model.groups.groups);
+        let Some(group) = groups.find(|group| group.repo.id == repo_id) else {
+            return;
+        };
+        let name = group.repo.name.clone();
+        remove_finished::open(&self.dashboard, name, &group.finished, window, cx);
+    }
+
     pub(super) fn run_project_command(
         &mut self,
         repo_id: &str,
@@ -151,7 +167,7 @@ impl WorkspaceTree {
             ProjectCommand::MoveUp => self.move_project_by(&repo_id, true, cx),
             ProjectCommand::MoveDown => self.move_project_by(&repo_id, false, cx),
             ProjectCommand::RemoveFinished => {
-                remove_finished::open(&self.dashboard, repo_id, window, cx);
+                self.remove_finished(&repo_id, window, cx);
             }
             ProjectCommand::RemoveProject => {
                 let dashboard = self.dashboard.read(cx);

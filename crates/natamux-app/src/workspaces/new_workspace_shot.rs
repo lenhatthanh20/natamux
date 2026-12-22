@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use gpui::{point, px};
 use ui::prelude::*;
 
-use super::super::new_workspace_rules::PickedFile;
+use super::super::new_workspace_rules::{FileData, PickedFile};
 use super::NewWorkspaceDialog;
 
 /// The title of the filled shots: it starts with a task id, so it names the branch.
@@ -43,7 +43,7 @@ impl NewWorkspaceDialog {
                         id: self.next_file,
                         name: name.into(),
                         size,
-                        path: PathBuf::from(name),
+                        data: FileData::Path(PathBuf::from(name)),
                     });
                 }
                 self.branch_name.set_text(OWN_BRANCH, window, cx);

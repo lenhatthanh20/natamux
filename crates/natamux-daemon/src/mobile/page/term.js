@@ -479,8 +479,15 @@ function caption(noShell, capAt, now, max) {
   return "Last " + max + " lines, updated " + (c < 2 ? "just now" : c + " s ago");
 }
 
+// "4001 / 4000" when the trimmed text has more than `max` characters, as the daemon counts a reply
+// and a reason; else null. Fields take any length, so a paste is never cut.
+const overLimit = (text, max) => {
+  const n = [...text.trim()].length;
+  return n > max ? `${n} / ${max}` : null;
+};
+
 const api = {
-  fontFor, fitFont, caption, applyTasks, newest, vThumb, applyRow, arrivals, texts, asks, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
+  overLimit, fontFor, fitFont, caption, applyTasks, newest, vThumb, applyRow, arrivals, texts, asks, parse, menuRow, askRow, chips, merge, lastText, questionLast, markCard, chipEl, cap1,
   h, ic, age, waitWord, stateEl, projEl, waitEl, fileRows, pane, listView,
 };
 if (typeof module !== "undefined") module.exports = api;

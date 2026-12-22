@@ -1,9 +1,11 @@
 //! T-0485: the phone reads and answers any open terminal of a task, and gets styled rows.
 
+use hyper::Method;
+use natamux_daemon::terminals::types::DEFAULT_SIZE;
 use serde_json::{Value, json};
 
 use crate::mobile::{pair, turn_on};
-use crate::server::{daemon, eventually};
+use crate::server::{TOKEN, daemon, eventually};
 
 /// The text of a screen answer: the runs of each line joined, one line a row.
 pub(crate) fn screen_text(body: &Value) -> String {
@@ -119,7 +121,7 @@ async fn a_task_lists_its_open_terminals_with_what_runs_there() {
             "program": "bash",
         })
     );
-    // A program that is no agent Natamux knows shows by its own name: a reply reaches it.
+    // With no list of its processes a program shows by its own name: a reply reaches it.
     assert_eq!(terminals[1]["name"], "2");
     assert_eq!(terminals[1]["agent"], "node");
     assert_eq!(terminals[1]["program"], "node");
@@ -163,6 +165,75 @@ async fn a_reply_goes_to_the_terminal_it_names() {
     })
     .await;
     assert!(d.ptys()[0].written().is_empty());
+}
+
+// Regression (T-0515 M320): `sleep` in a plain shell opened the reply field, and the reply was
+// typed into the shell.
+#[cfg(not(windows))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_that_is_no_agent_takes_no_reply() {
+    let d = daemon("mobile-reply-sleep", true).await;
+    let phone = turn_on(&d).await;
+    let (token, _) = pair(&d, &phone).await;
+    let mut first = d.open("cols=80&rows=24").await;
+    first.until(|socket| socket.replayed()).await;
+    d.ptys()[0].set_program("sleep");
+    d.ptys()[0].set_commands(&["sleep 100"]);
+
+    let task = phone.get("/tasks/T-0001", &token).await.json();
+    assert_eq!(task["terminals"][0]["agent"], Value::Null, "{task}");
+    assert_eq!(task["terminals"][0]["program"], "sleep");
+    let body = json!({ "text": "to shell" });
+    let refused = phone.post("/tasks/T-0001/reply", &token, &body).await;
+    assert_eq!(refused.status, 409);
+    assert!(d.ptys()[0].written().is_empty());
+}
+
+// Regression (T-0515 M412): each phone and the parent could answer the same question.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_second_answer_to_a_question_is_refused() {
+    let d = daemon("mobile-answer-once", true).await;
+    let phone = turn_on(&d).await;
+    let (token, _) = pair(&d, &phone).await;
+    let child = json!({ "title": "Child", "parentId": "T-0001" });
+    let (status, made) = d.send(Method::POST, "/tasks", Some(TOKEN), &child).await;
+    assert_eq!(status, 201, "{made}");
+    let id = made["task"]["id"].as_str().unwrap().to_string();
+    d.give_workspace(&id);
+    let running = json!({
+        "source": "human", "type": "state.overridden", "payload": { "to": "running" },
+    });
+    let path = format!("/tasks/{id}/events");
+    let (status, moved) = d.send(Method::POST, &path, Some(TOKEN), &running).await;
+    assert_eq!(status, 200, "{moved}");
+    d.daemon
+        .state
+        .terminals
+        .run(&id, "echo ready", "1", DEFAULT_SIZE)
+        .unwrap();
+    let agent = d.ptys().pop().unwrap();
+    agent.set_program("node");
+    let ask = json!({ "message": "Which size?", "escalate": true, "terminal": "1" });
+    let path = format!("/tasks/{id}/questions");
+    let (status, asked) = d.send(Method::POST, &path, Some(TOKEN), &ask).await;
+    assert_eq!(status, 201, "{asked}");
+    let question = asked["question"]["id"].clone();
+    let task = phone.get(&format!("/tasks/{id}"), &token).await.json();
+    assert_eq!(task["question"], question, "{task}");
+
+    let path = format!("/tasks/{id}/reply");
+    let reply = |text: &str| json!({ "text": text, "terminal": "1", "question": question });
+    let first = phone.post(&path, &token, &reply("SIZE-ONE")).await;
+    assert_eq!(first.status, 200);
+    let second = phone.post(&path, &token, &reply("SIZE-FIVE")).await;
+    assert_eq!(second.status, 409);
+    assert_eq!(second.json()["error"], "answered");
+    let late = json!({ "question": question, "answer": "large" });
+    let path = "/tasks/T-0001/answers";
+    let (_, parent) = d.send(Method::POST, path, Some(TOKEN), &late).await;
+    assert_eq!(parent, json!({ "answered": false, "by": "terminal" }));
+    eventually(|| agent.written().join("").contains("SIZE-ONE")).await;
+    assert!(!agent.written().join("").contains("SIZE-FIVE"));
 }
 
 /// T-0508: a read sends at most 300 lines, the newest last, and says so in `max`.

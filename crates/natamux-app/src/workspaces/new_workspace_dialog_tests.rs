@@ -7,18 +7,22 @@
 
 use std::path::PathBuf;
 
-use gpui::{DismissEvent, Entity, Focusable, TestAppContext, VisualTestContext, point, px};
+use gpui::{
+    ClipboardItem, DismissEvent, Entity, Focusable, Image, ImageFormat, TestAppContext,
+    VisualTestContext, point, px,
+};
 use natamux_proto::tasks::task::Task;
 
 use super::{NewWorkspaceDialog, Pick, open_with};
 use crate::app::dashboard::Dashboard;
 use crate::app::fake_daemon;
-use crate::app::test_driver::{activate, press, type_text};
+use crate::app::test_driver::{activate, paste, press, text_of, type_text};
 use crate::app::test_views::{self, PROJECT};
 use crate::components::dialog::{DialogLayer, DialogView};
 use crate::components::menu::MenuLayer;
 use crate::projects::repo_trust_dialog::RepoTrustDialog;
 use crate::projects::repo_trust_dialog::rules::CHANGED;
+use crate::workspaces::new_workspace_rules::FileData;
 
 const TITLE: &str = "Fix the login redirect";
 
@@ -421,6 +425,24 @@ fn t20_esc_in_the_labels_field_closes_the_list_first(cx: &mut TestAppContext) {
     press(cx, "escape");
     cx.run_until_parked();
     assert!(!is_open(cx));
+}
+
+/// T-0515 M29: an image pasted into a box of the dialog is attached; text still goes to the box.
+#[gpui::test]
+fn a_pasted_image_becomes_an_attachment(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    let image = Image::from_bytes(ImageFormat::Png, b"hello".to_vec());
+    cx.write_to_clipboard(ClipboardItem::new_image(&image));
+    press(cx, "mod-v");
+    let files = dialog.read_with(cx, |dialog, _| dialog.files.clone());
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert_eq!(files[0].name, "pasted-image.png");
+    assert_eq!(files[0].data, FileData::Pasted(b"hello".as_slice().into()));
+    paste(cx, "Lake");
+    let title = dialog.read_with(cx, |dialog, _| dialog.title.clone());
+    assert_eq!(text_of(&title, cx), "Lake");
+    assert_eq!(dialog.read_with(cx, |dialog, _| dialog.files.len()), 1);
 }
 
 #[test]

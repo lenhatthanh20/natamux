@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use gpui::{ClickEvent, FontWeight};
+use gpui::{ClickEvent, FontWeight, ScrollHandle};
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::ended::EndedShell;
 use natamux_proto::terminals::list::TerminalList;
@@ -17,6 +17,7 @@ use crate::agents::agent_choices::agent_label;
 use crate::app::links::open_link;
 use crate::components::button_style::{action_button, busy, quiet_button};
 use crate::components::icons::icon_path;
+use crate::components::scrollbars::scroll_area;
 use crate::sidebar::sidebar_tree::stage_name;
 use crate::tasks::task_time::parse_iso_ms;
 
@@ -83,8 +84,8 @@ pub struct WrapUp {
     pub paths: Vec<String>,
     pub list: Option<TerminalList>,
     pub ended: Vec<EndedShell>,
-    /// The ended terminal whose last screen shows.
-    pub shown: Option<String>,
+    /// The ended terminal whose last screen shows, and how far that is scrolled.
+    pub shown: Option<(String, ScrollHandle)>,
     pub reopening: bool,
     /// The terminals whose Stop is on its way.
     pub stopping: BTreeSet<String>,
@@ -309,16 +310,16 @@ impl WrapUp {
     }
 
     /// A terminal the task ended: who ran there and when, and its last screen on demand.
-    fn ended_row(&self, shell: &EndedShell, cx: &App) -> Div {
-        let open = self.shown.as_deref() == Some(shell.name.as_str());
+    fn ended_row(&self, shell: &EndedShell, window: &mut Window, cx: &mut App) -> Div {
+        let shown = self.shown.as_ref().filter(|(name, _)| *name == shell.name);
         let toggle = self.actions.toggle_screen.clone();
         let name = shell.name.clone();
-        let screen = open.then(|| {
-            div()
-                .mx(rems_from_px(14.0_f32))
-                .mb_3()
+        let screen = shown.map(|(_, scroll)| {
+            let text = div()
+                .id("wrap-up-last-screen")
                 .max_h(rems_from_px(240.0_f32))
-                .overflow_hidden()
+                .overflow_y_scroll()
+                .track_scroll(scroll)
                 .rounded(rems_from_px(6.0_f32))
                 .px_3()
                 .py_2()
@@ -328,9 +329,12 @@ impl WrapUp {
                     Label::new(shell.text.clone())
                         .size(LabelSize::XSmall)
                         .buffer_font(cx),
-                )
+                );
+            scroll_area(text, scroll, window, cx)
+                .mx(rems_from_px(14.0_f32))
+                .mb_3()
         });
-        let label = if open {
+        let label = if shown.is_some() {
             "Hide last screen"
         } else {
             "Show last screen"
@@ -371,7 +375,7 @@ impl WrapUp {
     }
 
     /// The card "Terminals": the ones still running, then the ones the task ended.
-    fn terminals_card(&self, cx: &App) -> Div {
+    fn terminals_card(&self, window: &mut Window, cx: &mut App) -> Div {
         let caption = if self.ended.is_empty() {
             "No terminal screens were kept for this task."
         } else {
@@ -385,12 +389,16 @@ impl WrapUp {
         card("Terminals", caption, cx)
             .child(self.terminal_buttons())
             .children(running.iter().map(|name| self.running_row(name, cx)))
-            .children(self.ended.iter().map(|shell| self.ended_row(shell, cx)))
+            .children(
+                self.ended
+                    .iter()
+                    .map(|shell| self.ended_row(shell, window, cx)),
+            )
     }
 }
 
 impl RenderOnce for WrapUp {
-    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         v_flex()
             .id("wrap-up")
             .size_full()
@@ -399,7 +407,7 @@ impl RenderOnce for WrapUp {
             .gap_4()
             .overflow_y_scroll()
             .child(self.wrap_up_card(cx))
-            .child(self.terminals_card(cx))
+            .child(self.terminals_card(window, cx))
     }
 }
 

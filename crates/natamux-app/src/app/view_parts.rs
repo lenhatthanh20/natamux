@@ -1,5 +1,5 @@
 //! Parts of `view.json` with rules of their own: the layout of main, the switches of the diff,
-//! the user's label colours.
+//! the folded sections of the details panel, the user's label colours.
 //! `app/view_state.rs` reads and writes the whole file.
 
 use std::collections::BTreeMap;
@@ -9,6 +9,9 @@ use serde_json::{Map, Value, json};
 use crate::app::appearance_rules::clamp_zoom_level;
 use crate::components::label_colors::PALETTE_LEN;
 use crate::files::file_types::{Associations, clean, lang_named};
+
+/// Folded sections of the details panel kept at most (`natamux.section.<id>`).
+pub(crate) const MAX_SECTIONS: usize = 50;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Layout {
@@ -89,6 +92,27 @@ pub(crate) fn flag(value: Option<&Value>, fallback: bool) -> bool {
 
 pub(crate) fn text_or(value: Option<&Value>, fallback: &str) -> String {
     value.and_then(Value::as_str).unwrap_or(fallback).to_owned()
+}
+
+pub(crate) fn text_of(value: Option<&Value>) -> Option<String> {
+    value.and_then(Value::as_str).map(str::to_owned)
+}
+
+/// The newest choice last; the oldest go when there are too many.
+pub(crate) fn with_section(
+    current: &[(String, bool)],
+    id: &str,
+    open: bool,
+) -> Vec<(String, bool)> {
+    let mut next: Vec<(String, bool)> = current
+        .iter()
+        .filter(|(each, _)| each != id)
+        .cloned()
+        .collect();
+    next.push((id.to_owned(), open));
+    let extra = next.len().saturating_sub(MAX_SECTIONS);
+    next.drain(..extra);
+    next
 }
 
 /// Not a number: 0. A number out of range: the nearest level.

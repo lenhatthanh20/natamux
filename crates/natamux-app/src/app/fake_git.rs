@@ -10,12 +10,13 @@ use natamux_proto::projects::repo::RemoteBranchList;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::workspaces::changes::{
     BlameAnswer, BlameCommit, BlameRun, COMMIT_SUBJECT_MAX, ChangeStatus, CommitAnswer,
-    CommitMessageDraft, DraftSource, FileDiff, ImageSide, RollbackResult, image_type_of,
+    CommitMessageDraft, CommitPatch, DraftSource, FileDiff, ImageSide, RollbackResult,
+    image_type_of,
 };
 use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph, GraphCommit, PushStatus};
 use serde_json::{Value, json};
 
-use super::{Answer, Data, FakeDaemon, NOW};
+use super::{Answer, Data, FakeDaemon, NOW, not_found};
 
 const SEED: &str = include_str!("fake_git.json");
 /// The working-tree side of the seeded `public/banner.png`.
@@ -269,6 +270,22 @@ impl FakeDaemon {
         Ok(diff)
     }
 
+    /// A made-up patch under the subject of the commit.
+    pub fn commit_patch(&self, task_id: &str, hash: &str) -> Answer<CommitPatch> {
+        let data = self.data();
+        let graph = data.graphs.get(task_id);
+        let commit = graph.and_then(|graph| graph.commits.iter().find(|each| each.hash == hash));
+        let commit = commit.ok_or_else(|| not_found("Commit", hash))?;
+        Ok(CommitPatch {
+            patch: format!(
+                "commit {hash}\nAuthor: {}\n\n    {}\n\ndiff --git a/a.txt b/a.txt\n\
+                 --- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+new\n",
+                commit.author, commit.subject
+            ),
+            truncated: false,
+        })
+    }
+
     /// Two made-up commits: the first 3 lines from one, the rest from the other. A new file is
     /// not tracked. Lines past the end of the file are not shown, so one answer fits every file.
     pub fn blame(&self, task_id: &str, path: &str, _side: ImageSide) -> Answer<BlameAnswer> {
@@ -284,6 +301,7 @@ impl FakeDaemon {
             sha: sha.to_string().repeat(40),
             author: author.into(),
             time,
+            tz_offset: 0,
             summary: summary.into(),
         };
         let run = |start, count, commit| BlameRun {

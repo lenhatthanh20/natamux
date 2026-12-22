@@ -159,6 +159,37 @@ fn clearing_the_term_stops_the_scan_before(cx: &mut TestAppContext) {
     );
 }
 
+// Regression (T-0515 M77): "No results" left the hit of the term before selected.
+#[gpui::test]
+fn a_term_with_no_results_drops_the_selected_match(cx: &mut TestAppContext) {
+    let (terminal, find, cx) = bar_on("needle and hay", cx);
+    let model = terminal.read_with(cx, |terminal, _| terminal.terminal().clone());
+    let mut selected_after = |term: &str| {
+        find.update_in(cx, |find, window, cx| find.set_term(term, window, cx));
+        cx.executor().advance_clock(FIND_WAIT);
+        cx.run_until_parked();
+        model.update(cx, |model, cx| {
+            model.sync(cx);
+            model.last_content().selection_text.clone()
+        })
+    };
+    assert_eq!(selected_after("needle").as_deref(), Some("needle"));
+    assert_eq!(selected_after("zzz"), None);
+    assert_eq!(selected_after("hay").as_deref(), Some("hay"));
+    assert_eq!(selected_after(""), None);
+
+    // A selection the user made is no hit: it stays.
+    model.update(cx, |model, _| model.select_all());
+    find.update_in(cx, |find, window, cx| find.set_term("zzz", window, cx));
+    cx.executor().advance_clock(FIND_WAIT);
+    cx.run_until_parked();
+    let text = model.update(cx, |model, cx| {
+        model.sync(cx);
+        model.last_content().selection_text.clone()
+    });
+    assert!(text.is_some_and(|text| text.contains("needle and hay")));
+}
+
 #[test]
 fn more_than_ten_thousand_matches_show_a_plus() {
     use crate::terminals::term::model::find_scan::MAX_MATCHES;

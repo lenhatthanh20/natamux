@@ -236,7 +236,7 @@ impl TerminalFind {
     /// No matches: "No results" when `typed`, else nothing.
     fn show_none(&mut self, typed: bool, cx: &mut Context<Self>) {
         self.terminal
-            .update(cx, |terminal, cx| terminal.clear_matches(cx));
+            .update(cx, |terminal, cx| terminal.set_matches(Vec::new(), cx));
         self.results = typed.then_some((None, 0));
         self.capped = false;
         cx.notify();

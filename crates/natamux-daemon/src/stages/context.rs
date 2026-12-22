@@ -168,6 +168,26 @@ impl StageRun {
         Ok(())
     }
 
+    /// A new workspace shows on the task before the `workspace.created` listener has copied the
+    /// stage files there. A check in between would miss the context the daemon wrote before.
+    pub(crate) fn bring_context(&self, task: &Task, output: &str) {
+        // A file an agent has to write is never taken from an earlier round.
+        if task.workspace.is_none() || self.is_agent_context(task) {
+            return;
+        }
+        let (id, workspace) = (task.id.as_str(), task.workspace.as_deref());
+        let _lock = self.context_lock();
+        let Ok(None) = read_stage_file(self.data_dir(), id, workspace, output) else {
+            return;
+        };
+        let Ok(Some(text)) = read_stage_file(self.data_dir(), id, None, output) else {
+            return;
+        };
+        if let Err(error) = write_stage_file(self.data_dir(), id, workspace, output, &text) {
+            eprintln!("Could not bring the context of {id} to its workspace: {error}");
+        }
+    }
+
     fn read_issue(&self, task: &Task) -> StageResult<String> {
         let reference = task
             .context

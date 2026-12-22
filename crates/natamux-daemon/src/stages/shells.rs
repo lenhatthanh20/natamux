@@ -306,12 +306,36 @@ impl StageRun {
         state.output_tails.remove(&shell);
     }
 
+    /// The output of a shell showed that its agent failed and is gone (`GenericSignals`). Its
+    /// launch no longer counts, so a retry starts a new agent at once, not after the grace time.
+    pub(super) fn forget_failed_agent(&self, task_id: &str, event: &TaskEvent) {
+        let terminal = event.payload.get("terminal").and_then(Value::as_str);
+        if event.kind == "agent.failed"
+            && event.source == "system"
+            && let Some(terminal) = terminal
+        {
+            self.forget_shell(task_id, terminal);
+        }
+    }
+
     /// A prompt goes into a running agent only. Pasted into a shell, its lines would run as
-    /// commands. An agent runs when the program in the foreground is not a shell (an agent
-    /// started here, by hand, or before a restart), or for a short time after this daemon
-    /// started one. Windows names no foreground program, so there a known agent under the shell
-    /// counts. May run `ps` on Windows.
+    /// commands. An agent this daemon started runs while the program in the foreground is not a
+    /// shell, and for a short time after its start, until its first hook. In any other shell a
+    /// program in the foreground counts only when it is a known agent: `sleep` or a dev server is
+    /// none. Windows names no foreground program, so there a known agent under the shell counts.
+    /// Reads the shared process list, at most 2 s old: this runs for every poll of the terminal
+    /// list.
     pub fn agent_runs(&self, task_id: &str, terminal: &str) -> bool {
+        self.agent_runs_in(task_id, terminal, false)
+    }
+
+    /// As `agent_runs`, with a `ps` that starts now when the shared list shows no agent: an agent
+    /// a person just started counts. Only for a one-off act of a person, never on a timer.
+    pub fn agent_runs_now(&self, task_id: &str, terminal: &str) -> bool {
+        self.agent_runs_in(task_id, terminal, false) || self.agent_runs_in(task_id, terminal, true)
+    }
+
+    fn agent_runs_in(&self, task_id: &str, terminal: &str, fresh: bool) -> bool {
         let shell = key(task_id, terminal);
         if !self.options.terminals.is_open(task_id, terminal) {
             // A new shell with this name has no agent in it.
@@ -320,23 +344,43 @@ impl StageRun {
             state.output_tails.remove(&shell);
             return false;
         }
-        let launched_at = self
+        let launched = self
             .state()
             .launched
             .get(&shell)
-            .map(|launched| launched.at);
+            .map(|launched| (launched.at, launched.reported));
         let program = self.options.terminals.foreground(task_id, terminal);
-        if program.as_deref().is_some_and(|program| !is_shell(program)) {
-            return true;
-        }
-        let Some(at) = launched_at else {
+        let busy = program.as_deref().is_some_and(|program| !is_shell(program));
+        let Some((at, reported)) = launched else {
+            if busy {
+                return self.known_agent_runs(task_id, terminal, fresh);
+            }
             // Gated on Windows: a failed foreground read elsewhere keeps its answer.
             return self.options.windows
                 && program.is_none()
                 && self.agent_in(task_id, terminal).is_some();
         };
+        if busy {
+            return true;
+        }
         // Some platforms name only the shell (Windows does), so an agent started here counts.
-        program.is_none() || self.options.windows || self.now() - at < LAUNCH_GRACE_MS
+        // The grace time is for an agent that still starts: one that reported already and left
+        // the foreground has ended, and a prompt pasted now would run as a command.
+        program.is_none()
+            || self.options.windows
+            || (!reported && self.now() - at < LAUNCH_GRACE_MS)
+    }
+
+    /// Whether the processes of a shell show a known agent. Where they cannot be listed at all,
+    /// the program in the foreground gets the benefit of the doubt.
+    fn known_agent_runs(&self, task_id: &str, terminal: &str, fresh: bool) -> bool {
+        let terminals = &self.options.terminals;
+        let commands = if fresh {
+            terminals.commands_now(task_id, terminal)
+        } else {
+            terminals.commands(task_id, terminal)
+        };
+        commands.is_none() || self.agent_of_commands(commands.as_deref()).is_some()
     }
 
     /// The agent that runs in a terminal, for its pane header: the one its processes show.

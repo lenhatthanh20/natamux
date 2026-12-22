@@ -388,3 +388,16 @@ fn a_typed_notice_reads_as_its_line() {
         "Notice typed"
     );
 }
+
+// M468: the exit code of a failed command stage did not show in Activity.
+#[test]
+fn shows_why_a_stage_failed() {
+    let payload = json!({"stage": "testing", "reason": "Command failed with exit code 3"});
+
+    let lines = group(&[stored(1, "stage.failed", "agent", true, payload)]);
+
+    assert_eq!(
+        lines[0].detail.as_deref(),
+        Some("Command failed with exit code 3")
+    );
+}

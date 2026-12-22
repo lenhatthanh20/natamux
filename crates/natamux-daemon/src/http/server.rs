@@ -357,6 +357,9 @@ async fn workspace_route(
         (&Method::GET, ["tasks", id, "graph"]) => {
             workspace_files::graph(state, id.to_string(), query).await
         }
+        (&Method::GET, ["tasks", id, "commits", hash]) => {
+            workspace_files::commit_patch(state, id.to_string(), hash.to_string()).await
+        }
         (&Method::POST, ["tasks", id, "rollback", "undo"]) => {
             workspaces::undo_rollback(state, id.to_string()).await
         }

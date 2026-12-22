@@ -5,7 +5,8 @@
 //! - a shell that cannot find the agent fails the task;
 //! - an agent that shows its sign-in screen moves the task to needs input: it waits for the user,
 //!   and no hook runs before the login;
-//! - an agent that ends with an error right after its start, before it reported, fails the task.
+//! - an agent that ends with an error right after its start, before it reported, fails the task;
+//! - an agent that ends with an error later fails the stage it leaves (`agent_exit`).
 //!
 //! `on_output` runs on the terminal's output path, so it only takes a lock on a small map, checks
 //! the clock and looks for the bell. The work on the task store goes over a channel to one thread.
@@ -19,6 +20,7 @@ use natamux_core::js::parse_iso_millis;
 use serde_json::{Value, json};
 
 use self::launch_watch::{LaunchWatch, Launches};
+use super::agent_exit::{is_error, stage_left};
 use super::launch_text::BellScan;
 use super::runner::AgentLaunch;
 use crate::shared::jobs::{Clock, system_clock};
@@ -139,6 +141,12 @@ enum Job {
         /// When the launch was, so an agent that reported since is left alone.
         at: i64,
         line: Option<String>,
+        code: Option<i64>,
+    },
+    Exited {
+        task_id: String,
+        launch: AgentLaunch,
+        code: i64,
     },
     /// Answered when every job before it is done.
     Barrier(Sender<()>),
@@ -200,6 +208,11 @@ impl GenericSignals {
         self.watching().launches.insert(watch);
     }
 
+    /// The shell of a terminal closed: no agent is left there to watch.
+    pub fn shell_closed(&self, task_id: &str, terminal: &str) {
+        self.watching().launches.drop_watch(task_id, terminal);
+    }
+
     pub fn on_output(&self, task_id: &str, terminal: &str, data: &[u8]) {
         let now = (self.now)();
         if let Some(job) = self.check_launch(task_id, terminal, data, now) {
@@ -239,10 +252,11 @@ impl GenericSignals {
     fn check_launch(&self, task_id: &str, terminal: &str, data: &[u8], now: i64) -> Option<Job> {
         // Out of the map while the chunk is read: the text work takes no lock.
         let mut watch = self.watching().launches.take(task_id, terminal)?;
-        if now - watch.at > LAUNCH_WATCH_MS {
-            return None;
-        }
-        let seen = watch.read(data);
+        let seen = if now - watch.at > LAUNCH_WATCH_MS {
+            watch.read_end(data)
+        } else {
+            watch.read(data)
+        };
         if seen.is_none() {
             self.watching().launches.put_back(watch);
         }
@@ -318,7 +332,18 @@ impl Worker {
                 launch,
                 at,
                 line,
-            } => self.ended(&task_id, &launch, at, line.as_deref()),
+                code,
+            } => match code {
+                Some(code) if self.reported_since(&task_id, at) => {
+                    self.exited(&task_id, &launch, code);
+                }
+                _ => self.ended(&task_id, &launch, at, line.as_deref()),
+            },
+            Job::Exited {
+                task_id,
+                launch,
+                code,
+            } => self.exited(&task_id, &launch, code),
             Job::Barrier(done) => {
                 let _ = done.send(());
             }
@@ -337,8 +362,30 @@ impl Worker {
         })
     }
 
+    /// Fails the stage that an agent leaves when it ends with an error after it was up.
+    fn exited(&self, task_id: &str, launch: &AgentLaunch, code: i64) {
+        if !is_error(code) {
+            return;
+        }
+        let Some(stage) = stage_left(&self.tasks, task_id, &launch.terminal) else {
+            return;
+        };
+        self.apply(
+            task_id,
+            json!({
+                "source": "system",
+                "type": "agent.failed",
+                "payload": {
+                    "reason": format!("agent exited with code {code}"),
+                    "stage": stage,
+                    "terminal": launch.terminal,
+                },
+            }),
+        );
+    }
+
     /// Fails the task of an agent that ended with an error right after its start. One that
-    /// reported since its launch was up, so a person or the agent ended it later: left alone.
+    /// reported since its launch was up: left alone, as its exit code is not known here.
     fn ended(&self, task_id: &str, launch: &AgentLaunch, at: i64, line: Option<&str>) {
         if self.reported_since(task_id, at) {
             return;

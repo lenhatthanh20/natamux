@@ -66,3 +66,58 @@ fn a_restored_agent_that_ended_ends_the_watch_with_no_job() {
     };
     assert_eq!((at, line.as_deref()), (10, Some("Error: boom")));
 }
+
+// Regression (T-0515 review 2): each chunk of an agent that is up was copied into a new String.
+#[test]
+fn an_agent_that_is_up_keeps_no_text_but_the_start_of_a_mark() {
+    let mut watch = watch_at("1", 10, false);
+    assert!(watch.read(b"Welcome back\r\n").is_none());
+
+    // Plain text, colours and cursor moves: nothing is kept, not even what `read` kept.
+    for chunk in [&b"plain text\r\n"[..], &b"\x1b[31mred\x1b[0m\x1b[2;1H"[..]] {
+        assert!(watch.read_end(chunk).is_none());
+        assert_eq!(watch.text, "");
+    }
+    // Another title is kept only while it may still be the mark.
+    assert!(watch.read_end(b"text \x1b]0;claude\x07 more").is_none());
+    assert_eq!(watch.text, "\x1b]0;claude\x07 more");
+    let long = [&b"\x1b]0;claude\x07"[..], &[b'x'; MARK_BYTES][..]].concat();
+    assert!(watch.read_end(&long).is_none());
+    assert_eq!(watch.text, "");
+
+    // The mark in pieces, cut inside its escape and before its end.
+    assert!(watch.read_end(b"bye\r\n\x1b").is_none());
+    assert_eq!(watch.text, "\x1b");
+    assert!(watch.read_end(b"]2;natamux-agent-failed 7").is_none());
+    let seen = watch.read_end(b"\x07$ ");
+    let Some(Some(Job::Exited { code, .. })) = seen else {
+        panic!("the mark in pieces was not seen");
+    };
+    assert_eq!(code, 7);
+}
+
+#[test]
+fn a_mark_that_started_before_the_agent_was_up_is_still_read() {
+    let mut watch = watch_at("1", 10, false);
+    assert!(
+        watch
+            .read(b"Welcome\r\n\x1b]2;natamux-agent-failed 3")
+            .is_none()
+    );
+
+    let seen = watch.read_end(b"\x07");
+    assert!(matches!(seen, Some(Some(Job::Exited { code: 3, .. }))));
+}
+
+#[test]
+fn the_watch_of_a_closed_shell_is_dropped() {
+    let mut launches = Launches::default();
+    launches.insert(watch_at("1", 10, false));
+    launches.insert(watch_at("2", 20, false));
+
+    launches.drop_watch("T-1", "1");
+    launches.drop_watch("T-1", "9");
+
+    assert!(launches.take("T-1", "1").is_none());
+    assert_eq!(launches.take("T-1", "2").map(|watch| watch.at), Some(20));
+}

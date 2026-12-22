@@ -111,6 +111,15 @@ pub fn failed_mark_at(text: &str) -> Option<usize> {
     starts.find(|at| is_mark(&text[at + 2..]))
 }
 
+/// The exit code in the failed title that starts at `mark`. None while the end of the title is
+/// still to come, Some(None) when the shell named no code.
+pub fn failed_code(text: &str, mark: usize) -> Option<Option<i64>> {
+    let title = &text[mark + 2..];
+    let end = title.find(['\x07', '\x1b'])?;
+    let code = title[..end].rsplit(' ').next();
+    Some(code.and_then(|code| code.parse().ok()))
+}
+
 const BELL: u8 = 0x07;
 const ESC: u8 = 0x1b;
 
@@ -204,6 +213,20 @@ mod tests {
         assert_eq!(failed_mark_at(&text), Some(other.len()));
         assert_eq!(failed_mark_at("\x1b]"), None);
         assert_eq!(failed_mark_at("\x1b]2;natamux-agent-fail"), None);
+    }
+
+    #[test]
+    fn reads_the_exit_code_only_from_a_whole_title() {
+        for (text, code) in [
+            ("\x1b]2;natamux-agent-failed 7\x07$ ", Some(Some(7))),
+            ("\x1b]0;natamux-agent-failed -10\x07", Some(Some(-10))),
+            ("\x1b]2;natamux-agent-failed 130\x1b\\", Some(Some(130))),
+            ("\x1b]2;natamux-agent-failed \x07", Some(None)),
+            ("\x1b]2;natamux-agent-failed\x07", Some(None)),
+            ("\x1b]2;natamux-agent-failed 1", None),
+        ] {
+            assert_eq!(failed_code(text, 0), code, "{text:?}");
+        }
     }
 
     /// `not_found_in` as it was: a lower-case copy of each line.

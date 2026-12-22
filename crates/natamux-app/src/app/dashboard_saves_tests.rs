@@ -32,8 +32,13 @@ fn saved(folder: &Path) -> Option<ViewState> {
 /// A dashboard on the fake daemon that saves to `folder`, after its first task list.
 fn dashboard(folder: &Path, cx: &mut TestAppContext) -> Entity<Dashboard> {
     test_views::init(cx);
+    start(folder, cx)
+}
+
+/// The app starts with what `folder` has.
+fn start(folder: &Path, cx: &mut TestAppContext) -> Entity<Dashboard> {
     let saved = SavedView {
-        view: ViewState::default(),
+        view: view_state::load(folder),
         folder: Some(folder.to_owned()),
     };
     let source = Arc::new(Source::FakeDaemon);
@@ -146,4 +151,32 @@ fn quit_writes_what_still_waits(cx: &mut TestAppContext) {
     wait(LATER * 2, cx);
     let written = saved(&folder).map(|saved| saved.details_width);
     assert_eq!(written, Some(410.0));
+}
+
+/// T-0515 M442: the open and the selected task show again after a restart.
+#[gpui::test]
+fn the_open_task_opens_again_at_the_next_start(cx: &mut TestAppContext) {
+    let folder = temp_folder("resume");
+    let first = dashboard(&folder, cx);
+    first.update(cx, |dashboard, cx| {
+        dashboard.open("T-0143", cx);
+        dashboard.select(Some("T-0146".into()), cx);
+        dashboard.flush_view();
+    });
+    let shown = |dashboard: &Entity<Dashboard>, cx: &mut TestAppContext| {
+        dashboard.read_with(cx, |dashboard, _| {
+            (dashboard.open_task.clone(), dashboard.selected.clone())
+        })
+    };
+    let second = start(&folder, cx);
+    let ids = (Some("T-0143".to_string()), Some("T-0146".to_string()));
+    assert_eq!(shown(&second, cx), ids);
+
+    // Back in All tasks at quit: only the selection comes back.
+    second.update(cx, |dashboard, cx| {
+        dashboard.back(cx);
+        dashboard.flush_view();
+    });
+    let third = start(&folder, cx);
+    assert_eq!(shown(&third, cx), (None, ids.1));
 }

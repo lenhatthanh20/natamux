@@ -7,12 +7,15 @@ use std::sync::Arc;
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use natamux_client::DashboardEvent;
+use natamux_proto::tasks::task::TaskState;
 use ui::prelude::*;
 
 use super::WorkspaceTree;
 use crate::app::dashboard::Dashboard;
 use crate::app::source::Source;
 use crate::app::test_views;
+use crate::components::confirm::ConfirmDialog;
+use crate::components::dialog::DialogLayer;
 use crate::sidebar::tree_model::{Line, TaskLook, TreeInput, TreeModel};
 use crate::sidebar::workspace_groups::{held_id, held_state};
 
@@ -117,4 +120,37 @@ fn switches_and_task_events_patch_the_tree_and_its_rows_as_a_full_build_would(
     }
     let patches = tree.read_with(cx, |tree, _| tree.patches) - before;
     assert!(patches >= ids.len(), "only {patches} patches");
+}
+
+/// M527: with a filter on, the confirm took every finished workspace of the project, also the
+/// ones the filter hides.
+#[gpui::test]
+fn remove_finished_takes_only_what_the_filter_shows(cx: &mut TestAppContext) {
+    let (dashboard, tree, cx) = sidebar_tree(cx);
+    cx.update(|_, cx| DialogLayer::init(cx));
+    let mut task = dashboard.read_with(cx, |dashboard, _| {
+        dashboard.data.task("T-0143").cloned().unwrap()
+    });
+    task.state = TaskState::Done;
+    let event = DashboardEvent::TaskChanged(Box::new(task));
+    dashboard.update(cx, |dashboard, cx| dashboard.take_event(event, cx));
+    cx.run_until_parked();
+    let asked = |filter: &str, cx: &mut VisualTestContext| -> Vec<String> {
+        dashboard.update(cx, |dashboard, cx| dashboard.set_filter(filter.into(), cx));
+        cx.run_until_parked();
+        tree.update_in(cx, |tree, window, cx| {
+            tree.remove_finished("natamux", window, cx);
+        });
+        cx.run_until_parked();
+        let dialog = cx.update(|_, cx| DialogLayer::top_view(cx)).unwrap();
+        let dialog = dialog.downcast::<ConfirmDialog>().ok().unwrap();
+        dialog.read_with(cx, |dialog, _| {
+            let rows = dialog.confirm.rows.iter();
+            rows.map(|(id, _)| id.to_string()).collect()
+        })
+    };
+    let mut all = asked("", cx);
+    all.sort();
+    assert_eq!(all, ["T-0139", "T-0143"]);
+    assert_eq!(asked("terminal toggle", cx), ["T-0139"]);
 }

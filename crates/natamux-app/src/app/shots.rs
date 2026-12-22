@@ -2,10 +2,11 @@
 //! screenshots (docs/rust-phase3.md). The clock stops at the fake's time and the view state is
 //! fixed and never saved, so a shot is the same on every run.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{App, AsyncApp, Focusable, Window, WindowHandle, point, px};
-use natamux_proto::tasks::task::TaskState;
+use gpui::{App, AsyncApp, Entity, Focusable, Window, WindowHandle, point, px};
+use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::workspaces::workspace::PreparingStep;
 
 use super::clock;
@@ -343,7 +344,7 @@ fn enter(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::Contex
             }
         }
         // The site's cancelled task has 2 files that are not committed: Remove anyway.
-        Shot::ClearFinished => remove_finished::open(&dashboard, SITE.into(), window, cx),
+        Shot::ClearFinished => clear_finished(&dashboard, window, cx),
         Shot::AddSubtask => {
             if let Some(task) = task(TASK, cx) {
                 add_subtask_dialog::open(task, window, cx);
@@ -439,6 +440,24 @@ pub(super) fn row_menu(root: &mut Root, window: &mut Window, cx: &mut gpui::Cont
         tree.update(cx, |tree, cx| tree.focus_task(TASK, window, cx));
         window.on_next_frame(|window, cx| window.dispatch_action(Box::new(OpenRowMenu), cx));
     });
+}
+
+/// Remove finished workspaces of the site. The sidebar is a closed drawer here, so its tree has
+/// no rows to take: the rows of its "N finished" fold are picked as `workspace_groups` does.
+fn clear_finished(dashboard: &Entity<Dashboard>, window: &mut Window, cx: &mut App) {
+    let data = &dashboard.read(cx).data;
+    let Some(repo) = data.repos.iter().find(|repo| repo.id == SITE) else {
+        return;
+    };
+    let in_fold = |task: &&Arc<Task>| {
+        task.repo.as_deref() == Some(SITE)
+            && task.state.is_finished()
+            && task.workspace.is_some()
+            && task.parent_id.is_none()
+            && !PINNED.contains(&task.id.as_str())
+    };
+    let finished: Vec<_> = data.tasks.iter().filter(in_fold).cloned().collect();
+    remove_finished::open(dashboard, repo.name.clone(), &finished, window, cx);
 }
 
 /// The drawer, then the first project's menu, once the drawer has laid the tree out.

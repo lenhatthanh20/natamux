@@ -42,6 +42,7 @@ GET /changes/image
 GET /tree
 GET /file
 GET /graph
+GET /commits/0123abc
 GET /blame
 POST /terminal/ticket
 POST /review-comments/send

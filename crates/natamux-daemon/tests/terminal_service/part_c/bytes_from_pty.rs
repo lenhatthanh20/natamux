@@ -9,7 +9,7 @@ use natamux_daemon::terminals::service::AttachOptions;
 use natamux_proto::terminals::messages::ServerMessage;
 
 use super::util::{MAIN, TASK, Watcher, adv, catch_ups, frame_of};
-use crate::support::{SIZE, SetupOptions, bytes_of, client, controls, setup, setup_with};
+use crate::support::{SIZE, SetupOptions, bytes_of, client, controls, numbered, setup, setup_with};
 
 #[test]
 fn keeps_an_escape_sequence_that_two_reads_split() {
@@ -28,6 +28,46 @@ fn keeps_an_escape_sequence_that_two_reads_split() {
     h.attach(&later_ref);
     h.settled(TASK, MAIN);
     assert_eq!(later.screen(SIZE), ["red plain"]);
+}
+
+// Regression (T-0515 M101): the snapshot left out the start of a sequence cut between two reads,
+// so a pane that attached there showed the rest as text ("row7G124").
+#[test]
+fn a_client_that_attaches_inside_an_escape_sequence_gets_all_of_it() {
+    let h = setup();
+    let (_watching, watching_ref) = client();
+    h.attach(&watching_ref);
+    h.settled(TASK, MAIN);
+    let pty = h.pty(0);
+
+    pty.emit("row\x1b[");
+    let (later, later_ref) = client();
+    h.attach(&later_ref);
+    h.settled(TASK, MAIN);
+    pty.emit("7G124");
+    h.settled(TASK, MAIN);
+
+    assert_eq!(later.screen(SIZE), ["row   124"]);
+}
+
+// Regression (T-0515 M301): the last screen stayed in the history of the daemon and the clients.
+#[test]
+fn the_clear_of_macos_leaves_nothing_to_scroll_back_to() {
+    let h = setup();
+    let (watching, watching_ref) = client();
+    h.attach(&watching_ref);
+    h.settled(TASK, MAIN);
+    let pty = h.pty(0);
+
+    pty.emit(numbered(60));
+    pty.emit("\x1b[3J\x1b[H\x1b[2J$ ");
+    h.settled(TASK, MAIN);
+
+    assert_eq!(watching.screen(SIZE), ["$"]);
+    let (later, later_ref) = client();
+    h.attach(&later_ref);
+    h.settled(TASK, MAIN);
+    assert_eq!(later.screen(SIZE), ["$"]);
 }
 
 #[test]

@@ -45,7 +45,7 @@ const replies = [];
 let logoutFails = false, patchList = null, replyFail = null, replyDelay = 0, screenTail = "";
 // More hooks: a slow list answer, a revoked screen route, and a list request the Mac never answers.
 let logoutGate = null, listUnauth = false, screenFails = 0, screenText = null, screenGate = null;
-let replyGate = null, fileGate = null, fileText = null, listGate = null, screen401 = false, hangList = false, listHits = 0, detailFails = 0;
+let replyGate = null, fileGate = null, fileText = null, fileCut = false, listGate = null, screen401 = false, hangList = false, listHits = 0, detailFails = 0;
 let detailGate = null, extraFile = null; // hold one detail answer made now; add a file to later answers
 // T-0489: a task that waits for approval. stageFail answers 409 or 500; stageGate holds the answer.
 const APPROVE = { stage: "implement", name: "Implement", to: "implement",
@@ -207,7 +207,7 @@ const server = http.createServer(async (req, res) => {
   if (parts[2] === "files" && fileText !== null) { // answers with the text of its own time, maybe held
     const text = fileText, gate = fileGate; fileGate = null;
     if (gate) await gate;
-    return json(200, { text });
+    return json(200, { text, truncated: fileCut });
   }
   if (parts[2] === "files") return json(200, JSON.parse(fixture(parts[3] === XSS ? "file-xss.json" : "file-spec.md.json")));
   return json(404, { error: { code: "not_found", message: "No such route." } });
@@ -1025,6 +1025,22 @@ for (const fail of [409, "net"]) {
   });
 }
 
+/* ---------- a reply over the limit is kept whole and not sent (M326) ---------- */
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  const read = () => page.evaluate(() => ({ len: document.querySelector("#reply").value.length,
+    off: document.querySelector("#send").disabled, note: document.querySelector("#note").textContent,
+    cnt: document.querySelector("#cnt").textContent }));
+  await page.fill("#reply", "x".repeat(4001));
+  const over = await read();
+  await page.fill("#reply", ` ${"x".repeat(4000)}\n`);
+  const fits = await read();
+  check("-", "a 4001-letter reply stays whole with its count and Send off; 4000 after trim can be sent",
+    over.len === 4001 && over.off && over.note === "Too long to send" && over.cnt === "4001 / 4000"
+    && !fits.off && fits.cnt === "4000 / 4000", JSON.stringify({ over, fits }));
+});
+
 /* ---------- a slow reply never touches the next task opened ---------- */
 for (const fail of [null, 409]) {
   await inState("list", {}, async (page) => {
@@ -1547,6 +1563,15 @@ await inState("list", {}, async (page) => {
   await settle(page, 600);
   const doc = await page.evaluate(() => document.querySelector("#doc").textContent);
   check("-", "an older read of the same file does not overwrite its newer text", doc === "new version", doc);
+  const notice = () => page.evaluate(() => document.querySelector("#doc-cut").offsetParent !== null);
+  const whole = await notice();
+  await page.click("#back-file");
+  fileText = "only the start"; fileCut = true;
+  await page.click("#files [data-file] >> nth=0");
+  await page.waitForFunction(() => document.querySelector("#doc").textContent === "only the start");
+  const cutShown = await notice();
+  fileCut = false;
+  check("-", "a cut file shows a notice, a whole file does not (M292)", !whole && cutShown, JSON.stringify({ whole, cutShown }));
 });
 fileText = null; fileGate = null;
 
@@ -1937,6 +1962,20 @@ for (const scheme of ["light", "dark"]) {
       && sent.to === "context" && sent.reason === "Add a test for the retry" && closed && said, JSON.stringify({ pills, stageCalls, closed, said }));
   });
 }
+resetApprove();
+await inState("list", {}, async (page) => {
+  await openApproval(page);
+  await page.click("#ap-back");
+  await sheetOn(page, "#bscrim", true);
+  await page.fill("#bs-why", "x".repeat(4001));
+  const seen = await page.evaluate(() => ({ len: document.querySelector("#bs-why").value.length,
+    off: document.querySelector("#bs-yes").disabled, err: document.querySelector("#bs-err").textContent }));
+  await page.fill("#bs-why", "x".repeat(4000));
+  const fits = await page.evaluate(() => !document.querySelector("#bs-yes").disabled && document.querySelector("#bs-err").hidden);
+  check("-", "a 4001-letter reason stays whole, says so and keeps Send back off (M344)",
+    seen.len === 4001 && seen.off && seen.err === "The reason is too long: 4001 / 4000" && fits && !stageCalls.length,
+    JSON.stringify({ seen, fits }));
+});
 resetApprove(); stageFail = 409;
 await inState("list", {}, async (page) => {
   await openApproval(page);

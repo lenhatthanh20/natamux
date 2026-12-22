@@ -215,6 +215,7 @@ mod git {
     pub mod changes_view;
     pub mod code_target;
     pub mod comment_rules;
+    pub mod commit_dialog;
     pub mod commit_rules;
     pub mod diff_arrows;
     pub mod diff_blame;

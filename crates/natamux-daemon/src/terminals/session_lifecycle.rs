@@ -10,8 +10,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use natamux_proto::tasks::ports::port_range;
 use natamux_proto::terminals::messages::ServerMessage;
 use natamux_pty::{Env, ProcessTable, Pty, Signal, SpawnOptions};
-use natamux_screen::Screen;
 use natamux_screen::frames::whole_chars;
+use natamux_screen::{Screen, clear_history_last};
 
 use super::limits::{EXIT_WAIT_MS, KILL_GRACE_MS, PARSE_TURN_BYTES};
 use super::screen_files::RESTORED_LINE;
@@ -186,6 +186,8 @@ pub fn take_output<'a>(session: &mut Session, read: &'a [u8]) -> Cow<'a, [u8]> {
             Cow::Owned(all)
         }
     };
+    // Here, so the daemon's screen, the clients and the ring get the same bytes.
+    let all = clear_history_last(all);
     if all.is_empty() {
         return all;
     }

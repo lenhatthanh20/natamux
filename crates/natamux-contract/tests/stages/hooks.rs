@@ -394,13 +394,13 @@ async fn copilot(agent: &Agent, event: &str) -> Value {
     kept(&agent.raw(&path, Some("1"), json!({})).await)
 }
 
-/// A program runs in Terminal 2, which no stage uses: Cursor's hooks give it a state of its own
-/// in the terminals list and leave the task as it was.
+/// A program with Cursor's name runs in Terminal 2, which no stage uses: Cursor's hooks give it a
+/// state of its own in the terminals list and leave the task as it was.
 async fn by_hand(d: &Daemon, id: &str, agent: &Agent, t: &mut Transcript) {
     let mut socket = Socket::open(&on_task(d, id), "terminal=2&cols=80&rows=24").await;
     socket.until(|socket| socket.count("replayed") > 0).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
-    socket.input("sleep 300\r").await;
+    socket.input("(exec -a cursor-agent sleep 300)\r").await;
     wait_value(d, &format!("/tasks/{id}/terminals"), |body| {
         let runs = body["agents"].as_array();
         runs.is_some_and(|names| names.iter().any(|name| name == "2"))

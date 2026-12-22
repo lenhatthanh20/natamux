@@ -329,9 +329,11 @@ impl DetailsPanel {
         (self.subtask.clone(), form.unwrap_or_default())
     }
 
-    /// The panel's text boxes keep the single keys.
+    /// The panel's text boxes keep the single keys, also the commit box of the Changes view.
     fn editing(&self, window: &Window, cx: &App) -> bool {
-        self.edit.is_some() || self.subtask.is_focused(window, cx)
+        self.edit.is_some()
+            || self.subtask.is_focused(window, cx)
+            || self.workspace.read(cx).changes_editing(window, cx)
     }
 }
 

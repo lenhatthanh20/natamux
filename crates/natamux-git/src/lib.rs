@@ -22,6 +22,7 @@ pub mod process;
 pub mod ref_files;
 pub mod repair;
 pub mod rollback;
+pub mod show;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub mod tracked;

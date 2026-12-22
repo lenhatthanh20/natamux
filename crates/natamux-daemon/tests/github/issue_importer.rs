@@ -141,6 +141,11 @@ fn makes_a_draft_task_from_an_issue_once() {
     );
     assert_eq!(task.labels, ["bug"]);
     assert_eq!(task.state, TaskState::Draft);
+    // M514: the task was not linked, so it offered to open a second issue.
+    let issue = fx.tasks.get_task(&task.id).unwrap().issue.unwrap();
+    assert_eq!(issue.provider, "github");
+    assert_eq!(issue.key, "#3");
+    assert_eq!(issue.url, "https://github.com/o/r/issues/3");
     assert!(importer.import(&[3], None).unwrap().is_empty());
     let listed = importer.list(None).unwrap();
     let issue = listed.iter().find(|issue| issue.number == 3).unwrap();

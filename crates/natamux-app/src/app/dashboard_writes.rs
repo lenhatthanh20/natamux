@@ -6,7 +6,7 @@ use natamux_client::{Answer, ClientError, SendEventAnswer};
 use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::events::task_event::TaskEventInput;
 use natamux_proto::projects::repo::Repo;
-use natamux_proto::tasks::task::{NewTaskInput, Task, TemplateTaskInput};
+use natamux_proto::tasks::task::{NewTaskInput, Task};
 use natamux_proto::workspaces::workspace::{NewWorkspaceInput, RemoveWorkspaceAnswer};
 use ui::prelude::*;
 
@@ -60,28 +60,12 @@ impl Dashboard {
         self.data.merge_task(task.clone());
     }
 
-    /// Add a task (`n`) and Add subtask: a task, or one from a template when `template` is set.
-    pub fn create_task(
-        &mut self,
-        input: NewTaskInput,
-        template: Option<String>,
-        cx: &mut Context<Self>,
-    ) -> Written<Task> {
+    /// Add a task (`n`) and Add subtask.
+    pub fn create_task(&mut self, input: NewTaskInput, cx: &mut Context<Self>) -> Written<Task> {
         let Some(source) = self.source.clone() else {
             return Self::no_daemon();
         };
-        let answer = match template {
-            Some(template) if input.parent_id.is_none() => source.create_from_template(
-                &template,
-                TemplateTaskInput {
-                    title: input.title,
-                    repo: input.repo,
-                    labels: input.labels,
-                },
-            ),
-            _ => source.create_task(input),
-        };
-        self.write(answer, false, cx, |this, task, cx| {
+        self.write(source.create_task(input), false, cx, |this, task, cx| {
             this.take_task(task);
             this.select(Some(task.id.clone()), cx);
         })

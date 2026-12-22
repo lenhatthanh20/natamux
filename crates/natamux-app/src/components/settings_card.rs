@@ -218,8 +218,8 @@ impl RenderOnce for SettingsCard {
     }
 }
 
-/// One row of a card: optional lead tile, label with help and error, and the controls at the
-/// right. Stacked rows put the controls on a line of their own.
+/// One row of a card: optional lead tile, label with help, the controls at the right, and the
+/// error under them. Stacked rows put the controls on a line of their own.
 #[derive(IntoElement)]
 pub struct SettingsRow {
     id: ElementId,
@@ -283,7 +283,7 @@ impl SettingsRow {
         self
     }
 
-    /// The red line under the help, when the value is wrong.
+    /// The red line under the row, when the value is wrong.
     pub fn error(mut self, error: Option<impl Into<SharedString>>) -> Self {
         self.error = error.map(Into::into);
         self
@@ -362,8 +362,14 @@ impl RenderOnce for SettingsRow {
                     .color(self.label_color)
                     .truncate(),
             )
-            .children(self.help)
-            .children(self.error.map(error_line));
+            .children(self.help);
+        // Under the whole row: beside wide controls the label's column is too narrow for it.
+        let has_lead = self.lead.is_some();
+        let error = self.error.map(|error| {
+            div()
+                .when(has_lead, |line| line.pl(rems_from_px(40.0_f32)))
+                .child(error_line(error))
+        });
         let has_controls = !self.controls.is_empty();
         let controls = h_flex()
             .flex_none()
@@ -374,8 +380,9 @@ impl RenderOnce for SettingsRow {
             .gap(rems_from_px(16.0_f32))
             .children(self.lead)
             .child(label);
-        let row = if self.stacked {
+        let body = if self.stacked {
             v_flex()
+                .w_full()
                 .items_start()
                 .gap(rems_from_px(6.0_f32))
                 .child(main)
@@ -384,11 +391,15 @@ impl RenderOnce for SettingsRow {
             main.when(has_controls, |row| row.child(controls))
         };
         let on_press = self.on_press.filter(|_| !self.disabled);
-        row.id(self.id)
+        v_flex()
+            .id(self.id)
             .w_full()
+            .justify_center()
             .min_h(rems_from_px(self.min_h))
             .px(rems_from_px(12.0_f32))
             .py(rems_from_px(self.pad_y))
+            .child(body)
+            .children(error)
             .when(self.disabled, |row| row.opacity(0.5))
             .when_some(self.tooltip, |row, tip| row.tooltip(Tooltip::text(tip)))
             .when_some(on_press, |row, on_press| {
@@ -417,7 +428,12 @@ pub fn error_line(text: impl Into<SharedString>) -> impl IntoElement {
                 .size(IconSize::XSmall)
                 .color(Color::Error),
         )
-        .child(Label::new(text).size(LabelSize::Small).color(Color::Error))
+        // Shrinks, so a long text wraps.
+        .child(
+            div()
+                .min_w_0()
+                .child(Label::new(text).size(LabelSize::Small).color(Color::Error)),
+        )
 }
 
 #[cfg(test)]

@@ -64,7 +64,8 @@ fn runs_a_launch_script_with_the_hook_settings_and_the_first_prompt() {
     assert_eq!(payload(&event, "agent"), json!("claude-code"));
 }
 
-// sh, bash, zsh and fish all run `a || b`; fish has no `$?`.
+// sh, bash, zsh and fish all run `a || b`; fish has no `$?`. `$status` is the exit code in zsh
+// and fish, `$PIPESTATUS` in bash.
 #[test]
 fn marks_an_agent_that_ends_with_an_error_in_its_output() {
     let env = Env::new();
@@ -75,10 +76,26 @@ fn marks_an_agent_that_ends_with_an_error_in_its_output() {
     assert_eq!(
         script,
         format!(
-            "{} || printf '\\033]2;natamux-agent-failed\\007'\n",
+            "{} || printf '\\033]2;natamux-agent-failed %s\\007' \"$status$PIPESTATUS\"\n",
             PROMPT_ONLY.trim_end()
         )
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_failed_mark_names_the_exit_code_in_bash_and_none_in_a_shell_that_cannot_tell_it() {
+    let line = format!("(exit 7){}", failed_mark());
+    let run = |shell: &str| {
+        let output = std::process::Command::new(shell)
+            .args(["-c", &line])
+            .env_remove("status")
+            .output();
+        String::from_utf8(output.unwrap().stdout).unwrap()
+    };
+    assert_eq!(run("bash"), "\x1b]2;natamux-agent-failed 7\x07");
+    // `sh` is dash on some systems and bash on others.
+    assert!(run("sh").starts_with("\x1b]2;natamux-agent-failed "));
 }
 
 #[test]

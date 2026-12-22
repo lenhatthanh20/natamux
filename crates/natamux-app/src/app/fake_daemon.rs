@@ -15,9 +15,7 @@ use natamux_proto::events::kind::PreparingMessage;
 use natamux_proto::events::task_event::{StoredEvent, TaskEventInput};
 use natamux_proto::projects::repo::{BranchList, Repo, SkillList};
 use natamux_proto::tasks::job::Job;
-use natamux_proto::tasks::task::{
-    DeleteTaskAnswer, NewTaskInput, Task, TaskState, TemplateTaskInput,
-};
+use natamux_proto::tasks::task::{DeleteTaskAnswer, NewTaskInput, Task, TaskState};
 use natamux_proto::tasks::template::TaskTemplate;
 use natamux_proto::terminals::ended::EndedShell;
 use natamux_proto::terminals::list::TerminalList;
@@ -422,29 +420,8 @@ impl FakeDaemon {
         task.parent_id = input.parent_id;
         // As the daemon stores them; its limits are not checked here.
         task.labels = normalise_labels(&input.labels);
-        data.tasks.insert(0, task.clone());
-        data.tasks_changed();
-        Ok(task)
-    }
-
-    pub fn create_from_template(
-        &self,
-        template_id: &str,
-        input: TemplateTaskInput,
-    ) -> Answer<Task> {
-        let mut data = self.data();
-        let template = data
-            .templates
-            .iter()
-            .find(|template| template.id == template_id)
-            .cloned()
-            .ok_or_else(|| not_found("Template", template_id))?;
-        let mut task = data.new_task(&input.title, input.repo);
-        task.description = template.description;
-        task.priority = template.priority;
-        let mut labels = template.labels;
-        labels.extend(input.labels);
-        task.labels = normalise_labels(&labels);
+        task.description = input.description.unwrap_or_default();
+        task.priority = input.priority.unwrap_or(task.priority);
         data.tasks.insert(0, task.clone());
         data.tasks_changed();
         Ok(task)

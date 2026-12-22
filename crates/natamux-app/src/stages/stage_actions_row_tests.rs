@@ -18,6 +18,7 @@ use ui::prelude::*;
 
 use super::super::{ActionsInput, CardInput};
 use super::actions_row;
+use crate::app::test_driver::{click_again_on, click_on};
 use crate::app::test_views::init_app;
 use crate::components::menu::MenuLayer;
 use crate::stages::card_rules::{CardButton, CardChip, CardFacts};
@@ -205,4 +206,30 @@ fn only_the_running_card_button_spins(cx: &mut TestAppContext) {
     assert_eq!(seen[6], "Skip: []");
     assert_eq!(seen[0], "Approve { anyway: false }: [Approve(\"review\")]");
     assert_eq!(seen[5], "Start: [Start(\"review\")]");
+}
+
+/// M459: a double click on Approve hit the button that took its place, such as Block. The second
+/// click of a double click sends nothing.
+#[gpui::test]
+fn the_second_click_of_a_double_click_sends_nothing(cx: &mut TestAppContext) {
+    let sent: Rc<RefCell<Vec<PanelCommand>>> = Rc::default();
+    let log = sent.clone();
+    let on: OnCommand = Rc::new(move |command, _, _| log.borrow_mut().push(command));
+    let actions = ActionsInput {
+        busy: false,
+        running: None,
+        resuming: false,
+        agent_label: "Claude Code".into(),
+    };
+    let (_, _, cx) = init_app(cx, move |_, _, cx| {
+        cx.new(|_| Row {
+            input: input(),
+            actions,
+            on,
+        })
+    });
+    click_again_on(cx, "card-Skip");
+    assert!(sent.borrow().is_empty());
+    click_on(cx, "card-Skip");
+    assert_eq!(*sent.borrow(), [PanelCommand::Skip(STAGE.into())]);
 }

@@ -683,6 +683,110 @@ fn leaves_an_agent_that_reported_ended_late_or_was_restored() {
     assert_eq!(f.task(&restored.id).state, TaskState::Running);
 }
 
+/// A running Claude Code that sent a hook event after its launch.
+fn reporting_agent(f: &Fixture) -> Task {
+    let task = f.running_task(Some("claude-code"));
+    launch(f, &task.id);
+    f.later(1);
+    f.apply(
+        &task.id,
+        json!({ "source": "agent", "type": "agent.finished" }),
+    );
+    f.apply(
+        &task.id,
+        json!({ "source": "agent", "type": "agent.resumed" }),
+    );
+    task
+}
+
+// Regression (T-0515 M167): the task of an agent that crashed stayed Running, with no event.
+#[test]
+fn fails_the_stage_of_an_agent_that_was_up_and_ends_with_an_error() {
+    for (seconds, chunks) in [
+        (1, vec!["\x1b]2;natamux-agent-failed 7\x07$ "]),
+        (600, vec!["\x1b]2;natamux-agent-", "failed 7", "\x07$ "]),
+    ] {
+        let f = Fixture::new();
+        let task = reporting_agent(&f);
+        f.later(seconds);
+        f.output(&task.id, "1", ECHO);
+        for chunk in &chunks {
+            f.output(&task.id, "1", chunk);
+        }
+
+        assert_eq!(f.task(&task.id).state, TaskState::Failed, "{chunks:?}");
+        let failed = last_event(&f, &task.id);
+        assert_eq!(failed.kind, "agent.failed");
+        assert_eq!(failed.payload["reason"], "agent exited with code 7");
+        assert_eq!(failed.payload["stage"], json!(task.stage));
+        assert_eq!(failed.payload["terminal"], "1");
+    }
+}
+
+// Regression (T-0515 review 2): the watch of an agent outlived its shell.
+#[test]
+fn reads_no_mark_once_the_shell_of_the_agent_closed() {
+    let f = Fixture::new();
+    let task = reporting_agent(&f);
+    f.later(600);
+
+    f.signals.shell_closed(&task.id, "1");
+    f.output(&task.id, "1", "\x1b]2;natamux-agent-failed 7\x07$ ");
+
+    assert_eq!(f.task(&task.id).state, TaskState::Running);
+}
+
+#[test]
+fn leaves_the_stage_of_an_agent_that_someone_stopped() {
+    // SIGHUP, Ctrl+C, SIGTERM, and Ctrl+C on Windows.
+    for code in ["129", "130", "143", "-1073741510"] {
+        for seconds in [1, 600] {
+            let f = Fixture::new();
+            let task = reporting_agent(&f);
+            f.later(seconds);
+
+            f.output(
+                &task.id,
+                "1",
+                &format!("\x1b]2;natamux-agent-failed {code}\x07$ "),
+            );
+
+            assert_eq!(f.task(&task.id).state, TaskState::Running, "{code}");
+            assert_eq!(last_event(&f, &task.id).kind, "agent.resumed", "{code}");
+        }
+    }
+}
+
+#[test]
+fn leaves_a_stage_that_its_agent_reported_done_before_it_ended_with_an_error() {
+    let f = Fixture::new();
+    let task = reporting_agent(&f);
+    f.apply(
+        &task.id,
+        json!({ "source": "agent", "type": "stage.reported", "payload": { "stage": task.stage } }),
+    );
+
+    f.output(&task.id, "1", "\x1b]2;natamux-agent-failed 1\x07$ ");
+
+    assert_eq!(f.task(&task.id).state, TaskState::Running);
+    assert_eq!(last_event(&f, &task.id).kind, "stage.reported");
+}
+
+#[test]
+fn leaves_the_stage_when_the_agent_of_another_terminal_ends_with_an_error() {
+    let f = Fixture::new();
+    let task = reporting_agent(&f);
+    f.signals.watch_launch(&AgentLaunch {
+        terminal: "9".to_string(),
+        ..launch_of(&task.id, "codex", "codex", false)
+    });
+    f.later(60);
+
+    f.output(&task.id, "9", "\x1b]2;natamux-agent-failed 1\x07$ ");
+
+    assert_eq!(f.task(&task.id).state, TaskState::Running);
+}
+
 // The only test of this binary that sets the custom agents (they are the process's).
 #[test]
 fn reads_a_custom_agent_as_its_base_and_names_settings_when_its_command_is_missing() {
