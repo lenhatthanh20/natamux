@@ -9,6 +9,7 @@ use super::commands::{
     BODY, CHANGES, Category, Command, MenuName, SheetGroup, When, command, group, hidden, keys,
     menu, when,
 };
+use crate::app::links::REVEAL_LABEL;
 use crate::files::file_search::FILE_SEARCH;
 
 actions!(
@@ -41,6 +42,8 @@ const fn in_workspace(command: Command) -> Command {
 
 /// No command takes 5: it showed the Docs tab before, and the open file has no key.
 pub const FILE_COMMANDS: &[Command] = &[
+    // No key: the row menu of a task runs it.
+    command("row.reveal", REVEAL_LABEL, Category::Task),
     in_workspace(keys(
         group(
             command("tab.docs", "Show Docs", Category::View),

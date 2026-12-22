@@ -29,6 +29,7 @@ const FILES = {
   "/approve.js": ["approve.js", "text/javascript; charset=utf-8"],
   "/prompt.js": ["prompt.js", "text/javascript; charset=utf-8"],
   "/banner.js": ["banner.js", "text/javascript; charset=utf-8"],
+  "/ended.js": ["ended.js", "text/javascript; charset=utf-8"],
   "/pr.js": ["pr.js", "text/javascript; charset=utf-8"],
   "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
@@ -57,6 +58,8 @@ let stageFail = null, stageGate = null, approved = false, approveDetail = APPROV
 // The agent's summary the task answer gets (T-0505); null: the fixture as it is.
 const SUMMARY = "Added the export button and its tests. Found that big files time out. Left the docs page.";
 let detailSummary = null;
+// The state and the question id the task answer gets; null: the fixture as it is.
+let detailState = null, detailQuestion = null;
 // The pull request the task answer gets; null: the fixture as it is.
 const PR = { number: 851, url: "https://github.com/o/r/pull/851", state: "open", checks: "failing" };
 let detailPr = null;
@@ -194,6 +197,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (task.waits === "approve" && approveDetail) task.approve = approveDetail;
     if (detailSummary) task.summary = detailSummary;
+    if (detailState) task.state = detailState;
+    if (detailQuestion) task.question = detailQuestion;
     if (detailPr) task.pr = detailPr;
     if (extraFile) task.files = [...(task.files || []), { name: extraFile, size: 10, modifiedAt: "2026-12-14T09:12:00Z" }];
     task.terminals = (terms && terms(id)) || task.terminals
@@ -495,7 +500,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title, file name and summary show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 17 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
+    && m.imgs === 0 && m.scripts === 18 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
     && m.summary === "<b>x</b> done." && m.bolds === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
@@ -1178,7 +1183,7 @@ await inState("list", {}, async (page) => {
   patchList = null;
 });
 
-/* ---------- the open task leaves the list: the phone leaves it and clears the reply ---------- */
+/* ---------- the open task leaves the list without being finished: the phone goes back to the list ---------- */
 for (const [name, patch] of [["an empty list", (all) => { all.tasks = []; return all; }],
   ["a list with other tasks", (all) => { all.tasks = all.tasks.filter((t) => t.id !== "T-0412"); return all; }]]) {
   await inState("list", {}, async (page) => {
@@ -1192,7 +1197,7 @@ for (const [name, patch] of [["an empty list", (all) => { all.tasks = []; return
       pos: document.querySelector("[data-view=task]").dataset.pos, draft: document.querySelector("#reply").value,
       readOnly: document.querySelector("#reply").readOnly, row: !!document.querySelector('li[data-id="T-0412"]'),
     }));
-    check("-", `a task that ends while open leaves the task page and clears the reply: ${name}`,
+    check("-", `a task that is gone and not finished leaves the task page and empties the field: ${name}`,
       seen.pos !== "front" && seen.draft === "" && !seen.readOnly && !seen.row, JSON.stringify(seen));
     patchList = null;
   });
@@ -1218,6 +1223,113 @@ await inState("list", {}, async (page) => {
   check("-", "opening another task and resizing after the open task ended with unseen lines works", pos === "front", pos);
   patchList = null; screenTail = "";
 });
+
+/* ---------- the open task finishes: its view stays, with the word, the summary and the typed text ---------- */
+for (const [state, word] of [["done", "Done"], ["cancelled", "Cancelled"]]) {
+  await inState("list", {}, async (page) => {
+    await page.click('li[data-id="T-0412"] .row');
+    await page.waitForSelector(".ln-q");
+    await page.fill("#reply", "half a draft");
+    detailState = state; detailSummary = SUMMARY;
+    patchList = (all) => { all.tasks = all.tasks.filter((t) => t.id !== "T-0412"); return all; };
+    await repoll(page);
+    await page.waitForFunction((w) => document.querySelector("#t-meta").textContent.includes(w), word, { timeout: 4000 }).catch(() => {});
+    await settle(page, 400);
+    const seen = await page.evaluate(() => ({
+      pos: document.querySelector("[data-view=task]").dataset.pos, meta: document.querySelector("#t-meta").textContent,
+      summary: document.querySelector("#t-summary").textContent, draft: document.querySelector("#reply").value,
+      readOnly: document.querySelector("#reply").readOnly, off: document.querySelector("#send").disabled,
+      note: document.querySelector("#note").textContent, chips: document.querySelectorAll("#chips [data-q]").length,
+      lines: document.querySelectorAll("#lines .ln").length,
+    }));
+    check("-", `a task that is ${state} while open keeps its view with ${word}, the summary and the typed text`,
+      seen.pos === "front" && seen.meta.includes(word) && seen.summary === SUMMARY && seen.draft === "half a draft"
+      && seen.readOnly && seen.off && seen.chips === 0 && seen.lines > 0
+      && seen.note === `This task is ${state}. Nothing can be sent.`, JSON.stringify(seen));
+    await page.click("#back-task");
+    await front(page, "list");
+    patchList = null; detailState = null;
+  });
+}
+patchList = null; detailState = null;
+
+/* ---------- the shells of a finished task close before the list drops it: nothing on screen goes ---------- */
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await page.fill("#reply", "half a draft");
+  detailState = "done"; detailSummary = SUMMARY; terms = () => []; // the screen read answers 404
+  let release;
+  const held = detailGate = { p: new Promise((ok) => { release = ok; }) };
+  for (let n = 0; n < 80 && !held.hit; n++) await settle(page, 100); // until the server has a task read
+  await settle(page, 3600); // one screen poll passes with no shell and no task answer
+  const early = await page.evaluate(() => document.querySelectorAll("#lines .ln").length);
+  release();
+  await page.waitForFunction(() => document.querySelector("#t-meta").textContent.includes("Done"), null, { timeout: 4000 }).catch(() => {});
+  await settle(page, 3600); // another screen poll, and a list answer that still has the task
+  const seen = await page.evaluate(() => ({
+    meta: document.querySelector("#t-meta").textContent, summary: document.querySelector("#t-summary").textContent,
+    draft: document.querySelector("#reply").value, hold: !document.querySelector("#hold").hidden,
+    pills: !document.querySelector("#tpick").hidden, lines: document.querySelectorAll("#lines .ln").length,
+  }));
+  check("-", "a task whose shells close before the list drops it keeps its lines, Done, the summary and the typed text",
+    held.hit && early > 0 && seen.lines > 0 && seen.meta.includes("Done") && seen.summary === SUMMARY
+    && seen.draft === "half a draft" && !seen.hold && !seen.pills, JSON.stringify({ early, seen }));
+});
+terms = null; detailState = null; detailGate = null;
+
+/* ---------- each task keeps its unsent reply while the page lives ---------- */
+const openTaskRow = async (page, id) => {
+  await page.click(`li[data-id="${id}"] .row`);
+  await front(page, "task");
+  await settle(page, 800);
+};
+const backToList = async (page) => {
+  await page.click("#back-task");
+  await front(page, "list");
+  await settle(page, 700);
+};
+await inState("list", {}, async (page) => {
+  const val = () => page.evaluate(() => document.querySelector("#reply").value);
+  await openTaskRow(page, "T-0412");
+  await page.fill("#reply", "for the first");
+  await backToList(page);
+  await openTaskRow(page, "T-0431");
+  const other = await val();
+  await page.fill("#reply", "for the second");
+  await backToList(page);
+  await openTaskRow(page, "T-0412");
+  const first = await val();
+  await backToList(page);
+  await openTaskRow(page, "T-0431");
+  const second = await val();
+  check("-", "a half-typed reply stays with its task across a tap on another task",
+    other === "" && first === "for the first" && second === "for the second", JSON.stringify({ other, first, second }));
+});
+
+/* ---------- a kept reply is not offered as the answer of a newer question ---------- */
+await inState("list", {}, async (page) => {
+  const look = () => page.evaluate(() => ({
+    v: document.querySelector("#reply").value, off: document.querySelector("#send").disabled,
+    hold: document.querySelector("#hold").hidden ? "" : document.querySelector("#hold-t").textContent,
+  }));
+  detailQuestion = "q1";
+  await openTaskRow(page, "T-0412");
+  await page.fill("#reply", "my answer");
+  await backToList(page);
+  detailQuestion = "q2";
+  replies.length = 0;
+  await openTaskRow(page, "T-0412");
+  const held = await look();
+  await page.click("#hold-go");
+  await settle(page, 300);
+  const used = await look();
+  check("-", "a kept reply for an older question shows with Send off until the user takes it",
+    held.v === "my answer" && held.off && held.hold === "The question changed." && used.v === "my answer" && !used.off
+    && used.hold === "" && replies.length === 0, JSON.stringify({ held, used, replies }));
+  detailQuestion = null;
+});
+detailQuestion = null;
 
 /* ---------- the new-lines button stays off the question while the draft grows and shrinks ---------- */
 await inState("list", {}, async (page) => {

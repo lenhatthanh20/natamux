@@ -68,6 +68,14 @@ impl Rows {
 }
 
 impl Source {
+    /// The daemon's address; None for the fake, which has no files.
+    pub fn daemon_url(&self) -> Option<&str> {
+        match self {
+            Source::Daemon(client) => Some(&client.config().base_url),
+            Source::FakeDaemon => None,
+        }
+    }
+
     pub fn watch_dashboard(&self) -> Feed {
         match self {
             Source::Daemon(client) => {
