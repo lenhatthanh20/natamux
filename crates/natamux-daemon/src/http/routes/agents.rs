@@ -255,6 +255,10 @@ pub async fn start_agent(
         return stage_error(&StageError::Agent(AgentError::Unknown(agent)));
     }
     let parent = parent_of_call(who, &id);
+    let by = match who {
+        Caller::Agent(own) => Some(own.clone()),
+        _ => None,
+    };
     stage_answer(StatusCode::OK, move || {
         let workspaces = Arc::clone(&state.workspaces);
         let make = || {
@@ -267,14 +271,18 @@ pub async fn start_agent(
             }
             made.map(|_| ()).map_err(workspace_failure)
         };
-        let task = state
-            .stages
-            .run
-            .start_by_hand(&id, &agent, prompt.as_deref(), Some(&make))?;
+        let (prompt, by) = (prompt.as_deref(), by.as_deref());
+        let run = &state.stages.run;
+        let started = run.start_by(&id, &agent, prompt, Some(&make), by)?;
+        let mut answer = json!({ "task": to_value(&started.task) });
+        if started.queued {
+            // Nothing started: the log has the message instead.
+            answer["queued"] = json!(true);
+            return Ok(answer);
+        }
         if let Some(parent) = &parent {
             note_start(&state.tasks, &id, &agent, parent);
         }
-        let mut answer = json!({ "task": to_value(&task) });
         if state.stages.run.waits_for_setup(&id) {
             answer["waitsForSetup"] = json!(true);
         } else if state.stages.run.waits_for_slot(&id) {

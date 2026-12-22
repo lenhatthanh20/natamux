@@ -58,6 +58,7 @@ mod skills;
 mod skip_marked;
 mod stage_files_removed;
 mod start_by_hand;
+mod start_with_prompt;
 mod subtask_work;
 mod subtasks;
 mod summary;

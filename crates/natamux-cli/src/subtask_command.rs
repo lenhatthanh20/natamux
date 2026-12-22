@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::command::{Command, Line, UsageError, no_extra_arguments, task_id, usage};
 use crate::daemon::{DaemonClient, Transport};
 use crate::execute::{Ctx, output};
-use crate::next_steps::QUEUED_NEXT;
+use crate::next_steps::{QUEUED_NEXT, queued_next};
 
 const NO_PARENT: &str = "Name the parent with --parent T-42, or set NATAMUX_TASK_ID.";
 
@@ -77,9 +77,8 @@ pub(crate) async fn run<T: Transport>(
             };
             tell(&ids, text, cx.client).await?;
             let sent = json!({ "queued": ids, "next": QUEUED_NEXT });
-            output(cx.io, *json, &sent, || {
-                format!("Queued for {}. {QUEUED_NEXT}\n", ids.join(", "))
-            });
+            let next = queued_next(&ids.join(", "));
+            output(cx.io, *json, &sent, || format!("{next}\n"));
         }
         SubtaskCommand::Cancel { id, json } => {
             let path = format!("/tasks/{}/cancel", encode(id));

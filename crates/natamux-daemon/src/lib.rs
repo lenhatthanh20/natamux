@@ -167,6 +167,7 @@ pub mod stages {
     pub mod shells;
     mod shells_finish;
     pub mod stage_tickets;
+    pub mod start_prompt;
     mod subtask_work;
 }
 pub mod start;

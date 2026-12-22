@@ -109,6 +109,36 @@ async fn starts_the_branch_of_a_subtask_from_the_branch_of_its_parent() {
     assert_eq!(head(&child_folder).trim(), head(&parent_folder).trim());
 }
 
+/// Regression test: the prompt of a parent's agent was typed into the turn of the subtask's agent.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_prompt_of_a_parent_for_a_working_subtask_is_queued() {
+    let d = git_daemon("subtask-prompt").await;
+    with_subtask(&d).await;
+    d.start_runner();
+    let (status, answer) = start_child(&d).await;
+    assert_eq!(status, 200, "{answer}");
+    settle(&d);
+    assert_eq!(task(&d, "T-0002").await["state"], "running");
+
+    let parent = d.agent_token("T-0001");
+    let body = json!({ "agent": "claude-code", "prompt": "Use the v2 API" });
+    let (status, answer) = d
+        .send(Method::POST, "/tasks/T-0002/agent", Some(&parent), &body)
+        .await;
+
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["queued"], true, "{answer}");
+    let events = d.get("/tasks/T-0002/events").await.1["events"].clone();
+    let events = events.as_array().unwrap();
+    let of_kind = |kind: &str| events.iter().find(|each| each["event"]["type"] == kind);
+    assert_eq!(
+        of_kind("task.messaged").unwrap()["event"]["payload"],
+        json!({ "text": "Use the v2 API", "by": "parent", "from": "T-0001" })
+    );
+    // Nothing started.
+    assert!(of_kind("subtask.started").is_none());
+}
+
 /// A parent's agent starts a failed subtask again: it goes on in its workspace, makes no new task
 /// and the log says who did it.
 #[tokio::test(flavor = "multi_thread")]

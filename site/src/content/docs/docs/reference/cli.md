@@ -71,7 +71,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--context <source>` | `task create` | Where the context comes from: `manual`, `github-issue`, `skill` or `mcp`, as `source` or `source:ref`, such as `github-issue:42` |
 | `--repo <id>` | `task create` | The project of the task. Default: the project of the `NATAMUX_TASK_ID` task, or the only project |
 | `--attach <path>` | `task create` | A file for the agents to read, such as a document or a screenshot. Repeat for more. At most 20 files, 20 MB each and 50 MB together |
-| `--prompt <text>` | `agent start` | First prompt. Default: the task title and notes |
+| `--prompt <text>` | `agent start` | First prompt. Default: the task title and notes. When the task has an agent already, that agent gets it (see [agent start](#agent-start)) |
 | `--task <id>` | `ask`, `done` | The task. Default: `NATAMUX_TASK_ID` |
 | `--task <id>` | `repo trust`, `repo verify-launch`, `stage ci-approve` | The task whose worktree is read (`repo trust`: optional; the other two: required) |
 | `--stage <id>` | `stage`, `done`, `ask` | The stage, when two run side by side. For `stage workflow` and `stage ci`: the stage to change |
@@ -146,6 +146,18 @@ natamux agent start T-42 --base develop
 ```
 
 The agent is one of `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`, `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro` or `muse`. If the task has no workspace, `agent start` creates one first, from `--base` when you give it. See [Agents and hooks](/docs/concepts/agents-and-hooks/).
+
+A task that has an agent already gets no second one. Its agent gets the `--prompt`, and never in the middle of a turn, in an open question or in text you did not send:
+
+| The agent | What happens with your prompt |
+|---|---|
+| is idle, or its stage failed | It is typed at once |
+| works, still starts, or you typed in its terminal in the last 3 seconds or left unsent text there | It is queued. The command prints `Queued for T-42. Typed at the next idle of its agent.`, and the agent reads `Message from the owner: …` |
+| waits for your answer | It is refused. Answer first, or resume the stage |
+| is [paused](/docs/guides/terminal/#an-idle-agent-pauses) | It goes on with its conversation, with your prompt |
+| works, and is one that Natamux follows only by its terminal, such as Aider or Amp | It is refused, as Natamux cannot tell when that agent is idle. Type it in the terminal |
+
+A failed stage never gets an idle by itself, so a prompt for it is refused too while its terminal has unsent text. The prompt that an agent gives to its subtask is always queued, like `task tell`, unless the subtask failed or its agent is paused.
 
 ## ask and done
 

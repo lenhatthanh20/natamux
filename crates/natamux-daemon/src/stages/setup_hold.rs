@@ -44,6 +44,8 @@ enum Phase {
 struct HeldStart {
     agent: String,
     prompt: Option<String>,
+    /// The task whose agent asked for the start; None: a person.
+    by: Option<String>,
 }
 
 struct Setup {
@@ -297,7 +299,7 @@ impl StageRun {
         if setup.lanes && prompt.is_some() {
             self.start_lanes_with(task_id, &start.agent)?;
         }
-        self.start_picked(task_id, &start.agent, prompt)?;
+        self.start_picked(task_id, &start.agent, prompt, start.by.as_deref())?;
         Ok(())
     }
 
@@ -390,6 +392,7 @@ impl StageRun {
         agent: &str,
         prompt: Option<&str>,
         made: bool,
+        by: Option<&str>,
     ) -> StageResult<bool> {
         let (asks, first) = {
             let mut all = self.setups.lock();
@@ -407,6 +410,7 @@ impl StageRun {
             setup.start = Some(HeldStart {
                 agent: agent.into(),
                 prompt: prompt.map(String::from),
+                by: by.map(String::from),
             });
             (asks, first)
         };

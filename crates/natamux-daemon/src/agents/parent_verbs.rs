@@ -33,8 +33,12 @@ fn check_open_subtask(tasks: &TaskService, id: &str) -> TaskResult<()> {
     if task.parent_id.is_none() {
         return Err(TaskError::Conflict(format!("{id} is not a subtask")));
     }
+    check_open(&task)
+}
+
+fn check_open(task: &Task) -> TaskResult<()> {
     if task.state.is_finished() {
-        let state = task.state.name();
+        let (id, state) = (&task.id, task.state.name());
         return Err(TaskError::Conflict(format!("{id} is already {state}")));
     }
     Ok(())
@@ -51,6 +55,18 @@ pub fn tell(
     check_open_subtask(tasks, id)?;
     let payload = signed(json!({ "text": text }), parent);
     tasks.record_note(id, MESSAGED, payload, source_of(parent))?;
+    Ok(())
+}
+
+/// The prompt of a start, when an agent works in the task already: the typing queue types it as a
+/// message at the next idle. `by`: the task whose agent acts; None: the owner.
+pub fn queue_prompt(tasks: &TaskService, id: &str, text: &str, by: Option<&str>) -> TaskResult<()> {
+    check_open(&tasks.get_task(id)?)?;
+    let mut payload = signed(json!({ "text": text.trim() }), by);
+    if by == Some(id) {
+        payload["by"] = json!("agent");
+    }
+    tasks.record_note(id, MESSAGED, payload, source_of(by))?;
     Ok(())
 }
 

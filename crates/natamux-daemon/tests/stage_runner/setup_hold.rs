@@ -94,6 +94,28 @@ fn keeps_the_agent_a_start_by_hand_picked_until_the_script_is_done() {
     assert_eq!(started[0]["agent"], "codex");
 }
 
+// The prompt of a parent's agent must not read as the owner's once the script is done.
+#[test]
+fn keeps_who_gave_the_prompt_until_the_script_is_done() {
+    let f = Fixture::new();
+    let child = in_setup(&f);
+    let parent = child.parent_id.as_deref();
+    let prompt = Some("Use the v2 API");
+
+    let run = &f.runner.run;
+    let started = run
+        .start_by(&child.id, "codex", prompt, None, parent)
+        .unwrap();
+    assert!(!started.queued);
+    script_ends(&f, &child.id, 0);
+
+    // The agent just started on the stage prompt, so the other one waits.
+    assert_eq!(launches(&f, &child.id).len(), 1);
+    let queued = f.last_of(&child.id, "task.messaged").unwrap();
+    assert_eq!(queued.payload["text"], "Use the v2 API");
+    assert_eq!(queued.payload["by"], "parent");
+}
+
 // `task create --start`: the script can fail before the request that made the worktree goes on.
 #[test]
 fn holds_the_start_that_made_the_worktree_when_its_script_failed_at_once() {
