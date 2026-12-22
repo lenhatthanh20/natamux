@@ -137,8 +137,10 @@ fn says_that_the_background_work_is_gone() {
 
 #[test]
 fn tells_the_lanes_of_a_group_apart() {
-    let f = Fixture::new();
+    let scheduler = Scheduler::manual();
+    let f = Fixture::on(scheduler.clone());
     let task = build_after_restart(&f);
+    let before = f.ptys().len();
     for (stage, session) in [("test-spec", "s-2"), ("implement", "s-1")] {
         let payload = json!({ "stage": stage, "sessionId": session });
         ev(&f, &task.id, "agent", "agent.resumed", payload);
@@ -157,6 +159,100 @@ fn tells_the_lanes_of_a_group_apart() {
     assert_eq!(lost.len(), 2);
     assert!(lost.contains(&(json!("implement"), true)));
     assert!(lost.contains(&(json!("test-spec"), false)));
+
+    // The Resume of a stage card names its stage, and only its terminal gets a prompt.
+    let came_back = f.ptys().split_off(before);
+    assert_eq!(came_back.len(), 2);
+    for pty in &came_back {
+        pty.set_program(Some("node"));
+    }
+    come_up(&f, &scheduler);
+    let pty_of = |script: String| {
+        let ran = |pty: &&FakePty| pty.written().concat().contains(&script);
+        came_back.iter().find(ran).cloned().unwrap()
+    };
+    let implement = pty_of(format!("agent-launch-{}.sh", task.id));
+    let test_spec = pty_of(format!("agent-launch-{}-2.sh", task.id));
+
+    resume(&f, &task.id, json!({ "stage": "implement" }));
+    expect_submitted_once(&implement, &scheduler, LOST_WORK_PROMPT);
+    let lanes = json!({ "implement": "running", "test-spec": "needs-input" });
+    assert_eq!(lanes_of(&f, &task.id), lanes);
+    assert!(!test_spec.written().concat().contains("\x1b[200~"));
+
+    resume(&f, &task.id, json!({ "stage": "test-spec" }));
+    expect_submitted_once(&test_spec, &scheduler, CUT_PROMPT);
+    let lanes = json!({ "implement": "running", "test-spec": "running" });
+    assert_eq!(lanes_of(&f, &task.id), lanes);
+    let typed = implement.written().concat();
+    assert_eq!(typed.matches("\x1b[200~").count(), 1, "{typed}");
+}
+
+/// The owner types in the agent's terminal.
+fn type_in(f: &Fixture, id: &str, data: &str) {
+    f.terminals.input(id, "1", None, data);
+}
+
+// The hook of that prompt logs nothing: the stage runs since the click.
+#[test]
+fn types_nothing_when_you_sent_the_agent_a_line_before_it_was_ready() {
+    let scheduler = Scheduler::manual();
+    let f = Fixture::on(scheduler.clone());
+    let task = at_work(&f);
+    let pty = back(&f);
+    resume(&f, &task.id, json!({}));
+
+    scheduler.advance(1_000);
+    type_in(&f, &task.id, "Run the tests first\r");
+    come_up(&f, &scheduler);
+    come_up(&f, &scheduler);
+
+    assert!(!pty.written().concat().contains(CUT_PROMPT));
+}
+
+// The paste would join the text, and its Enter would send both.
+#[test]
+fn holds_the_prompt_while_your_text_is_not_sent() {
+    for up in [false, true] {
+        let scheduler = Scheduler::manual();
+        let f = Fixture::on(scheduler.clone());
+        let task = at_work(&f);
+        let pty = back(&f);
+        if up {
+            come_up(&f, &scheduler);
+            type_in(&f, &task.id, "Run the");
+            resume(&f, &task.id, json!({}));
+        } else {
+            resume(&f, &task.id, json!({}));
+            type_in(&f, &task.id, "Run the");
+        }
+
+        come_up(&f, &scheduler);
+        come_up(&f, &scheduler);
+        assert!(!pty.written().concat().contains(CUT_PROMPT), "up: {up}");
+
+        // Ctrl-U deletes the line.
+        type_in(&f, &task.id, "\x15");
+        come_up(&f, &scheduler);
+        come_up(&f, &scheduler);
+        expect_submitted_once(&pty, &scheduler, CUT_PROMPT);
+    }
+}
+
+// The app sends these as input: a focus report, and the colour that an agent asks for as it loads.
+#[test]
+fn types_the_prompt_after_input_that_is_not_your_typing() {
+    let scheduler = Scheduler::manual();
+    let f = Fixture::on(scheduler.clone());
+    let task = at_work(&f);
+    let pty = back(&f);
+    resume(&f, &task.id, json!({}));
+
+    scheduler.advance(1_000);
+    type_in(&f, &task.id, "\x1b[I\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\");
+    come_up(&f, &scheduler);
+
+    expect_submitted_once(&pty, &scheduler, CUT_PROMPT);
 }
 
 // Its agent is done: a wait for the owner would refuse the result of the check.

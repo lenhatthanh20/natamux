@@ -67,6 +67,13 @@ impl TerminalService {
         lock(&session).draft_chars > 0
     }
 
+    /// Whether the owner pressed Enter in the shell at `at` or later. Not `last_typed_at`: focus
+    /// reports and the terminal's own replies count there, and a CLI asks for those as it loads.
+    pub fn entered_since(&self, task_id: &str, terminal: &str, at: u64) -> bool {
+        let session = self.inner.get(task_id, terminal);
+        session.is_some_and(|session| lock(&session).last_enter_at >= Some(at))
+    }
+
     /// When the program in the shell counts as ready for typed text: `AGENT_START_MS` after the
     /// shell started and `SETTLE_MS` after its last output, but no later than `READY_LATEST_MS`
     /// after the start (a status line may redraw for ever). None when it is ready now, or the
@@ -84,11 +91,13 @@ impl TerminalService {
     }
 }
 
-/// How many characters the owner's unsent line holds after the keys in `data`: a guess. Enter,
-/// Ctrl-C and Ctrl-U empty it, Backspace takes one, escape sequences (arrows, focus and mouse
-/// reports) change nothing, other text adds. Line breaks inside a bracketed paste are text.
-pub fn draft_after(mut chars: usize, data: &str) -> usize {
+/// How many characters the owner's unsent line holds after the keys in `data`, a guess, and
+/// whether Enter was one of them. Enter, Ctrl-C and Ctrl-U empty it, Backspace takes one, escape
+/// sequences (arrows, focus and mouse reports) change nothing, other text adds. Line breaks inside
+/// a bracketed paste are text.
+pub fn typed(mut chars: usize, data: &str) -> (usize, bool) {
     let mut keys = data.chars();
+    let mut entered = false;
     let mut in_paste = false;
     while let Some(key) = keys.next() {
         match key {
@@ -98,13 +107,14 @@ pub fn draft_after(mut chars: usize, data: &str) -> usize {
                 _ => {}
             },
             '\r' | '\n' if in_paste => chars += 1,
-            '\r' | '\n' | '\x03' | '\x15' => chars = 0,
+            '\r' | '\n' => (chars, entered) = (0, true),
+            '\x03' | '\x15' => chars = 0,
             '\x7f' | '\x08' => chars = chars.saturating_sub(1),
             key if key.is_control() => {}
             _ => chars += 1,
         }
     }
-    chars
+    (chars, entered)
 }
 
 /// Takes the rest of an escape sequence after ESC: CSI up to its final byte, SS3 and Alt with
@@ -147,7 +157,11 @@ fn escape(keys: &mut std::str::Chars<'_>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::draft_after;
+    use super::typed;
+
+    fn draft_after(chars: usize, data: &str) -> usize {
+        typed(chars, data).0
+    }
 
     /// T-0510 M6: a notice must not be typed onto the owner's unsent text.
     #[test]
@@ -164,6 +178,17 @@ mod tests {
         assert_eq!(draft_after(0, "\x1b[200~a\nb\x1b[201~"), 3);
         assert_eq!(draft_after(1, "\x1b"), 1);
         assert_eq!(draft_after(0, "đã"), 2);
+    }
+
+    #[test]
+    fn enter_counts_only_as_a_key_of_its_own() {
+        for data in ["\r", "ab\r", "ab\rc", "\x1b[A\r"] {
+            assert!(typed(0, data).1, "{data:?}");
+        }
+        // Alt-Enter and a line break in a paste add a line to the text.
+        for data in ["ab", "\x03", "\x1b\r", "\x1b[200~a\rb\x1b[201~", "\x1b[I"] {
+            assert!(!typed(2, data).1, "{data:?}");
+        }
     }
 
     /// Terminal replies come through client input and are not the owner's text.

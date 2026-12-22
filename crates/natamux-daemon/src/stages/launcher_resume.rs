@@ -33,6 +33,7 @@ impl StageRun {
     }
 
     fn resume_stage_once(&self, task_id: &str, event: &TaskEvent) -> StageResult<()> {
+        let clicked_at = self.options.terminals.scheduler().now();
         let task = self.task(task_id)?;
         let step = self.step_of(&task)?;
         let wanted = event.payload.get("stage").and_then(Value::as_str);
@@ -49,7 +50,7 @@ impl StageRun {
         if !self.agent_runs(&task.id, &terminal) {
             self.relaunch(&task, &stage, false, false, cut.unwrap_or_default())?;
         } else if cut.is_some() {
-            self.go_on_after_cut(&task.id, &stage.id, &terminal)?;
+            self.go_on_after_cut(&task.id, &stage.id, &terminal, clicked_at)?;
         } else if self.ended_turn(&task.id, &stage.id) {
             self.options
                 .terminals

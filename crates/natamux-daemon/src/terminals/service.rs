@@ -392,8 +392,13 @@ impl TerminalService {
             set_size(&mut guard, state.size);
         }
         trace(&mut guard, Step::Recv, data);
-        guard.last_typed_at = Some(guard.now());
-        guard.draft_chars = super::service_typing::draft_after(guard.draft_chars, data);
+        let now = guard.now();
+        guard.last_typed_at = Some(now);
+        let (draft, entered) = super::service_typing::typed(guard.draft_chars, data);
+        guard.draft_chars = draft;
+        if entered {
+            guard.last_enter_at = Some(now);
+        }
         write(&mut guard, data);
     }
 
