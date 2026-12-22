@@ -98,6 +98,7 @@ mod background_wait {
         let status = PullRequestStatus {
             state: "open".into(),
             checks: "passing".into(),
+            ..PullRequestStatus::default()
         };
         fx.service
             .record_pull_request_status(&task.id, status)

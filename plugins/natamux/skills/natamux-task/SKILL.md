@@ -45,7 +45,7 @@ natamux done --summary "<what you did, found and left, in 3 sentences>"
 ```
 
 - `done` ends the current stage only. Run it once per stage prompt, and not after you sent the task back.
-- `--summary` is optional, cut at 600 characters. The user sees it in the task details; the agent of a parent task gets it as a notice and in its `context.md`.
+- `--summary` is optional, cut at 600 characters. The user sees it in the task details; the agent of a parent task gets it as a notice and in its `context.md`. **Create PR** puts the newest one in the pull request body, so keep private details out.
 - Natamux then checks the stage: the file and its sections, commits, a clean worktree, a check command.
 - When a check fails, the failure comes back as a prompt. Fix it and run `natamux done` again.
 - When the checks pass, the stage waits for the user to approve it, or moves on at once when its gate is automatic. The next stage arrives as a new prompt. The user may also send comments back as a prompt.

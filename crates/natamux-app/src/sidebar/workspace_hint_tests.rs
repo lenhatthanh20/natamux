@@ -220,3 +220,20 @@ fn under_state_the_held_task_keeps_its_row_index_until_the_hold_ends() {
     assert_eq!(open, ["T-0001", "T-0003"]);
     assert_eq!(gone, ["T-0002"]);
 }
+
+#[test]
+fn shows_a_task_whose_pull_request_needs_the_user_finished_or_not() {
+    let red = json!({"state": "open", "checks": "failing"});
+    let make = |state: &str, stage: &str| {
+        make_task(json!({
+            "state": state, "stage": stage, "prStatus": red,
+            "pr": "https://github.com/o/r/pull/12", "updatedAt": "2026-10-08T09:00:30.000Z"
+        }))
+    };
+    let hint = |open: Vec<Task>, done: Vec<Task>| collapsed_hint(&group(open, done), None, now());
+    let amber = Some(TaskState::NeedsInput);
+    assert_eq!(hint(vec![make("ready", "release")], vec![]), amber);
+    assert_eq!(hint(vec![], vec![make("done", "release")]), amber);
+    // The agent may be on it.
+    assert_eq!(hint(vec![make("running", "implement")], vec![]), None);
+}

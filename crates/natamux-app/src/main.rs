@@ -40,8 +40,10 @@ mod app {
     pub mod layout_mode;
     pub mod links;
     pub mod menu_bar;
+    pub mod needs_you_announcer;
     pub mod notify;
     pub mod notify_command;
+    pub mod notify_pull_request;
     pub mod notify_rules;
     pub mod options;
     pub mod phone_rules;
@@ -402,6 +404,7 @@ mod tasks {
     pub mod label_picker;
     pub mod label_picker_parts;
     pub mod label_picker_rules;
+    pub mod pull_request_need;
     pub mod state_filter;
     pub mod state_filter_rules;
     pub mod subtask_rules;

@@ -301,10 +301,19 @@ impl Store {
     pub fn record_pull_request_status(
         &mut self,
         task_id: &str,
-        status: PullRequestStatus,
+        mut status: PullRequestStatus,
     ) -> TaskResult<Task> {
         let task = self.get_task(task_id)?;
         let before = task.pr_status.clone();
+        // GitHub works the merge out again after each change of the base, with no answer
+        // meanwhile. The last answer for the same commit stays, so a conflict does not blink.
+        if let Some(before) = &before
+            && status.mergeable.is_none()
+            && status.head.is_some()
+            && status.head == before.head
+        {
+            status.mergeable.clone_from(&before.mergeable);
+        }
         if before.as_ref().is_some_and(|before| *before == status) {
             return Ok(task);
         }

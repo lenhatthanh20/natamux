@@ -469,3 +469,14 @@ fn an_import_line_with_no_repo_is_not_an_issue() {
         Some(("https://github.com/a/b/issues/5".into(), "5".into()))
     );
 }
+
+#[test]
+fn keeps_the_merge_the_review_and_the_commit_of_a_pull_request() {
+    let status = json!({ "state": "open", "checks": "none", "mergeable": "conflicting",
+        "review": "changes-requested", "head": "abc123" });
+    let task = ok(json!({ "prStatus": status }));
+    assert_eq!(serde_json::to_value(task.pr_status).unwrap(), status);
+
+    let odd = ok(json!({ "prStatus": { "state": "open", "checks": "none", "mergeable": 1 } }));
+    assert_eq!(odd.pr_status.map(|status| status.mergeable), Some(None));
+}

@@ -18,6 +18,7 @@ fn merged() -> PullRequestStatus {
     PullRequestStatus {
         state: "merged".into(),
         checks: "passing".into(),
+        ..PullRequestStatus::default()
     }
 }
 

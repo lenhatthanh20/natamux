@@ -21,6 +21,7 @@ use crate::shared::jobs::Jobs;
 use crate::stages::run::{RepoPath, SettingsOf};
 use crate::tasks::errors::TaskError;
 use crate::tasks::service::TaskService;
+use crate::workspaces::service::pull_request_text;
 
 const MAX_BODY_CHARS: usize = 60_000;
 
@@ -255,12 +256,7 @@ impl IssueLinker {
         } else {
             task.clone()
         };
-        let notes = js_trim(&current.description);
-        let body = if notes.is_empty() {
-            format!("Task {} in Natamux.", current.id)
-        } else {
-            notes.to_string()
-        };
+        let body = pull_request_text(&current);
         Ok(match &current.issue {
             Some(issue) if tracker.link_in_pr => format!("{body}\n\n{}", closing_line(issue)),
             _ => body,

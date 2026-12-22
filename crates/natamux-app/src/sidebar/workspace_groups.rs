@@ -12,6 +12,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use crate::tasks::task_time::parse_iso_ms;
 
 use crate::sidebar::sidebar_sort::{SidebarSort, compare, newest_first};
+use crate::tasks::pull_request_need::attention_state;
 pub use crate::tasks::task_attention::is_quiet;
 use crate::tasks::task_attention::{Attention, next_quiet_ms};
 use crate::tasks::task_changes::task_of;
@@ -54,14 +55,6 @@ fn is_finished_task(task: &Task) -> bool {
 /// The project a task is grouped under.
 pub fn repo_of(task: &Task) -> &str {
     task.repo.as_deref().unwrap_or(DEFAULT_REPO_ID)
-}
-
-/// The states that wait for the user (`needsMe` in core).
-pub fn needs_me(state: TaskState) -> bool {
-    matches!(
-        state,
-        TaskState::NeedsInput | TaskState::Review | TaskState::Failed | TaskState::Blocked
-    )
 }
 
 /// The repositories, then the ones only tasks still name (removed ones). Their id is their name.
@@ -278,15 +271,14 @@ pub fn collapsed_hint(
 ) -> Option<TaskState> {
     let at = at.into();
     let open = || group.open.iter().chain(&group.nested);
-    if let Some(waiting) = open().find(|task| needs_me(task.state) || is_quiet(task, at)) {
-        return Some(if needs_me(waiting.state) {
-            waiting.state
-        } else {
-            TaskState::NeedsInput
-        });
+    let all = || open().chain(&group.finished);
+    let waiting = all().find_map(|task| {
+        attention_state(task).or_else(|| is_quiet(task, at).then_some(TaskState::NeedsInput))
+    });
+    if waiting.is_some() {
+        return waiting;
     }
-    open()
-        .chain(&group.finished)
+    all()
         .find(|task| Some(task.id.as_str()) == current_id)
         .map(|task| task.state)
 }
