@@ -3,12 +3,12 @@
 
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::list::TerminalList;
-use natamux_proto::workspaces::workspace::ChangeEntry;
+use natamux_proto::workspaces::workspace::{ChangeEntry, IgnoredFiles};
 
 use super::finished_rules::{busy_shells, is_agent_shell};
 use crate::tasks::task_rules::{state_label, uncommitted_sentence};
 
-/// Files listed in the dialog that asks for a commit first.
+/// Files listed in the dialog that asks for a commit first, and ignored files named.
 pub const SHOWN_FILES: usize = 5;
 
 pub const NOT_COMMITTED: &str =
@@ -57,6 +57,56 @@ pub fn shown_files(files: &[ChangeEntry]) -> (&[ChangeEntry], Option<String>) {
     let shown = &files[..files.len().min(SHOWN_FILES)];
     let more = files.len().saturating_sub(SHOWN_FILES);
     (shown, (more > 0).then(|| format!("and {more} more")))
+}
+
+fn ignored_go(shown: &str, more: usize) -> String {
+    let more = if more > 0 {
+        format!(" and {more} more")
+    } else {
+        String::new()
+    };
+    format!("Files that git ignores go too: {shown}{more}.")
+}
+
+/// The information line on the ignored files that go with the folder. `read` is None when the
+/// daemon could not read them, or not in time. No line when there are none.
+pub fn ignored_text(read: Option<&IgnoredFiles>) -> Option<String> {
+    let Some(files) = read else {
+        return Some("Could not check for files that git ignores.".into());
+    };
+    let shown = &files.names[..files.names.len().min(SHOWN_FILES)];
+    let more = files.total.saturating_sub(shown.len());
+    (!shown.is_empty()).then(|| ignored_go(&shown.join(", "), more))
+}
+
+/// `ignored_text` for several tasks, as (task id, what was read): `SHOWN_FILES` names over all.
+pub fn ignored_sentence(reads: &[(String, Option<IgnoredFiles>)]) -> Option<String> {
+    let mut left = SHOWN_FILES;
+    let mut total = 0;
+    let mut named = Vec::new();
+    let mut unread = Vec::new();
+    for (id, read) in reads {
+        let Some(files) = read else {
+            unread.push(id.as_str());
+            continue;
+        };
+        total += files.total;
+        let shown = &files.names[..files.names.len().min(left)];
+        if !shown.is_empty() {
+            left -= shown.len();
+            named.push(format!("{id} ({})", shown.join(", ")));
+        }
+    }
+    let mut sentences = Vec::new();
+    if !named.is_empty() {
+        let more = total.saturating_sub(SHOWN_FILES - left);
+        sentences.push(ignored_go(&named.join(", "), more));
+    }
+    if !unread.is_empty() {
+        let ids = unread.join(", ");
+        sentences.push(format!("Could not check {ids} for files that git ignores."));
+    }
+    (!sentences.is_empty()).then(|| sentences.join(" "))
 }
 
 fn shell_count(count: usize, other: bool) -> String {
@@ -212,6 +262,52 @@ mod tests {
         assert_eq!(not_committed_title(7), "7 files are not committed");
         assert_eq!(not_committed_title(1), "1 file is not committed");
         assert_eq!(shown_files(&files[..2]).1, None);
+    }
+
+    fn ignored(names: &[&str], total: usize) -> IgnoredFiles {
+        IgnoredFiles {
+            names: names.iter().map(|name| name.to_string()).collect(),
+            total,
+        }
+    }
+
+    #[test]
+    fn names_the_ignored_files_that_go_or_says_they_were_not_read() {
+        let text = |files: &IgnoredFiles| ignored_text(Some(files));
+        assert_eq!(text(&ignored(&[], 0)), None);
+        assert_eq!(
+            text(&ignored(&[".env", "logs/"], 2)).as_deref(),
+            Some("Files that git ignores go too: .env, logs/.")
+        );
+        assert_eq!(
+            text(&ignored(&["a", "b", "c", "d", "e"], 7)).as_deref(),
+            Some("Files that git ignores go too: a, b, c, d, e and 2 more.")
+        );
+        assert_eq!(
+            ignored_text(None).as_deref(),
+            Some("Could not check for files that git ignores.")
+        );
+    }
+
+    #[test]
+    fn names_five_ignored_files_over_all_finished_workspaces() {
+        let read = |id: &str, files: Option<IgnoredFiles>| (id.to_string(), files);
+        let clean = read("T-1", Some(ignored(&[], 0)));
+        assert_eq!(ignored_sentence(std::slice::from_ref(&clean)), None);
+        let reads = [
+            clean,
+            read("T-2", Some(ignored(&["a", "b", "c"], 3))),
+            read("T-3", None),
+            read("T-4", Some(ignored(&["d", "e", "f"], 3))),
+            read("T-5", Some(ignored(&["g"], 1))),
+        ];
+        assert_eq!(
+            ignored_sentence(&reads).as_deref(),
+            Some(
+                "Files that git ignores go too: T-2 (a, b, c), T-4 (d, e) and 2 more. \
+                 Could not check T-3 for files that git ignores."
+            )
+        );
     }
 
     #[test]

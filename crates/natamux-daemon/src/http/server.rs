@@ -185,13 +185,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         return answer;
     }
     let by_agent = who.is_agent();
-    let route = (
-        method.clone(),
-        parts
-            .iter()
-            .map(|part| part.to_string())
-            .collect::<Vec<_>>(),
-    );
+    let route = (method.clone(), segments.clone());
     if let Some(answer) = stage_route(&method, &parts, Arc::clone(&state)).await {
         return answer;
     }
@@ -331,6 +325,9 @@ async fn workspace_route(
         }
         (&Method::GET, ["tasks", id, "changes", "image"]) => {
             workspace_files::changed_image(state, id.to_string(), query).await
+        }
+        (&Method::GET, ["tasks", id, "ignored-files"]) => {
+            workspace_files::ignored_files(state, id.to_string()).await
         }
         (&Method::GET, ["tasks", id, "blame"]) => {
             workspace_files::blame(state, id.to_string(), query).await

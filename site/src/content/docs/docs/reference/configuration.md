@@ -460,7 +460,7 @@ Not set by Strict mode, except the audit log. Save it with `PUT /security` (a bo
 
 | Key | Values | Meaning |
 |---|---|---|
-| `data.retentionDays` | number, default `0` (off) | At daemon start and every 24 hours, Done and Cancelled tasks not changed for more than this many days are deleted through the normal delete. A task with uncommitted changes, or with commits only its branch holds, is kept; a `natamux-ci/*` copy on the remote does not count as pushed. |
+| `data.retentionDays` | number, default `0` (off) | At daemon start and every 24 hours, Done and Cancelled tasks not changed for more than this many days are deleted through the normal delete. A task with uncommitted changes, or with commits only its branch holds, is kept; a `natamux-ci/*` copy on the remote does not count as pushed. Files that git ignores are not checked: they are deleted with the worktree. |
 | `data.logMaxBytes` | number, default `1048576` | Size cap of the audit, app, daemon and update logs (at least 4096). A full audit log moves to `audit.log.1` and a new file starts. |
 | `data.auditLog` | `true` or `false`; default `true` in Strict mode, else `false` | One JSON line per blocked action or security change in `logs/audit.log` of the data folder: `ts`, `event`, `id`, `result`, `settingsVersion` only. |
 
