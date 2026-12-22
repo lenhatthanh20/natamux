@@ -140,7 +140,12 @@ T-0513  running  implement  T-0513/q2  -
 
 The parent's agent waits in its stage and runs `natamux done` only after its subtasks are done or cancelled. Natamux says so in the output of `natamux task create --parent`. While it waits, notices and questions reach it at once. If it runs `natamux done` earlier, lines are held until its next stage starts, and its stage shell stays open until the last subtask ends.
 
-The parent's next stage starts when every open subtask is done or cancelled. A done subtask may still have an open pull request. Set [`agents.waitForMergedSubtasks`](/docs/reference/configuration/#agents) to also wait until it is merged or closed. See [Subtasks](/docs/concepts/tasks/#subtasks).
+The parent's next stage starts when every open subtask is done or cancelled. A done subtask may still have an open pull request. Set [`agents.waitForMergedSubtasks`](/docs/reference/configuration/#agents) to also wait until it is merged or closed. Two limits of that setting:
+
+- Natamux asks GitHub only while the app is connected to the daemon. With the app closed, the parent stays `ready` after a merge until the app connects again.
+- Turning the setting off does not start a parent that already waits. Turn it off, then start the stage yourself.
+
+Only a stage that an agent works on waits for subtasks. A stage with a `command` starts at once. See [Subtasks](/docs/concepts/tasks/#subtasks).
 
 ## Limits
 

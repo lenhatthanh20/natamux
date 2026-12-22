@@ -25,17 +25,17 @@ fn event(seq: u64, kind: &str, payload: Value) -> Value {
     })
 }
 
-/// T-0001 with a done and a waiting subtask, and T-0009, a task of its own. Any other call fails.
+/// T-0001 with a done and a waiting subtask, and T-0009, a task with none. Any other call fails,
+/// also `GET /tasks`, which Strict mode refuses to an agent.
 fn daemon(call: &Call) -> Reply {
     let long = format!("One.\n{}", "x".repeat(100));
     let path = call.url.trim_start_matches("http://127.0.0.1:4317");
     match path {
-        "/tasks" => json_reply(json!({ "tasks": [
-            make_task(),
+        "/tasks/T-0001/subtasks" => json_reply(json!({ "tasks": [
             subtask("T-0002", "done", Some(&long)),
             subtask("T-0003", "needs-input", None),
-            make_task_with(|task| task.id = "T-0009".into()),
         ]})),
+        "/tasks/T-0009/subtasks" => json_reply(json!({ "tasks": [] })),
         "/tasks/T-0001" => task_reply(&make_task()),
         "/tasks/T-0003" => json_reply(json!({ "task": subtask("T-0003", "needs-input", None) })),
         "/tasks/T-0009" => task_reply(&make_task_with(|task| task.id = "T-0009".into())),
@@ -80,7 +80,7 @@ fn list_parent_prints_only_the_subtasks_with_their_open_questions() {
 fn list_parent_keeps_the_state_filter() {
     let argv = ["task", "list", "--parent", "T-0001", "--state", "done"];
     let result = run(&argv, |_| json_reply(json!({ "tasks": [] })));
-    let url = "http://127.0.0.1:4317/tasks?state=done";
+    let url = "http://127.0.0.1:4317/tasks/T-0001/subtasks?state=done";
     assert_eq!(result.calls[0].url, url);
 }
 
@@ -102,14 +102,14 @@ fn show_prints_the_subtasks_of_a_parent_and_the_parent_of_a_subtask() {
 
     let result = run(&["task", "show", "T-0009"], daemon);
     assert!(!result.stdout.contains("Subtasks:"), "{}", result.stdout);
+    assert_eq!(result.stderr, "");
 }
 
-/// An agent in Strict mode may have no grant to list tasks.
 #[test]
-fn show_still_prints_the_task_when_the_list_is_refused() {
+fn show_still_prints_the_task_when_the_subtasks_cannot_be_read() {
     let result = run(&["task", "show", "T-0001"], |call| {
-        if call.url.ends_with("/tasks") {
-            json_status(403, json!({ "error": "forbidden", "message": "No" }))
+        if call.url.ends_with("/subtasks") {
+            json_status(500, json!({ "error": "internal", "message": "No" }))
         } else {
             task_reply(&make_task())
         }

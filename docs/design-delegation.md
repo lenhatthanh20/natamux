@@ -506,8 +506,9 @@ with one read:
   from the log of each subtask that is not done or cancelled. `--state` works with it. `--json`
   gives the tasks, each with `openQuestions`.
 - `natamux task show <id>`: a `Parent:` line for a subtask, and the same table under `Subtasks:`
-  for a parent. When the agent may not list tasks (Strict mode without `tasks.list`), the task is
-  printed without it and stderr says why.
+  for a parent.
+- Both read `GET /tasks/:id/subtasks`, which is `subtask.read.status` on the own task. Strict mode
+  gives that to every agent, so no `tasks.list` grant is needed.
 
 ## 8. Cross-cutting
 
@@ -659,7 +660,9 @@ they ship.
   connected (`pull_request_watcher.rs`). With none, the merged line and
   `agents.waitForMergedSubtasks` wait until one connects.
 - **A held parent shows no reason.** With `agents.waitForMergedSubtasks`, the parent stays `ready`
-  and the app does not name the pull request it waits for.
+  and the app does not name the pull request it waits for. Turning the setting off does not start
+  it: the owner starts the stage.
+- **A command stage never waits for subtasks** (`launcher.rs`, `start_command`), open or unmerged.
 - **A parent in a command stage** has no agent, so an open question goes to the owner after two
   ticks although an agent stage may follow.
 - **One notice terminal per parent.** Lines go to one terminal: the one of the agent that made the

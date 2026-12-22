@@ -191,6 +191,8 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
     let classified = match (method, rest) {
         ("GET", [] | ["events"] | ["review-comments"]) => (TaskReadOwn, Scope::Child),
         ("GET", ["terminals"] | ["ended-shells"]) => (TaskReadOwn, Scope::Own),
+        // The id is the parent. The minimum has it, so Strict needs no `tasks.list` for it.
+        ("GET", ["subtasks"]) => (SubtaskReadStatus, Scope::Own),
         ("GET", ["terminal"]) | ("POST", ["terminal", "ticket"]) => (TerminalTicketOwn, Scope::Own),
         (
             "GET",

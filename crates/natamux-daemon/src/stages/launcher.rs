@@ -167,8 +167,7 @@ impl StageRun {
         // when they are.
         // As the old list read: a failed read holds nothing back.
         let blockers = self.options.tasks.blockers(task).unwrap_or_default();
-        if !blockers.waiting_on.is_empty()
-            || (!resumed && self.waits_for_subtasks(task, &blockers))
+        if !blockers.waiting_on.is_empty() || (!resumed && self.waits_for_subtasks(task, &blockers))
         {
             self.state().waiting_for_tasks.insert(task.id.clone());
             return Ok(());

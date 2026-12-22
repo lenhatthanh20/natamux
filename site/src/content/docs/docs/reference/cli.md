@@ -120,7 +120,7 @@ natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
 - `task create --parent` run from the parent's terminal prints one more line: `Notices for <subtask> come to this terminal. Run natamux done only after your subtasks are done or cancelled.`
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.
 - `task edit` needs at least one of `--title`, `--description`, `--priority`, `--label` or `--depends-on`.
-- `task show` without an id shows the task of this terminal (`NATAMUX_TASK_ID`). A subtask shows its **Parent**, and a parent ends with a **Subtasks** table: the same as `task list --parent`. In Strict mode, an agent needs the `tasks.list` grant for that table.
+- `task show` without an id shows the task of this terminal (`NATAMUX_TASK_ID`). A subtask shows its **Parent**, and a parent ends with a **Subtasks** table: the same as `task list --parent`.
 - `task link` needs `--issue` and `--url`.
 
 ## agent start

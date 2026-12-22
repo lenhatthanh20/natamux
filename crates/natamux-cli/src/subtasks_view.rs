@@ -24,10 +24,7 @@ async fn subtasks_of<T: Transport>(
     client: &DaemonClient<T>,
 ) -> Result<Vec<Subtask>, String> {
     let mut subtasks = Vec::new();
-    for task in client.list_tasks(state).await? {
-        if task.parent_id.as_deref() != Some(parent_id) {
-            continue;
-        }
+    for task in client.list_subtasks(parent_id, state).await? {
         let ended = matches!(task.state, TaskState::Done | TaskState::Cancelled);
         let questions = if ended {
             Vec::new()
@@ -130,7 +127,7 @@ pub(crate) async fn show_task<T: Transport>(
                 let block = format_subtasks(&subtasks);
                 text.push_str(&format!("\nSubtasks:\n{block}\n"));
             }
-            // An agent in Strict mode may read its task without the `tasks.list` grant.
+            // The task itself was read, so it is still printed.
             Err(error) => {
                 let line = format!("The subtasks were not read: {error}\n");
                 cx.io.stderr(&line);

@@ -241,11 +241,21 @@ impl<T: Transport> DaemonClient<T> {
     }
 
     pub async fn list_tasks(&self, state: Option<&str>) -> Result<Vec<Task>, String> {
+        self.tasks_at("/tasks", state).await
+    }
+
+    /// The direct subtasks of a task.
+    pub async fn list_subtasks(&self, id: &str, state: Option<&str>) -> Result<Vec<Task>, String> {
+        let path = format!("{}/subtasks", task_path(id));
+        self.tasks_at(&path, state).await
+    }
+
+    async fn tasks_at(&self, path: &str, state: Option<&str>) -> Result<Vec<Task>, String> {
         let query = state
             .map(|state| format!("?state={}", encode(state)))
             .unwrap_or_default();
         let body = self
-            .call(Method::GET, &format!("/tasks{query}"), None::<&()>)
+            .call(Method::GET, &format!("{path}{query}"), None::<&()>)
             .await?;
         field(body, "tasks", "task list")
     }
