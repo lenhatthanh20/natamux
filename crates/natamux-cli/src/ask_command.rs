@@ -41,7 +41,7 @@ pub(crate) fn ask_command(line: &Line) -> Result<Command, UsageError> {
 
 pub(crate) fn reply_command(line: &Line) -> Result<Command, UsageError> {
     let Some((question, words)) = line.words.split_first() else {
-        return usage("A question id is required: natamux reply T-0512/q3 \"<answer>\"");
+        return usage("A question id is required: natamux reply T-0512/q3 '<answer>'");
     };
     if subtask_of(question).is_none() {
         return usage(format!(
@@ -51,7 +51,7 @@ pub(crate) fn reply_command(line: &Line) -> Result<Command, UsageError> {
     let answer = words.join(" ").trim().to_string();
     if answer.is_empty() {
         return usage(format!(
-            "An answer is required: natamux reply {question} \"<answer>\""
+            "An answer is required: natamux reply {question} '<the answer>'"
         ));
     }
     Ok(Command::Reply {

@@ -26,7 +26,7 @@ natamux ask "Keep the old CSV columns, or drop them?"
 
 - One question, short, with the options.
 - With hooks on (Natamux starts most agents with them), a permission prompt already tells the dashboard. Use `ask` for questions in plain text.
-- Your prompt says that this task is a subtask of another one: ask the agent of that task about the plan with `natamux ask --to parent "<question>"`, then end your turn. The answer comes as your next prompt. Keep `natamux ask "<question>"` for what a person must decide.
+- Your prompt says that this task is a subtask of another one: ask the agent of that task about the plan with `natamux ask --to parent "<question>"`, then end your turn. The answer comes as your next prompt. Keep `natamux ask "<question>"` for what a person must decide. Ask only with these commands: your parent cannot answer a question in plain text or in a dialog.
 
 ## Work stage by stage
 
@@ -76,6 +76,7 @@ Work that is out of scope is not a bigger change. Name it at the end of your sum
 ## Rules
 
 - Stay in the workspace folder. Other folders belong to other tasks.
+- Put text that has backticks, `$` or double quotes in single quotes. In double quotes, the shell runs text in backticks as a command before `natamux` sees it, so words get lost. Write an apostrophe as `'\''` (in PowerShell as `''`). `cmd.exe` knows only double quotes.
 - `PORT` is this task's own port for a dev server.
 - Commit only when the prompt, the brief or the user asks, and only on the task branch. Do not push or open a pull request unless the user asks; the dashboard has buttons for both.
 - Your token reaches only this task and its direct subtasks. You cannot approve, skip or pass a stage, approve the commands of a project, or change the security mode. A 403 means that a person must do it: say so, do not work around it.

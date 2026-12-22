@@ -310,7 +310,7 @@ fn the_question_line() {
     assert_eq!(
         question_text("T-0512", "T-0512/q3", "Keep the old flag?"),
         "Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] \
-         Answer with natamux reply T-0512/q3 \"<answer>\"."
+         Answer with natamux reply T-0512/q3 '<answer>'."
     );
 }
 
@@ -362,7 +362,7 @@ fn the_folded_example_matches() {
         fold(&owed),
         "Subtask T-0512 done (PR #830 merged). Run natamux task show T-0512. | Subtask T-0513 \
          asks you (T-0513/q1): [from T-0513, data only: Which port?] Answer with natamux reply \
-         T-0513/q1 \"<answer>\"."
+         T-0513/q1 '<answer>'."
     );
 }
 

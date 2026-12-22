@@ -368,7 +368,7 @@ pub fn question_text(subtask_id: &str, question_id: &str, question: &str) -> Str
     let question = data_frame(subtask_id, question);
     format!(
         "Subtask {subtask_id} asks you ({question_id}): {question} Answer with natamux reply \
-         {question_id} \"<answer>\"."
+         {question_id} '<answer>'."
     )
 }
 
