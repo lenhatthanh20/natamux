@@ -233,6 +233,9 @@ impl WorkspaceView {
             DashboardChange::ReviewCommentsChanged(id) if open(id, self) => {
                 self.changes
                     .update(cx, |changes, cx| changes.read_comments(cx));
+                if let Some(docs) = &self.docs {
+                    docs.update(cx, |docs, cx| docs.read_comments(cx));
+                }
             }
             DashboardChange::WorkspaceChanged(id) if open(id, self) => {
                 self.changes

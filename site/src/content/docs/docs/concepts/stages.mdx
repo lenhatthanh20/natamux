@@ -155,6 +155,7 @@ The **Docs** tab of a workspace (key `4`) lists the stage files of the task, suc
 - Other text files, such as `.txt` or `.json`, show as raw text. An image (png, jpg, gif, webp) shows as a picture. A file that is not text shows a short note instead.
 - An HTML file shows its source. Click **Open in browser** to see it as a page in your default browser. The button shows while the task has a workspace.
 - Click **Edit** to change a file, then **Save**. If the file changed after you began, Natamux asks before it replaces the new text. Your unsaved edit stays when you switch to another file or tab.
+- In **Source**, select lines and press `Mod+Shift+A`, or click **Comment**, to comment on them for the agent. See [Send back with comments](#send-back-with-comments).
 - A task with no stage file shows **Write context.md** to start the first one.
 - **Attachments** lists the files attached to the task. An image opens in the tab; any other file downloads.
 - HTML in a file is not shown. Images are not loaded; the alt text shows instead. Only `http`, `https` and `mailto` links open, in your browser. Other links show as plain text.
@@ -433,6 +434,23 @@ The branch says which path it took (**Took Small change** in the dashboard, **Ta
 - A send back to a stage before the branch clears the choice. The conditions are checked again when the task gets to the branch.
 
 A task keeps the paths it was made with. If you change the branch later, a path the task does not have is passed over.
+
+#### Send back with comments
+
+You can comment on `spec.md`, `plan.md` or any other text file of the task, and send all comments back at once.
+
+1. In **Docs**, open the file. For Markdown, click **Source**.
+2. Select the lines, or put the cursor on a line, and press `Mod+Shift+A`.
+3. Write what should change, and press `Mod+Enter`. The comment is a **draft**: it shows in the **Comments** list under the file, and the agent does not get it yet. Add as many as you want, in any files.
+4. Click **Send back with N comments**. Pick the stage to go back to, add a reason if you want, and press `Mod+Enter`.
+
+Natamux writes the comments to `.natamux-task/review-comments.md`, and the prompt of the stage asks its agent to read that file. This works in any terminal the stage uses. The drafts become **sent** only when the send back is accepted.
+
+- The drafts on your [code changes](/docs/guides/changes-and-history/#comment-for-the-agent) go along too. The Docs list shows them, so the number on the button is always what is sent.
+- **Send back** in the stage card does the same while there are drafts.
+- A comment you did not add yet stays in the box when you look at another task, until you quit Natamux.
+- Only a stage with an agent prompt of its own (kind `agent`) reads comments. If you pick another stage, such as Context or Testing, the drafts stay drafts.
+- After the agent rewrites a file, many comments can show **outdated**: the lines they were on are gone. Click **Resolve** when a comment is done.
 
 ## Testing with a command
 

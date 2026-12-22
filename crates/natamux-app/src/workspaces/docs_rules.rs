@@ -4,6 +4,7 @@
 use natamux_core::tasks::attachments::preview_type_of;
 
 use super::new_workspace_rules::format_bytes;
+use crate::git::change_rules::{lines_label, whole_lines};
 
 /// The file "Write context.md" starts.
 pub const FIRST_FILE: &str = "context.md";
@@ -120,6 +121,51 @@ pub fn save_question(name: &str, changed: bool) -> Option<String> {
 /// Asked before Cancel drops a changed text; an unchanged edit closes at once.
 pub fn cancel_question(name: &str, dirty: bool) -> Option<String> {
     dirty.then(|| format!("Drop your changes to {name}?"))
+}
+
+/// What the comment box writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Aim {
+    /// A new comment on these lines of a stage file; 0 and 0 is the whole file.
+    Lines { name: String, start: u32, end: u32 },
+    /// The text of the draft with this id.
+    Draft(String),
+}
+
+impl Aim {
+    pub fn label(&self) -> String {
+        match self {
+            Aim::Draft(id) => format!("Edit comment {id}"),
+            Aim::Lines { name, start: 0, .. } => format!("Comment on {name} for the agent"),
+            Aim::Lines { name, start, end } => {
+                let lines = lines_label(*start, *end, "\u{2013}");
+                format!("Comment on {name}, {lines} for the agent")
+            }
+        }
+    }
+}
+
+/// The comment that is being written: it outlives the Docs tab, as a `DocDraft` does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommentDraft {
+    pub aim: Aim,
+    pub text: String,
+}
+
+/// The lines (1-based) that a selection from `anchor` to `head` touches, as byte offsets of
+/// `text`; with nothing selected, the line of the caret. An empty text gives 0 and 0, the whole
+/// file.
+pub fn picked_lines(text: &str, anchor: usize, head: usize) -> (u32, u32) {
+    let place = |at: usize| {
+        let before = text.get(..at).unwrap_or(text);
+        let column = before.len() - before.rfind('\n').map_or(0, |end| end + 1);
+        (before.matches('\n').count() as u32 + 1, column as u32 + 1)
+    };
+    let (from, to) = (place(anchor.min(head)), place(anchor.max(head)));
+    let (start, end) = whole_lines(from.0, to.0, to.1);
+    // The caret can be after the last line break, where the file has no line.
+    let last = text.lines().count() as u32;
+    (start.min(last), end.min(last))
 }
 
 /// The web's stored `natamux.docs-source`; the app keeps a flag (`ViewState::docs_source`), so

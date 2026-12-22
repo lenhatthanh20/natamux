@@ -2,15 +2,14 @@
 //! comments grouped by file, and Send N comments with its key and its error.
 
 use gpui::ClickEvent;
-use natamux_proto::workspaces::review_comments::{CommentState, ReviewComment};
+use natamux_proto::workspaces::review_comments::ReviewComment;
 use ui::{Tooltip, prelude::*};
 
 use super::ChangesView;
 use crate::components::button_style::{action_button, busy, key_hint, quiet_button};
-use crate::components::text_size::row_text;
+use crate::git::review_row::comment_row;
 use crate::git::review_rules::{
-    NO_DRAFT_REASON, draft_count, first_line, group_by_file, open_count, quote_preview, row_label,
-    send_label,
+    NO_DRAFT_REASON, draft_count, group_by_file, open_count, send_label,
 };
 
 /// The rows scroll past this height, so the files above keep room.
@@ -80,44 +79,9 @@ impl ChangesView {
             )
     }
 
-    /// One comment: id, lines and state, the first line of its body, and for an outdated one
-    /// the first lines of what it was about.
     fn render_comment_row(&self, comment: &ReviewComment, cx: &mut Context<Self>) -> AnyElement {
-        let colors = cx.theme().colors();
         let id = comment.id.clone();
-        let sent = comment.state != CommentState::Draft;
-        let quote = comment.outdated.then(|| {
-            v_flex()
-                .child(
-                    Label::new("outdated, the code changed")
-                        .size(LabelSize::XSmall)
-                        .color(Color::Warning),
-                )
-                .children(quote_preview(comment).into_iter().map(|line| {
-                    Label::new(line.to_owned())
-                        .size(LabelSize::XSmall)
-                        .color(Color::Muted)
-                        .truncate()
-                }))
-        });
-        v_flex()
-            .id(SharedString::from(format!("review-row-{}", comment.id)))
-            .px_2()
-            .py_1()
-            .rounded_sm()
-            .cursor_pointer()
-            .hover(|this| this.bg(colors.ghost_element_hover))
-            .child(
-                Label::new(row_label(comment))
-                    .size(LabelSize::XSmall)
-                    .color(if sent { Color::Muted } else { Color::Default }),
-            )
-            .child(
-                Label::new(first_line(&comment.body).to_owned())
-                    .size(row_text())
-                    .truncate(),
-            )
-            .children(quote)
+        comment_row(comment, cx)
             .on_click(cx.listener(move |view, _: &ClickEvent, _, cx| view.go_to_comment(&id, cx)))
             .into_any_element()
     }
