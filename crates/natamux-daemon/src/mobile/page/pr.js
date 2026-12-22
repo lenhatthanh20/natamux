@@ -8,7 +8,7 @@ const CHECKS = { passing: "checks passed", failing: "checks failed", pending: "c
 function chip(pr) {
   if (!pr) return null;
   const name = Number.isInteger(pr.number) ? `PR #${pr.number}` : "PR";
-  const href = typeof pr.url === "string" && pr.url.startsWith("https://") ? pr.url : null;
+  const href = typeof pr.url === "string" && /^https:\/\//.test(pr.url) ? pr.url : null;
   const checks = pr.state === "open" || pr.state === "draft" ? CHECKS[pr.checks] : undefined;
   // "open" goes without saying next to a word about the checks.
   let text = pr.state && !(pr.state === "open" && checks) ? `${name} ${pr.state}` : name;
