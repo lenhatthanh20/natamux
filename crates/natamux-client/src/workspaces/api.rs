@@ -18,7 +18,8 @@ use natamux_proto::workspaces::symbols::{
 };
 use natamux_proto::workspaces::workspace::{
     ChangeEntry, ChangeList, CreateWorkspaceInput, DiffStat, DiffStatList, FanOutAnswer,
-    FanOutInput, GitGraph, NewWorkspaceInput, PreparingList, PreparingStep, RemoveWorkspaceAnswer,
+    FanOutInput, GitGraph, IgnoredFiles, NewWorkspaceInput, PreparingList, PreparingStep,
+    RemoveWorkspaceAnswer,
 };
 
 use crate::config::Config;
@@ -124,6 +125,12 @@ pub async fn list_changes(
     let path = format!("/tasks/{}/changes{fresh}{scope}", encode(task_id));
     let list: ChangeList = call(config, Method::GET, &path).await?;
     Ok(list.changes)
+}
+
+/// What git ignores in the worktree and a removal deletes with it.
+pub async fn ignored_files(config: &Config, task_id: &str) -> Result<IgnoredFiles, ClientError> {
+    let path = format!("/tasks/{}/ignored-files", encode(task_id));
+    call(config, Method::GET, &path).await
 }
 
 pub async fn graph(config: &Config, task_id: &str, fresh: bool) -> Result<GitGraph, ClientError> {

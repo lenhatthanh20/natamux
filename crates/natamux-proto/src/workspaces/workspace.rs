@@ -137,6 +137,16 @@ pub struct ChangeList {
     pub changes: Vec<ChangeEntry>,
 }
 
+/// The body of `GET /tasks/:id/ignored-files`: what git ignores in the worktree and a removal
+/// deletes with it. `names` holds the first ones, a folder with a "/" at its end.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IgnoredFiles {
+    #[serde(default)]
+    pub names: Vec<String>,
+    #[serde(default)]
+    pub total: usize,
+}
+
 /// Where the branch stands against `origin` (`pushStatusSchema`). `unpushed` counts the commits
 /// that are on no branch of origin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
