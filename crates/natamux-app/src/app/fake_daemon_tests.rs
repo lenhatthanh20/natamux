@@ -33,6 +33,7 @@ fn every_part_of_the_seed_reads() {
         data.worktrees_dir.as_deref(),
         Some("/work/.natamux/worktrees")
     );
+    assert_eq!(data.github_failures.len(), 1);
     assert_eq!(data.jobs.len(), 2);
     assert_eq!(data.activity.len(), 3);
     assert_eq!(data.usage.len(), 3);

@@ -3,6 +3,7 @@
 
 use gpui::{Entity, Subscription};
 use natamux_proto::agents::activity::{TaskUsage, latest_line};
+use natamux_proto::projects::repo::GitHubFailure;
 use natamux_proto::workspaces::workspace::DiffStat;
 use ui::prelude::*;
 
@@ -10,6 +11,7 @@ use super::DetailsPanel;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Part, Seen};
 use crate::app::view_rules::DetailsView;
+use crate::tasks::details_rules::github_failure;
 use crate::tasks::tries_rules::{tries_of, try_group};
 
 /// What the view shown reads of the parts that change while agents work. They change many times
@@ -21,10 +23,12 @@ pub(super) struct Slices {
     activity: Option<String>,
     /// The diff stats of the task's tries, for the Tries section of Details.
     tries: Vec<(String, Option<DiffStat>)>,
+    /// For the Pull request section of Details.
+    github: Option<GitHubFailure>,
 }
 
-/// Usage shows on Details and Progress, activity on Progress, the tries' stats on Details. The
-/// other views read none of them.
+/// Usage shows on Details and Progress, activity on Progress, the tries' stats and the failed
+/// GitHub check on Details. The other views read none of them.
 pub(super) fn slices_of(dashboard: &Dashboard) -> Slices {
     let Some(task) = dashboard.details_task() else {
         return Slices::default();
@@ -41,10 +45,12 @@ pub(super) fn slices_of(dashboard: &Dashboard) -> Slices {
             .collect(),
         None => Vec::new(),
     };
+    let github = github_failure(task, &data.github_failures).filter(|_| details);
     Slices {
         usage: usage.cloned(),
         activity: activity.and_then(latest_line).map(str::to_owned),
         tries,
+        github: github.cloned(),
     }
 }
 
@@ -69,6 +75,7 @@ impl DetailsPanel {
                 Part::Usage,
                 Part::Activity,
                 Part::DiffStats,
+                Part::GitHub,
             ];
             if !changed.any(&parts) {
                 return;

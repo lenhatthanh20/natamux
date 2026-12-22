@@ -60,9 +60,11 @@ fn the_watcher_asks_github_only_when_online() {
     online.start();
     online.settle();
     assert!(calls.load(Ordering::SeqCst) > 0);
+    assert_eq!(online.github_failures().len(), 1);
     online.stop();
 
     natamux_core::offline::force(true);
+    assert!(online.github_failures().is_empty());
     let calls = Arc::new(AtomicUsize::new(0));
     let scheduler = Scheduler::manual();
     let offline = watcher("off", &calls, &scheduler);
