@@ -29,7 +29,7 @@ use crate::components::form::text_editor;
 use crate::components::motion;
 use crate::files::file_tree::FileTree;
 use crate::stages::flow_lines::dot_grid;
-use crate::tasks::details_commands::PanelCommand;
+use crate::tasks::details_commands::{PanelCommand, StagePick};
 use crate::text_view::text_box::TextBox;
 use crate::workspaces::workspace_view::WorkspaceView;
 use reads::ReadPaces;
@@ -60,8 +60,9 @@ pub struct Shown {
     pub picked: Option<String>,
     /// Paths not taken the user opened.
     pub open_lanes: BTreeSet<String>,
-    /// The agent picked on a card; None: the task's agent.
-    pub agent: Option<String>,
+    /// The agent picked on the card of a stage, until it starts. None: each stage goes on with
+    /// the one it has.
+    pub agent: Option<StagePick>,
     /// The current card was brought into view once.
     pub scrolled: bool,
     /// The task's data was read since the panel showed it: reads wait until it shows.

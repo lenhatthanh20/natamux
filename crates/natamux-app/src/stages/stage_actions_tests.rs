@@ -17,7 +17,7 @@ use crate::app::window::flow_tests::{REVIEWED, parts, root};
 use crate::components::dialog::DialogLayer;
 use crate::stages::send_back_dialog::SendBackDialog;
 use crate::stages::stage_choices::open_agent_menu;
-use crate::tasks::details_commands::PanelCommand;
+use crate::tasks::details_commands::{PanelCommand, StagePick};
 
 /// The current stage of the reviewed task, a manual review.
 const STAGE: &str = "review";
@@ -163,7 +163,7 @@ fn t24_resume_sends_agent_resumed_of_the_stage(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn t24_start_agent_starts_the_task_agent_and_opens_the_task(cx: &mut TestAppContext) {
-    let seen = after_click(PanelCommand::StartStageAgent, cx);
+    let seen = after_click(PanelCommand::StartStageAgent(STAGE.into()), cx);
     assert_eq!(
         seen,
         [
@@ -213,7 +213,7 @@ fn t24_every_button_is_off_while_a_request_is_on_its_way(cx: &mut TestAppContext
             PanelCommand::Skip(STAGE.into()),
             PanelCommand::Report(STAGE.into()),
             PanelCommand::Start(STAGE.into()),
-            PanelCommand::StartStageAgent,
+            PanelCommand::StartStageAgent(STAGE.into()),
         ],
         cx,
     );
@@ -230,19 +230,80 @@ fn t24_every_button_is_off_while_a_request_is_on_its_way(cx: &mut TestAppContext
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
+/// The pick on a card that waits for Start agent.
+fn picked(details: &Entity<DetailsPanel>, cx: &mut VisualTestContext) -> Option<StagePick> {
+    details.read_with(cx, |panel, _| {
+        panel.shown.as_ref().and_then(|shown| shown.agent.clone())
+    })
+}
+
+fn pick(stage: &str) -> PanelCommand {
+    PanelCommand::PickAgent(StagePick {
+        stage: stage.into(),
+        agent: "codex".into(),
+    })
+}
+
+/// The agent and the stage of every start that was sent.
+fn starts() -> Vec<(Option<String>, Option<String>)> {
+    let starts = fake_daemon::shared().starts();
+    starts.into_iter().map(|s| (s.agent, s.stage)).collect()
+}
+
+/// The pick stayed after the start: the next Start agent, maybe of another stage, closed a live
+/// agent for it.
+#[gpui::test]
+fn a_pick_is_used_up_by_the_start(cx: &mut TestAppContext) {
+    let (root, _, cx) = root(cx);
+    let details = parts(&root, cx).details;
+    let start = || PanelCommand::StartStageAgent(STAGE.into());
+    run(&details, vec![pick(STAGE), start()], cx);
+    cx.run_until_parked();
+    assert_eq!(picked(&details, cx), None);
+    run(&details, vec![start()], cx);
+    cx.run_until_parked();
+    let stage = Some(STAGE.to_owned());
+    let sent = [(Some("codex".to_owned()), stage.clone()), (None, stage)];
+    assert_eq!(starts(), sent);
+}
+
+#[gpui::test]
+fn a_refused_start_keeps_the_pick(cx: &mut TestAppContext) {
+    let (root, _, cx) = root(cx);
+    let details = parts(&root, cx).details;
+    fake_daemon::shared().refuse_start(REVIEWED);
+    let start = PanelCommand::StartStageAgent(STAGE.into());
+    run(&details, vec![pick(STAGE), start], cx);
+    cx.run_until_parked();
+    assert_eq!(starts().len(), 1);
+    assert!(picked(&details, cx).is_some());
+}
+
+#[gpui::test]
+fn a_pick_on_one_stage_is_not_sent_for_another(cx: &mut TestAppContext) {
+    let (root, _, cx) = root(cx);
+    let details = parts(&root, cx).details;
+    let start = PanelCommand::StartStageAgent(STAGE.into());
+    run(&details, vec![pick("implement"), start], cx);
+    cx.run_until_parked();
+    assert_eq!(starts(), [(None, Some(STAGE.to_owned()))]);
+}
+
 #[gpui::test]
 fn t24_the_agent_picker_picks_the_agent_that_starts(cx: &mut TestAppContext) {
     let (root, dashboard, cx) = root(cx);
     let details = parts(&root, cx).details;
     let on = details.update(cx, |panel, cx| panel.on_command(cx));
-    cx.update(|window, cx| open_agent_menu(point(px(200.), px(200.)), on, window, cx));
+    cx.update(|window, cx| open_agent_menu(STAGE, point(px(200.), px(200.)), on, window, cx));
     cx.run_until_parked();
     // The first agent is picked on open; two Downs pick the third.
     press(cx, "down down enter");
-    let agent = details.read_with(cx, |panel, _| {
-        panel.shown.as_ref().and_then(|shown| shown.agent.clone())
-    });
-    run(&details, vec![PanelCommand::StartStageAgent], cx);
+    let agent = picked(&details, cx).map(|pick| pick.agent);
+    run(
+        &details,
+        vec![PanelCommand::StartStageAgent(STAGE.into())],
+        cx,
+    );
     cx.run_until_parked();
     let seen = format!("picked {agent:?}; {}", task_line(&dashboard, cx));
     assert_eq!(

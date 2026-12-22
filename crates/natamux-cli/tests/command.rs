@@ -509,12 +509,12 @@ fn reads_task_edit_with_only_the_options_given() {
 }
 
 #[test]
-fn reads_agent_start_with_claude_code_as_the_default_agent() {
+fn reads_agent_start_with_no_agent_unless_it_is_named() {
     assert_eq!(
         ok(&["agent", "start", "T-2", "--prompt", "Go"]),
         Command::AgentStart {
             id: "T-2".into(),
-            agent: "claude-code".into(),
+            agent: None,
             prompt: text("Go"),
             base: None,
             branch: None,
@@ -526,6 +526,11 @@ fn reads_agent_start_with_claude_code_as_the_default_agent() {
         panic!("not agent.start");
     };
     assert_eq!(base, text("develop"));
+    let Command::AgentStart { agent, .. } = ok(&["agent", "start", "T-2", "--agent", "codex"])
+    else {
+        panic!("not agent.start");
+    };
+    assert_eq!(agent, text("codex"));
     let Command::AgentStart { branch, .. } = ok(&["agent", "start", "T-2", "--branch", "ABC-12"])
     else {
         panic!("not agent.start");

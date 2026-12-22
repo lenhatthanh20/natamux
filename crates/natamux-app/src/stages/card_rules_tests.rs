@@ -1,4 +1,5 @@
 use natamux_proto::stages::schema::{Gate, Stage};
+use serde_json::{Value, json};
 
 use super::*;
 
@@ -268,6 +269,45 @@ fn a_node_shows_its_own_agent_else_the_tasks_agent_on_a_stage_that_runs_one() {
             None
         );
     }
+}
+
+fn logged(kind: &str, payload: Value) -> TaskEvent {
+    serde_json::from_value(json!({
+        "taskId": "T-0001",
+        "type": kind,
+        "source": "human",
+        "at": "2026-12-22T09:00:00.000Z",
+        "payload": payload,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn the_picker_shows_the_agent_that_goes_on_with_the_stage() {
+    let mut own = Stage::new("docs", StageKind::Agent, Gate::Auto);
+    own.agent = Some("codex".into());
+    let mut events = vec![
+        logged("stage.started", json!({ "stage": "docs" })),
+        logged(
+            "agent.launched",
+            json!({ "stage": "docs", "agent": "codex" }),
+        ),
+    ];
+    assert_eq!(agent_to_go_on(&own, "claude-code", &events), "codex");
+
+    // A person picked another one, which could not start yet.
+    let picked = json!({ "stage": "docs", "agent": "gemini" });
+    events.push(logged("agent.resumed", picked));
+    assert_eq!(agent_to_go_on(&own, "claude-code", &events), "gemini");
+    let plain = Stage::new("implement", StageKind::Agent, Gate::Auto);
+    assert_eq!(
+        agent_to_go_on(&plain, "claude-code", &events),
+        "claude-code"
+    );
+
+    // The stage starts anew with its own agent.
+    events.push(logged("stage.started", json!({ "stage": "docs" })));
+    assert_eq!(agent_to_go_on(&own, "claude-code", &events), "codex");
 }
 
 #[test]

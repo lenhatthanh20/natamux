@@ -371,15 +371,11 @@ impl Dashboard {
     pub fn start_agent(
         &mut self,
         task_id: &str,
-        agent: &str,
+        input: StartAgentInput,
         cx: &mut Context<Self>,
     ) -> Written<Task> {
         let Some(source) = self.source.clone() else {
             return Self::no_daemon();
-        };
-        let input = StartAgentInput {
-            agent: agent.into(),
-            ..StartAgentInput::default()
         };
         self.start_written(task_id, source.start_agent(task_id, input), cx)
     }

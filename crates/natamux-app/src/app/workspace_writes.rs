@@ -82,10 +82,9 @@ impl Dashboard {
             return Self::no_daemon();
         };
         let input = StartAgentInput {
-            agent: agent.into(),
-            prompt: None,
+            agent: Some(agent.into()),
             base,
-            branch: None,
+            ..StartAgentInput::default()
         };
         self.start_written(task_id, source.start_agent(task_id, input), cx)
     }

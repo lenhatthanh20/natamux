@@ -69,9 +69,10 @@ pub enum Command {
         changes: TaskChanges,
         json: bool,
     },
+    /// With no agent, the task goes on with the one it has.
     AgentStart {
         id: String,
-        agent: String,
+        agent: Option<String>,
         prompt: Option<String>,
         base: Option<String>,
         branch: Option<String>,
@@ -395,11 +396,7 @@ fn agent_command(line: &Line) -> Result<Command, UsageError> {
     no_extra_arguments(line.after_first)?;
     Ok(Command::AgentStart {
         id: task_id(line.first())?,
-        agent: line
-            .values
-            .text("agent")
-            .unwrap_or("claude-code")
-            .to_string(),
+        agent: line.text("agent"),
         prompt: line.text("prompt"),
         base: line.text("base"),
         branch: line.text("branch"),

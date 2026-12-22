@@ -165,7 +165,8 @@ pub struct State {
     pub launched: HashMap<String, Launched>,
     /// The end of the output of those terminals, on Windows.
     pub output_tails: HashMap<String, String>,
-    /// The agent a person picked, while the stage it starts is starting.
+    /// The agent a person picked, while the stage it starts is starting: by task, or by task and
+    /// stage when it is for that stage only.
     pub chosen_agents: HashMap<String, String>,
     /// The terminal where each task runs its stage command.
     pub command_terminals: HashMap<String, String>,
