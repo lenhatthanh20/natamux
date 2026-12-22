@@ -345,7 +345,7 @@ pub struct PickedFile {
 pub enum FileData {
     /// Read when the task starts.
     Path(PathBuf),
-    /// An image from the clipboard.
+    /// Held in memory: an image from the clipboard, or a dragged screenshot.
     Pasted(Arc<[u8]>),
 }
 

@@ -6,6 +6,8 @@ fn an_entry_of_the_tasks_folder_names_its_task_exactly() {
         ("T-1.md", Some("T-1")),
         ("T-1", Some("T-1")),
         ("T-1.screens", Some("T-1")),
+        // The app's copies of dragged screenshots (`drag_copy.rs`).
+        ("T-1.drops", Some("T-1")),
         ("T-1.md.tmp", Some("T-1")),
         ("T-10.md", Some("T-10")),
         ("ABC-42.events.jsonl", Some("ABC-42")),
