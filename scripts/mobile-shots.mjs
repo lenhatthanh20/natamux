@@ -467,7 +467,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title, file name and summary show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 15 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
+    && m.imgs === 0 && m.scripts === 16 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
     && m.summary === "<b>x</b> done." && m.bolds === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });

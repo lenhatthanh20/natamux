@@ -13,6 +13,7 @@ use crate::components::button_style::{action_button, busy, key_hint, quiet_butto
 use crate::components::chips::{ask_chip, ask_look};
 use crate::components::form::{SettingsInput, text_editor};
 use crate::components::scroll_rules::centred_offset;
+use crate::components::toast_rules::ToastTone;
 use crate::tasks::details_commands::{OnCommand, PanelCommand};
 use crate::tasks::subtask_rules::{asks_text, oldest_question, told_text};
 use crate::text_view::text_box::TextBox;
@@ -22,10 +23,13 @@ const ANSWER_LINES: (usize, usize) = (2, 8);
 /// A long question shows this many lines in the row, and as many in the open box.
 const FOLDED_LINES: usize = 2;
 const OPEN_LINES: usize = 10;
+const CLOSED_ELSEWHERE: &str = "Too late. The question is closed already.";
 
 pub struct AnswerBox {
     question: String,
     text: TextBox,
+    /// Its answer is on its way: the feed may close the question before the daemon replies.
+    sending: bool,
 }
 
 fn small(text: impl Into<SharedString>) -> Label {
@@ -65,7 +69,11 @@ impl DetailsPanel {
             let text = text_editor("Your answer", Some(ANSWER_LINES), window, cx);
             let focus = text.focus_handle(cx);
             window.focus(&focus, cx);
-            self.answer = Some(AnswerBox { question: id, text });
+            self.answer = Some(AnswerBox {
+                question: id,
+                text,
+                sending: false,
+            });
         }
         cx.notify();
     }
@@ -76,19 +84,69 @@ impl DetailsPanel {
         let Some(typed) = typed.map(|text| text.trim().to_owned()) else {
             return;
         };
-        if typed.is_empty() {
+        if typed.is_empty() || self.busy() {
             return;
         }
+        if let Some(open) = self.answer.as_mut() {
+            open.sending = true;
+        }
+        let panel = cx.weak_entity();
         let parent = task.parent_id.as_ref().unwrap_or(&task.id).clone();
         let sent = question.clone();
         self.busy_call(
             cx,
-            move |d, cx| d.answer_question(&parent, &question, typed, cx),
-            // A failed send keeps the box and its text.
+            move |d, cx| {
+                let answer = d.answer_question(&parent, &question, typed, cx);
+                cx.spawn(async move |_, cx| {
+                    let result = answer.await;
+                    if result.is_err() {
+                        panel
+                            .update(cx, |panel, cx| panel.send_failed(&question, cx))
+                            .ok();
+                    }
+                    result
+                })
+            },
             move |panel, _| {
                 panel.answer.take_if(|open| open.question == sent);
             },
         );
+    }
+
+    /// The box stays with its text, unless the question closed in the meantime.
+    fn send_failed(&mut self, question: &str, cx: &mut Context<Self>) {
+        if let Some(open) = self.answer.as_mut()
+            && open.question == question
+        {
+            open.sending = false;
+        }
+        self.follow_answer(cx);
+    }
+
+    /// The question of the open box closed elsewhere: the box goes, and a toast keeps its text.
+    pub(super) fn follow_answer(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = self.answer.as_ref().filter(|open| !open.sending) else {
+            return;
+        };
+        let data = &self.dashboard.read(cx).data;
+        let asker = open.question.split_once('/');
+        // A list without the subtask (a new session) says nothing of its question.
+        let Some(asker) = asker.and_then(|(id, _)| data.task(id)) else {
+            return;
+        };
+        let mut waiting = asker.open_questions().iter();
+        if waiting.any(|question| question.id == open.question) {
+            return;
+        }
+        let typed = open.text.text(cx).trim().to_owned();
+        self.answer = None;
+        if !typed.is_empty() {
+            let detail = format!("Your answer: {typed}");
+            self.dashboard.update(cx, |dashboard, cx| {
+                dashboard.toast(CLOSED_ELSEWHERE, ToastTone::Error, Some(detail), cx)
+            });
+        }
+        cx.notify();
     }
 
     /// Under a subtask's title: its stage and the badge, then the question, or its answer box.
@@ -183,11 +241,14 @@ impl DetailsPanel {
         let buttons = h_flex()
             .gap(rems_from_px(6.0_f32))
             .child(
-                busy(action_button("answer-send", "Send answer"), self.runs(&send))
-                    .label_size(LabelSize::Small)
-                    .key_binding(key_hint("mod-enter", off))
-                    .disabled(off)
-                    .on_click(move |_, window, cx| on_send(send.clone(), window, cx)),
+                busy(
+                    action_button("answer-send", "Send answer"),
+                    self.runs(&send),
+                )
+                .label_size(LabelSize::Small)
+                .key_binding(key_hint("mod-enter", off))
+                .disabled(off)
+                .on_click(move |_, window, cx| on_send(send.clone(), window, cx)),
             )
             .child(
                 quiet_button("answer-cancel", "Cancel")

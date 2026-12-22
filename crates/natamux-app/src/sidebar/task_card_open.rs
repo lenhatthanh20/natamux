@@ -158,19 +158,7 @@ impl WorkspaceTree {
                 cx,
             ));
         }
-        if let Some(&count) = snap.questions.get(&task.id) {
-            let id = task.id.clone();
-            let ask = ask_chip(ask_count(count), cx)
-                .id(SharedString::from(format!("questions-{id}")))
-                .debug_selector(|| format!("questions-{id}"))
-                .cursor_pointer()
-                .on_click(cx.listener(move |tree, _: &ClickEvent, _window, cx| {
-                    tree.dashboard
-                        .update(cx, |dashboard, cx| dashboard.show_question(&id, cx));
-                    cx.stop_propagation();
-                }));
-            chips.push(ask.into_any_element());
-        }
+        chips.extend(self.question_chip(task, snap, cx));
         // The row wraps, so every label shows and no `+N` is needed.
         for name in &task.labels {
             chips.push(label_tag(name, blurred, cx));
@@ -184,6 +172,27 @@ impl WorkspaceTree {
                 .children(chips),
         )
         .into_any_element()
+    }
+
+    /// "1 question": the open questions of the subtasks. A click opens Details at the oldest.
+    pub(super) fn question_chip(
+        &self,
+        task: &Task,
+        snap: &Snapshot,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let count = *snap.questions.get(&task.id)?;
+        let id = task.id.clone();
+        let ask = ask_chip(ask_count(count), cx)
+            .id(SharedString::from(format!("questions-{id}")))
+            .debug_selector(|| format!("questions-{id}"))
+            .cursor_pointer()
+            .on_click(cx.listener(move |tree, _: &ClickEvent, _window, cx| {
+                tree.dashboard
+                    .update(cx, |dashboard, cx| dashboard.show_question(&id, cx));
+                cx.stop_propagation();
+            }));
+        Some(ask.into_any_element())
     }
 
     /// Branch name, diff, and a copy button on hover.

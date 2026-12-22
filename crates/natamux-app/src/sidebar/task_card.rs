@@ -105,11 +105,13 @@ impl WorkspaceTree {
         let blurred = is_blurred(task, snap);
         let head = self.card_head(task, model, snap, false, cx);
         let meta = self.closed_meta(task, model, snap, pinned_row, blurred, cx);
+        let asks = self.question_chip(task, snap, cx);
         let labels = self.label_line(task, blurred, outer, cx);
         let waiting = self.waiting_box(task, snap, blurred, false, cx);
         self.card_frame(task, snap, [7.0, 8.0, 8.0, 9.0], 4.0, false, cx)
             .child(head)
             .child(meta)
+            .children(asks.map(|chip| inset(h_flex().child(chip))))
             .children(labels)
             .children(waiting)
             .into_any_element()

@@ -43,7 +43,9 @@ pub async fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) {
     handle
         .update(cx, |root, window, cx| {
             let panel = root.details_panel().clone();
-            panel.update(cx, |panel, cx| panel.toggle_answer(QUESTION.into(), window, cx));
+            panel.update(cx, |panel, cx| {
+                panel.toggle_answer(QUESTION.into(), window, cx)
+            });
         })
         .ok();
 }

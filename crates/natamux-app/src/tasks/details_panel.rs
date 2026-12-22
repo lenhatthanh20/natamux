@@ -196,6 +196,9 @@ impl DetailsPanel {
             let dashboard = self.dashboard.read(cx);
             self.cache.retain(|id| dashboard.data.task(id).is_some());
         }
+        if matches!(change, DashboardChange::Tasks(_)) {
+            self.follow_answer(cx);
+        }
         if !self.is_open(cx) {
             // The next time it shows, the panel reads everything again, the tree too.
             if let Some(shown) = self.shown.as_mut() {

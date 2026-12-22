@@ -454,8 +454,8 @@ to the parent that is not escalated stays open until `natamux reply` records `qu
 **A question to the owner has an id too:** `<task id>/a<seq>`, with the log number of its
 `agent.asked`. So a phone reply to any task is checked: when the question the page showed is not the
 one the task waits for, or has its answer, the reply gets the 409. The log then keeps
-`question.answered` `{ id, by: "owner", typed: true }`, without the text. A page that sends no id
-(older than the ids) is checked only against a second reply to the same wait.
+`question.answered` `{ id, by: "owner", typed: true }`, without the text. A reply with
+no id (a page older than the ids) is never refused; only the first one is logged as the answer.
 
 **The parent hears of the owner's answer.** An answer by the owner to a question for the parent has
 `tell: "parent"`, and the parent's agent gets this line:
@@ -479,8 +479,8 @@ one the task waits for, or has its answer, the reply gets the 409. The log then 
 - `Task.questions` holds the open questions of a subtask to its parent (`id`, `message`, `at`). It
   follows the log and is part of `GET /tasks`, so the app needs no extra read. A question asked
   before this field existed is not in it; it still escalates and can be answered.
-- **App:** the parent's card has a count chip ("1 question"), which opens Details at the oldest
-  question. A row of Subtasks shows the state, stage, pull request and first line of the summary,
+- **App:** the parent's card, open or closed, has a count chip ("1 question"), which opens Details
+  at the oldest question. If the question closes while an answer is typed, a toast keeps the text. A row of Subtasks shows the state, stage, pull request and first line of the summary,
   and for each question the badge "Asks the parent · 12m". The badge opens the answer box, which
   posts `POST /tasks/<parent>/answers` with the user token.
 - **Phone:** `GET /tasks` of the phone page has `questions` (oldest first) and `subtasks` on each

@@ -123,7 +123,11 @@ pub(super) async fn tasks(state: Arc<AppState>) -> Answer {
             .map(|repo| (repo.id, repo.name))
             .collect();
         let mut body = list_body(rows, &names);
-        add_subtasks(&state.tasks, &mut body, subs.into_iter().flatten().collect());
+        add_subtasks(
+            &state.tasks,
+            &mut body,
+            subs.into_iter().flatten().collect(),
+        );
         Ok::<_, String>(body)
     })
     .await;

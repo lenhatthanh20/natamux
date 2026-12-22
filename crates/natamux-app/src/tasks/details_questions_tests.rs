@@ -12,6 +12,7 @@ use crate::app::fake_daemon;
 use crate::app::test_driver::{click_on, is_focused, press, text_of, type_text};
 use crate::app::view_rules::DetailsView;
 use crate::app::window::flow_tests::{parts, root};
+use crate::sidebar::card_rules::card_fold_key;
 use crate::tasks::details_commands::PanelCommand;
 
 const PARENT: &str = "T-0500";
@@ -78,6 +79,25 @@ fn the_question_count_of_the_card_opens_details(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_question_count_shows_on_a_closed_card_too(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = parent_open(cx);
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.set_details_view(DetailsView::Progress, cx);
+        dashboard.back(cx);
+        dashboard.set_fold(&card_fold_key(PARENT), false, cx);
+    });
+    cx.run_until_parked();
+    // The chips line is of the open card only.
+    assert!(cx.debug_bounds("chips-T-0500").is_none());
+    click_on(cx, "questions-T-0500");
+    cx.run_until_parked();
+    dashboard.read_with(cx, |dashboard, _| {
+        assert_eq!(dashboard.open_task.as_deref(), Some(PARENT));
+        assert_eq!(dashboard.details_view_now(), DetailsView::Details);
+    });
+}
+
+#[gpui::test]
 fn the_answer_box_sends_the_answer_and_closes(cx: &mut TestAppContext) {
     let (details, dashboard, cx) = parent_open(cx);
     run(&details, PanelCommand::ToggleAnswer(QUESTION.into()), cx);
@@ -96,6 +116,8 @@ fn the_answer_box_sends_the_answer_and_closes(cx: &mut TestAppContext) {
     assert_eq!(logged_answer().as_deref(), Some("Drop them."));
     assert_eq!(open_questions(&dashboard, cx), 0);
     assert!(details.read_with(cx, |panel, _| panel.answer_box().is_none()));
+    // The user's own answer is no answer from elsewhere.
+    assert!(dashboard.read_with(cx, |dashboard, _| dashboard.toasts.toasts.is_empty()));
     // The card of the parent counts none now.
     assert!(cx.debug_bounds("questions-T-0500").is_none());
 }
@@ -111,6 +133,22 @@ fn a_failed_send_keeps_the_box_and_its_text(cx: &mut TestAppContext) {
     let text = details.read_with(cx, |panel, _| panel.answer_box());
     assert_eq!(text_of(&text.expect("still open"), cx), "Drop them.");
     assert_eq!(open_questions(&dashboard, cx), 1);
+}
+
+#[gpui::test]
+fn an_answer_from_elsewhere_closes_the_box_and_keeps_the_text(cx: &mut TestAppContext) {
+    let (details, dashboard, cx) = parent_open(cx);
+    run(&details, PanelCommand::ToggleAnswer(QUESTION.into()), cx);
+    type_text(cx, "Drop them.");
+    let first = fake_daemon::shared().answer_question(QUESTION, "Keep them.");
+    assert!(first.unwrap().answered);
+    cx.run_until_parked();
+    assert!(details.read_with(cx, |panel, _| panel.answer_box().is_none()));
+    dashboard.read_with(cx, |dashboard, _| {
+        let toast = dashboard.toasts.toasts.last().expect("a toast");
+        assert_eq!(toast.text, "Too late. The question is closed already.");
+        assert_eq!(toast.detail.as_deref(), Some("Your answer: Drop them."));
+    });
 }
 
 #[gpui::test]
