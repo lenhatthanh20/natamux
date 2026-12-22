@@ -180,7 +180,9 @@ fn single_quotes_hold_spaces_and_double_quotes() {
 #[test]
 fn the_skill_teaches_delegation_to_a_parent_only() {
     for text in [page(&["skill"]), page(&["skill", "subtasks"])] {
-        for said in ["One level only", "end your turn", "Never poll", "data only"] {
+        let rules = ["One level only", "end your turn", "Never poll", "data only"];
+        let later = ["only a person can decide", "make a new subtask"];
+        for said in rules.into_iter().chain(later) {
             assert!(text.contains(said), "{said}");
         }
     }

@@ -23,6 +23,8 @@ natamux task create '<title>' --parent "$NATAMUX_TASK_ID" --start --key part-2 -
 - After the last create, end your turn. Notices and questions of the subtasks are typed here as your next prompt. Never poll with `natamux task list` or `natamux task show T-0512`, and never wait in a loop.
 - Lost track of your subtasks, such as after your context was compacted? Run `natamux task list --parent "$NATAMUX_TASK_ID"` once: it shows their state, summary and open questions.
 - Answer a question with `natamux reply T-0512/q3 '<answer>'`, then end your turn again.
+- A question of a subtask that only a person can decide: do not guess. Ask the user with `natamux ask '<question>'`, end your turn, then send the answer on with `natamux reply T-0512/q3 '<answer>'`.
+- The work of a finished subtask is wrong: make a new subtask with `--start --depends-on T-0512` and a brief that says what to correct. It gets the commits of T-0512.
 - Send news to a subtask that works with `natamux task tell T-0512 '<text>'`, or to all open ones with `natamux task tell --all '<text>'`. It is typed at the next idle of its agent, never during its turn.
 - A failed subtask: read why with `natamux task show T-0512`, then start it again with `natamux agent start T-0512 --agent <name>`. It keeps its worktree and its place. Do not make a new one.
 - A subtask you do not need any more: `natamux task cancel T-0512`. That frees its place.
