@@ -13,7 +13,7 @@ use crate::app::source::reason;
 use crate::app::view_rules::WorkspaceTab;
 use crate::git::change_rules::Side;
 use crate::git::comment_rules::{same_task, send_reason};
-use crate::git::review_rules::{CommentAction, draft_count, is_visible, target};
+use crate::git::review_rules::{CommentAction, draft_count, is_visible, stage_file_of, target};
 
 /// The comments of the shown task and what the user is doing with them.
 #[derive(Default)]
@@ -262,6 +262,13 @@ impl ChangesView {
         let Some(comment) = self.review.comments.iter().find(|c| c.id == id).cloned() else {
             return;
         };
+        // A stage file is not in the change list: Docs shows it.
+        if let (Some(task), Some(name)) = (&self.task_id, stage_file_of(&comment.path)) {
+            self.dashboard.update(cx, |dashboard, cx| {
+                dashboard.open_stage_file(task, name, cx)
+            });
+            return;
+        }
         self.pick(&comment.path, cx);
         self.dashboard.update(cx, |dashboard, cx| {
             dashboard.pick_tab(WorkspaceTab::Changes, cx)

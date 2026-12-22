@@ -1,5 +1,5 @@
-//! The review comment routes of the Changes tab (`/tasks/:id/review-comments`). A person leaves
-//! comments on lines of the diff; the agent token may not touch them.
+//! The review comment routes of the Changes and Docs tabs (`/tasks/:id/review-comments`). A person
+//! leaves comments on lines of the diff or of a stage file; the agent token may not touch them.
 
 use std::sync::Arc;
 
@@ -8,6 +8,7 @@ use hyper::StatusCode;
 use hyper::body::Bytes;
 use natamux_core::tasks::inputs::task_id_param;
 use natamux_core::zod::{Issue, Issues, Rule, ZodError, invalid_type, object, one_of, string};
+use natamux_proto::stages::actions::{MAX_REASON_LENGTH, MAX_STAGE_ID_LENGTH};
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, MAX_COMMENT_BODY, NewReviewComment,
 };
@@ -140,6 +141,22 @@ fn patch_body(value: Option<&Value>) -> Result<Patch, ZodError> {
     issues.into_result(parsed)
 }
 
+/// The body of `POST …/send-back`: the stage to go back to, and a reason if there is one.
+fn send_back_body(value: Option<&Value>) -> Result<(String, Option<String>), ZodError> {
+    let mut issues = Issues::default();
+    let mut parsed = None;
+    if let Some(map) = object(value, &[], &mut issues) {
+        let name = [Rule::Min(1), Rule::Max(MAX_STAGE_ID_LENGTH)];
+        let to = string(map.get("to"), &[json!("to")], &name, &mut issues);
+        let words = [Rule::Trim, Rule::Min(1), Rule::Max(MAX_REASON_LENGTH)];
+        let reason = map
+            .get("reason")
+            .and_then(|reason| string(Some(reason), &[json!("reason")], &words, &mut issues));
+        parsed = to.map(|to| (to, reason));
+    }
+    issues.into_result(parsed)
+}
+
 /// Every comment of the task where its code is now; `?path=` keeps one file's.
 pub async fn list(state: Arc<AppState>, id: String, query: String, by_agent: bool) -> Answer {
     if by_agent {
@@ -233,6 +250,34 @@ pub async fn send(state: Arc<AppState>, id: String, by_agent: bool) -> Answer {
     };
     run(StatusCode::OK, move || {
         let (task, comments) = service::send(&state, &id)?;
+        changed(&state, &id);
+        Ok(Some(
+            json!({ "task": to_value(&task), "comments": to_value(&comments) }),
+        ))
+    })
+    .await
+}
+
+/// The task back to an earlier stage, with every draft as the reason.
+pub async fn send_back(
+    state: Arc<AppState>,
+    id: String,
+    body: Option<Value>,
+    by_agent: bool,
+) -> Answer {
+    if by_agent {
+        return refused(&state, &id).await;
+    }
+    let id = match task_id_param(&id) {
+        Ok(id) => id,
+        Err(error) => return zod_answer(&error),
+    };
+    let (to, reason) = match send_back_body(body.as_ref()) {
+        Ok(parsed) => parsed,
+        Err(error) => return zod_answer(&error),
+    };
+    run(StatusCode::OK, move || {
+        let (task, comments) = service::send_back(&state, &id, to, reason)?;
         changed(&state, &id);
         Ok(Some(
             json!({ "task": to_value(&task), "comments": to_value(&comments) }),

@@ -195,3 +195,19 @@ fn a_save_keeps_the_text_typed_while_it_ran() {
     // The save of the rest must not ask "the file changed": the base is the saved file.
     assert!(kept.is_dirty() && !is_stale(&kept, Some("t2")));
 }
+
+#[test]
+fn a_selection_picks_its_whole_lines_and_a_caret_its_own() {
+    let text = "one\ntwo\nthree\n";
+    assert_eq!(picked_lines(text, 5, 5), (2, 2));
+    // Inside a line, over two lines, and the same from the end to the start.
+    assert_eq!(picked_lines(text, 5, 6), (2, 2));
+    assert_eq!(picked_lines(text, 1, 6), (1, 2));
+    assert_eq!(picked_lines(text, 6, 1), (1, 2));
+    // A drag over a full line ends at the start of the next one.
+    assert_eq!(picked_lines(text, 4, 8), (2, 2));
+    // After the last line break there is no line.
+    assert_eq!(picked_lines(text, 14, 14), (3, 3));
+    assert_eq!(picked_lines(text, 0, 14), (1, 3));
+    assert_eq!(picked_lines("", 0, 0), (0, 0));
+}

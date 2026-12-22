@@ -30,7 +30,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 | **Progress** (rail at the right) | The stages with **Approve**, **Send back**, **Skip**, **Run with a workflow**, **Check on CI** |
 | **Changes** (`2`) | The diff, comments for the agent, commit, **Push**, **Create PR** |
 | **History** (`3`) | The commits of the branch |
-| **Docs** (`4`) | The stage files, such as `spec.md`. The user can edit them before approving |
+| **Docs** (`4`) | The stage files, such as `spec.md`. The user can edit them before approving, or comment on their lines and send the task back with the comments |
 | **Files** | The worktree, with an editor |
 | **Details** | Notes, pull request, subtasks and their questions, usage and cost, activity |
 

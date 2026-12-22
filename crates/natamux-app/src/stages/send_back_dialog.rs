@@ -1,14 +1,16 @@
 //! The Send back dialog (docs/ui-spec.md 4.14, `features/stages/SendBackDialog.tsx`): the stage to
 //! go back to and what should change. Send back (Mod+Enter) makes `POST /tasks/:id/stage` with
-//! `reopen`; the dialog closes only when the daemon took it.
+//! `reopen`, or, when the task has draft comments and the stage reads them,
+//! `POST /tasks/:id/review-comments/send-back`; the dialog closes only when the daemon took it.
 
 use gpui::{ClickEvent, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable};
 use natamux_proto::stages::actions::{StageAction, StageActionInput};
 use natamux_proto::stages::progress::StageProgress;
+use natamux_proto::stages::schema::StageKind;
 use natamux_proto::tasks::task::Task;
 use ui::{ContextMenu, Tooltip, prelude::*};
 
-use super::send_back_rules::{default_send_back_to, earlier_stages, send_back_reason};
+use super::send_back_rules::{default_send_back_to, drafts_note, earlier_stages, send_back_reason};
 use crate::app::dashboard::Dashboard;
 use crate::components::button_style::busy;
 use crate::components::dialog::{
@@ -16,7 +18,10 @@ use crate::components::dialog::{
 };
 use crate::components::form::{field, input_box, text_editor};
 use crate::components::menu::{MenuLayer, pick_entry};
+use crate::git::review_rules::{draft_count, send_back_label};
 use crate::text_view::text_box::TextBox;
+
+const FAILED: &str = "Could not send the task back.";
 
 /// Opens the dialog for `stage` of `task`, with the stages it can go back to.
 pub fn open(
@@ -34,6 +39,11 @@ pub fn open(
         .iter()
         .map(|entry| (entry.stage.clone(), entry.name.clone()))
         .collect();
+    let readers = earlier
+        .iter()
+        .filter(|entry| entry.kind == StageKind::Agent)
+        .map(|entry| entry.stage.clone())
+        .collect();
     let dashboard = dashboard.clone();
     let task_id = task.id.clone();
     let dialog = cx.new(|cx| {
@@ -47,7 +57,9 @@ pub fn open(
             dashboard,
             task_id,
             options,
+            readers,
             to,
+            drafts: None,
             reason,
             busy: false,
             focus: cx.focus_handle(),
@@ -56,6 +68,7 @@ pub fn open(
             submit_focus: cx.focus_handle(),
         }
     });
+    dialog.update(cx, |dialog, cx| dialog.read_drafts(true, cx));
     let field_focus = dialog.read(cx).reason.focus_handle(cx);
     DialogLayer::open(dialog.clone(), window, cx);
     window.focus(&field_focus, cx);
@@ -67,7 +80,11 @@ pub struct SendBackDialog {
     task_id: String,
     /// The earlier stages as (id, name).
     options: Vec<(String, String)>,
+    /// The ones an agent works on: they get the reason, and so the comments.
+    readers: Vec<String>,
     to: String,
+    /// The task's draft comments; None until they are read, and nothing is sent before.
+    drafts: Option<usize>,
     reason: TextBox,
     busy: bool,
     focus: FocusHandle,
@@ -80,6 +97,34 @@ impl SendBackDialog {
     /// `--shot send-back` types a reason.
     pub fn set_reason(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.reason.set_text(text, window, cx);
+    }
+
+    /// `first`: the dialog opens, so with drafts it picks a stage that reads them.
+    fn read_drafts(&mut self, first: bool, cx: &mut Context<Self>) {
+        let Some(source) = self.dashboard.read(cx).source().cloned() else {
+            self.drafts = Some(0);
+            return;
+        };
+        let answer = source.review_comments(&self.task_id);
+        cx.spawn(async move |this, cx| {
+            // A task whose comments cannot be read is sent back without them.
+            let drafts = answer.await.map_or(0, |comments| draft_count(&comments));
+            this.update(cx, |this, cx| {
+                this.drafts = Some(drafts);
+                if first && drafts > 0 && !this.readers.contains(&this.to) {
+                    this.to = this.readers.last().unwrap_or(&this.to).clone();
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The drafts that go to the picked stage.
+    fn comments_to_send(&self) -> usize {
+        let reads = self.readers.contains(&self.to);
+        self.drafts.filter(|_| reads).unwrap_or(0)
     }
 
     fn name_of(&self, id: &str) -> String {
@@ -135,19 +180,24 @@ impl DialogView for SendBackDialog {
     }
 
     fn submit(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        if self.busy {
+        if self.busy || self.drafts.is_none() {
             return;
         }
         self.busy = true;
-        let input = StageActionInput {
-            action: StageAction::Reopen,
-            stage: None,
-            to: Some(self.to.clone()),
-            reason: send_back_reason(&self.reason.text(cx)),
-        };
-        let id = self.task_id.clone();
+        let (id, to) = (self.task_id.clone(), self.to.clone());
+        let reason = send_back_reason(&self.reason.text(cx));
+        let with_comments = self.comments_to_send() > 0;
         let written = self.dashboard.update(cx, |dashboard, cx| {
-            dashboard.stage_action(&id, input, "Could not send the task back.", cx)
+            if with_comments {
+                return dashboard.send_back_with_comments(&id, to, reason, FAILED, cx);
+            }
+            let input = StageActionInput {
+                action: StageAction::Reopen,
+                stage: None,
+                to: Some(to),
+                reason,
+            };
+            dashboard.stage_action(&id, input, FAILED, cx)
         });
         cx.spawn(async move |this, cx| {
             let sent = written.await.is_ok();
@@ -155,6 +205,8 @@ impl DialogView for SendBackDialog {
                 this.busy = false;
                 if sent {
                     cx.emit(DismissEvent);
+                } else {
+                    this.read_drafts(false, cx);
                 }
                 cx.notify();
             })
@@ -174,6 +226,8 @@ impl Render for SendBackDialog {
             .track_focus(&self.pick_focus)
             .disabled(self.options.is_empty())
             .on_click(cx.listener(|this, event, window, cx| this.open_picker(event, window, cx)));
+        let reads = self.readers.contains(&self.to);
+        let note = drafts_note(self.drafts.unwrap_or(0), reads);
         let frame = DialogFrame::new(
             "Send the task back",
             cx.listener(|_, _, _, cx| cx.emit(DismissEvent)),
@@ -186,9 +240,9 @@ impl Render for SendBackDialog {
         .footer(
             busy(
                 primary_button(
-                    "Send back",
+                    send_back_label(self.comments_to_send()),
                     &self.submit_focus,
-                    self.busy,
+                    self.busy || self.drafts.is_none(),
                     cx.listener(|this, _, window, cx| this.submit(window, cx)),
                 ),
                 self.busy,
@@ -198,7 +252,8 @@ impl Render for SendBackDialog {
             )),
         )
         .child(field("Back to", picker))
-        .child(field("What should change?", input_box(&self.reason, cx)));
+        .child(field("What should change?", input_box(&self.reason, cx)))
+        .children(note.map(|note| Label::new(note).size(LabelSize::Small).color(Color::Muted)));
         div()
             .key_context("Dialog")
             .track_focus(&self.focus)

@@ -6,6 +6,8 @@
 use std::collections::BTreeMap;
 
 use natamux_client::DashboardEvent;
+use natamux_core::git::review_file::send_prompt;
+use natamux_proto::stages::actions::{StageAction, StageActionInput};
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, MAX_COMMENT_BODY, MAX_COMMENTS, ReviewComment, SendReviewAnswer,
 };
@@ -77,6 +79,27 @@ impl Data {
             return Err(status(400, format!("{path} has {} lines.", lines.len())));
         }
         Ok(lines[start as usize - 1..end as usize].join("\n"))
+    }
+
+    fn drafts(&self, task_id: &str) -> usize {
+        let list = self.git.reviews.comments.get(task_id);
+        let drafts = list.into_iter().flatten();
+        drafts.filter(|c| c.state == CommentState::Draft).count()
+    }
+
+    /// Every draft is sent, and the task's log gets a line.
+    fn mark_sent(&mut self, task_id: &str) -> Answer<SendReviewAnswer> {
+        let list = self.git.reviews.comments.entry(task_id.into()).or_default();
+        let mut ids = Vec::new();
+        for comment in list.iter_mut().filter(|c| c.state == CommentState::Draft) {
+            comment.state = CommentState::Sent;
+            comment.sent_at = Some(NOW.into());
+            ids.push(comment.id.clone());
+        }
+        let comments = sorted(list);
+        let task = self.touch(task_id, "review.commented", json!({ "comments": ids }))?;
+        self.review_changed(task_id);
+        Ok(SendReviewAnswer { task, comments })
     }
 }
 
@@ -183,13 +206,7 @@ impl FakeDaemon {
     pub fn send_review_comments(&self, task_id: &str) -> Answer<SendReviewAnswer> {
         let mut data = self.data();
         data.task_mut(task_id)?;
-        let list = data.git.reviews.comments.entry(task_id.into()).or_default();
-        let drafts: Vec<String> = list
-            .iter()
-            .filter(|comment| comment.state == CommentState::Draft)
-            .map(|comment| comment.id.clone())
-            .collect();
-        if drafts.is_empty() {
+        if data.drafts(task_id) == 0 {
             return Err(status(409, "There are no draft comments to send.".into()));
         }
         if !data.agent_runs(task_id) {
@@ -198,15 +215,33 @@ impl FakeDaemon {
                 format!("No agent runs in the terminal of {task_id}. Start the agent first"),
             ));
         }
-        let list = data.git.reviews.comments.entry(task_id.into()).or_default();
-        for comment in list.iter_mut().filter(|c| drafts.contains(&c.id)) {
-            comment.state = CommentState::Sent;
-            comment.sent_at = Some(NOW.into());
+        data.mark_sent(task_id)
+    }
+
+    /// The task back to `to` with every draft as the reason; then they are sent. 409 with no
+    /// draft.
+    pub fn send_back_with_comments(
+        &self,
+        task_id: &str,
+        to: String,
+        reason: Option<String>,
+    ) -> Answer<SendReviewAnswer> {
+        let drafts = self.data().drafts(task_id);
+        if drafts == 0 {
+            return Err(status(409, "There are no draft comments to send.".into()));
         }
-        let comments = sorted(list);
-        let task = data.touch(task_id, "review.commented", json!({ "comments": drafts }))?;
-        data.review_changed(task_id);
-        Ok(SendReviewAnswer { task, comments })
+        let prompt = send_prompt(drafts);
+        let input = StageActionInput {
+            action: StageAction::Reopen,
+            stage: None,
+            to: Some(to),
+            reason: Some(match reason {
+                Some(reason) => format!("{reason}\n\n{prompt}"),
+                None => prompt,
+            }),
+        };
+        self.stage_action(task_id, input)?;
+        self.data().mark_sent(task_id)
     }
 
     /// The `changes-comments` shot: the comments of `fake_git.json` are in the task from the

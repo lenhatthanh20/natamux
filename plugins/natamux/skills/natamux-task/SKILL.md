@@ -52,7 +52,7 @@ natamux done --summary "<what you did, found and left, in 3 sentences>"
 
 ## Review comments
 
-A prompt may say to read `.natamux-task/review-comments.md`: the user left comments on your diff.
+A prompt may say to read `.natamux-task/review-comments.md`: the user left comments on your diff or on a stage file, such as `.natamux-task/spec.md`. It can come at the end of a stage prompt, after "What to change", when the user sent the task back.
 
 - Fix each item under **New**. Items under **Still open** were sent before; check them too.
 - An item shows its id (`c3`), file and lines, the quoted code and the request. A note "(the code changed; this may be done)" means the code moved; look before you change anything.
