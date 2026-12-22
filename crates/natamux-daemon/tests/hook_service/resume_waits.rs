@@ -252,6 +252,25 @@ fn an_unknown_wait_does_not_reuse_a_permission_from_an_earlier_run() {
     assert_eq!(fx.state(&id), TaskState::NeedsInput);
 }
 
+#[test]
+fn a_turn_that_ends_without_done_keeps_the_last_line_in_its_event() {
+    let fx = Fx::new();
+    let service = fx.service();
+    let task = fx.make("Fix it");
+    step(&service, &task.id, "UserPromptSubmit");
+
+    let stop = hook(
+        "Stop",
+        json!({ "last_assistant_message": "Fixed.\nI left step 3 out: token ghp_abcdefgh1234." }),
+    );
+    let result = claude(&service, &task.id, &stop, None);
+
+    assert_eq!(result.applied, ["agent.finished"]);
+    assert_eq!(fx.state(&task.id), TaskState::Idle);
+    let payload = fx.last_payload(&task.id);
+    assert_eq!(payload["lastMessage"], "I left step 3 out: token ***.");
+}
+
 /// A Claude Code hook that fired in the subagent `agent`.
 fn in_agent(name: &str, agent: &str) -> Value {
     hook(name, json!({ "agent_id": agent, "tool_name": "Read" }))

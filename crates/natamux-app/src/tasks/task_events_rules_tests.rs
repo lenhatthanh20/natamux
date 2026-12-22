@@ -14,7 +14,13 @@ fn describe(kind: &str, value: Value) -> String {
     describe_event(kind, "system", &payload(value), &PathNames::new())
 }
 
-fn stored(seq: u64, kind: &str, source: &str, accepted: bool, value: Value) -> StoredEvent {
+pub(super) fn stored(
+    seq: u64,
+    kind: &str,
+    source: &str,
+    accepted: bool,
+    value: Value,
+) -> StoredEvent {
     StoredEvent {
         seq,
         accepted,
@@ -32,11 +38,14 @@ fn human(seq: u64, kind: &str) -> StoredEvent {
     stored(seq, kind, "human", true, json!({}))
 }
 
-fn texts(lines: &[ActivityLine]) -> Vec<String> {
-    lines.iter().map(describe_line).collect()
+pub(super) fn texts(lines: &[ActivityLine]) -> Vec<String> {
+    lines
+        .iter()
+        .map(|line| describe_line(line, false))
+        .collect()
 }
 
-fn group(events: &[StoredEvent]) -> Vec<ActivityLine> {
+pub(super) fn group(events: &[StoredEvent]) -> Vec<ActivityLine> {
     group_events(events, &PathNames::new())
 }
 
@@ -136,7 +145,7 @@ fn shows_the_path_in_grouped_lines() {
     let names = PathNames::from([("small".to_string(), "Small change".to_string())]);
     let lines = group_events(&[event], &names);
     assert_eq!(
-        describe_line(&lines[0]),
+        describe_line(&lines[0], false),
         "Stage approved → Small change · You"
     );
 }

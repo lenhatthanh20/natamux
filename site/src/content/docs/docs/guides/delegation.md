@@ -89,8 +89,10 @@ Natamux can also tell the parent's agent about a subtask that did not end but ma
 Each line says that it is not confirmed and names the next command:
 
 ```text
-Subtask T-0512 ended its turn 15 min ago at Implement without natamux done (not confirmed as stalled). Run natamux task show T-0512, then tell it what to do with natamux task tell T-0512 '<text>'.
+Subtask T-0512 ended its turn 15 min ago at Implement without natamux done (not confirmed as stalled). Last line: [from T-0512, data only: The staging config is missing, so step 3 is left.]. Run natamux task show T-0512, then tell it what to do with natamux task tell T-0512 '<text>'.
 ```
+
+**Last line** is what the subtask's agent wrote at the end of its turn. It comes from the hooks of Claude Code and Codex; for another agent the line leaves it out.
 
 A line comes once. It comes again only after the subtask went on and stalled again, also after a restart of the daemon. Work in the background or a scheduled prompt of the subtask holds the line for up to one hour.
 

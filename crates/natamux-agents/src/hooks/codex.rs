@@ -6,7 +6,10 @@ use natamux_core::zod::{self, Issues, ZodError};
 use serde_json::{Map, Value, json};
 
 use super::fields;
-use super::{HookResult, NormalizedHook, Signal, question_of, runs_ask, slice_utf16, tool_summary};
+use super::{
+    HookResult, LAST_MESSAGE_KEY, NormalizedHook, Signal, last_line, question_of, runs_ask,
+    slice_utf16, tool_summary,
+};
 
 // As Claude Code's: an agent's question is cut to this many UTF-16 units.
 const MAX_MESSAGE_LENGTH: usize = 500;
@@ -55,7 +58,10 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
     fields::text(map, "turn_id", &mut issues);
     let tool_name = fields::text(map, "tool_name", &mut issues);
     // Codex sends null when there is no last message; that must not lose the turn end.
-    let last_message = map.get("last_assistant_message").and_then(Value::as_str);
+    let last_message = map
+        .get("last_assistant_message")
+        .and_then(Value::as_str)
+        .filter(|_| event == "Stop");
     issues.into_result(Some(()))?;
     let mut tool_input = fields::object_or_empty(map.get("tool_input"));
     let command = command_text(tool_input.get("command"));
@@ -63,9 +69,7 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
     if event == "PostToolUse" && command.as_deref().is_some_and(runs_ask) {
         return Ok(None);
     }
-    let question = last_message
-        .filter(|_| event == "Stop")
-        .and_then(question_of);
+    let question = last_message.and_then(question_of);
     let Some(signal) = signal(&event, question) else {
         return Ok(None);
     };
@@ -87,6 +91,8 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
     if let Some(question) = question {
         let question = slice_utf16(question, MAX_MESSAGE_LENGTH);
         details.insert("message".into(), json!(question));
+    } else if let Some(line) = last_message.and_then(last_line) {
+        details.insert(LAST_MESSAGE_KEY.into(), json!(line));
     }
     Ok(Some(NormalizedHook {
         signal,
