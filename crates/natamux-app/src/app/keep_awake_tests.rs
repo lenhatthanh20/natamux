@@ -2,7 +2,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::sync::Arc;
 use std::time::SystemTime;
 
 use gpui::TestAppContext;
@@ -35,7 +34,7 @@ fn need(task: Task) -> Need {
 
 fn need_with(task: Task, activity: &BTreeMap<String, TaskActivity>) -> Need {
     let at = Attention::from(parse_iso_ms(NOW).unwrap());
-    need_of(&[task], activity, at)
+    need_of(&[Arc::new(task)], activity, at)
 }
 
 /// The line of the agent in one terminal of a task.
@@ -112,7 +111,7 @@ fn only_a_task_that_needs_the_user_waits_for_the_phone() {
     ] {
         assert_eq!(need(task(state, NOW)), Need::No);
     }
-    let none = need_of::<Task>(&[], &BTreeMap::new(), Attention::new(0, 0));
+    let none = need_of(&[], &BTreeMap::new(), Attention::new(0, 0));
     assert_eq!(none, Need::No);
 }
 

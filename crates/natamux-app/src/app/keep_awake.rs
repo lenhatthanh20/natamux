@@ -2,9 +2,9 @@
 //! while an agent works, or while the phone page is on and a task needs the user. macOS only.
 //! A Mac that goes to idle sleep stops every agent, and its phone page does not answer.
 
-use std::borrow::Borrow;
 use std::collections::BTreeMap;
 use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{Entity, Subscription, Task as Job};
@@ -18,7 +18,6 @@ use super::dashboard::Dashboard;
 use super::dashboard_data::{Part, Seen};
 use super::source::Source;
 use crate::tasks::task_attention::{Attention, is_quiet};
-use crate::tasks::task_changes::task_of;
 use crate::tasks::task_rules::needs_me;
 use crate::tasks::task_time::parse_iso_ms;
 
@@ -37,15 +36,11 @@ enum Need {
     Yes,
 }
 
-fn need_of<T: Borrow<Task>>(
-    tasks: &[T],
-    activity: &BTreeMap<String, TaskActivity>,
-    at: Attention,
-) -> Need {
-    let works = |task: &Task| works(task, activity.get(&task.id), at);
-    if tasks.iter().map(task_of).any(works) {
+fn need_of(tasks: &[Arc<Task>], activity: &BTreeMap<String, TaskActivity>, at: Attention) -> Need {
+    let works = |task: &Arc<Task>| works(task, activity.get(&task.id), at);
+    if tasks.iter().any(works) {
         Need::Yes
-    } else if tasks.iter().map(task_of).any(|task| waits(task, at)) {
+    } else if tasks.iter().any(|task| waits(task, at)) {
         Need::WhilePhoneOn
     } else {
         Need::No
