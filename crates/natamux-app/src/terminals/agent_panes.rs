@@ -12,6 +12,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::list::TerminalList;
 use ui::{ButtonLike, ContextMenu, Tooltip, prelude::*};
 
+use super::file_links::connect_files;
 use super::pane_facts::{agent_lanes, restoring_label};
 use super::pane_grid::grid_rows;
 use super::pane_header::{PaneHeader, PaneTitle};
@@ -323,6 +324,7 @@ impl AgentPanes {
         };
         let key = terminal_key(id, "1");
         let terminal = TerminalCache::terminal(&source, id, "1", window, cx);
+        connect_files(&terminal, &self.dashboard, cx);
         let focused = terminal
             .read(cx)
             .view
