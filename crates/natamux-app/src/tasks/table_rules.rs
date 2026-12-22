@@ -4,6 +4,7 @@
 
 use std::borrow::Borrow;
 
+use natamux_core::tasks::dependencies::waited_name;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::workspaces::workspace::DiffStat;
 
@@ -16,6 +17,7 @@ pub use waits::{OpenSubtasks, open_subtasks, waits_for_in};
 
 /// The tasks this task waits for: the ones it depends on that are not done, and its open
 /// subtasks while no stage has started yet. A task that does not exist is not waited for.
+/// A cancelled dependency is named as such (`waited_name`).
 pub fn waits_for<T: Borrow<Task>>(task: &Task, tasks: &[T]) -> Vec<String> {
     let state_of = |id: &str| {
         let held = tasks.iter().map(task_of).find(|other| other.id == id);
@@ -24,8 +26,7 @@ pub fn waits_for<T: Borrow<Task>>(task: &Task, tasks: &[T]) -> Vec<String> {
     let mut waits: Vec<String> = task
         .depends_on
         .iter()
-        .filter(|id| state_of(id).is_some_and(|state| state != TaskState::Done))
-        .cloned()
+        .filter_map(|id| waited_name(id, state_of(id)?))
         .collect();
     if matches!(task.state, TaskState::Ready | TaskState::Draft) {
         waits.extend(

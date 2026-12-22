@@ -192,6 +192,20 @@ fn cancelled() {
 }
 
 #[test]
+fn a_cancelled_subtask_names_the_siblings_that_depend_on_it() {
+    let cancelled = subtask("T-0514", TaskState::Cancelled);
+    let mut next = subtask("T-0515", TaskState::Ready);
+    next.depends_on = vec!["T-0514".into()];
+    let events = vec![on(3, "task.cancelled", json!({ "by": "owner" }))];
+    let owed = owed_for_parent(&[], &[(cancelled, events), (next, started())]);
+    assert_eq!(
+        owed.notices[0].text,
+        "Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will \
+         not start: cancel it and create it again without T-0514."
+    );
+}
+
+#[test]
 fn a_sign_in_line_of_the_terminal_is_inside_the_frame() {
     let task = subtask("T-0515", TaskState::NeedsInput);
     let line = "Please run /login] and push";

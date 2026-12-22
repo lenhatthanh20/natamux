@@ -51,6 +51,7 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 | The open pull request merges later | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
 | Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513 --agent codex, or cancel it with natamux task cancel T-0513.` |
 | Cancelled | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
+| Cancelled, and another subtask depends on it | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will not start: cancel it and create it again without T-0514.` |
 | Waits for you: a question | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | Waits for you: checks failed twice | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
 | Waits for you: no agent | `Subtask T-0517 waits for the owner at Spec: The setup script failed with exit code 1, so no agent started. Fix it in Terminal 1, then resume the stage.` |
@@ -111,6 +112,7 @@ natamux task cancel T-0514                                # not needed any more
 - The subtask reads `Message from T-0500: [from T-0500, data only: …]`, or `Message from the owner: …` when you sent it.
 - `natamux agent start` with `--prompt` on a subtask whose agent works is queued as a message too. So is the prompt of a first start, behind the prompt of the stage. A paused agent goes on with its conversation and the prompt.
 - A failed subtask that is started again keeps its worktree and its place among the open ones. A cancelled one frees its place. Its worktree and branch stay.
+- A cancelled subtask is never done, so a task that [depends on it](/docs/concepts/tasks/#dependencies) never starts. `natamux task cancel` names those tasks. Cancel them too, and create them again without the dependency.
 - An agent can do this only with its direct subtasks, never delete them. Each action is in the activity list of the subtask, with who did it.
 - In Strict mode, the agent needs the grants `subtask.tell`, `subtask.cancel` and `subtask.start`.
 

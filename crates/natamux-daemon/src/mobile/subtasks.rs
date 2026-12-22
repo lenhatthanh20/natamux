@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use natamux_core::tasks::dependencies::{waited_name, waits_sentence};
 use natamux_proto::events::task_event::{StoredEvent, latest_question};
 use natamux_proto::tasks::open_question::OpenQuestion;
 use natamux_proto::tasks::task::{Task, TaskState};
@@ -78,17 +79,12 @@ fn note(tasks: &TaskService, sub: &Sub) -> Option<String> {
             latest_question(&events).as_deref().and_then(first_line)
         }
         TaskState::Ready | TaskState::Draft => {
-            let open = |id: &&String| {
-                let task = tasks.get_task(id);
-                task.is_ok_and(|task| task.state != TaskState::Done)
-            };
-            let waits: Vec<&str> = sub
+            let waits: Vec<String> = sub
                 .depends_on
                 .iter()
-                .filter(open)
-                .map(String::as_str)
+                .filter_map(|id| waited_name(id, tasks.get_task(id).ok()?.state))
                 .collect();
-            (!waits.is_empty()).then(|| format!("Waits for {} to be done", waits.join(", ")))
+            waits_sentence(&waits)
         }
         _ => None,
     };

@@ -130,6 +130,7 @@ natamux task cancel T-43
 - `task create --start` in a task's terminal first checks the security mode. In Strict mode without the `subtask.start` grant it makes nothing.
 - `task create --start` of a task that depends on one that is not done exits with 0 and prints, for example, `T-0513 waits for T-0512 to be done. It starts by itself then.`
 - `task create --start` and `agent start` of a workspace whose setup script still runs print, for example, `codex starts in the terminal of T-0513 when the setup script is done.`
+- `task cancel` of a subtask that other open tasks depend on also prints, for example, `T-0514 waits for T-0513 and will not start: cancel it and create it again without T-0513.` With `--json`, that line is the `next` field.
 - `task tell` and `task cancel` are for an open subtask, from the agent of its parent or from you. A message has at most 4000 characters. The answer `Queued for T-43. Typed at the next idle of its agent.` says that the message is stored, not that the agent read it. In Strict mode, an agent needs the grants `subtask.tell` and `subtask.cancel`. See [Steer a subtask](/docs/guides/delegation/#steer-a-subtask).
 - With `--key`, a subtask that was already started is not started again: the command prints its state.
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.

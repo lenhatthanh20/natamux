@@ -203,6 +203,7 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
 | done, no PR, no worktree | `Subtask <id> done. <summary> Run natamux task show <id>.` | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
 | failed | `Subtask <id> failed at <stage>: <reason>. Last output: <line>. Run natamux task show <id>. Start it again with natamux agent start <id> --agent <name>, or cancel it with natamux task cancel <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513 --agent codex, or cancel it with natamux task cancel T-0513.` |
 | cancelled | `Subtask <id> cancelled. Run natamux task show <id>.` | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
+| cancelled, with open subtasks that depend on it | The same, then `<ids> wait for <id> and will not start: cancel them and create them again without <id>.` (`waits`, `it` for one) | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will not start: cancel it and create it again without T-0514.` |
 | needs-input, question | `Subtask <id> waits for the owner at <stage>: <question>.` | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | needs-input, checks failed after the retry | `Subtask <id> waits for the owner at <stage>: checks failed twice (<first reason>).` | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
 
@@ -636,6 +637,9 @@ task, the subtask itself and a finished subtask are refused.
   hide that the agent did not start.
 - The scope is `Scope::ChildOnly`: a direct subtask, never the own task. `subtask.tell` and
   `subtask.cancel` are in `OPT_IN`, like `subtask.start`. `DELETE` stays denied.
+- A cancelled dependency is never done, and never counts as done. So the answer of a cancel has
+  `next`: the open tasks that depend on the subtask, to cancel and create again without it. The CLI
+  prints it. The parent gets no `task edit`: `PATCH` stays on its own task.
 - The daemon never starts a failed subtask again by itself: the parent decides.
 - A start with a prompt on a task that has an agent (`stages/start_prompt.rs`) never types into a
   turn, a dialog or unsent text. The prompt of an agent (`by`) is a message, and the answer has

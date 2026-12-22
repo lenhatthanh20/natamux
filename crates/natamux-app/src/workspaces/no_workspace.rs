@@ -16,6 +16,7 @@ use crate::components::empty_state::EmptyState;
 use crate::components::icons::icon_path;
 use crate::components::menu::{MenuLayer, pick_entry};
 use crate::components::spinner::Spinner;
+use crate::tasks::details_rules::waits_for_text;
 
 type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;
 type OnPick = Rc<dyn Fn(String, &mut Window, &mut App)>;
@@ -56,11 +57,6 @@ pub fn shown_step(preparing: Option<PreparingStep>, busy: bool) -> Option<Prepar
 /// What a task that left the main checkout says: the daemon gives it no worktree, so it offers
 /// no Create workspace nor Start agent.
 pub const DETACHED: &str = "Detached from the main checkout. Start a new task to work on it again.";
-
-/// "Waits for T-2, T-3 to be done".
-pub fn waits_text(ids: &[String]) -> Option<String> {
-    (!ids.is_empty()).then(|| format!("Waits for {} to be done", ids.join(", ")))
-}
 
 #[derive(IntoElement)]
 pub struct NoWorkspace {
@@ -160,7 +156,7 @@ impl RenderOnce for NoWorkspace {
             None => {
                 let start =
                     no_workspace_start(self.branches.as_ref(), self.parent_branch.as_deref());
-                let waits = waits_text(&self.waiting_for);
+                let waits = waits_for_text(&self.waiting_for);
                 let create = {
                     let run = self.on_create.clone();
                     action_button("no-workspace-create", "Create workspace")
@@ -235,19 +231,6 @@ mod tests {
             Some("dev")
         );
         assert_eq!(no_workspace_start(None, None), None);
-    }
-
-    #[test]
-    fn says_which_tasks_it_waits_for() {
-        assert_eq!(waits_text(&[]), None);
-        assert_eq!(
-            waits_text(&["T-2".into()]).as_deref(),
-            Some("Waits for T-2 to be done")
-        );
-        assert_eq!(
-            waits_text(&["T-2".into(), "T-3".into(), "T-4".into()]).as_deref(),
-            Some("Waits for T-2, T-3, T-4 to be done")
-        );
     }
 
     #[test]
