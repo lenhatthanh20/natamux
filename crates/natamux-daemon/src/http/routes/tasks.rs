@@ -2,6 +2,7 @@
 //! a blocking thread.
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use hyper::StatusCode;
 use natamux_core::events::schema::{DAEMON_ONLY_EVENT_TYPES, GATE_EVENT_TYPES};
@@ -10,6 +11,7 @@ use natamux_core::tasks::inputs::{
     apply_event_input, attachment_params, attachments_body, issue_link_body, list_query,
     task_id_param, task_repo_body, template_id_param,
 };
+use natamux_core::workspaces::text_find::{FindOptions, Matcher};
 use natamux_proto::tasks::attachments::MAX_TASK_ATTACHMENT_SIZE;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_store::attachments::{list_attachments, read_attachment};
@@ -23,12 +25,17 @@ use crate::http::errors::{
 use crate::http::routes::agent_fields;
 use crate::http::routes::stages::stage_answer;
 use crate::http::routes::workspaces::bool_query;
-use crate::http::server::AppState;
+use crate::http::server::{AppState, query_value};
 use crate::privacy::audit;
 use crate::shared::event_bus::task_view;
 use crate::stages::run::EventInput;
 use crate::tasks::errors::{TaskError, TaskResult};
+use crate::tasks::search::search_tasks;
 use crate::tasks::upload::decode_attachments;
+use crate::workspaces::search::SEARCH_TIME;
+
+const SEARCH_HITS: usize = 20;
+const MAX_SEARCH_HITS: usize = 100;
 
 /// A new task may bring its attachments in its JSON body, as base64.
 pub fn new_task_body_limit() -> usize {
@@ -59,6 +66,30 @@ pub async fn list_tasks(state: Arc<AppState>, state_query: Option<Value>) -> Ans
     answer(StatusCode::OK, move || {
         let filter = wanted.and_then(|name| serde_json::from_value::<TaskState>(json!(name)).ok());
         Ok(json!({ "tasks": to_value(&state.tasks.list_tasks(filter)?) }))
+    })
+    .await
+}
+
+/// The lines of all tasks with a text. Case does not count.
+pub async fn search(state: Arc<AppState>, query: &str) -> Answer {
+    let invalid = |message| error_answer(StatusCode::BAD_REQUEST, "invalid_request", message);
+    let text = query_value(query, "text");
+    let text = text.as_ref().and_then(Value::as_str).unwrap_or_default();
+    let Ok(Some(matcher)) = Matcher::new(text.trim(), FindOptions::default()) else {
+        return invalid("text: The search text is empty or too long");
+    };
+    let limit: Option<usize> = match query_value(query, "limit") {
+        None => Some(SEARCH_HITS),
+        Some(limit) => limit.as_str().and_then(|limit| limit.parse().ok()),
+    };
+    let Some(limit) = limit.filter(|limit| (1..=MAX_SEARCH_HITS).contains(limit)) else {
+        return invalid("limit: Give a number from 1 to 100");
+    };
+    answer(StatusCode::OK, move || {
+        let tasks = state.tasks.list_tasks(None)?;
+        let until = Instant::now() + SEARCH_TIME;
+        let found = search_tasks(&state.data_dir, &tasks, &matcher, limit, until);
+        Ok(to_value(&found))
     })
     .await
 }

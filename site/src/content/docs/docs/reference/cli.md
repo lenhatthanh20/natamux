@@ -22,6 +22,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 |---|---|
 | `task create <title>` | Create a draft task |
 | `task list` | List tasks, newest update first |
+| `task search <text>` | Find a task by a line of its title, notes, summary or stage files |
 | `task show [id]` | Show one task |
 | `task edit <id>` | Change the title, notes, priority, labels or dependencies |
 | `task link <id>` | Link the task to its issue or ticket |
@@ -86,6 +87,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--url <address>` | `task link` | Its address |
 | `--provider <name>` | `task link` | `github`, `jira` and so on. Default: `github` when the address contains `github.com`, else `tracker` |
 | `--state <state>` | `task list` | Only tasks in this state: `draft`, `ready`, `running`, `idle`, `needs-input`, `review`, `blocked`, `failed`, `done`, `cancelled` |
+| `--limit <n>` | `task search` | How many lines to print, 1 to 100. Default: 20 |
 | `--source <name>` | `event` | `agent`, `human`, `git`, `ci` or `system`. Default: `human`. In a task terminal the daemon records `agent`, whatever you pass |
 | `--payload <json>` | `event` | A JSON object sent with the event |
 | `--base <branch>` | `workspace create`, `agent start` | Start the new workspace from this local branch. Default: the default branch of the repository, such as `main`. Natamux fetches the base first (see [Base branch](/docs/concepts/workspaces/#base-branch)) |
@@ -109,6 +111,7 @@ natamux task create "Part B" --parent T-42 --start --stages context,implement,ag
 natamux task create "ABC-12: Fix the login bug"
 natamux task list --state running
 natamux task list --parent T-42
+natamux task search "daemon restart"
 natamux task show T-42
 natamux task edit T-42 --title "Fix the login redirect" --label auth
 natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
@@ -137,6 +140,8 @@ natamux task cancel T-43
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.
 - `task edit` needs at least one of `--title`, `--description`, `--priority`, `--label` or `--depends-on`.
 - `task show` without an id shows the task of this terminal (`NATAMUX_TASK_ID`). A subtask shows its **Parent**, and a parent ends with a **Subtasks** table: the same as `task list --parent`.
+- `task search` looks in the title, the notes, the summary and the stage files (such as `spec.md`) of every task, also done ones. The words must stand next to each other on one line; case does not count. It prints the first such line of each place, the task with the newest update first. It skips binary files, files over 1 MB and attachments, and does not read events or the talk with an agent.
+- `task search` is for you. In a task terminal it gets 403: an agent does not read other tasks.
 - `task link` needs `--issue` and `--url`.
 
 ## agent start
@@ -334,7 +339,7 @@ natamux hook copilot agentStop
 
 ## JSON output
 
-Add `--json` to print JSON. Tasks come as task objects, `task list` as an array (with `--parent`, each task also has `openQuestions`), `events` as an array of stored events, `event` and `ask` as `{ task, accepted }`, `workspace remove` as `{ task, branchDeleted }`. `task create --parent` and `reply` add a `next` field when there is a next step for the agent.
+Add `--json` to print JSON. Tasks come as task objects, `task list` as an array (with `--parent`, each task also has `openQuestions`), `task search` as `{ hits, more }`, `events` as an array of stored events, `event` and `ask` as `{ task, accepted }`, `workspace remove` as `{ task, branchDeleted }`. `task create --parent` and `reply` add a `next` field when there is a next step for the agent.
 
 ```sh
 natamux task list --json

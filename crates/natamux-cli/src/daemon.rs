@@ -484,7 +484,7 @@ impl<T: Transport> DaemonClient<T> {
     }
 }
 
-fn parse<V: DeserializeOwned>(value: Option<Value>, what: &str) -> Result<V, String> {
+pub(crate) fn parse<V: DeserializeOwned>(value: Option<Value>, what: &str) -> Result<V, String> {
     let value = value.ok_or_else(|| unexpected(what))?;
     serde_json::from_value(value).map_err(|_| unexpected(what))
 }
