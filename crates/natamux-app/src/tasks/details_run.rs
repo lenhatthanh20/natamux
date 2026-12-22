@@ -127,7 +127,7 @@ impl DetailsPanel {
                 self.open_send_back(&task, &stage, window, cx);
             }
             PanelCommand::AnswerInTerminal => self.answer_in_terminal(&task, cx),
-            PanelCommand::Resume => self.resume(&task, cx),
+            PanelCommand::Resume(stage) => self.resume(&task, stage, cx),
             PanelCommand::PickAgent(agent) => {
                 if let Some(shown) = self.shown.as_mut() {
                     shown.agent = Some(agent);

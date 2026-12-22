@@ -44,6 +44,7 @@ mod reopen;
 mod repo_trust;
 mod report_other_step;
 mod resume_command_ran;
+mod resume_cut_turn;
 mod resume_daemon_start;
 mod resume_helpers;
 mod resume_restart;

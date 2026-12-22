@@ -83,6 +83,9 @@ Nothing is kept in memory only. What a receiver is owed is derived from the even
   the parent's newest `notice.typed` event lists for that subtask. A done subtask with an open pull
   request is listed with `prOpen: true`. When its pull request merges later, one more line is owed,
   until a newer `notice.typed` lists it without `prOpen`.
+  Not owed: a `needs-input` whose newest accepted event is the daemon's `agent.asked` with the
+  reason `agent.interrupted` (a restart cut the turn). One restart can cut every subtask, and only
+  the owner's Resume ends that wait.
 - **Questions for a parent:** each `question.asked` event with `to: "parent"` in a subtask's log,
   with no `question.answered` for its id and no `notice.typed` of the parent that lists its id in
   `questions`. A `question.answered` `{ by: "terminal" }` closes a question only under the rule in
@@ -748,6 +751,7 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `agent.unconfirmed` | `{ stage, terminal, lastOutput? }` | daemon, when no hook came since the prompt | the task |
 | `agent.resume-failed` | `{ stage, terminal, reason, lastOutput? }` | daemon, after a restart, or a Resume whose session is gone | the task |
 | `agent.not-restored` | `{ stage, terminal, reason }` | daemon, after a restart, for an agent with no adapter | the task |
+| `agent.interrupted` | `{ stage, terminal, background? }` | daemon, after a restart that cut a turn, or ended the background work it waited for. The parent gets no line for this `needs-input` | the task |
 | `task.messaged` | `{ text, by: "parent" \| "owner", from? }` | daemon, for `POST /tell` | the subtask |
 | `subtask.started` | `{ agent, by: "parent", from }` | daemon, for the parent's `POST /agent` | the subtask |
 

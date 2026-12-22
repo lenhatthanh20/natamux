@@ -232,6 +232,7 @@ fn a_wait_the_daemon_raised_for_a_silent_agent_ends_with_any_hook() {
     };
     assert_eq!(wait(&[asked("agent.unconfirmed")]), Wait::Hook);
     assert_eq!(wait(&[asked("agent.gone")]), Wait::Hook);
+    assert_eq!(wait(&[asked("agent.interrupted")]), Wait::Hook);
     assert_eq!(wait(&[asked("sign in")]), Wait::Answer);
 }
 

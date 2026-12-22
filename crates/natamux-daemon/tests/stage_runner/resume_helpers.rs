@@ -92,7 +92,7 @@ pub fn waiting_after_restart(f: &Fixture, payload: Value, agent: &str) -> Task {
     f.task(&task.id)
 }
 
-/// As the Resume button sends it: no stage.
+/// As a click on Resume sends it. An empty `payload` names no stage, as Resume of the whole task.
 pub fn resume(f: &Fixture, id: &str, payload: Value) {
     ev(f, id, "human", "agent.resumed", payload);
 }

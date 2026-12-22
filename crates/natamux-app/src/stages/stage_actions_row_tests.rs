@@ -160,7 +160,7 @@ fn t24_each_card_button_sends_its_command(cx: &mut TestAppContext) {
         [
             "Approve { anyway: false }: [Approve(\"review\")]",
             "AnswerInTerminal: [AnswerInTerminal]",
-            "Resume: [Resume]",
+            "Resume: [Resume(\"review\")]",
             "StartAgent: [StartStageAgent]",
             "MarkAsDone: [Report(\"review\")]",
             "Start: [Start(\"review\")]",
@@ -181,7 +181,7 @@ fn t24_card_buttons_while_a_request_is_on_its_way(cx: &mut TestAppContext) {
         [
             "Approve { anyway: false }: []",
             "AnswerInTerminal: [AnswerInTerminal]",
-            "Resume: [Resume]",
+            "Resume: [Resume(\"review\")]",
             "StartAgent: []",
             "MarkAsDone: []",
             "Start: []",
