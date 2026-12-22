@@ -433,6 +433,8 @@ The branch says which path it took (**Took Small change** in the dashboard, **Ta
 - Without `--to`, Natamux goes back to the last agent stage on the way the task went.
 - A send back to a stage before the branch clears the choice. The conditions are checked again when the task gets to the branch.
 
+A task keeps the paths it was made with. If you change the branch later, a path the task does not have is passed over.
+
 #### Send back with comments
 
 You can comment on `spec.md`, `plan.md` or any other text file of the task, and send all comments back at once.
@@ -446,10 +448,9 @@ Natamux writes the comments to `.natamux-task/review-comments.md`, and the promp
 
 - The drafts on your [code changes](/docs/guides/changes-and-history/#comment-for-the-agent) go along too. The Docs list shows them, so the number on the button is always what is sent.
 - **Send back** in the stage card does the same while there are drafts.
+- A comment you did not add yet stays in the box when you look at another task, until you quit Natamux.
 - Only a stage with an agent prompt of its own (kind `agent`) reads comments. If you pick another stage, such as Context or Testing, the drafts stay drafts.
 - After the agent rewrites a file, many comments can show **outdated**: the lines they were on are gone. Click **Resolve** when a comment is done.
-
-A task keeps the paths it was made with. If you change the branch later, a path the task does not have is passed over.
 
 ## Testing with a command
 

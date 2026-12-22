@@ -8,13 +8,17 @@ use gpui::{AppContext as _, Entity, Focusable, TestAppContext, VisualTestContext
 use natamux_proto::workspaces::review_comments::{CommentSide, CommentState, ReviewComment};
 
 use super::DocsTab;
+use crate::app::dashboard::details::PanelRequest;
 use crate::app::fake_daemon;
-use crate::app::test_driver::{click_on, press, selection_of, type_text};
+use crate::app::test_driver::{click_on, press, press_now, selection_of, type_text};
 use crate::app::test_views;
 use crate::git::code_target::FindTarget;
+use crate::workspaces::docs_rules::Aim;
 
 /// In review, with a workspace.
 const WITH_WORKSPACE: &str = "T-0143";
+/// Failed, with a workspace too.
+const OTHER: &str = "T-0137";
 /// Ready, with no workspace.
 const NO_WORKSPACE: &str = "T-0135";
 
@@ -253,4 +257,96 @@ fn a_click_on_a_comment_shows_its_line_in_the_source(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let source = docs.read_with(cx, |docs, _| docs.source_editor()).unwrap();
     assert_eq!(selection_of(&source, cx), 8..8);
+}
+
+/// An action starts at the focused view. After a tab switch that view can be gone, and the action
+/// is lost; the button must work all the same.
+#[gpui::test]
+fn send_back_asks_the_panel_also_when_the_focused_view_is_gone(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(WITH_WORKSPACE, "notes.txt", "one\n", cx);
+    let path = ".natamux-task/notes.txt";
+    fake_daemon::shared()
+        .add_review_comment(WITH_WORKSPACE, path, CommentSide::New, (1, 1), "No".into())
+        .unwrap();
+    docs.update(cx, |docs, cx| docs.read_comments(cx));
+    let _gone = cx.update(|window, cx| {
+        let gone = cx.focus_handle();
+        window.focus(&gone, cx);
+        gone
+    });
+    cx.run_until_parked();
+    click_on(cx, "docs-send-back");
+    cx.run_until_parked();
+    let dashboard = docs.read_with(cx, |docs, _| docs.dashboard.clone());
+    let request = dashboard.update(cx, |dashboard, _| {
+        dashboard.take_panel_request(WITH_WORKSPACE)
+    });
+    assert_eq!(request, Some(PanelRequest::SendBack));
+}
+
+/// The tab goes away, as when another task shows, and a new one is made for `task`.
+fn reopen<'a>(
+    docs: Entity<DocsTab>,
+    task: &str,
+    cx: &'a mut VisualTestContext,
+) -> (Entity<DocsTab>, &'a mut VisualTestContext) {
+    let dashboard = docs.read_with(cx, |docs, _| docs.dashboard.clone());
+    drop(docs);
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    let task = task.to_owned();
+    let (docs, cx) =
+        cx.add_window_view(move |window, cx| DocsTab::new(dashboard, task, window, cx));
+    cx.run_until_parked();
+    (docs, cx)
+}
+
+/// What the comment box writes, and its text.
+fn comment_box(docs: &Entity<DocsTab>, cx: &mut VisualTestContext) -> Option<(Aim, String)> {
+    docs.read_with(cx, |docs, cx| {
+        let (text_box, _) = docs.review.text_box.as_ref()?;
+        Some((docs.aim(cx)?, text_box.text(cx)))
+    })
+}
+
+#[gpui::test]
+fn a_comment_not_added_yet_is_back_when_its_task_shows_again(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(WITH_WORKSPACE, "notes.txt", "one\ntwo\nthree\n", cx);
+    select(&docs, 5..10, cx);
+    press(cx, "mod-shift-a");
+    type_text(cx, "4 is wrong");
+    cx.run_until_parked();
+
+    let (docs, cx) = reopen(docs, OTHER, cx);
+    assert_eq!(comment_box(&docs, cx), None, "the box of another task");
+    let (docs, cx) = reopen(docs, WITH_WORKSPACE, cx);
+    assert!(cx.debug_bounds("docs-comment-box").is_some(), "no box");
+    let aim = Aim::Lines {
+        name: "notes.txt".to_owned(),
+        start: 2,
+        end: 3,
+    };
+    let kept = Some((aim, "4 is wrong".to_owned()));
+    assert_eq!(comment_box(&docs, cx), kept);
+
+    cx.update(|window, cx| docs.update(cx, |docs, cx| docs.save_comment(window, cx)));
+    cx.run_until_parked();
+    let added = comments();
+    assert_eq!(added.len(), 1, "{added:?}");
+    assert_eq!((added[0].start, added[0].end), (2, 3));
+    let (docs, cx) = reopen(docs, WITH_WORKSPACE, cx);
+    assert_eq!(comment_box(&docs, cx), None, "a saved comment is not kept");
+}
+
+#[gpui::test]
+fn a_comment_saved_while_its_tab_went_away_is_not_offered_again(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(WITH_WORKSPACE, "notes.txt", "one\n", cx);
+    select(&docs, 0..3, cx);
+    press(cx, "mod-shift-a");
+    type_text(cx, "4 is wrong");
+    // The answer comes only after the tab is gone.
+    press_now(cx, "mod-enter");
+    let (docs, cx) = reopen(docs, WITH_WORKSPACE, cx);
+    assert_eq!(comments().len(), 1);
+    assert_eq!(comment_box(&docs, cx), None);
 }

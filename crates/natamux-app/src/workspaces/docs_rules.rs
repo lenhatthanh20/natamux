@@ -4,7 +4,7 @@
 use natamux_core::tasks::attachments::preview_type_of;
 
 use super::new_workspace_rules::format_bytes;
-use crate::git::change_rules::whole_lines;
+use crate::git::change_rules::{lines_label, whole_lines};
 
 /// The file "Write context.md" starts.
 pub const FIRST_FILE: &str = "context.md";
@@ -121,6 +121,35 @@ pub fn save_question(name: &str, changed: bool) -> Option<String> {
 /// Asked before Cancel drops a changed text; an unchanged edit closes at once.
 pub fn cancel_question(name: &str, dirty: bool) -> Option<String> {
     dirty.then(|| format!("Drop your changes to {name}?"))
+}
+
+/// What the comment box writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Aim {
+    /// A new comment on these lines of a stage file; 0 and 0 is the whole file.
+    Lines { name: String, start: u32, end: u32 },
+    /// The text of the draft with this id.
+    Draft(String),
+}
+
+impl Aim {
+    pub fn label(&self) -> String {
+        match self {
+            Aim::Draft(id) => format!("Edit comment {id}"),
+            Aim::Lines { name, start: 0, .. } => format!("Comment on {name} for the agent"),
+            Aim::Lines { name, start, end } => {
+                let lines = lines_label(*start, *end, "\u{2013}");
+                format!("Comment on {name}, {lines} for the agent")
+            }
+        }
+    }
+}
+
+/// The comment that is being written: it outlives the Docs tab, as a `DocDraft` does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommentDraft {
+    pub aim: Aim,
+    pub text: String,
 }
 
 /// The lines (1-based) that a selection from `anchor` to `head` touches, as byte offsets of

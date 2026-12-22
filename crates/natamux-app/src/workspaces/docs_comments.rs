@@ -3,16 +3,16 @@
 //! Send back. The daemon keeps them with the comments of the Changes tab, and one send back
 //! takes every draft.
 
-use gpui::{ClickEvent, Focusable, KeyContext, Task};
+use gpui::{ClickEvent, Focusable, KeyContext, Subscription, Task};
 use natamux_proto::stages::actions::STAGE_DIR;
 use natamux_proto::workspaces::review_comments::{CommentSide, CommentState, ReviewComment};
 use ui::{Tooltip, prelude::*};
 
-use super::docs_rules::{DocKind, doc_kind, picked_lines};
+use super::docs_rules::{Aim, CommentDraft, DocKind, doc_kind, picked_lines};
 use super::docs_tab::DocsTab;
 use crate::app::commands::shortcut_of;
 use crate::app::dashboard::Written;
-use crate::app::shortcuts::SendBackStage;
+use crate::app::dashboard::details::PanelRequest;
 use crate::app::source::reason;
 use crate::app::view_rules::DetailsView;
 use crate::components::button_rows::end_row;
@@ -21,7 +21,6 @@ use crate::components::chips::tip_with_keys;
 use crate::components::form::{input_box, text_editor};
 use crate::files::file_editor_body::line_offset;
 use crate::files::file_editor_header::TOOL_SIZE;
-use crate::git::change_rules::lines_label;
 use crate::git::code_target::FindTarget;
 use crate::git::comment_rules::{PLACEHOLDER, send_reason};
 use crate::git::review_row::comment_row;
@@ -29,40 +28,18 @@ use crate::git::review_rules::{
     CommentAction, actions, docs_comments, draft_count, group_by_file, send_back_label,
     stage_file_of,
 };
-use crate::text_view::text_box::TextBox;
+use crate::text_view::text_box::{TextBox, TextEvent};
 
 /// The rows scroll past this height, so the file above keeps room.
 const LIST_MAX_HEIGHT: f32 = 200.;
 
-/// What the comment box writes.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Aim {
-    /// A new comment on these lines of a stage file; 0 and 0 is the whole file.
-    Lines { name: String, start: u32, end: u32 },
-    /// The text of the draft with this id.
-    Draft(String),
-}
-
-impl Aim {
-    fn label(&self) -> String {
-        match self {
-            Aim::Draft(id) => format!("Edit comment {id}"),
-            Aim::Lines { name, start: 0, .. } => format!("Comment on {name} for the agent"),
-            Aim::Lines { name, start, end } => {
-                let lines = lines_label(*start, *end, "\u{2013}");
-                format!("Comment on {name}, {lines} for the agent")
-            }
-        }
-    }
-}
-
-/// The comments of the task and what the user is doing with them.
+/// The comments of the task and what the user is doing with them. What the comment box writes is
+/// in the `DraftStore`: this tab goes away when another task shows.
 #[derive(Default)]
 pub(super) struct DocsReview {
     pub(super) comments: Vec<ReviewComment>,
-    /// The comment box shows while this is set.
-    pub(super) aim: Option<Aim>,
-    pub(super) text_box: Option<TextBox>,
+    /// The comment box, with what keeps its text in the store.
+    pub(super) text_box: Option<(TextBox, Subscription)>,
     saving: bool,
     /// The last write that failed.
     error: Option<String>,
@@ -93,13 +70,9 @@ impl DocsTab {
             let mut drafts = comments.iter().filter(|c| c.state == CommentState::Draft);
             drafts.any(|c| &c.id == id)
         };
-        let gone = match &self.review.aim {
-            Some(Aim::Draft(id)) => !is_draft(id),
-            _ => false,
-        };
+        let gone = matches!(self.aim(cx), Some(Aim::Draft(id)) if !is_draft(&id));
         if gone {
-            self.review.aim = None;
-            self.review.text_box = None;
+            self.drop_comment(cx);
         }
         if gone || self.review.comments != comments {
             self.review.comments = comments;
@@ -143,14 +116,51 @@ impl DocsTab {
         self.review
             .text_box
             .as_ref()
-            .is_some_and(|text_box| text_box.is_focused(window, cx))
+            .is_some_and(|(text_box, _)| text_box.is_focused(window, cx))
     }
 
-    fn comment_box(&mut self, window: &mut Window, cx: &mut App) -> TextBox {
-        self.review
-            .text_box
-            .get_or_insert_with(|| text_editor(PLACEHOLDER, Some((1, 4)), window, cx))
-            .clone()
+    /// What the comment box writes; the box shows while there is one.
+    pub(super) fn aim(&self, cx: &App) -> Option<Aim> {
+        let comment = self.store.read(cx).comment(&self.task_id);
+        comment.map(|comment| comment.aim.clone())
+    }
+
+    fn keep_comment(&mut self, aim: Aim, text: String, cx: &mut Context<Self>) {
+        let comment = CommentDraft { aim, text };
+        self.store.update(cx, |store, cx| {
+            store.set_comment(&self.task_id, Some(comment), cx)
+        });
+    }
+
+    fn drop_comment(&mut self, cx: &mut Context<Self>) {
+        self.review.text_box = None;
+        self.store
+            .update(cx, |store, cx| store.set_comment(&self.task_id, None, cx));
+    }
+
+    fn comment_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TextBox {
+        if let Some((text_box, _)) = &self.review.text_box {
+            return text_box.clone();
+        }
+        let text_box = text_editor(PLACEHOLDER, Some((1, 4)), window, cx);
+        let edits = text_box.subscribe(cx, |this, text_box, event, cx| {
+            if event == TextEvent::Edited {
+                let text = text_box.text(cx);
+                this.store
+                    .update(cx, |store, _| store.set_comment_text(&this.task_id, text));
+            }
+        });
+        self.review.text_box = Some((text_box.clone(), edits));
+        text_box
+    }
+
+    /// A new tab of the task: the box is back with the text it had.
+    pub(super) fn restore_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(comment) = self.store.read(cx).comment(&self.task_id).cloned() else {
+            return;
+        };
+        self.comment_box(window, cx)
+            .set_text(comment.text, window, cx);
     }
 
     /// Mod+Shift+A and Comment: the box opens on the selected lines, or on the line of the caret.
@@ -165,18 +175,20 @@ impl DocsTab {
             }
             _ => return,
         };
-        if !matches!(self.review.aim, Some(Aim::Draft(_))) {
-            self.review.aim = Some(Aim::Lines { name, start, end });
-        }
+        let aim = match self.aim(cx) {
+            Some(aim @ Aim::Draft(_)) => aim,
+            _ => Aim::Lines { name, start, end },
+        };
         self.review.error = None;
         let text_box = self.comment_box(window, cx);
+        self.keep_comment(aim, text_box.text(cx), cx);
         window.focus(&text_box.focus_handle(cx), cx);
         cx.notify();
     }
 
     /// Mod+Enter in the box. The box closes only when the daemon took the text.
     pub(super) fn save_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(aim), Some(text_box)) = (self.review.aim.clone(), &self.review.text_box) else {
+        let (Some(aim), Some((text_box, _))) = (self.aim(cx), &self.review.text_box) else {
             return;
         };
         let text = text_box.text(cx);
@@ -194,9 +206,11 @@ impl DocsTab {
                 dashboard.add_review_comment(&id, &path, CommentSide::New, lines, text, cx)
             }
         });
+        let store = self.store.clone();
         cx.spawn_in(window, async move |this, cx| {
             let result = answer.await;
-            this.update_in(cx, |this, window, cx| {
+            let saved = result.is_ok();
+            let shown = this.update_in(cx, |this, window, cx| {
                 this.review.saving = false;
                 match result {
                     Ok(_) => {
@@ -206,8 +220,11 @@ impl DocsTab {
                     Err(error) => this.review.error = Some(reason(&error)),
                 }
                 cx.notify();
-            })
-            .ok();
+            });
+            // The tab went away meanwhile: its next one must not offer the saved text again.
+            if saved && shown.is_err() {
+                store.update(cx, |store, cx| store.set_comment(&id, None, cx));
+            }
         })
         .detach();
         cx.notify();
@@ -222,8 +239,7 @@ impl DocsTab {
             };
             window.focus(&back, cx);
         }
-        self.review.aim = None;
-        self.review.text_box = None;
+        self.drop_comment(cx);
         self.review.error = None;
         cx.notify();
     }
@@ -237,10 +253,10 @@ impl DocsTab {
             return;
         };
         let body = comment.body.clone();
-        self.review.aim = Some(Aim::Draft(id.to_owned()));
         self.review.error = None;
         let text_box = self.comment_box(window, cx);
-        text_box.set_text(body, window, cx);
+        text_box.set_text(body.clone(), window, cx);
+        self.keep_comment(Aim::Draft(id.to_owned()), body, cx);
         window.focus(&text_box.focus_handle(cx), cx);
         cx.notify();
     }
@@ -336,9 +352,9 @@ impl DocsTab {
     }
 
     fn render_comment_box(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let aim = self.review.aim.as_ref()?;
-        let text_box = self.review.text_box.clone()?;
-        let add_label = match aim {
+        let aim = self.aim(cx)?;
+        let (text_box, _) = self.review.text_box.as_ref()?;
+        let add_label = match &aim {
             Aim::Lines { .. } => "Add comment",
             Aim::Draft(_) => "Save comment",
         };
@@ -368,7 +384,7 @@ impl DocsTab {
                     .size(LabelSize::Small)
                     .color(Color::Muted),
             )
-            .child(input_box(&text_box, cx))
+            .child(input_box(text_box, cx))
             .child(end_row([cancel.into_any_element(), add.into_any_element()]));
         Some(part.into_any_element())
     }
@@ -457,7 +473,7 @@ impl DocsTab {
 
     /// Send back with N comments opens the Send back dialog of the stage that waits. Not there
     /// with no draft, nor for a finished task, which has no stage to send back.
-    fn send_back_button(&self, cx: &App) -> Option<AnyElement> {
+    fn send_back_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let drafts = draft_count(&self.review.comments);
         let dashboard = self.dashboard.read(cx);
         let task = dashboard.data.task(&self.task_id)?;
@@ -467,7 +483,16 @@ impl DocsTab {
         let button = action_button("docs-send-back", send_back_label(drafts))
             .label_size(LabelSize::Small)
             .tooltip(Tooltip::text("Pick the stage to go back to"))
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(SendBackStage), cx));
-        Some(button.into_any_element())
+            // Not the SendBackStage action: with the focus on a view that is not drawn any more, an
+            // action starts above its handler and is lost.
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.dashboard.update(cx, |dashboard, cx| {
+                    dashboard.request_panel(&this.task_id, PanelRequest::SendBack, cx)
+                });
+            }));
+        let part = div()
+            .debug_selector(|| "docs-send-back".into())
+            .child(button);
+        Some(part.into_any_element())
     }
 }

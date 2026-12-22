@@ -64,11 +64,17 @@ impl DocsTab {
     pub fn new(
         dashboard: Entity<Dashboard>,
         task_id: String,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let store = DraftStore::global(cx);
-        let observe = cx.observe(&store, |_, _, cx| cx.notify());
+        let observe = cx.observe(&store, |tab: &mut Self, _, cx| {
+            // A save that an earlier tab of the task began can end the comment.
+            if tab.aim(cx).is_none() {
+                tab.review.text_box = None;
+            }
+            cx.notify();
+        });
         // The workspace caches this view. From the dashboard it draws the Source switch and
         // whether the details panel has the list (View, and the open task's workspace: Tasks).
         let follow = Dashboard::redraw_on(&dashboard, &[Part::Tasks, Part::View], cx);
@@ -99,6 +105,7 @@ impl DocsTab {
             header_width,
             _subscriptions: [observe, follow, resize],
         };
+        tab.restore_comment(window, cx);
         tab.read_list(cx);
         tab.read_attachments(cx);
         tab.read_comments(cx);
