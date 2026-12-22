@@ -375,7 +375,8 @@ impl HookService {
             // Only the end of the log: a long task has thousands of events.
             let read = self.tasks.last_events(&task.id)?;
             let tail = |limit| read.read(limit).map_err(TaskError::Failed);
-            wait_at_end(tail, &stage, &task.stage, shell)?
+            let from = hook.details.get("agentId").and_then(Value::as_str);
+            wait_at_end(tail, &stage, &task.stage, shell, from)?
         } else {
             Wait::Answer
         };
