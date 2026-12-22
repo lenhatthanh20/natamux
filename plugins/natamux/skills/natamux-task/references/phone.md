@@ -17,6 +17,7 @@ The same with commands: `natamux mobile on --host mac.tail1234.ts.net`, `natamux
 
 - List the open tasks that have a workspace, the ones that need the user first.
 - Show the last 300 lines of each terminal, and the stage files.
+- List the files the task's branch changed against its base, with the lines added and removed (**Files** tab, **Changes**). It does not show their code or a diff.
 - Show the pull request of the open task and its checks, with a link to it. The state is as old as the last answer from GitHub, which needs the app open.
 - Reply to an agent, answer a question of a subtask, approve a stage that waits, or send it back.
 - Start a task in a project that is approved on the computer.

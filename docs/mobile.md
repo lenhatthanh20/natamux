@@ -12,4 +12,6 @@ An open task that is Done or Cancelled keeps its view. Any other open task that 
 
 The task list sorts needs-you first, then newest created first (ties by id), as the desktop sidebar's default **Newest** sort. An update never moves a row.
 
+`GET /tasks/:id/changes` answers `{ files, added, removed, changes }`: the files of the whole branch (`?scope=branch` of the desktop route, from the same kept list), at most 500 in `changes`, with totals over all of them. A change has `path`, `status`, `originalPath`, `added` and `removed`. No phone route gives the text or the diff of a changed file.
+
 A failed row of `GET /tasks` carries `reason`, the first line of the last failure's reason (at most 200 characters), or `null` when that failure has none. The page shows it as `Failed: <reason>` in the error colour, two lines at most. A subtask under its parent has the same text as its `note`.

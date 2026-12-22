@@ -121,6 +121,7 @@ The saved setting stays on, but the listener does not start again while Strict i
 | Start a task in an approved project, with the fields of **Start a task** | Add to backlog, use templates, approve a project |
 | Read the stage files of a task (text; a file over 512 KB shows only its start, with a notice) | Edit files |
 | See the [pull request](#pull-request-of-a-task) of the open task and its checks, and open it | Merge a pull request |
+| See which files the task [changed](#changed-files-of-a-task), with the lines added and removed | Read the code or the diff of a changed file |
 | Approve a stage that waits for you, or send it back with a reason | Skip, start or move stages in other ways |
 | Read the last 300 lines of any open terminal of the task, with its colours and text styles | Open or close terminals, type keys |
 | Reply: text of 1 to 4000 characters, sent to the agent in the terminal on screen (refused when only a shell runs there) | Use git, GitHub or settings |
@@ -165,6 +166,15 @@ A failed task in the list says why under its name, such as **Failed: sign-in fai
 When the open task has a pull request, a chip under its title shows it, such as **PR #851, checks failed**, **PR #851, checks passed** or **PR #851 merged**. Tap it to open the pull request in the browser, or in the GitHub app when the phone has it.
 
 The computer asks GitHub only while the Natamux app is open, so with the app closed the chip shows what it last heard. Offline mode stops the questions too. The task list does not show the chip.
+
+### Changed files of a task
+
+The **Files** tab lists the stage files, and under them **Changes**: every file the task changed, with a letter for what happened to it (**M** modified, **A** added, **U** new and not tracked yet, **D** deleted, **R** renamed, **C** conflict) and the lines added and removed. The totals stand beside the heading. Look at it before you approve, to see how large the work is and where it is.
+
+- The list is that of [**Whole branch**](/docs/guides/changes-and-history/#uncommitted-or-the-whole-branch) on the computer: the work since the branch left its base, committed or not. The base of a subtask is the branch of its parent.
+- It shows names and numbers only. To read the code, use the computer, or the [pull request](#pull-request-of-a-task).
+- A binary file has no numbers. Past 500 files, a line says how many more there are on the Mac. The totals count all of them.
+- When git finds no single commit to compare with, the reason shows in place of the list.
 
 ### Questions for a parent
 

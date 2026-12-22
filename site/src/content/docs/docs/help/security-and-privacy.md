@@ -47,6 +47,7 @@ For work with strict security rules, turn on **Settings > Security > Strict mode
 
 - A phone pairs with a one-use code that ends after 5 minutes, then holds a device token in an `HttpOnly; Secure; SameSite=Strict` cookie. Natamux keeps only its hash. `natamux mobile revoke <id>` ends a phone at once.
 - The page reads open tasks and sends a reply to the agent. It cannot create or delete tasks, edit files or use git.
+- For the changed files of a task it gets their paths and line counts, never their code.
 - Strict mode turns the listener off, and `natamux mobile on` is refused.
 - A request through `tailscale funnel` is refused, so the page never reaches the public internet. Events go to `mobile/audit.log`, with no reply text.
 - Over Tailscale, the content stays end-to-end encrypted. Tailscale sees only metadata, and the `ts.net` host name becomes public through Certificate Transparency logs. See [Does my data pass through Tailscale's servers?](/docs/guides/phone/#does-my-data-pass-through-tailscales-servers).
