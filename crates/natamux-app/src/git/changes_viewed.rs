@@ -107,9 +107,9 @@ impl ChangesView {
         };
         let viewed = self.viewed.mark(&path) == Some(Mark::Viewed);
         let seen = (!viewed).then_some(content);
-        let answer = self
-            .dashboard
-            .update(cx, |dashboard, cx| dashboard.mark_viewed(&id, &path, seen, cx));
+        let answer = self.dashboard.update(cx, |dashboard, cx| {
+            dashboard.mark_viewed(&id, &path, seen, cx)
+        });
         cx.spawn(async move |this, cx| {
             // The dashboard showed the error.
             let Ok(files) = answer.await else { return };

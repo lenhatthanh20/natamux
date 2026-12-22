@@ -266,6 +266,30 @@ fn a_viewed_file_is_marked_in_both_scopes_until_it_changes(cx: &mut TestAppConte
     assert_eq!(viewed(&changes, cx), (None, 0));
 }
 
+#[gpui::test]
+fn a_capital_v_in_the_find_bar_is_text_and_marks_nothing(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    changes.update_in(cx, |changes, window, cx| changes.find(window, cx));
+    settle(cx);
+
+    cx.simulate_keystrokes("shift-v");
+    settle(cx);
+    let (editing, term) = changes.update_in(cx, |changes, window, cx| {
+        let find = changes.find.as_ref().expect("the find bar is open");
+        (changes.editing(window, cx), find.read(cx).term(cx))
+    });
+    assert!(editing);
+    assert_eq!(term, "V");
+    assert_eq!(viewed(&changes, cx), (None, 0));
+
+    // Outside the bar the same key marks the file.
+    changes.update_in(cx, |changes, window, cx| window.focus(&changes.focus, cx));
+    settle(cx);
+    cx.simulate_keystrokes("shift-v");
+    settle(cx);
+    assert_eq!(viewed(&changes, cx), (Some(Mark::Viewed), 1));
+}
+
 fn two_merge_bases() -> natamux_client::ClientError {
     natamux_client::ClientError::Status {
         status: 409,

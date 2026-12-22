@@ -382,13 +382,18 @@ impl ChangesView {
         self.message.clone()
     }
 
+    /// The commit box, the comment box or the find bar has the focus, so letters are text.
     pub fn editing(&self, window: &Window, cx: &App) -> bool {
         let focused = |editor: &Option<TextBox>| {
             editor
                 .as_ref()
                 .is_some_and(|editor| editor.focus_handle(cx).contains_focused(window, cx))
         };
-        focused(&self.message) || focused(&self.comment)
+        let finding = self
+            .find
+            .as_ref()
+            .is_some_and(|find| find.focus_handle(cx).contains_focused(window, cx));
+        focused(&self.message) || focused(&self.comment) || finding
     }
 }
 

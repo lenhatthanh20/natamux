@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 
 use natamux_core::js::iso_string;
 use natamux_core::workspaces::safe_write::{copy_inside, write_inside};
-use natamux_store::task_files::{REVIEW_COMMENTS_STORE, STAGE_DIR, VIEWED_FILES_STORE, archive_dir};
+use natamux_store::task_files::{
+    REVIEW_COMMENTS_STORE, STAGE_DIR, VIEWED_FILES_STORE, archive_dir,
+};
 
 use crate::git::common_dir;
 
