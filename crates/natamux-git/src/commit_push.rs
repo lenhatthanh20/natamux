@@ -77,7 +77,7 @@ pub fn commit_all(worktree: &Path, message: &str) -> Result<CommitResult, Commit
 /// A remote call to origin: when git asks for a password for github.com, it asks the GitHub CLI,
 /// which uses GH_TOKEN or the login of `gh auth login`. Helpers that are set up already come
 /// first. Under egress `allowlist` the URL is checked first (`crate::egress`).
-fn remote(
+pub(crate) fn remote(
     worktree: &Path,
     op: RemoteOp,
     args: &dyn Fn(&str, bool) -> Vec<String>,
@@ -90,7 +90,7 @@ fn remote(
     Ok(())
 }
 
-fn owned(args: &[&str]) -> Vec<String> {
+pub(crate) fn owned(args: &[&str]) -> Vec<String> {
     args.iter().map(|arg| arg.to_string()).collect()
 }
 
