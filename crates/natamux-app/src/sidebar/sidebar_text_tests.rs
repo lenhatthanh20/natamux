@@ -125,6 +125,7 @@ fn says_the_state_and_the_checks() {
     let status = |state: &str, checks: &str| PullRequestStatus {
         state: state.into(),
         checks: checks.into(),
+        ..PullRequestStatus::default()
     };
     assert_eq!(pull_request_summary(None), None);
     assert_eq!(

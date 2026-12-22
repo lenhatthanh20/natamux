@@ -9,8 +9,9 @@ use gpui::{ClickEvent, Entity, FocusHandle, Focusable, FontWeight, KeyContext, S
 use natamux_proto::tasks::task::{Task, TaskState};
 use ui::{Tooltip, prelude::*};
 
+use super::pull_request_need::attention_state;
 use super::table_rules::{Step, pull_request_number, step};
-use super::task_rules::{needs_me, stage_label, state_label};
+use super::task_rules::{stage_label, state_label};
 use super::task_table_cells::{RowData, diff_label, quiet_chip};
 use super::task_time::{AgeStyle, format_age, format_exact};
 use super::task_view_rules::{BoardFolds, board_states, task_count};
@@ -197,7 +198,7 @@ impl TaskBoard {
         let colors = cx.theme().colors();
         let task = &row.task;
         let id = task.id.clone();
-        let urgent = needs_me(task.state);
+        let urgent = attention_state(task);
         // The hover border is the web's line-strong (`border`).
         let border = if selected {
             colors.border_focused
@@ -222,7 +223,7 @@ impl TaskBoard {
                 card.hover(|card| card.border_color(colors.border))
             })
             // A card that needs the user is tinted on its left edge: look here first.
-            .when(urgent, |card| {
+            .when_some(urgent, |card, state| {
                 card.relative().child(
                     div()
                         .absolute()
@@ -231,7 +232,7 @@ impl TaskBoard {
                         .bottom_0()
                         .w(rems_from_px(2.0_f32))
                         .rounded_l(px(8.))
-                        .bg(state_colors(task.state, cx).fg),
+                        .bg(state_colors(state, cx).fg),
                 )
             })
             .cursor_pointer()

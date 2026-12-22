@@ -5,7 +5,7 @@
 
 use natamux_proto::projects::repo::BranchList;
 use natamux_proto::stages::progress::StageProgress;
-use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 use natamux_proto::terminals::list::{TerminalLane, TerminalList};
 
 use super::task_attention::{Attention, next_row_change_ms};
@@ -267,18 +267,7 @@ pub const PORTS_HINT: &str = " (first is $PORT)";
 
 /// "open, checks fail", or None when GitHub was not asked yet.
 pub fn pull_request_summary(task: &Task) -> Option<String> {
-    let status = task.pull_request_status()?;
-    let checks = match status.checks.as_str() {
-        "passing" => Some("checks pass"),
-        "failing" => Some("checks fail"),
-        "pending" => Some("checks running"),
-        _ => None,
-    };
-    let parts: Vec<&str> = [Some(status.state.as_str()), checks]
-        .into_iter()
-        .flatten()
-        .collect();
-    Some(parts.join(", "))
+    task.pr_status.as_ref().map(PullRequestStatus::summary)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

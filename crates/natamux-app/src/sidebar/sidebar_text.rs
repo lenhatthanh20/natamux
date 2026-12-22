@@ -465,17 +465,7 @@ pub fn pull_request_number(url: &str) -> String {
 
 /// "open, checks fail", or None when GitHub was not asked yet (`pullRequestSummary`).
 pub fn pull_request_summary(status: Option<&PullRequestStatus>) -> Option<String> {
-    let status = status?;
-    let checks = match status.checks.as_str() {
-        "passing" => Some("checks pass"),
-        "failing" => Some("checks fail"),
-        "pending" => Some("checks running"),
-        _ => None,
-    };
-    let parts: Vec<&str> = std::iter::once(status.state.as_str())
-        .chain(checks)
-        .collect();
-    Some(parts.join(", "))
+    status.map(PullRequestStatus::summary)
 }
 
 /// The next label that starts with what was typed. A single letter pressed again goes to the

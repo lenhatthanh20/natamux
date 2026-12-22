@@ -15,6 +15,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 
 use crate::app::view_rules::is_unseen;
 use crate::app::view_rules::seen_results::is_result_unseen;
+use crate::tasks::pull_request_need::pull_request_need;
 use crate::tasks::task_changes::task_of;
 use crate::tasks::task_rules::needs_me;
 
@@ -27,6 +28,17 @@ pub struct Seen {
     pub idle: BTreeSet<String>,
     /// The task's last background result (`backgroundResultAt`, T-0390).
     pub result: Option<String>,
+    /// The commit whose pull request was a reason to look, kept while a check runs again: a
+    /// flaky check on the same commit rings once.
+    pub pull_request: Option<String>,
+}
+
+impl Seen {
+    fn keep_told(&mut self, before: &Seen) {
+        if self.pull_request.is_none() {
+            self.pull_request.clone_from(&before.pull_request);
+        }
+    }
 }
 
 /// Each task at the last look.
@@ -101,7 +113,13 @@ fn seen_of(task: &Task) -> Seen {
         waits: waiting_stages(task),
         idle: idle_stages(task),
         result: task.background_result_at.clone(),
+        pull_request: told_commit(task),
     }
+}
+
+/// The commit the user is told of now: the head of a pull request that needs them.
+pub(super) fn told_commit(task: &Task) -> Option<String> {
+    pull_request_need(task).map(|status| status.head.clone().unwrap_or_default())
 }
 
 pub fn states_by_id<T: Borrow<Task>>(tasks: &[T]) -> States {
@@ -112,13 +130,29 @@ pub fn states_by_id<T: Borrow<Task>>(tasks: &[T]) -> States {
         .collect()
 }
 
+/// A look at every task. What comes back is the last look, None the first time.
+pub fn look_at_all<T: Borrow<Task>>(previous: &mut Option<States>, tasks: &[T]) -> Option<States> {
+    let mut now = states_by_id(tasks);
+    if let Some(previous) = previous {
+        for (id, seen) in &mut now {
+            if let Some(before) = previous.get(id) {
+                seen.keep_told(before);
+            }
+        }
+    }
+    previous.replace(now)
+}
+
 /// A look at the one task that changed since the last look: `previous` then holds the task as it
 /// is now, with no look at the other tasks. What comes back holds only how the task was, so
 /// `rings` of it and this one task gives what `rings` of both whole lists would.
 pub fn look_at_one(previous: &mut States, task: &Task) -> States {
-    let now = seen_of(task);
+    let mut now = seen_of(task);
     match previous.get_mut(&task.id) {
-        Some(held) => States::from([(task.id.clone(), std::mem::replace(held, now))]),
+        Some(held) => {
+            now.keep_told(held);
+            States::from([(task.id.clone(), std::mem::replace(held, now))])
+        }
         None => {
             previous.insert(task.id.clone(), now);
             States::new()
@@ -156,16 +190,7 @@ fn note_of(
     } else {
         Some(stage_name_of_id(stage))
     };
-    let project = task
-        .repo
-        .as_deref()
-        .and_then(|id| repos.iter().find(|repo| repo.id == id));
-    let place = match project {
-        Some(repo) => format!("{} · {}", task.id, repo.name),
-        None => task.id.clone(),
-    };
-    // The body is two lines: a line break in a name would push the place onto more.
-    let place = place.replace(['\r', '\n'], " ");
+    let place = place_of(task, repos);
     let what = match (result, stage.as_deref()) {
         (true, Some(stage)) => format!("New background result at {stage}"),
         (true, None) => "New background result".into(),
@@ -175,6 +200,20 @@ fn note_of(
         title: task.title.clone(),
         body: format!("{what}\n{place}"),
     }
+}
+
+/// The second line of a note: "T-0201 · natamux".
+pub(super) fn place_of(task: &Task, repos: &[Repo]) -> String {
+    let project = task
+        .repo
+        .as_deref()
+        .and_then(|id| repos.iter().find(|repo| repo.id == id));
+    let place = match project {
+        Some(repo) => format!("{} · {}", task.id, repo.name),
+        None => task.id.clone(),
+    };
+    // The body is two lines: a line break in a name would push the place onto more.
+    place.replace(['\r', '\n'], " ")
 }
 
 fn what_happened(state: TaskState, stage: Option<&str>) -> String {
@@ -338,7 +377,8 @@ pub fn unread_count<T: Borrow<Task>>(
     unread_tasks(tasks, seen, results).len()
 }
 
-/// The tasks `unread_count` counts, in list order.
+/// The tasks `unread_count` counts, in list order. One whose pull request needs the user is in
+/// the needs-you count already.
 pub fn unread_tasks<'a, T: Borrow<Task>>(
     tasks: &'a [T],
     seen: &[(String, TaskState)],
@@ -351,8 +391,10 @@ pub fn unread_tasks<'a, T: Borrow<Task>>(
         .map(task_of)
         .filter(|task| {
             let id = task.id.as_str();
-            (task.state == TaskState::Idle && is_unseen(entry_of(&seen, id), id, task.state))
-                || is_result_unseen(entry_of(&results, id), task)
+            let idle = task.state == TaskState::Idle;
+            let news = (idle && is_unseen(entry_of(&seen, id), id, task.state))
+                || is_result_unseen(entry_of(&results, id), task);
+            news && pull_request_need(task).is_none()
         })
         .collect()
 }

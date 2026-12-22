@@ -232,6 +232,8 @@ See [Status icons](/docs/guides/status-icons/) for every icon and what to do abo
 
 A task needs you when it is in Needs input, In review, Failed or Blocked state, or when it is running but has shown no sign of life for 10 minutes (it shows as quiet).
 
+A task with an open pull request also needs you when a check fails, the pull request conflicts with its base branch, or a reviewer asked for changes. This counts only while no agent is at work on the task: at **Release**, in the Idle or In review state, or when the task is done. While an agent works, or the next stage is about to start, only the pull request text shows the problem. The row in the sidebar says **Checks fail**, **Conflicts** or **Changes requested** in place of the age. The task stays in the list until the pull request is fixed, merged or closed. The phone page does not list it for this reason.
+
 - In the status bar, a count ("2 need you" in its tooltip) shows them. Click it to open a palette of those tasks, tasks without a workspace too. It ignores the filter.
 - In the sidebar, a task that waits on you, failed or is blocked is a tinted card with the agent's question. See [Sidebar](#sidebar).
 
@@ -253,6 +255,7 @@ When a task starts to wait for you, or is done, while the app is not in front, m
 
 - The title is the task title.
 - The first line says what happened, at which stage, and in which terminal: **Needs your input at Spec · Terminal 5**, **Spec waits for your approval**, **Failed at Build**, **Blocked at Plan** or **Done**.
+- For a pull request, the first line names what is wrong: **Pull request #12: checks fail, conflicts**. It comes once per commit, so a check that you run again does not notify twice.
 - The second line is the task id and its project, such as `T-0003 · storefront`.
 
 To get them also while you use the app, even for the task you have open, turn on **Always notify** in **Settings → General**.

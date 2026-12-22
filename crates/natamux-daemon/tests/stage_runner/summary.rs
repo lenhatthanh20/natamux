@@ -266,6 +266,7 @@ fn pr_status(state: &str, checks: &str) -> PullRequestStatus {
     PullRequestStatus {
         state: state.into(),
         checks: checks.into(),
+        ..PullRequestStatus::default()
     }
 }
 

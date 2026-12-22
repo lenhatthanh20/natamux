@@ -23,6 +23,7 @@ fn done_with_a_merged_pull_request() {
     task.pr_status = Some(PullRequestStatus {
         state: "merged".into(),
         checks: "none".into(),
+        ..PullRequestStatus::default()
     });
     let mut events = started();
     events.push(on(
@@ -45,6 +46,7 @@ fn done_with_an_open_pull_request() {
     task.pr_status = Some(PullRequestStatus {
         state: "open".into(),
         checks: "passing".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(
         notice_text(&task, &started()),
@@ -350,6 +352,7 @@ fn the_folded_example_matches() {
     done.pr_status = Some(PullRequestStatus {
         state: "merged".into(),
         checks: "none".into(),
+        ..PullRequestStatus::default()
     });
     let asking = subtask("T-0513", TaskState::Idle);
     let asked = vec![on(

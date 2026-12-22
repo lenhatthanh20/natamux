@@ -277,6 +277,17 @@ fn asks_for_a_push_or_a_publish_of_a_branch_origin_does_not_have() {
 }
 
 #[test]
+fn says_what_keeps_the_pull_request_of_a_done_task_from_its_merge() {
+    let facts = json!({"state": "open", "checks": "passing", "mergeable": "conflicting",
+        "review": "changes-requested"});
+    let rows = wrap_up_rows(&make("done", Some(PR), facts), &clean(2), &[]);
+    assert_eq!(
+        row_of(&rows, WrapUpRowId::PullRequest).detail.as_deref(),
+        Some("Checks pass · Conflicts · Changes requested")
+    );
+}
+
+#[test]
 fn says_where_the_pull_request_stands() {
     let pr_of = |task: &Task, ahead| {
         row_of(

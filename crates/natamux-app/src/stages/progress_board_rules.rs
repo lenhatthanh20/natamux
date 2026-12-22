@@ -20,7 +20,8 @@ use serde_json::Value;
 use super::stage_view_rules::{LinkKind, link_kind, same_lane};
 use crate::sidebar::sidebar_tree::steps_of;
 use crate::sidebar::workspace_groups::{DEFAULT_REPO_ID, RepoRef, known_repos};
-use crate::tasks::task_attention::{Attention, is_quiet};
+use crate::tasks::pull_request_need::{attention_state, pull_request_need};
+use crate::tasks::task_attention::{Attention, is_quiet, waits_for_user};
 use crate::tasks::task_changes::task_of;
 use crate::tasks::task_rules::{needs_me, state_from_name};
 
@@ -58,11 +59,10 @@ pub fn sort_rows<T: Borrow<Task> + Clone>(
     at: impl Into<Attention>,
 ) -> Vec<T> {
     let at = at.into();
-    let waits = |task: &Task| needs_me(task.state) || is_quiet(task, at);
     let mut rows = tasks.to_vec();
     rows.sort_by_key(|held| {
         let task = task_of(held);
-        (!waits(task), -step_position(steps, &task.stage))
+        (!waits_for_user(task, at), -step_position(steps, &task.stage))
     });
     rows
 }
@@ -191,11 +191,11 @@ pub fn stage_columns<T: Borrow<Task>>(steps: &[Step], open: &[T]) -> Vec<StageCo
             let waiting = here
                 .iter()
                 .filter(|task| {
-                    needs_me(if in_group {
-                        lane_state(task, &stage.id)
+                    if in_group {
+                        needs_me(lane_state(task, &stage.id))
                     } else {
-                        task.state
-                    })
+                        attention_state(task).is_some()
+                    }
                 })
                 .count();
             StageColumn {
@@ -351,8 +351,10 @@ pub fn next_label(state: TaskState) -> Option<&'static str> {
 
 /// The button of a task that waits for the user (a quiet task has no label, so it has none).
 pub fn next_button(task: &Task, at: impl Into<Attention>) -> Option<&'static str> {
-    let waits = needs_me(task.state) || is_quiet(task, at);
-    next_label(task.state).filter(|_| waits)
+    if !waits_for_user(task, at) {
+        return None;
+    }
+    next_label(task.state).or_else(|| pull_request_need(task).map(|_| "Open"))
 }
 
 /// What a task that shows no button says: what its agent does, or "Working".

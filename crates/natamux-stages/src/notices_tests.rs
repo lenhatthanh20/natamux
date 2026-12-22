@@ -294,6 +294,7 @@ fn with_pr(mut task: Task, state: &str) -> Task {
     task.pr_status = Some(PullRequestStatus {
         state: state.into(),
         checks: "passing".into(),
+        ..PullRequestStatus::default()
     });
     task
 }

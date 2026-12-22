@@ -11,6 +11,7 @@ fn task(pr: Option<&str>, status: Option<(&str, &str)>) -> Task {
         pr_status: status.map(|(state, checks)| PullRequestStatus {
             state: state.into(),
             checks: checks.into(),
+            ..PullRequestStatus::default()
         }),
         ..Task::default()
     }

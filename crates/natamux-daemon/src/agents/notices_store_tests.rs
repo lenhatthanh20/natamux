@@ -133,6 +133,7 @@ fn a_merge_after_the_subtask_was_done_is_told_to_the_parent() {
         let status = PullRequestStatus {
             state: state.into(),
             checks: "passing".into(),
+            ..PullRequestStatus::default()
         };
         let recorded = s.service.record_pull_request_status(&child.id, status);
         recorded.unwrap();

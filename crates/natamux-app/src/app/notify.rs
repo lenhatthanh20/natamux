@@ -12,9 +12,10 @@ use ui::prelude::*;
 
 use super::dashboard::Dashboard;
 use super::dock_badge::set_dock_badge;
+use super::notify_pull_request::all_rings;
 use super::notify_rules::{
-    NeedsYouAnnouncer, Notification, Ring, States, badge_label, look_at_one, note_tag, plays_sound,
-    rings_with, states_by_id, tag_target, unread_count, with_terminal,
+    NeedsYouAnnouncer, Notification, Ring, States, badge_label, look_at_all, look_at_one, note_tag,
+    plays_sound, tag_target, unread_count, with_terminal,
 };
 use super::status_menu::{Pick, StatusMenu};
 use super::status_menu_rules::menu_model;
@@ -72,7 +73,7 @@ impl Notifier {
             // With one changed task, `before` holds only that task as it was.
             let before = match (one, &mut self.previous) {
                 (Some(task), Some(previous)) => look_at_one(previous, task),
-                (_, previous) => match previous.replace(states_by_id(tasks)) {
+                (_, previous) => match look_at_all(previous, tasks) {
                     Some(previous) => previous,
                     None => return,
                 },
@@ -82,8 +83,8 @@ impl Notifier {
             }
             let results = view.notify_background_results;
             match one {
-                Some(task) => rings_with(&before, std::slice::from_ref(task), repos, results),
-                None => rings_with(&before, tasks, repos, results),
+                Some(task) => all_rings(&before, std::slice::from_ref(task), repos, results),
+                None => all_rings(&before, tasks, repos, results),
             }
         };
         for each in &ring {
