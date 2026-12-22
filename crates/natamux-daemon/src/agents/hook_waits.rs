@@ -3,7 +3,7 @@
 use natamux_agents::hooks::Wait;
 use natamux_core::events::moves::move_of;
 use natamux_proto::events::task_event::StoredEvent;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::lane_report::is_lane_report;
 
@@ -13,16 +13,18 @@ const TAIL: usize = 64;
 
 /// The current wait of a lane, read from the end of the task's events: `tail(limit)` gives the
 /// last `limit` of them, oldest first. Reads further back only when those do not decide it.
+/// `agent` is the subagent of the hook at hand, when it names one.
 pub(super) fn wait_at_end<E>(
     mut tail: impl FnMut(usize) -> Result<Vec<StoredEvent>, E>,
     stage: &str,
     step: &str,
     terminal: &str,
+    agent: Option<&str>,
 ) -> Result<Wait, E> {
     let mut limit = TAIL;
     loop {
         let events = tail(limit)?;
-        match wait_in(&events, stage, step, terminal) {
+        match wait_in(&events, stage, step, terminal, agent) {
             Ok(wait) => return Ok(wait),
             // Fewer events than asked for: this is the whole log.
             Err(whole) if events.len() < limit => return Ok(whole),
@@ -33,7 +35,13 @@ pub(super) fn wait_at_end<E>(
 
 /// The wait when `events`, the end of a log, decide it. Else, as an error, the wait in case
 /// they are the whole log: an older event may still change it.
-fn wait_in(events: &[StoredEvent], stage: &str, step: &str, terminal: &str) -> Result<Wait, Wait> {
+fn wait_in(
+    events: &[StoredEvent],
+    stage: &str,
+    step: &str,
+    terminal: &str,
+    agent: Option<&str>,
+) -> Result<Wait, Wait> {
     let mut resumed_session = None;
     for (index, stored) in events.iter().enumerate().rev() {
         let event = &stored.event;
@@ -83,13 +91,14 @@ fn wait_in(events: &[StoredEvent], stage: &str, step: &str, terminal: &str) -> R
                 return Ok(Wait::Answer);
             }
             if stored.accepted {
+                let held = held_against(&event.payload, agent);
                 let Some(resumed) = resumed_session else {
-                    return Ok(Wait::Hook);
+                    return Ok(held);
                 };
                 return match session_of_wait(&events[..=index], stage, terminal) {
                     Session::Named(previous) if previous != resumed => Ok(Wait::Answer),
-                    Session::Older => Err(Wait::Hook),
-                    _ => Ok(Wait::Hook),
+                    Session::Older => Err(held),
+                    _ => Ok(held),
                 };
             }
         } else if stored.accepted && move_of(event).is_some() {
@@ -97,6 +106,22 @@ fn wait_in(events: &[StoredEvent], stage: &str, step: &str, terminal: &str) -> R
         }
     }
     Err(Wait::Answer)
+}
+
+/// The hook wait that `asked`, the payload of an `agent.asked`, is for a hook of the subagent
+/// `agent` (None: the main thread).
+fn held_against(asked: &Map<String, Value>, agent: Option<&str>) -> Wait {
+    let text = |key| asked.get(key).and_then(Value::as_str);
+    // These two hooks name their subagent, so without an id the main thread asked. A
+    // notification, a terminal bell or the daemon does not say who waits.
+    let names_asker = matches!(text("hook"), Some("PermissionRequest" | "PreToolUse"));
+    match (text("agentId"), agent) {
+        (Some(asker), Some(now)) if asker != now => Wait::OtherAgent,
+        (None, Some(_)) if names_asker => Wait::OtherAgent,
+        // Also the main thread after a subagent asked: when that call was denied, the main
+        // thread going on can be the only sign that the wait is over.
+        _ => Wait::Hook,
+    }
 }
 
 /// The session of a wait, as far as the events given tell.

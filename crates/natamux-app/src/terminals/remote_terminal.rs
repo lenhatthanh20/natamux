@@ -3,6 +3,7 @@
 //! (keys, pastes, IME text, answers to queries) goes to the socket.
 //! The terminal is the own one (`terminals/term`), under the names Zed's had (`screen`).
 
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -16,9 +17,13 @@ use self::screen::{Modes, Terminal, TerminalView};
 
 use self::events::{Screen, build_screen};
 use super::paste_rules::bracketed;
+use super::term::links::FileAsk;
 use super::terminal_parser::{Job, Parser, lane};
 use crate::app::source::Source;
 use crate::terminals::terminal_size::{FIRST_HISTORY_COLS, history_lines};
+
+/// What the owner of a terminal does when its view asks for the files of the task.
+pub type OnFileAsk = Rc<dyn Fn(FileAsk, &mut App)>;
 
 pub struct RemoteTerminal {
     pub view: Entity<TerminalView>,
@@ -87,6 +92,8 @@ pub struct RemoteTerminal {
     replaying: bool,
     /// The history limit the terminal was built with.
     history: Option<usize>,
+    /// Set by the pane that shows it (`file_links.rs`); None: paths are plain text.
+    on_file_ask: Option<OnFileAsk>,
     _tasks: Vec<Task<()>>,
 }
 
@@ -150,6 +157,7 @@ impl RemoteTerminal {
             swap: None,
             replaying: false,
             history,
+            on_file_ask: None,
             _tasks: Vec::new(),
         }
     }

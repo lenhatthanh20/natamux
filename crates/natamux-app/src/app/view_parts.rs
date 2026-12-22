@@ -22,6 +22,14 @@ pub enum Layout {
 }
 
 impl Layout {
+    pub(crate) fn parse(value: Option<&Value>) -> Self {
+        match value.and_then(Value::as_str) {
+            Some("board") => Layout::Board,
+            Some("progress") => Layout::Progress,
+            _ => Layout::Table,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Layout::Table => "table",

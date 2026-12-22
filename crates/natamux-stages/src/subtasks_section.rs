@@ -149,7 +149,7 @@ pub(crate) fn pr_note(task: &Task) -> String {
 }
 
 /// The number of a pull request address such as `https://github.com/o/r/pull/830`.
-fn pr_number(url: &str) -> Option<&str> {
+pub fn pr_number(url: &str) -> Option<&str> {
     let (_, rest) = url.rsplit_once("/pull/")?;
     let digits = rest.split(|c: char| !c.is_ascii_digit()).next()?;
     (!digits.is_empty()).then_some(digits)

@@ -15,6 +15,7 @@ use ui::prelude::*;
 
 use super::dashboard::{Dashboard, DashboardChange, SavedView, TerminalReader};
 use super::dock_badge::ask_for_badges;
+use super::keep_awake::KeepAwake;
 use super::layout_mode::{
     LayoutInput, LayoutMode, SidebarMode, decide_layout, effective_sidebar_width,
 };
@@ -82,6 +83,7 @@ pub struct Root {
     resize_focus: FocusHandle,
     details_resize: FocusHandle,
     notifier: Notifier,
+    _keep_awake: Option<Entity<KeepAwake>>,
     /// The sidebar drawer under 1024. The docked sidebar's open state is in the view state.
     drawer_open: bool,
     /// The task open before the agents toggle showed the Agents grid; None: All tasks.
@@ -129,6 +131,7 @@ impl Root {
         if dashboard.read(cx).view().notify {
             ask_for_badges();
         }
+        let keep_awake = KeepAwake::start(&dashboard, cx);
         let title_bar = cx.new(|cx| TitleBarView::new(dashboard.clone(), cx));
         let weak_root = cx.weak_entity();
         let status_bar = cx.new(|cx| StatusBarView::new(weak_root, dashboard.clone(), cx));
@@ -156,6 +159,7 @@ impl Root {
             resize_focus: cx.focus_handle().tab_stop(true),
             details_resize: cx.focus_handle().tab_stop(true),
             notifier,
+            _keep_awake: keep_awake,
             drawer_open: false,
             agents_back: None,
             followed: Default::default(),

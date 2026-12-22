@@ -278,6 +278,18 @@ test("applyTasks: a failure or newer wait between polls ends the hold at once", 
   }
 });
 
+test("applyTasks: a failed task keeps why it failed, and drops it when it works again", () => {
+  const poll = (state, group, more) => ({ tasks: [{ id: "T-1", title: "t", group, state, updatedAt: "2026-12-15T10:00:00Z", ...more }] });
+  const m = new Map();
+  term.applyTasks(m, poll("failed", "needs-you", { reason: "sign-in failed" }), true);
+  assert.equal(m.get("T-1").reason, "sign-in failed");
+  term.applyTasks(m, poll("failed", "needs-you", { reason: null }), false);
+  assert.equal(m.get("T-1").reason, "");
+  term.applyTasks(m, poll("failed", "needs-you", { reason: "sign-in failed" }), false);
+  term.applyTasks(m, poll("running", "working"), false);
+  assert.equal(m.get("T-1").reason, "");
+});
+
 test("applyTasks: a wait that changes with no hold drops the old screen and starts a new read", () => {
   const poll = (state, updatedAt) => ({ tasks: [{ id: "T-1", title: "t", group: "needs-you", state, updatedAt, since: "2026-12-15T10:00:00Z" }] });
   for (const state of ["needs-input", "failed"]) {

@@ -27,7 +27,12 @@ fn bell() -> StoredEvent {
 }
 
 fn wait(events: &[StoredEvent]) -> Wait {
-    wait_in(events, "implement", "build", "1").unwrap_or_else(|whole| whole)
+    wait_for(events, None)
+}
+
+/// The wait as a hook of the subagent `agent` finds it.
+fn wait_for(events: &[StoredEvent], agent: Option<&str>) -> Wait {
+    wait_in(events, "implement", "build", "1", agent).unwrap_or_else(|whole| whole)
 }
 
 /// An event of another lane: it tells nothing about the wait of this one.
@@ -46,7 +51,7 @@ fn wait_at_end_of(events: &[StoredEvent]) -> (Wait, Vec<usize>) {
         limits.push(limit);
         Ok::<_, ()>(events[events.len().saturating_sub(limit)..].to_vec())
     };
-    let found = wait_at_end(tail, "implement", "build", "1").unwrap();
+    let found = wait_at_end(tail, "implement", "build", "1", None).unwrap();
     (found, limits)
 }
 
@@ -228,4 +233,75 @@ fn a_wait_the_daemon_raised_for_a_silent_agent_ends_with_any_hook() {
     assert_eq!(wait(&[asked("agent.unconfirmed")]), Wait::Hook);
     assert_eq!(wait(&[asked("agent.gone")]), Wait::Hook);
     assert_eq!(wait(&[asked("sign in")]), Wait::Answer);
+}
+
+#[test]
+fn a_permission_waits_for_the_agent_that_asked() {
+    let asked = |agent: Option<&str>| {
+        let mut payload = json!({
+            "stage": "implement", "hook": "PermissionRequest", "sessionId": "same",
+        });
+        if let Some(agent) = agent {
+            payload["agentId"] = json!(agent);
+        }
+        event("agent.asked", true, payload)
+    };
+    let launch = event(
+        "agent.launched",
+        true,
+        json!({ "terminal": "1", "resumeSessionId": "same" }),
+    );
+    for (asker, now, expected) in [
+        (Some("a1"), Some("a2"), Wait::OtherAgent),
+        (Some("a1"), Some("a1"), Wait::Hook),
+        // After a denied call the main thread going on can be the only sign.
+        (Some("a1"), None, Wait::Hook),
+        // The main thread asked, and a subagent cannot answer for it.
+        (None, Some("a2"), Wait::OtherAgent),
+        (None, None, Wait::Hook),
+    ] {
+        let mut events = vec![asked(asker)];
+        assert_eq!(wait_for(&events, now), expected, "{asker:?} {now:?}");
+        // Also after a restart on the same session.
+        events.push(launch.clone());
+        assert_eq!(wait_for(&events, now), expected, "{asker:?} {now:?}");
+    }
+}
+
+#[test]
+fn only_a_hook_that_names_its_subagent_tells_that_the_main_thread_asked() {
+    for (mut payload, expected) in [
+        (json!({ "hook": "PermissionRequest" }), Wait::OtherAgent),
+        (json!({ "hook": "PreToolUse" }), Wait::OtherAgent),
+        (json!({ "hook": "Notification" }), Wait::Hook),
+    ] {
+        payload["stage"] = json!("implement");
+        let asked = [event("agent.asked", true, payload)];
+        assert_eq!(wait_for(&asked, Some("a2")), expected, "{asked:?}");
+        assert_eq!(wait_for(&asked, None), Wait::Hook, "{asked:?}");
+    }
+    assert_eq!(wait_for(&[bell()], Some("a2")), Wait::Hook);
+    let mut gone = event(
+        "agent.asked",
+        true,
+        json!({ "stage": "implement", "reason": "agent.gone" }),
+    );
+    gone.event.source = "system".into();
+    assert_eq!(wait_for(&[gone], Some("a2")), Wait::Hook);
+}
+
+// Claude Code's later notification of the same permission names no agent.
+#[test]
+fn an_unaccepted_notification_does_not_replace_the_subagent_that_asked() {
+    let asked = event(
+        "agent.asked",
+        true,
+        json!({ "stage": "implement", "hook": "PermissionRequest", "agentId": "a1" }),
+    );
+    let later = event(
+        "agent.asked",
+        false,
+        json!({ "stage": "implement", "hook": "Notification" }),
+    );
+    assert_eq!(wait_for(&[asked, later], Some("a2")), Wait::OtherAgent);
 }
