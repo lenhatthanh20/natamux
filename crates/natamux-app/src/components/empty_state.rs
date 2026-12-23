@@ -93,6 +93,7 @@ impl RenderOnce for EmptyState {
         });
         v_flex()
             .id(self.id)
+            .debug_selector(|| "empty-state".into())
             .mx_auto()
             .max_w(rems_from_px(360.0_f32))
             .items_center()
