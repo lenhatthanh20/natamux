@@ -82,6 +82,11 @@ fn the_second_line_has_the_stage_the_pull_request_and_the_summary() {
     let line = subtask_line(&ready, &["T-2".into()], None);
     assert_eq!(line.stage.as_deref(), Some("Implement"));
     assert_eq!(line.note.as_deref(), Some("Waits for T-2 to be done"));
+    let mut held = ready;
+    held.workspace = Some("/w".into());
+    held.slot_stages = vec!["implement".into()];
+    let line = subtask_line(&held, &[], None);
+    assert_eq!(line.note.as_deref(), Some("Waits for a free agent slot"));
 
     let running = task("T-4", Some("T-1"), TaskState::Running);
     assert_eq!(subtask_line(&running, &[], None).note, None);

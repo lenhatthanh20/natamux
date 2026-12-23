@@ -15,7 +15,7 @@ Look first at the history of the task: `natamux events T-0001`, or **Details > A
 | The state does not follow the agent | The agent was started by hand, or its hooks did not load. Use **Start agent**. Check `command -v natamux`. Behind a proxy, add `127.0.0.1` to `NO_PROXY` |
 | `command not found` for an agent | Install the agent and log in once, then restart Natamux. Another path: `NATAMUX_CLAUDE_COMMAND` (one variable per agent) |
 | "The agent ended right after it started" | Read the terminal: not logged in, a wrong word in the arguments, or a version that is too old |
-| A stage stays ready | It waits for a dependency, an open subtask, a free slot (`agents.maxRunningAgents`) or the setup script. The activity list says which |
+| A stage stays ready | It waits for a dependency, an open subtask, a free slot (`agents.maxRunningAgents`) or the setup script. The activity list says which; for a slot, the app also shows **Waits for a free agent slot** |
 | Automated tests does not start | A stage of the group before it still waits for approval |
 | Review sends the task back without end | Set `agents.maxSendBacks`, for example to 2 |
 | A subtask does not answer | Run `natamux task show T-0512` once, then tell it what to do with `natamux task tell T-0512 'Go on with step 2.'` |

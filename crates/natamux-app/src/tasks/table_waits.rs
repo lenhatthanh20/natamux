@@ -5,7 +5,7 @@
 use std::borrow::Borrow;
 use std::collections::HashMap;
 
-use natamux_core::tasks::dependencies::waited_name;
+use natamux_core::tasks::dependencies::{SLOT_NAME, waited_name};
 use natamux_proto::tasks::task::{Task, TaskState};
 
 use crate::tasks::task_changes::task_of;
@@ -51,6 +51,16 @@ pub fn waits_for_in(
     waits
 }
 
+/// What a row or a card says after "waits for ": the tasks of `waits_for`, else a free agent slot.
+/// Empty: it waits for nothing.
+pub fn waits_names(task: &Task, waits: &[String]) -> String {
+    if waits.is_empty() && task.waits_for_slot() {
+        SLOT_NAME.to_owned()
+    } else {
+        waits.join(", ")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::waits_for;
@@ -94,6 +104,17 @@ mod tests {
         );
         assert_eq!(open.get("T-1").map(Vec::len), Some(2));
         assert!(!open.contains_key("T-4"));
+    }
+
+    #[test]
+    fn a_ready_task_waits_for_a_free_slot_when_no_task_holds_it() {
+        let mut held = task("T-1", TaskState::Ready, None, &[]);
+        assert_eq!(waits_names(&held, &[]), "");
+        held.stage = "implement".into();
+        held.workspace = Some("/w".into());
+        held.slot_stages = vec!["implement".into()];
+        assert_eq!(waits_names(&held, &[]), "a free agent slot");
+        assert_eq!(waits_names(&held, &["T-2".into()]), "T-2");
     }
 
     #[test]

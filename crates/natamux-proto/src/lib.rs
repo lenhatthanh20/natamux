@@ -47,6 +47,7 @@ pub mod tasks {
     pub mod ports;
     pub mod question;
     pub mod search;
+    pub mod slot_wait;
     pub mod task;
     pub mod template;
 }

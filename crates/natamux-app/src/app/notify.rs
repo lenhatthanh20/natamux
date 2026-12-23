@@ -89,9 +89,10 @@ impl Notifier {
                 return;
             }
             let results = view.notify_background_results;
+            let find = |id: &str| board.data.task(id);
             let ring = match one {
-                Some(task) => all_rings(&before, std::slice::from_ref(task), repos, results),
-                None => all_rings(&before, tasks, repos, results),
+                Some(task) => all_rings(&before, std::slice::from_ref(task), repos, results, find),
+                None => all_rings(&before, tasks, repos, results, find),
             };
             (ring, quiet, command)
         };

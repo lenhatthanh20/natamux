@@ -15,6 +15,22 @@ fn a_subtask_row_has_the_pull_request_and_the_first_line_of_the_summary() {
     assert!(sub_of(&Task::default()).is_none());
 }
 
+#[test]
+fn a_ready_subtask_says_that_it_waits_for_a_free_slot() {
+    let task = |state| Task {
+        parent_id: Some("T-0001".into()),
+        state,
+        stage: "implement".into(),
+        workspace: Some("/w".into()),
+        slot_stages: vec!["implement".into()],
+        ..Task::default()
+    };
+    let ready = sub_of(&task(TaskState::Ready)).unwrap();
+    let text = "Waits for a free agent slot";
+    assert_eq!(ready.slot_wait.as_deref(), Some(text));
+    assert_eq!(sub_of(&task(TaskState::Idle)).unwrap().slot_wait, None);
+}
+
 /// Nobody waits for the answer of a finished subtask.
 #[test]
 fn a_finished_subtask_has_no_open_question() {

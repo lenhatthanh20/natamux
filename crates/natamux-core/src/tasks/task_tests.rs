@@ -160,6 +160,17 @@ fn keeps_the_open_questions_and_drops_a_bad_list() {
 }
 
 #[test]
+fn keeps_the_stages_that_wait_for_a_slot_and_drops_a_bad_list() {
+    let task = ok(json!({ "slotStages": ["implement"] }));
+    assert_eq!(task.slot_stages, ["implement"]);
+    for bad in [json!(null), json!("x"), json!([1])] {
+        assert!(ok(json!({ "slotStages": bad })).slot_stages.is_empty());
+    }
+    let saved = serde_json::to_value(ok(json!({}))).unwrap();
+    assert!(saved.get("slotStages").is_none());
+}
+
+#[test]
 fn reads_whether_the_task_works_in_the_main_checkout_and_a_bad_value_as_not() {
     assert_eq!(ok(json!({"mainCheckout": true})).main_checkout, Some(true));
     assert_eq!(ok(json!({})).main_checkout, None);
