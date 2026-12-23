@@ -18,6 +18,7 @@ mod pushed;
 mod resume_waits;
 mod sign_of_life;
 mod silent_turns;
+mod subagent_waits;
 mod usage_stage;
 mod workspace_removed;
 

@@ -1,7 +1,7 @@
 //! How Claude Code reports to the daemon.
 
 /// The hook events Natamux listens to, in core's order. `Interrupt` stays the last.
-pub const CLAUDE_CODE_HOOK_EVENTS: [&str; 9] = [
+pub const CLAUDE_CODE_HOOK_EVENTS: [&str; 10] = [
     "UserPromptSubmit",
     "PreToolUse",
     "PostToolUse",
@@ -9,6 +9,7 @@ pub const CLAUDE_CODE_HOOK_EVENTS: [&str; 9] = [
     "PermissionRequest",
     "Notification",
     "Stop",
+    "SubagentStop",
     "StopFailure",
     "Interrupt",
 ];

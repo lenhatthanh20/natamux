@@ -32,6 +32,7 @@ impl ChangesView {
     /// The file list and the commit box, for the details panel (the diff stays in main).
     pub fn render_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.take_commit_request(window, cx);
+        self.take_comment_request(window, cx);
         let mut context = KeyContext::default();
         context.add("NatamuxChanges");
         if !self.editing(window, cx) {
@@ -41,7 +42,9 @@ impl ChangesView {
         let root = self.with_actions(root, cx);
         let root = root.child(self.render_scope(cx));
         if let Some(body) = self.no_files("changes-panel-loading", "changes-panel-empty") {
-            return root.child(body).into_any_element();
+            // A draft can be on a file that is committed: its row goes to Whole branch.
+            let comments = self.render_comments(cx);
+            return root.child(body).child(comments).into_any_element();
         }
         let viewport = f32::from(window.viewport_size().width);
         let stored = self.dashboard.read(cx).view().details_width;

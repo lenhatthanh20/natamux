@@ -192,7 +192,7 @@ pub fn owed_for_parent(
         let known = last.as_ref().is_some_and(same)
             || (task.state == TaskState::Cancelled && cancelled_by_parent(events))
             || (task.state == TaskState::NeedsInput
-                && (cut_by_restart(events) || waits_for_passed_on(events)));
+                && (cut_by_restart(task, events) || waits_for_passed_on(task, events)));
         let text = if told(task.state) && !known {
             Some(with_stuck(notice_text(task, events), task, subtasks))
         } else if last.is_some_and(|last| last.pr_open) {
@@ -347,11 +347,13 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
         TaskState::Failed => failed_text(task, events),
         TaskState::Cancelled => format!("Subtask {id} cancelled. {show}"),
         TaskState::NeedsInput => {
+            let waiting = task.lanes_in_its_state();
             let question = events
                 .iter()
                 .rev()
+                .filter(|stored| stored.event.is_about(&waiting))
                 .find_map(|stored| asked_text(id, stored));
-            let what = match wait_reason(Some(events)) {
+            let what = match wait_reason(Some(events), &waiting) {
                 WaitReason::CheckFailed { reasons } => match reasons.first() {
                     Some(first) => format!("checks failed twice ({})", check_reason(id, first)),
                     None => "checks failed twice".into(),

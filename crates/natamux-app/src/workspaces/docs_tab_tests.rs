@@ -259,6 +259,28 @@ fn a_click_on_a_comment_shows_its_line_in_the_source(cx: &mut TestAppContext) {
     assert_eq!(selection_of(&source, cx), 8..8);
 }
 
+#[gpui::test]
+fn a_click_on_a_comment_on_the_code_asks_changes_for_it(cx: &mut TestAppContext) {
+    let (docs, cx) = docs_with(WITH_WORKSPACE, "notes.txt", "one\n", cx);
+    fake_daemon::shared()
+        .add_review_comment(
+            WITH_WORKSPACE,
+            "src/a.rs",
+            CommentSide::New,
+            (1, 1),
+            "Why?".into(),
+        )
+        .unwrap();
+    docs.update(cx, |docs, cx| docs.read_comments(cx));
+    cx.run_until_parked();
+    click_on(cx, "docs-comment-c1");
+    cx.run_until_parked();
+    let asked = docs.read_with(cx, |docs, cx| {
+        docs.dashboard.read(cx).comment_request.clone()
+    });
+    assert_eq!(asked, Some((WITH_WORKSPACE.to_owned(), "c1".to_owned())));
+}
+
 /// An action starts at the focused view. After a tab switch that view can be gone, and the action
 /// is lost; the button must work all the same.
 #[gpui::test]

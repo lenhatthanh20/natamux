@@ -1,6 +1,6 @@
 //! Recover the current wait from the event log, including waits raised by a terminal bell.
 
-use natamux_agents::hooks::Wait;
+use natamux_agents::hooks::{NormalizedHook, RUNNING_KEY, SUBAGENT_END, Wait};
 use natamux_core::events::moves::move_of;
 use natamux_proto::events::task_event::StoredEvent;
 use serde_json::{Map, Value};
@@ -13,21 +13,20 @@ const TAIL: usize = 64;
 
 /// The current wait of a lane, read from the end of the task's events: `tail(limit)` gives the
 /// last `limit` of them, oldest first. Reads further back only when those do not decide it.
-/// `agent` is the subagent of the hook at hand, when it names one. `on_screen_only` asks for a
-/// menu that the agent shows now: a report of the daemon is none, and no menu outlives the launch
-/// of an agent. A hook ends those waits too, so a hook asks with false.
+/// `hook` is the hook at hand. None asks for a menu that the agent shows now, whoever opened it:
+/// a report of the daemon is none, and no menu outlives the launch of an agent. A hook ends those
+/// waits too.
 pub(super) fn wait_at_end<E>(
     mut tail: impl FnMut(usize) -> Result<Vec<StoredEvent>, E>,
     stage: &str,
     step: &str,
     terminal: &str,
-    agent: Option<&str>,
-    on_screen_only: bool,
+    hook: Option<&NormalizedHook>,
 ) -> Result<Wait, E> {
     let mut limit = TAIL;
     loop {
         let events = tail(limit)?;
-        match wait_in(&events, stage, step, terminal, agent, on_screen_only) {
+        match wait_in(&events, stage, step, terminal, hook) {
             Ok(wait) => return Ok(wait),
             // Fewer events than asked for: this is the whole log.
             Err(whole) if events.len() < limit => return Ok(whole),
@@ -43,9 +42,9 @@ fn wait_in(
     stage: &str,
     step: &str,
     terminal: &str,
-    agent: Option<&str>,
-    on_screen_only: bool,
+    hook: Option<&NormalizedHook>,
 ) -> Result<Wait, Wait> {
+    let on_screen_only = hook.is_none();
     let mut resumed_session = None;
     for (index, stored) in events.iter().enumerate().rev() {
         let event = &stored.event;
@@ -99,7 +98,7 @@ fn wait_in(
                 return Ok(Wait::Answer);
             }
             if stored.accepted {
-                let held = held_against(&event.payload, agent);
+                let held = held_against(&event.payload, hook);
                 let Some(resumed) = resumed_session else {
                     return Ok(held);
                 };
@@ -116,20 +115,37 @@ fn wait_in(
     Err(Wait::Answer)
 }
 
-/// The hook wait that `asked`, the payload of an `agent.asked`, is for a hook of the subagent
-/// `agent` (None: the main thread).
-fn held_against(asked: &Map<String, Value>, agent: Option<&str>) -> Wait {
+/// The hook wait that `asked`, the payload of an `agent.asked`, is for `hook`: `Hook` when it
+/// shows that the one who asked goes on or is gone. Only the main thread names no subagent.
+fn held_against(asked: &Map<String, Value>, hook: Option<&NormalizedHook>) -> Wait {
+    let Some(hook) = hook else {
+        return Wait::Hook;
+    };
     let text = |key| asked.get(key).and_then(Value::as_str);
+    let of_hook = |key| hook.details.get(key).and_then(Value::as_str);
+    let from = of_hook("agentId");
     // These two hooks name their subagent, so without an id the main thread asked. A
     // notification, a terminal bell or the daemon does not say who waits.
     let names_asker = matches!(text("hook"), Some("PermissionRequest" | "PreToolUse"));
-    match (text("agentId"), agent) {
-        (Some(asker), Some(now)) if asker != now => Wait::OtherAgent,
-        (None, Some(_)) if names_asker => Wait::OtherAgent,
-        // Also the main thread after a subagent asked: when that call was denied, the main
-        // thread going on can be the only sign that the wait is over.
-        _ => Wait::Hook,
+    let ends_it = match text("agentId") {
+        // The turn that ends is the main thread's. A subagent in the background waits on, and
+        // the list leaves it out once it ended or was stopped.
+        Some(asker) if hook.signal.ends_turn() => !still_runs(hook, asker),
+        Some(asker) => from == Some(asker),
+        None if of_hook("hook") == Some(SUBAGENT_END) => false,
+        None => from.is_none() || !names_asker,
+    };
+    if ends_it {
+        Wait::Hook
+    } else {
+        Wait::OtherAgent
     }
+}
+
+/// Whether the turn end `hook` lists the subagent `id` as background work that still runs.
+fn still_runs(hook: &NormalizedHook, id: &str) -> bool {
+    let running = hook.details.get(RUNNING_KEY).and_then(Value::as_array);
+    running.is_some_and(|ids| ids.iter().any(|running| running == id))
 }
 
 /// The session of a wait, as far as the events given tell.

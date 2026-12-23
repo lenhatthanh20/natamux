@@ -11,13 +11,7 @@ use crate::tasks::errors::TaskError;
 
 impl HookService {
     pub fn dialog_open(&self, task: &Task, terminal: &str) -> Result<bool, HookError> {
-        let lane = if task.state.is_finished() {
-            None
-        } else {
-            let found = self.stages.lane_for(task, Some(terminal));
-            found.map_err(HookError::Failed)?
-        };
-        let Some((stage, state)) = lane else {
+        let Some((stage, state)) = self.lane_at(task, Some(terminal))? else {
             let asks = self.shell_state(&task.id, terminal) == Some(TaskState::NeedsInput);
             return Ok(asks && self.menus.has(&task.id, terminal));
         };
@@ -26,7 +20,7 @@ impl HookService {
         }
         let read = self.tasks.last_events(&task.id)?;
         let tail = |limit| read.read(limit).map_err(TaskError::Failed);
-        let wait = wait_at_end(tail, &stage, &task.stage, terminal, None, true)?;
+        let wait = wait_at_end(tail, &stage, &task.stage, terminal, None)?;
         Ok(wait == Wait::Hook)
     }
 }

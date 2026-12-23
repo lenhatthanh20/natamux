@@ -308,3 +308,24 @@ fn the_pull_request_chip_shows_a_conflict_and_requested_changes() {
         ("#12 ✓".into(), Some(TaskState::Done))
     );
 }
+
+/// Regression: a restart cut both stages of a group, and the reason of "one" was gone from the
+/// sidebar once "two" went on.
+#[test]
+fn a_card_keeps_the_reason_of_the_stage_that_still_waits() {
+    let mut both = task(TaskState::NeedsInput);
+    both.lanes.insert("one".into(), "needs-input".into());
+    both.lanes.insert("two".into(), "running".into());
+    let of = |stage: &str, mut stored: StoredEvent| {
+        stored.event.payload.insert("stage".into(), stage.into());
+        stored
+    };
+    let mut resumed = asked("");
+    resumed.event.kind = "agent.resumed".into();
+    let events = [of("one", asked("Resume the stage")), of("two", resumed)];
+    let waiting = waiting_of(&both, Some(&events));
+    assert_eq!(
+        waiting.map(|waiting| waiting.text).as_deref(),
+        Some("Resume the stage")
+    );
+}

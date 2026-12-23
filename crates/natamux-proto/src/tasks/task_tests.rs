@@ -272,3 +272,16 @@ fn a_ready_task_waits_for_a_slot_only_at_a_stage_that_waits() {
     assert!(lane("ready"));
     assert!(!lane("done"));
 }
+
+#[test]
+fn names_the_lanes_that_give_the_task_its_state() {
+    let mut task = Task {
+        state: TaskState::NeedsInput,
+        ..Task::default()
+    };
+    assert!(task.lanes_in_its_state().is_empty());
+    for (stage, state) in [("one", "needs-input"), ("two", "running")] {
+        task.lanes.insert(stage.into(), state.into());
+    }
+    assert_eq!(task.lanes_in_its_state(), ["one"]);
+}

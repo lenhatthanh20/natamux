@@ -342,17 +342,6 @@ fn a_wait_of_the_main_thread_ends_only_for_the_main_thread() {
 }
 
 #[test]
-fn a_tool_of_the_main_thread_ends_the_wait_of_a_subagent() {
-    let fx = Fx::new();
-    let service = fx.service();
-    let id = asked_by_a1(&fx, &service);
-    assert_eq!(
-        step(&service, &id, "PostToolUse").applied,
-        ["agent.resumed"]
-    );
-}
-
-#[test]
 fn a_notification_names_no_agent_so_any_finished_tool_ends_its_wait() {
     let fx = Fx::new();
     let service = fx.service();

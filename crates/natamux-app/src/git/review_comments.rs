@@ -297,6 +297,29 @@ impl ChangesView {
         cx.notify();
     }
 
+    /// A row of the list in Docs: as a click on it here, once the comments are read, and the
+    /// files that tell its scope.
+    pub(super) fn take_comment_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let request = self.dashboard.read(cx).comment_request.clone();
+        let files_read = self.list.is_some() || self.error.is_some();
+        let Some((task, id)) = request.filter(|_| files_read) else {
+            return;
+        };
+        let read = self.review.comments.iter().any(|c| c.id == id);
+        if !read || self.task_id.as_deref() != Some(task.as_str()) {
+            return;
+        }
+        cx.defer_in(window, move |view, _, cx| {
+            let taken = view
+                .dashboard
+                .update(cx, |dashboard, _| dashboard.comment_request.take());
+            // Main and the panel can both ask in one frame.
+            if taken.is_some_and(|(_, taken)| taken == id) {
+                view.go_to_comment(&id, cx);
+            }
+        });
+    }
+
     /// Runs a click's jump once the editors show its file.
     pub(super) fn take_jump(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((path, side, line)) = self.review.jump.clone() else {

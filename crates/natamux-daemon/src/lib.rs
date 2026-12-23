@@ -15,6 +15,7 @@ pub mod agents {
     pub mod generic_signals;
     mod hook_activity;
     pub mod hook_config_watch;
+    mod hook_moves;
     #[cfg(test)]
     mod hook_paths;
     pub mod hook_service;

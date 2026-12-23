@@ -238,17 +238,30 @@ fn keeps_waiting_for_an_answer_while_the_agent_works() {
 // permission wait.
 #[test]
 fn keeps_waiting_while_another_subagent_works() {
-    let kept = kinds_in(TaskState::NeedsInput, Wait::OtherAgent, Signal::Activity);
-    assert!(kept.is_empty());
     for signal in SIGNALS {
-        if signal != Signal::Activity {
-            assert_eq!(
-                kinds_in(TaskState::NeedsInput, Wait::OtherAgent, signal),
-                kinds_in(TaskState::NeedsInput, Wait::Hook, signal),
-                "{}",
-                signal.as_str()
-            );
+        let kept = matches!(
+            signal,
+            Signal::Activity | Signal::TurnEnded | Signal::TurnPaused
+        );
+        let planned = kinds_in(TaskState::NeedsInput, Wait::OtherAgent, signal);
+        if kept {
+            assert!(planned.is_empty(), "{}", signal.as_str());
+        } else {
+            let own = kinds_in(TaskState::NeedsInput, Wait::Hook, signal);
+            assert_eq!(planned, own, "{}", signal.as_str());
         }
+    }
+}
+
+#[test]
+fn a_prompt_of_background_work_ends_only_a_wait_of_the_main_thread() {
+    let payload = json!({ WAKE_KEY: BACKGROUND });
+    let payload = payload.as_object().cloned().unwrap_or_default();
+    for wait in WAITS {
+        let planned = plan_signal_events(TaskState::NeedsInput, wait, Signal::Prompt, &payload);
+        assert_eq!(planned.is_empty(), wait != Wait::Hook, "{wait:?}");
+        let by_user = kinds_in(TaskState::NeedsInput, wait, Signal::Prompt);
+        assert_eq!(by_user, ["agent.resumed"], "{wait:?}");
     }
 }
 

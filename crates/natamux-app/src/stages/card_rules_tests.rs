@@ -36,6 +36,38 @@ fn asked() -> WaitReason {
     }
 }
 
+/// Regression: a restart cut both stages of a group, and the card of "one" lost its reason once
+/// "two" went on.
+#[test]
+fn each_card_of_a_group_waits_for_its_own_reason() {
+    let stored = |kind: &str, stage: &str| -> StoredEvent {
+        let payload = json!({ "stage": stage, "message": stage });
+        serde_json::from_value(json!({
+            "seq": 1, "accepted": true,
+            "event": {
+                "taskId": "T-0001", "source": "system", "type": kind, "at": "",
+                "payload": payload,
+            },
+        }))
+        .unwrap()
+    };
+    let cards = ["one", "two"].map(|stage| StageProgress {
+        stage: stage.into(),
+        ..current(TaskState::NeedsInput)
+    });
+    let events = [
+        stored("agent.asked", "one"),
+        stored("agent.asked", "two"),
+        stored("agent.resumed", "two"),
+    ];
+    let waits = current_waits(&cards, &events);
+    let one = WaitReason::Asked {
+        question: Some("one".into()),
+    };
+    assert_eq!(waits.get("one"), Some(&one));
+    assert_eq!(waits.get("two"), Some(&WaitReason::Stopped));
+}
+
 #[test]
 fn puts_a_wide_approve_anyway_first_when_the_checks_failed() {
     let mut waits = current(TaskState::NeedsInput);

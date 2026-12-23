@@ -250,6 +250,16 @@ impl Task {
             && self.workspace.is_some()
             && self.slot_stages.iter().any(is_ready)
     }
+
+    /// The stages of a group that give the task its state. Empty outside a group.
+    pub fn lanes_in_its_state(&self) -> Vec<&str> {
+        let state = self.state.name();
+        self.lanes
+            .iter()
+            .filter(|(_, lane)| lane.as_str() == Some(state))
+            .map(|(stage, _)| stage.as_str())
+            .collect()
+    }
 }
 
 /// What GitHub last said about a task's pull request and its checks (`pullRequestStatusSchema`).
