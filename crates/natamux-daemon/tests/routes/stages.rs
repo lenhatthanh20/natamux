@@ -247,11 +247,27 @@ async fn records_a_report_and_a_send_back_as_the_agent_and_a_start_never_as_a_pe
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn plans_no_resume_for_a_stage_that_waits_for_no_plan_limit() {
+    let d = running_at_implement().await;
+    let before = d.events_of("T-0001").await;
+    let plan = |on: bool| json!({ "stage": "implement", "on": on });
+
+    let (status, body) = put(&d, TOKEN, "resume", plan(true)).await;
+    assert_eq!(status, 409, "{body}");
+    assert_eq!(body["error"], "conflict");
+    let (status, body) = put(&d, TOKEN, "resume", plan(false)).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["task"]["id"], "T-0001");
+    assert_eq!(d.events_of("T-0001").await, before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn may_not_change_the_marks_of_a_stage() {
     let rows = [
         ("skip", json!({ "stage": "review", "on": true })),
         ("ci", json!({ "stage": "implement", "on": false })),
         ("workflow", json!({ "stage": "implement", "on": false })),
+        ("resume", json!({ "stage": "implement", "on": true })),
     ];
     for (path, body) in rows {
         let d = task().await;

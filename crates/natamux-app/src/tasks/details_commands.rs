@@ -11,6 +11,8 @@ pub enum StageToggle {
     Workflow,
     Ci,
     Skip,
+    /// Resume after the plan limit that stopped the stage resets.
+    ResumePlan,
 }
 
 impl StageToggle {
@@ -20,6 +22,7 @@ impl StageToggle {
             StageToggle::Workflow => "workflow",
             StageToggle::Ci => "ci",
             StageToggle::Skip => "skip",
+            StageToggle::ResumePlan => "resume",
         }
     }
 
@@ -29,6 +32,7 @@ impl StageToggle {
             StageToggle::Workflow => "Could not change the workflow of the stage.",
             StageToggle::Ci => "Could not change the CI check of the stage.",
             StageToggle::Skip => "Could not change the skip of the stage.",
+            StageToggle::ResumePlan => "Could not change the planned resume.",
         }
     }
 }

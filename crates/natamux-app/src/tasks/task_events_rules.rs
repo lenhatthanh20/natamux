@@ -60,6 +60,7 @@ const EVENT_SENTENCE: [(&str, &str); 69] = [
     ("stage.ci-set", "CI check choice changed"),
     ("stage.ci-started", "CI check started"),
     ("stage.skip-set", "Skip choice changed"),
+    ("stage.resume-set", "Planned resume changed"),
     ("workspace.failed", "Workspace failed"),
     ("agent.paused", "Agent paused while idle"),
     ("workspace.warning", "Workspace warning"),

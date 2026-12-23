@@ -159,6 +159,17 @@ impl StageRun {
         lanes
     }
 
+    /// Whether one more agent may work for the project of the task. For a resume that no person
+    /// asks for now: it takes no slot itself.
+    pub(super) fn has_free_slot(&self, task: &Task) -> bool {
+        let Some(limit) = self.settings(task).agents.running_agents_limit() else {
+            return true;
+        };
+        let mut lanes = self.lanes_at_work();
+        lanes.extend(self.slots.lock().starting.iter().cloned());
+        lanes.len() < limit
+    }
+
     /// Whether an agent works on the stage: also on a context stage with a skill or an MCP server.
     pub(super) fn has_agent(&self, task: &Task, stage: &Stage) -> bool {
         run_by_agent(stage) || (stage.kind == StageKind::Context && self.is_agent_context(task))

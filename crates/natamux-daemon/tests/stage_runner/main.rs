@@ -49,6 +49,7 @@ mod resume_command_ran;
 mod resume_cut_turn;
 mod resume_daemon_start;
 mod resume_helpers;
+mod resume_plans;
 mod resume_restart;
 mod running_agent_prompt;
 mod send_back;

@@ -16,10 +16,10 @@ use natamux_proto::stages::schema::{Stage, Step};
 use natamux_proto::tasks::task::Task;
 use ui::prelude::*;
 
-use super::card_rules::{agent_to_go_on, card_facts, node_agent};
+use super::card_rules::{agent_to_go_on, card_facts, limit_to_wait_for, node_agent, reset_text};
 use super::ci_approval_rules::pending_ci_asks;
 use super::flow_rules::{CaretAt, NodeLinks};
-use super::stage_card::{ActionsInput, CardInput, FileChip, details_card, stage_card};
+use super::stage_card::{ActionsInput, AtReset, CardInput, FileChip, details_card, stage_card};
 use super::stage_choices::ChoiceBox;
 use super::stage_view_rules::{missing_skills, ran_with_workflow, waiting_for_ci};
 use crate::agents::agent_choices::{agent_label, custom_agents, workflow_agent};
@@ -143,6 +143,17 @@ impl Ctx<'_> {
         boxes
     }
 
+    fn at_reset(&self, entry: &StageProgress, stage: &Stage) -> Option<AtReset> {
+        let input = self.input;
+        let limit = limit_to_wait_for(entry, stage, &input.events, input.now_ms)?;
+        let kind = StageToggle::ResumePlan;
+        Some(AtReset {
+            text: reset_text(&limit, input.now_ms),
+            planned: limit.planned,
+            busy: input.toggling.contains(&format!("{kind:?}:{}", stage.id)),
+        })
+    }
+
     /// `links`: the lines inside the node.
     fn card(&self, id: &str, links: NodeLinks, cx: &App) -> Option<AnyElement> {
         let input = self.card_input(id, links)?;
@@ -236,6 +247,7 @@ impl Ctx<'_> {
                 running: input.running.clone(),
                 resuming: input.resuming,
                 agent_label: agent_label(Some(starts)),
+                at_reset: self.at_reset(entry, stage),
             }),
             // A done task's pull request was merged: Release finishes when it is.
             pr: (release && task.pr.is_some()).then(|| (task.pr.clone().unwrap_or_default(), done)),
