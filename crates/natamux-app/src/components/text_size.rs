@@ -4,9 +4,12 @@
 
 use ui::prelude::*;
 
+/// The size of `row_text`, in px at the base rem.
+pub const ROW_TEXT: f32 = 13.0;
+
 /// The main text of a row or a tab: sidebar, task table, file trees, changed files, history.
 pub fn row_text() -> LabelSize {
-    LabelSize::Custom(rems_from_px(13.0_f32))
+    LabelSize::Custom(rems_from_px(ROW_TEXT))
 }
 
 /// The height of one row of a tree or a flat file list (Files, Changes, Docs), as PhpStorm's
