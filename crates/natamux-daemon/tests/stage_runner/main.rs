@@ -41,6 +41,7 @@ mod own_agent;
 mod own_pipeline;
 mod picked_agent;
 mod pinned_terminals;
+mod removal_hold;
 mod reopen;
 mod repo_trust;
 mod report_other_step;

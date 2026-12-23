@@ -135,6 +135,36 @@ Rules:
 - If the script of a subtask still runs after 15 minutes, for example because it waits for input or starts a server, the subtask goes to `needs-input` too. When the script ends without an error, the agent starts.
 - Without a script file, nothing runs.
 
+## Cleanup script
+
+A setup script or an agent can leave things running outside the worktree, such as containers or a local site. To stop them when the workspace goes, add a cleanup script next to the setup script. Natamux runs it in the worktree, after it closed the terminals and before it deletes the folder.
+
+| Platform | File | Command Natamux runs |
+|---|---|---|
+| macOS and Linux | `.natamux-cleanup` | `sh ./.natamux-cleanup` |
+| Windows | `.natamux-cleanup.ps1` | `powershell.exe -File ./.natamux-cleanup.ps1` |
+
+```bash
+#!/bin/sh
+docker compose down
+```
+
+Rules:
+
+- It follows the same trust rule as the setup script. When the project is not approved, the script does not run, the task's log says **Cleanup script skipped**, and the workspace is removed.
+- It runs before every removal of a worktree: **Remove workspace**, **Delete task**, `natamux workspace remove`, the removal of finished or merged tasks, and the delete of old tasks by age.
+- It gets `PORT`, `NATAMUX_PORT` and `NATAMUX_TASK_ID`, as in a terminal of the task. It gets no input.
+- Until the removal is over, you cannot open a terminal or start an agent in the workspace. A stage that is due waits. If the workspace stays, that stage starts then.
+- After 2 minutes it is stopped, with the programs it started, and counts as failed.
+- The end of its output is in the task's log.
+- When it fails, the workspace stays, and the error shows the last lines of the output. Look at it, then remove the workspace again: the script runs once more, and the workspace goes even if the script fails again. The daily removal works the same way: it keeps the workspace for one run and removes it at the next.
+- Files that the script makes in the worktree and that git sees count as changes that are not committed, so they stop the removal.
+- It does not run for a task in the project folder, or when the worktree folder is already gone.
+
+:::caution
+The script also runs when many workspaces are removed at once. Let it stop only what belongs to its own task. Do not let it delete data that tasks share, such as a common database or volume.
+:::
+
 ## Ports
 
 Each task gets its own block of 10 ports, so dev servers of tasks that run at the same time do not clash.
@@ -191,7 +221,7 @@ Rules:
 - `--yes` is required. It confirms that the folder is deleted.
 - The CLI refuses when the worktree has changes that are not committed: "T-0001 has 2 changes that are not committed. Commit or discard them first". It has no flag to discard them.
 - In the dashboard, the dialog lists the files that are not committed. **Remove anyway** discards them with the folder; the button then reads **Discard and remove**.
-- Natamux closes the terminals of the task, then removes the worktree.
+- Natamux closes the terminals of the task, runs the [cleanup script](#cleanup-script) when the project has one, then removes the worktree.
 - With `--delete-branch`, Natamux deletes the branch only when it is fully merged. Otherwise the branch stays, and the task keeps its branch name. The command output says whether the branch was deleted.
 
 :::caution

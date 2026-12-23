@@ -25,6 +25,8 @@ mod on_created;
 mod publish;
 mod remove;
 mod remove_ci;
+#[cfg(unix)]
+mod remove_cleanup;
 mod remove_refusals;
 mod remove_stage_files;
 mod remove_trash;

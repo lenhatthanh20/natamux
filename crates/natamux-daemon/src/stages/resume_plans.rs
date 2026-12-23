@@ -96,6 +96,10 @@ impl StageRun {
         let mut tasks = self.all_tasks();
         tasks.sort_by(|a, b| a.id.cmp(&b.id));
         for task in &tasks {
+            // The start would fail, and that ends the plan.
+            if self.is_removing(&task.id) {
+                continue;
+            }
             for stage in self.failed_stages(task) {
                 if !self.is_due(task, &stage.id) || !self.has_free_slot(task) {
                     continue;

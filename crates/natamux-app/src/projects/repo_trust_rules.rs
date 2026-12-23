@@ -16,8 +16,8 @@ pub const CHANGED: &str =
 pub const NOT_APPROVED_TITLE: &str = "Commands not approved";
 
 pub const NOT_APPROVED: &str = "The commands of this project are not approved: stage checks, \
-                                command stages and the setup script do not run, and agents start \
-                                without auto mode.";
+                                command stages and the setup and cleanup scripts do not run, \
+                                and agents start without auto mode.";
 
 /// The alert of the project settings page for a project that runs, but was never approved.
 pub const NOT_TRUSTED_TITLE: &str = "Not trusted yet";

@@ -171,6 +171,7 @@ pub mod stages {
     pub mod launcher;
     mod launcher_resume;
     pub mod picked_agent;
+    mod removal_hold;
     mod resume_plans;
     pub mod run;
     pub mod runner;
@@ -205,6 +206,7 @@ pub mod workspaces {
     pub mod branch_sync;
     pub mod change_lists;
     pub mod changes;
+    pub mod cleanup_script;
     pub mod create;
     pub mod create_repair;
     pub mod delete_task;

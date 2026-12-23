@@ -103,7 +103,7 @@ mod tests {
              \"question.answered\"|\"task.summarized\"|\"notice.typed\"|\"agent.gone\"|\
              \"agent.unconfirmed\"|\"agent.resume-failed\"|\"agent.not-restored\"|\
              \"agent.interrupted\"|\"task.messaged\"|\"subtask.started\"|\
-             \"notice.unconfirmed\"|\"notice.held\"; at: \
+             \"notice.unconfirmed\"|\"notice.held\"|\"workspace.cleaned\"; at: \
              Invalid input: expected string, received undefined"
         );
     }

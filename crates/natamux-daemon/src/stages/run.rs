@@ -28,6 +28,7 @@ use crate::shared::jobs::{Clock, Jobs, system_clock};
 use crate::shared::scheduler::TimerId;
 use crate::stages::agent_slots::Slots;
 use crate::stages::errors::{StageResult, action};
+use crate::stages::removal_hold::HeldStages;
 use crate::stages::setup_hold::Setups;
 use crate::stages::stage_tickets::StageTickets;
 use crate::tasks::errors::TaskError;
@@ -160,6 +161,8 @@ pub struct State {
     pub closing: HashMap<String, TimerId>,
     /// Tasks whose agent stage waits for a workspace.
     pub waiting_for_workspace: HashSet<String>,
+    /// Tasks whose workspace is being removed, with the stage starts that wait for the end.
+    pub(super) removing: HashMap<String, HeldStages>,
     /// Tasks whose agent stage waits for the tasks it depends on to be done.
     pub waiting_for_tasks: HashSet<String>,
     pub launched: HashMap<String, Launched>,

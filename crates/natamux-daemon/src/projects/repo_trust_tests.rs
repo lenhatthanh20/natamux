@@ -13,7 +13,7 @@ use super::*;
 use crate::projects::repo_trust_files::{feed, hex};
 use crate::projects::repos::RepoOptions;
 use crate::projects::settings_parse::SETTINGS_FILE;
-use crate::workspaces::setup_script::SETUP_SCRIPT;
+use crate::workspaces::setup_script::{CLEANUP_SCRIPT, SETUP_SCRIPT};
 
 const CHECKED: &str = r#"{"stages":[{"id":"context","kind":"context","gate":"manual"},{"id":"test","kind":"agent","gate":"auto","check":"pnpm test"}]}"#;
 
@@ -152,25 +152,27 @@ fn a_changed_byte_in_the_settings_needs_a_new_approval_and_the_old_hash_is_refus
 }
 
 #[test]
-fn a_changed_byte_in_a_setup_script_needs_a_new_approval() {
+fn a_changed_byte_in_a_setup_or_cleanup_script_needs_a_new_approval() {
     let _strict = strict();
-    let s = setup();
-    write(s.folder().join(SETUP_SCRIPT), "pnpm install\n").unwrap();
-    let shown = s.view();
-    assert!(!shown.trusted);
-    assert_eq!(
-        shown.setup,
-        [SetupScript {
-            file: SETUP_SCRIPT.into(),
-            text: "pnpm install\n".into(),
-        }]
-    );
-    s.repos.approve("default", &shown.hash).unwrap();
-    assert!(s.repos.is_trusted(None));
+    for script in [SETUP_SCRIPT, CLEANUP_SCRIPT] {
+        let s = setup();
+        write(s.folder().join(script), "pnpm install\n").unwrap();
+        let shown = s.view();
+        assert!(!shown.trusted);
+        assert_eq!(
+            shown.setup,
+            [SetupScript {
+                file: script.into(),
+                text: "pnpm install\n".into(),
+            }]
+        );
+        s.repos.approve("default", &shown.hash).unwrap();
+        assert!(s.repos.is_trusted(None));
 
-    write(s.folder().join(SETUP_SCRIPT), "pnpm install;\n").unwrap();
+        write(s.folder().join(script), "pnpm install;\n").unwrap();
 
-    assert!(!s.repos.is_trusted(None));
+        assert!(!s.repos.is_trusted(None));
+    }
 }
 
 #[test]

@@ -1,5 +1,5 @@
-//! What repo trust hashes: the setup scripts and the agent config files of a folder (the project
-//! folder or a task's worktree), and the digest over them with the project's commands.
+//! What repo trust hashes: the setup and cleanup scripts and the agent config files of a folder
+//! (the project folder or a task's worktree), and the digest over them with the project's commands.
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs::Metadata;
@@ -9,7 +9,9 @@ use natamux_agents::hook_origin::is_natamux_file;
 use natamux_proto::projects::repo_trust::{RepoCommand, SetupScript};
 use sha2::{Digest, Sha256};
 
-use crate::workspaces::setup_script::{SETUP_SCRIPT, SETUP_SCRIPT_WINDOWS};
+use crate::workspaces::setup_script::{
+    CLEANUP_SCRIPT, CLEANUP_SCRIPT_WINDOWS, SETUP_SCRIPT, SETUP_SCRIPT_WINDOWS,
+};
 
 /// Files by their path from the folder, with their bytes.
 pub type Files = Vec<(String, Vec<u8>)>;
@@ -75,9 +77,15 @@ fn read_files(folder: &Path, names: &[&str]) -> Files {
         .collect()
 }
 
-/// The setup scripts of a folder as bytes.
+/// The setup and cleanup scripts of a folder as bytes.
 pub fn setup_files(folder: &Path) -> Files {
-    read_files(folder, &[SETUP_SCRIPT, SETUP_SCRIPT_WINDOWS])
+    let names = [
+        SETUP_SCRIPT,
+        SETUP_SCRIPT_WINDOWS,
+        CLEANUP_SCRIPT,
+        CLEANUP_SCRIPT_WINDOWS,
+    ];
+    read_files(folder, &names)
 }
 
 /// What the walk found: the config files, the links inside the worktree with their target text,
