@@ -2,7 +2,7 @@
 //! `timeout` and `maxBuffer`.
 
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -107,21 +107,75 @@ pub(crate) fn text_of(bytes: Vec<u8>) -> String {
         .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
 }
 
-/// Runs `command` (program, args, cwd and env already set) to its end, the timeout or the limit.
-pub fn capture(command: Command, timeout: Duration, limit: usize) -> Captured {
-    let ran = capture_bytes(command, timeout, limit);
-    Captured {
-        code: ran.code,
-        stdout: text_of(ran.stdout),
-        stderr: ran.stderr,
-        timed_out: ran.timed_out,
-        overflow: ran.overflow,
-        not_found: ran.not_found,
+impl From<CapturedBytes> for Captured {
+    fn from(ran: CapturedBytes) -> Captured {
+        Captured {
+            code: ran.code,
+            stdout: text_of(ran.stdout),
+            stderr: ran.stderr,
+            timed_out: ran.timed_out,
+            overflow: ran.overflow,
+            not_found: ran.not_found,
+        }
     }
 }
 
+/// Runs `command` (program, args, cwd and env already set) to its end, the timeout or the limit.
+pub fn capture(command: Command, timeout: Duration, limit: usize) -> Captured {
+    capture_bytes(command, timeout, limit).into()
+}
+
+/// `capture` of a script: the timeout and the limit end the programs it started too.
+pub fn capture_tree(mut command: Command, timeout: Duration, limit: usize) -> Captured {
+    detach(&mut command);
+    run(command, timeout, limit, kill_tree).into()
+}
+
 /// `capture` with the stdout as bytes.
-pub fn capture_bytes(mut command: Command, timeout: Duration, limit: usize) -> CapturedBytes {
+pub fn capture_bytes(command: Command, timeout: Duration, limit: usize) -> CapturedBytes {
+    run(command, timeout, limit, |child| {
+        let _ = child.kill();
+    })
+}
+
+/// On Unix the command leads its own process group, so `kill_tree` can end all of it.
+#[cfg(unix)]
+pub fn detach(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    command.process_group(0);
+}
+
+#[cfg(windows)]
+pub fn detach(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    // CREATE_NO_WINDOW
+    command.creation_flags(0x0800_0000);
+}
+
+/// Ends a command that `detach` prepared, and every process it started.
+pub fn kill_tree(child: &mut Child) {
+    let pid = child.id().to_string();
+    let ended = if cfg!(windows) {
+        Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &pid])
+            .output()
+    } else {
+        Command::new("kill")
+            .args(["-s", "KILL", "--", &format!("-{pid}")])
+            .output()
+    };
+    // The group is gone already, or the tool is missing: end the child itself.
+    if ended.is_err() {
+        let _ = child.kill();
+    }
+}
+
+fn run(
+    mut command: Command,
+    timeout: Duration,
+    limit: usize,
+    kill: fn(&mut Child),
+) -> CapturedBytes {
     command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -194,7 +248,7 @@ pub fn capture_bytes(mut command: Command, timeout: Duration, limit: usize) -> C
             killed = true;
         }
         if killed {
-            let _ = child.kill();
+            kill(&mut child);
             let status = child.wait().ok();
             wait_for_pipes(&finished, open, PIPE_GRACE);
             break status;
@@ -211,7 +265,7 @@ pub fn capture_bytes(mut command: Command, timeout: Duration, limit: usize) -> C
 }
 
 /// `Some` once the child ended (`Some(None)` when its state cannot be read, as before).
-fn ended(child: &mut std::process::Child) -> Option<Option<std::process::ExitStatus>> {
+fn ended(child: &mut Child) -> Option<Option<std::process::ExitStatus>> {
     match child.try_wait() {
         Ok(Some(status)) => Some(Some(status)),
         Ok(None) => None,

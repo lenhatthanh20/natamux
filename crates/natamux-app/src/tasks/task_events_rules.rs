@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 68] = [
+const EVENT_SENTENCE: [(&str, &str); 69] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -85,6 +85,7 @@ const EVENT_SENTENCE: [(&str, &str); 68] = [
     ("subtask.started", "Started by the parent"),
     ("notice.unconfirmed", "Notice not confirmed"),
     ("notice.held", "Notice held"),
+    ("workspace.cleaned", "Cleanup script done"),
 ];
 
 /// The name of a path of a branch by its id.
@@ -274,7 +275,10 @@ fn notice_detail(event: &TaskEvent) -> Option<String> {
 }
 
 fn detail_of(event: &TaskEvent) -> Option<String> {
-    if event.kind == "workspace.failed" || event.kind == "workspace.warning" {
+    if matches!(
+        event.kind.as_str(),
+        "workspace.failed" | "workspace.warning" | "workspace.cleaned"
+    ) {
         let message = event.payload.get("message")?.as_str()?;
         return (!message.is_empty()).then(|| message.to_string());
     }

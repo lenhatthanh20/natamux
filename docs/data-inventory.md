@@ -11,7 +11,7 @@ Every place Natamux keeps data on your machine, how private it is, and how it go
 | Path | Content | Sensitivity | Mode | Writer | Retention | Removed on task delete | Removed by `purge-data` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `tasks/<task>.md` | Task title, notes (the prompt), stage state | High: your prompts | 0600 | daemon | Until the task is deleted, or `data.retentionDays` | yes | yes |
-| `tasks/<task>.events.jsonl` | Event log: stage changes, git results, notices, the last line an agent wrote when it ended its turn (up to 200 characters, known tokens masked) | High: may quote prompts, paths and agents | 0600 | daemon | as the task | yes | yes |
+| `tasks/<task>.events.jsonl` | Event log: stage changes, git results, notices, the end of the output of a cleanup script (up to 2,000 characters, known tokens masked), the last line an agent wrote when it ended its turn (up to 200 characters, known tokens masked) | High: may quote prompts, paths and agents | 0600 | daemon | as the task | yes | yes |
 | `tasks/<task>.screens/` | Saved terminal screens: what the terminal showed, also typed text it echoed | High: may hold anything you typed or printed | 0600 | daemon | as the task | yes | yes |
 | `tasks/<task>.attachments/`, `.shells.json`, `.usage.json`, archive | Attachments, open shells, token use, finished stage files | High | 0600 | daemon | as the task | yes | yes |
 | `tasks/<task>.drops/` | Copies of macOS screenshot thumbnails dragged onto a terminal of the task (up to 20 MB each) | High: may show anything on your screen | 0600 | app | as the task | yes | yes |

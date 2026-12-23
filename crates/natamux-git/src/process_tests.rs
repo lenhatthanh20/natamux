@@ -5,7 +5,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use super::{CapturedBytes, capture_bytes, text_of};
+use super::{CapturedBytes, capture_bytes, capture_tree, text_of};
+use crate::test_support::TempDir;
 
 fn sh(script: &str) -> Command {
     let mut command = Command::new("sh");
@@ -42,6 +43,19 @@ fn kills_a_child_that_closes_its_pipes_and_sleeps() {
         .recv_timeout(Duration::from_secs(10))
         .unwrap_or_else(|_| panic!("capture_bytes did not return after the timeout"));
     assert!(ran.timed_out);
+}
+
+#[test]
+fn the_timeout_of_a_script_ends_the_programs_it_started() {
+    let folder = TempDir::new("capture-tree");
+    let mark = folder.path().join("mark");
+    let script = format!("(sleep 1; echo late > '{}') & wait", mark.display());
+
+    let ran = capture_tree(sh(&script), Duration::from_millis(200), 1000);
+
+    assert!(ran.timed_out);
+    thread::sleep(Duration::from_millis(1500));
+    assert!(!mark.exists(), "the child of the script went on");
 }
 
 #[test]

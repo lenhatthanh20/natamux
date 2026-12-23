@@ -26,6 +26,7 @@ use crate::shared::jobs::{Clock, JobGuard, Jobs, system_clock};
 use crate::shared::scheduler::Scheduler;
 use crate::tasks::errors::TaskError;
 use crate::tasks::service::TaskService;
+use crate::terminals::isolation::Isolation;
 use crate::workspaces::changes::WorkspaceChanges;
 use crate::workspaces::diff_stats::DiffStats;
 use crate::workspaces::dirty::DirtyTracker;
@@ -87,6 +88,8 @@ pub struct WorkspaceOptions {
     pub pull_request_body: PullRequestBody,
     pub run_gh: RunGh,
     pub run_agent_once: RunAgentOnce,
+    /// The sandbox of the cleanup script while isolation is on.
+    pub isolation: Option<Arc<Isolation>>,
     pub log: LogFn,
     /// Where the agents keep their trusted folders; a removed worktree leaves them. None: no
     /// agent config is touched (tests).
@@ -126,6 +129,7 @@ impl WorkspaceOptions {
             pull_request_body: Arc::new(|task| Ok(pull_request_text(task))),
             run_gh: default_run_gh(),
             run_agent_once: Arc::new(|_| Err("No agent runner is set".to_string())),
+            isolation: None,
             log: Arc::new(|message| eprintln!("{message}")),
             trust_paths: None,
             index_in_background: false,
@@ -199,6 +203,7 @@ pub struct WorkspaceService {
     pub(crate) pull_request_body: PullRequestBody,
     pub(crate) run_gh: RunGh,
     pub(crate) run_agent_once: RunAgentOnce,
+    pub(crate) isolation: Option<Arc<Isolation>>,
     pub(crate) log: LogFn,
     pub(crate) trust_paths: Option<TrustPaths>,
     /// The tasks with a change that runs now.
@@ -250,6 +255,7 @@ impl WorkspaceService {
             pull_request_body: options.pull_request_body,
             run_gh: options.run_gh,
             run_agent_once: options.run_agent_once,
+            isolation: options.isolation,
             log: redacted(options.log),
             trust_paths: options.trust_paths,
             busy: Mutex::default(),

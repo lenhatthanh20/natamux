@@ -112,4 +112,8 @@ Tests by a command, a review by Codex, and a path by label:
 
 `.natamux-setup` (macOS, Linux; run with `sh`) or `.natamux-setup.ps1` (Windows) at the root of the repository runs once in Terminal 1 of each new worktree, for example to install packages. The agent of a subtask waits for it.
 
+## Cleanup script
+
+`.natamux-cleanup` (macOS, Linux; run with `sh`) or `.natamux-cleanup.ps1` (Windows) at the root of the repository runs in the worktree before a workspace is removed, for example to stop containers. It gets `PORT` and `NATAMUX_TASK_ID`, and at most 2 minutes. It must stop only what belongs to its own task. The first time it fails, the workspace stays; the next removal goes on even if it fails again.
+
 All fields and limits: https://natamux.dev/docs/reference/configuration/

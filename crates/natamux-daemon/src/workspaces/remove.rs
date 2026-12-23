@@ -239,10 +239,13 @@ impl WorkspaceService {
             };
             // A terminal that runs in the folder would keep files open while git removes it.
             (self.close_terminals)(task_id);
-            // The agent may have written a file between the check and its end, and the trash
-            // takes the folder with no check of its own (`git worktree remove` had one).
+            // The agent may have written a file between the check and its end, or the cleanup
+            // script, and the trash takes the folder with no check of its own (`git worktree
+            // remove` had one).
             if state == WorktreeState::Present
-                && let Err(error) = guard.check(task_id, folder)
+                && let Err(error) = self
+                    .run_cleanup(&task, folder)
+                    .and_then(|()| guard.check(task_id, folder))
             {
                 let _ = self.tasks.stop_agents(task_id);
                 return Err(error);

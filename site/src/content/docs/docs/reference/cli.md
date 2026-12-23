@@ -262,7 +262,7 @@ natamux workspace create T-42 --base main
 natamux workspace remove T-42 --yes --delete-branch
 ```
 
-`workspace remove` deletes the worktree folder, so it needs `--yes`. The daemon refuses with a conflict error, such as `T-42 has 3 changes that are not committed. Commit or discard them first`, when the worktree has changes that are not committed. The command has no option to discard them: commit or discard the changes, or use `DELETE /tasks/:id/workspace?force=true` (see the [HTTP API](/docs/reference/http-api/#main-endpoints)). `--delete-branch` deletes the branch only when it is merged. A task that works in the project folder (main checkout) is only detached: its terminals end, and the folder, its changes and its branch stay.
+`workspace remove` deletes the worktree folder, so it needs `--yes`. The daemon refuses with a conflict error, such as `T-42 has 3 changes that are not committed. Commit or discard them first`, when the worktree has changes that are not committed. The command has no option to discard them: commit or discard the changes, or use `DELETE /tasks/:id/workspace?force=true` (see the [HTTP API](/docs/reference/http-api/#main-endpoints)). `--delete-branch` deletes the branch only when it is merged. A project's [cleanup script](/docs/concepts/workspaces/#cleanup-script) runs first. The first time it fails, the command prints its last lines and the workspace stays; run the command again to remove it anyway. A task that works in the project folder (main checkout) is only detached: its terminals end, and the folder, its changes and its branch stay.
 
 ## repo trust
 
@@ -271,9 +271,9 @@ natamux repo trust my-app
 natamux repo trust my-app --approve 3f1c…
 ```
 
-A project's commands (stage checks, command stages, path conditions, stage `args` and the setup script) run only after you approve them. See [Approve the project's commands](/docs/guides/project-settings/#approve-the-projects-commands).
+A project's commands (stage checks, command stages, path conditions, stage `args`, the setup script and the cleanup script) run only after you approve them. See [Approve the project's commands](/docs/guides/project-settings/#approve-the-projects-commands).
 
-- Without `--approve`, it prints each command with where it comes from, the setup scripts, and the hash. A project you never approved gets the line `my-app is not trusted yet: Natamux asks once per project.` In Personal mode the approval also covers later changes of the project; Strict mode asks again.
+- Without `--approve`, it prints each command with where it comes from, the setup and cleanup scripts, and the hash. A project you never approved gets the line `my-app is not trusted yet: Natamux asks once per project.` In Personal mode the approval also covers later changes of the project; Strict mode asks again.
 - With `--approve <hash>`, it approves them. The daemon refuses a hash that is no longer current: the commands changed since you read them, so read them again.
 - `--task <id>` reads that task's worktree instead of the project folder.
 - It needs the daemon's own token. The token of a task terminal gets 403.

@@ -204,6 +204,7 @@ pub mod workspaces {
     pub mod branch_sync;
     pub mod change_lists;
     pub mod changes;
+    pub mod cleanup_script;
     pub mod create;
     pub mod create_repair;
     pub mod delete_task;

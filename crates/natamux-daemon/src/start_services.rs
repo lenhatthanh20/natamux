@@ -152,6 +152,7 @@ pub(super) fn workspace_service(
     options.pull_request_body =
         Arc::new(move |task: &Task| linking.pull_request_body(task).map_err(link_failure));
     options.run_agent_once = run_agent_once_with(agents.isolation());
+    options.isolation = agents.isolation();
     options.trust_paths = Some(agents.trust_paths().clone());
     options.index_in_background = true;
     let service = WorkspaceService::new(options);

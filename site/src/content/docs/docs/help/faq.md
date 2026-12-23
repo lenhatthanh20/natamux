@@ -47,7 +47,7 @@ Yes. The workflow is the `stages` list in `.natamux.json` at the root of the rep
 
 ## Does it work with monorepos and any language?
 
-Yes. Natamux does not depend on a language. It works with git, and every check is a shell command you write: the `check` and `command` of a stage, and the condition of a branch path. A `.natamux-setup` script prepares each new worktree, for example with an install. Each task also gets a block of ten ports in `$PORT`, so dev servers do not collide. See [Workspaces](/docs/concepts/workspaces/) and [Stages](/docs/concepts/stages/).
+Yes. Natamux does not depend on a language. It works with git, and every check is a shell command you write: the `check` and `command` of a stage, and the condition of a branch path. A `.natamux-setup` script prepares each new worktree, for example with an install, and a `.natamux-cleanup` script stops what is left before the worktree is removed. Each task also gets a block of ten ports in `$PORT`, so dev servers do not collide. See [Workspaces](/docs/concepts/workspaces/) and [Stages](/docs/concepts/stages/).
 
 ## Which agent should I use for which stage?
 
