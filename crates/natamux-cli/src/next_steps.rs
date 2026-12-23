@@ -19,6 +19,9 @@ pub const PASSED_ON_NEXT: &str =
 /// `task tell`, after the ids it is queued for.
 pub const QUEUED_NEXT: &str = "Typed at the next idle of its agent.";
 
+/// `task back`.
+pub const BACK_NEXT: &str = "A notice comes when it is done again.";
+
 /// `ids`: who gets the text, such as `T-0002, T-0003`.
 pub fn queued_next(ids: &str) -> String {
     format!("Queued for {ids}. {QUEUED_NEXT}")

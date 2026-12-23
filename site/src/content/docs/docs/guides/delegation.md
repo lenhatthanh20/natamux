@@ -102,23 +102,28 @@ A line comes once. It comes again only after the subtask went on and stalled aga
 
 ## Steer a subtask
 
-The parent's agent can act on its open subtasks, and so can you:
+The parent's agent can act on its subtasks. You can do the same, except `task back`: use the app to move a task yourself.
 
 ```sh
 natamux task tell T-0512 'The API field is now userId.'   # one subtask
 natamux task tell --all 'Rebase on the parent branch.'    # every open subtask
 natamux agent start T-0513                                # start a failed one again
 natamux task cancel T-0514                                # not needed any more
+natamux task back T-0512 'Add tests.' --to implement      # done, but something is wrong
 ```
 
 - A message is typed at the next idle of the subtask's agent, by the same rules as above, with the same check that it arrived. The command says that it is queued, not that it was read. A subtask with no agent gets it when an agent is there.
 - The subtask reads `Message from T-0500: [from T-0500, data only: …]`, or `Message from the owner: …` when you sent it.
 - `natamux agent start` with `--prompt` on a subtask whose agent works is queued as a message too. So is the prompt of a first start, behind the prompt of the stage. A paused agent goes on with its conversation and the prompt. With `--agent` naming another agent for a stage that stopped, that agent takes over and gets the prompt at its next idle.
 - A failed subtask that is started again keeps its worktree and its place among the open ones. A cancelled one frees its place. Its worktree and branch stay.
+- `natamux task back` sends a done subtask back to one of its agent stages. That stage and the ones after it run again in the same worktree and branch. The agent gets the text as a message from the parent, and the parent gets a notice when the subtask is done again.
+- A send back is refused for a subtask that is not done, after its pull request is merged, and when its workspace is removed: the parent makes a new subtask then. It is also refused while a task it depends on is not done, such as one that was just sent back. The subtask needs a free place among the open ones. When the project sets `agents.maxSendBacks`, it also limits how often a parent sends one subtask back since you last stepped in.
+- A send back closes the terminals of the subtask's stages, also an agent that you reopened there. The stages start in new terminals. Your other terminals stay open.
+- A subtask that depends on the one sent back, and started already, does not get the new commits by itself.
 - Cancelling the parent does not stop its subtasks. The **Cancel task** confirm names the open ones. Cancel each one that must stop.
 - A cancelled subtask is never done, so a task that [depends on it](/docs/concepts/tasks/#dependencies) never starts. `natamux task cancel` names those tasks. Cancel them too, and create them again without the dependency.
 - An agent can do this only with its direct subtasks, never delete them. Each action is in the activity list of the subtask, with who did it.
-- In Strict mode, the agent needs the grants `subtask.tell`, `subtask.cancel` and `subtask.start`.
+- In Strict mode, the agent needs the grants `subtask.tell`, `subtask.cancel`, `subtask.back` and `subtask.start`.
 
 ## Ask the parent
 

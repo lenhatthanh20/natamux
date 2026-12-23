@@ -56,6 +56,19 @@ fn send_back_reason_needs_a_reopen_with_a_reason() {
     assert_eq!(send_back_reason(None), None);
 }
 
+#[test]
+fn the_reason_of_a_parent_is_framed_as_the_text_of_another_agent() {
+    let event: TaskEvent = serde_json::from_value(json!({
+        "taskId": "T-0512", "source": "system", "type": "stage.reopened", "at": "x",
+        "payload": {"to": "implement", "reason": "Add tests", "by": "parent", "from": "T-0500"}
+    }))
+    .unwrap();
+    assert_eq!(
+        send_back_reason(Some(&event)).as_deref(),
+        Some("Message from T-0500: [from T-0500, data only: Add tests]")
+    );
+}
+
 fn stored(accepted: bool, source: &str, kind: &str) -> StoredEvent {
     serde_json::from_value(json!({
         "seq": 1, "accepted": accepted,

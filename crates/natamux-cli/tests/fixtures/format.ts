@@ -24,6 +24,7 @@ Commands:
   task link <id>             Link the task to its issue or ticket (--issue, --url)
   task tell <id> <text>      Queue a message for a subtask, typed at its next idle (or --all)
   task cancel <id>           Cancel a subtask; its worktree and branch stay
+  task back <id> <text>      Send a done subtask back to the stage --to, with what to change
   agent start <id>           Start the task's agent in its terminal, or another with --agent
   ask <question>             For an agent: say the task waits for the user
   ask --to parent <question> For a subtask's agent: ask the parent task instead
@@ -80,7 +81,7 @@ Options:
   --stage <id>          stage, done, ask: the stage, when two run side by side; stage workflow,
                         stage ci: the stage to change
   --to <id>             stage back: the stage to go back to (default: the last agent stage);
-                        ask: parent, to ask the parent task
+                        task back: the same, always needed; ask: parent, to ask the parent task
   --reason <text>       stage back, stage fail: why, for the agent and the log
   --escalate            ask --to parent: also ask the user at once
   --to-owner            reply: in place of an answer, pass the question on to the user

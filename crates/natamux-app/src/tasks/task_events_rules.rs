@@ -190,6 +190,7 @@ fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -
         "task.cancelled" if source != "agent" && text("by") == Some("parent") => {
             Some("Cancelled by the parent".into())
         }
+        "stage.reopened" if text("by") == Some("parent") => Some("Sent back by the parent".into()),
         _ => None,
     }
 }

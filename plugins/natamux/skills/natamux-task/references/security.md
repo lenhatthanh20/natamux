@@ -17,7 +17,7 @@
 **Settings > Security > Strict mode**. `natamux security` prints the mode and what each rule blocks. It works in a task too.
 
 - Agents start in their ask mode, never in auto mode.
-- An agent needs a grant for some actions, such as `subtask.start`, `subtask.tell`, `subtask.cancel` and `pr.create.own`. Without it: ask the user.
+- An agent needs a grant for some actions, such as `subtask.start`, `subtask.tell`, `subtask.cancel`, `subtask.back` and `pr.create.own`. Without it: ask the user.
 - CI checks send only the last commit by default.
 - The phone page is off.
 

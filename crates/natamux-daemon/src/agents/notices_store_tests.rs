@@ -163,3 +163,29 @@ fn a_merge_after_the_subtask_was_done_is_told_to_the_parent() {
     );
     queue.stop();
 }
+
+/// `natamux task back`: the parent gets one more line when the subtask is done again.
+#[test]
+fn a_subtask_that_was_sent_back_is_told_once_more_when_it_is_done_again() {
+    let s = setup();
+    std::fs::write(s.dir.0.join(BASELINE_FILE), "1\n").unwrap();
+    let parent = s.create(json!({ "title": "Release" }));
+    let child = s.create(json!({ "title": "Notes", "parentId": parent.id }));
+    s.done(&parent.id);
+    let queue = s.start();
+    s.done(&child.id);
+    s.scheduler.advance(0);
+    assert_eq!(s.hows(&parent.id), ["none"]);
+
+    let payload = json!({ "to": "implement", "by": "parent", "from": parent.id });
+    let back = json!({ "source": "system", "type": "stage.reopened", "payload": payload });
+    s.human(&child.id, back);
+    s.scheduler.advance(0);
+    assert!(!s.service.get_task(&child.id).unwrap().state.is_finished());
+    assert_eq!(s.hows(&parent.id), ["none"]);
+
+    s.done(&child.id);
+    s.scheduler.advance(0);
+    assert_eq!(s.hows(&parent.id), ["none", "none"]);
+    queue.stop();
+}

@@ -20,6 +20,15 @@ pub fn sends_back(event: &TaskEvent, step: &Step) -> bool {
             && matches!(step, Step::Stage(stage) if stage.kind == StageKind::Review))
 }
 
+/// `natamux task back`: the parent's agent sends its done subtask back. Done stays final for every
+/// other event. The agent token cannot send this one (`DAEMON_ONLY_EVENT_TYPES`).
+pub fn sends_back_done(position: &StagePosition, event: &TaskEvent) -> bool {
+    position.state == TaskState::Done
+        && event.kind == "stage.reopened"
+        && event.source == "system"
+        && payload_string(event, "by") == Some("parent")
+}
+
 /// The stage to go back to: `to`; for changes asked about an agent stage that waits for you,
 /// that stage; else the last agent stage before the current step. Only stages on the way the
 /// task went count.

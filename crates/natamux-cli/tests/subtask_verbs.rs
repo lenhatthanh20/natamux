@@ -1,4 +1,4 @@
-//! `natamux task tell` and `natamux task cancel` (design-delegation 6.7).
+//! `natamux task tell`, `natamux task cancel` and `natamux task back` (design-delegation 6.7).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod support;
@@ -115,6 +115,22 @@ fn prints_who_waits_for_the_cancelled_subtask() {
 }
 
 #[test]
+fn sends_a_done_subtask_back_to_a_stage() {
+    let open = subtask("T-0513", TaskState::Running);
+    let handler = move |_: &Call| task_reply(&open);
+    let argv = ["task", "back", "T-0513", "Fix it", "--to", "implement"];
+    let result = run_with(&argv, parent_env(), b"", handler);
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(result.lines(), [format!("POST {URL}/tasks/T-0513/back")]);
+    let body = result.calls[0].json().unwrap();
+    assert_eq!(body, json!({ "to": "implement", "text": "Fix it" }));
+    assert_eq!(
+        result.stdout,
+        "Sent T-0513 back to implement. A notice comes when it is done again.\n"
+    );
+}
+
+#[test]
 fn refuses_a_missing_id_or_message() {
     for argv in [
         vec!["task", "tell"],
@@ -123,6 +139,9 @@ fn refuses_a_missing_id_or_message() {
         vec!["task", "tell", "Use userId."],
         vec!["task", "cancel"],
         vec!["task", "cancel", "T-0512", "T-0513"],
+        vec!["task", "back", "T-0512", "Add tests"],
+        vec!["task", "back", "T-0512", "--to", "implement"],
+        vec!["task", "back", "Add tests", "--to", "implement"],
     ] {
         let result = run_with(&argv, parent_env(), b"", daemon);
         assert_eq!(result.code, EXIT_USAGE, "{argv:?}");

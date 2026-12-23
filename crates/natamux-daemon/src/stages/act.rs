@@ -5,7 +5,7 @@ use natamux_core::stages::position::{is_not_taken, step_index};
 use natamux_core::stages::terminal_lane::{stage_of_terminal, terminal_of_stage_pinned};
 use natamux_proto::stages::capabilities::stage_name_of_id;
 use natamux_proto::stages::position::path_of;
-use natamux_proto::stages::schema::{Stage, Step};
+use natamux_proto::stages::schema::{Stage, StageKind, Step};
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{StageAction, agent_send_backs, lane_state, send_back_limit_reached};
 use natamux_stages::subtasks_section::summary_of;
@@ -14,6 +14,7 @@ use serde_json::{Map, Value, json};
 use crate::stages::errors::{StageError, StageResult, action};
 use crate::stages::run::{EventInput, StageRun, key};
 use crate::tasks::helpers::position_of;
+use crate::terminals::shell_files::delete_ended_shells;
 
 /// What an action names besides its kind.
 #[derive(Clone, Debug, Default)]
@@ -169,6 +170,62 @@ impl StageRun {
             self.restore_report(shell, before);
         }
         applied?;
+        self.after_start(task_id)
+    }
+
+    /// The agent of `parent` sends its done subtask back (`parent_verbs::send_back` checked the
+    /// rest). `from` is the parent, so `agents.maxSendBacks` counts these apart from the send backs
+    /// of the subtask's own stages.
+    pub fn send_back_done(
+        &self,
+        task: &Task,
+        to: &str,
+        reason: &str,
+        parent: &str,
+    ) -> StageResult<Task> {
+        let task_id = &task.id;
+        let steps = self.steps(task)?;
+        let stages = steps.iter().flat_map(Step::stages);
+        let agents: Vec<&str> = stages
+            .filter(|stage| stage.kind == StageKind::Agent)
+            .map(|stage| stage.id.as_str())
+            .collect();
+        // Only the prompt of an agent stage has the reason.
+        if !agents.contains(&to) {
+            return Err(StageError::Input(format!(
+                "{task_id} has no agent stage \"{to}\". Its agent stages: {}",
+                agents.join(", ")
+            )));
+        }
+        self.check_target(task, to)?;
+        let before = self.send_backs_from(task_id, parent);
+        if send_back_limit_reached(self.max_send_backs(task), before) {
+            return Err(action(format!(
+                "{task_id} went back {before} times already (agents.maxSendBacks). Ask the user \
+                 what to do"
+            )));
+        }
+        // A shell left open after the end, such as one where a person reopened the agent, has a
+        // revoked agent token (`access_revoke.rs`). The stages need new shells.
+        for terminal in self.reserved_terminals(task)? {
+            self.close_shell_now(task_id, &terminal);
+        }
+        // As a start by hand: a task left to a person would wait for one.
+        self.options.tasks.set_without_agent(task_id, false)?;
+        let payload = [
+            ("to", json!(to)),
+            ("reason", json!(reason)),
+            ("by", json!("parent")),
+            ("from", json!(parent)),
+            ("byAgent", json!(true)),
+        ];
+        let payload = Map::from_iter(payload.map(|(name, value)| (name.to_string(), value)));
+        self.apply_action(task_id, "stage.reopened", payload, "system")?;
+        // The next end of the task keeps its own last screens and deletes its CI branch again.
+        if let Err(error) = delete_ended_shells(self.data_dir(), task_id) {
+            eprintln!("Could not drop the last screens of {task_id}: {error}");
+        }
+        self.state().ci_cleaned.remove(task_id);
         self.after_start(task_id)
     }
 
