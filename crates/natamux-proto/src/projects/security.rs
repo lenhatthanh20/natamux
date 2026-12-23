@@ -32,6 +32,9 @@ pub struct SecurityView {
     /// The machine settings file forces Strict mode (`"strict": true`).
     #[serde(default, rename = "machineStrict")]
     pub machine_strict: bool,
+    /// The workspaces of merged tasks go after this many days. 0: never.
+    #[serde(default, rename = "removeMergedWorkspacesDays")]
+    pub remove_merged_days: u32,
 }
 
 /// `network` of `GET /security`.

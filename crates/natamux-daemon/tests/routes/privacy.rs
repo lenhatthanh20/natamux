@@ -18,16 +18,16 @@ const TITLE_MARK: &str = "TITLE-MARK";
 const PROMPT_MARK: &str = "PROMPT-MARK";
 const TYPED_MARK: &str = "TYPED-MARK";
 const TOKEN_MARK: &str = "ghp_TOKENMARK1234567";
-const DAY_MS: i64 = 86_400_000;
+pub const DAY_MS: i64 = 86_400_000;
 
 /// Turns the audit log on through the route, as a person would.
-async fn audit_on(d: &TestDaemon) {
+pub async fn audit_on(d: &TestDaemon) {
     let body = json!({ "strict": false, "data": { "auditLog": true } });
     let (status, answer) = d.send(Method::PUT, "/security", Some(TOKEN), &body).await;
     assert_eq!(status, 200, "{answer}");
 }
 
-fn audit_lines(d: &TestDaemon) -> Vec<Value> {
+pub fn audit_lines(d: &TestDaemon) -> Vec<Value> {
     let path = audit_path(&d.root.join("data"));
     std::fs::read_to_string(path)
         .unwrap_or_default()
@@ -36,7 +36,7 @@ fn audit_lines(d: &TestDaemon) -> Vec<Value> {
         .collect()
 }
 
-fn events_of(lines: &[Value], event: &str) -> Vec<(String, String)> {
+pub fn events_of(lines: &[Value], event: &str) -> Vec<(String, String)> {
     lines
         .iter()
         .filter(|line| line["event"] == event)
@@ -47,12 +47,12 @@ fn events_of(lines: &[Value], event: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     i64::try_from(since.as_millis()).unwrap()
 }
 
-async fn set_done(d: &TestDaemon, id: &str) {
+pub async fn set_done(d: &TestDaemon, id: &str) {
     let body =
         json!({ "source": "human", "type": "state.overridden", "payload": { "to": "done" } });
     let path = format!("/tasks/{id}/events");
@@ -68,7 +68,7 @@ async fn retain(d: &TestDaemon, days: u32, now: i64) -> RetentionReport {
         .unwrap()
 }
 
-async fn task_with_workspace(d: &TestDaemon, title: &str) -> (String, PathBuf) {
+pub async fn task_with_workspace(d: &TestDaemon, title: &str) -> (String, PathBuf) {
     let id = d.make_task(title).await;
     let (status, body) = d.post_empty(&format!("/tasks/{id}/workspace")).await;
     assert_eq!(status, 201, "{body}");

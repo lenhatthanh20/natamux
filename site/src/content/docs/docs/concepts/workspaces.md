@@ -200,6 +200,21 @@ Removing a workspace also deletes the files that git ignores, such as `node_modu
 
 After you remove a workspace, you can create a new one. If the branch stayed, the new workspace continues on it.
 
+### Remove the workspaces of merged tasks by age
+
+Natamux can remove the workspaces of merged tasks for you. It is off until you pick **7 days**, **14 days** or **30 days** in **Settings > Security > Remove workspaces of merged tasks**.
+
+- It takes tasks that are done, whose pull request GitHub shows as merged, and that did not change for that time. The daemon looks at its start and once a day after that.
+- The task, its stage files and its history stay. The branch is deleted only when it is fully merged, or when the pull request is merged and origin has all its commits.
+- A workspace is kept while it has something to lose or is in use:
+  - changes that are not committed, also files that were never added;
+  - commits that only its branch holds. Commits up to the last one of the merged pull request do not count;
+  - files that git ignores, such as an edited `.env`. Build folders such as `node_modules`, links and the files Natamux writes itself do not count;
+  - a submodule that is checked out;
+  - an open terminal, with an agent in it or not.
+- All of this is checked again right before the removal. The daemon log names each workspace that was removed, and each one that was kept with the reason.
+- A task that works in the project folder is never touched.
+
 ### Detach from the project folder
 
 A task that works in the project folder has **Detach from checkout** in place of **Remove workspace**. Detaching ends the task's terminals and archives its stage files. The project folder, its changes and its branch stay. Natamux never deletes them. `natamux workspace remove` detaches such a task too.

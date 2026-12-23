@@ -11,12 +11,14 @@ use natamux_store::task_index::TaskIndex;
 use crate::http::server::AppState;
 use crate::privacy::{audit, retention, support_bundle};
 use crate::tasks::purge::sweep_orphans;
+use crate::workspaces::remove_merged;
 
-/// Once the daemon serves: retention (now and every 24 h). The audit log keeps its own cap: a
-/// write past it starts a new file.
+/// Once the daemon serves: retention, and the workspaces of merged tasks (both now and every
+/// 24 h). The audit log keeps its own cap: a write past it starts a new file.
 pub fn after_start(state: &Arc<AppState>) {
     support_bundle::mark_start();
     retention::start(state);
+    remove_merged::start(state);
 }
 
 /// A failed sweep is logged and the start goes on: the task files are still the source of truth.

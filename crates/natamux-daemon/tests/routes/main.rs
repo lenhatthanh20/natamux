@@ -37,6 +37,7 @@ mod mobile_terminals;
 mod privacy;
 mod questions;
 mod raw_client;
+mod remove_merged;
 mod repo_trust;
 mod repos;
 mod repos_order;
