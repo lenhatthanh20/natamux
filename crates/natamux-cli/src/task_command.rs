@@ -1,5 +1,5 @@
-//! The `task` commands of the command line: create, list, show, edit and link. tell and cancel are
-//! in `subtask_command.rs`, search in `search_command.rs`.
+//! The `task` commands of the command line: create, list, show, edit and link. tell, cancel and
+//! back are in `subtask_command.rs`, search in `search_command.rs`.
 
 use natamux_proto::tasks::task::TASK_STATES;
 
@@ -35,9 +35,10 @@ pub(crate) fn task_command(line: &Line) -> Result<Command, UsageError> {
         Some("edit") => task_edit(line),
         Some("tell") => crate::subtask_command::tell_command(line),
         Some("cancel") => crate::subtask_command::cancel_command(line),
+        Some("back") => crate::subtask_command::back_command(line),
         _ => usage(format!(
-            "Unknown task command \"{}\". Use create, list, search, show, edit, link, tell \
-             or cancel",
+            "Unknown task command \"{}\". Use create, list, search, show, edit, link, tell, \
+             cancel or back",
             line.second.unwrap_or_default()
         )),
     }

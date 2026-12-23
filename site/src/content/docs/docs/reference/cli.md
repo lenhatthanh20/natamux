@@ -28,6 +28,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `task link <id>` | Link the task to its issue or ticket |
 | `task tell <id> <text>` | Queue a message for the agent of a subtask, typed at its next idle. `--all` in place of the id: every open subtask |
 | `task cancel <id>` | Cancel a subtask |
+| `task back <id> <text>` | For the agent of a parent: send a done subtask back to the stage `--to`, with what to change |
 | `agent start <id>` | Start an agent in the task's terminal |
 | `ask <question>` | For an agent: say the task waits for you |
 | `ask --to parent <question>` | For the agent of a subtask: ask the parent task instead of you |
@@ -79,6 +80,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--stage <id>` | `stage`, `done`, `ask` | The stage, when two run side by side. For `stage workflow` and `stage ci`: the stage to change |
 | `--tree <id>` | `stage ci-approve` | The tree id shown in the approval |
 | `--to <id>` | `stage back` | The stage to go back to. Default: the last agent stage |
+| `--to <id>` | `task back` | The agent stage to go back to. Required |
 | `--to parent` | `ask` | Ask the parent task, not you. `parent` is the only value |
 | `--escalate` | `ask --to parent` | Also ask you at once: the subtask goes to needs input |
 | `--to-owner` | `reply` | In place of an answer: only you can decide, so the question comes to you now |
@@ -119,6 +121,7 @@ natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
 natamux task tell T-43 'The API field is now userId.'
 natamux task tell --all 'Rebase on the parent branch.'
 natamux task cancel T-43
+natamux task back T-43 'Add tests for the empty list.' --to implement
 ```
 
 - `task create` needs a title. All words after `create` form the title.
@@ -138,6 +141,7 @@ natamux task cancel T-43
 - `task create --start` and `agent start` of a workspace whose setup script still runs print, for example, `codex starts in the terminal of T-0513 when the setup script is done.`
 - `task cancel` of a subtask that other open tasks depend on also prints, for example, `T-0514 waits for T-0513 and will not start: cancel it and create it again without T-0513.` With `--json`, that line is the `next` field.
 - `task tell` and `task cancel` are for an open subtask, from the agent of its parent or from you. A message has at most 4000 characters. The answer `Queued for T-43. Typed at the next idle of its agent.` says that the message is stored, not that the agent read it. In Strict mode, an agent needs the grants `subtask.tell` and `subtask.cancel`. See [Steer a subtask](/docs/guides/delegation/#steer-a-subtask).
+- `task back` is for a done subtask, from the agent of its parent only: you get 403. It answers, for example, `Sent T-43 back to implement. A notice comes when it is done again.` The text has at most 4000 characters. It is refused when the pull request of the subtask is merged, its workspace is removed, a task it depends on is not done, the parent has no place for one more open subtask, or `agents.maxSendBacks` is reached. In Strict mode, the agent needs the grant `subtask.back`.
 - With `--key`, a subtask that was already started is not started again: the command prints its state.
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.
 - `task edit` needs at least one of `--title`, `--description`, `--priority`, `--label` or `--depends-on`.
@@ -262,7 +266,7 @@ natamux workspace create T-42 --base main
 natamux workspace remove T-42 --yes --delete-branch
 ```
 
-`workspace remove` deletes the worktree folder, so it needs `--yes`. The daemon refuses with a conflict error, such as `T-42 has 3 changes that are not committed. Commit or discard them first`, when the worktree has changes that are not committed. The command has no option to discard them: commit or discard the changes, or use `DELETE /tasks/:id/workspace?force=true` (see the [HTTP API](/docs/reference/http-api/#main-endpoints)). `--delete-branch` deletes the branch only when it is merged. A task that works in the project folder (main checkout) is only detached: its terminals end, and the folder, its changes and its branch stay.
+`workspace remove` deletes the worktree folder, so it needs `--yes`. The daemon refuses with a conflict error, such as `T-42 has 3 changes that are not committed. Commit or discard them first`, when the worktree has changes that are not committed. The command has no option to discard them: commit or discard the changes, or use `DELETE /tasks/:id/workspace?force=true` (see the [HTTP API](/docs/reference/http-api/#main-endpoints)). `--delete-branch` deletes the branch only when it is merged. A project's [cleanup script](/docs/concepts/workspaces/#cleanup-script) runs first. The first time it fails, the command prints its last lines and the workspace stays; run the command again to remove it anyway. A task that works in the project folder (main checkout) is only detached: its terminals end, and the folder, its changes and its branch stay.
 
 ## repo trust
 
@@ -271,9 +275,9 @@ natamux repo trust my-app
 natamux repo trust my-app --approve 3f1c…
 ```
 
-A project's commands (stage checks, command stages, path conditions, stage `args` and the setup script) run only after you approve them. See [Approve the project's commands](/docs/guides/project-settings/#approve-the-projects-commands).
+A project's commands (stage checks, command stages, path conditions, stage `args`, the setup script and the cleanup script) run only after you approve them. See [Approve the project's commands](/docs/guides/project-settings/#approve-the-projects-commands).
 
-- Without `--approve`, it prints each command with where it comes from, the setup scripts, and the hash. A project you never approved gets the line `my-app is not trusted yet: Natamux asks once per project.` In Personal mode the approval also covers later changes of the project; Strict mode asks again.
+- Without `--approve`, it prints each command with where it comes from, the setup and cleanup scripts, and the hash. A project you never approved gets the line `my-app is not trusted yet: Natamux asks once per project.` In Personal mode the approval also covers later changes of the project; Strict mode asks again.
 - With `--approve <hash>`, it approves them. The daemon refuses a hash that is no longer current: the commands changed since you read them, so read them again.
 - `--task <id>` reads that task's worktree instead of the project folder.
 - It needs the daemon's own token. The token of a task terminal gets 403.

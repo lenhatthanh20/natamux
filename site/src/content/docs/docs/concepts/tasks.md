@@ -47,7 +47,7 @@ A task is always in one of ten states. When the task has stages, the state descr
 | `done` | The task is finished. | The last stage finishes, or the pull request is merged. |
 | `cancelled` | You stopped the task. | You cancel it from any state except `done` and `cancelled`. |
 
-`done` and `cancelled` are final. A finished task cannot move again. When a task ends, Natamux keeps the last screen of each terminal, then closes them, except one where a program such as a dev server still runs. Its workspace stays until you remove it, see [When a task is finished](/docs/guides/dashboard/#when-a-task-is-finished).
+`done` and `cancelled` are final: a finished task does not move again by itself. Only the agent of a parent task can [send its done subtask back](/docs/guides/delegation/#steer-a-subtask) to a stage. When a task ends, Natamux keeps the last screen of each terminal, then closes them, except one where a program such as a dev server still runs. Its workspace stays until you remove it, see [When a task is finished](/docs/guides/dashboard/#when-a-task-is-finished).
 
 Each state has its own icon in the dashboard. See [Status icons](/docs/guides/status-icons/).
 
@@ -238,7 +238,7 @@ natamux events T-0001
 natamux events T-0001 --json
 ```
 
-Some events only record a fact and change no state, such as `git.committed` and `workspace.created`. `workspace.branch-changed` is one of them: it records that the task now uses another branch, with `{ from, to }`. `agent.policy-blocked` records an agent start that failed because a word would turn off its approvals, with `{ word, source, reason }`. `task.summarized` records the summary of `natamux done --summary`, with `{ summary, stage, cut }`.
+Some events only record a fact and change no state, such as `git.committed` and `workspace.created`. `workspace.branch-changed` is one of them: it records that the task now uses another branch, with `{ from, to }`. `agent.policy-blocked` records an agent start that failed because a word would turn off its approvals, with `{ word, source, reason }`. `task.summarized` records the summary of `natamux done --summary`, with `{ summary, stage, cut }`. `workspace.cleaned` records that the [cleanup script](/docs/concepts/workspaces/#cleanup-script) of a workspace ended well, with the end of its output in `message`.
 
 You can send an event yourself. This is useful for tools that Natamux does not know.
 

@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 69] = [
+const EVENT_SENTENCE: [(&str, &str); 70] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -86,6 +86,7 @@ const EVENT_SENTENCE: [(&str, &str); 69] = [
     ("subtask.started", "Started by the parent"),
     ("notice.unconfirmed", "Notice not confirmed"),
     ("notice.held", "Notice held"),
+    ("workspace.cleaned", "Cleanup script done"),
 ];
 
 /// The name of a path of a branch by its id.
@@ -190,6 +191,7 @@ fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -
         "task.cancelled" if source != "agent" && text("by") == Some("parent") => {
             Some("Cancelled by the parent".into())
         }
+        "stage.reopened" if text("by") == Some("parent") => Some("Sent back by the parent".into()),
         _ => None,
     }
 }
@@ -275,7 +277,10 @@ fn notice_detail(event: &TaskEvent) -> Option<String> {
 }
 
 fn detail_of(event: &TaskEvent) -> Option<String> {
-    if event.kind == "workspace.failed" || event.kind == "workspace.warning" {
+    if matches!(
+        event.kind.as_str(),
+        "workspace.failed" | "workspace.warning" | "workspace.cleaned"
+    ) {
         let message = event.payload.get("message")?.as_str()?;
         return (!message.is_empty()).then(|| message.to_string());
     }

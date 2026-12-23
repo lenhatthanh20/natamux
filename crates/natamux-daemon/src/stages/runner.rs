@@ -367,6 +367,10 @@ impl StageRun {
         stage: &Stage,
         cause: Option<&TaskEvent>,
     ) -> StageResult<()> {
+        // Before the task is read, so a stage never starts on a workspace that is gone by now.
+        if self.held_by_removal(task_id, cause) {
+            return Ok(());
+        }
         let starting = key(task_id, &stage.id);
         if !self.state().starting.insert(starting.clone()) {
             return Ok(());

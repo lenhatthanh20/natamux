@@ -49,6 +49,8 @@ pub enum TerminalError {
     /// The task has no workspace (or no task): `WorkspaceConflictError`, a 409.
     NoWorkspace(String),
     NoTerminal(String),
+    /// The workspace of the task goes now, so no shell starts in it.
+    Removing(String),
     ShellGone {
         task_id: String,
         terminal: String,
@@ -66,6 +68,9 @@ impl fmt::Display for TerminalError {
             TerminalError::NoWorkspace(task_id) => write!(f, "{task_id} has no workspace"),
             TerminalError::NoTerminal(task_id) => {
                 write!(f, "{task_id} has no open terminal. Start the agent first")
+            }
+            TerminalError::Removing(task_id) => {
+                write!(f, "The workspace of {task_id} is being removed")
             }
             TerminalError::ShellGone { task_id, terminal } => {
                 write!(f, "Terminal {terminal} of {task_id} has ended")

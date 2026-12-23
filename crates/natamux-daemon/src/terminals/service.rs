@@ -84,7 +84,7 @@ impl TerminalService {
                 agent_tokens: Arc::default(),
                 output_seen: Mutex::new(HashMap::new()),
                 next_attach: AtomicU64::new(1),
-                starting: Mutex::new(()),
+                starting: Mutex::default(),
                 claimed_size: Mutex::new(None),
                 started: Mutex::new(HashSet::new()),
                 saved_screens: Mutex::new(HashMap::new()),
@@ -449,6 +449,17 @@ impl TerminalService {
     pub fn close(&self, task_id: &str) {
         for terminal in self.list(task_id) {
             self.close_one(task_id, &terminal);
+        }
+    }
+
+    /// From now on no shell of the task starts, or they start again. A start that runs now ends
+    /// first, so a close after this call finds its shell.
+    pub fn refuse_starts(&self, task_id: &str, refuse: bool) {
+        let mut refused = lock(&self.inner.starting);
+        if refuse {
+            refused.insert(task_id.into());
+        } else {
+            refused.remove(task_id);
         }
     }
 

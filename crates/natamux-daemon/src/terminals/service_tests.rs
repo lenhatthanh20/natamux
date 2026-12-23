@@ -84,6 +84,24 @@ fn the_quiet_check_of_a_task_never_waits_for_a_session_of_another_task() {
     assert_eq!(found, Ok(1));
 }
 
+#[test]
+fn a_task_whose_workspace_goes_starts_no_shell_until_that_ended() {
+    let service = service();
+    let _open = attach_one(&service, "1");
+    let size = Size { cols: 80, rows: 24 };
+    service.refuse_starts("T-0001", true);
+
+    let refused = service.run("T-0001", "ls", "2", size);
+    assert_eq!(refused, Err(TerminalError::Removing("T-0001".into())));
+    assert_eq!(service.list("T-0001"), ["1"]);
+    // The shells that run and other tasks go on.
+    service.run("T-0001", "ls", "1", size).unwrap();
+    service.run("T-0002", "ls", "1", size).unwrap();
+
+    service.refuse_starts("T-0001", false);
+    service.run("T-0001", "ls", "2", size).unwrap();
+}
+
 struct TempDir(std::path::PathBuf);
 
 impl Drop for TempDir {

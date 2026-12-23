@@ -7,7 +7,7 @@ use natamux_proto::tasks::task::TaskState;
 use serde_json::Value;
 
 use crate::events::moves::{Move, MoveTo, lane_of, move_of, payload_string, with_paths};
-use crate::events::reopen::{reopen, reopen_target, sends_back};
+use crate::events::reopen::{reopen, reopen_target, sends_back, sends_back_done};
 use crate::stages::position::{
     StagePosition, combined_state, enter_step, get, step_index, taken_stages, with,
 };
@@ -354,7 +354,7 @@ pub fn apply_task_event(
     if event.kind == "state.overridden" {
         return override_state(position, event, steps, step.as_ref());
     }
-    if is_terminal_state(position.state) {
+    if is_terminal_state(position.state) && !sends_back_done(position, event) {
         return keep(position, false);
     }
     if event.kind == "task.cancelled" {

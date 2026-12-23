@@ -149,3 +149,19 @@ async fn a_squash_merge_whose_branch_is_gone_on_github_counts_up_to_the_merged_c
     let branches = run_git(&d.repo(), &["branch", "--list"]);
     assert_eq!(branches.lines().count(), 2, "{branches}");
 }
+
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cleanup_script_that_fails_keeps_the_workspace_for_one_run() {
+    let d = git_daemon("remove-merged-cleanup").await;
+    crate::remove_cleanup::approved_script(&d, "exit 3\n");
+    let (id, workspace) = merged_task(&d, "Has a site").await;
+    let later = now_ms() + 15 * DAY_MS;
+
+    let report = run(&d, 14, later).await;
+    assert!(why(&report, &id).contains("exit code 3"), "{report:?}");
+    assert!(workspace.exists());
+
+    assert_eq!(run(&d, 14, later).await.removed, [id]);
+    assert!(!workspace.exists());
+}

@@ -294,7 +294,7 @@ fn script_box(
 }
 
 impl RepoTrustDialog {
-    /// The commands, then the setup scripts, then the agent config files, in one card.
+    /// The commands, then the setup and cleanup scripts, then the agent config files, in one card.
     fn commands(&self, cx: &App) -> SettingsCard {
         let mut card = SettingsCard::new(SeparatorInset::Text);
         if nothing_listed(&self.view) {
@@ -308,7 +308,7 @@ impl RepoTrustDialog {
             card = card.child(command_row(command, cx));
         }
         for (index, script) in self.view.setup.iter().enumerate() {
-            card = card.child(script_box("Setup script", index, script, cx));
+            card = card.child(script_box(script.kind(), index, script, cx));
         }
         for (index, file) in self.view.agent_files.iter().enumerate() {
             card = card.child(script_box("Agent config file", index, file, cx));

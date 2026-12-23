@@ -219,3 +219,20 @@ fn a_program_that_is_no_agent_holds_the_plan_until_it_ends() {
     assert!(check(&f, &task.id));
     assert!(script_has(&f, &task.id, "1", "--resume 's-1'"));
 }
+
+#[test]
+fn a_removal_of_the_workspace_that_is_refused_keeps_the_plan() {
+    let f = Fixture::new();
+    let (task, _) = at_limit(&f);
+    assert!(plan(&f, &task.id, true));
+    f.advance(TO_RESUME);
+    let run = &f.runner.run;
+
+    run.hold_starts(&task.id, true);
+    f.terminals.close(&task.id);
+    assert!(!check(&f, &task.id));
+
+    run.hold_starts(&task.id, false);
+    f.settle();
+    assert!(check(&f, &task.id));
+}

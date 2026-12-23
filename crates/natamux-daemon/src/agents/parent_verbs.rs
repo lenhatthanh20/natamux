@@ -1,12 +1,16 @@
-//! What a parent's agent, or the owner, does with an open subtask besides its start
-//! (docs/design-delegation.md, section 6.7): send it a message, cancel it. Each action is an event
-//! in the subtask's log that says who did it.
+//! What a parent's agent, or the owner, does with a subtask besides its start
+//! (docs/design-delegation.md, section 6.7): send it a message, cancel it, send a done one back.
+//! Each action is an event in the subtask's log that says who did it.
 
-use natamux_proto::tasks::task::Task;
+use std::path::Path;
+
+use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::notice_messages::MESSAGED;
 use serde_json::{Value, json};
 
 use crate::agents::question_rules::{MAX_ANSWER, QuestionError, checked};
+use crate::stages::errors::{StageError, StageResult};
+use crate::stages::run::StageRun;
 use crate::tasks::errors::{TaskError, TaskResult};
 use crate::tasks::service::TaskService;
 
@@ -92,6 +96,50 @@ pub fn cancel(tasks: &TaskService, id: &str, parent: Option<&str>) -> TaskResult
         return Err(TaskError::Conflict(format!("{id} could not be cancelled")));
     }
     Ok(applied.task)
+}
+
+/// `POST /tasks/:id/back`: the agent of `parent` sends its done subtask back to the stage `to`. The
+/// subtask is open again, so it needs a place among the open ones.
+pub fn send_back(
+    run: &StageRun,
+    id: &str,
+    to: &str,
+    text: &str,
+    parent: &str,
+) -> StageResult<Task> {
+    let text = checked(text, "text", MAX_ANSWER);
+    let text = text.map_err(|error| StageError::Input(error.to_string()))?;
+    let tasks = &run.options.tasks;
+    let task = tasks.get_task(id)?;
+    check_can_go_back(&task)?;
+    check_open(&tasks.get_task(parent)?)?;
+    tasks.with(|store| store.check_parent(parent).map(drop))?;
+    // The stage would wait for them and start later without the text.
+    let waiting = tasks.blockers(&task)?.waiting_on;
+    if !waiting.is_empty() {
+        let on = waiting.join(", ");
+        let message = format!("{id} waits for {on} to be done. Send it back after that");
+        return Err(StageError::Action(message));
+    }
+    run.send_back_done(&task, to, &text, parent)
+}
+
+/// New commits after the merge would reach nobody, and without its worktree there is no place to
+/// work in.
+fn check_can_go_back(task: &Task) -> TaskResult<()> {
+    let id = &task.id;
+    let status = task.pr_status.as_ref();
+    let folder = task.workspace.as_deref();
+    let why = if task.state != TaskState::Done {
+        format!("{id} is {}, not done", task.state.name())
+    } else if status.is_some_and(|status| status.state == "merged") {
+        format!("The pull request of {id} is merged. Make a new subtask for the changes")
+    } else if !folder.is_some_and(|folder| Path::new(folder).is_dir()) {
+        format!("The workspace of {id} is gone. Make a new subtask for the changes")
+    } else {
+        return Ok(());
+    };
+    Err(TaskError::Conflict(why))
 }
 
 /// Logs that the parent's agent started the agent of the subtask, for the first time or again.

@@ -252,3 +252,33 @@ async fn the_parent_starts_a_failed_subtask_again() {
         json!({ "agent": "claude-code", "by": "parent", "from": "T-0001" })
     );
 }
+
+/// `natamux task back` through the route: the agent works in the same workspace again.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_parent_sends_a_done_subtask_back() {
+    let d = git_daemon("subtask-back").await;
+    with_subtask(&d).await;
+    d.start_runner();
+    let (status, answer) = start_child(&d).await;
+    assert_eq!(status, 200, "{answer}");
+    settle(&d);
+    let workspace = answer["task"]["workspace"].clone();
+    let payload = json!({ "to": "done", "stage": "implement" });
+    let done = json!({ "source": "human", "type": "state.overridden", "payload": payload });
+    let (_, answer) = d.post("/tasks/T-0002/events", &done).await;
+    assert_eq!(answer["task"]["state"], "done", "{answer}");
+    settle(&d);
+
+    let parent = d.agent_token("T-0001");
+    let body = json!({ "to": "implement", "text": "Add tests" });
+    let (status, answer) = d
+        .send(Method::POST, "/tasks/T-0002/back", Some(&parent), &body)
+        .await;
+
+    assert_eq!(status, 200, "{answer}");
+    settle(&d);
+    let child = task(&d, "T-0002").await;
+    assert_eq!(child["stage"], "implement", "{child}");
+    assert_eq!(child["state"], "running", "{child}");
+    assert_eq!(child["workspace"], workspace);
+}

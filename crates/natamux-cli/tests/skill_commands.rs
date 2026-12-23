@@ -127,6 +127,7 @@ fn every_command_in_the_skill_parses() {
         "--to-owner",
         "tell",
         "cancel",
+        "back",
     ] {
         assert!(
             commands.iter().flatten().any(|said| said == word),

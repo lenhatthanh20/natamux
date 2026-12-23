@@ -25,7 +25,7 @@ pub const MINIMUM: [AgentAction; 14] = [
 ];
 
 /// What `agentApi.grants` may add by name.
-pub const OPT_IN: [AgentAction; 14] = [
+pub const OPT_IN: [AgentAction; 15] = [
     GitPushOwn,
     PrCreateOwn,
     IssueCreateOwn,
@@ -40,6 +40,7 @@ pub const OPT_IN: [AgentAction; 14] = [
     SubtaskStart,
     SubtaskTell,
     SubtaskCancel,
+    SubtaskBack,
 ];
 
 pub struct AgentGrants {

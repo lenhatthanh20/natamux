@@ -272,11 +272,15 @@ mod tests {
         assert!(!may(Method::POST, "/tasks/T-1/fan-out"));
     }
 
-    /// Only the parent tells or cancels, never the subtask itself, and in Strict mode each needs
-    /// its own grant.
+    /// Only the parent tells, cancels or sends back, never the subtask itself, and in Strict mode
+    /// each needs its own grant.
     #[test]
-    fn tells_and_cancels_a_direct_subtask_only() {
-        for (verb, grant) in [("tell", "subtask.tell"), ("cancel", "subtask.cancel")] {
+    fn acts_on_a_direct_subtask_only() {
+        for (verb, grant) in [
+            ("tell", "subtask.tell"),
+            ("cancel", "subtask.cancel"),
+            ("back", "subtask.back"),
+        ] {
             let path = |id: &str| format!("/tasks/{id}/{verb}");
             assert!(may(Method::POST, &path("T-2")), "{verb}");
             assert!(!may(Method::POST, &path("T-1")), "{verb}");

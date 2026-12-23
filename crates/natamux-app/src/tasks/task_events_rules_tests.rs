@@ -219,18 +219,15 @@ fn keeps_a_send_back_by_ci_apart_from_one_by_a_person() {
 }
 
 #[test]
-fn says_why_a_workspace_could_not_be_made() {
-    let failed = stored(
-        1,
-        "workspace.failed",
-        "system",
-        true,
-        json!({"message": "index.lock exists"}),
-    );
-    assert_eq!(
-        group(&[failed])[0].detail.as_deref(),
-        Some("index.lock exists")
-    );
+fn says_why_a_workspace_could_not_be_made_and_what_its_cleanup_printed() {
+    for kind in ["workspace.failed", "workspace.cleaned"] {
+        let payload = json!({"message": "index.lock exists"});
+        let event = stored(1, kind, "system", true, payload);
+        assert_eq!(
+            group(&[event])[0].detail.as_deref(),
+            Some("index.lock exists")
+        );
+    }
 }
 
 #[test]
@@ -440,6 +437,8 @@ fn says_what_a_parent_did_with_its_subtask() {
     let own = payload(json!({"by": "parent"}));
     let own = describe_event("task.cancelled", "agent", &own, &PathNames::new());
     assert_eq!(own, "Cancelled");
+    let back = json!({"to": "implement", "by": "parent", "from": "T-1", "byAgent": true});
+    assert_eq!(describe("stage.reopened", back), "Sent back by the parent");
     let started = json!({"by": "parent", "from": "T-1", "agent": "codex"});
     assert_eq!(
         describe("subtask.started", started),

@@ -84,6 +84,13 @@ pub fn run_once(state: &AppState, days: u32, now_ms: i64) -> MergedReport {
     report
 }
 
+/// Only the first line of the reason: the output of a cleanup script follows it, and a support
+/// bundle holds this log.
+fn kept_line(id: &str, reason: &str) -> String {
+    let reason = redact_text(reason.lines().next().unwrap_or_default());
+    format!("Kept the workspace of {id}, whose pull request is merged: {reason}")
+}
+
 pub fn start(state: &Arc<AppState>) {
     every_day(state, "remove-merged", |state| {
         let days = data_in(&state.data_dir).remove_merged_days;
@@ -92,8 +99,23 @@ pub fn start(state: &Arc<AppState>) {
             eprintln!("Removed the workspace of {id}: merged and not changed for {days} days.");
         }
         for (id, reason) in &report.kept {
-            let reason = redact_text(reason);
-            eprintln!("Kept the workspace of {id}, whose pull request is merged: {reason}");
+            eprintln!("{}", kept_line(id, reason));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_line_of_a_kept_workspace_leaves_out_the_output_of_the_script() {
+        let refused = "The cleanup script of T-0001 failed with exit code 3. The workspace stays \
+                       for now.\n/Users/me/secret-host.test\nno docker";
+        assert_eq!(
+            kept_line("T-0001", refused),
+            "Kept the workspace of T-0001, whose pull request is merged: The cleanup script of \
+             T-0001 failed with exit code 3. The workspace stays for now."
+        );
+    }
 }
