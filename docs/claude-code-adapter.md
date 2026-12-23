@@ -95,7 +95,7 @@ The text waits while the terminal is not free, see "When Natamux types to an age
 
 What each path does then:
 
-- **A stage prompt, the result of failed checks, Resume** (`stages/typing.rs`) wait and look again. After 60 s behind a menu or unsent text, the stage goes to `needs-input` (`agent.asked`, reason `prompt-not-sent`, the text in `unsentPrompt`), and the next **Resume** types that text.
+- **A stage prompt, the result of failed checks, Resume** (`stages/typing.rs`) wait and look again. After 60 s behind a menu or unsent text, the stage goes to `needs-input` (`agent.asked`, reason `prompt-not-sent`, the text in `unsentPrompt`), and the next **Resume** types that text. A stage that waits for the person or failed already refuses that event, but its text counts all the same. When Natamux stops while a text waits, the stage asks at once, so **Resume** types it after the restart. Only a crash loses it.
 - **At the menu of a plan limit** these and the prompt of `natamux agent start` end the agent and start it again on its session with the text.
 - **A click of a person** on **Resume** or **Send back** is refused with a 409 that says why, when the text could not go in: unsent text, and for a send back also a dialog. Drafts of review comments stay drafts.
 - **Review comments** are refused at a dialog, unsent text, and while an agent that Natamux started still loads. A phone reply is the answer to a dialog, so it goes in there.

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use natamux_daemon::agents::hook_service::{HookOptions, HookService};
 use natamux_daemon::shared::scheduler::Scheduler;
 use natamux_daemon::stages::act::StageActionInput;
+use natamux_daemon::stages::cut_turns::CUT_PROMPT;
 use natamux_daemon::stages::launcher::GO_ON_PROMPT;
 use natamux_proto::stages::schema::{Gate, Stage, StageKind};
 use natamux_proto::tasks::task::TaskState;
@@ -15,7 +16,8 @@ use natamux_stages::checks::Ran;
 use serde_json::{Value, json};
 
 use crate::context::{act_to, payloads_of, report, set_stages};
-use crate::resume_helpers::{resume, script_has};
+use crate::resume_helpers::{last_pty, resume, script_has};
+use crate::shells_come_back::{restart, shell};
 use crate::{FakePty, Fixture, expect_submitted};
 
 const PASTE: &str = "\x1b[200~";
@@ -206,6 +208,73 @@ fn a_stage_prompt_waits_for_unsent_text_then_asks_and_goes_in_with_resume() {
     at.wait(A_WHILE);
     assert_eq!(at.pasted(STAGE_PROMPT), 1);
     assert_eq!(at.pasted(GO_ON_PROMPT), 1);
+
+    // The agent got the prompt, so a Resume at its dialog types nothing and has no reason to fail.
+    at.hook("UserPromptSubmit", json!({ "prompt": GO_ON_PROMPT }));
+    at.hook("PermissionRequest", json!({ "tool_name": "Bash" }));
+    assert_eq!(at.state(), TaskState::NeedsInput);
+    let run = &at.f.runner.run;
+    run.refuse_held_resume(&at.id, Some("implement"), None)
+        .unwrap();
+}
+
+/// Regression test: the stage waited for the owner already, so its question about the prompt was
+/// refused, and Resume started the agent again with no prompt.
+#[test]
+fn resume_types_a_stage_prompt_that_was_not_sent_while_the_stage_waited_already() {
+    let at = at_work_on("spec");
+    at.hook("PermissionRequest", json!({ "tool_name": "Bash" }));
+    at.approve();
+    at.hook("PermissionRequest", json!({ "tool_name": "Read" }));
+    assert_eq!(at.state(), TaskState::NeedsInput);
+
+    at.f.terminals.close(&at.id);
+    at.wait(4);
+    let stored = at.f.tasks.list_events(&at.id).unwrap().pop().unwrap();
+    assert_eq!(stored.event.payload["reason"], "prompt-not-sent");
+    assert!(!stored.accepted);
+
+    resume(&at.f, &at.id, json!({ "stage": "implement" }));
+    assert_eq!(at.state(), TaskState::Running);
+    assert!(script_has(&at.f, &at.id, "1", "--resume 's-1'"));
+    assert!(script_has(&at.f, &at.id, "1", STAGE_PROMPT));
+}
+
+/// Regression test: a text that waits lived in memory only. After a restart, Resume told the agent
+/// to go on with the stage before.
+#[test]
+fn a_stage_prompt_that_waits_outlives_a_restart_and_keeps_its_slot() {
+    let mut at = at_work_on("spec");
+    at.hook("Stop", json!({}));
+    at.owner_types("half a sen");
+    at.approve();
+    at.f.settings.lock().unwrap().agents.max_running_agents = Some(1);
+    let other = at.f.implementing("implement").id;
+    let other_waits = |f: &Fixture| f.task(&other).waits_for_slot();
+    assert!(other_waits(&at.f));
+
+    at.f.runner.run.tell_held_lines();
+    at.f.settle();
+    assert_eq!(at.state(), TaskState::NeedsInput);
+    assert!(other_waits(&at.f));
+
+    let shells = [shell("1", Some("claude-code"), Some("s-1"))];
+    restart(&mut at.f, &at.id, &shells);
+    at.f.runner.run.resume_agents();
+    at.f.settle();
+    at.pty = last_pty(&at.f);
+    at.pty.set_program(Some("node"));
+    at.wait(10);
+    assert_eq!(at.state(), TaskState::NeedsInput);
+    assert!(script_has(&at.f, &at.id, "1", "--resume 's-1'"));
+    assert!(payloads_of(&at.f, &at.id, "agent.interrupted").is_empty());
+    assert!(other_waits(&at.f));
+
+    resume(&at.f, &at.id, json!({ "stage": "implement" }));
+    at.wait(A_WHILE);
+    expect_submitted(&at.pty, STAGE_PROMPT);
+    assert_eq!(at.pasted(CUT_PROMPT), 0);
+    assert!(other_waits(&at.f));
 }
 
 /// Regression test: the Enter of the prompt gave the permission.

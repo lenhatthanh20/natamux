@@ -484,6 +484,7 @@ impl Daemon {
         self.state.idle_pause.stop();
         self.state.agent_gone.stop();
         self.state.stages.run.forget_setups();
+        self.state.stages.run.tell_held_lines();
         self.state.questions.stop();
         self.state.notices.stop();
         self.state.mobile.stop();

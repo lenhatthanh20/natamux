@@ -587,7 +587,8 @@ stages are `running`. A context stage with a skill or an MCP server counts and w
 - Idle agents do not count: a parent that ended its turn to wait for its subtasks would hold the
   slot that they need, for ever.
 - A stage whose turn a restart cut counts while its agent is back (`needs-input`): it goes on with
-  the owner's Resume, which takes no slot.
+  the owner's Resume, which takes no slot. So does a stage whose prompt could not be typed
+  (`prompt-not-sent`).
 - The stage stays `ready`, and its log says why once per wait (`workspace.warning`, `agent-slot`).
   It starts by itself, the lowest task id first, with the agent a person picked and the reason of a
   send back. All of it is read from the log entry, so it holds over a restart too.

@@ -3,7 +3,7 @@
 //! and when nothing frees the terminal in time the stage asks the owner, who gets it typed with
 //! Resume.
 
-use natamux_proto::events::task_event::StoredEvent;
+use natamux_proto::events::task_event::{StoredEvent, TaskEvent};
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::lane_state;
 use serde_json::{Value, json};
@@ -199,6 +199,26 @@ impl StageRun {
         }
     }
 
+    /// The daemon stops, and a text that waits lives in memory only. The question keeps it for the
+    /// Resume after the restart. A go-on text is not kept: the restart cuts that turn, and its
+    /// Resume has a text of its own.
+    pub fn tell_held_lines(&self) {
+        let lines = std::mem::take(&mut self.state().held_lines);
+        for (shell, line) in lines {
+            if let Some((task_id, terminal)) = shell.split_once('/')
+                && !line.go_on
+                && self.lane_of_line(task_id, terminal, &line).is_some()
+            {
+                self.tell_not_sent(task_id, terminal, &line, "Natamux stopped first");
+            }
+        }
+    }
+
+    /// Whether the next Resume of a stage types a text that the owner was asked about.
+    pub(super) fn is_owed(&self, task_id: &str, stage_id: &str) -> bool {
+        owed_in(&self.events(task_id), stage_id, false).is_some()
+    }
+
     /// The text that the agent of a stage still has to get, for the Resume at hand: one that waits
     /// for the terminal now, or one that the owner was asked about.
     pub(super) fn owed_text(
@@ -212,7 +232,7 @@ impl StageRun {
             .filter(|line| !line.go_on && line.stage == stage_id)
             .filter(|line| line.round == self.last_start(task_id, stage_id).seq)
             .map(|line| line.text)
-            .or_else(|| owed_in(&self.events(task_id), stage_id))
+            .or_else(|| owed_in(&self.events(task_id), stage_id, true))
     }
 
     /// An agent at the menu of its plan limit gets no text: a line of it can cost money. Its shell
@@ -286,7 +306,7 @@ impl StageRun {
                 TaskState::Idle | TaskState::NeedsInput | TaskState::Failed
             );
             let types = || {
-                owed_in(&self.events(task_id), &stage.id).is_some()
+                self.is_owed(task_id, &stage.id)
                     || self.cut_prompt(task_id, &stage.id).is_some()
                     || self.ended_turn(task_id, &stage.id)
             };
@@ -309,12 +329,15 @@ fn not_sent(task_id: &str, hold: Hold) -> StageError {
     ))
 }
 
-/// The text of the newest `PROMPT_NOT_SENT` of this round of a stage. None once a Resume before the
-/// one at hand got it.
-fn owed_in(events: &[StoredEvent], stage_id: &str) -> Option<String> {
-    let mut resumed = false;
-    let newest_first = events.iter().rev().filter(|stored| stored.accepted);
-    for event in newest_first.map(|stored| &stored.event) {
+/// The text of the newest `PROMPT_NOT_SENT` of this round of a stage. None once a Resume got it.
+/// `resuming`: the Resume at hand is in the log already, and does not count. A stage that waits for
+/// the owner or failed refuses the question, but its text is owed all the same.
+fn owed_in(events: &[StoredEvent], stage_id: &str, resuming: bool) -> Option<String> {
+    let mut resumed = !resuming;
+    let not_sent = |event: &TaskEvent| payload_text(event, "reason") == Some(PROMPT_NOT_SENT);
+    let newest_first = events.iter().rev();
+    let told = newest_first.filter(|stored| stored.accepted || not_sent(&stored.event));
+    for event in told.map(|stored| &stored.event) {
         if of_other_stage(event, stage_id) {
             continue;
         }
@@ -326,7 +349,7 @@ fn owed_in(events: &[StoredEvent], stage_id: &str) -> Option<String> {
                 }
                 resumed = true;
             }
-            "agent.asked" if payload_text(event, "reason") == Some(PROMPT_NOT_SENT) => {
+            "agent.asked" if not_sent(event) => {
                 let text = event.payload.get(UNSENT_TEXT).and_then(Value::as_str);
                 return text.map(String::from);
             }

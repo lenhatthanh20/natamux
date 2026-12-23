@@ -139,9 +139,9 @@ impl StageRun {
         Ok(None)
     }
 
-    /// The stages of all tasks that an agent works on now. One whose turn a restart cut keeps its
-    /// slot while its agent is back: else a waiting stage takes it, and the Resume of the owner
-    /// brings one agent too many.
+    /// The stages of all tasks that an agent works on now. One whose agent only needs the Resume of
+    /// the owner keeps its slot: else a waiting stage takes it, and that Resume brings one agent
+    /// too many.
     fn lanes_at_work(&self) -> HashSet<String> {
         let mut lanes = HashSet::new();
         for task in self.all_tasks() {
@@ -154,7 +154,7 @@ impl StageRun {
             for stage in step.stages() {
                 let works = match lane_state(&task, &step, &stage.id) {
                     TaskState::Running => true,
-                    TaskState::NeedsInput => self.is_cut(&task, &stage.id),
+                    TaskState::NeedsInput => self.needs_resume(&task, &stage.id),
                     _ => false,
                 };
                 if works && self.has_agent(&task, stage) {
@@ -165,9 +165,10 @@ impl StageRun {
         lanes
     }
 
-    /// A restart cut the turn of the stage, and its agent waits for the Resume.
-    fn is_cut(&self, task: &Task, stage_id: &str) -> bool {
-        self.cut_prompt(&task.id, stage_id).is_some()
+    /// The agent of the stage waits for the Resume: a restart cut its turn, or its prompt could not
+    /// be typed.
+    fn needs_resume(&self, task: &Task, stage_id: &str) -> bool {
+        (self.cut_prompt(&task.id, stage_id).is_some() || self.is_owed(&task.id, stage_id))
             && self
                 .terminal_of(task, stage_id)
                 .is_ok_and(|terminal| self.agent_runs(&task.id, &terminal))

@@ -165,7 +165,7 @@ Natamux remembers the terminals of each task that is not done or cancelled. Afte
 
 - The agent of a running, idle, waiting or in-review stage starts again at once, as in [Type to the agent](#type-to-the-agent).
 - Every other terminal comes back with the same name when you open its task, or when the **Agents** view shows its Terminal 1. Until then nothing runs in it, so the start stays fast.
-- An agent comes back on its last conversation, with no new prompt, and waits for you. The task keeps its state, except when the restart cut a turn: then it goes to **Needs input**.
+- An agent comes back on its last conversation, with no new prompt, and waits for you. The task keeps its state, except when the restart cut a turn, or came before a waiting prompt was typed: then it goes to **Needs input**.
 - A plain terminal, and a terminal whose agent never named its conversation, come back as a plain terminal in the workspace folder.
 - A terminal you closed, or that a stage closed with `endShell`, does not come back. A terminal whose agent you quit comes back as a plain terminal.
 
