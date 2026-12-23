@@ -19,7 +19,7 @@ use super::hook_activity::{Activities, changes_files, is_before_tool};
 pub use super::hook_stages::{Lane, NoStages, StageLookup};
 use super::hook_stages::{MenuShells, shell_state_of};
 use super::hook_turns::Turns;
-use super::hook_usage::{TurnStage, UsageStages};
+use super::hook_usage::{TurnStage, UsageStages, reads_usage};
 use super::hook_waits::wait_at_end;
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::tasks::errors::TaskError;
@@ -40,11 +40,6 @@ impl HookResult {
             applied: Vec::new(),
         }
     }
-}
-
-/// The signals after which the session's file holds the usage of a whole model call.
-fn reads_usage(signal: Signal) -> bool {
-    signal.ends_turn() || matches!(signal, Signal::Failed | Signal::Asking)
 }
 
 pub type SessionSeen = Arc<dyn Fn(&str, &str, &str, &str) + Send + Sync>;
@@ -314,6 +309,10 @@ impl HookService {
         }
         let shell = terminal.unwrap_or(MAIN_TERMINAL);
         let pause_signal = self.state().turns.note(&task.id, shell, agent, &mut hook);
+        let text_back = self.state().turns.text_back(&task.id, shell, agent, &hook);
+        if let (Some(terminal), Some(back)) = (terminal, text_back) {
+            self.stages.note_text_back(&task.id, terminal, back);
+        }
         let noted = self.state().activities.note(&task.id, shell, &hook);
         self.publish_activity(&task.id, noted);
         let session = hook.details.get("sessionId").and_then(Value::as_str);

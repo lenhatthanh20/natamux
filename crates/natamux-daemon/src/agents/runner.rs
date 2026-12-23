@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use natamux_agents::claude_version::knows_interrupt;
+use natamux_agents::claude_version::{all_know_interrupt, knows_interrupt};
 use natamux_agents::custom::{agent_kind, custom_agent};
 use natamux_agents::hook_files::{WorkspaceHooks, prepare_workspace};
 use natamux_agents::launch::{
@@ -119,7 +119,7 @@ pub struct AgentRunnerOptions {
     /// Gemini CLI settings with its hooks. Default: next to Claude's.
     pub gemini_settings_path: Option<PathBuf>,
     /// The hook files that only the daemon writes into the workspace. `interrupt` is told at
-    /// each start, by the Claude Code that starts.
+    /// each start, see `hooks_for`.
     pub workspace_hooks: WorkspaceHooks,
     /// The command of each agent (NATAMUX_<AGENT>_COMMAND), and words to add to its command line
     /// (NATAMUX_<AGENT>_ARGS), such as --model sonnet for Claude Code.
@@ -350,13 +350,18 @@ impl AgentRunner {
         Ok(auto_mode)
     }
 
+    /// The hooks for the worktree's file, the same as each shell writes there
+    /// (`with_hook_files`), and whether the Claude Code that starts knows the `Interrupt` hook.
     /// Read at each start: Claude Code updates itself while the daemon runs.
-    fn hooks_for(&self, kind: &str, program: &str) -> WorkspaceHooks {
+    fn hooks_for(&self, kind: &str, program: &str) -> (WorkspaceHooks, bool) {
         let hooks = self.options.workspace_hooks;
-        WorkspaceHooks {
-            interrupt: hooks.claude_code && kind == "claude-code" && knows_interrupt(program),
+        let knows = hooks.claude_code && kind == "claude-code" && knows_interrupt(program);
+        let configured = self.programs.get("claude-code").map(String::as_str);
+        let file = WorkspaceHooks {
+            interrupt: knows && all_know_interrupt(configured, knows_interrupt),
             ..hooks
-        }
+        };
+        (file, knows)
     }
 
     /// The command line of a start, with the agent's hook file and trust in place first, and
@@ -388,8 +393,8 @@ impl AgentRunner {
             stage_words.as_deref(),
         ];
         let auto_mode = self.checked_mode(task, &kind, gate, words)?;
-        let hooks = self.hooks_for(&kind, &program);
-        let claude_settings = settings_for(&self.options.claude_settings_path, hooks.interrupt);
+        let (hooks, knows) = self.hooks_for(&kind, &program);
+        let claude_settings = settings_for(&self.options.claude_settings_path, knows);
         let mut workspace_hooks = false;
         if let Some(workspace) = &task.workspace {
             workspace_hooks = prepare_workspace(&kind, Path::new(workspace), hooks);

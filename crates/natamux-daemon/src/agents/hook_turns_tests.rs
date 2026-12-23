@@ -175,3 +175,27 @@ fn an_interrupt_of_claude_code_ends_the_turn_and_keeps_the_shell() {
     let (pause, _) = note_of("codex", &mut turns, Signal::TurnEnded, interrupt);
     assert_eq!(pause, Signal::TurnEnded);
 }
+
+/// Only a prompt that the user sent empties the input box that Esc filled again.
+#[test]
+fn tells_when_a_stopped_prompt_is_back_in_the_input_box() {
+    let mut turns = Turns::default();
+    let mut after = |agent: &str, signal: Signal, details: Value| {
+        let mut hook = hook(signal, details);
+        turns.note("T-1", "1", agent, &mut hook);
+        turns.text_back("T-1", "1", agent, &hook)
+    };
+    let claude = "claude-code";
+    let interrupt = json!({ "hook": "Interrupt" });
+    let prompt = json!({ PROMPT_HEAD_KEY: "go on" });
+
+    assert_eq!(after(claude, Signal::Prompt, prompt.clone()), Some(false));
+    assert_eq!(after(claude, Signal::Activity, json!({})), None);
+    let stopped = after(claude, Signal::TurnEnded, interrupt.clone());
+    assert_eq!(stopped, Some(true));
+    let woken = json!({ WAKE_KEY: BACKGROUND });
+    assert_eq!(after(claude, Signal::Prompt, woken), None);
+    assert_eq!(after(claude, Signal::TurnEnded, json!({})), None);
+    assert_eq!(after(claude, Signal::Prompt, prompt), Some(false));
+    assert_eq!(after("codex", Signal::TurnEnded, interrupt), None);
+}

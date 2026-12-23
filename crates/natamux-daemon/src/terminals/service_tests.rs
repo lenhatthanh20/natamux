@@ -439,6 +439,30 @@ fn the_owners_unsent_text_counts_as_a_draft() {
     assert!(!service.has_draft("T-0001", "2"));
 }
 
+// Esc can put the stopped prompt back into the input box of Claude Code, and no key shows it.
+#[test]
+fn a_prompt_put_back_counts_as_a_draft_until_the_line_is_empty() {
+    let service = service();
+    let _detach = attach_one(&service, "1");
+    for keys in ["\r", "\x03", "\x15"] {
+        service.note_text_back("T-0001", "1", true);
+        assert!(service.has_draft("T-0001", "1"));
+        // An edit, a focus report and a line that Natamux types leave the rest of it there.
+        service.input("T-0001", "1", None, "k\x7f\x7f\x1b[I");
+        service.paste("T-0001", "a notice", "1").unwrap();
+        assert!(service.has_draft("T-0001", "1"));
+        service.input("T-0001", "1", None, keys);
+        assert!(!service.has_draft("T-0001", "1"), "{keys:?}");
+    }
+    service.note_text_back("T-0001", "1", true);
+    service.input("T-0001", "1", None, "k");
+    // The next prompt went out. The owner's own key stays a draft.
+    service.note_text_back("T-0001", "1", false);
+    assert!(service.has_draft("T-0001", "1"));
+    service.input("T-0001", "1", None, "\x7f");
+    assert!(!service.has_draft("T-0001", "1"));
+}
+
 // T-0510 M9: an agent that starts again in a new shell (a daemon restart) drops keys typed while
 // it loads, so typed text waits for the shell's age and quiet output, at most 30 s.
 #[test]

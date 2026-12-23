@@ -56,6 +56,9 @@ pub trait StageLookup: Send + Sync {
     fn report_of(&self, _task_id: &str, _terminal: &str) -> Option<String> {
         None
     }
+    /// See `TerminalService::note_text_back`. Told before the task moves, so nothing is typed
+    /// onto that text.
+    fn note_text_back(&self, _task_id: &str, _terminal: &str, _back: bool) {}
 }
 
 impl StageLookup for StageRunner {
@@ -71,6 +74,11 @@ impl StageLookup for StageRunner {
 
     fn report_of(&self, task_id: &str, terminal: &str) -> Option<String> {
         self.run.report_of(task_id, terminal)
+    }
+
+    fn note_text_back(&self, task_id: &str, terminal: &str, back: bool) {
+        let terminals = &self.run.options.terminals;
+        terminals.note_text_back(task_id, terminal, back);
     }
 }
 

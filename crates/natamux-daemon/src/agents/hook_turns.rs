@@ -110,6 +110,24 @@ impl Turns {
         }
     }
 
+    /// What a hook tells of the text in the agent's input box, once `note` saw it. True: Claude
+    /// Code ended the turn on Esc, and puts the prompt back when no answer came yet. False: the
+    /// user sent a prompt. A prompt of background work leaves the box as it is.
+    pub(super) fn text_back(
+        &self,
+        task_id: &str,
+        terminal: &str,
+        agent: &str,
+        hook: &NormalizedHook,
+    ) -> Option<bool> {
+        if is_claude_interrupt(agent, hook) {
+            return Some(true);
+        }
+        let turn = self.0.get(&format!("{task_id}/{terminal}"));
+        let sent = hook.signal == Signal::Prompt && turn.is_some_and(|turn| turn.prompted);
+        sent.then_some(false)
+    }
+
     /// The shell ended: the next agent there starts with no turn behind it.
     pub(super) fn forget(&mut self, task_id: &str, terminal: &str) {
         self.0.remove(&format!("{task_id}/{terminal}"));

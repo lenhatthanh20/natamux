@@ -3,6 +3,7 @@
 
 use std::sync::Mutex;
 
+use natamux_agents::hook_files::prepare_workspace;
 use natamux_git::test_support::TempDir;
 use natamux_pty::{Pty, PtyEvents};
 
@@ -72,6 +73,39 @@ fn off_passes_the_shell_through_unchanged() {
     let seen = seen.lock().unwrap();
     assert!(seen[0].isolation.is_none());
     assert!(seen[0].env.contains_key("SSH_AUTH_SOCK"));
+}
+
+/// Regression: the shell of a stage wrote the file again, by the answer of the `claude` on the
+/// PATH, before the older Claude Code of the launch read it. That one then opened a dialog.
+#[test]
+fn a_shell_start_names_no_hook_that_the_configured_claude_code_does_not_know() {
+    let old = "/opt/tools/claude";
+    let named_for = |configured: Option<&'static str>| {
+        let root = TempDir::new("iso-hooks");
+        let worktree = root.path().join("wt");
+        std::fs::create_dir_all(&worktree).unwrap();
+        let all_know = move || all_know_interrupt(configured, |program| program != old);
+        let named = || {
+            let file = worktree.join(".claude/settings.local.json");
+            std::fs::read_to_string(file)
+                .unwrap()
+                .contains("\"Interrupt\"")
+        };
+        // What the launch writes, then its shell.
+        let hooks = WorkspaceHooks {
+            claude_code: true,
+            interrupt: all_know(),
+        };
+        assert!(prepare_workspace("claude-code", &worktree, hooks));
+        let before = named();
+        let (spawn, seen) = recording();
+        let wrapped = with_hook_files_by(spawn, None, all_know);
+        (*wrapped)(options(root.path(), "T-1")).unwrap();
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        (before, named())
+    };
+    assert_eq!(named_for(Some(old)), (false, false));
+    assert_eq!(named_for(None), (true, true));
 }
 
 #[test]

@@ -59,12 +59,22 @@ impl TerminalService {
         lock(&session).last_typed_at
     }
 
-    /// Whether the owner left text in the line and did not send it.
+    /// Notes whether the agent may have put the prompt of a stopped turn back into its input box.
+    /// The owner's keys do not show that text. Its length is not known, so Backspace does not
+    /// end it: only a key that empties the line, or the next prompt.
+    pub fn note_text_back(&self, task_id: &str, terminal: &str, back: bool) {
+        if let Some(session) = self.inner.get(task_id, terminal) {
+            lock(&session).text_back = back;
+        }
+    }
+
+    /// Whether the line holds text that was not sent: the owner's, or a stopped prompt.
     pub fn has_draft(&self, task_id: &str, terminal: &str) -> bool {
         let Some(session) = self.inner.get(task_id, terminal) else {
             return false;
         };
-        lock(&session).draft_chars > 0
+        let guard = lock(&session);
+        guard.draft_chars > 0 || guard.text_back
     }
 
     /// Whether the owner pressed Enter in the shell at `at` or later. Not `last_typed_at`: focus
@@ -91,13 +101,26 @@ impl TerminalService {
     }
 }
 
-/// How many characters the owner's unsent line holds after the keys in `data`, a guess, and
-/// whether Enter was one of them. Enter, Ctrl-C and Ctrl-U empty it, Backspace takes one, escape
-/// sequences (arrows, focus and mouse reports) change nothing, other text adds. Line breaks inside
-/// a bracketed paste are text.
-pub fn typed(mut chars: usize, data: &str) -> (usize, bool) {
+/// What the owner's keys did to their unsent line.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Typed {
+    /// How many characters the line holds now, a guess.
+    pub chars: usize,
+    /// Enter was one of the keys.
+    pub entered: bool,
+    /// One of the keys emptied the line.
+    pub emptied: bool,
+}
+
+/// The unsent line of `chars` characters after the keys in `data`. Enter, Ctrl-C and Ctrl-U empty
+/// it, Backspace takes one, escape sequences (arrows, focus and mouse reports) change nothing,
+/// other text adds. Line breaks inside a bracketed paste are text.
+pub fn typed(chars: usize, data: &str) -> Typed {
+    let mut line = Typed {
+        chars,
+        ..Typed::default()
+    };
     let mut keys = data.chars();
-    let mut entered = false;
     let mut in_paste = false;
     while let Some(key) = keys.next() {
         match key {
@@ -106,15 +129,15 @@ pub fn typed(mut chars: usize, data: &str) -> (usize, bool) {
                 "[201~" => in_paste = false,
                 _ => {}
             },
-            '\r' | '\n' if in_paste => chars += 1,
-            '\r' | '\n' => (chars, entered) = (0, true),
-            '\x03' | '\x15' => chars = 0,
-            '\x7f' | '\x08' => chars = chars.saturating_sub(1),
+            '\r' | '\n' if in_paste => line.chars += 1,
+            '\r' | '\n' => (line.chars, line.entered, line.emptied) = (0, true, true),
+            '\x03' | '\x15' => (line.chars, line.emptied) = (0, true),
+            '\x7f' | '\x08' => line.chars = line.chars.saturating_sub(1),
             key if key.is_control() => {}
-            _ => chars += 1,
+            _ => line.chars += 1,
         }
     }
-    (chars, entered)
+    line
 }
 
 /// Takes the rest of an escape sequence after ESC: CSI up to its final byte, SS3 and Alt with
@@ -160,7 +183,7 @@ mod tests {
     use super::typed;
 
     fn draft_after(chars: usize, data: &str) -> usize {
-        typed(chars, data).0
+        typed(chars, data).chars
     }
 
     /// T-0510 M6: a notice must not be typed onto the owner's unsent text.
@@ -183,11 +206,11 @@ mod tests {
     #[test]
     fn enter_counts_only_as_a_key_of_its_own() {
         for data in ["\r", "ab\r", "ab\rc", "\x1b[A\r"] {
-            assert!(typed(0, data).1, "{data:?}");
+            assert!(typed(0, data).entered, "{data:?}");
         }
         // Alt-Enter and a line break in a paste add a line to the text.
         for data in ["ab", "\x03", "\x1b\r", "\x1b[200~a\rb\x1b[201~", "\x1b[I"] {
-            assert!(!typed(2, data).1, "{data:?}");
+            assert!(!typed(2, data).entered, "{data:?}");
         }
     }
 

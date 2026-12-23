@@ -9,6 +9,9 @@ use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::{Duration, SystemTime};
 
 use natamux_core::login_path;
+use natamux_proto::agents::custom::CustomAgent;
+
+use crate::custom::custom_agents;
 
 /// The first version with the hook (changelog of Claude Code).
 const INTERRUPT_SINCE: [u32; 3] = [2, 1, 335];
@@ -51,6 +54,28 @@ pub fn knows_interrupt(program: &str) -> bool {
     let knows = version >= INTERRUPT_SINCE;
     answers.insert(file, (stamp, knows));
     knows
+}
+
+/// Whether every Claude Code that Natamux may start knows the hook, as `knows` tells. They all read
+/// the one hook file of a worktree. `configured`: the program of `NATAMUX_CLAUDE_COMMAND`, if set.
+pub fn all_know_interrupt(configured: Option<&str>, knows: impl Fn(&str) -> bool) -> bool {
+    claude_programs(configured, &custom_agents())
+        .iter()
+        .all(|program| knows(program))
+}
+
+/// The `claude` of a shell, the configured program and those of the custom agents.
+fn claude_programs(configured: Option<&str>, customs: &[CustomAgent]) -> Vec<String> {
+    let customs = customs
+        .iter()
+        .filter(|agent| agent.base == "claude-code")
+        .map(|agent| agent.command.as_str());
+    ["claude"]
+        .into_iter()
+        .chain(configured.filter(|program| !program.trim().is_empty()))
+        .chain(customs)
+        .map(String::from)
+        .collect()
 }
 
 /// The version in the first line that a command prints.
@@ -119,6 +144,26 @@ mod tests {
         assert!(!knows_interrupt("/no/such/folder/claude"));
         assert!(!knows_interrupt(""));
         assert!(!knows_interrupt("git"));
+    }
+
+    #[test]
+    fn every_program_that_may_run_claude_code_counts() {
+        let custom = |base: &str, command: &str| CustomAgent {
+            id: command.into(),
+            base: base.into(),
+            command: command.into(),
+        };
+        let customs = [
+            custom("claude-code", "/opt/pinned/claude"),
+            custom("codex", "my-codex"),
+        ];
+        assert_eq!(
+            claude_programs(Some("/opt/tools/claude"), &customs),
+            ["claude", "/opt/tools/claude", "/opt/pinned/claude"]
+        );
+        for unset in [None, Some(" ")] {
+            assert_eq!(claude_programs(unset, &[]), ["claude"]);
+        }
     }
 
     #[cfg(unix)]

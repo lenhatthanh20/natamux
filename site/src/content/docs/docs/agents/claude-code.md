@@ -132,7 +132,8 @@ Real Claude Code sessions. The permission path (`PermissionRequest` and the perm
 
 ## Limits
 
-- Before version 2.1.335, Claude Code runs no hook when you stop it with Esc. The task then stays running, and after 10 minutes with no hook the dashboard marks it quiet. The same holds when Natamux cannot tell the version: it asks the `claude` on your PATH, not a shell alias or a wrapper with another name. After an update of Claude Code, open a new terminal or start the agent again to get the `Interrupt` hook.
+- Before version 2.1.335, Claude Code runs no hook when you stop it with Esc. The task then stays running, and after 10 minutes with no hook the dashboard marks it quiet. The same holds when Natamux cannot tell the version: it asks a program named `claude`, not a shell alias or a wrapper with another name. All Claude Code programs share the hook file of the worktree, so the `claude` on your PATH, the one in `NATAMUX_CLAUDE_COMMAND` and those of your custom agents based on Claude Code must all be 2.1.335 or later. After an update of Claude Code, open a new terminal or start the agent again to get the `Interrupt` hook.
+- After you stop a turn with Esc, Claude Code can put your prompt back into its input box. So Natamux types nothing there, such as a notice of a subtask, until you send a prompt or empty the box with `Ctrl+C` or `Ctrl+U`.
 - Because `Stop` fires after every answer, a task shows "idle" at the end of each turn, even when the agent asked a question in plain text. Idle does not count as needing you, so check the terminal when you expect a reply.
 - `--settings` adds to your own hooks. It does not replace them.
 - In its default TUI, Claude Code may leave empty rows under its footer after a turn: when its live area gets shorter, the rows it freed stay empty. Natamux sizes the terminal right; this is how Claude Code draws. `/tui fullscreen` avoids it, and a wider pane makes the footer shorter.

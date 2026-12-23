@@ -177,6 +177,8 @@ pub struct Session {
     pub last_typed_at: Option<u64>,
     /// A guess of the characters in the owner's unsent line, see `typed`.
     pub draft_chars: usize,
+    /// The agent may have put a stopped prompt back into its input box, see `note_text_back`.
+    pub text_back: bool,
     /// The owner's last Enter.
     pub last_enter_at: Option<u64>,
     pub started_at: u64,
