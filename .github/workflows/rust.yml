@@ -15,8 +15,7 @@ on:
     # daemon-bench read the cache of net-trace.
     branches: [main, 'natamux-ci/**']
   pull_request:
-    # Temporary: the PRs into natamux/ideas-root need CI too. Remove before the merge into main.
-    branches: [main, natamux/ideas-root]
+    branches: [main]
 
 permissions:
   contents: read
@@ -242,8 +241,7 @@ jobs:
     # A -check branch is the compile loop: only the check job runs there. Any other branch or PR
     # builds the app when the app changed, or when the PR has the label "manual test" (the
     # Manual test stage runs this build, docs/manual-testing.md). The state shots run in app-shots.
-    # Temporary: PRs into natamux/ideas-root run on Linux only, the root PR runs the rest.
-    if: ${{ github.base_ref != 'natamux/ideas-root' && !endsWith(github.ref, '-check') && (needs.changes.outputs.app == 'true' || contains(github.event.pull_request.labels.*.name, 'manual test')) }}
+    if: ${{ !endsWith(github.ref, '-check') && (needs.changes.outputs.app == 'true' || contains(github.event.pull_request.labels.*.name, 'manual test')) }}
     runs-on: macos-15
     timeout-minutes: 120
     permissions:
@@ -393,8 +391,7 @@ jobs:
   # not wait for it and a failed test does not skip them.
   tests-macos:
     needs: changes
-    # Temporary: PRs into natamux/ideas-root run on Linux only, the root PR runs the rest.
-    if: ${{ github.base_ref != 'natamux/ideas-root' && !endsWith(github.ref, '-check') && (needs.changes.outputs.app == 'true' || (needs.changes.outputs.daemon_crates != '' && needs.changes.outputs.terminal == 'true')) }}
+    if: ${{ !endsWith(github.ref, '-check') && (needs.changes.outputs.app == 'true' || (needs.changes.outputs.daemon_crates != '' && needs.changes.outputs.terminal == 'true')) }}
     runs-on: macos-15
     timeout-minutes: 120
     permissions:
@@ -838,8 +835,7 @@ jobs:
     needs: changes
     # The slowest job: snapshot pushes skip it unless [ci: all]; PRs that change the app or the
     # CLI, and main itself, run it (gate 4).
-    # Temporary: PRs into natamux/ideas-root run on Linux only, the root PR runs the rest.
-    if: ${{ github.base_ref != 'natamux/ideas-root' && !endsWith(github.ref, '-check') && (needs.changes.outputs.app == 'true' || needs.changes.outputs.client == 'true') && (!startsWith(github.ref, 'refs/heads/natamux-ci/') || needs.changes.outputs.all == 'true') }}
+    if: ${{ !endsWith(github.ref, '-check') && (needs.changes.outputs.app == 'true' || needs.changes.outputs.client == 'true') && (!startsWith(github.ref, 'refs/heads/natamux-ci/') || needs.changes.outputs.all == 'true') }}
     runs-on: windows-latest
     timeout-minutes: 120
     permissions:
@@ -1102,8 +1098,7 @@ jobs:
   # (scripts/ci-changes.py, daemon_test_sets).
   daemon-os:
     needs: changes
-    # Temporary: PRs into natamux/ideas-root run on Linux only, the root PR runs the rest.
-    if: ${{ github.base_ref != 'natamux/ideas-root' && !endsWith(github.ref, '-check') && needs.changes.outputs.daemon_shards != '[]' && needs.changes.outputs.terminal == 'true' }}
+    if: ${{ !endsWith(github.ref, '-check') && needs.changes.outputs.daemon_shards != '[]' && needs.changes.outputs.terminal == 'true' }}
     name: daemon-os (windows, ${{ matrix.shard }})
     strategy:
       fail-fast: false
