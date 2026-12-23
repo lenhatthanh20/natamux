@@ -427,7 +427,10 @@ fn tab_reaches_the_scope_switch_and_the_arrows_change_it(cx: &mut TestAppContext
     assert!(has_focus(&changes, |view| &view.scope_focus, cx), "diff");
     focus_diff(&changes, cx);
     keys("shift-tab", cx);
-    assert!(has_focus(&changes, |view| &view.files_focus, cx), "diff back");
+    assert!(
+        has_focus(&changes, |view| &view.files_focus, cx),
+        "diff back"
+    );
 }
 
 #[gpui::test]

@@ -240,15 +240,13 @@ impl Render for Sidebar {
                 .pl_2()
                 .child(small("No projects yet"))
                 .child(
-                    div()
-                        .debug_selector(|| "sidebar-add-project".into())
-                        .child(
-                            quiet_button("sidebar-add-project", "Add project")
-                                .label_size(LabelSize::Small)
-                                .on_click(move |_, window, cx| {
-                                    projects_dialog::open(&add_to, window, cx);
-                                }),
-                        ),
+                    div().debug_selector(|| "sidebar-add-project".into()).child(
+                        quiet_button("sidebar-add-project", "Add project")
+                            .label_size(LabelSize::Small)
+                            .on_click(move |_, window, cx| {
+                                projects_dialog::open(&add_to, window, cx);
+                            }),
+                    ),
                 )
         });
         v_flex().size_full().child(self.filter_field(cx)).child(
