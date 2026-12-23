@@ -302,7 +302,9 @@ fn a_menu_bar_pick_runs_when_the_focus_is_in_a_view_that_went(cx: &mut TestAppCo
     cx.update(|window, cx| window.focus(&gone, cx));
     cx.run_until_parked();
 
-    root.update_in(cx, |root, window, cx| root.menu_pick(Pick::NewTask, window, cx));
+    root.update_in(cx, |root, window, cx| {
+        root.menu_pick(Pick::NewTask, window, cx)
+    });
     cx.run_until_parked();
     assert!(cx.update(|_, cx| DialogLayer::is_open(cx)));
 }
