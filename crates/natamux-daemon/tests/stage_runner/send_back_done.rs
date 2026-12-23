@@ -7,7 +7,7 @@ use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 use serde_json::{Value, json};
 
 use crate::Fixture;
-use crate::subtasks::finish;
+use crate::subtasks::{finish, start};
 use crate::support::SIZE;
 
 /// A parent and its subtask, whose only stage is done. No person decided anything.
@@ -22,11 +22,10 @@ fn done_child(f: &Fixture, parent: &Task, depends_on: Value) -> Task {
     let child = f.created(json!({
         "title": "Part", "parentId": parent.id, "agent": "claude-code", "dependsOn": depends_on,
     }));
-    f.apply(
-        &child.id,
-        json!({ "source": "system", "type": "task.readied", "payload": {} }),
-    );
     f.with_workspace(&child.id);
+    start(f, &child.id);
+    f.settle();
+    assert_eq!(f.task(&child.id).state, TaskState::Running);
     pass(f, &child.id);
     f.task(&child.id)
 }
