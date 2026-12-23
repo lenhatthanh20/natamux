@@ -25,8 +25,18 @@ use crate::components::chips::{StateChip, label_chip, label_tag, more_tag};
 use crate::components::colors::signal;
 use crate::components::label_colors::label_key;
 use crate::components::label_fit::{LINE_GAP, label_row, scale_of};
-use crate::components::text_size::row_text;
+use crate::components::text_size::{ROW_TEXT, row_text};
 use crate::sidebar::workspace_groups::short_branch;
+
+// A narrow Task cell gives room in this order: the title down to its first characters, then the
+// labels, the parent and the repo, then what the task waits for. Flex shrink is weighted, so the
+// ratios are too large for a visible loss out of turn. None is under 1: flexbox then takes only
+// that part of the missing room, and the last chip would run out of the cell.
+const SHRINK_TITLE: f32 = 1e18;
+const SHRINK_MIDDLE: f32 = 1e9;
+const SHRINK_WAITS: f32 = 1.0;
+/// The first characters of the title that stay beside the chips.
+const TITLE_KEEPS: usize = 8;
 
 /// What a row shows besides the task, read once per frame. The task is shared with the
 /// dashboard: a row costs no copy of it.
@@ -158,36 +168,86 @@ fn labels_cell(task: &Task, window: &Window, cx: &App) -> AnyElement {
     label_row(&task.labels, available, false, window, cx)
 }
 
+/// The width of the first characters of a title: a shorter title keeps its full width, and gets
+/// no empty space behind it. Shaped, not summed, so a fallback font (Japanese) counts too.
+fn title_min_width(title: &str, window: &Window) -> Pixels {
+    let start: String = title
+        .chars()
+        .take(TITLE_KEEPS)
+        // A shaped line must not hold a line break.
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    let mut style = window.text_style();
+    style.font_weight = FontWeight::NORMAL;
+    let run = style.to_run(start.len());
+    let size = px(ROW_TEXT * scale_of(window));
+    let line = window
+        .text_system()
+        .shape_line(start.into(), size, &[run], None);
+    px((line.width / px(1.)).ceil())
+}
+
+/// A chip behind the title. It ends in an ellipsis when it gives room; its tooltip has it all.
+fn relation_chip(id: &'static str, shrink: f32, text: String) -> AnyElement {
+    div()
+        .debug_selector(|| format!("task-{id}"))
+        .min_w_0()
+        .flex_shrink(shrink)
+        .child(tipped(id, text.clone(), label_chip(text)))
+        .into_any_element()
+}
+
 /// `labels_in_task`: the table has no Labels column, so the tags follow the title.
-fn task_cell(row: &RowData, labels_in_task: bool, cx: &App) -> AnyElement {
+fn task_cell(row: &RowData, labels_in_task: bool, window: &Window, cx: &App) -> AnyElement {
     let task = &row.task;
     let labels = if labels_in_task {
         short_labels(&task.labels, cx)
     } else {
         None
     };
+    let labels = labels.map(|labels| {
+        div()
+            .min_w_0()
+            .flex_shrink(SHRINK_MIDDLE)
+            .overflow_hidden()
+            .child(labels)
+            .into_any_element()
+    });
+    let quiet = row.quiet.then(|| quiet_chip(cx).into_any_element());
+    let waits = (!row.waits.is_empty())
+        .then(|| relation_chip("waits", SHRINK_WAITS, format!("waits for {}", row.waits)));
+    let parent = task
+        .parent_id
+        .as_ref()
+        .map(|parent| relation_chip("parent", SHRINK_MIDDLE, format!("part of {parent}")));
+    let repo = task
+        .repo
+        .clone()
+        .filter(|_| row.show_repo)
+        .map(|repo| relation_chip("repo", SHRINK_MIDDLE, repo));
+    let chips: Vec<AnyElement> = [labels, quiet, waits, parent, repo]
+        .into_iter()
+        .flatten()
+        .collect();
     h_flex()
         .min_w_0()
         .gap_2()
         .child(
-            div().min_w_0().child(
-                Label::new(task.title.clone())
-                    .size(row_text())
-                    .weight(FontWeight::NORMAL)
-                    .truncate(),
-            ),
+            div()
+                .debug_selector(|| "task-title".into())
+                .min_w_0()
+                .flex_shrink(SHRINK_TITLE)
+                .when(!chips.is_empty(), |cell| {
+                    cell.min_w(title_min_width(&task.title, window))
+                })
+                .child(
+                    Label::new(task.title.clone())
+                        .size(row_text())
+                        .weight(FontWeight::NORMAL)
+                        .truncate(),
+                ),
         )
-        .children(labels)
-        .when(row.quiet, |cell| cell.child(quiet_chip(cx)))
-        .when(!row.waits.is_empty(), |cell| {
-            cell.child(label_chip(format!("waits for {}", row.waits)))
-        })
-        .when_some(task.parent_id.clone(), |cell, parent| {
-            cell.child(label_chip(format!("part of {parent}")))
-        })
-        .when_some(task.repo.clone().filter(|_| row.show_repo), |cell, repo| {
-            cell.child(label_chip(repo))
-        })
+        .children(chips)
         .into_any_element()
 }
 
@@ -237,7 +297,7 @@ pub fn cell(
             .buffer_font(cx)
             .truncate()
             .into_any_element(),
-        ColumnKey::Task => task_cell(row, labels_in_task, cx),
+        ColumnKey::Task => task_cell(row, labels_in_task, window, cx),
         ColumnKey::State => {
             let tip = match lane_summary(task) {
                 Some(lanes) => format!("{} \u{b7} {lanes}", stage_state_label(task)),
@@ -291,3 +351,7 @@ pub fn cell(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "task_table_cells_tests.rs"]
+mod tests;
