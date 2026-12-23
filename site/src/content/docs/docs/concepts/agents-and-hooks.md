@@ -82,6 +82,7 @@ When a plan limit stopped the agent and Natamux knows the reset time, the stage 
 - A few minutes after the reset, Natamux ends the agent that waits in the terminal, starts it again on its session and asks it to go on.
 - The plan stays when you restart Natamux. When Natamux is closed or the computer sleeps at the reset, the stage resumes soon after it is back.
 - Several planned stages start one after the other, about a minute apart. They wait for a free slot when the project sets [`agents.maxRunningAgents`](/docs/reference/configuration/).
+- When you use the terminal at that time, the resume waits: for an unsent text at most 10 minutes, then the text is lost. On macOS and Linux it also waits until another program you run there, such as an editor, ends.
 - When you go on with the stage in another way first, the plan ends. When the agent hits the next limit, click again.
 
 ### How a hook finds its task

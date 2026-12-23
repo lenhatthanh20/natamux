@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::agents::notices::HOLD_MS;
 use crate::stages::errors::{StageResult, action};
 use crate::stages::run::StageRun;
+use crate::stages::shells::is_shell;
 
 const CHECK_MS: u64 = 60_000;
 
@@ -31,7 +32,7 @@ fn limit_of<'a>(events: &'a [StoredEvent], stage: &str) -> Option<PlanLimit<'a>>
 
 impl StageRun {
     /// What the runner does once the daemon is up.
-    pub fn after_start(&self) {
+    pub fn after_daemon_start(&self) {
         self.resume_agents();
         self.watch_resume_plans();
     }
@@ -110,7 +111,7 @@ impl StageRun {
         }
     }
 
-    /// The planned resume of the stage is due, and the owner is not typing in its terminal.
+    /// The planned resume of the stage is due, and the owner does not use its terminal.
     fn is_due(&self, task: &Task, stage_id: &str) -> bool {
         let events = self.events(&task.id);
         let limit = limit_of(&events, stage_id).filter(|limit| limit.planned);
@@ -127,16 +128,26 @@ impl StageRun {
         } else {
             HOLD_MS
         };
-        !terminals.typed_within(&task.id, &terminal, hold)
+        !terminals.typed_within(&task.id, &terminal, hold) && !self.other_program(task, &terminal)
+    }
+
+    /// A program that is no agent runs in the terminal, such as an editor with unsaved work. The
+    /// resume would end it, or type the launch line into it.
+    fn other_program(&self, task: &Task, terminal: &str) -> bool {
+        let program = self.options.terminals.foreground(&task.id, terminal);
+        program.is_some_and(|program| !is_shell(&program))
+            && self.agent_in(&task.id, terminal).is_none()
     }
 
     /// Before a planned resume, the agent that still runs ends, and starts again on its session. At
-    /// a plan limit it can show a menu, where a pasted prompt could pick a paid choice. False for
-    /// a resume that a person asks for now.
+    /// a plan limit it can show a menu, where a pasted prompt could pick a paid choice. A shell
+    /// with unsent text ends too: the launch line would run that text as a command. False for a
+    /// resume that a person asks for now.
     pub(super) fn end_for_plan(&self, task_id: &str, terminal: &str, event: &TaskEvent) -> bool {
         let planned =
             event.source == "system" && event.payload.get("planned") == Some(&Value::Bool(true));
-        if planned && self.agent_runs_now(task_id, terminal) {
+        let has_draft = || self.options.terminals.has_draft(task_id, terminal);
+        if planned && (self.agent_runs_now(task_id, terminal) || has_draft()) {
             self.close_shell_now(task_id, terminal);
         }
         planned

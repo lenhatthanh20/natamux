@@ -400,7 +400,7 @@ pub async fn start(
     state.mobile.start_saved(&state).await;
     state.mobile.stop_on_strict(&state);
     // After the listen, so the hooks of the agents reach the daemon.
-    stages.run.background(|run| run.after_start());
+    stages.run.background(|run| run.after_daemon_start());
     idle_pause.start();
     agent_gone.start();
     questions.start();

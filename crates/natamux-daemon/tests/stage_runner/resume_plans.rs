@@ -137,7 +137,7 @@ fn a_plan_outlasts_a_restart_of_the_daemon() {
 
     let open = [shell("1", Some("claude-code"), Some("s-1"))];
     restart(&mut f, &task.id, &open);
-    f.runner.run.after_start();
+    f.runner.run.after_daemon_start();
     f.settle();
     let minute = || {
         f.terminals.scheduler().advance(MINUTE as u64);
@@ -181,4 +181,41 @@ fn an_unsent_text_holds_the_plan_for_ten_minutes() {
     assert!(!check(&f, &task.id));
     f.terminals.scheduler().advance(10 * MINUTE as u64);
     assert!(check(&f, &task.id));
+}
+
+#[test]
+fn an_unsent_command_in_the_shell_of_a_gone_agent_never_runs() {
+    let f = Fixture::on(Scheduler::manual());
+    let (task, old) = at_limit(&f);
+    assert!(plan(&f, &task.id, true));
+    f.advance(TO_RESUME);
+    old.set_program(Some("zsh"));
+    f.terminals.input(&task.id, "1", None, "git push");
+    f.terminals.scheduler().advance(10 * MINUTE as u64);
+    let typed = old.written();
+
+    assert!(check(&f, &task.id));
+    assert!(old.killed());
+    assert_eq!(old.written(), typed);
+    assert!(script_has(&f, &task.id, "1", "--resume 's-1'"));
+}
+
+#[test]
+fn a_program_that_is_no_agent_holds_the_plan_until_it_ends() {
+    let f = Fixture::new();
+    let (task, pty) = at_limit(&f);
+    assert!(plan(&f, &task.id, true));
+    pty.set_program(Some("vim"));
+    pty.state().command_lines = Some(vec!["vim notes.md".into()]);
+    f.advance(TO_RESUME);
+    let typed = pty.written();
+
+    assert!(!check(&f, &task.id));
+    assert!(!pty.killed());
+    assert_eq!(pty.written(), typed);
+
+    pty.set_program(Some("zsh"));
+    pty.state().command_lines = Some(Vec::new());
+    assert!(check(&f, &task.id));
+    assert!(script_has(&f, &task.id, "1", "--resume 's-1'"));
 }
