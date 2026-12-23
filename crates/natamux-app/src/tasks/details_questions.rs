@@ -123,19 +123,21 @@ impl DetailsPanel {
         self.follow_answer(cx);
     }
 
+    /// Whether the question waits for an answer. None when its subtask is not in the list.
+    fn still_open(&self, question: &str, cx: &App) -> Option<bool> {
+        let (id, _) = question.split_once('/')?;
+        let asker = self.dashboard.read(cx).data.task(id)?;
+        let mut waiting = asker.open_questions().iter();
+        Some(waiting.any(|open| open.id == question))
+    }
+
     /// The question of the open box closed elsewhere: the box goes, and a toast keeps its text.
     pub(super) fn follow_answer(&mut self, cx: &mut Context<Self>) {
         let Some(open) = self.answer.as_ref().filter(|open| !open.sending) else {
             return;
         };
-        let data = &self.dashboard.read(cx).data;
-        let asker = open.question.split_once('/');
         // A list without the subtask (a new session) says nothing of its question.
-        let Some(asker) = asker.and_then(|(id, _)| data.task(id)) else {
-            return;
-        };
-        let mut waiting = asker.open_questions().iter();
-        if waiting.any(|question| question.id == open.question) {
+        if self.still_open(&open.question, cx) != Some(false) {
             return;
         }
         let typed = open.text.text(cx).trim().to_owned();
@@ -150,9 +152,12 @@ impl DetailsPanel {
     }
 
     /// The box closed with the caret in it: the panel takes the focus. With the focus on a view
-    /// that is gone, no shortcut works until a click.
+    /// that is gone, no shortcut works until a click. The row of a question that closed is gone
+    /// before the daemon replies to the answer, and the box with it.
     pub(super) fn follow_answer_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let open = self.answer.as_ref().map(|open| open.text.focus_handle(cx));
+        let drawn = self.answer.as_ref();
+        let drawn = drawn.filter(|open| self.still_open(&open.question, cx) == Some(true));
+        let open = drawn.map(|open| open.text.focus_handle(cx));
         if open == self.answer_focus {
             return;
         }

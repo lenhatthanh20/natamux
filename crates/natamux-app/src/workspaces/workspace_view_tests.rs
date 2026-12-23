@@ -379,6 +379,8 @@ fn a_replaced_terminal_gives_its_focus_to_the_new_one(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_focus_in_a_view_that_went_goes_to_the_workspace(cx: &mut TestAppContext) {
     let (root, _dashboard, cx) = root_in_terminal(cx);
+    // The opened task focuses its terminal on the next frame: that comes first.
+    frames(cx);
     let gone = cx.update(|_, cx| cx.focus_handle());
     cx.update(|window, cx| window.focus(&gone, cx));
     frames(cx);
