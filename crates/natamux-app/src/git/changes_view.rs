@@ -101,7 +101,7 @@ pub struct ChangesView {
     viewed: viewed::Viewed,
     moves: moves::Moves,
     pub(super) focus: FocusHandle,
-    /// The side of the diff or the find bar that had the focus in the last draw.
+    /// The side of the diff or the find bar that had the focus last, also while it is elsewhere.
     diff_focus: Option<FocusHandle>,
     pub(super) scope_focus: FocusHandle,
     pub(super) files_focus: FocusHandle,

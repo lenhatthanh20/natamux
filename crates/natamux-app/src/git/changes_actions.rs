@@ -107,8 +107,9 @@ impl ChangesView {
             self.diff_focus = drawn;
             return;
         }
-        let gone = self.diff_focus.take();
-        // The user went somewhere else: nothing moves.
+        // The focus is somewhere else: nothing moves. The handle stays, because a palette, a menu
+        // or a dialog gives the focus back to it when it closes.
+        let gone = self.diff_focus.clone();
         let Some(gone) = gone.filter(|gone| gone.is_focused(window)) else {
             return;
         };

@@ -330,6 +330,39 @@ fn another_file_takes_the_keyboard_from_the_find_bar_to_the_diff(cx: &mut TestAp
     assert!(focused_side(&changes, cx).is_some());
 }
 
+/// The palette and the dialogs give the focus back to the side that had it. That side can be gone
+/// by then: the picked row steps to the next file, or the diff changed under the open dialog.
+#[gpui::test]
+fn a_closed_palette_gives_the_keyboard_to_the_diff_that_shows(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    // The file list stands for the palette.
+    let palette = changes.read_with(cx, |changes, _| changes.files_focus.clone());
+    let open_palette = |cx: &mut VisualTestContext| {
+        focus_diff(&changes, cx);
+        let opener = cx.update(|window, cx| window.focused(cx));
+        cx.update(|window, cx| window.focus(&palette, cx));
+        settle(cx);
+        opener.expect("the diff has the focus")
+    };
+
+    // No draw between the focus and the step, as when a row is picked.
+    let opener = open_palette(cx);
+    changes.update_in(cx, |changes, window, cx| {
+        window.focus(&opener, cx);
+        changes.step_file(Step::Next, cx);
+    });
+    settle(cx);
+    check(&changes, "b.txt", None, cx);
+    assert!(focused_side(&changes, cx).is_some());
+
+    let opener = open_palette(cx);
+    pick(&changes, "a.txt", cx);
+    assert!(cx.update(|window, _| palette.is_focused(window)));
+    cx.update(|window, cx| window.focus(&opener, cx));
+    settle(cx);
+    assert!(focused_side(&changes, cx).is_some());
+}
+
 #[gpui::test]
 fn another_file_leaves_the_focus_outside_the_diff_where_it_is(cx: &mut TestAppContext) {
     let (changes, cx) = open(cx, two_files());
