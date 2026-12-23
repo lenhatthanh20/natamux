@@ -195,8 +195,7 @@ impl TerminalCache {
         Self::settle(cx);
     }
 
-    /// The terminals `owner` shows now, for tests of what a view draws.
-    #[cfg(test)]
+    /// The terminals `owner` shows now.
     pub fn claimed(owner: Owner, cx: &App) -> BTreeSet<String> {
         cx.try_global::<TerminalCache>()
             .and_then(|cache| cache.claims.get(&owner).cloned())

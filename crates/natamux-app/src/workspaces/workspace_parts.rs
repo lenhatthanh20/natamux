@@ -12,6 +12,7 @@ use ui::prelude::*;
 
 use super::{Shown, WorkspaceView};
 use crate::agents::agent_choices::{DEFAULT_AGENT, is_startable};
+use crate::app::menu_bar::root_focus;
 use crate::app::view_rules::{DetailsView, WorkspaceTab};
 use crate::components::scrollbars::scroll_at_end;
 use crate::git::commit_dialog;
@@ -26,6 +27,25 @@ use crate::workspaces::workspace_rules::GitStep;
 use crate::workspaces::wrap_up::{WrapUp, WrapUpActions};
 use crate::workspaces::wrap_up_rules::{GitFacts, is_finished_state};
 use crate::workspaces::{new_workspace_dialog, remove_workspace_dialog};
+
+/// The panes stop drawing: a focus left in one of their terminals sends every key to the window's
+/// root node, above the app's handlers, so Cmd+K and the rest do nothing. The root view takes it.
+fn leave_undrawn_terminal(window: &mut Window, cx: &App) {
+    let focused = TerminalCache::claimed(Owner::Workspace, cx)
+        .iter()
+        .filter_map(|key| TerminalCache::cached(key, cx))
+        .any(|terminal| terminal.read(cx).has_focus(window, cx));
+    let Some(root) = root_focus(cx).filter(|_| focused) else {
+        return;
+    };
+    let held = window.focused(cx);
+    window.defer(cx, move |window, cx| {
+        // Another view may have taken it meanwhile.
+        if window.focused(cx) == held {
+            window.focus(&root, cx);
+        }
+    });
+}
 
 impl WorkspaceView {
     pub(super) fn render_no_workspace(
@@ -265,6 +285,8 @@ impl WorkspaceView {
         let task_id = shown.task_id.as_str();
         let panes_shown = finished.is_none() || shown.shells_wanted;
         if !panes_shown {
+            // Before the claim: it can drop the terminal that has the focus.
+            leave_undrawn_terminal(window, cx);
             // The panes do not draw now, so their claim would keep an ended Terminal 1 cached
             // and Reopen agent would show it again (T-0185).
             TerminalCache::claim(Owner::Workspace, BTreeSet::new(), cx);

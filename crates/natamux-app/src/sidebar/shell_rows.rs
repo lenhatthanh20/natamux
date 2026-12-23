@@ -464,6 +464,14 @@ mod tests {
     }
 
     #[test]
+    fn shows_a_cancelled_group_as_cancelled() {
+        let lanes = json!({"alpha": "cancelled", "beta": "done"});
+        let task = make_task(json!({"state": "cancelled", "lanes": lanes}));
+        let glyph = task_glyph_state(&task, &shell_rows(&task, None));
+        assert_eq!(glyph, TaskState::Cancelled);
+    }
+
+    #[test]
     fn takes_the_state_of_a_terminal_from_its_stage_in_the_task() {
         let task = make_task(json!({"stage": "spec", "state": "review", "lanes": {"a": "failed"}}));
         let lane = |stage: Option<&str>, state| TerminalLane {

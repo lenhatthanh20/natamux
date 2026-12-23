@@ -45,7 +45,7 @@ A task is always in one of ten states. When the task has stages, the state descr
 | `blocked` | You paused the task. | You block a `ready` or `running` task. |
 | `failed` | The stage failed. | The agent reports a failure. The agent program is not found. A stage command exits with an error. |
 | `done` | The task is finished. | The last stage finishes, or the pull request is merged. |
-| `cancelled` | You stopped the task. | You cancel it from any state except `done` and `cancelled`. |
+| `cancelled` | You stopped the task. In a group of stages that run side by side, each stage that is not done is cancelled too. | You cancel it from any state except `done` and `cancelled`. |
 
 `done` and `cancelled` are final: a finished task does not move again by itself. Only the agent of a parent task can [send its done subtask back](/docs/guides/delegation/#steer-a-subtask) to a stage. When a task ends, Natamux keeps the last screen of each terminal, then closes them, except one where a program such as a dev server still runs. Its workspace stays until you remove it, see [When a task is finished](/docs/guides/dashboard/#when-a-task-is-finished).
 

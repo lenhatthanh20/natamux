@@ -257,6 +257,17 @@ fn lets_a_human_override_set_any_state_and_move_to_a_stage() {
     );
 }
 
+// The lanes kept Running and Needs input, so the sidebar and Progress showed them at work.
+#[test]
+fn cancels_every_lane_of_a_group_that_is_not_done() {
+    let cancelled = || event("task.cancelled");
+    let (position, accepted) = run(build(NeedsInput, Running, NeedsInput), &[cancelled()]);
+    assert_eq!(position, build(Cancelled, Cancelled, Cancelled));
+    assert_eq!(accepted, [true]);
+    let (position, _) = run(build(Running, Done, Running), &[cancelled()]);
+    assert_eq!(position, build(Cancelled, Done, Cancelled));
+}
+
 #[test]
 fn names_the_stage_an_event_is_about_when_the_sender_left_it_out() {
     let group = build(Review, Review, Running);

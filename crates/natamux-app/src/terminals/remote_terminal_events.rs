@@ -39,7 +39,7 @@ impl RemoteTerminal {
                     }
                     Job::Write { bytes, ack: end }
                 }
-                TerminalEvent::Reset { .. } => match self.reset(window, cx) {
+                TerminalEvent::Reset { cols, rows } => match self.reset((cols, rows), window, cx) {
                     Some(job) => job,
                     None => return,
                 },
@@ -80,23 +80,34 @@ impl RemoteTerminal {
         }
     }
 
-    /// A snapshot starts. The first one draws on the shown screen behind the skeleton; a later
-    /// one gets a screen of its own, so the old screen stays until the new one is complete.
-    fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Job> {
+    /// A snapshot of a screen of `size` starts. The first one draws on the shown screen behind the
+    /// skeleton; a later one gets a screen of its own, so the old screen stays until the new one
+    /// is complete. So does one of another size than the pane, as when the pane changed while the
+    /// terminal attached: written into fewer rows, the empty rows under its text would push the
+    /// text into the history. Its first draw gives it the pane's size, and the text reflows.
+    fn reset(
+        &mut self,
+        size: (u16, u16),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Job> {
+        let pane = self.terminal.read(cx).last_content().terminal_bounds;
+        let same = (pane.columns(), pane.rows()) == (usize::from(size.0), usize::from(size.1));
         if !self.drawn {
             self.replaying = true;
             crate::perf::overlay::skeleton(&self.label, cx);
             self.changed(cx);
-            // It keeps the pane's size: the daemon replays at the shell's size, which this pane
-            // claimed.
+        }
+        if !self.drawn && same {
+            // The screen of a snapshot that a lost socket cut short.
+            self.incoming = None;
             let writer = self.terminal.update(cx, |terminal, cx| {
                 terminal.replace_display_output(&[], cx)?;
                 terminal.display_only_writer()
             });
             return self.writer_job(writer, cx);
         }
-        let bounds = self.terminal.read(cx).last_content().terminal_bounds;
-        let screen = build_screen(self.history, Some(bounds), window, cx);
+        let screen = build_screen(self.history, Some(sized(pane, size)), window, cx);
         let pace = lane(self.focused, self.visible).pace;
         let writer = screen.terminal.update(cx, |terminal, _| {
             terminal.set_wakeup_pace(pace);
@@ -177,6 +188,15 @@ impl RemoteTerminal {
     }
 }
 
+/// The area of a grid of `cols` x `rows` with the cells of `pane`.
+fn sized(pane: GridArea, (cols, rows): (u16, u16)) -> GridArea {
+    // Half a cell more, so the rounding of the division back loses no column or row.
+    let mut grid = pane;
+    grid.area.size.width = pane.cell_width * (f32::from(cols) + 0.5);
+    grid.area.size.height = pane.cell_height * (f32::from(rows) + 0.5);
+    grid
+}
+
 /// The terminal, its view, and the view's focus listeners.
 pub(super) struct Screen {
     pub(super) terminal: Entity<Terminal>,
@@ -184,8 +204,8 @@ pub(super) struct Screen {
     pub(super) _focus: Vec<Subscription>,
 }
 
-/// `bounds`: the grid the last screen laid out, so the new one starts at it. The cursor starts as
-/// a block and alternate scroll is on; the menu has only what works without a workspace.
+/// `bounds`: the grid it starts at, until its first draw. The cursor starts as a block and
+/// alternate scroll is on; the menu has only what works without a workspace.
 pub(super) fn build_screen(
     history: Option<usize>,
     bounds: Option<GridArea>,

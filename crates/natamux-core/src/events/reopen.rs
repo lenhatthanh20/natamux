@@ -174,7 +174,7 @@ pub fn reopen(
 
 /// The lanes of a group that a send back reopens: the target lane (or every lane, for the group
 /// itself) starts again; the others keep their state while the task is in the group, else count
-/// as done.
+/// as done. One that a cancel ended starts again too: nothing else would ever finish it.
 fn group_lanes(
     group: &StageGroup,
     stage: &str,
@@ -189,9 +189,10 @@ fn group_lanes(
             let lane_state = if lane.id == stage || group.id == stage {
                 state_of(lane)
             } else if here {
-                get(&position.lanes, &lane.id)
-                    .copied()
-                    .unwrap_or(TaskState::Done)
+                match get(&position.lanes, &lane.id) {
+                    Some(TaskState::Cancelled) => entry_state(lane),
+                    kept => kept.copied().unwrap_or(TaskState::Done),
+                }
             } else {
                 TaskState::Done
             };
