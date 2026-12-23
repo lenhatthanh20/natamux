@@ -95,9 +95,8 @@ fn a_save_keeps_the_days_of_merged_tasks_and_the_data_beside_them() {
     let root = folder("merged-days");
     let file = root.join("security.json");
     let store = SecurityStore::open(&root);
-    let read = || -> Value {
-        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap()
-    };
+    let read =
+        || -> Value { serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap() };
     store
         .save(&json!({ "strict": false, "data": { "retentionDays": 90 } }))
         .unwrap();
@@ -120,9 +119,8 @@ fn a_save_never_switches_on_days_that_natamux_did_not_write() {
     let root = folder("merged-days-outside");
     let file = root.join("security.json");
     let outside = r#"{"strict":false,"removeMergedWorkspacesDays":1}"#;
-    let read = || -> Value {
-        serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap()
-    };
+    let read =
+        || -> Value { serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap() };
     // A file made by hand before the first save has no copy to compare with.
     std::fs::write(&file, outside).unwrap();
     let store = SecurityStore::open(&root);
