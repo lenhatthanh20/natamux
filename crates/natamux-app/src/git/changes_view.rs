@@ -406,6 +406,7 @@ impl Focusable for ChangesView {
 impl Render for ChangesView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.take_commit_request(window, cx);
+        self.take_comment_request(window, cx);
         self.take_jump(window, cx);
         self.take_definition(window, cx);
         let mut context = KeyContext::default();
@@ -422,9 +423,14 @@ impl Render for ChangesView {
         let root = self.with_editor_tools(root, cx);
         let in_panel = self.dashboard.read(cx).panel_shows(DetailsView::Changes);
         if let Some(body) = self.no_files("changes-loading", "changes-empty") {
-            // The panel has the switch when it shows Changes.
+            // The panel has the switch and the comments when it shows Changes.
             let scope = (!in_panel).then(|| self.render_scope(cx));
-            return root.children(scope).child(body).into_any_element();
+            let comments = (!in_panel).then(|| self.render_comments(cx));
+            return root
+                .children(scope)
+                .child(body)
+                .children(comments)
+                .into_any_element();
         }
         let body = if in_panel {
             self.render_diff_only(window, cx)

@@ -5,7 +5,6 @@ use std::rc::Rc;
 
 use gpui::AnyElement;
 use natamux_proto::agents::activity::latest_line;
-use natamux_proto::events::task_event::wait_reason;
 use natamux_proto::tasks::task::Task;
 use ui::prelude::*;
 
@@ -13,6 +12,7 @@ use super::DetailsPanel;
 use super::run::agent_of;
 use crate::app::clock::now_ms;
 use crate::app::security_rules::ci_lock;
+use crate::stages::card_rules::current_waits;
 use crate::stages::progress_tab::{ProgressInput, current_step, timeline};
 use crate::tasks::details_commands::{OnCommand, PanelCommand};
 use crate::workspaces::wrap_up_rules::is_finished_state;
@@ -52,6 +52,7 @@ impl DetailsPanel {
         let dashboard = self.dashboard.read(cx);
         let beside = dashboard.open_task.as_deref() == Some(task.id.as_str());
         Some(ProgressInput {
+            waits: current_waits(&computed.progress, stored),
             steps: computed.steps,
             progress: computed.progress,
             files: shown.files.clone(),
@@ -61,7 +62,6 @@ impl DetailsPanel {
                 .activity
                 .get(&task.id)
                 .and_then(|lines| latest_line(lines).map(str::to_owned)),
-            wait: wait_reason(Some(stored)),
             now_ms: now_ms(),
             busy: shown.busy,
             running: shown.busy.then(|| shown.running.clone()).flatten(),

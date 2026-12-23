@@ -16,6 +16,7 @@ const MAX_NOTE: usize = 200;
 
 /// The events read from the end of the log for the cause of a failure. The phone asks every few
 /// seconds, and little is logged after the failure of a task that is still failed.
+/// Known limit: a stage that goes on beside the failed one can log more, and then no cause shows.
 const LAST_EVENTS: usize = 100;
 
 /// The fields of a subtask the phone shows.
@@ -57,19 +58,30 @@ fn first_line(text: &str) -> Option<String> {
     Some(line.chars().take(MAX_NOTE).collect())
 }
 
-/// The cause of the last failure. An older one is no answer when the last has none.
-fn failure_of(events: &[StoredEvent]) -> Option<String> {
+/// The cause of the last failure of `stages`. An older one is no answer when the last has none.
+fn failure_of(events: &[StoredEvent], stages: &[&str]) -> Option<String> {
     let last = events.iter().rev().find(|stored| {
         let kind = stored.event.kind.as_str();
-        stored.accepted && matches!(kind, "agent.failed" | "stage.failed")
+        stored.accepted
+            && stored.event.is_about(stages)
+            && matches!(kind, "agent.failed" | "stage.failed")
     })?;
     last.event.failure_reason().and_then(first_line)
 }
 
 /// Why a failed task failed, on one line.
 pub(super) fn failure_note(tasks: &TaskService, id: &str) -> Option<String> {
+    let task = tasks.get_shared(id).ok()?;
     let events = tasks.last_events(id).ok()?.read(LAST_EVENTS).ok()?;
-    failure_of(&events)
+    failure_of(&events, &task.lanes_in_its_state())
+}
+
+/// What a subtask that waits for an answer asks, on one line.
+fn question_note(tasks: &TaskService, id: &str) -> Option<String> {
+    let task = tasks.get_shared(id).ok()?;
+    let events = tasks.list_events(id).ok()?;
+    let question = latest_question(&events, &task.lanes_in_its_state())?;
+    first_line(&question)
 }
 
 /// What the second line says after the stage: why it failed, what it asks or waits for, or what
@@ -77,10 +89,7 @@ pub(super) fn failure_note(tasks: &TaskService, id: &str) -> Option<String> {
 fn note(tasks: &TaskService, sub: &Sub) -> Option<String> {
     let why = match sub.state {
         TaskState::Failed => failure_note(tasks, &sub.id),
-        TaskState::NeedsInput => {
-            let events = tasks.list_events(&sub.id).unwrap_or_default();
-            latest_question(&events).as_deref().and_then(first_line)
-        }
+        TaskState::NeedsInput => question_note(tasks, &sub.id),
         TaskState::Ready | TaskState::Draft => {
             let waits: Vec<String> = sub
                 .held_by

@@ -5,8 +5,7 @@
 //! the worktree. 0 (the default) deletes nothing.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use natamux_core::js::parse_iso_millis;
 use natamux_core::security::data_in;
@@ -17,7 +16,6 @@ use crate::http::server::AppState;
 use crate::privacy::audit;
 
 const DAY_MS: i64 = 86_400_000;
-const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RetentionReport {
@@ -148,34 +146,16 @@ pub(crate) fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Runs now and every 24 h while the daemon lives. `run` reads its days again each time, so a
-/// change of the setting applies at the next run.
-pub(crate) fn every_day(state: &Arc<AppState>, name: &'static str, run: fn(&AppState)) {
-    let state = Arc::downgrade(state);
-    let spawned = std::thread::Builder::new()
-        .name(name.into())
-        .spawn(move || {
-            while let Some(alive) = state.upgrade() {
-                run(&alive);
-                drop(alive);
-                std::thread::sleep(EVERY);
-            }
-        });
-    if let Err(error) = spawned {
-        eprintln!("The daily {name} does not run: {error}");
+/// The run of the day. It reads the days again each time, so a change of the setting applies at the
+/// next run.
+pub(crate) fn run_daily(state: &AppState) {
+    let days = data_in(&state.data_dir).retention_days;
+    let report = run_once(state, days, now_ms());
+    if !report.deleted.is_empty() || !report.refused.is_empty() {
+        eprintln!(
+            "Retention deleted {} finished tasks and kept {} with work in them.",
+            report.deleted.len(),
+            report.refused.len()
+        );
     }
-}
-
-pub fn start(state: &Arc<AppState>) {
-    every_day(state, "retention", |state| {
-        let days = data_in(&state.data_dir).retention_days;
-        let report = run_once(state, days, now_ms());
-        if !report.deleted.is_empty() || !report.refused.is_empty() {
-            eprintln!(
-                "Retention deleted {} finished tasks and kept {} with work in them.",
-                report.deleted.len(),
-                report.refused.len()
-            );
-        }
-    });
 }

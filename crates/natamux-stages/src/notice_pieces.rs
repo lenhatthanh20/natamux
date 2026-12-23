@@ -106,10 +106,14 @@ pub(crate) fn cancelled_by_parent(events: &[StoredEvent]) -> bool {
         })
 }
 
-/// The daemon's own `agent.asked`, when a subtask in `needs-input` waits for it.
-fn asked_by_daemon(events: &[StoredEvent]) -> Option<&StoredEvent> {
+/// The daemon's own `agent.asked`, when a subtask in `needs-input` waits for it. Only the events
+/// of the stages that wait count.
+fn asked_by_daemon<'a>(task: &Task, events: &'a [StoredEvent]) -> Option<&'a StoredEvent> {
+    let waiting = task.lanes_in_its_state();
     let moves = |stored: &&StoredEvent| {
-        stored.accepted && !RECORD_ONLY_EVENT_TYPES.contains(&stored.event.kind.as_str())
+        stored.accepted
+            && stored.event.is_about(&waiting)
+            && !RECORD_ONLY_EVENT_TYPES.contains(&stored.event.kind.as_str())
     };
     let newest = events.iter().rev().find(moves)?;
     (newest.event.kind == "agent.asked" && newest.event.source == "system").then_some(newest)
@@ -117,8 +121,8 @@ fn asked_by_daemon(events: &[StoredEvent]) -> Option<&StoredEvent> {
 
 /// Whether the subtask waits only because a restart cut its turn. One restart can cut every
 /// subtask, and only the owner's Resume ends that wait, so the parent needs no line about it.
-pub(crate) fn cut_by_restart(events: &[StoredEvent]) -> bool {
-    asked_by_daemon(events).is_some_and(|asked| text_of(asked, "reason") == Some(INTERRUPTED))
+pub(crate) fn cut_by_restart(task: &Task, events: &[StoredEvent]) -> bool {
+    asked_by_daemon(task, events).is_some_and(|asked| text_of(asked, "reason") == Some(INTERRUPTED))
 }
 
 /// Whether the parent itself passed the question on to the owner.
@@ -130,8 +134,8 @@ pub(crate) fn passed_on(events: &[StoredEvent], question_id: &str) -> bool {
 
 /// Whether the subtask waits for the owner's answer to a question the parent passed on: a line
 /// about that would cost the parent a turn for what it did itself.
-pub(crate) fn waits_for_passed_on(events: &[StoredEvent]) -> bool {
-    asked_by_daemon(events)
+pub(crate) fn waits_for_passed_on(task: &Task, events: &[StoredEvent]) -> bool {
+    asked_by_daemon(task, events)
         .and_then(|asked| text_of(asked, "questionId"))
         .is_some_and(|id| passed_on(events, id))
 }
@@ -140,9 +144,11 @@ pub(crate) fn waits_for_passed_on(events: &[StoredEvent]) -> bool {
 pub(crate) fn failed_text(task: &Task, events: &[StoredEvent]) -> String {
     let id = &task.id;
     let stage = stage_name_of_id(&task.stage);
+    let failed = task.lanes_in_its_state();
     let cause = events
         .iter()
         .rev()
+        .filter(|stored| stored.event.is_about(&failed))
         .find(|stored| matches!(stored.event.kind.as_str(), "agent.failed" | "stage.failed"))
         .map_or(String::new(), |stored| cause_of(id, stored));
     format!(
@@ -193,4 +199,53 @@ fn quoting(id: &str, before: &str, quote: &str, after: &str) -> String {
         ""
     };
     format!("{before}{}{after}", data_frame(id, &quote))
+}
+
+#[cfg(test)]
+mod tests {
+    use natamux_proto::tasks::task::TaskState;
+    use serde_json::json;
+
+    use super::*;
+    use crate::notices::tests::{on, subtask};
+    use crate::notices::{notice_text, owed_for_parent};
+
+    /// A subtask in a group: stage "one" is in `state`, and stage "two" runs again.
+    fn beside_a_running_stage(state: TaskState) -> Task {
+        let mut task = subtask("T-0515", state);
+        task.lanes.insert("one".into(), json!(state.name()));
+        task.lanes.insert("two".into(), json!("running"));
+        task
+    }
+
+    // A restart cut both stages, and the owner resumed only "two".
+    #[test]
+    fn a_stage_cut_by_a_restart_is_not_owed_when_another_stage_goes_on() {
+        let cut = |stage: &str| json!({ "reason": INTERRUPTED, "stage": stage });
+        let events = vec![
+            on(1, "agent.asked", cut("one")),
+            on(2, "agent.asked", cut("two")),
+            on(3, "agent.resumed", json!({ "stage": "two" })),
+        ];
+        let task = beside_a_running_stage(TaskState::NeedsInput);
+        assert!(owed_for_parent(&[], &[(task, events)]).is_empty());
+    }
+
+    #[test]
+    fn a_line_tells_why_the_stage_that_waits_or_failed_does_so() {
+        let of = |kind: &str| {
+            let why = |stage: &str| json!({ "message": stage, "reason": stage, "stage": stage });
+            [
+                on(1, kind, why("one")),
+                on(2, kind, why("two")),
+                on(3, "agent.resumed", json!({ "stage": "two" })),
+            ]
+        };
+        let asks = beside_a_running_stage(TaskState::NeedsInput);
+        let text = notice_text(&asks, &of("agent.asked"));
+        assert!(text.ends_with(": one."), "{text}");
+        let failed = beside_a_running_stage(TaskState::Failed);
+        let text = notice_text(&failed, &of("agent.failed"));
+        assert!(text.contains(": one."), "{text}");
+    }
 }

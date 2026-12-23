@@ -38,7 +38,8 @@ pub struct ProgressInput {
     pub usage: Option<TaskUsage>,
     /// What the agent does now, from the activity feed.
     pub activity: Option<String>,
-    pub wait: WaitReason,
+    /// Why each current stage waits, by id: stages of a group wait for reasons of their own.
+    pub waits: BTreeMap<String, WaitReason>,
     pub now_ms: i64,
     pub busy: bool,
     /// The command whose call runs (`busy`): only its button spins.
@@ -200,7 +201,7 @@ impl Ctx<'_> {
             entry,
             stage.kind,
             upcoming && marked,
-            &input.wait,
+            input.waits.get(id).unwrap_or(&WaitReason::Stopped),
             input.can_answer,
             input.can_act,
         );

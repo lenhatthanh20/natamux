@@ -7,23 +7,22 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 
-use natamux_agents::hooks::{NormalizedHook, Signal, Wait, find_adapter, plan_signal_events};
+use natamux_agents::hooks::{NormalizedHook, Signal, find_adapter};
 use natamux_core::tasks::inputs::task_id_param;
 use natamux_proto::tasks::task::{Task, TaskState};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
 use super::codex_turns::OpenTurns;
 use super::errors::HookError;
-use super::failure_cause::{ResetOf, tell_cause};
-use super::hook_activity::{Activities, changes_files, is_before_tool};
+use super::failure_cause::ResetOf;
+use super::hook_activity::{Activities, changes_files};
+use super::hook_moves::ends_subagent;
 pub use super::hook_stages::{Lane, NoStages, StageLookup};
 use super::hook_stages::{MenuShells, shell_state_of};
 use super::hook_turns::Turns;
 use super::hook_usage::{TurnStage, UsageStages, reads_usage};
-use super::hook_waits::wait_at_end;
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::tasks::errors::TaskError;
-use crate::tasks::records::ActivityOptions;
 use crate::tasks::service::TaskService;
 use crate::terminals::limits::MAIN_TERMINAL;
 
@@ -91,8 +90,8 @@ pub struct HookService {
     state: Mutex<State>,
     /// Counts the hooks that changed a task. A hook reads its task before it holds the task's
     /// lock; when the count did not move, no hook changed the task in between.
-    changes: AtomicU64,
-    resets: OnceLock<ResetOf>,
+    pub(super) changes: AtomicU64,
+    pub(super) resets: OnceLock<ResetOf>,
     pub(super) open_turns: OpenTurns,
     pub(super) menus: MenuShells,
 }
@@ -308,6 +307,13 @@ impl HookService {
             return Ok(HookResult::none());
         }
         let shell = terminal.unwrap_or(MAIN_TERMINAL);
+        if ends_subagent(&hook) {
+            let applied = self.subagent_ended(&task, &hook, agent, terminal)?;
+            return Ok(HookResult {
+                task_id: Some(task.id.clone()),
+                applied,
+            });
+        }
         let pause_signal = self.state().turns.note(&task.id, shell, agent, &mut hook);
         let text_back = self.state().turns.text_back(&task.id, shell, agent, &hook);
         if let (Some(terminal), Some(back)) = (terminal, text_back) {
@@ -344,15 +350,7 @@ impl HookService {
         terminal: Option<&str>,
         shell: &str,
     ) -> Result<HookResult, HookError> {
-        // A finished task stays as it is, even with lanes left running: an agent reopened in it
-        // has a state of its own, as one on no stage.
-        let lane = if task.state.is_finished() {
-            None
-        } else {
-            self.stages
-                .lane_for(task, terminal)
-                .map_err(HookError::Failed)?
-        };
+        let lane = self.lane_at(task, terminal)?;
         let pending = self.stages.report_of(&task.id, shell);
         // The turn in which the agent ran `natamux done`, or sent the task back, ends as planned,
         // not "stopped early", even when background work is still running.
@@ -383,55 +381,7 @@ impl HookService {
         if let Some(states) = self.state().shell_states.get_mut(&task.id) {
             states.remove(shell);
         }
-        let wait = if state == TaskState::NeedsInput {
-            // Only the end of the log: a long task has thousands of events.
-            let read = self.tasks.last_events(&task.id)?;
-            let tail = |limit| read.read(limit).map_err(TaskError::Failed);
-            let from = hook.details.get("agentId").and_then(Value::as_str);
-            wait_at_end(tail, &stage, &task.stage, shell, from, false)?
-        } else {
-            Wait::Answer
-        };
-        // A before-tool hook can fire before the permission card, so it is no proof of an answer.
-        let before_permission = state == TaskState::NeedsInput
-            && hook.signal == Signal::Activity
-            && hook
-                .details
-                .get("hook")
-                .and_then(Value::as_str)
-                .is_some_and(is_before_tool);
-        let plan = if before_permission {
-            Vec::new()
-        } else {
-            plan_signal_events(state, wait, hook.signal, &hook.details)
-        };
-        let mut applied = Vec::new();
-        let mut stages = None;
-        for planned in plan {
-            let mut payload = planned.payload.clone();
-            payload.insert("stage".into(), Value::String(stage.clone()));
-            if planned.kind == "agent.failed" {
-                tell_cause(&mut payload, agent, self.resets.get());
-            }
-            let input = json!({
-                "source": "agent",
-                "type": planned.kind,
-                "payload": Value::Object(payload),
-            });
-            let stages = stages.get_or_insert_with(|| self.tasks.catalog(task.repo.as_deref()));
-            self.tasks.apply_event_in(&task.id, stages, Some(&input))?;
-            self.changes.fetch_add(1, Ordering::SeqCst);
-            applied.push(planned.kind);
-        }
-        // A hook that changes nothing still shows that a running agent is alive.
-        // Judged on the copy this hook holds: a throttled sign of life takes no store lock.
-        let options = ActivityOptions::default();
-        if applied.is_empty()
-            && self.tasks.activity_due(task, &options)
-            && self.tasks.record_activity(&task.id, options)?
-        {
-            self.changes.fetch_add(1, Ordering::SeqCst);
-        }
+        let applied = self.move_lane(task, hook, agent, shell, (stage, state))?;
         Ok(done(applied))
     }
 

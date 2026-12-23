@@ -17,10 +17,10 @@ Four signals are enough to drive every state in the task state machine:
 | The agent ended its turn with a report | idle, and the app rings "Finished its turn"; the Dock counts it until you open the task (the stage is done only when the agent runs `natamux done`; then the checks run) |
 | The agent ended its turn on a question (its last line, or the line before the list of options it ends with, ends in `?`) | needs input |
 | The agent ended its turn while the task waits for an answer (`natamux ask`, a question) | stays needs input |
-| The agent ended its turn while the task waits on a hook (a permission, an options dialog) | idle: the wait ended with the turn, as after a denied permission |
+| The agent ended its turn while the task waits on a hook (a permission, an options dialog) | idle: the wait ended with the turn, as after a denied permission. Not when a subagent in the background asked |
 | The agent failed | failed |
 
-Permission and terminal-bell waits return to running after a tool completion hook, or to idle when the turn ends after a denied permission. A before-tool hook can fire before the permission card, so it does not clear a wait. With Claude Code, a tool of a subagent that did not ask (the main thread or another subagent did) does not clear it either (see `claude-code-adapter.md`, "Who asked"). An explicit question (`natamux ask` or a turn that ends on a question) stays waiting until a new prompt arrives, even if other tools run. The daemon reads the wait source from the stage's event log, so it also works after a restart. Unknown waits stay conservative. Each parallel stage keeps its own wait.
+Permission and terminal-bell waits return to running after a tool completion hook, or to idle when the turn ends after a denied permission. A before-tool hook can fire before the permission card, so it does not clear a wait. With Claude Code, only the one that asked clears it: not a tool of another subagent or of the main thread, nor a turn end while the subagent that asked works in the background (see `claude-code-adapter.md`, "Who asked"). An explicit question (`natamux ask` or a turn that ends on a question) stays waiting until a new prompt arrives, even if other tools run. The daemon reads the wait source from the stage's event log, so it also works after a restart. Unknown waits stay conservative. Each parallel stage keeps its own wait.
 
 The regression cases in `crates/natamux-daemon/tests/hook_service/resume_waits.rs` cover these adapter events with synthetic payloads:
 

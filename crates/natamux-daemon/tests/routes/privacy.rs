@@ -6,13 +6,17 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use hyper::Method;
+use natamux_core::security::{FILE_NAME, WRITTEN_NAME};
 use natamux_daemon::privacy::audit::audit_path;
 use natamux_daemon::privacy::retention::{RetentionReport, run_once};
 use natamux_git::test_support::run_git;
+use natamux_proto::tasks::task::Task;
+use natamux_proto::terminals::messages::SILENT_CLOSE;
+use natamux_store::task_files::write_task_file;
 use serde_json::{Value, json};
 
 use crate::git_repo::git_daemon;
-use crate::server::{TOKEN, TestDaemon, daemon};
+use crate::server::{TOKEN, TestDaemon, daemon, eventually, start_daemon, test_root};
 
 const TITLE_MARK: &str = "TITLE-MARK";
 const PROMPT_MARK: &str = "PROMPT-MARK";
@@ -193,6 +197,44 @@ async fn retention_keeps_a_task_whose_agent_switched_to_a_branch_with_unpushed_c
     assert_eq!(report.refused, std::slice::from_ref(&id));
     assert_eq!(d.get(&format!("/tasks/{id}")).await.0, 200);
     assert!(ws.exists());
+}
+
+/// Both daily jobs run at the start of the daemon, retention first. The folder is no worktree, so
+/// both keep the task and log it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_daemon_runs_retention_and_the_removal_of_merged_workspaces_at_its_start() {
+    let root = test_root("privacy-daily");
+    let data = root.join("data");
+    let workspace = data.join("worktrees/T-0001");
+    std::fs::create_dir_all(&workspace).unwrap();
+    let settings = json!({
+        "strict": false,
+        "removeMergedWorkspacesDays": 14,
+        "data": { "retentionDays": 30, "auditLog": true },
+    });
+    // The same text in both: nothing is deleted by settings Natamux did not write.
+    for name in [FILE_NAME, WRITTEN_NAME] {
+        std::fs::write(data.join(name), settings.to_string()).unwrap();
+    }
+    let task: Task = serde_json::from_value(json!({
+        "id": "T-0001",
+        "title": "Old and merged",
+        "state": "done",
+        "workspace": workspace,
+        "prStatus": { "state": "merged" },
+        "stage": "release",
+        "stages": ["implement", "review", "release"],
+        "createdAt": "2020-01-01T00:00:00.000Z",
+        "updatedAt": "2020-01-01T00:00:00.000Z",
+    }))
+    .unwrap();
+    write_task_file(&data, &task).unwrap();
+
+    let d = start_daemon(root, None, SILENT_CLOSE, None).await;
+    let kept = [("T-0001".to_string(), "refused".to_string())];
+    eventually(|| events_of(&audit_lines(&d), "workspace.auto-remove") == kept).await;
+    assert_eq!(events_of(&audit_lines(&d), "task.delete"), kept);
+    assert!(workspace.exists());
 }
 
 /// Runs retention once on a done task and checks that it was kept.

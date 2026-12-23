@@ -14,7 +14,6 @@ use crate::app::commands::shortcut_of;
 use crate::app::dashboard::Written;
 use crate::app::dashboard::details::PanelRequest;
 use crate::app::source::reason;
-use crate::app::view_rules::DetailsView;
 use crate::components::button_rows::end_row;
 use crate::components::button_style::{action_button, busy, key_hint, quiet_button};
 use crate::components::chips::tip_with_keys;
@@ -306,15 +305,15 @@ impl DocsTab {
 
     /// A click on a row: its file shows as source with the caret on its line. A comment on the
     /// code shows in Changes.
-    fn go_to_comment(&mut self, path: &str, line: u32, cx: &mut Context<Self>) {
-        let Some(name) = stage_file_of(path).map(str::to_owned) else {
+    fn go_to_comment(&mut self, comment: &ReviewComment, cx: &mut Context<Self>) {
+        let Some(name) = stage_file_of(&comment.path).map(str::to_owned) else {
             self.dashboard.update(cx, |dashboard, cx| {
-                dashboard.show_view(DetailsView::Changes, cx)
+                dashboard.show_comment(&self.task_id, &comment.id, cx)
             });
             return;
         };
         self.pick(name.clone(), cx);
-        self.review.jump = Some((name, line));
+        self.review.jump = Some((name, comment.start));
         self.dashboard
             .update(cx, |dashboard, cx| dashboard.set_docs_source(true, cx));
     }
@@ -460,13 +459,13 @@ impl DocsTab {
             }));
             buttons.push(button.into_any_element());
         }
-        let (path, line) = (comment.path.clone(), comment.start);
+        let clicked = comment.clone();
         let selector = format!("docs-comment-{}", comment.id);
         comment_row(comment, cx)
             .debug_selector(move || selector)
             .child(h_flex().gap_1().children(buttons))
             .on_click(
-                cx.listener(move |this, _: &ClickEvent, _, cx| this.go_to_comment(&path, line, cx)),
+                cx.listener(move |this, _: &ClickEvent, _, cx| this.go_to_comment(&clicked, cx)),
             )
             .into_any_element()
     }
