@@ -5,14 +5,13 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use gpui::StyleRefinement;
+use gpui::{FocusHandle, Focusable, StyleRefinement};
 use natamux_proto::tasks::task::Task;
 use natamux_proto::workspaces::workspace::GraphCommit;
 use ui::prelude::*;
 
 use super::{Shown, WorkspaceView};
 use crate::agents::agent_choices::{DEFAULT_AGENT, is_startable};
-use crate::app::menu_bar::root_focus;
 use crate::app::view_rules::{DetailsView, WorkspaceTab};
 use crate::components::scrollbars::scroll_at_end;
 use crate::git::commit_dialog;
@@ -28,26 +27,60 @@ use crate::workspaces::wrap_up::{WrapUp, WrapUpActions};
 use crate::workspaces::wrap_up_rules::{GitFacts, is_finished_state};
 use crate::workspaces::{new_workspace_dialog, remove_workspace_dialog};
 
-/// The panes stop drawing: a focus left in one of their terminals sends every key to the window's
-/// root node, above the app's handlers, so Cmd+K and the rest do nothing. The root view takes it.
-fn leave_undrawn_terminal(window: &mut Window, cx: &mut App) {
-    let focused = TerminalCache::claimed(Owner::Workspace, cx)
-        .iter()
-        .filter_map(|key| TerminalCache::cached(key, cx))
-        .any(|terminal| terminal.read(cx).has_focus(window, cx));
-    let Some(root) = root_focus(cx).filter(|_| focused) else {
-        return;
-    };
-    let held = window.focused(cx);
-    window.defer(cx, move |window, cx| {
-        // Another view may have taken it meanwhile.
-        if window.focused(cx) == held {
-            window.focus(&root, cx);
+/// The part of the panes with the focus: a find bar or a terminal.
+fn focused_in_panes(window: &Window, cx: &App) -> Option<FocusHandle> {
+    let shown = TerminalCache::claimed(Owner::Workspace, cx);
+    shown.iter().find_map(|key| {
+        if let Some(find) = TerminalCache::find(key, cx) {
+            let find = find.focus_handle(cx);
+            if find.contains_focused(window, cx) {
+                return Some(find);
+            }
         }
-    });
+        let terminal = TerminalCache::cached(key, cx)?;
+        let terminal = terminal.read(cx);
+        terminal
+            .has_focus(window, cx)
+            .then(|| terminal.view.focus_handle(cx))
+    })
 }
 
 impl WorkspaceView {
+    /// Runs on every draw of a task. Once the panes stop drawing, a focus left in them sends
+    /// every key to the window's root node, above the app's handlers, so Cmd+K and the rest do
+    /// nothing: this view's own focus takes it. A palette or a dialog gives the focus back to a
+    /// terminal later, so the handle stays while the focus is elsewhere.
+    pub(super) fn follow_pane_focus(
+        &mut self,
+        panes_shown: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let focused = focused_in_panes(window, cx);
+        let inside = focused.is_some();
+        if inside {
+            self.pane_focus = focused;
+        }
+        if panes_shown {
+            return;
+        }
+        // The panes do not draw now, so their claim would keep an ended Terminal 1 cached
+        // and Reopen agent would show it again (T-0185).
+        TerminalCache::claim(Owner::Workspace, BTreeSet::new(), cx);
+        let kept = self.pane_focus.as_ref();
+        if !inside && !kept.is_some_and(|kept| kept.is_focused(window)) {
+            return;
+        }
+        let held = window.focused(cx);
+        let next = self.focus.clone();
+        window.defer(cx, move |window, cx| {
+            // Another view may have taken it meanwhile.
+            if window.focused(cx) == held {
+                window.focus(&next, cx);
+            }
+        });
+    }
+
     pub(super) fn render_no_workspace(
         &self,
         task: Task,
@@ -284,13 +317,7 @@ impl WorkspaceView {
     ) -> AnyElement {
         let task_id = shown.task_id.as_str();
         let panes_shown = finished.is_none() || shown.shells_wanted;
-        if !panes_shown {
-            // Before the claim: it can drop the terminal that has the focus.
-            leave_undrawn_terminal(window, cx);
-            // The panes do not draw now, so their claim would keep an ended Terminal 1 cached
-            // and Reopen agent would show it again (T-0185).
-            TerminalCache::claim(Owner::Workspace, BTreeSet::new(), cx);
-        }
+        self.follow_pane_focus(panes_shown, window, cx);
         // A finished task's terminals, shown in place of its wrap-up: each header goes back.
         let back = (finished.is_some() && shown.shells_wanted).then(|| self.back_to_wrap_up(cx));
         self.panes

@@ -1,7 +1,7 @@
 //! How Root draws the shell: the bars, the docked sidebar or the drawer, main, the details panel
 //! and its rail at the right edge.
 
-use gpui::{KeyContext, MouseButton, MouseDownEvent, StyleRefinement};
+use gpui::{Focusable, KeyContext, MouseButton, MouseDownEvent, StyleRefinement};
 use ui::prelude::*;
 
 use super::{Root, Tool};
@@ -294,6 +294,13 @@ impl Render for Root {
             .child(title_bar)
             .child(body)
             .child(status_bar)
+            // Here, not in the workspace: it stays drawn when main shows another view, and with
+            // no size a click never lands on it.
+            .child(
+                div()
+                    .absolute()
+                    .track_focus(&self.workspace.focus_handle(cx)),
+            )
             .children(settings)
             .children(overlay::render(cx))
             .child(self.menus.clone())

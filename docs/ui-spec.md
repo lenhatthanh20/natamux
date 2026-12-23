@@ -897,6 +897,7 @@ Rules:
 - After create: focus goes where the new thing is (started task: Terminal 1 terminal; added task: its row; subtask: stays in the subtask field).
 - Selection in a list follows focus. The workspace open in main is "current" (aria-current) and is separate from selection.
 - Terminal keeps all keys except those in 5.1; F6 always gets out.
+- Native app: when a task ends or its workspace goes while its terminal has the focus, or while a layer over that terminal is open, the focus goes to the workspace view. The chords work there, and the single keys do not until a click or a chord moves the focus.
 
 ### 5.3 Hover, active, selected
 - Hover: bg-hover (5% / 4%), 120ms. Ghost controls also change text muted to ink. No movement, no shadow, no underline except links and link-style task titles.
