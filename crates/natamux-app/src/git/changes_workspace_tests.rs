@@ -394,6 +394,34 @@ fn a_comment_on_a_removed_line_shows_in_uncommitted_only(cx: &mut TestAppContext
     });
 }
 
+/// Regression: a click on a comment in Docs showed Changes only, with "No changes" after an app
+/// restart, where every task starts with Uncommitted.
+#[gpui::test]
+fn a_comment_asked_for_from_docs_shows_its_line_in_the_scope_that_has_it(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    let fake = fake_daemon::shared();
+    let added = fake.add_review_comment(TASK, PATH, CommentSide::New, (3, 3), "Why?".into());
+    let id = added.expect("the comment").id;
+    commit_outside(&changes, cx);
+    assert_eq!(listed(&changes, cx), Some(Vec::new()));
+    // Its row is in reach over the empty list too.
+    assert!(cx.debug_bounds("review-comments").is_some(), "no comments");
+
+    let dashboard = changes.read_with(cx, |changes, _| changes.dashboard.clone());
+    dashboard.update(cx, |dashboard, cx| dashboard.show_comment(TASK, &id, cx));
+    settle(cx);
+    settle(cx);
+
+    let line = changes.update(cx, |changes, cx| {
+        assert_eq!(changes.scope(), ChangeScope::Branch);
+        assert!(changes.diff.read(cx).shown(PATH));
+        changes.diff.update(cx, |diff, cx| diff.cursor_line(cx))
+    });
+    assert_eq!(line, Some(3));
+    let left = dashboard.read_with(cx, |dashboard, _| dashboard.comment_request.clone());
+    assert_eq!(left, None);
+}
+
 #[gpui::test]
 fn a_comment_on_a_stage_file_opens_docs_and_leaves_the_switch(cx: &mut TestAppContext) {
     let (changes, cx) = open(cx);

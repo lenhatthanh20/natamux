@@ -29,7 +29,10 @@ Facts below come from the Claude Code docs (`code.claude.com/docs/en/hooks` and 
 | `Notification` (`permission_prompt`, `elicitation_dialog`, `agent_needs_input`) | running | `agent.asked` | needs input |
 | `PreToolUse` of `AskUserQuestion` | running | `agent.asked` | needs input (its dialog of options waits) |
 | `PostToolUse`, `PostToolUseFailure` | needs input from a hook | `agent.resumed` | running (the permission was answered) |
-| `PostToolUse`, `PostToolUseFailure` of a subagent that did not ask | needs input from a hook | none | needs input: the main thread or another subagent still waits |
+| `PostToolUse`, `PostToolUseFailure` of the main thread or a subagent that did not ask | needs input from a hook | none | needs input: the one that asked still waits |
+| `SubagentStop` of the subagent that asked | needs input from a hook | `agent.resumed` | running: its permission was denied, or it was stopped |
+| `SubagentStop` | any other | none | unchanged |
+| `UserPromptSubmit` that background work sent | needs input for an answer, or from a hook of a subagent | none | needs input: the user did not answer |
 | `PreToolUse` | needs input from a hook | none | needs input: it can fire before the permission card |
 | `PreToolUse`, `PostToolUse`, `PostToolUseFailure` | needs input for an answer | none | needs input: `natamux ask` returns at once, so a tool after it is no answer |
 | `PostToolUse`, `PostToolUseFailure` of a Bash call that ran `natamux ask` | any | none, not logged | unchanged: the CLI already asked, and the end of the call is no answer (T-0304) |
@@ -42,6 +45,7 @@ Facts below come from the Claude Code docs (`code.claude.com/docs/en/hooks` and 
 | `Stop` with only scheduled prompts left | running | `agent.finished` (payload `scheduled`) | idle; the cron is kept |
 | `Stop` on a question, background work or not | running | `agent.asked` (with `waitingFor`) | needs input; the work runs on |
 | `Stop` with no question | needs input from a hook | `agent.resumed`, `agent.finished` (or `agent.waiting`) | idle (or running): a denied permission leaves no tool hook, so the turn end ends the wait |
+| `Stop` with no question, whose `background_tasks` list the subagent that asked | needs input from a hook | none | needs input: the subagent waits on |
 | `Stop` (any) | needs input for an answer | none | needs input: a turn end does not answer a question |
 | `Interrupt` | running | `agent.finished` | idle: the user stopped the turn with Esc |
 | `Interrupt` | needs input from a hook | `agent.resumed`, `agent.finished` | idle: Esc at a permission prompt |
@@ -53,9 +57,15 @@ A question is the last line of `last_assistant_message` (markdown such as `**` a
 
 **The last line.** A plain turn end keeps the last line with words of `last_assistant_message` as `lastMessage` in `agent.finished`: no escapes, secrets masked by `redact_text`, then cut to 200 UTF-16 units (`last_line` in `natamux-agents/src/hooks.rs`). Not in the `agent.resumed` before it, nor in `agent.waiting`. A turn with `natamux done` logs no `agent.finished`, so it keeps no line. The Activity list shows it, and the notice of an idle subtask quotes it in the data frame. Codex's `Stop` follows the same rule; no other agent was seen to send the field.
 
-**Two kinds of needs input.** The daemon keeps, for each terminal, whether its needs input came from a hook (`PermissionRequest`, a `Notification`, `PreToolUse` of `AskUserQuestion`, and the same hooks of other agents). That wait ends when the agent works again or ends its turn. Any other needs input (`natamux ask`, a turn that ended on a question, a send back over the limit, or one from before a restart) waits for an answer: only a prompt, Answer or a stage action ends it.
+**Two kinds of needs input.** The daemon keeps, for each terminal, whether its needs input came from a hook (`PermissionRequest`, a `Notification`, `PreToolUse` of `AskUserQuestion`, and the same hooks of other agents). That wait ends when the one that asked works again, or ends (see "Who asked"). Any other needs input (`natamux ask`, a turn that ended on a question, a send back over the limit, or one from before a restart) waits for an answer: only a prompt, Answer or a stage action ends it.
 
-**Who asked.** The main thread or a subagent can wait for a permission while another subagent finishes a tool. The adapter puts `agent_id` in the event's payload as `agentId`, so `agent.asked` keeps who asked, also over a restart. A finished tool of a subagent ends the wait only when that subagent asked. A `PermissionRequest` or `PreToolUse` without an id is of the main thread, so no subagent ends that wait: the next finished tool of the main thread does. A `Notification`, a terminal bell or a wait the daemon raised does not say who asked, so any finished tool ends it. A finished tool of the main thread ends every hook wait, also one a subagent opened: after a denied call, the main thread going on can be the only sign that the wait is over. So one case still ends a wait too early: a subagent waits and the main thread finishes a tool. A prompt, `Stop`, `Interrupt` and `StopFailure` end the wait whoever asked. The `permission_prompt` notification that follows a request names no agent; it is dropped while the task waits, so it does not replace who asked. A second request while the task waits is dropped too, so the end of the first one shows the task as running.
+**Who asked.** The main thread or a subagent can wait for a permission while the others work on. The adapter puts `agent_id` in the event's payload as `agentId`, so `agent.asked` keeps who asked, also over a restart. Only the one that asked ends the wait:
+
+- **A subagent asked.** Its next finished tool ends the wait (the answer was yes), and so does its `SubagentStop` (it was denied, or stopped). A `Stop` of the main thread ends it only when `background_tasks` does not list the subagent any more: a subagent in the background works on after that turn. The adapter puts the ids of the listed work in the payload as `running`; the id of a subagent there is its `agent_id`.
+- **The main thread asked.** A `PermissionRequest` or `PreToolUse` without an id is of the main thread. Its next finished tool or its `Stop` ends the wait.
+- **Unknown.** A `Notification`, a terminal bell or a wait the daemon raised does not say who asked, so any finished tool and any `Stop` ends it. The `permission_prompt` notification that follows a request names no agent; it is dropped while the task waits, so it does not replace who asked.
+
+A prompt of the user, `Interrupt` and `StopFailure` end the wait whoever asked. A prompt that background work sent (`wake: background`) ends only a wait of the main thread or an unknown one. A second request while the task waits is dropped, so the end of the first one shows the task as running.
 
 Everything else is ignored and not logged, so the event log does not fill with calls that change nothing. `idle_prompt` is ignored: `Stop` already moved the task to idle or needs input.
 
@@ -218,7 +228,7 @@ Checked on 2026-11-26 in the transcript of a Claude Code 2.1.322 session of 2026
 ## Not verified
 
 - The permission path (`PermissionRequest`, and `Notification` with `permission_prompt`). In the test, Claude Code did not ask for permission to create a file, so those hooks never fired. The tester's guess is that the session ran in an auto permission mode (not checked). Skipped on purpose; it is covered only by tests with made-up input.
-- `agent_id` on `PermissionRequest` and on the tool hooks of a subagent. Built from the docs and the schema text of Claude Code only, which list it as a field of every hook that fires in a subagent. To check: record both payloads in one session with two subagents. If `PermissionRequest` of a subagent came without it, the wait would count as one of the main thread: the subagent's own finished tool would not end it, only the next one of the main thread, a prompt, `Stop` or `StopFailure`.
+- That the `id` in `background_tasks` is the `agent_id` of the subagent. The `<task-id>` of the prompt that wakes the main thread was seen to be it (2026-12-23). If the list had other ids, a `Stop` would end the wait of a subagent too early, as before.
 - How fast a permission prompt moves the task to "needs input".
 - `Interrupt` with background work still running, and with the reasons `rewind` and `other`.
 - The prompt that comes back into the input box after Esc, with a real session.
@@ -226,6 +236,7 @@ Checked on 2026-11-26 in the transcript of a Claude Code 2.1.322 session of 2026
 - How Claude Code behaves when the daemon answers slowly. The hooks use a 5 second timeout.
 - `Stop` with background work. Built from the docs only. Still to check with a real session: the `status` values of `background_tasks`, which hook comes first when a background shell ends, and whether a scheduled wakeup shows in `session_crons`.
 - The prompt of a cron that fires (T-0390). Natamux takes it to be the cron's `prompt`; when it is not, the turn counts as the user's and is not marked. When a wake sends no `UserPromptSubmit` at all, the "no prompt since the last turn end" rule still marks the turn.
-- Every other hook event (`SubagentStop`, `TaskCompleted`, `WorktreeCreate` and more). They could give finer states later.
+- `SubagentStop` of a subagent whose permission was denied, or that was stopped by hand. From the hook schema text of Claude Code 2.1.356 only. Without it, the wait ends with the next `Stop` or prompt.
+- Every other hook event (`TaskCompleted`, `WorktreeCreate` and more). They could give finer states later.
 - A session that Claude Desktop or the VS Code extension runs: the docs say `permission_prompt` is timed differently there.
 - Finding the task by the working directory (no `NATAMUX_TASK_ID`). The session in the test ran outside the workspace, so only the header path was tried.

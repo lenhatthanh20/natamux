@@ -101,7 +101,7 @@ fn writes_the_claude_code_file_again_when_its_version_changed() {
         let written: serde_json::Value = serde_json::from_str(&text).unwrap();
         written["hooks"].as_object().unwrap().len()
     };
-    assert_eq!([events(false), events(true), events(false)], [8, 9, 8]);
+    assert_eq!([events(false), events(true), events(false)], [9, 10, 9]);
 }
 
 #[test]

@@ -1,9 +1,11 @@
 //! What one stage card shows (`StageCard.tsx`, `StageActions`, `StageNotices`): its chip, its
 //! buttons in order, and its notices. Pure, so the views only draw what this says.
 
+use std::collections::BTreeMap;
+
 use natamux_core::events::moves::payload_string;
 use natamux_proto::events::resume_plan::{PlanLimit, plan_limit};
-use natamux_proto::events::task_event::{TaskEvent, WaitReason};
+use natamux_proto::events::task_event::{StoredEvent, TaskEvent, WaitReason, wait_reason};
 use natamux_proto::stages::progress::{StageProgress, StageStatus};
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::stages::terminal_lane::can_have_own_agent;
@@ -121,6 +123,22 @@ pub fn card_buttons(
     }
     buttons.extend([CardButton::Skip, CardButton::SendBack]);
     buttons
+}
+
+/// Why each current stage waits, by id: from its own events, as the stages of a group wait for
+/// reasons of their own.
+pub fn current_waits(
+    progress: &[StageProgress],
+    events: &[StoredEvent],
+) -> BTreeMap<String, WaitReason> {
+    progress
+        .iter()
+        .filter(|entry| entry.status == StageStatus::Current)
+        .map(|entry| {
+            let reason = wait_reason(Some(events), &[entry.stage.as_str()]);
+            (entry.stage.clone(), reason)
+        })
+        .collect()
 }
 
 /// The boxes of the current stage (`StageNotices`): the reasons while the agent does not fix

@@ -41,7 +41,7 @@ each subtask honest:
    makes a subtask, its workspace from the parent branch, and starts its agent. Stage checks run
    as usual.
 3. **Ask parent.** A subtask asks its parent with `natamux ask --to parent "<question>"`. The
-   parent answers with `natamux reply <id> "<answer>"`. On a timeout, or with `--escalate`, the
+   parent answers with `natamux reply <id> '<answer>'`. On a timeout, or with `--escalate`, the
    question goes to the owner (Needs me).
 4. **Done summary.** `natamux done --summary "<what was done, found, left>"`. Shown in the task
    details, the parent's `context.md`, the phone page and the notice line.
@@ -430,7 +430,7 @@ short enough that a stuck subtask reaches the owner the same hour.
 
 ### 5.4 Answering
 
-`natamux reply <question id> "<answer>"`, from the parent's agent or from the owner's CLI.
+`natamux reply <question id> '<answer>'`, from the parent's agent or from the owner's CLI.
 
 - The CLI reads the subtask (`GET /tasks/<subtask>`, a child read the parent's token already has),
   takes its `parentId`, and posts `POST /tasks/<parent>/answers` with `{ question, answer }`.
@@ -642,10 +642,10 @@ a done subtask, from the parent's agent only.
 
 | Command | Route | What happens | In the subtask's log |
 |---|---|---|---|
-| `natamux task tell <id> "<text>"` | `POST /tasks/:id/tell` | The message is owed to the subtask and typed at its next idle (3.1) | `task.messaged` `{ text, by, from? }` |
-| `natamux task tell --all "<text>"` | the same, once per open subtask | | |
+| `natamux task tell <id> '<text>'` | `POST /tasks/:id/tell` | The message is owed to the subtask and typed at its next idle (3.1) | `task.messaged` `{ text, by, from? }` |
+| `natamux task tell --all '<text>'` | the same, once per open subtask | | |
 | `natamux task cancel <id>` | `POST /tasks/:id/cancel` | The subtask is `cancelled`, which frees its place in the cap | `task.cancelled` `{ by, from? }` |
-| `natamux task back <id> "<text>" --to <stage>` | `POST /tasks/:id/back` | The done subtask runs again from this agent stage, in its worktree | `stage.reopened` `{ to, reason, by: "parent", from, byAgent: true }` |
+| `natamux task back <id> '<text>' --to <stage>` | `POST /tasks/:id/back` | The done subtask runs again from this agent stage, in its worktree | `stage.reopened` `{ to, reason, by: "parent", from, byAgent: true }` |
 | `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place, with the agent it had or the one `--agent` names. With `--prompt` while its agent runs, or for another agent that takes over: a message, as `tell` | `subtask.started` `{ by, from, agent? }`, or `task.messaged`, or both |
 
 - `by` is `parent` or `owner`, from the token, never from the body. `from` is the parent's id.
@@ -841,7 +841,7 @@ The app's activity list gets one sentence per new event in `task_events_rules.rs
 | `GET /tasks/:id` (phone) | changed: `summary` | phone route, no agent | — |
 | `natamux task create` | `--start`, `--stages`, `--key` | | |
 | `natamux ask` | `--to parent`, `--escalate`; sends `message` | | |
-| `natamux reply <question id> "<answer>"` | new; `--to-owner` in place of the answer | | |
+| `natamux reply <question id> '<answer>'` | new; `--to-owner` in place of the answer | | |
 | `natamux task tell`, `natamux task cancel`, `natamux task back` | new (6.7) | | |
 | `natamux task list` | `--parent` (7.1) | | |
 | `natamux task show` | `Parent:` line, `Subtasks:` block (7.1) | | |

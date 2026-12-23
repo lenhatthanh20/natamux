@@ -41,6 +41,7 @@ impl ChangesView {
             }
         }
         v_flex()
+            .debug_selector(|| "review-comments".into())
             .flex_none()
             .border_t_1()
             .border_color(cx.theme().colors().border)

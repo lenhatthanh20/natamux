@@ -362,7 +362,10 @@ pub fn card_line(task: &Task, events: Option<&[StoredEvent]>) -> Option<String> 
     let asks =
         matches!(task.state, TaskState::NeedsInput | TaskState::Failed) && task.workspace.is_some();
     match events {
-        Some(events) if asks => Some(row_text(&wait_reason(Some(events)))),
+        Some(events) if asks => {
+            let waiting = task.lanes_in_its_state();
+            Some(row_text(&wait_reason(Some(events), &waiting)))
+        }
         _ if task.state == TaskState::NeedsInput => Some("Waiting for your answer".to_owned()),
         _ => None,
     }

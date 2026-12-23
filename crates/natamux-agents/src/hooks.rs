@@ -36,6 +36,13 @@ pub const PROMPT_HEAD_KEY: &str = "promptHead";
 pub const SCHEDULED_KEY: &str = "scheduled";
 pub const BACKGROUND_RESULT_KEY: &str = "backgroundResult";
 
+/// The ids of the background work that still runs at a turn end. The id of a subagent is the
+/// `agentId` of its hooks.
+pub const RUNNING_KEY: &str = "running";
+
+/// The hook of a subagent that ended. It says nothing about the turn of the main thread.
+pub const SUBAGENT_END: &str = "SubagentStop";
+
 /// The last line the agent wrote before a plain turn end, for `agent.finished` only.
 pub const LAST_MESSAGE_KEY: &str = "lastMessage";
 const LAST_MESSAGE_LENGTH: usize = 200;
@@ -181,10 +188,10 @@ fn planned(kind: &'static str, payload: &Map<String, Value>) -> PlannedEvent {
 }
 
 /// Why a task in needs input waits. `Hook`: a permission prompt or an options dialog of the agent;
-/// the agent working again, or ending its turn, ends it. `OtherAgent`: the same, but this
-/// hook is of a subagent that did not ask (the main thread or another subagent did), so its work
-/// ends nothing. `Answer`: a question in plain text or `natamux ask`; only the user's answer (a
-/// prompt) ends it.
+/// the agent working again, or ending its turn, ends it. `OtherAgent`: the same, but this hook
+/// does not come from the one that asked (the main thread or a subagent), so neither its work nor
+/// its turn end ends the wait. `Answer`: a question in plain text or `natamux ask`; only the
+/// user's answer (a prompt) ends it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wait {
     Hook,
@@ -193,8 +200,8 @@ pub enum Wait {
 }
 
 // Brings an idle task back to running, then adds the closing event. A task that waits for an
-// answer keeps waiting: the turn end is no answer. A hook's wait ends with the turn: a permission
-// the user denied leaves no other hook to end it.
+// answer keeps waiting: the turn end is no answer. A hook's wait ends with the turn of the one
+// that asked: a permission the user denied leaves no other hook to end it.
 fn end_turn(
     state: TaskState,
     wait: Wait,
@@ -203,7 +210,7 @@ fn end_turn(
 ) -> Vec<PlannedEvent> {
     match (state, wait) {
         (TaskState::Running, _) => vec![planned(closing, payload)],
-        (TaskState::Idle, _) | (TaskState::NeedsInput, Wait::Hook | Wait::OtherAgent) => {
+        (TaskState::Idle, _) | (TaskState::NeedsInput, Wait::Hook) => {
             // The last line belongs to the turn end: the log keeps it once.
             let mut start = payload.clone();
             start.remove(LAST_MESSAGE_KEY);
@@ -211,6 +218,10 @@ fn end_turn(
         }
         _ => Vec::new(),
     }
+}
+
+fn woken(payload: &Map<String, Value>) -> bool {
+    payload.get(WAKE_KEY).and_then(Value::as_str) == Some(BACKGROUND)
 }
 
 /// Which task events a signal means for a task in this state. `wait` counts only in needs input.
@@ -229,14 +240,16 @@ pub fn plan_signal_events(
                 planned("agent.started", payload),
             ],
             TaskState::Ready => vec![planned("agent.started", payload)],
+            // Background work sent this prompt, so the user did not answer yet.
+            TaskState::NeedsInput if wait != Wait::Hook && woken(payload) => Vec::new(),
             TaskState::Idle | TaskState::NeedsInput | TaskState::Review | TaskState::Failed => {
                 vec![planned("agent.resumed", payload)]
             }
             _ => Vec::new(),
         },
         // A tool ran, so a permission that was asked for has been answered, or the agent works
-        // again after an API error. A tool after `natamux ask`, or of a subagent that did not
-        // ask, answers nothing.
+        // again after an API error. A tool after `natamux ask`, or of one that did not ask,
+        // answers nothing.
         Signal::Activity => match (state, wait) {
             (TaskState::Idle | TaskState::Failed, _) | (TaskState::NeedsInput, Wait::Hook) => {
                 vec![planned("agent.resumed", payload)]

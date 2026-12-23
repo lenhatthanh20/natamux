@@ -319,14 +319,15 @@ fn reads_the_message_of_the_newest_question() {
         asked(1, json!({"message": "Old?"})),
         asked(2, json!({"message": "  Which\n runner? "})),
     ];
-    assert_eq!(latest_question(&events).as_deref(), Some("Which runner?"));
+    let newest = latest_question(&events, &[]);
+    assert_eq!(newest.as_deref(), Some("Which runner?"));
 }
 
 #[test]
 fn skips_questions_without_a_message_and_other_events() {
     let events = [asked(1, json!({"message": "Real?"})), asked(2, json!({}))];
-    assert_eq!(latest_question(&events).as_deref(), Some("Real?"));
-    assert_eq!(latest_question(&[]), None);
+    assert_eq!(latest_question(&events, &[]).as_deref(), Some("Real?"));
+    assert_eq!(latest_question(&[], &[]), None);
 }
 
 #[test]
@@ -341,7 +342,7 @@ fn names_the_stages_of_a_group_that_are_in_review_else_the_task_stage() {
 #[test]
 fn assumes_a_question_while_the_events_load() {
     use natamux_proto::events::task_event::{WaitReason, wait_reason};
-    assert_eq!(wait_reason(None), WaitReason::Asked { question: None });
+    assert_eq!(wait_reason(None, &[]), WaitReason::Asked { question: None });
 }
 
 #[test]
@@ -349,7 +350,7 @@ fn reads_the_question_of_the_newest_ask() {
     use natamux_proto::events::task_event::{WaitReason, wait_reason};
     let events = [asked(1, json!({"message": "Which runner?"}))];
     assert_eq!(
-        wait_reason(Some(&events)),
+        wait_reason(Some(&events), &[]),
         WaitReason::Asked {
             question: Some("Which runner?".into())
         }

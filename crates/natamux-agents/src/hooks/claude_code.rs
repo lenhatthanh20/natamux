@@ -7,8 +7,9 @@ use serde_json::{Map, Value, json};
 
 use super::fields;
 use super::{
-    BACKGROUND, HookResult, LAST_MESSAGE_KEY, NormalizedHook, PROMPT_HEAD_KEY, SUMMARY_LENGTH,
-    Signal, WAKE_KEY, input_runs_ask, last_line, question_of, shorten, slice_utf16,
+    BACKGROUND, HookResult, LAST_MESSAGE_KEY, NormalizedHook, PROMPT_HEAD_KEY, RUNNING_KEY,
+    SUBAGENT_END, SUMMARY_LENGTH, Signal, WAKE_KEY, input_runs_ask, last_line, question_of,
+    shorten, slice_utf16,
 };
 
 const MAX_MESSAGE_LENGTH: usize = 500;
@@ -107,6 +108,12 @@ fn task_text(entry: &Value) -> Option<String> {
         Some(what) => Some(format!("{name}: {what}")),
         None => Some(name.to_string()),
     }
+}
+
+/// The id of a task that still runs.
+fn running_id(entry: &Value) -> Option<String> {
+    task_text(entry)?;
+    entry.get("id")?.as_str().map(str::to_string)
 }
 
 /// The prompt of a cron, else its schedule; empty when it has neither.
@@ -226,6 +233,8 @@ fn signal(input: &Input, waiting: bool) -> Option<Signal> {
         // Esc ends the turn too, also at a permission prompt; no `Stop` follows.
         "Stop" | "Interrupt" => Some(Signal::TurnEnded),
         "StopFailure" => Some(Signal::Failed),
+        // One with no id does not say whose wait may end.
+        SUBAGENT_END if input.agent_id.is_some() => Some(Signal::Activity),
         _ => None,
     }
 }
@@ -262,6 +271,12 @@ fn details(input: &Input, work: &Background) -> Map<String, Value> {
     }
     if !work.scheduled.is_empty() {
         details.insert("scheduled".into(), capped(&work.scheduled));
+    }
+    if input.event == "Stop" {
+        let running = entries(input.background_tasks.as_ref(), running_id);
+        if !running.is_empty() {
+            details.insert(RUNNING_KEY.into(), json!(running));
+        }
     }
     if input.event == "UserPromptSubmit"
         && let Some(prompt) = input.prompt.as_deref()

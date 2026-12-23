@@ -256,6 +256,13 @@ impl Dashboard {
         ours
     }
 
+    /// A comment on the code in the list of Docs: Changes shows and goes to it.
+    pub fn show_comment(&mut self, id: &str, comment: &str, cx: &mut Context<Self>) {
+        self.comment_request = Some((id.to_owned(), comment.to_owned()));
+        self.show_view(DetailsView::Changes, cx);
+        self.touch_view(cx);
+    }
+
     pub fn set_changes_view(&mut self, mode: FileViewMode, cx: &mut Context<Self>) {
         self.update_view(cx, |view| view.changes_view = mode);
     }

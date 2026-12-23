@@ -98,6 +98,8 @@ pub struct Dashboard {
     /// The tab the open workspace shows, and the task whose commit box Commit… asked for.
     pub workspace_tab: WorkspaceTab,
     pub commit_request: Option<String>,
+    /// The review comment that Changes should go to, and its task (`show_comment`).
+    pub comment_request: Option<(String, String)>,
     pub files: tabs::FileViews,
     /// The open task and its count of files to commit (`set_open_changes`).
     pub open_changes: Option<(String, usize)>,
@@ -152,6 +154,7 @@ impl Dashboard {
             shell_request: None,
             workspace_tab: WorkspaceTab::Terminal,
             commit_request: None,
+            comment_request: None,
             files: tabs::FileViews::default(),
             open_changes: None,
             last_add_repo: None,

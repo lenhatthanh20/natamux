@@ -162,6 +162,33 @@ fn lists_only_the_tasks_that_still_run() {
     assert_eq!(waiting_for(&found), Some(json!(["Bash: pnpm test"])));
 }
 
+// Recorded on 2026-12-23: the id of a subagent is the `agent_id` of its hooks.
+#[test]
+fn names_the_ids_of_all_the_tasks_that_still_run() {
+    let running = |found: &Option<NormalizedHook>| {
+        let details = &found.as_ref()?.details;
+        details.get(RUNNING_KEY).cloned()
+    };
+    let mut tasks = vec![shell("pnpm lint", "completed")];
+    let ids: Vec<String> = (1..=8).map(|index| format!("a{index}")).collect();
+    for id in &ids {
+        tasks.push(json!({ "id": id, "type": "subagent", "status": "running" }));
+    }
+    tasks.push(json!({ "type": "subagent", "status": "running" }));
+    let found = stop(json!({ "background_tasks": tasks }));
+    assert_eq!(running(&found), Some(json!(ids)));
+    assert_eq!(running(&stop(json!({ "background_tasks": [] }))), None);
+}
+
+#[test]
+fn the_end_of_a_subagent_counts_only_with_its_id() {
+    let ended = hook("SubagentStop", json!({ "agent_id": "a1" })).unwrap();
+    assert_eq!(ended.signal, Signal::Activity);
+    let details = json!({ "hook": "SubagentStop", "agentId": "a1" });
+    assert_eq!(Value::Object(ended.details), details);
+    assert_eq!(hook("SubagentStop", json!({})), None);
+}
+
 #[test]
 fn ignores_fields_of_a_task_it_does_not_read() {
     let mut task = shell("pnpm test", "running");
