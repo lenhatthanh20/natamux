@@ -185,6 +185,7 @@ pub mod start_privacy;
 pub mod tasks {
     pub mod errors;
     pub mod helpers;
+    pub(crate) mod model_note;
     mod picked_steps;
     pub mod purge;
     pub mod records;

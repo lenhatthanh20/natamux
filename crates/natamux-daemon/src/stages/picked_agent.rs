@@ -18,7 +18,7 @@ use crate::stages::run::{EventInput, StageRun, Work, key};
 use crate::stages::runner::payload_text;
 
 /// The agent of a task that names none.
-const DEFAULT_AGENT: &str = "claude-code";
+pub(crate) const DEFAULT_AGENT: &str = "claude-code";
 
 /// Goes after the stage prompt of an agent that takes the place of another one.
 pub const OTHER_AGENT_NOTE: &str = "Another agent worked on this stage before you. Its work is \
