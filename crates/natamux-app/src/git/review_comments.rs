@@ -277,7 +277,7 @@ impl ChangesView {
         // A stage file is not in the change list: Docs shows it.
         if let (Some(task), Some(name)) = (&self.task_id, stage_file_of(&comment.path)) {
             self.dashboard.update(cx, |dashboard, cx| {
-                dashboard.open_stage_file(task, name, cx)
+                dashboard.open_stage_file_at(task, name, comment.start, cx)
             });
             return;
         }

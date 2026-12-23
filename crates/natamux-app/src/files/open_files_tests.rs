@@ -95,9 +95,10 @@ fn closes_back_to_the_tab_the_user_picked_last_or_the_terminal() {
 #[test]
 fn gives_the_picked_stage_file_to_its_task_once() {
     let mut files = FileViews::default();
-    files.request_doc("T-0001", "spec.md");
+    files.request_doc("T-0001", "spec.md", Some(9));
     assert_eq!(files.take_doc_request("T-0002"), None);
-    assert_eq!(files.take_doc_request("T-0001"), Some("spec.md".into()));
+    let asked = files.take_doc_request("T-0001");
+    assert_eq!(asked, Some(("spec.md".into(), Some(9))));
     assert_eq!(files.take_doc_request("T-0001"), None);
 }
 

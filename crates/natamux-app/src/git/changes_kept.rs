@@ -232,6 +232,13 @@ impl ChangesView {
         }
     }
 
+    /// The row the keys act on. With no cursor yet they start at the first (`on_files_key`).
+    pub(super) fn cursor_row(&self, rows: &[RowFacts]) -> Option<String> {
+        let kept = self.cursor.as_ref();
+        let at = kept.and_then(|key| rows.iter().find(|row| &row.key == key));
+        at.or(rows.first()).map(|row| row.key.clone())
+    }
+
     /// The outermost folded folder around the row `key`: the row that stays in view for it.
     pub(super) fn folder_hiding(&self, key: &str, folded: &BTreeSet<String>) -> Option<String> {
         let list = self.list.as_deref()?;

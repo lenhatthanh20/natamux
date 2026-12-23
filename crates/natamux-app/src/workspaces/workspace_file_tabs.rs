@@ -32,8 +32,11 @@ impl WorkspaceView {
         let picked = self
             .dashboard
             .update(cx, |dashboard, _| dashboard.take_doc_request(task_id));
-        if let Some(name) = picked {
-            docs.update(cx, |docs, cx| docs.pick(name, cx));
+        if let Some((name, line)) = picked {
+            docs.update(cx, |docs, cx| match line {
+                Some(line) => docs.pick_line(name, line, cx),
+                None => docs.pick(name, cx),
+            });
         }
         // Drawn again only when the Docs view changed, not on each frame of the workspace.
         docs.cached(StyleRefinement::default().size_full())

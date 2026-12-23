@@ -18,14 +18,17 @@ use natamux_proto::terminals::list::TerminalList;
 use super::WorkspaceView;
 use crate::app::dashboard::{Dashboard, DashboardChange};
 use crate::app::dashboard_data::Part;
+use crate::app::fake_daemon;
 use crate::app::source::Source;
-use crate::app::test_driver::press;
+use crate::app::test_driver::{activate, press};
 use crate::app::test_views;
+use crate::app::view_rules::WorkspaceTab;
 use crate::app::window::Root;
 use crate::app::window::flow_tests::root;
 use crate::components::dialog::{DialogLayer, DialogView};
 use crate::palette::palette_layer::PaletteLayer;
 use crate::palette::palette_rows::PaletteMode;
+use crate::projects::issue_import;
 use crate::tasks::task_confirms::open_confirm_cancel_task;
 use crate::terminals::terminal_cache::{Owner, TerminalCache};
 use crate::workspaces::docs_tab::DocsTab;
@@ -334,4 +337,115 @@ fn a_command_picked_after_the_task_ended_runs(cx: &mut TestAppContext) {
 
     press(cx, "enter");
     assert_ne!(open(cx), before, "the picked command did nothing");
+}
+
+/// Draws, and runs what waits for the next frame: a pane takes its focus there.
+fn frames(cx: &mut VisualTestContext) {
+    for _ in 0..3 {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+    }
+}
+
+/// The key of the terminal on screen that has the focus.
+fn focused_terminal(cx: &mut VisualTestContext) -> Option<String> {
+    cx.update(|window, cx| {
+        let shown = TerminalCache::claimed(Owner::Workspace, cx);
+        shown.into_iter().find(|key| {
+            TerminalCache::cached(key, cx)
+                .is_some_and(|terminal| terminal.read(cx).has_focus(window, cx))
+        })
+    })
+}
+
+/// T-0519 X1: another agent took the shell from outside, and the focus stayed in the old one.
+#[gpui::test]
+fn a_replaced_terminal_gives_its_focus_to_the_new_one(cx: &mut TestAppContext) {
+    let (_root, _dashboard, cx) = root_in_terminal(cx);
+    let key = format!("{OTHER}/1");
+    let old = cx.update(|_, cx| TerminalCache::cached(&key, cx));
+    cx.update(|_, cx| TerminalCache::forget(&key, cx));
+    frames(cx);
+
+    let new = cx.update(|_, cx| TerminalCache::cached(&key, cx));
+    assert!(new.is_some() && new != old, "no new terminal shows");
+    assert_eq!(focused_terminal(cx), Some(key));
+}
+
+/// T-0519 X2, X6: a palette gave the focus back to a view that was gone, or an edit box went with
+/// the focus in it. No key reached the app after that.
+#[gpui::test]
+fn a_focus_in_a_view_that_went_goes_to_the_workspace(cx: &mut TestAppContext) {
+    let (root, _dashboard, cx) = root_in_terminal(cx);
+    let gone = cx.update(|_, cx| cx.focus_handle());
+    cx.update(|window, cx| window.focus(&gone, cx));
+    frames(cx);
+    assert_quiet_focus(&root, cx);
+}
+
+/// T-0519 X4: the open task picked again went from the diff to its terminals, which got no focus.
+#[gpui::test]
+fn the_open_task_picked_again_from_the_diff_focuses_its_terminal(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root_in_terminal(cx);
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.pick_tab(WorkspaceTab::Changes, cx)
+    });
+    let elsewhere = root.read_with(cx, |root, cx| root.focus_handle(cx));
+    cx.update(|window, cx| window.focus(&elsewhere, cx));
+    frames(cx);
+    assert_eq!(focused_terminal(cx), None);
+
+    dashboard.update(cx, |dashboard, cx| dashboard.open(OTHER, cx));
+    frames(cx);
+    assert!(focused_terminal(cx).is_some());
+
+    // Its terminals show already: a click on its row leaves the focus in the sidebar.
+    cx.update(|window, cx| window.focus(&elsewhere, cx));
+    dashboard.update(cx, |dashboard, cx| dashboard.open(OTHER, cx));
+    frames(cx);
+    assert_eq!(focused_terminal(cx), None);
+}
+
+/// T-0519: Retry went with the failed read while it had the focus, and the workspace behind the
+/// dialog took it: Escape then closed Docs and left the dialog open.
+#[gpui::test]
+fn a_dialog_whose_focused_button_went_keeps_the_focus(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root_in_terminal(cx);
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.pick_tab(WorkspaceTab::Docs, cx)
+    });
+    frames(cx);
+    fake_daemon::shared().set_gh_missing(true);
+    cx.update(|window, cx| issue_import::open(&dashboard, None, window, cx));
+    frames(cx);
+    let failed = cx.update(|_, cx| DialogLayer::top_ring(cx));
+    assert_eq!(failed.len(), 3, "Retry, Close and Import");
+    cx.update(|window, cx| window.focus(&failed[0], cx));
+    frames(cx);
+
+    fake_daemon::shared().set_gh_missing(false);
+    activate(cx);
+    frames(cx);
+    let inside = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            DialogLayer::top_focus(cx).is_some_and(|focus| focus.contains_focused(window, cx))
+        })
+    };
+    let ring = cx.update(|_, cx| DialogLayer::top_ring(cx));
+    assert!(!ring.contains(&failed[0]), "Retry still shows");
+    assert!(inside(cx), "the dialog lost the focus");
+    press(cx, "tab");
+    assert!(cx.update(|window, _| ring[0].is_focused(window)));
+    assert!(inside(cx), "Tab left the dialog");
+
+    press(cx, "escape");
+    frames(cx);
+    assert!(!cx.update(|_, cx| DialogLayer::is_open(cx)));
+    dashboard.read_with(cx, |dashboard, _| {
+        assert_eq!(dashboard.open_task.as_deref(), Some(OTHER));
+        assert_eq!(dashboard.shown_workspace_tab(), WorkspaceTab::Docs);
+    });
+    assert_quiet_focus(&root, cx);
 }

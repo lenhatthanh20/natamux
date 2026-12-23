@@ -303,10 +303,15 @@ impl DocsTab {
             });
             return;
         };
-        self.pick(name.clone(), cx);
-        self.review.jump = Some((name, comment.start));
+        self.pick_line(name, comment.start, cx);
         self.dashboard
             .update(cx, |dashboard, cx| dashboard.set_docs_source(true, cx));
+    }
+
+    /// Shows the file; the caret goes to `line` once its source is drawn.
+    pub(super) fn pick_line(&mut self, name: String, line: u32, cx: &mut Context<Self>) {
+        self.review.jump = Some((name.clone(), line));
+        self.pick(name, cx);
     }
 
     /// Runs a row's jump once the source of its file is drawn.

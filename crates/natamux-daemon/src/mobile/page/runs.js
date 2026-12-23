@@ -152,7 +152,29 @@ function widen(root, cell) {
   for (const s of root.querySelectorAll(".run")) s.style.width = s._c * cell + "px";
 }
 
-const api = { FALLBACK_MAX, line, screenLines, css, contrast, look, plan, lineEl, widen };
+// The index in `next` of row i of `old`, or -1. A redraw may drop or add rows above it, and rows
+// repeat (blank ones), so up to 5 rows from it on count; of two equal finds the nearer one wins.
+function sameRow(old, next, i) {
+  let best = -1, most = 0;
+  for (let j = 0; j < next.length; j++) {
+    let n = 0;
+    while (n < 5 && i + n < old.length && j + n < next.length && old[i + n].text === next[j + n].text) n++;
+    if (n > most || (n && n === most && Math.abs(j - i) < Math.abs(best - i))) { most = n; best = j; }
+  }
+  return best;
+}
+// Call before the rows `old` in `root` are replaced by `next`, and the result after it: the first
+// row in view of `term` is then where it was.
+function keepRow(term, root, old, next) {
+  const edge = (e) => e.getBoundingClientRect(), top = edge(term).top;
+  const i = [...root.children].findIndex((e) => edge(e).bottom > top);
+  const j = i < 0 ? -1 : sameRow(old, next, i), was = j < 0 ? 0 : edge(root.children[i]).top;
+  return () => {
+    if (j >= 0) term.scrollBy({ top: edge(root.children[j]).top - was, behavior: "instant" });
+  };
+}
+
+const api = { FALLBACK_MAX, line, screenLines, css, contrast, look, plan, lineEl, widen, sameRow, keepRow };
 if (typeof module !== "undefined") module.exports = api;
 else window.NxRuns = api;
 })();

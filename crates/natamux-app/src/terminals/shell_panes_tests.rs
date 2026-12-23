@@ -399,3 +399,25 @@ fn a_new_terminal_after_an_ended_one_gets_a_pane_of_its_own(cx: &mut TestAppCont
     let kept = cx.update(|_, cx| TerminalCache::cached("T-0146/2", cx));
     assert_eq!(kept.map(|terminal| terminal.entity_id()), Some(old));
 }
+
+/// T-0519 M9: the new terminal got the name of an ended one that had left the grid, and showed
+/// its old screen instead of a new shell.
+#[gpui::test]
+fn a_new_terminal_with_the_name_of_an_ended_one_is_a_new_shell(cx: &mut TestAppContext) {
+    let (dashboard, panes, cx) = open_task("T-0146", listed(&["1", "2", "10", "12"]), cx);
+    free_names(&dashboard, cx);
+    let old = cx.update(|window, cx| {
+        let source = Arc::new(Source::FakeDaemon);
+        let kept = TerminalCache::terminal(&source, "T-0146", "3", window, cx);
+        kept.update(cx, |terminal, _| {
+            terminal.set_status(TerminalStatus::Ended { code: Some(0) })
+        });
+        kept.entity_id()
+    });
+
+    assert_eq!(add_terminal(&panes, cx).as_deref(), Some("3"));
+    cx.run_until_parked();
+
+    let new = cx.update(|_, cx| TerminalCache::cached("T-0146/3", cx));
+    assert_ne!(new.expect("the new terminal shows").entity_id(), old);
+}

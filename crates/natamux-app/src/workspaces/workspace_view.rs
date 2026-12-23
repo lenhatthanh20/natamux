@@ -108,8 +108,11 @@ pub struct WorkspaceView {
     /// Takes the focus of panes that went. Root draws it, outside its `body`, so the app's
     /// chords work and the rest of what the user types into the terminal is no single key.
     focus: FocusHandle,
-    /// The terminal or find bar of the panes that had the focus last, also while it is elsewhere.
-    pane_focus: Option<FocusHandle>,
+    /// The terminal or find bar of the panes that had the focus last, also while it is elsewhere,
+    /// with the key of its terminal.
+    pane_focus: Option<(String, FocusHandle)>,
+    /// It lost the focus because it was not drawn any more, and no pane had the focus since.
+    pane_lost: bool,
     /// A poll came while the window had no focus: it reads once when the focus comes back.
     missed_poll: bool,
     _poll: gpui::Task<()>,
@@ -170,6 +173,7 @@ impl WorkspaceView {
             width,
             focus: cx.focus_handle(),
             pane_focus: None,
+            pane_lost: false,
             missed_poll: false,
             _poll: poll,
             _subscriptions: vec![changes, observe, follow],
@@ -279,6 +283,7 @@ impl WorkspaceView {
         shown.git_reads.reset();
         shown.seen = None;
         self.shown = Some(shown);
+        self.pane_lost = false;
         self.panes
             .update(cx, |panes, cx| panes.set_task(Some(task_id.to_owned()), cx));
         self.sync_changes(cx);

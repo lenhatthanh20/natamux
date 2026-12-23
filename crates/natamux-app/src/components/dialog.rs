@@ -176,6 +176,13 @@ impl DialogLayer {
             .is_some_and(|g| !g.0.read(cx).open.is_empty())
     }
 
+    /// The own focus handle of the top dialog. Its keys work while the focus is inside it.
+    pub fn top_focus(cx: &App) -> Option<FocusHandle> {
+        let layer = cx.try_global::<GlobalDialogLayer>()?;
+        let open = layer.0.read(cx).open.last()?;
+        Some(open.handle.focus_handle(cx))
+    }
+
     /// The Tab ring of the top dialog, for the flow tests.
     #[cfg(test)]
     pub fn top_ring(cx: &App) -> Vec<FocusHandle> {

@@ -1,7 +1,8 @@
 //! The `Review commands` alert of the project settings page: shown only while the project's
 //! commands wait for approval, or the project waits for its one approval. It reads the trust
-//! again when the projects change (an approval or a saved settings file sends `repos.changed`)
-//! and after its dialog closes.
+//! again when the projects change (an approval or a saved settings file sends `repos.changed`),
+//! after its dialog closes, and with each check of the settings file: a changed script sends no
+//! event.
 
 use std::rc::Rc;
 
@@ -66,7 +67,7 @@ impl RepoTrustRow {
     }
 
     /// A failed read shows no row: the daemon still blocks the commands.
-    fn reload(&mut self, cx: &mut Context<Self>) {
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
         let Some(source) = self.dashboard.read(cx).source().cloned() else {
             return;
         };
@@ -77,9 +78,10 @@ impl RepoTrustRow {
             let untrusted = view.as_ref().is_some_and(needs_review);
             let runs = view.is_some_and(|view| view.trusted);
             this.update(cx, |this, cx| {
-                this.untrusted = untrusted;
-                this.runs = runs;
-                cx.notify();
+                if (this.untrusted, this.runs) != (untrusted, runs) {
+                    (this.untrusted, this.runs) = (untrusted, runs);
+                    cx.notify();
+                }
             })
             .ok();
         }));

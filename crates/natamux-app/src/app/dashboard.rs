@@ -19,9 +19,7 @@ use super::settings_rules::{SettingsFocus, SettingsPage};
 use super::sign_in::StartProblem;
 use super::source::{Rows, Source};
 use super::view_rules::seen_results::note_result;
-use super::view_rules::{
-    ShellRequest, WorkspaceTab, request_on_open, toggle_pin, with_recent, with_seen,
-};
+use super::view_rules::{ShellRequest, WorkspaceTab, toggle_pin, with_recent, with_seen};
 use super::view_state::{Layout, ViewState};
 use crate::components::toast_rules::{ToastTone, Toasts, toast_duration};
 use crate::sidebar::card_rules::opened_folds;
@@ -340,15 +338,12 @@ impl Dashboard {
         };
         let task = Task::clone(&shared);
         self.selected = Some(task.id.clone());
-        self.shell_request = request_on_open(
-            self.open_task.as_deref(),
-            self.shell_request.as_ref(),
-            &task.id,
-        );
+        let tab = self.tab_on_open(&task.id);
+        self.shell_request = self.shell_request_on_open(&task.id, tab);
         self.agents_open = false;
         // Moves the focus out of Settings too, else it stays on a box no longer drawn (T-0368).
         self.close_settings(cx);
-        self.workspace_tab = self.tab_on_open(&task.id);
+        self.workspace_tab = tab;
         // The task it replaces in main folds its card: one open card at a time.
         self.view.folds = opened_folds(&self.view.folds, self.open_task.as_deref(), &task);
         self.open_task = Some(task.id.clone());

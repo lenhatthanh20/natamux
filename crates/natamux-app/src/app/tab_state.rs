@@ -7,10 +7,10 @@ use ui::prelude::*;
 
 use super::Dashboard;
 use crate::app::tab_rules::shown_tab;
-use crate::app::view_rules::{DetailsView, WorkspaceTab};
+use crate::app::view_rules::{DetailsView, ShellRequest, WorkspaceTab, request_on_open};
 use crate::app::view_state::DiffFlags;
 use crate::files::draft_store::DraftStore;
-pub use crate::files::open_files::FileViews;
+pub use crate::files::open_files::{DocRequest, FileViews};
 use crate::git::change_tree::FileViewMode;
 use crate::workspaces::workspace_rules::{shown_after_remember, tab_to_open};
 
@@ -21,6 +21,21 @@ impl Dashboard {
         let saved = self.view.tab_of(id);
         let state = self.data.task(id).map(|task| task.state);
         state.map_or(WorkspaceTab::Terminal, |state| tab_to_open(state, saved))
+    }
+
+    /// The terminal request of a task that opens on `tab`. The open task again: its terminals
+    /// show in place of what covered them, and take the focus as they do for another task.
+    pub(super) fn shell_request_on_open(
+        &self,
+        id: &str,
+        tab: WorkspaceTab,
+    ) -> Option<ShellRequest> {
+        let uncovers = tab == WorkspaceTab::Terminal && self.shown_workspace_tab() != tab;
+        request_on_open(
+            self.open_task.as_deref().filter(|_| !uncovers),
+            self.shell_request.as_ref(),
+            id,
+        )
     }
 
     /// Mod+W: the active file closes, its draft stays. The other screens stay.
@@ -231,19 +246,29 @@ impl Dashboard {
     /// The output chip of a stage card (`openStageFile`): the task's workspace with the panel on
     /// Docs and that file over main.
     pub fn open_stage_file(&mut self, id: &str, name: &str, cx: &mut Context<Self>) {
+        self.open_doc(id, name, None, cx);
+    }
+
+    /// A comment on a stage file: the file shows as source with the cursor on `line`.
+    pub fn open_stage_file_at(&mut self, id: &str, name: &str, line: u32, cx: &mut Context<Self>) {
+        self.set_docs_source(true, cx);
+        self.open_doc(id, name, Some(line), cx);
+    }
+
+    fn open_doc(&mut self, id: &str, name: &str, line: Option<u32>, cx: &mut Context<Self>) {
         if self.open_task.as_deref() != Some(id) {
             self.open(id, cx);
         }
         if self.open_task.as_deref() != Some(id) {
             return;
         }
-        self.files.request_doc(id, name);
+        self.files.request_doc(id, name, line);
         self.show_view(DetailsView::Docs, cx);
         self.touch_view(cx);
     }
 
-    /// The Docs tab takes the file picked for its task, once.
-    pub fn take_doc_request(&mut self, id: &str) -> Option<String> {
+    /// The Docs tab takes the file picked for its task, and its line, once.
+    pub fn take_doc_request(&mut self, id: &str) -> Option<DocRequest> {
         self.files.take_doc_request(id)
     }
 

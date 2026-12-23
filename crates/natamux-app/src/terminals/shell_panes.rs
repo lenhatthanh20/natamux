@@ -13,7 +13,7 @@ use natamux_proto::terminals::list::TerminalList;
 use ui::prelude::*;
 
 use self::list_read::ListRead;
-use super::pane_facts::{PaneFacts, agent_lanes, pane_facts, restoring_label};
+use super::pane_facts::{PaneFacts, agent_lanes, focus_back_to, pane_facts, restoring_label};
 use super::pane_grid::{GAP, grid_rows, skeleton};
 use super::pane_header::{PaneHeader, PaneTitle};
 use super::pane_rules::{
@@ -57,6 +57,9 @@ pub struct ShellPanes {
     shown: Option<String>,
     /// The terminal to focus once it is on screen.
     focus_next: Option<String>,
+    /// The terminal that had the focus when its pane went or was covered: its pane, or the one
+    /// in its place, takes the focus back.
+    focus_back: Option<String>,
     /// The panes are narrower than the agent badge's name needs.
     narrow: bool,
     /// `--gate2`: only these terminals show, so it measures a grid of bench shells.
@@ -82,6 +85,7 @@ impl ShellPanes {
             list_read: ListRead::default(),
             shown: None,
             focus_next: None,
+            focus_back: None,
             narrow: false,
             only: None,
             width,
@@ -112,7 +116,13 @@ impl ShellPanes {
         self.list_read.reset();
         self.shown = None;
         self.focus_next = None;
+        self.focus_back = None;
         cx.notify();
+    }
+
+    /// The next draw of the panes gives the focus back to Terminal `name`.
+    pub fn focus_back(&mut self, name: &str) {
+        self.focus_back = Some(name.to_owned());
     }
 
     /// `--gate2`: shows only these terminals; None shows all of them again.
@@ -170,6 +180,10 @@ impl ShellPanes {
             return;
         }
         let name = next_terminal_name(&names, list, &self.closing);
+        // A free name can still have the kept terminal of a shell that ended.
+        if let Some(task_id) = &self.task_id {
+            TerminalCache::forget(&terminal_key(task_id, &name), cx);
+        }
         self.added.push(name.clone());
         self.shown = Some(name.clone());
         self.focus_next = Some(name);
@@ -408,6 +422,11 @@ impl Render for ShellPanes {
         // After the claim: it frees a closed terminal that comes back on screen.
         if self.waits_for_list(&task_id, &visible, cx) {
             return skeleton();
+        }
+        if let Some(gone) = self.focus_back.take()
+            && self.focus_next.is_none()
+        {
+            self.focus_next = focus_back_to(&visible, &gone);
         }
         let columns = self.columns(facts.len(), cx);
         let mut panes = Vec::new();

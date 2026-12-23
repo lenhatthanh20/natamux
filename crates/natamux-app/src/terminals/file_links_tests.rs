@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Entity, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    TestAppContext, VisualTestContext, point,
+    Entity, Focusable, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, TestAppContext, VisualTestContext, point,
 };
 use ui::prelude::*;
 
@@ -15,7 +15,9 @@ use super::connect_files;
 use crate::app::dashboard::Dashboard;
 use crate::app::source::Source;
 use crate::app::test_views;
+use crate::app::window::flow_tests::root;
 use crate::terminals::remote_terminal::{RemoteTerminal, Target};
+use crate::terminals::terminal_cache::TerminalCache;
 use crate::terminals::terminal_screen::terminal_screen;
 
 /// A task of the fake daemon whose worktree has `src/cart.ts`.
@@ -199,4 +201,36 @@ fn a_path_out_of_the_worktree_opens_nothing(cx: &mut TestAppContext) {
         assert_eq!(editor_file(&dashboard, cx), None, "{column}");
     }
     assert_eq!(cx.opened_url(), None);
+}
+
+/// T-0519 M60: the key went down or up with the pointer at rest, and the link followed only once
+/// the pointer moved. In the app's root view, which passes the key on.
+#[gpui::test]
+fn the_link_shows_and_goes_with_the_key_while_the_pointer_rests(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root(cx);
+    dashboard.update(cx, |dashboard, cx| dashboard.open("T-0146", cx));
+    settle(cx);
+    let terminal = cx.update(|_, cx| TerminalCache::cached("T-0146/1", cx));
+    let terminal = terminal.expect("Terminal 1 shows");
+    let screen = terminal.read_with(cx, |terminal, _| terminal.terminal().clone());
+    screen.update(cx, |screen, cx| {
+        screen.write_output(b"\x1b[2J\x1b[Hat https://example.com/a end", cx)
+    });
+    // The key works also while another view has the focus.
+    let elsewhere = root.read_with(cx, |root, cx| root.focus_handle(cx));
+    cx.update(|window, cx| window.focus(&elsewhere, cx));
+    settle(cx);
+    let at = cell(&terminal, 6, cx);
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    settle(cx);
+    assert_eq!(underlined(&terminal, cx), None);
+
+    cx.simulate_modifiers_change(held());
+    settle(cx);
+    let link = underlined(&terminal, cx);
+    assert_eq!(link.as_deref(), Some("https://example.com/a"));
+
+    cx.simulate_modifiers_change(Modifiers::default());
+    settle(cx);
+    assert_eq!(underlined(&terminal, cx), None);
 }

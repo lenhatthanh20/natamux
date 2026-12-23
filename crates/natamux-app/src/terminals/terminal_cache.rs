@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gpui::{App, AppContext, Entity, Global, Window};
+use gpui::{App, AppContext, Entity, Global, ModifiersChangedEvent, Window};
 use natamux_client::TerminalStatus;
 
 use super::remote_terminal::{RemoteTerminal, Target};
@@ -156,6 +156,18 @@ impl TerminalCache {
             },
         );
         terminal
+    }
+
+    /// A modifier key went down or up: the terminals on screen show or drop the link under the
+    /// pointer, whatever has the focus.
+    pub fn modifiers_changed(event: &ModifiersChangedEvent, window: &mut Window, cx: &mut App) {
+        let entries = &Self::global(cx).entries;
+        let shown = entries.values().filter(|entry| entry.shown);
+        let shown: Vec<Entity<RemoteTerminal>> = shown.map(|it| it.terminal.clone()).collect();
+        for terminal in shown {
+            let view = terminal.read(cx).view.clone();
+            view.update(cx, |view, cx| view.modifiers_changed(event, window, cx));
+        }
     }
 
     /// A cached terminal, if it is on screen or kept.

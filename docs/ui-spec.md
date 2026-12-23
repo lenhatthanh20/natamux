@@ -898,6 +898,8 @@ Rules:
 - Selection in a list follows focus. The workspace open in main is "current" (aria-current) and is separate from selection.
 - Terminal keeps all keys except those in 5.1; F6 always gets out.
 - Native app: when a task ends or its workspace goes while its terminal has the focus, or while a layer over that terminal is open, the focus goes to the workspace view. The chords work there, and the single keys do not until a click or a chord moves the focus.
+- Native app: when any other view with the focus goes (an edit box that closes, the opener of a layer), the focus goes to the workspace view too. Exception: while a dialog is open, the focus goes to the top dialog, so Tab stays inside it and Esc closes it, not the view behind. A terminal that lost the focus because its shell was replaced or ended, or because another view covered it, gets it back when the terminals show; if its pane is gone, the next pane takes it, else the last one.
+- Native app: opening the open task again while Changes, Docs or a file covers its terminals shows the terminals and focuses one. When the terminals show already, the focus stays where it is.
 
 ### 5.3 Hover, active, selected
 - Hover: bg-hover (5% / 4%), 120ms. Ghost controls also change text muted to ink. No movement, no shadow, no underline except links and link-style task titles.

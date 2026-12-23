@@ -123,6 +123,7 @@ impl Root {
             .detach();
         Dashboard::observe_in(&dashboard, window, cx, Self::follow_dashboard).detach();
         Self::watch_window(window, cx);
+        cx.on_focus_lost(window, Self::focus_lost).detach();
         notify::follow_clicks(&dashboard, window.window_handle(), cx);
         let (notifier, picks) = Notifier::new();
         Self::follow_menu_picks(picks, window, cx);

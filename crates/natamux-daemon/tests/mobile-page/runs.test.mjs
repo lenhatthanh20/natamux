@@ -201,3 +201,14 @@ test("look: text that needs no fix, and text in a colour of the program, stays",
   // A theme colour the page cannot read: nothing is fixed.
   assert.deepEqual(runs.look({ t: "x", fg: 15, bg: 8 }, () => ""), runs.look({ t: "x", fg: 15, bg: 8 }));
 });
+
+// T-0519 M93: a scrolled-up screen that is redrawn finds the row it showed.
+test("sameRow: the row in the new lines, also when rows repeat or it is gone", () => {
+  const rows = (...texts) => texts.map((text) => ({ text }));
+  const old = rows("a", "", "b", "", "c", "d");
+  assert.equal(runs.sameRow(old, old, 3), 3);
+  assert.equal(runs.sameRow(old, rows("b", "", "c", "d", "e"), 3), 1); // two rows went above it
+  assert.equal(runs.sameRow(old, rows("x", "y", "a", "", "b", "", "c", "d"), 3), 5); // two came
+  assert.equal(runs.sameRow(old, rows("x", "y"), 3), -1);
+  assert.equal(runs.sameRow(old, [], 3), -1);
+});

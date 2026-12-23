@@ -448,3 +448,18 @@ fn a_click_on_the_scope_switch_gives_it_the_arrow_keys(cx: &mut TestAppContext) 
     keys("left", cx);
     assert_eq!(scope(&changes, cx), ChangeScope::Uncommitted);
 }
+
+/// T-0519 X5: the list showed no focus ring until a file was picked in it.
+#[gpui::test]
+fn the_file_list_marks_its_first_row_when_it_gets_the_keyboard(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    changes.update_in(cx, |changes, window, cx| {
+        changes.cursor = None;
+        window.focus(&changes.files_focus, cx);
+    });
+    settle(cx);
+    changes.update(cx, |changes, cx| {
+        let first = changes.rows(cx)[0].key.clone();
+        assert_eq!(changes.row_look.cursor, Some(first));
+    });
+}

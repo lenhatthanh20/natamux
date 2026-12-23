@@ -430,7 +430,7 @@ fn a_comment_on_a_stage_file_opens_docs_and_leaves_the_switch(cx: &mut TestAppCo
     let mut ids = Vec::new();
     for side in [CommentSide::Old, CommentSide::New] {
         let spec = ".natamux-task/spec.md";
-        let added = fake.add_review_comment(TASK, spec, side, (1, 1), "Why?".into());
+        let added = fake.add_review_comment(TASK, spec, side, (9, 9), "Why?".into());
         ids.push(added.expect("the comment").id);
     }
     // In neither list: the rules for files of the code would move the switch.
@@ -445,7 +445,7 @@ fn a_comment_on_a_stage_file_opens_docs_and_leaves_the_switch(cx: &mut TestAppCo
             changes.dashboard.clone()
         });
         let asked = dashboard.update(cx, |dashboard, _| dashboard.take_doc_request(TASK));
-        assert_eq!(asked.as_deref(), Some("spec.md"));
+        assert_eq!(asked, Some(("spec.md".to_owned(), Some(9))));
     }
 }
 
