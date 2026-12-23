@@ -16,14 +16,14 @@ use natamux_proto::stages::schema::{Gate, Stage, StageKind};
 use natamux_proto::tasks::task::TaskState;
 use ui::prelude::*;
 
-use super::super::{ActionsInput, CardInput};
+use super::super::{ActionsInput, AtReset, CardInput};
 use super::actions_row;
 use crate::app::test_driver::{click_again_on, click_on};
 use crate::app::test_views::init_app;
 use crate::components::menu::MenuLayer;
 use crate::stages::card_rules::{CardButton, CardChip, CardFacts};
 use crate::stages::flow_rules::NodeLinks;
-use crate::tasks::details_commands::{OnCommand, PanelCommand};
+use crate::tasks::details_commands::{OnCommand, PanelCommand, StageToggle};
 
 const STAGE: &str = "review";
 
@@ -130,6 +130,7 @@ fn clicks_running(
         running,
         resuming,
         agent_label: "Claude Code".into(),
+        at_reset: None,
     };
     let (_, _, cx) = init_app(cx, move |_, _, cx| {
         cx.new(|_| Row {
@@ -220,6 +221,7 @@ fn the_second_click_of_a_double_click_sends_nothing(cx: &mut TestAppContext) {
         running: None,
         resuming: false,
         agent_label: "Claude Code".into(),
+        at_reset: None,
     };
     let (_, _, cx) = init_app(cx, move |_, _, cx| {
         cx.new(|_| Row {
@@ -232,4 +234,55 @@ fn the_second_click_of_a_double_click_sends_nothing(cx: &mut TestAppContext) {
     assert!(sent.borrow().is_empty());
     click_on(cx, "card-Skip");
     assert_eq!(*sent.borrow(), [PanelCommand::Skip(STAGE.into())]);
+}
+
+/// What a click on the row of the plan limit sends.
+fn click_on_reset(planned: bool, busy: bool, cx: &mut TestAppContext) -> Vec<PanelCommand> {
+    let sent: Rc<RefCell<Vec<PanelCommand>>> = Rc::default();
+    let log = sent.clone();
+    let on: OnCommand = Rc::new(move |command, _, _| log.borrow_mut().push(command));
+    let actions = ActionsInput {
+        busy: false,
+        running: None,
+        resuming: false,
+        agent_label: "Claude Code".into(),
+        at_reset: Some(AtReset {
+            text: "Resume after the reset, in 2h 10m".into(),
+            planned,
+            busy,
+        }),
+    };
+    let (_, _, cx) = init_app(cx, move |_, _, cx| {
+        cx.new(|_| Row {
+            input: input(),
+            actions,
+            on,
+        })
+    });
+    click_on(cx, "card-ResumePlan");
+    cx.run_until_parked();
+    sent.take()
+}
+
+fn plan(on: bool) -> PanelCommand {
+    PanelCommand::Toggle {
+        kind: StageToggle::ResumePlan,
+        stage: STAGE.into(),
+        on,
+    }
+}
+
+#[gpui::test]
+fn one_click_plans_the_resume_after_the_reset(cx: &mut TestAppContext) {
+    assert_eq!(click_on_reset(false, false, cx), [plan(true)]);
+}
+
+#[gpui::test]
+fn a_planned_resume_has_a_cancel(cx: &mut TestAppContext) {
+    assert_eq!(click_on_reset(true, false, cx), [plan(false)]);
+}
+
+#[gpui::test]
+fn the_reset_button_is_off_while_its_call_runs(cx: &mut TestAppContext) {
+    assert!(click_on_reset(false, true, cx).is_empty());
 }

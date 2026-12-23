@@ -259,7 +259,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::PATCH, ["tasks", _])
         | (&Method::POST, ["tasks", _, "events"])
         | (&Method::POST, ["tasks", _, "stage" | "agent"])
-        | (&Method::PUT, ["tasks", _, "issue" | "workflow" | "ci" | "skip"])
+        | (&Method::PUT, ["tasks", _, "issue" | "workflow" | "ci" | "skip" | "resume"])
         | (&Method::PUT, ["tasks", _, "files", _])
         | (&Method::POST, ["tasks", _, "agent", "message"])
         | (&Method::POST, ["tasks", _, "questions" | "answers" | "tell" | "cancel"])
@@ -432,10 +432,11 @@ async fn with_body(
             let ticket = stages::ticket_of(&head.headers);
             stages::act(state, id.to_string(), body, &who, ticket).await
         }
-        (&Method::PUT, ["tasks", id, mark @ ("workflow" | "ci" | "skip")]) => {
+        (&Method::PUT, ["tasks", id, mark @ ("workflow" | "ci" | "skip" | "resume")]) => {
             let mark = match *mark {
                 "workflow" => Mark::Workflow,
                 "ci" => Mark::Ci,
+                "resume" => Mark::ResumePlan,
                 _ => Mark::Skip,
             };
             stages::set_mark(state, id.to_string(), body, by_agent, mark).await

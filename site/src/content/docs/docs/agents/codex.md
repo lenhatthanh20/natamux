@@ -60,7 +60,7 @@ The [phone page](/docs/guides/phone/#stop-the-agent) can stop a turn of Codex: i
 
 Codex has no failure hook. It only writes the error to its session file. When a running stage sends no hook for about 3 minutes, Natamux reads the end of that file once. If the turn failed there, the stage becomes `failed`, with the reason and, for a limit, the time your plan resets. A stage that Codex already reported with `natamux done` does not fail: its checks go on. See [Why a turn failed](/docs/concepts/agents-and-hooks/#why-a-turn-failed).
 
-To go on, type to Codex in its terminal, or click **Start agent**.
+To go on, type to Codex in its terminal, or click **Start agent**. After a plan limit you can also plan to [resume after the reset](/docs/concepts/agents-and-hooks/#resume-after-a-plan-limit).
 
 ## Skills
 

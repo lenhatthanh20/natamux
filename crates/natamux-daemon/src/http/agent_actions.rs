@@ -228,7 +228,7 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
         ) => (FilesRwOwn, Scope::Child),
         ("PUT", ["files", _] | ["file"]) => (FilesRwOwn, Scope::Own),
         ("PATCH", [] | ["review-comments", _])
-        | ("PUT", ["issue" | "workflow" | "ci" | "skip"])
+        | ("PUT", ["issue" | "workflow" | "ci" | "skip" | "resume"])
         | ("POST", ["review-comments"] | ["review-comments", "send"]) => {
             (TaskUpdateOwn, Scope::Own)
         }
