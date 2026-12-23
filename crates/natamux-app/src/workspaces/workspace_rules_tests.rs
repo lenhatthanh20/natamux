@@ -319,14 +319,15 @@ fn reads_the_message_of_the_newest_question() {
         asked(1, json!({"message": "Old?"})),
         asked(2, json!({"message": "  Which\n runner? "})),
     ];
-    assert_eq!(latest_question(&events).as_deref(), Some("Which runner?"));
+    let newest = latest_question(&events, &[]);
+    assert_eq!(newest.as_deref(), Some("Which runner?"));
 }
 
 #[test]
 fn skips_questions_without_a_message_and_other_events() {
     let events = [asked(1, json!({"message": "Real?"})), asked(2, json!({}))];
-    assert_eq!(latest_question(&events).as_deref(), Some("Real?"));
-    assert_eq!(latest_question(&[]), None);
+    assert_eq!(latest_question(&events, &[]).as_deref(), Some("Real?"));
+    assert_eq!(latest_question(&[], &[]), None);
 }
 
 #[test]

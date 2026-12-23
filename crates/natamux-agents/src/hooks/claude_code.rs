@@ -8,8 +8,8 @@ use serde_json::{Map, Value, json};
 use super::fields;
 use super::{
     BACKGROUND, HookResult, LAST_MESSAGE_KEY, NormalizedHook, PROMPT_HEAD_KEY, RUNNING_KEY,
-    SUBAGENT_END, SUMMARY_LENGTH, Signal, WAKE_KEY, input_runs_ask, last_line, question_of, shorten,
-    slice_utf16,
+    SUBAGENT_END, SUMMARY_LENGTH, Signal, WAKE_KEY, input_runs_ask, last_line, question_of,
+    shorten, slice_utf16,
 };
 
 const MAX_MESSAGE_LENGTH: usize = 500;

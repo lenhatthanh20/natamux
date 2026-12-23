@@ -64,8 +64,8 @@ fn only_the_last_failure_says_why() {
         event("git.committed", true, json!({})),
         event("agent.failed", false, json!({ "reason": "not this one" })),
     ];
-    assert_eq!(failure_of(&events).as_deref(), Some("sign-in failed"));
+    assert_eq!(failure_of(&events, &[]).as_deref(), Some("sign-in failed"));
     events.push(event("agent.failed", true, json!({})));
-    assert_eq!(failure_of(&events), None);
-    assert_eq!(failure_of(&[]), None);
+    assert_eq!(failure_of(&events, &[]), None);
+    assert_eq!(failure_of(&[], &[]), None);
 }

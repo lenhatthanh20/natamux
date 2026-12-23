@@ -9,7 +9,7 @@ use serde_json::json;
 
 use super::*;
 use crate::agents::hook_paths::is_inside;
-use crate::tasks::records::WorkspaceChange;
+use crate::tasks::records::{ActivityOptions, WorkspaceChange};
 use crate::tasks::service::TaskServiceOptions;
 
 const WAIT: Duration = Duration::from_secs(10);

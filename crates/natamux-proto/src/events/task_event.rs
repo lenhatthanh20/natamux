@@ -222,11 +222,12 @@ impl TaskEvent {
 }
 
 /// What the agent asked, from the newest accepted-or-not `agent.asked` event that carries a
-/// message (`latestQuestion`). Events are oldest first.
-pub fn latest_question(events: &[StoredEvent]) -> Option<String> {
+/// message (`latestQuestion`). Events are oldest first. `stages`: as in `wait_reason`.
+pub fn latest_question(events: &[StoredEvent], stages: &[&str]) -> Option<String> {
     events
         .iter()
         .rev()
+        .filter(|stored| stored.event.is_about(stages))
         .find_map(|stored| stored.event.question())
 }
 
@@ -354,10 +355,22 @@ mod tests {
             stored(true, "agent.asked", r#"{"message":"  Which\n  branch?  "}"#),
             stored(true, "agent.asked", r#"{}"#),
         ];
-        assert_eq!(latest_question(&events).as_deref(), Some("Which branch?"));
-        assert_eq!(latest_question(&events[2..]), None);
+        let newest = latest_question(&events, &[]);
+        assert_eq!(newest.as_deref(), Some("Which branch?"));
+        assert_eq!(latest_question(&events[2..], &[]), None);
         let other = stored(true, "agent.failed", r#"{"message":"x"}"#);
         assert_eq!(other.event.question(), None);
+    }
+
+    #[test]
+    fn the_question_is_one_of_the_given_stages() {
+        let events = [
+            stored(true, "agent.asked", r#"{"message":"A?","stage":"one"}"#),
+            stored(true, "agent.asked", r#"{"message":"B?","stage":"two"}"#),
+        ];
+        assert_eq!(latest_question(&events, &["one"]).as_deref(), Some("A?"));
+        assert_eq!(latest_question(&events, &["two"]).as_deref(), Some("B?"));
+        assert_eq!(latest_question(&events, &[]).as_deref(), Some("B?"));
     }
 
     #[test]
