@@ -13,13 +13,14 @@ use crate::workspaces::finished_rules::pull_request_name;
 
 /// `rings_with`, and the pull requests. A task that rings already does not ring twice: its row
 /// names the pull request too.
-pub fn all_rings<T: Borrow<Task>>(
+pub fn all_rings<'a, T: Borrow<Task>>(
     previous: &States,
     tasks: &[T],
     repos: &[Repo],
     results: bool,
+    find: impl Fn(&str) -> Option<&'a Task>,
 ) -> Vec<Ring> {
-    let mut ring = rings_with(previous, tasks, repos, results);
+    let mut ring = rings_with(previous, tasks, repos, results, find);
     let more: Vec<Ring> = tasks
         .iter()
         .map(task_of)
@@ -89,7 +90,7 @@ mod tests {
             } else {
                 look_at_one(previous.as_mut().unwrap(), task)
             };
-            let ring = all_rings(&before, one, &[], false);
+            let ring = all_rings(&before, one, &[], false, |_| None);
             rang.extend(bodies(&ring).into_iter().map(str::to_owned));
         }
         rang
@@ -143,10 +144,28 @@ mod tests {
     }
 
     #[test]
+    fn a_done_subtask_with_no_ring_of_its_own_still_rings_for_its_pull_request() {
+        let parent = Task {
+            id: "T-0002".into(),
+            state: TaskState::Running,
+            agent: Some("claude-code".into()),
+            ..Task::default()
+        };
+        let subtask = |state, checks| Task {
+            parent_id: Some("T-0002".into()),
+            ..at(state, checks, "a")
+        };
+        let before = states_by_id(&[subtask(TaskState::Running, "pending")]);
+        let now = [subtask(TaskState::Done, "failing")];
+        let ring = all_rings(&before, &now, &[], false, |_| Some(&parent));
+        assert_eq!(bodies(&ring), ["Pull request #12: checks fail\nT-0001"]);
+    }
+
+    #[test]
     fn the_command_gets_the_state_of_the_task_and_what_is_wrong() {
         let green = [at(TaskState::Ready, "passing", "a")];
         let red = [at(TaskState::Ready, "failing", "a")];
-        let ring = all_rings(&states_by_id(&green), &red, &[], false);
+        let ring = all_rings(&states_by_id(&green), &red, &[], false, |_| None);
         assert_eq!(ring.len(), 1);
         assert_eq!(ring[0].state, TaskState::Ready);
         assert_eq!(ring[0].reason(), "Pull request #12: checks fail");
@@ -155,7 +174,7 @@ mod tests {
     #[test]
     fn is_silent_for_a_task_seen_for_the_first_time() {
         let red = [at(TaskState::Ready, "failing", "a")];
-        assert!(all_rings(&States::new(), &red, &[], false).is_empty());
+        assert!(all_rings(&States::new(), &red, &[], false, |_| None).is_empty());
         assert_eq!(look_at_all(&mut None, &red), None);
     }
 

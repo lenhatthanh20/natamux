@@ -264,6 +264,8 @@ To get them also while you use the app, even for the task you have open, turn on
 
 When stages run side by side, each terminal that starts to wait rings, also when the task already waits in another terminal.
 
+A subtask that is done does not notify while the agent of its parent task is at work, has ended its turn, or waits for your input: [that agent hears of it](/docs/guides/delegation/#what-the-parent-hears). A subtask that waits for you, fails or ends its turn notifies as any task does.
+
 An agent that ends its turn with a report, not a question, also notifies: **Finished its turn at Implement**. The task stays idle, not red, but the Dock counts it until you open the task, so a report you missed still shows. An agent whose turn ends on a question, or that runs `natamux ask`, keeps the task waiting for you until you answer.
 
 Click it to bring the app forward and open the task on the terminal it names. A newer notification of the same terminal replaces the older one.
@@ -274,7 +276,7 @@ The app icon in the Dock shows how many tasks need you, plus idle tasks whose fi
 
 To hear of a task away from the computer, let Natamux run a command of yours, such as a script that sends a message to your phone. Type it in **Settings → General → Run a command when a task needs you**. It saves when you press Enter or leave the field. **Test** runs it now with a made-up task and says whether it worked.
 
-The command runs each time a task starts to wait for you, an agent ends its turn, a task is done, or a pull request needs you. It also runs while you use the app and with **Notify me** off. Background results count only with **Notify when a background result arrives** on. It reads one line of JSON on stdin:
+The command runs each time a task starts to wait for you, an agent ends its turn, a task is done, or a pull request needs you. It does not run for a done subtask that does not notify. It also runs while you use the app and with **Notify me** off. Background results count only with **Notify when a background result arrives** on. It reads one line of JSON on stdin:
 
 ```json
 {"task":"T-42","state":"needs-input","stage":"spec","reason":"Needs your input at Spec"}

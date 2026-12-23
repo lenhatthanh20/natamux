@@ -73,6 +73,8 @@ Natamux also checks that the line arrived. When Claude Code, Codex, Gemini or Op
 
 The activity list also says why a line waits, such as **Notice held: the agent is working**.
 
+While the parent's agent is at work, has ended its turn or waits for your input, a subtask that is done does not [notify you](/docs/guides/dashboard/#notifications). A subtask that waits for you or fails still does.
+
 If you close that terminal with the x button while its stage works, nothing is typed: the lines show in the activity list and the subtasks' questions come to you. They do not move to Terminal 1.
 
 A parent with no agent gets nothing typed: the line shows only in the activity list, with the reason, such as **Notice not typed: vim is not a known agent**. When you start the agent with a program of your own, name it in [`agents.programs`](/docs/reference/configuration/#agents), and the lines are typed. A daemon restart loses nothing: owed lines come from the task logs, and a line that arrived is not typed again. After a restart the line waits until the parent's agent is back and has loaded.
