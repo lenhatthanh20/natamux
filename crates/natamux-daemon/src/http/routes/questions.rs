@@ -1,6 +1,6 @@
 //! What a subtask and its parent say to each other: `POST /tasks/:id/questions` and
-//! `POST /tasks/:id/answers` (design-delegation 5.1, 5.4), `POST /tasks/:id/tell` and
-//! `POST /tasks/:id/cancel` (6.7).
+//! `POST /tasks/:id/answers` (design-delegation 5.1, 5.4), `POST /tasks/:id/tell`,
+//! `POST /tasks/:id/cancel` and `POST /tasks/:id/back` (6.7).
 
 use std::sync::Arc;
 
@@ -16,9 +16,10 @@ use crate::http::errors::{
     Answer, error_answer, internal_error, json_answer, task_error, zod_answer,
 };
 use crate::http::routes::agents::parent_of_call;
+use crate::http::routes::stages::stage_answer;
 use crate::http::server::AppState;
 
-/// The four routes, by the last word of their address.
+/// The five routes, by the last word of their address.
 pub async fn route(
     state: Arc<AppState>,
     verb: &str,
@@ -30,6 +31,7 @@ pub async fn route(
         "questions" => ask(state, id, body, who.is_agent()).await,
         "answers" => answer(state, id, body, who.is_agent()).await,
         "tell" => tell(state, id, body, who).await,
+        "back" => back(state, id, body, who).await,
         _ => cancel(state, id, who).await,
     }
 }
@@ -131,6 +133,26 @@ async fn tell(state: Arc<AppState>, id: String, body: Option<Value>, who: &Calle
     run(StatusCode::CREATED, move || {
         parent_verbs::tell(&state.tasks, &id, &message, parent.as_deref())?;
         Ok(json!({ "queued": true }))
+    })
+    .await
+}
+
+/// `id` is a done subtask. Only its parent's agent sends it back: it gets the notice when the
+/// subtask is done again.
+async fn back(state: Arc<AppState>, id: String, body: Option<Value>, who: &Caller) -> Answer {
+    let id = match task_id_param(&id) {
+        Ok(id) => id,
+        Err(error) => return zod_answer(&error),
+    };
+    let Some(parent) = parent_of_call(who, &id) else {
+        let message = "Only the agent of the parent task can send a done subtask back.";
+        return error_answer(StatusCode::FORBIDDEN, "forbidden", message);
+    };
+    let to = text(&body, "to").unwrap_or_default();
+    let message = text(&body, "text").unwrap_or_default();
+    stage_answer(StatusCode::OK, move || {
+        let task = parent_verbs::send_back(&state.stages.run, &id, &to, &message, &parent)?;
+        Ok(json!({ "task": task }))
     })
     .await
 }

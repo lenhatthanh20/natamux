@@ -38,6 +38,8 @@ pub enum AgentAction {
     /// A message for the agent of a direct subtask.
     SubtaskTell,
     SubtaskCancel,
+    /// Sending a done direct subtask back to a stage.
+    SubtaskBack,
 }
 
 impl AgentAction {
@@ -73,6 +75,7 @@ impl AgentAction {
             SubtaskStart => "subtask.start",
             SubtaskTell => "subtask.tell",
             SubtaskCancel => "subtask.cancel",
+            SubtaskBack => "subtask.back",
         }
     }
 
@@ -249,6 +252,7 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
         ("POST", ["answers"]) => (QuestionAnswerOwn, Scope::Own),
         ("POST", ["tell"]) => (SubtaskTell, Scope::ChildOnly),
         ("POST", ["cancel"]) => (SubtaskCancel, Scope::ChildOnly),
+        ("POST", ["back"]) => (SubtaskBack, Scope::ChildOnly),
         _ => return None,
     };
     Some(classified)

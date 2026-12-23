@@ -262,7 +262,7 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
         | (&Method::PUT, ["tasks", _, "issue" | "workflow" | "ci" | "skip"])
         | (&Method::PUT, ["tasks", _, "files", _])
         | (&Method::POST, ["tasks", _, "agent", "message"])
-        | (&Method::POST, ["tasks", _, "questions" | "answers" | "tell" | "cancel"])
+        | (&Method::POST, ["tasks", _, "questions" | "answers" | "tell" | "cancel" | "back"])
         | (&Method::POST, ["limits", _])
         | (&Method::PUT, ["custom-agents" | "security" | "mobile"])
         | (&Method::POST, ["mobile", "pairing"])
@@ -453,7 +453,7 @@ async fn with_body(
             agents::message(state, id.to_string(), body).await
         }
         (&Method::POST, ["tasks", id, verb @ ("questions" | "answers")])
-        | (&Method::POST, ["tasks", id, verb @ ("tell" | "cancel")]) => {
+        | (&Method::POST, ["tasks", id, verb @ ("tell" | "cancel" | "back")]) => {
             questions::route(state, verb, id.to_string(), body, &who).await
         }
         (&Method::POST, ["tasks", id, "launch-check"]) => {

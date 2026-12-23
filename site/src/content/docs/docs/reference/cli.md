@@ -28,6 +28,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `task link <id>` | Link the task to its issue or ticket |
 | `task tell <id> <text>` | Queue a message for the agent of a subtask, typed at its next idle. `--all` in place of the id: every open subtask |
 | `task cancel <id>` | Cancel a subtask |
+| `task back <id> <text>` | For the agent of a parent: send a done subtask back to the stage `--to`, with what to change |
 | `agent start <id>` | Start an agent in the task's terminal |
 | `ask <question>` | For an agent: say the task waits for you |
 | `ask --to parent <question>` | For the agent of a subtask: ask the parent task instead of you |
@@ -79,6 +80,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--stage <id>` | `stage`, `done`, `ask` | The stage, when two run side by side. For `stage workflow` and `stage ci`: the stage to change |
 | `--tree <id>` | `stage ci-approve` | The tree id shown in the approval |
 | `--to <id>` | `stage back` | The stage to go back to. Default: the last agent stage |
+| `--to <id>` | `task back` | The agent stage to go back to. Required |
 | `--to parent` | `ask` | Ask the parent task, not you. `parent` is the only value |
 | `--escalate` | `ask --to parent` | Also ask you at once: the subtask goes to needs input |
 | `--to-owner` | `reply` | In place of an answer: only you can decide, so the question comes to you now |
@@ -119,6 +121,7 @@ natamux task link T-42 --issue ABC-123 --url https://example.com/browse/ABC-123
 natamux task tell T-43 'The API field is now userId.'
 natamux task tell --all 'Rebase on the parent branch.'
 natamux task cancel T-43
+natamux task back T-43 'Add tests for the empty list.' --to implement
 ```
 
 - `task create` needs a title. All words after `create` form the title.
@@ -138,6 +141,7 @@ natamux task cancel T-43
 - `task create --start` and `agent start` of a workspace whose setup script still runs print, for example, `codex starts in the terminal of T-0513 when the setup script is done.`
 - `task cancel` of a subtask that other open tasks depend on also prints, for example, `T-0514 waits for T-0513 and will not start: cancel it and create it again without T-0513.` With `--json`, that line is the `next` field.
 - `task tell` and `task cancel` are for an open subtask, from the agent of its parent or from you. A message has at most 4000 characters. The answer `Queued for T-43. Typed at the next idle of its agent.` says that the message is stored, not that the agent read it. In Strict mode, an agent needs the grants `subtask.tell` and `subtask.cancel`. See [Steer a subtask](/docs/guides/delegation/#steer-a-subtask).
+- `task back` is for a done subtask, from the agent of its parent only: you get 403. It answers, for example, `Sent T-43 back to implement. A notice comes when it is done again.` The text has at most 4000 characters. It is refused when the pull request of the subtask is merged, its workspace is removed, the parent has no place for one more open subtask, or `agents.maxSendBacks` is reached. In Strict mode, the agent needs the grant `subtask.back`.
 - With `--key`, a subtask that was already started is not started again: the command prints its state.
 - Without `--repo`, `task create` uses the project of the task in `NATAMUX_TASK_ID`. Outside a task terminal it uses the only project. With more than one project, it fails and lists the project ids.
 - `task edit` needs at least one of `--title`, `--description`, `--priority`, `--label` or `--depends-on`.

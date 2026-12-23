@@ -1,6 +1,6 @@
 //! Tests of `reopen.rs`.
 
-use natamux_proto::tasks::task::TaskState::{Done, Ready, Review, Running};
+use natamux_proto::tasks::task::TaskState::{Cancelled, Done, Ready, Review, Running};
 use serde_json::json;
 
 use crate::events::apply::complete_event;
@@ -118,4 +118,28 @@ fn sends_a_task_back_without_a_stage_named_along_the_path_it_took() {
         serde_json::Value::Object(completed.payload),
         json!({"to": "implement"})
     );
+}
+
+#[test]
+fn only_the_parent_sends_a_done_task_back() {
+    let by_parent = || {
+        let payload = json!({"to": "implement", "by": "parent", "from": "T-0500"});
+        event_with("stage.reopened", payload)
+    };
+    assert_eq!(
+        run(at("release", Done), &[by_parent()]),
+        (build(Ready, Done, Ready), vec![true])
+    );
+    // Done in the group itself: its lanes are no longer kept.
+    assert_eq!(
+        run(at("build", Done), &[by_parent()]).0,
+        build(Ready, Done, Ready)
+    );
+    assert_eq!(run(at("release", Cancelled), &[by_parent()]).1, [false]);
+    let mut by_agent = by_parent();
+    by_agent.source = "agent".into();
+    let other = event_with("stage.reopened", json!({"to": "implement"}));
+    for refused in [by_agent, other] {
+        assert_eq!(run(at("release", Done), &[refused]).1, [false]);
+    }
 }

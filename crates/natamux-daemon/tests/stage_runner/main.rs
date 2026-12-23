@@ -51,6 +51,7 @@ mod resume_helpers;
 mod resume_restart;
 mod running_agent_prompt;
 mod send_back;
+mod send_back_done;
 mod settings_screen;
 mod setup_hold;
 mod shells_come_back;

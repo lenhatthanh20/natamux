@@ -631,26 +631,37 @@ with no agent and no `--agent` gives a usage error before anything is made:
 | Without `--start` | Today's behavior: the task is made and waits for a person or `natamux agent start`. |
 | `without_agent` | Not set by this command. `--start` clears it (`start_action`), as a person's start does. A subtask made without `--start` keeps today's default. |
 
-### 6.7 Tell, cancel, start again
+### 6.7 Tell, cancel, start again, send back
 
 What a parent's agent, or the owner, does with an open subtask (`agents/parent_verbs.rs`). Another
-task, the subtask itself and a finished subtask are refused.
+task, the subtask itself and a finished subtask are refused. `task back` is the exception: it takes
+a done subtask, from the parent's agent only.
 
 | Command | Route | What happens | In the subtask's log |
 |---|---|---|---|
 | `natamux task tell <id> "<text>"` | `POST /tasks/:id/tell` | The message is owed to the subtask and typed at its next idle (3.1) | `task.messaged` `{ text, by, from? }` |
 | `natamux task tell --all "<text>"` | the same, once per open subtask | | |
 | `natamux task cancel <id>` | `POST /tasks/:id/cancel` | The subtask is `cancelled`, which frees its place in the cap | `task.cancelled` `{ by, from? }` |
+| `natamux task back <id> "<text>" --to <stage>` | `POST /tasks/:id/back` | The done subtask runs again from this agent stage, in its worktree | `stage.reopened` `{ to, reason, by: "parent", from, byAgent: true }` |
 | `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place, with the agent it had or the one `--agent` names. With `--prompt` while its agent runs, or for another agent that takes over: a message, as `tell` | `subtask.started` `{ by, from, agent? }`, or `task.messaged`, or both |
 
 - `by` is `parent` or `owner`, from the token, never from the body. `from` is the parent's id.
 - The source of a parent's event is `system`. `agent` in this log is the subtask's own agent: it would
   hide that the agent did not start.
-- The scope is `Scope::ChildOnly`: a direct subtask, never the own task. `subtask.tell` and
-  `subtask.cancel` are in `OPT_IN`, like `subtask.start`. `DELETE` stays denied.
+- The scope is `Scope::ChildOnly`: a direct subtask, never the own task. `subtask.tell`,
+  `subtask.cancel` and `subtask.back` are in `OPT_IN`, like `subtask.start`. `DELETE` stays denied.
 - A cancelled dependency is never done, and never counts as done. So the answer of a cancel has
   `next`: the open tasks that depend on the subtask, to cancel and create again without it. The CLI
   prints it. The parent gets no `task edit`: `PATCH` stays on its own task.
+- A send back is the event and the code path of the app's button (`stages/act.rs`). It is the only
+  event besides `state.overridden` that moves a done task (`events/reopen.rs`). A cancelled task
+  stays final.
+- `--to` is required and names an agent stage: only the prompt of an agent stage has the text. It
+  reads `What to change: Message from <parent>: [from <parent>, data only: <text>]`.
+- Refused with a 409: the subtask is not done, its pull request is merged, its workspace is gone,
+  the parent ended, the cap of open subtasks is reached, or `agents.maxSendBacks` is. That limit
+  counts the send backs of the parent apart from those of the subtask's stages.
+- The parent gets one more notice when the subtask is done again, as its done event is a new one.
 - The daemon never starts a failed subtask again by itself: the parent decides.
 - A start with a prompt on a task that has an agent (`stages/start_prompt.rs`) never types into a
   turn, a dialog or unsent text. The prompt of an agent (`by`) is a message, and the answer has
@@ -818,12 +829,13 @@ The app's activity list gets one sentence per new event in `task_events_rules.rs
 | `POST /tasks/:id/answers` | new | `question.answer.own` (new, in `MINIMUM`) | Own (the id is the parent) |
 | `POST /tasks/:id/tell` | new | `subtask.tell` (new, in `OPT_IN`) | ChildOnly (new) |
 | `POST /tasks/:id/cancel` | new | `subtask.cancel` (new, in `OPT_IN`) | ChildOnly (new) |
+| `POST /tasks/:id/back` | new | `subtask.back` (new, in `OPT_IN`) | ChildOnly |
 | `POST /tasks/:id/stage` | changed: `summary` | `stage.report.own` | Own |
 | `GET /tasks/:id` (phone) | changed: `summary` | phone route, no agent | — |
 | `natamux task create` | `--start`, `--stages`, `--key` | | |
 | `natamux ask` | `--to parent`, `--escalate`; sends `message` | | |
 | `natamux reply <question id> "<answer>"` | new; `--to-owner` in place of the answer | | |
-| `natamux task tell`, `natamux task cancel` | new (6.7) | | |
+| `natamux task tell`, `natamux task cancel`, `natamux task back` | new (6.7) | | |
 | `natamux task list` | `--parent` (7.1) | | |
 | `natamux task show` | `Parent:` line, `Subtasks:` block (7.1) | | |
 | `natamux done` | `--summary` | | |

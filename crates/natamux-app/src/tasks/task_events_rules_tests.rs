@@ -440,6 +440,8 @@ fn says_what_a_parent_did_with_its_subtask() {
     let own = payload(json!({"by": "parent"}));
     let own = describe_event("task.cancelled", "agent", &own, &PathNames::new());
     assert_eq!(own, "Cancelled");
+    let back = json!({"to": "implement", "by": "parent", "from": "T-1", "byAgent": true});
+    assert_eq!(describe("stage.reopened", back), "Sent back by the parent");
     let started = json!({"by": "parent", "from": "T-1", "agent": "codex"});
     assert_eq!(
         describe("subtask.started", started),

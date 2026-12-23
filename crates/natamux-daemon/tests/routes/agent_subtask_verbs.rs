@@ -1,5 +1,5 @@
-//! What the agent token of a parent may do with a subtask besides its start: tell, cancel and
-//! start again. T-0001 is the parent, T-0002 another task, T-0003 a subtask of T-0001.
+//! What the agent token of a parent may do with a subtask besides its start: tell, cancel, send
+//! back and start again. T-0001 is the parent, T-0002 another task, T-0003 a subtask of T-0001.
 
 use hyper::Method;
 use serde_json::{Value, json};
@@ -114,4 +114,38 @@ async fn cancel_refuses_a_task_with_no_parent() {
     let (status, answer) = post(&d, "/tasks/T-0002/cancel", TOKEN, &json!({})).await;
     assert_eq!(status, 409);
     assert_eq!(answer["message"], "T-0002 is not a subtask");
+}
+
+/// The send back itself is in `tests/stage_runner/send_back_done.rs`.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_parents_agent_sends_a_done_subtask_back() {
+    let d = three_tasks("subtask-back").await;
+    let parent = d.agent_token("T-0001");
+    let child = d.agent_token("T-0003");
+    let path = "/tasks/T-0003/back";
+    let body = json!({ "to": "implement", "text": "Add tests" });
+
+    let (status, answer) = post(&d, path, &parent, &body).await;
+    assert_eq!(status, 409, "{answer}");
+    assert_eq!(answer["message"], "T-0003 is draft, not done");
+
+    let payload = json!({ "to": "done" });
+    let done = json!({ "source": "human", "type": "state.overridden", "payload": payload });
+    let (status, _) = post(&d, "/tasks/T-0003/events", TOKEN, &done).await;
+    assert!(status < 300, "{status}");
+    for token in [child.as_str(), TOKEN] {
+        assert_eq!(post(&d, path, token, &body).await.0, 403);
+    }
+    let no_text = json!({ "to": "implement" });
+    assert_eq!(post(&d, path, &parent, &no_text).await.0, 400);
+    let (status, answer) = post(&d, path, &parent, &body).await;
+    assert_eq!(status, 409, "{answer}");
+    let message = answer["message"].as_str().unwrap();
+    assert!(message.contains("T-0003 is gone"), "{message}");
+    // The agent of the subtask cannot send the event itself.
+    let own = json!({ "source": "system", "type": "stage.reopened", "payload": {
+        "to": "implement", "by": "parent", "from": "T-0001",
+    } });
+    let (status, _) = post(&d, "/tasks/T-0003/events", &child, &own).await;
+    assert_eq!(status, 403);
 }
