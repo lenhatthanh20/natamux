@@ -203,7 +203,7 @@ See [Terminal](/docs/guides/terminal/).
 
 ## Stage files
 
-Agents read and write stage files, such as `spec.md`, in a `.natamux-task/` folder in the worktree. Natamux adds this folder to the ignore list of your repository, so the files never reach a commit. Natamux copies them to its data folder when a stage ends and puts them back in a new worktree. See [Stages](/docs/concepts/stages/).
+Agents read and write stage files, such as `spec.md`, in a `.natamux-task/` folder in the worktree. Natamux adds this folder to the ignore list of your repository, so the files never reach a commit. Natamux copies them to its data folder when a stage ends and puts them back in a new worktree. It copies only files directly in the folder whose name has letters, digits, `-`, `_` and dots: a subfolder such as `.natamux-task/shots/`, or `my notes.txt`, is only in the worktree. See [Stages](/docs/concepts/stages/).
 
 ## Remove a workspace
 
@@ -225,7 +225,7 @@ Rules:
 - With `--delete-branch`, Natamux deletes the branch only when it is fully merged. Otherwise the branch stays, and the task keeps its branch name. The command output says whether the branch was deleted.
 
 :::caution
-Removing a workspace also deletes the files that git ignores, such as `node_modules` or an edited `.env`. Commits stay in the branch. The dialogs of the desktop app name up to five of these files, without build folders such as `node_modules`, links and the files Natamux writes itself. They only tell you: the button still removes the workspace. The CLI does not name them.
+Removing a workspace also deletes the files that git ignores, such as `node_modules` or an edited `.env`. Commits stay in the branch. The dialogs of the desktop app name up to five of these files, without build folders such as `node_modules`, links and the files Natamux writes itself. An ignored file in a `bin` or `build` folder that git does not ignore as a whole counts, and so does what is in `.natamux-task/` and is [not copied](#stage-files). They only tell you: the button still removes the workspace. The CLI does not name them.
 :::
 
 After you remove a workspace, you can create a new one. If the branch stayed, the new workspace continues on it.
@@ -240,6 +240,7 @@ Natamux can remove the workspaces of merged tasks for you. It is off until you p
   - changes that are not committed, also files that were never added;
   - commits that only its branch holds. Commits up to the last one of the merged pull request do not count;
   - files that git ignores, such as an edited `.env`. Build folders such as `node_modules`, links and the files Natamux writes itself do not count;
+  - folders and other files in `.natamux-task/` that Natamux does [not copy](#stage-files), such as `.natamux-task/shots/`;
   - a submodule that is checked out;
   - an open terminal, with an agent in it or not.
 - All of this is checked again right before the removal. The daemon log names each workspace that was removed, and each one that was kept with the reason.
@@ -247,4 +248,4 @@ Natamux can remove the workspaces of merged tasks for you. It is off until you p
 
 ### Detach from the project folder
 
-A task that works in the project folder has **Detach from checkout** in place of **Remove workspace**. Detaching ends the task's terminals and archives its stage files. The project folder, its changes and its branch stay. Natamux never deletes them. `natamux workspace remove` detaches such a task too.
+A task that works in the project folder has **Detach from checkout** in place of **Remove workspace**. Detaching ends the task's terminals and archives its stage files. What Natamux does [not copy](#stage-files) stays in `.natamux-task/`. The project folder, its changes and its branch stay. Natamux never deletes them. `natamux workspace remove` detaches such a task too.

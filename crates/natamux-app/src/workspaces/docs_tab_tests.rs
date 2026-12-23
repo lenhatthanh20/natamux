@@ -372,3 +372,6 @@ fn a_comment_saved_while_its_tab_went_away_is_not_offered_again(cx: &mut TestApp
     assert_eq!(comments().len(), 1);
     assert_eq!(comment_box(&docs, cx), None);
 }
+
+#[path = "docs_unsaved_tests.rs"]
+mod unsaved;

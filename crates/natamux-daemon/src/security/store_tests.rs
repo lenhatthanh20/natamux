@@ -137,6 +137,30 @@ fn a_save_never_switches_on_days_that_natamux_did_not_write() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+/// Regression: a save of the days of merged tasks took over the retention of a hand edit.
+#[test]
+fn a_save_never_switches_on_a_retention_that_natamux_did_not_write() {
+    let root = folder("retention-outside");
+    let file = root.join("security.json");
+    let store = SecurityStore::open(&root);
+    let days = json!({ "strict": false, "removeMergedWorkspacesDays": 14 });
+    let outside = r#"{"strict":false,"data":{"retentionDays":7,"logMaxBytes":9000}}"#;
+    // Made by hand before the first save, and changed by hand after one.
+    for _ in 0..2 {
+        std::fs::write(&file, outside).unwrap();
+        store.save(&days).unwrap();
+        let data = data_in(&root);
+        assert_eq!((data.retention_days, data.remove_merged_days), (0, 14));
+        assert_eq!(data.log_max_bytes, 9000);
+    }
+    store
+        .save(&json!({ "strict": false, "data": { "retentionDays": 30 } }))
+        .unwrap();
+    store.save(&days).unwrap();
+    assert_eq!(data_in(&root).retention_days, 30);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
 #[test]
 fn a_save_keeps_the_network_of_the_file_unless_the_body_sets_it() {
     let root = folder("network");

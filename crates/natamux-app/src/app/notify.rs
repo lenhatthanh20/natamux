@@ -84,7 +84,7 @@ impl Notifier {
                 },
             };
             let quiet = !on || (window.is_window_active() && !always);
-            let command = notify_command::active(&view.notify_command, board.data.security.strict);
+            let command = notify_command::active(&view.notify_command, board.notify_command_off());
             if quiet && command.is_none() {
                 return;
             }

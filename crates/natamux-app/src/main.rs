@@ -544,6 +544,7 @@ mod workspaces {
     mod docs_markdown_golden_tests;
     pub mod docs_rules;
     pub mod docs_tab;
+    pub mod docs_unsaved;
     pub mod docs_view;
     pub mod docs_writes;
     pub mod finished_banner;

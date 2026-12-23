@@ -111,11 +111,12 @@ Stage files are `context.md`, `spec.md`, `plan.md`, `test-spec.md` and test outp
   - The daemon adds `.natamux-task/` to the repository's `.git/info/exclude`, so the files are never committed.
 - **Without a workspace, and as a copy:** they are in `<data dir>/tasks/T-0001/`.
   - The daemon copies the worktree files there on each approval and before the workspace is removed.
+  - It copies only the files directly in `.natamux-task/`, with letters, digits, `-`, `_` and dots in the name.
   - A removed workspace does not lose them.
 - **Editing:** you can edit a stage file in the app before you approve it, for example to fix the spec by hand. This edits the working copy.
 - **Reading:** the daemon reads the working copy while the worktree exists, else the archived copy.
 - **A task without a worktree yet:** stage files are written straight to `<data dir>/tasks/T-0001/`. When the workspace is made, the daemon copies them into `.natamux-task/`.
-- **A task in the main checkout (no worktree):** its workspace is the project folder, so the files are in `<project>/.natamux-task/`. Only one open task works there at a time. When the task is detached (remove workspace, delete, or a new main checkout task after it finished), the daemon archives the files and deletes `.natamux-task/` from the project folder, unless the project commits it.
+- **A task in the main checkout (no worktree):** its workspace is the project folder, so the files are in `<project>/.natamux-task/`. Only one open task works there at a time. When the task is detached (remove workspace, delete, or a new main checkout task after it finished), the daemon archives the files and deletes them from the project folder, unless the project commits `.natamux-task/`. Subfolders and files with other names, which the archive does not keep, stay there; with none of them the whole folder goes.
 - **Leaving the machine:** only `spec.md`, as the body of an issue Natamux opens (section 5). Nothing else is sent anywhere.
 
 With the default folders (`<data dir>` = `<repo>/.natamux/`):

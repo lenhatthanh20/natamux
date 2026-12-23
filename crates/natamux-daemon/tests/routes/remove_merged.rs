@@ -57,13 +57,15 @@ fn head_of(workspace: &Path) -> String {
 async fn removes_only_old_merged_workspaces_with_nothing_to_lose_and_keeps_the_task() {
     let d = git_daemon("remove-merged").await;
     audit_on(&d).await;
-    std::fs::write(d.repo().join(".gitignore"), ".env\nnode_modules/\n").unwrap();
+    let ignore = ".env\nnode_modules/\n.natamux-task/\n";
+    std::fs::write(d.repo().join(".gitignore"), ignore).unwrap();
     run_git(&d.repo(), &["add", ".gitignore"]);
     run_git(&d.repo(), &["commit", "-m", "ignore"]);
     let (clean, clean_ws) = merged_task(&d, "Clean one").await;
     let (dirty, dirty_ws) = merged_task(&d, "Dirty one").await;
     let (ahead, ahead_ws) = merged_task(&d, "Ahead one").await;
     let (ignored, ignored_ws) = merged_task(&d, "Ignored one").await;
+    let (shots, shots_ws) = merged_task(&d, "Shots one").await;
     let (_, gone_ws) = merged_task(&d, "Folder gone").await;
     let (_, open_ws) = task_with_workspace(&d, "Not done").await;
     let (closed, closed_ws) = task_with_workspace(&d, "Not merged").await;
@@ -75,6 +77,11 @@ async fn removes_only_old_merged_workspaces_with_nothing_to_lose_and_keeps_the_t
     std::fs::write(dirty_ws.join("notes.txt"), "never added").unwrap();
     run_git(&ahead_ws, &["commit", "--allow-empty", "-m", "work"]);
     std::fs::write(ignored_ws.join(".env"), "SECRET=1").unwrap();
+    // The archive of the stage files keeps `spec.md` and no folder.
+    std::fs::create_dir_all(clean_ws.join(".natamux-task")).unwrap();
+    std::fs::write(clean_ws.join(".natamux-task/spec.md"), "spec").unwrap();
+    std::fs::create_dir_all(shots_ws.join(".natamux-task/shots")).unwrap();
+    std::fs::write(shots_ws.join(".natamux-task/shots/a.png"), "png").unwrap();
     delete_folder(&gone_ws);
     let later = now_ms() + 15 * DAY_MS;
 
@@ -88,22 +95,24 @@ async fn removes_only_old_merged_workspaces_with_nothing_to_lose_and_keeps_the_t
     assert_eq!(status, 200, "the task stays: {body}");
     assert_eq!(body["task"]["state"], "done");
     assert!(body["task"]["workspace"].is_null(), "{body}");
-    assert_eq!(report.kept.len(), 3, "{report:?}");
+    assert_eq!(report.kept.len(), 4, "{report:?}");
     assert!(why(&report, &dirty).contains("not committed"), "{report:?}");
     assert!(
         why(&report, &ahead).contains("only its branch"),
         "{report:?}"
     );
     assert!(why(&report, &ignored).contains("git ignores"), "{report:?}");
+    assert!(why(&report, &shots).contains("git ignores"), "{report:?}");
     for kept in [&dirty_ws, &ahead_ws, &ignored_ws, &open_ws, &closed_ws] {
         assert!(kept.exists(), "{}", kept.display());
     }
+    assert!(shots_ws.join(".natamux-task/shots/a.png").exists());
     assert!(dirty_ws.join("notes.txt").exists());
     assert!(ignored_ws.join(".env").exists());
 
     let again = run(&d, 14, later).await;
     assert!(again.removed.is_empty(), "{again:?}");
-    assert_eq!(again.kept.len(), 3);
+    assert_eq!(again.kept.len(), 4);
     let audited = events_of(&audit_lines(&d), "workspace.auto-remove");
     assert!(audited.contains(&(clean, "ok".to_string())));
     assert!(audited.contains(&(dirty, "refused".to_string())));

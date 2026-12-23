@@ -57,7 +57,7 @@ impl SecurityStore {
     pub fn save(&self, body: &Value) -> Result<SecurityState, String> {
         let text = with_isolation_kept(checked_text(body)?, body, self.source.path());
         let text = with_network_kept(text, body, self.source.path());
-        let text = with_key_kept(text, body, self.source.path(), "data");
+        let text = with_data_kept(text, body, self.source.path());
         let text = with_days_kept(text, body, self.source.path());
         self.source
             .write(&text)
@@ -111,6 +111,28 @@ pub fn with_isolation_kept(text: String, body: &Value, file: &Path) -> String {
 /// kept as written; reading it fails closed on a bad value.
 pub fn with_network_kept(text: String, body: &Value, file: &Path) -> String {
     with_key_kept(text, body, file, "network")
+}
+
+/// `data` that a save leaves out stays as the file has it, but with the `retentionDays` in force:
+/// the reason is the one of `with_days_kept`.
+fn with_data_kept(text: String, body: &Value, file: &Path) -> String {
+    let text = with_key_kept(text, body, file, "data");
+    if body.get("data").is_some() {
+        return text;
+    }
+    let days = file.parent().map_or(0, |dir| data_in(dir).retention_days);
+    let Ok(mut value) = serde_json::from_str::<Value>(&text) else {
+        return text;
+    };
+    let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) else {
+        return text;
+    };
+    if days == 0 {
+        data.remove("retentionDays");
+    } else {
+        data.insert("retentionDays".into(), days.into());
+    }
+    serde_json::to_string_pretty(&value).unwrap_or(text)
 }
 
 /// `REMOVE_MERGED_DAYS` that a save leaves out stays as it is in force, not as the file has it:
