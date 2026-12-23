@@ -15,8 +15,9 @@ const READ_LIMIT: Duration = Duration::from_secs(5);
 /// The dialogs name this many.
 const SHOWN_NAMES: usize = 5;
 
-/// Folders that an install, a build or a test run makes again.
-const BUILD_FOLDERS: &[&str] = &[
+/// Folders that only tools make, so nothing below them is a person's. Some have a `.gitignore`
+/// of their own, and git then names what is in them and not the folder.
+const TOOL_FOLDERS: &[&str] = &[
     ".build",
     ".cache",
     ".dart_tool",
@@ -33,22 +34,18 @@ const BUILD_FOLDERS: &[&str] = &[
     ".turbo",
     ".venv",
     "DerivedData",
-    "Pods",
     "__pycache__",
-    "bin",
     "bower_components",
-    "build",
-    "coverage",
-    "dist",
     "node_modules",
-    "obj",
-    "out",
-    "target",
-    "vendor",
     "venv",
 ];
+/// Folders that a build makes again when git ignores them as a whole. A repository can also keep
+/// sources in a folder of this name: an ignored file in it, such as `bin/.env`, then counts.
+const BUILD_FOLDERS: &[&str] = &[
+    "Pods", "bin", "build", "coverage", "dist", "obj", "out", "target", "vendor",
+];
 /// Files the file manager makes.
-const SYSTEM_FILES: &[&str] = &[".DS_Store", "Thumbs.db"];
+pub const SYSTEM_FILES: &[&str] = &[".DS_Store", "Thumbs.db"];
 
 /// What git ignores in `worktree`, without build folders, links (their target stays) and the
 /// `own` paths of Natamux. A folder that is ignored as a whole is one entry with a "/" at its
@@ -78,10 +75,16 @@ pub fn ignored_files(worktree: &Path, own: &[&str]) -> Result<IgnoredFiles, GitE
 fn add(worktree: &Path, path: &str, own: &[&str], found: &mut IgnoredFiles) {
     // A folder has no name here: its path ends with "/".
     let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let made_again = folders
+    let last = folders.rsplit('/').next().unwrap_or(folders);
+    let is_build = name.is_empty() && BUILD_FOLDERS.contains(&last);
+    let in_tool = folders
         .split('/')
-        .any(|folder| BUILD_FOLDERS.contains(&folder));
-    if made_again || SYSTEM_FILES.contains(&name) || own.contains(&path.trim_end_matches('/')) {
+        .any(|folder| TOOL_FOLDERS.contains(&folder));
+    if is_build
+        || in_tool
+        || SYSTEM_FILES.contains(&name)
+        || own.contains(&path.trim_end_matches('/'))
+    {
         return;
     }
     let on_disk = worktree.join(path);
@@ -100,6 +103,11 @@ fn add(worktree: &Path, path: &str, own: &[&str], found: &mut IgnoredFiles) {
     } else if on_disk.is_symlink() {
         return;
     }
+    count(path, found);
+}
+
+/// One more path that a removal deletes; the first ones are named.
+pub fn count(path: &str, found: &mut IgnoredFiles) {
     found.total += 1;
     if found.names.len() < SHOWN_NAMES {
         found.names.push(path.to_string());

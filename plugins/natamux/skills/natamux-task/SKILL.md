@@ -34,7 +34,7 @@ A task goes through stages (for example Spec, Plan, Test spec, Implement). Natam
 
 - Stage files live in `.natamux-task/` in the workspace. Read the earlier ones the prompt names. Write the file the prompt asks for, with the sections it names.
 - In the spec, plan and test-spec stages, do not change code.
-- Git ignores `.natamux-task/`. Do not commit it.
+- Git ignores `.natamux-task/`. Do not commit it. Natamux archives only the files directly in it, with letters, digits, `-`, `_` and dots in the name: a subfolder goes with the workspace.
 
 ## Report done
 

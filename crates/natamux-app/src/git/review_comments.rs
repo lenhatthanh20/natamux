@@ -13,7 +13,7 @@ use crate::app::dashboard::Written;
 use crate::app::source::reason;
 use crate::app::view_rules::WorkspaceTab;
 use crate::git::change_rules::Side;
-use crate::git::comment_rules::{same_task, send_reason};
+use crate::git::comment_rules::{UNSAVED_REASON, is_unsaved, same_task, send_reason};
 use crate::git::review_rules::{CommentAction, draft_count, is_visible, stage_file_of, target};
 
 /// The comments of the shown task and what the user is doing with them.
@@ -140,22 +140,27 @@ impl ChangesView {
         cx.notify();
     }
 
-    /// Edit on a draft's block: its text goes into the box, and Save comment writes it back.
+    /// Edit on a draft's block: its text goes into the box, and Save comment writes it back. A
+    /// text in the box that would be lost stays.
     fn edit_comment(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(body) = self
-            .review
-            .comments
-            .iter()
-            .find(|c| c.id == id && c.state == CommentState::Draft)
-            .map(|c| c.body.clone())
-        else {
+        let body_of = |id: &str| {
+            let mut drafts = self.review.comments.iter();
+            let draft = drafts.find(|c| c.id == id && c.state == CommentState::Draft);
+            draft.map(|c| c.body.clone())
+        };
+        let Some(body) = body_of(id) else {
             return;
         };
-        self.review.editing = Some(id.to_owned());
-        self.quote = None;
-        self.sent = None;
+        let edited = self.review.editing.as_deref().and_then(body_of);
         let comment = self.comment_box(window, cx);
-        comment.set_text(body, window, cx);
+        if is_unsaved(&comment.text(cx), edited.as_deref()) {
+            self.sent = Some(Err(UNSAVED_REASON.to_owned()));
+        } else {
+            self.review.editing = Some(id.to_owned());
+            self.quote = None;
+            self.sent = None;
+            comment.set_text(body, window, cx);
+        }
         window.focus(&comment.focus_handle(cx), cx);
         cx.notify();
     }

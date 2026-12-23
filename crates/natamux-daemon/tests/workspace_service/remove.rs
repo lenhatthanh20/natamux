@@ -397,11 +397,12 @@ fn names_the_ignored_files_that_a_removal_deletes_without_those_of_natamux() {
     let task = fx.task("Fix the bug");
     let path = path_of(&fx.ws.create(&task.id, None, None).unwrap());
     fs::create_dir_all(path.join(".claude")).unwrap();
-    fs::create_dir_all(path.join(".natamux-task")).unwrap();
+    fs::create_dir_all(path.join(".natamux-task/attachments")).unwrap();
     for file in [
         ".env",
         ".claude/settings.local.json",
         ".natamux-task/spec.md",
+        ".natamux-task/attachments/login.png",
     ] {
         fs::write(path.join(file), "x").unwrap();
     }
@@ -410,6 +411,12 @@ fn names_the_ignored_files_that_a_removal_deletes_without_those_of_natamux() {
 
     assert_eq!(found.names, [".env"]);
     assert_eq!(found.total, 1);
+    // The archive of the stage files keeps no folder.
+    fs::create_dir(path.join(".natamux-task/mockups")).unwrap();
+    fs::write(path.join(".natamux-task/mockups/a.html"), "x").unwrap();
+    let found = fx.ws.ignored_files(&task.id).unwrap();
+    assert_eq!(found.names, [".env", ".natamux-task/mockups/"]);
+    assert_eq!(found.total, 2);
     // Deleted outside Natamux: nothing is left to lose.
     fs::remove_dir_all(&path).unwrap();
     assert_eq!(fx.ws.ignored_files(&task.id).unwrap().total, 0);

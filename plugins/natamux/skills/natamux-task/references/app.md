@@ -19,8 +19,8 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 - Default: a git worktree and a branch per task. With **Create a worktree** off, the task works in the project folder, one open task at a time.
 - A new branch starts from the default branch as the remote has it, or from the base the user picks. A subtask starts from the branch of its parent.
 - Each task has a block of 10 ports. `PORT` is the first one.
-- Removing a workspace deletes the worktree with its ignored files, such as an edited `.env`. The dialog of the app names up to five of them; the CLI does not. It is refused while files are uncommitted. The branch goes only when it is merged.
-- **Settings > Security > Remove workspaces of merged tasks** (off by default) does it for done tasks with a merged pull request after 7, 14 or 30 days without a change. The task stays. A workspace with uncommitted files, commits only its branch holds, ignored files that are no build output, a submodule or an open terminal is kept.
+- Removing a workspace deletes the worktree with its ignored files, such as an edited `.env`. The dialog of the app names up to five of them; the CLI does not. Subfolders of `.natamux-task/` go too: Natamux copies only the files directly in it. It is refused while files are uncommitted. The branch goes only when it is merged.
+- **Settings > Security > Remove workspaces of merged tasks** (off by default) does it for done tasks with a merged pull request after 7, 14 or 30 days without a change. The task stays. A workspace with uncommitted files, commits only its branch holds, ignored files that are no build output, a subfolder in `.natamux-task/`, a submodule or an open terminal is kept.
 
 ## Screens
 
