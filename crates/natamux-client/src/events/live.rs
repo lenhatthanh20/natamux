@@ -70,8 +70,8 @@ pub struct DashboardFeed {
 }
 
 /// The tasks whose terminals the app shows. The feed reads a task's terminals when it is added
-/// here and on its `shells.changed`, both at once (`terminal_lists.rs`), and every
-/// `terminals_every`.
+/// here, on its `shells.changed` and when it moves to another stage, each at once
+/// (`terminal_lists.rs`), and every `terminals_every`.
 pub struct TerminalRows {
     shown: watch::Sender<BTreeSet<String>>,
     active: watch::Sender<bool>,
@@ -188,9 +188,9 @@ async fn run(
 
 /// One `/events` socket, until it is lost. Each burst of changes is one read per part: while
 /// reads run, new messages are taken from the socket and held, and they join the next reads. The
-/// terminal lists have a lane of their own (`terminal_lists.rs`): a `shells.changed` of a shown
-/// task goes to it at once, also while a round of reads runs. Task messages do not wait for a
-/// round either: their events go out at once (T-0437), and again when the held message is noted
+/// terminal lists have a lane of their own (`terminal_lists.rs`): a `shells.changed` or a move of
+/// a shown task goes to it at once, also while a round of reads runs. Task messages do not wait for
+/// a round either: their events go out at once (T-0437), and again when the held message is noted
 /// after the round, so a task list read that ran meanwhile cannot leave the older task.
 async fn follow(
     config: &Arc<Config>,

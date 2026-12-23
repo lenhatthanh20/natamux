@@ -338,6 +338,17 @@ impl StageRun {
         self.agent_runs_in(task_id, terminal, false) || self.agent_runs_in(task_id, terminal, true)
     }
 
+    /// Whether an agent must end in the shell before another one starts there: as
+    /// `agent_runs_now`, or one that only the processes show. A shell in front can be the script of
+    /// an agent. That is no reason to paste into it, but a launch line must not go to it.
+    pub(super) fn agent_to_end(&self, task_id: &str, terminal: &str) -> bool {
+        let shown = || {
+            let commands = self.options.terminals.commands_now(task_id, terminal);
+            self.agent_of_commands(task_id, commands.as_deref())
+        };
+        self.agent_runs_now(task_id, terminal) || shown().is_some()
+    }
+
     fn agent_runs_in(&self, task_id: &str, terminal: &str, fresh: bool) -> bool {
         let shell = key(task_id, terminal);
         if !self.options.terminals.is_open(task_id, terminal) {
