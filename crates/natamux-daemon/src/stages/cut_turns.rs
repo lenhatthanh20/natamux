@@ -1,7 +1,7 @@
 //! The turns that a restart cut off. The agent comes back on its session and waits at its prompt,
 //! so its lane must not look at work: the owner is asked, and **Resume** tells the agent to go on.
-//! Nothing is typed without that click, because a turn that a person stopped with Esc looks the
-//! same: Claude Code sends no hook for it.
+//! Nothing is typed without that click, because a turn that a person stopped with Esc can look the
+//! same: a Claude Code before 2.1.335, and some other agents, send no hook for it.
 
 use natamux_proto::events::task_event::{RECORD_ONLY_EVENT_TYPES, StoredEvent, TaskEvent};
 use natamux_proto::stages::schema::{Stage, Step};

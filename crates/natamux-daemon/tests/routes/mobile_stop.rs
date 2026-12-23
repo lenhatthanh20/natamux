@@ -95,7 +95,8 @@ async fn a_codex_that_waits_for_the_user_or_has_quit_gets_no_esc() {
     assert!(d.ptys()[0].written().is_empty());
 }
 
-// Claude Code sends no hook on Esc, so the task would go on as running.
+// The button is for Codex for now: a Claude Code before 2.1.335 sends no hook on Esc, so the task
+// would go on as running.
 #[tokio::test(flavor = "multi_thread")]
 async fn another_agent_cannot_be_stopped() {
     let (d, phone, token, _desk) = running("mobile-stop-claude", "claude").await;

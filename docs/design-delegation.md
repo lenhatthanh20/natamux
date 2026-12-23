@@ -166,8 +166,11 @@ When the owner typed in the receiver terminal in the last 3 s (the hold is per t
 one timer for the moment 3 s after that key and tries again then.
 
 While the owner left text in the line and did not send it, the queue also holds, and looks again
-every 3 s. `Session.draft_chars` guesses that text from the owner's keys (`draft_after`): Enter,
+every 3 s. `Session.draft_chars` guesses that text from the owner's keys (`typed`): Enter,
 Ctrl-C and Ctrl-U empty it, Backspace takes one character, escape sequences change nothing.
+After an `Interrupt` hook of Claude Code the line counts as unsent text too (`Session.text_back`),
+as Esc can put the stopped prompt back into the input box. It ends with a key that empties the line,
+or with the next prompt that neither background work nor a schedule sent.
 
 **Change from the default: the whole paste waits, not only Enter.** Pasting into a line the owner
 is typing would join the two texts, and the Enter would then send the owner's half-typed draft.
@@ -948,7 +951,7 @@ they ship.
 
 - **A half-typed draft.** Built: unsent owner text holds a line (3.3). The text is guessed from the
   owner's keys, not read from the screen, so a draft the agent itself put in its input box is not
-  seen.
+  seen. The one exception is a prompt stopped with Esc in Claude Code (3.3).
 - **An open pull request nobody watches.** The daemon asks GitHub only while a dashboard is
   connected (`pull_request_watcher.rs`). With none, the merged line and
   `agents.waitForMergedSubtasks` wait until one connects.

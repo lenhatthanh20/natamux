@@ -17,7 +17,14 @@ pub use crate::hook_rules::is_tracked;
 /// The text Natamux writes at `path` (relative, with `/`), for any agent. Claude Code's file
 /// counts as on, since only the daemon writes it.
 pub fn natamux_text(path: &str) -> Option<String> {
-    let hooks = WorkspaceHooks { claude_code: true };
+    text_at(path, false)
+}
+
+fn text_at(path: &str, interrupt: bool) -> Option<String> {
+    let hooks = WorkspaceHooks {
+        claude_code: true,
+        interrupt,
+    };
     LAUNCHABLE_AGENTS
         .iter()
         .filter_map(|agent| workspace_file(agent, hooks))
@@ -63,7 +70,11 @@ pub fn is_excluded(worktree: &Path, path: &str) -> bool {
 /// it is untracked. A folder outside any repository has no exclude list, and git brought
 /// nothing into it, so the exact bytes are enough there.
 pub fn is_natamux_file(worktree: &Path, path: &str, bytes: &[u8]) -> bool {
-    let exact = natamux_text(path).is_some_and(|text| text.as_bytes() == bytes);
+    // With and without the `Interrupt` hook: Claude Code may have been updated since the write.
+    let exact = [false, true]
+        .into_iter()
+        .filter_map(|interrupt| text_at(path, interrupt))
+        .any(|text| text.as_bytes() == bytes);
     exact && (exclude_file(worktree).is_none() || is_excluded(worktree, path))
 }
 

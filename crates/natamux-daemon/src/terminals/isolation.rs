@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
+use natamux_agents::claude_version::{all_know_interrupt, knows_interrupt};
 use natamux_agents::hook_files::{WorkspaceHooks, prepare_agent_hooks};
 use natamux_agents::launch_isolation::{ISOLATION_AGENT_REASON, isolated_adapter_ok};
 use natamux_core::formats::is_task_id_shape;
@@ -318,13 +319,32 @@ pub fn with_child_env(spawn: Arc<SpawnPty>) -> Arc<SpawnPty> {
 
 /// An agent the user starts by hand in a shell finds its hooks there: the files are written at
 /// each shell start, and only there, not on the output path. The Windows registry PATH is read
-/// here too, so a program installed while the daemon runs is found.
-pub fn with_hook_files(spawn: Arc<SpawnPty>, bin_dir: Option<String>) -> Arc<SpawnPty> {
+/// here too, so a program installed while the daemon runs is found. `claude`: the configured
+/// Claude Code. A stage's shell starts after its launch wrote the file, so both must agree on it.
+pub fn with_hook_files(
+    spawn: Arc<SpawnPty>,
+    bin_dir: Option<String>,
+    claude: Option<String>,
+) -> Arc<SpawnPty> {
+    let interrupt = move || all_know_interrupt(claude.as_deref(), knows_interrupt);
+    with_hook_files_by(spawn, bin_dir, interrupt)
+}
+
+/// `interrupt`: whether the files name the `Interrupt` hook, asked at each shell start.
+fn with_hook_files_by(
+    spawn: Arc<SpawnPty>,
+    bin_dir: Option<String>,
+    interrupt: impl Fn() -> bool + Send + Sync + 'static,
+) -> Arc<SpawnPty> {
     Arc::new(move |mut options: SpawnOptions| {
         // The shell is the program that needs the login PATH; the daemon itself does not wait.
         use_login_path(&mut options.env, bin_dir.as_deref());
         with_registry_path(&mut options.env, bin_dir.as_deref());
-        prepare_agent_hooks(&options.cwd, WorkspaceHooks { claude_code: true });
+        let hooks = WorkspaceHooks {
+            claude_code: true,
+            interrupt: interrupt(),
+        };
+        prepare_agent_hooks(&options.cwd, hooks);
         (*spawn)(options)
     })
 }

@@ -97,9 +97,9 @@ pub(super) fn screen_body(terminal: &str, read: &ScreenRows, max: usize) -> Valu
     })
 }
 
-/// Whether one Esc stops the agent of this terminal now. Codex only: it tells the end of an
-/// interrupted turn with a hook. Claude Code sends none, so its lane would go on as working. Not
-/// while it waits for the user: there Esc would answer the dialog.
+/// Whether one Esc stops the agent of this terminal now. Codex only for now: a Claude Code before
+/// 2.1.335 sends no hook on Esc, so its lane would go on as working. Not while it waits for the
+/// user: there Esc would answer the dialog.
 pub(super) fn can_stop(state: &AppState, id: &str, terminal: &str, lane: &Lane) -> bool {
     lane.agent.as_deref() == Some("codex")
         && lane.state == Some(TaskState::Running)

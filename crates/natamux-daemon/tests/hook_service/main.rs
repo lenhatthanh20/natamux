@@ -12,6 +12,7 @@ mod background_work;
 mod basics;
 mod failed_group;
 mod failure_reason;
+mod interrupt;
 mod open_dialog;
 mod pushed;
 mod resume_waits;

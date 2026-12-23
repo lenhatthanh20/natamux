@@ -10,6 +10,11 @@ use natamux_agents::hooks::{
 };
 use serde_json::Value;
 
+/// Claude Code ended the turn on Esc. Unlike its `Stop`, this hook names no background work.
+fn is_claude_interrupt(agent: &str, hook: &NormalizedHook) -> bool {
+    agent == "claude-code" && hook.details.get("hook").and_then(Value::as_str) == Some("Interrupt")
+}
+
 #[derive(Default)]
 struct Turn {
     /// The user sent a prompt since the last turn end.
@@ -46,6 +51,7 @@ impl Turns {
         &mut self,
         task_id: &str,
         terminal: &str,
+        agent: &str,
         hook: &mut NormalizedHook,
     ) -> Signal {
         let head = hook.details.remove(PROMPT_HEAD_KEY);
@@ -63,6 +69,14 @@ impl Turns {
                     turn.prompted = true;
                 }
                 hook.signal
+            }
+            // Work may run on, so the pause must not end the shell, and work that an earlier turn
+            // left still wakes the agent.
+            Signal::TurnEnded if is_claude_interrupt(agent, hook) => {
+                if let Some(turn) = self.0.get_mut(&key) {
+                    turn.prompted = false;
+                }
+                Signal::TurnPaused
             }
             Signal::TurnEnded | Signal::TurnPaused | Signal::TurnAsked => {
                 let scheduled = strings(hook.details.get(SCHEDULED_KEY));
@@ -94,6 +108,24 @@ impl Turns {
             }
             Signal::Activity | Signal::Asking => hook.signal,
         }
+    }
+
+    /// What a hook tells of the text in the agent's input box, once `note` saw it. True: Claude
+    /// Code ended the turn on Esc, and puts the prompt back when no answer came yet. False: the
+    /// user sent a prompt. A prompt of background work leaves the box as it is.
+    pub(super) fn text_back(
+        &self,
+        task_id: &str,
+        terminal: &str,
+        agent: &str,
+        hook: &NormalizedHook,
+    ) -> Option<bool> {
+        if is_claude_interrupt(agent, hook) {
+            return Some(true);
+        }
+        let turn = self.0.get(&format!("{task_id}/{terminal}"));
+        let sent = hook.signal == Signal::Prompt && turn.is_some_and(|turn| turn.prompted);
+        sent.then_some(false)
     }
 
     /// The shell ended: the next agent there starts with no turn behind it.
