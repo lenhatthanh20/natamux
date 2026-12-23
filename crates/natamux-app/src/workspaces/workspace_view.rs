@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{Entity, ScrollHandle, Subscription};
+use gpui::{Entity, FocusHandle, Focusable, ScrollHandle, Subscription};
 use natamux_proto::agents::activity::TaskActivity;
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::projects::repo::BranchList;
@@ -105,6 +105,11 @@ pub struct WorkspaceView {
     own_parts: OwnParts,
     cache: ShownCache<Shown>,
     width: Entity<Option<f32>>,
+    /// Takes the focus of panes that went. Root draws it, outside its `body`, so the app's
+    /// chords work and the rest of what the user types into the terminal is no single key.
+    focus: FocusHandle,
+    /// The terminal or find bar of the panes that had the focus last, also while it is elsewhere.
+    pane_focus: Option<FocusHandle>,
     /// A poll came while the window had no focus: it reads once when the focus comes back.
     missed_poll: bool,
     _poll: gpui::Task<()>,
@@ -163,6 +168,8 @@ impl WorkspaceView {
             own_parts: OwnParts::default(),
             cache: ShownCache::default(),
             width,
+            focus: cx.focus_handle(),
+            pane_focus: None,
             missed_poll: false,
             _poll: poll,
             _subscriptions: vec![changes, observe, follow],
@@ -346,6 +353,12 @@ impl WorkspaceView {
     }
 }
 
+impl Focusable for WorkspaceView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
 impl Render for WorkspaceView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(shown) = self.shown.take() else {
@@ -361,8 +374,14 @@ impl Render for WorkspaceView {
         });
         let element = match read {
             Some((true, finished)) => self.render_workspace(finished, &shown, window, cx),
-            Some((false, Some(task))) => self.render_no_workspace(task, &shown, cx),
-            _ => div().size_full().into_any_element(),
+            Some((false, Some(task))) => {
+                self.follow_pane_focus(false, window, cx);
+                self.render_no_workspace(task, &shown, cx)
+            }
+            _ => {
+                self.follow_pane_focus(false, window, cx);
+                div().size_full().into_any_element()
+            }
         };
         self.shown = Some(shown);
         element

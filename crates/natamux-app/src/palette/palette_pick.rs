@@ -6,6 +6,7 @@ use ui::prelude::*;
 
 use super::palette_rows::{PaletteRow, add_to_agents};
 use crate::app::dashboard::Dashboard;
+use crate::app::menu_bar::action_focus;
 use crate::app::shortcuts::action_for;
 use crate::components::toast_rules::ToastTone;
 use crate::tasks::add_task_dialog;
@@ -22,6 +23,12 @@ pub fn run(
     match row {
         PaletteRow::Command { command, .. } => {
             if let Some(action) = action_for(command.id) {
+                // The opener can be a terminal that went while the palette was open.
+                let opener = window.focused(cx);
+                let focus = action_focus(opener.as_ref(), action.as_ref(), window, cx);
+                if let Some(focus) = focus {
+                    window.focus(&focus, cx);
+                }
                 window.dispatch_action(action, cx);
             }
         }
