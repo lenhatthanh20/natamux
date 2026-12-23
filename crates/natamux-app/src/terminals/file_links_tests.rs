@@ -169,14 +169,14 @@ fn a_click_with_the_key_opens_the_file_at_its_line(cx: &mut TestAppContext) {
 /// listener, and the path was still underlined when the terminal showed again.
 #[gpui::test]
 fn the_underline_goes_when_the_terminal_loses_the_focus(cx: &mut TestAppContext) {
-    let (terminal, _, cx) = open("at src/cart.ts:2:5 end", cx);
+    let (terminal, _dashboard, cx) = open("at src/cart.ts:2:5 end", cx);
     let at = cell(&terminal, 6, cx);
     let path = Some("src/cart.ts:2:5".to_owned());
     hover(at, cx);
     click(at, held(), cx);
     assert_eq!(underlined(&terminal, cx), path);
     // No pointer and no key event comes from here on.
-    cx.update(|window, _| window.blur());
+    cx.update(|window, cx| window.blur(cx));
     settle(cx);
     assert_eq!(underlined(&terminal, cx), None, "the focus left");
 
