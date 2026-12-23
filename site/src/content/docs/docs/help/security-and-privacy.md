@@ -47,7 +47,7 @@ For work with strict security rules, turn on **Settings > Security > Strict mode
 `natamux mobile on` serves a small page on `127.0.0.1` only, for a phone on your private network (Tailscale, Headscale or WireGuard). It is off by default.
 
 - A phone pairs with a one-use code that ends after 5 minutes, then holds a device token in an `HttpOnly; Secure; SameSite=Strict` cookie. Natamux keeps only its hash. `natamux mobile revoke <id>` ends a phone at once.
-- The page reads open tasks and sends a reply to the agent. It cannot create or delete tasks, edit files or use git.
+- The page reads open tasks and answers the agent. It can also start a task in a project you approved, approve a stage or send it back, and stop a Codex turn. It cannot delete tasks, edit files or use git. See [what the phone can and cannot do](/docs/guides/phone/#what-the-phone-can-and-cannot-do).
 - For the changed files of a task it gets their paths and line counts, never their code.
 - Strict mode turns the listener off, and `natamux mobile on` is refused.
 - A request through `tailscale funnel` is refused, so the page never reaches the public internet. Events go to `mobile/audit.log`, with no reply text.

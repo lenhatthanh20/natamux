@@ -5,7 +5,6 @@
 //! removes nothing.
 
 use std::path::Path;
-use std::sync::Arc;
 
 use natamux_core::privacy::redact::redact_text;
 use natamux_core::security::data_in;
@@ -13,7 +12,7 @@ use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 
 use crate::http::server::AppState;
 use crate::privacy::audit;
-use crate::privacy::retention::{self, every_day, has_unique_commits, now_ms};
+use crate::privacy::retention::{self, has_unique_commits, now_ms};
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -91,17 +90,16 @@ fn kept_line(id: &str, reason: &str) -> String {
     format!("Kept the workspace of {id}, whose pull request is merged: {reason}")
 }
 
-pub fn start(state: &Arc<AppState>) {
-    every_day(state, "remove-merged", |state| {
-        let days = data_in(&state.data_dir).remove_merged_days;
-        let report = run_once(state, days, now_ms());
-        for id in &report.removed {
-            eprintln!("Removed the workspace of {id}: merged and not changed for {days} days.");
-        }
-        for (id, reason) in &report.kept {
-            eprintln!("{}", kept_line(id, reason));
-        }
-    });
+/// The run of the day. It reads the days again each time, as retention does.
+pub(crate) fn run_daily(state: &AppState) {
+    let days = data_in(&state.data_dir).remove_merged_days;
+    let report = run_once(state, days, now_ms());
+    for id in &report.removed {
+        eprintln!("Removed the workspace of {id}: merged and not changed for {days} days.");
+    }
+    for (id, reason) in &report.kept {
+        eprintln!("{}", kept_line(id, reason));
+    }
 }
 
 #[cfg(test)]
