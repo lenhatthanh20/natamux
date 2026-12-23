@@ -69,6 +69,8 @@ pub struct Root {
     /// The details panel's views at the right edge (T-0183).
     rail: Entity<DetailsRail>,
     settings: Entity<SettingsView>,
+    /// Where the focus goes back to when Settings closes. Some: Settings is open.
+    settings_opener: Option<settings_commands::SettingsOpener>,
     tool: Tool,
     /// `--gate2`: a bench whose shells keep printing while main shows All tasks.
     parked_bench: Option<Entity<BenchView>>,
@@ -148,6 +150,7 @@ impl Root {
             details,
             rail,
             settings,
+            settings_opener: None,
             tool: Tool::None,
             parked_bench: None,
             menus,

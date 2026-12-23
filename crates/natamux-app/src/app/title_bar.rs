@@ -3,7 +3,10 @@
 //! macOS it is the window's drag area, with a gutter for the traffic lights; elsewhere it starts
 //! with the menu bar (`menu_bar.rs`). The toggles and the needs-you count live in the status bar.
 
-use gpui::{Action, Entity, FocusHandle, FontWeight, MouseButton, Stateful, WindowControlArea};
+use gpui::{
+    Action, Entity, FocusHandle, FontWeight, MouseButton, Stateful, WindowControlArea,
+    transparent_black,
+};
 use ui::{ButtonLike, ContextMenu, ContextMenuEntry, Tooltip, prelude::*};
 
 use super::account_menu::open_account_menu;
@@ -60,6 +63,8 @@ pub fn open_add_menu(position: gpui::Point<Pixels>, window: &mut Window, cx: &mu
 
 fn bar_button(id: &'static str, icon: &str, tip: &'static str) -> ButtonLike {
     ButtonLike::new(id)
+        // The frame shows only with keyboard focus: the hover fill alone cannot be seen here.
+        .style(ButtonStyle::OutlinedCustom(transparent_black()))
         .size(ButtonSize::Medium)
         .tooltip(Tooltip::text(tip))
         .child(

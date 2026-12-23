@@ -16,9 +16,11 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::list::TerminalList;
 
 use super::WorkspaceView;
+use crate::app::account_menu::open_account_menu;
 use crate::app::dashboard::{Dashboard, DashboardChange};
 use crate::app::dashboard_data::Part;
 use crate::app::fake_daemon;
+use crate::app::shortcuts::OpenSettings;
 use crate::app::source::Source;
 use crate::app::test_driver::{activate, press};
 use crate::app::test_views;
@@ -468,4 +470,31 @@ fn a_dialog_whose_focused_button_went_keeps_the_focus(cx: &mut TestAppContext) {
         assert_eq!(dashboard.shown_workspace_tab(), WorkspaceTab::Docs);
     });
     assert_quiet_focus(&root, cx);
+}
+
+/// T-0519 X10: Settings closed with the focus on the root view, so a letter typed for the shell
+/// approved the task.
+#[gpui::test]
+fn settings_closed_gives_the_focus_back_to_the_terminal(cx: &mut TestAppContext) {
+    let (_root, dashboard, cx) = root_in_terminal(cx);
+    frames(cx);
+    let settings_open = |cx: &mut VisualTestContext| {
+        dashboard.read_with(cx, |dashboard, _| dashboard.settings.is_some())
+    };
+    for from_menu in [false, true] {
+        if from_menu {
+            cx.update(|window, cx| open_account_menu(&dashboard, Default::default(), window, cx));
+            cx.run_until_parked();
+            press(cx, "home enter");
+        } else {
+            cx.update(|window, cx| window.dispatch_action(Box::new(OpenSettings), cx));
+        }
+        frames(cx);
+        assert!(settings_open(cx), "menu {from_menu}");
+
+        press(cx, "escape");
+        frames(cx);
+        assert!(!settings_open(cx), "menu {from_menu}");
+        assert_eq!(focused_terminal(cx), Some(format!("{OTHER}/1")));
+    }
 }

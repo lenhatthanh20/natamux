@@ -159,3 +159,11 @@ fn a_spinner_step_draws_only_the_status_bar(cx: &mut TestAppContext) {
         "the rest of the window drew for the spinner"
     );
 }
+
+/// T-0519 M134: with no frame, keyboard focus on `+` and Account showed only as the hover fill,
+/// which cannot be told from the bar. A framed button turns its edge into the focus colour.
+#[test]
+fn the_title_bar_buttons_have_a_frame_for_the_focus_ring() {
+    let source = include_str!("title_bar.rs");
+    assert!(source.contains(".style(ButtonStyle::OutlinedCustom(transparent_black()))"));
+}
