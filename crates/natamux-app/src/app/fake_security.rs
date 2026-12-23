@@ -3,7 +3,9 @@
 //! change warning), else Personal.
 
 use natamux_client::ClientError;
-use natamux_core::security::{OUTSIDE_CHANGE_WARNING, SecurityState, read_value, view_of};
+use natamux_core::security::{
+    OUTSIDE_CHANGE_WARNING, REMOVE_MERGED_DAYS, SecurityState, data_of, read_value, view_of,
+};
 use natamux_proto::projects::security::SecurityView;
 use serde_json::{Value, json};
 
@@ -37,10 +39,15 @@ impl FakeDaemon {
     }
 
     pub fn security(&self) -> Answer<SecurityView> {
-        Ok(view_of(&self.security_state()))
+        let state = self.security_state();
+        Ok(SecurityView {
+            remove_merged_days: self.data().remove_merged_days,
+            ..view_of(&state)
+        })
     }
 
-    /// As the daemon: a key looser than Strict is refused, the rest replaces the state.
+    /// As the daemon: a key looser than Strict is refused, the rest replaces the state. The days
+    /// stay when the body leaves them out.
     pub fn save_security(&self, body: &Value) -> Answer<SecurityView> {
         if !body.get("strict").is_some_and(Value::is_boolean) {
             return Err(refused("strict must be true or false".into()));
@@ -52,8 +59,14 @@ impl FakeDaemon {
                 "These keys can only be stricter than the Strict default: {keys}"
             )));
         }
-        self.data().security = Some(state.clone());
-        Ok(view_of(&state))
+        {
+            let mut data = self.data();
+            data.security = Some(state);
+            if body.get(REMOVE_MERGED_DAYS).is_some() {
+                data.remove_merged_days = data_of(body, false).remove_merged_days;
+            }
+        }
+        self.security()
     }
 }
 
@@ -76,6 +89,10 @@ mod tests {
         let saved = fake.save_security(&json!({ "strict": true })).unwrap();
         assert!(saved.strict && saved.blocked("agentAutoMode").is_some());
         assert!(fake.security().unwrap().strict);
+        let days = json!({ "strict": true, "removeMergedWorkspacesDays": 14 });
+        assert_eq!(fake.save_security(&days).unwrap().remove_merged_days, 14);
+        let kept = fake.save_security(&json!({ "strict": true })).unwrap();
+        assert_eq!(kept.remove_merged_days, 14);
         let looser = json!({ "strict": true, "ciPush": "snapshot" });
         assert!(fake.save_security(&looser).is_err());
         assert!(fake.save_security(&json!({})).is_err());

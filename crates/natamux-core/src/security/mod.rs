@@ -20,7 +20,7 @@ mod view;
 pub use agent_api::AgentApi;
 pub use agent_mode::{AUTO_FORBID_REASON, INPUT_TRACE_BLOCKED, auto_allowed, input_trace_allowed};
 pub use ci_push::{CI_FORBID_REASON, CiMode, CiPush, ci_mode};
-pub use data::{DEFAULT_LOG_MAX_BYTES, DataSettings, data_in, data_of};
+pub use data::{DEFAULT_LOG_MAX_BYTES, DataSettings, REMOVE_MERGED_DAYS, data_in, data_of};
 pub use decide::{Decision, KeyState, key_states, mode_in, tighten, tighten_with_repo};
 pub use git_harden::{
     git_pins, harden_git, harden_git_at, harden_git_in, hardening_config, install_git_hardening,

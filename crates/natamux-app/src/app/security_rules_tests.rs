@@ -55,6 +55,34 @@ fn the_switch_keeps_the_chosen_keys_and_off_sends_only_strict_false() {
 }
 
 #[test]
+fn a_pick_of_the_days_keeps_the_mode_and_shows_no_other_days_as_never() {
+    let personal = SecurityView::default();
+    assert_eq!(merged_days_index(&personal), 0);
+    assert_eq!(
+        merged_days_body(&personal, 2),
+        Some(json!({ "strict": false, "removeMergedWorkspacesDays": 14 }))
+    );
+    assert_eq!(merged_days_body(&personal, 4), None);
+    let strict = view(json!({ "strict": true, "ciPush": "forbid" }), false);
+    assert_eq!(
+        merged_days_body(&strict, 0),
+        Some(json!({
+            "strict": true,
+            "ciPush": "forbid",
+            "agentApi": { "grants": [] },
+            "removeMergedWorkspacesDays": 0
+        }))
+    );
+    let shown = |days| {
+        merged_days_index(&SecurityView {
+            remove_merged_days: days,
+            ..SecurityView::default()
+        })
+    };
+    assert_eq!([3, 7, 10, 30, 90].map(shown), [1, 1, 2, 3, 3]);
+}
+
+#[test]
 fn lists_every_rule_but_ci_push_with_its_reason_or_why_it_is_off() {
     let personal = view(json!({}), false);
     let rows = rule_rows(&personal);

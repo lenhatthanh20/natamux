@@ -91,6 +91,53 @@ fn a_save_keeps_the_isolation_of_the_file_unless_the_body_sets_it() {
 }
 
 #[test]
+fn a_save_keeps_the_days_of_merged_tasks_and_the_data_beside_them() {
+    let root = folder("merged-days");
+    let file = root.join("security.json");
+    let store = SecurityStore::open(&root);
+    let read =
+        || -> Value { serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap() };
+    store
+        .save(&json!({ "strict": false, "data": { "retentionDays": 90 } }))
+        .unwrap();
+    store
+        .save(&json!({ "strict": false, "removeMergedWorkspacesDays": 14 }))
+        .unwrap();
+    store.save(&json!({ "strict": true })).unwrap();
+    let saved = read();
+    assert_eq!(saved["removeMergedWorkspacesDays"], 14);
+    assert_eq!(saved["data"]["retentionDays"], 90);
+    store
+        .save(&json!({ "strict": true, "removeMergedWorkspacesDays": 0 }))
+        .unwrap();
+    assert_eq!(read()["removeMergedWorkspacesDays"], 0);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_save_never_switches_on_days_that_natamux_did_not_write() {
+    let root = folder("merged-days-outside");
+    let file = root.join("security.json");
+    let outside = r#"{"strict":false,"removeMergedWorkspacesDays":1}"#;
+    let read =
+        || -> Value { serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap() };
+    // A file made by hand before the first save has no copy to compare with.
+    std::fs::write(&file, outside).unwrap();
+    let store = SecurityStore::open(&root);
+    store.save(&json!({ "strict": false })).unwrap();
+    assert!(read().get(REMOVE_MERGED_DAYS).is_none());
+
+    store
+        .save(&json!({ "strict": false, "removeMergedWorkspacesDays": 14 }))
+        .unwrap();
+    std::fs::write(&file, outside).unwrap();
+    store.save(&json!({ "strict": true })).unwrap();
+    assert!(read().get(REMOVE_MERGED_DAYS).is_none());
+    assert_eq!(data_in(&root).remove_merged_days, 0);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn a_save_keeps_the_network_of_the_file_unless_the_body_sets_it() {
     let root = folder("network");
     let file = root.join("security.json");

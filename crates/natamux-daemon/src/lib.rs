@@ -220,6 +220,7 @@ pub mod workspaces {
     pub mod new_workspace;
     pub mod publish;
     pub mod remove;
+    pub mod remove_merged;
     pub mod replace;
     pub mod review_comments;
     pub mod search;

@@ -61,6 +61,7 @@ pub struct SettingsView {
     check_focus: FocusHandle,
     strict_focus: FocusHandle,
     ci_push_focus: FocusHandle,
+    merged_days_focus: FocusHandle,
     pub(super) notify_command: NotifyCommandRow,
     pub(super) font: FontRows,
     pub(super) editor_size: EditorSizeRow,
@@ -142,6 +143,7 @@ impl SettingsView {
             check_focus: cx.focus_handle(),
             strict_focus: cx.focus_handle(),
             ci_push_focus: cx.focus_handle().tab_stop(true),
+            merged_days_focus: cx.focus_handle().tab_stop(true),
             notify_command,
             font,
             editor_size,
@@ -351,6 +353,7 @@ impl SettingsView {
                 if self.dashboard.read(cx).data.security.strict {
                     ring.push(self.ci_push_focus.clone());
                 }
+                ring.push(self.merged_days_focus.clone());
             }
             SettingsPage::Phone => ring.extend(self.phone.stops(cx)),
             SettingsPage::Project(id) => {
