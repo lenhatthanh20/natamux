@@ -723,7 +723,9 @@ impl TermView {
         let position = window.mouse_position();
         let hitbox = self.hitbox.as_ref();
         let over = hitbox.is_some_and(|hitbox| hitbox.is_hovered_at(position, window))
-            && self.laid.is_some_and(|laid| !laid.track.contains(&position));
+            && self
+                .laid
+                .is_some_and(|laid| !laid.track.contains(&position));
         self.hover_look = None;
         self.look_for_link(position, &event.modifiers, over, cx);
     }
