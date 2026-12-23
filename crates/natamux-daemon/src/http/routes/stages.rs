@@ -1,5 +1,6 @@
-//! The stage routes (`routes/stages.ts`): stage actions, the workflow, CI and skip marks, and the
-//! stage files. The stage engine waits for processes, so each call runs on a blocking thread.
+//! The stage routes (`routes/stages.ts`): stage actions, the marks of a stage (workflow, CI, skip
+//! and resume plan), and the stage files. The stage engine waits for processes, so each call runs
+//! on a blocking thread.
 
 use std::sync::Arc;
 
@@ -79,7 +80,7 @@ fn stage_body(value: Option<&Value>) -> Result<(StageAction, StageActionInput), 
     issues.into_result(parsed)
 }
 
-/// `{ stage, on }` of the workflow, CI and skip marks.
+/// `{ stage, on }` of the marks.
 fn mark_body(value: Option<&Value>) -> Result<(String, bool), ZodError> {
     let mut issues = Issues::default();
     let mut parsed = None;
@@ -175,6 +176,7 @@ pub enum Mark {
     Workflow,
     Ci,
     Skip,
+    ResumePlan,
 }
 
 impl Mark {
@@ -183,11 +185,13 @@ impl Mark {
             Mark::Workflow => "turn a workflow on or off",
             Mark::Ci => "turn a CI check on or off",
             Mark::Skip => "mark a stage to skip",
+            Mark::ResumePlan => "plan the resume of a stage",
         }
     }
 }
 
-/// Whether a stage runs as a workflow, waits for CI, or is skipped when the task reaches it.
+/// Whether a stage runs as a workflow, waits for CI, is skipped when the task reaches it, or
+/// resumes after the plan limit that stopped it resets.
 pub async fn set_mark(
     state: Arc<AppState>,
     id: String,
@@ -214,6 +218,7 @@ pub async fn set_mark(
             Mark::Workflow => tasks.set_workflow(&id, &stage, on)?,
             Mark::Ci => tasks.set_ci(&id, &stage, on)?,
             Mark::Skip => tasks.set_skip(&id, &stage, on)?,
+            Mark::ResumePlan => state.stages.run.set_resume_plan(&id, &stage, on)?,
         };
         Ok(json!({ "task": to_value(&task) }))
     })

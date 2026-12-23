@@ -72,6 +72,7 @@ PUT /issue
 PUT /workflow
 PUT /ci
 PUT /skip
+PUT /resume
 PUT /files/spec.md
 PUT /file
 DELETE

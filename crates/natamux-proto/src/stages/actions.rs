@@ -54,7 +54,7 @@ impl StageActionInput {
     }
 }
 
-/// The body of `PUT /tasks/:id/workflow`, `/ci` and `/skip`.
+/// The body of `PUT /tasks/:id/workflow`, `/ci`, `/skip` and `/resume`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct StageToggle {
     pub stage: String,

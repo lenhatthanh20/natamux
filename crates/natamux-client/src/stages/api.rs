@@ -86,6 +86,16 @@ pub async fn set_skip(
     toggle(config, task_id, "skip", stage, on).await
 }
 
+/// Whether a stage that a plan limit stopped resumes by itself after the limit resets.
+pub async fn set_resume_plan(
+    config: &Config,
+    task_id: &str,
+    stage: &str,
+    on: bool,
+) -> Result<Task, ClientError> {
+    toggle(config, task_id, "resume", stage, on).await
+}
+
 /// The files the stages of the task wrote.
 pub async fn list_stage_files(
     config: &Config,

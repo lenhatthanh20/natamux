@@ -54,7 +54,7 @@ With the agent token:
   - `POST /tasks/:id/events` with `review.approved`, `stage.approved`, `stage.passed`, `stage.skipped` or `state.overridden`, and with the events only the daemon sends: `stage.checked`, `stage.started`, `stage.reopened` and `pr.merged`
   - `POST /tasks/:id/fan-out`
   - `POST /tasks/:id/stage` with `approve`, `skip` or `pass`. The one exception: the script of a command stage passes it with a one-time ticket in the `X-Natamux-Stage-Ticket` header
-  - `PUT /tasks/:id/ci`, `PUT /tasks/:id/skip`, `PUT /tasks/:id/workflow`
+  - `PUT /tasks/:id/ci`, `PUT /tasks/:id/resume`, `PUT /tasks/:id/skip`, `PUT /tasks/:id/workflow`
   - `PUT /repos/:id/settings`
   - `GET /repos/:id/trust`, `POST /repos/:id/trust`
 
@@ -77,6 +77,7 @@ To do these from a script, use the daemon's own token, not the one in a task ter
 | `POST /tasks/:id/events` | Send an event `{ source, type, payload? }`. Answers `{ task, accepted }` |
 | `POST /tasks/:id/stage` | A stage action `{ action, stage?, terminal?, to?, reason? }`. Actions: `approve`, `reopen`, `skip`, `pass`, `fail`, `report`, `start` |
 | `PUT /tasks/:id/ci` | Whether a stage waits for CI before it passes `{ stage, on }`. Answers 400 when the stage does not offer it |
+| `PUT /tasks/:id/resume` | Whether a stage that a plan limit stopped resumes by itself after the limit resets `{ stage, on }`. Answers 409 when the stage did not fail at a plan limit, or when its reset time is unknown or over |
 | `PUT /tasks/:id/skip` | Whether a stage not reached yet is skipped when the task reaches it `{ stage, on }`. Answers 400 when marking the current stage or an earlier one or the context stage, and for any change on a task that is over |
 | `PUT /tasks/:id/workflow` | Whether a stage runs as a workflow the next time it starts `{ stage, on }`. Answers 400 when the stage does not offer it or the agent is not Claude Code |
 | `POST /tasks/:id/workspace` | Create the worktree and branch. Body `{ base?, branch? }`. `branch` is 1 to 255 characters and a valid branch name, else 400. Answers 409 when a local branch of that name is checked out in another worktree, and for a `mainCheckout` task that was detached |

@@ -264,6 +264,13 @@ impl Client {
         })
     }
 
+    pub fn set_resume_plan(&self, task_id: &str, stage: &str, on: bool) -> Answer<Task> {
+        let (task_id, stage) = (task_id.to_string(), stage.to_string());
+        self.with_config(move |config| async move {
+            stages::api::set_resume_plan(&config, &task_id, &stage, on).await
+        })
+    }
+
     pub fn list_stage_files(&self, task_id: &str) -> Answer<Vec<StageFile>> {
         let task_id = task_id.to_string();
         self.with_config(move |config| async move {

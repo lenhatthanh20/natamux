@@ -278,6 +278,9 @@ impl Source {
             }
             (Source::Daemon(client), StageToggle::Ci) => client.set_ci(task_id, stage, on),
             (Source::Daemon(client), StageToggle::Skip) => client.set_skip(task_id, stage, on),
+            (Source::Daemon(client), StageToggle::ResumePlan) => {
+                client.set_resume_plan(task_id, stage, on)
+            }
             (Source::FakeDaemon, kind) => {
                 ready(fake_daemon::shared().set_stage_toggle(task_id, kind.name(), stage, on))
             }

@@ -74,6 +74,16 @@ A failed task shows its reason on its card, on the [phone page](/docs/guides/pho
 
 Without any of these, the card says **The agent failed.** Read the terminal for the cause. That is always so for Copilot.
 
+### Resume after a plan limit
+
+When a plan limit stopped the agent and Natamux knows the reset time, the stage card in the desktop app has a button such as **Resume after the reset, in 2h 10m**. Only Claude Code and Codex tell their reset time.
+
+- One click plans one resume. The card then says when, with **Cancel**. Without a click, nothing starts by itself.
+- A few minutes after the reset, Natamux ends the agent that waits in the terminal, starts it again on its session and asks it to go on.
+- The plan stays when you restart Natamux. When Natamux is closed or the computer sleeps at the reset, the stage resumes soon after it is back.
+- Several planned stages start one after the other, about a minute apart. They wait for a free slot when the project sets [`agents.maxRunningAgents`](/docs/reference/configuration/).
+- When you go on with the stage in another way first, the plan ends. When the agent hits the next limit, click again.
+
 ### How a hook finds its task
 
 1. The `NATAMUX_TASK_ID` variable of the terminal, when it is set. Terminals that Natamux opens set it.
