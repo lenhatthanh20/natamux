@@ -187,7 +187,7 @@ natamux done --task T-0001 --stage implement
 
 Use `--stage` only when two stages run side by side and Natamux cannot tell which one you mean.
 
-`natamux done` in the terminal of a stage that does not run now is refused, for example from Review after it sent the task back. Implement stays running until its own agent reports. Every stage prompt ends with the line `When you are done, run natamux done --summary "<what you did, found and left, in 3 sentences>", unless the steps above say not to.`
+`natamux done` in the terminal of a stage that does not run now is refused, for example from Review after it sent the task back. Implement stays running until its own agent reports. Every stage prompt ends with the line `When you are done, run natamux done --summary '<what you did, found and left, in 3 sentences>', unless the steps above say not to.`
 
 The turn end that follows `natamux done` does not count as "stopped early".
 
@@ -451,6 +451,8 @@ Natamux writes the comments to `.natamux-task/review-comments.md`, and the promp
 - The drafts on your [code changes](/docs/guides/changes-and-history/#comment-for-the-agent) go along too. The Docs list shows them, so the number on the button is always what is sent.
 - **Send back** in the stage card does the same while there are drafts.
 - A comment you did not add yet stays in the box when you look at another task, until you quit Natamux.
+- While the box holds a change to a draft that you did not save, **Send back with N comments** is off: save or cancel the comment first. When the draft is sent another way meanwhile, your text stays in the box as a new comment.
+- **Edit** on another draft does not replace a text that you did not save.
 - Only a stage with an agent prompt of its own (kind `agent`) reads comments. If you pick another stage, such as Context or Testing, the drafts stay drafts.
 - After the agent rewrites a file, many comments can show **outdated**: the lines they were on are gone. Click **Resolve** when a comment is done.
 

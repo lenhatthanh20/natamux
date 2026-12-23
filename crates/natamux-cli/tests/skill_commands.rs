@@ -178,6 +178,18 @@ fn single_quotes_hold_spaces_and_double_quotes() {
     assert_eq!(words, [["natamux", "reply", "T-1/q1", answer]]);
 }
 
+/// Regression test: agents copied the double quotes of the examples, and the shell ran the words in
+/// backticks of their text.
+#[test]
+fn the_skill_gives_text_in_single_quotes() {
+    for (name, text) in pages() {
+        for before in ["ask", "--to parent", "--summary", "--reason", "--prompt"] {
+            let double = format!("{before} \"");
+            assert!(!text.contains(&double), "{name} has {double}");
+        }
+    }
+}
+
 /// One level only: a subtask must not be told to make subtasks.
 #[test]
 fn the_skill_teaches_delegation_to_a_parent_only() {

@@ -17,6 +17,7 @@ use crate::text_view::text_box::{TextBox, TextEvent};
 /// Fits beside Test in the smallest window.
 const FIELD_WIDTH: f32 = 340.;
 const STRICT_REASON: &str = "Off in Strict mode, which keeps task data on this machine";
+const UNREAD_REASON: &str = "Off until the security settings are read";
 
 pub struct NotifyCommandRow {
     dashboard: Entity<Dashboard>,
@@ -54,13 +55,10 @@ impl NotifyCommandRow {
         self.field.set_text(saved, window, cx);
     }
 
-    fn strict(&self, cx: &App) -> bool {
-        self.dashboard.read(cx).data.security.strict
-    }
-
     /// The typed command, when it may run.
     fn typed(&self, cx: &App) -> Option<String> {
-        notify_command::active(&self.field.text(cx), self.strict(cx))
+        let off = self.dashboard.read(cx).notify_command_off();
+        notify_command::active(&self.field.text(cx), off)
     }
 
     /// Saves the typed command when it changed.
@@ -108,7 +106,11 @@ impl NotifyCommandRow {
 
     /// Why the command does not run, for the row's error line.
     pub fn error(&self, cx: &App) -> Option<&'static str> {
-        self.strict(cx).then_some(STRICT_REASON)
+        let data = &self.dashboard.read(cx).data;
+        if data.security.strict {
+            return Some(STRICT_REASON);
+        }
+        (!data.security_read).then_some(UNREAD_REASON)
     }
 
     pub fn control(&self, cx: &mut Context<SettingsView>) -> AnyElement {

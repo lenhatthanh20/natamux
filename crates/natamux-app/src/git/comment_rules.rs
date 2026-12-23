@@ -11,6 +11,8 @@ use crate::git::change_rules::lines_label;
 pub const QUOTE_MAX: usize = 10_000;
 
 pub const SEND_REASON: &str = "Write a comment first";
+/// Why Edit does nothing: the box holds a text that would be lost.
+pub const UNSAVED_REASON: &str = "Save or clear the open comment first";
 pub const SENT_TEXT: &str = "Sent to the agent.";
 pub const REMOVE_QUOTE_LABEL: &str = "Remove the selected lines";
 pub const PLACEHOLDER: &str = "What should change, and why";
@@ -116,6 +118,12 @@ pub fn chip_text(quote: &Quote) -> String {
 /// Why Send is off: nothing but white space was written.
 pub fn send_reason(comment: &str) -> Option<&'static str> {
     comment.trim().is_empty().then_some(SEND_REASON)
+}
+
+/// The text of the comment box is kept nowhere else. `saved`: the text of the draft it edits.
+pub fn is_unsaved(written: &str, saved: Option<&str>) -> bool {
+    let written = written.trim();
+    !written.is_empty() && saved.is_none_or(|saved| saved.trim() != written)
 }
 
 /// Which button spins while a comment is on its way: (Add comment, Send now). `sending_now`: the

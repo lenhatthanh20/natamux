@@ -21,12 +21,12 @@ natamux task show "$NATAMUX_TASK_ID"
 When a decision belongs to the user, ask through Natamux, then stop and wait for the answer in this terminal:
 
 ```sh
-natamux ask "Keep the old CSV columns, or drop them?"
+natamux ask 'Keep the old CSV columns, or drop them?'
 ```
 
 - One question, short, with the options.
 - With hooks on (Natamux starts most agents with them), a permission prompt already tells the dashboard. Use `ask` for questions in plain text.
-- Your prompt says that this task is a subtask of another one: ask the agent of that task about the plan with `natamux ask --to parent "<question>"`, then end your turn. The answer comes as your next prompt. Keep `natamux ask "<question>"` for what a person must decide. Ask only with these commands: your parent cannot answer a question in plain text or in a dialog.
+- Your prompt says that this task is a subtask of another one: ask the agent of that task about the plan with `natamux ask --to parent '<question>'`, then end your turn. The answer comes as your next prompt. Keep `natamux ask '<question>'` for what a person must decide. Ask only with these commands: your parent cannot answer a question in plain text or in a dialog.
 
 ## Work stage by stage
 
@@ -34,14 +34,14 @@ A task goes through stages (for example Spec, Plan, Test spec, Implement). Natam
 
 - Stage files live in `.natamux-task/` in the workspace. Read the earlier ones the prompt names. Write the file the prompt asks for, with the sections it names.
 - In the spec, plan and test-spec stages, do not change code.
-- Git ignores `.natamux-task/`. Do not commit it.
+- Git ignores `.natamux-task/`. Do not commit it. Natamux archives only the files directly in it, with letters, digits, `-`, `_` and dots in the name: a subfolder goes with the workspace.
 
 ## Report done
 
 When the stage is finished (and committed, for a code stage), say so:
 
 ```sh
-natamux done --summary "<what you did, found and left, in 3 sentences>"
+natamux done --summary '<what you did, found and left, in 3 sentences>'
 ```
 
 - `done` ends the current stage only. Run it once per stage prompt, and not after you sent the task back.

@@ -11,11 +11,11 @@ use natamux_git::branches::delete_branch_force;
 use natamux_git::changes::list_changes;
 use natamux_git::ci_snapshot::unpin_task;
 use natamux_git::commit_push::delete_remote_ref;
-use natamux_git::ignored::ignored_files;
+use natamux_git::ignored::{count, ignored_files};
 use natamux_git::worktrees::{WorktreeState, has_submodules, worktree_state};
 use natamux_proto::tasks::task::Task;
 use natamux_proto::workspaces::workspace::IgnoredFiles;
-use natamux_stages::files::archive_stage_files;
+use natamux_stages::files::{archive_stage_files, not_archived};
 use natamux_store::task_files::STAGE_DIR;
 
 use crate::stages::ci_approval::ci_branches_of;
@@ -68,7 +68,7 @@ impl Guard<'_> {
             // nothing here reads them.
             return refuse("has a submodule checked out".into());
         }
-        let ignored = ignored_files(folder, &own_paths())?.total;
+        let ignored = lost_with(folder)?.total;
         if ignored > 0 {
             return refuse(format!("has files that git ignores ({ignored})"));
         }
@@ -152,7 +152,7 @@ impl WorkspaceService {
         if stays || !folder.is_dir() {
             return Ok(IgnoredFiles::default());
         }
-        Ok(ignored_files(&folder, &own_paths())?)
+        lost_with(&folder)
     }
 
     /// Deletes the branch of a task that has no workspace any more, and its CI branch on origin.
@@ -326,8 +326,19 @@ impl WorkspaceService {
     }
 }
 
-/// What Natamux itself writes into a worktree: the stage files, which are archived, and the hook
-/// files of the agents.
+/// What git ignores in the worktree and nothing else keeps. In the stage folder that is what the
+/// archive leaves out.
+fn lost_with(folder: &Path) -> WorkspaceResult<IgnoredFiles> {
+    let mut found = ignored_files(folder, &own_paths())?;
+    let left = not_archived(folder).map_err(|error| WorkspaceError::Io(error.to_string()))?;
+    for name in left {
+        count(&format!("{STAGE_DIR}/{name}"), &mut found);
+    }
+    Ok(found)
+}
+
+/// What Natamux itself writes into a worktree: the stage folder, which `lost_with` looks at on its
+/// own, and the hook files of the agents.
 fn own_paths() -> Vec<&'static str> {
     let hooks = WorkspaceHooks {
         claude_code: true,

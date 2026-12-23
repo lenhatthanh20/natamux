@@ -156,7 +156,7 @@ fn ask_to_parent_says_why_the_question_is_not_typed_yet() {
 
 #[test]
 fn ask_to_parent_shows_the_daemon_s_words_for_a_task_without_a_parent() {
-    let message = "T-0512 has no parent task. Ask the owner with natamux ask \"<question>\".";
+    let message = "T-0512 has no parent task. Ask the owner with natamux ask '<question>'.";
     let refused = json!({ "error": "conflict", "message": message });
     let handler = move |_: &Call| json_status(409, refused.clone());
     let argv = ["ask", "--to", "parent", "Why?"];

@@ -171,6 +171,13 @@ fn keeps_the_stages_that_wait_for_a_slot_and_drops_a_bad_list() {
 }
 
 #[test]
+fn keeps_the_tasks_it_started_with_and_drops_a_bad_list() {
+    let read = |list: Value| ok(json!({ "startedWith": list })).started_with;
+    assert_eq!(read(json!(["T-0001"])), ["T-0001"]);
+    assert!(read(json!([1])).is_empty());
+}
+
+#[test]
 fn reads_whether_the_task_works_in_the_main_checkout_and_a_bad_value_as_not() {
     assert_eq!(ok(json!({"mainCheckout": true})).main_checkout, Some(true));
     assert_eq!(ok(json!({})).main_checkout, None);

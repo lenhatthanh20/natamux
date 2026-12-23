@@ -116,6 +116,8 @@ pub struct DashboardData {
     pub diff_stats: BTreeMap<String, DiffStat>,
     /// `GET /security`, read at connect and on `security.changed`.
     pub security: natamux_proto::projects::security::SecurityView,
+    /// The last read worked. Until then `security` is only a default, or old.
+    pub security_read: bool,
     pub terminals: BTreeMap<String, TerminalList>,
     /// When the feed last brought the list of each task (`list_came`).
     lists_at: BTreeMap<String, Instant>,
@@ -159,6 +161,7 @@ impl Default for DashboardData {
             warned: None,
             diff_stats: BTreeMap::new(),
             security: Default::default(),
+            security_read: false,
             terminals: BTreeMap::new(),
             lists_at: BTreeMap::new(),
             preparing: BTreeMap::new(),

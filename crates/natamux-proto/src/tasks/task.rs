@@ -190,6 +190,9 @@ pub struct Task {
     /// left may still be here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slot_stages: Vec<String>,
+    /// The dependencies that were done when an agent stage started. Ask `held_by`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub started_with: Vec<String>,
     #[serde(default)]
     pub created_at: String,
     /// ISO 8601 in UTC, so it sorts as text. Absent in the subtask view an agent gets.
@@ -238,6 +241,14 @@ impl Task {
         } else {
             &self.questions
         }
+    }
+
+    /// The dependencies that can hold the next stage. One that the task started with holds nothing
+    /// when it is opened again or cancelled: the task goes on with the work it got.
+    pub fn held_by(&self) -> impl Iterator<Item = &String> {
+        self.depends_on
+            .iter()
+            .filter(move |id| !self.started_with.contains(id))
     }
 
     /// A stage the task is at now waits for a free agent slot, and nothing else of it runs.

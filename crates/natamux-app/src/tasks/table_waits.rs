@@ -41,8 +41,7 @@ pub fn waits_for_in(
     open: &OpenSubtasks,
 ) -> Vec<String> {
     let mut waits: Vec<String> = task
-        .depends_on
-        .iter()
+        .held_by()
         .filter_map(|id| waited_name(id, state_of(id)?))
         .collect();
     if matches!(task.state, TaskState::Ready | TaskState::Draft) {
@@ -128,5 +127,20 @@ mod tests {
         let waits = waits_for_in(&tasks[1], state_of, &open);
         assert_eq!(waits, ["T-1 (was cancelled)"]);
         assert_eq!(waits, waits_for(&tasks[1], &tasks));
+    }
+
+    #[test]
+    fn a_dependency_that_the_task_started_with_is_not_named() {
+        let mut started = task("T-3", TaskState::Running, None, &["T-1", "T-2"]);
+        started.started_with = vec!["T-1".into()];
+        let tasks = vec![
+            task("T-1", TaskState::Cancelled, None, &[]),
+            task("T-2", TaskState::Running, None, &[]),
+            started,
+        ];
+        let open = open_subtasks(&tasks);
+        let state_of = |id: &str| tasks.iter().find(|task| task.id == id).map(|t| t.state);
+        assert_eq!(waits_for_in(&tasks[2], state_of, &open), ["T-2"]);
+        assert_eq!(waits_for(&tasks[2], &tasks), ["T-2"]);
     }
 }

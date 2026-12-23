@@ -25,6 +25,19 @@ pub(crate) fn of_kind<'a>(
         .filter(move |stored| stored.event.kind == kind)
 }
 
+/// The newest summary since the parent last sent the subtask back: an older one is about the work
+/// that it refused.
+pub(crate) fn summary_of(events: &[StoredEvent]) -> Option<&str> {
+    let sent_back = of_kind(events, "stage.reopened")
+        .filter(|stored| stored.accepted && text_of(stored, "by") == Some("parent"))
+        .last()
+        .map_or(0, |stored| stored.seq);
+    of_kind(events, "task.summarized")
+        .filter(|stored| stored.seq > sent_back)
+        .last()
+        .and_then(|stored| text_of(stored, "summary"))
+}
+
 /// What the owner answered in the place of a parent, for the parent's agent.
 pub(crate) fn owner_answers<'a>(
     subtask_id: &'a str,

@@ -39,6 +39,8 @@ impl FakeDaemon {
     }
 
     pub fn security(&self) -> Answer<SecurityView> {
+        #[cfg(test)]
+        self.data().hooks.failure("security")?;
         let state = self.security_state();
         Ok(SecurityView {
             remove_merged_days: self.data().remove_merged_days,

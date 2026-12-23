@@ -23,10 +23,10 @@ const LAST_WORDS_BYTES: usize = 300;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The saved command when it may run. Strict mode keeps task data on this machine, so the command
-/// is off there, as the phone page is.
-pub fn active(command: &str, strict: bool) -> Option<String> {
+/// is off there, as the phone page is (`Dashboard::notify_command_off`).
+pub fn active(command: &str, off: bool) -> Option<String> {
     let command = command.trim();
-    (!strict && !command.is_empty()).then(|| command.to_owned())
+    (!off && !command.is_empty()).then(|| command.to_owned())
 }
 
 /// What the command reads. No title: that text leaves the machine only when the user's script

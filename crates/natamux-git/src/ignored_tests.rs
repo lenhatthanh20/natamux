@@ -41,21 +41,42 @@ fn names_the_ignored_files_and_not_the_new_ones() {
 
 #[test]
 fn leaves_out_build_folders_system_files_and_empty_folders() {
-    let (_root, repo) = repo_ignoring("node_modules/\ntarget/\n.DS_Store\ntmp/\n*.log\n");
+    let (_root, repo) = repo_ignoring("node_modules/\ntarget/\n.DS_Store\ntmp/\nbuild/\n");
     for path in [
         "node_modules/a/.env",
         "packages/app/node_modules/b.js",
         "target/debug/app",
         "src/.DS_Store",
-        "build/out.log",
+        "packages/app/build/out.js",
     ] {
         write(&repo, path);
     }
     fs::create_dir(repo.join("tmp")).unwrap();
+    // A virtual environment ignores itself: git names what is in it.
+    write(&repo, ".venv/bin/python");
+    fs::write(repo.join(".venv/.gitignore"), "*\n").unwrap();
 
     let found = ignored_files(&repo, &OWN).unwrap();
 
     assert_eq!(found, IgnoredFiles::default());
+}
+
+/// Regression: any `bin` or `build` above a file hid it, also a folder of sources that git tracks.
+#[test]
+fn names_an_ignored_file_in_a_build_folder_that_git_tracks() {
+    let (_root, repo) = repo_ignoring(".env\n*.sqlite\ndist/\n");
+    write(&repo, "bin/run");
+    write(&repo, "build/icon");
+    run_git(&repo, &["add", "."]);
+    run_git(&repo, &["commit", "-m", "sources"]);
+    for path in ["bin/.env", "build/dev.sqlite", "build/dist/app.js"] {
+        write(&repo, path);
+    }
+
+    let found = ignored_files(&repo, &OWN).unwrap();
+
+    assert_eq!(found.names, ["bin/.env", "build/dev.sqlite"]);
+    assert_eq!(found.total, 2);
 }
 
 #[test]

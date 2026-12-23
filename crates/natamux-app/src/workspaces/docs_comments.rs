@@ -6,13 +6,12 @@
 use gpui::{ClickEvent, Focusable, KeyContext, Subscription, Task};
 use natamux_proto::stages::actions::STAGE_DIR;
 use natamux_proto::workspaces::review_comments::{CommentSide, CommentState, ReviewComment};
-use ui::{Tooltip, prelude::*};
+use ui::prelude::*;
 
 use super::docs_rules::{Aim, CommentDraft, DocKind, doc_kind, picked_lines};
 use super::docs_tab::DocsTab;
 use crate::app::commands::shortcut_of;
 use crate::app::dashboard::Written;
-use crate::app::dashboard::details::PanelRequest;
 use crate::app::source::reason;
 use crate::components::button_rows::end_row;
 use crate::components::button_style::{action_button, busy, key_hint, quiet_button};
@@ -24,8 +23,7 @@ use crate::git::code_target::FindTarget;
 use crate::git::comment_rules::{PLACEHOLDER, send_reason};
 use crate::git::review_row::comment_row;
 use crate::git::review_rules::{
-    CommentAction, actions, docs_comments, draft_count, group_by_file, send_back_label,
-    stage_file_of,
+    CommentAction, actions, docs_comments, group_by_file, stage_file_of,
 };
 use crate::text_view::text_box::{TextBox, TextEvent};
 
@@ -40,8 +38,8 @@ pub(super) struct DocsReview {
     /// The comment box, with what keeps its text in the store.
     pub(super) text_box: Option<(TextBox, Subscription)>,
     saving: bool,
-    /// The last write that failed.
-    error: Option<String>,
+    /// Why the last write failed, or what happened to the text in the box.
+    pub(super) error: Option<String>,
     /// A picked row waits until its file shows: the name and the line.
     jump: Option<(String, u32)>,
     _read: Option<Task<()>>,
@@ -69,11 +67,14 @@ impl DocsTab {
             let mut drafts = comments.iter().filter(|c| c.state == CommentState::Draft);
             drafts.any(|c| &c.id == id)
         };
-        let gone = matches!(self.aim(cx), Some(Aim::Draft(id)) if !is_draft(&id));
-        if gone {
-            self.drop_comment(cx);
+        let gone = match self.aim(cx) {
+            Some(Aim::Draft(id)) if !is_draft(&id) => Some(id),
+            _ => None,
+        };
+        if let Some(id) = &gone {
+            self.leave_draft(id, &comments, cx);
         }
-        if gone || self.review.comments != comments {
+        if gone.is_some() || self.review.comments != comments {
             self.review.comments = comments;
             cx.notify();
         }
@@ -124,20 +125,20 @@ impl DocsTab {
         comment.map(|comment| comment.aim.clone())
     }
 
-    fn keep_comment(&mut self, aim: Aim, text: String, cx: &mut Context<Self>) {
+    pub(super) fn keep_comment(&mut self, aim: Aim, text: String, cx: &mut Context<Self>) {
         let comment = CommentDraft { aim, text };
         self.store.update(cx, |store, cx| {
             store.set_comment(&self.task_id, Some(comment), cx)
         });
     }
 
-    fn drop_comment(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn drop_comment(&mut self, cx: &mut Context<Self>) {
         self.review.text_box = None;
         self.store
             .update(cx, |store, cx| store.set_comment(&self.task_id, None, cx));
     }
 
-    fn comment_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TextBox {
+    pub(super) fn comment_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> TextBox {
         if let Some((text_box, _)) = &self.review.text_box {
             return text_box.clone();
         }
@@ -247,19 +248,6 @@ impl DocsTab {
         self.close_comment(window, cx);
     }
 
-    fn edit_comment(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(comment) = self.review.comments.iter().find(|c| c.id == id) else {
-            return;
-        };
-        let body = comment.body.clone();
-        self.review.error = None;
-        let text_box = self.comment_box(window, cx);
-        text_box.set_text(body.clone(), window, cx);
-        self.keep_comment(Aim::Draft(id.to_owned()), body, cx);
-        window.focus(&text_box.focus_handle(cx), cx);
-        cx.notify();
-    }
-
     fn run_comment_action(
         &mut self,
         action: CommentAction,
@@ -271,6 +259,9 @@ impl DocsTab {
         let state = match action {
             CommentAction::Edit => return self.edit_comment(id, window, cx),
             CommentAction::Delete => {
+                if self.aim(cx) == Some(Aim::Draft(id.to_owned())) {
+                    self.close_comment(window, cx);
+                }
                 let answer = self.dashboard.update(cx, |dashboard, cx| {
                     dashboard.delete_review_comment(&task, id, cx)
                 });
@@ -468,30 +459,5 @@ impl DocsTab {
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.go_to_comment(&clicked, cx)),
             )
             .into_any_element()
-    }
-
-    /// Send back with N comments opens the Send back dialog of the stage that waits. Not there
-    /// with no draft, nor for a finished task, which has no stage to send back.
-    fn send_back_button(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let drafts = draft_count(&self.review.comments);
-        let dashboard = self.dashboard.read(cx);
-        let task = dashboard.data.task(&self.task_id)?;
-        if drafts == 0 || task.state.is_finished() {
-            return None;
-        }
-        let button = action_button("docs-send-back", send_back_label(drafts))
-            .label_size(LabelSize::Small)
-            .tooltip(Tooltip::text("Pick the stage to go back to"))
-            // Not the SendBackStage action: with the focus on a view that is not drawn any more, an
-            // action starts above its handler and is lost.
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.dashboard.update(cx, |dashboard, cx| {
-                    dashboard.request_panel(&this.task_id, PanelRequest::SendBack, cx)
-                });
-            }));
-        let part = div()
-            .debug_selector(|| "docs-send-back".into())
-            .child(button);
-        Some(part.into_any_element())
     }
 }

@@ -107,6 +107,23 @@ async fn a_cancel_names_the_open_tasks_that_depend_on_the_subtask() {
     );
 }
 
+/// Regression test: the agent was told to cancel a task that it may not touch.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_by_an_agent_names_no_task_that_is_not_its_own() {
+    let d = three_tasks("subtask-cancel-other").await;
+    let parent = d.agent_token("T-0001");
+    for child_of in [Some("T-0001"), None] {
+        let next = json!({ "title": "Next", "parentId": child_of, "dependsOn": ["T-0003"] });
+        assert_eq!(post(&d, "/tasks", TOKEN, &next).await.0, 201);
+    }
+
+    let (status, answer) = post(&d, "/tasks/T-0003/cancel", &parent, &json!({})).await;
+
+    assert_eq!(status, 200, "{answer}");
+    let next = answer["next"].as_str().unwrap();
+    assert!(next.starts_with("T-0004 waits for T-0003"), "{next}");
+}
+
 /// The owner cancels a task of their own in the app, not here.
 #[tokio::test(flavor = "multi_thread")]
 async fn cancel_refuses_a_task_with_no_parent() {

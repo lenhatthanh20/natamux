@@ -49,4 +49,12 @@ fn strict_mode_turns_the_command_off_and_says_why(cx: &mut TestAppContext) {
         assert_eq!(settings.notify_command.typed(cx), None);
         assert!(settings.notify_command.error(cx).is_some());
     });
+    dashboard.update(cx, |dashboard, _| {
+        dashboard.data.security.strict = false;
+        dashboard.data.security_read = false;
+    });
+    settings.read_with(cx, |settings, cx| {
+        assert_eq!(settings.notify_command.typed(cx), None);
+        assert!(settings.notify_command.error(cx).is_some());
+    });
 }

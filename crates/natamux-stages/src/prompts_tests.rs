@@ -301,7 +301,7 @@ fn tells_the_agent_of_a_subtask_its_parent_and_how_to_ask_it() {
     for prompt in [stage, context] {
         let note = "This task is a subtask of T-0001.";
         assert!(prompt.contains(note), "{prompt}");
-        let ask = "`natamux ask --to parent \"<question>\"`";
+        let ask = "`natamux ask --to parent '<question>'`";
         assert!(prompt.contains(ask), "{prompt}");
         let only = "Ask only with these commands: your parent cannot answer a question in plain \
                     text or in a dialog.";

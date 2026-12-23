@@ -17,6 +17,7 @@ use super::super::viewed::Mark;
 use crate::app::{fake_daemon, test_views};
 use crate::components::toasts::{Toaster, shown_texts};
 use crate::git::diff_view::DiffEvent;
+use crate::git::review_rules::CommentAction;
 use crate::workspaces::workspace_view::WorkspaceView;
 
 // A seed task with a workspace and changed files.
@@ -446,4 +447,26 @@ fn a_comment_on_a_stage_file_opens_docs_and_leaves_the_switch(cx: &mut TestAppCo
         let asked = dashboard.update(cx, |dashboard, _| dashboard.take_doc_request(TASK));
         assert_eq!(asked.as_deref(), Some("spec.md"));
     }
+}
+
+/// Regression: Edit put the text of the draft over a comment that was typed and not added.
+#[gpui::test]
+fn edit_of_a_draft_keeps_a_comment_that_is_not_added_yet(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    let fake = fake_daemon::shared();
+    let added = fake.add_review_comment(TASK, PATH, CommentSide::New, (1, 1), "Why?".into());
+    let id = added.unwrap().id;
+    changes.update(cx, |changes, cx| changes.read_comments(cx));
+    settle(cx);
+    let edit_over = |text: &str, cx: &mut VisualTestContext| {
+        changes.update_in(cx, |changes, window, cx| {
+            let comment = changes.comment_box(window, cx);
+            comment.set_text(text.to_owned(), window, cx);
+            changes.run_comment_action(CommentAction::Edit, &id, window, cx);
+            (comment.text(cx), changes.review.editing.clone())
+        })
+    };
+
+    assert_eq!(edit_over("Too slow", cx), ("Too slow".to_owned(), None));
+    assert_eq!(edit_over("", cx), ("Why?".to_owned(), Some(id.clone())));
 }

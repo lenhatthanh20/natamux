@@ -15,6 +15,7 @@ use natamux_proto::projects::repo_trust::UNTRUSTED_REASON;
 use natamux_proto::stages::actions::STAGE_TICKET_ENV;
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::stages::terminal_lane::free_terminal;
+use natamux_proto::tasks::started_with::STARTED_WITH;
 use natamux_proto::tasks::task::Task;
 use natamux_stages::actions::send_back_reason;
 use natamux_stages::checks::current_head;
@@ -212,6 +213,9 @@ impl StageRun {
         };
         let prompt = (!running && session.is_none()).then(|| prompt_for(&agent));
         let mut extra = start_facts(head, prompt.as_ref(), &agent);
+        if !resumed && !task.depends_on.is_empty() {
+            extra.insert(STARTED_WITH.into(), json!(task.depends_on));
+        }
         if picked {
             extra.insert("picked".into(), json!(agent));
         }

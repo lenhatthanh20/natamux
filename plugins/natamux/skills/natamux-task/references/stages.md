@@ -33,7 +33,7 @@ A task goes through a pipeline of stages. The default one: Context, Spec, Implem
 A review stage that finds problems sends the task back, then stops without `natamux done`:
 
 ```sh
-natamux stage back "$NATAMUX_TASK_ID" --to implement --reason "src/cart.rs: the empty list is not handled"
+natamux stage back "$NATAMUX_TASK_ID" --to implement --reason 'src/cart.rs: the empty list is not handled'
 ```
 
 - Without `--to`: the last agent stage before this one.

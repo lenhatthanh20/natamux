@@ -56,12 +56,14 @@ impl Store {
                 fields.push("parentId");
             }
             if other.depends_on.iter().any(|id| id == task_id) {
-                let kept: Vec<&String> = other
-                    .depends_on
-                    .iter()
-                    .filter(|id| *id != task_id)
-                    .collect();
-                next.insert("dependsOn".into(), json!(kept));
+                // A new task can get the id of a deleted one.
+                for (key, ids) in [
+                    ("dependsOn", &other.depends_on),
+                    ("startedWith", &other.started_with),
+                ] {
+                    let kept: Vec<&String> = ids.iter().filter(|id| *id != task_id).collect();
+                    next.insert(key.into(), json!(kept));
+                }
                 fields.push("dependsOn");
             }
             if fields.is_empty() {
