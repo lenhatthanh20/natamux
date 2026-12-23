@@ -82,7 +82,7 @@ async fn removes_only_old_merged_workspaces_with_nothing_to_lose_and_keeps_the_t
     assert_eq!(run(&d, 14, now_ms()).await, MergedReport::default());
 
     let report = run(&d, 14, later).await;
-    assert_eq!(report.removed, [clean.clone()]);
+    assert_eq!(report.removed, std::slice::from_ref(&clean));
     assert!(!clean_ws.exists());
     let (status, body) = d.get(&format!("/tasks/{clean}")).await;
     assert_eq!(status, 200, "the task stays: {body}");
