@@ -12,6 +12,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::list::TerminalList;
 use ui::{ButtonLike, ContextMenu, Tooltip, prelude::*};
 
+use super::file_links::connect_files;
 use super::pane_facts::{agent_lanes, restoring_label};
 use super::pane_grid::grid_rows;
 use super::pane_header::{PaneHeader, PaneTitle};
@@ -323,6 +324,7 @@ impl AgentPanes {
         };
         let key = terminal_key(id, "1");
         let terminal = TerminalCache::terminal(&source, id, "1", window, cx);
+        connect_files(&terminal, &self.dashboard, cx);
         let focused = terminal
             .read(cx)
             .view
@@ -385,10 +387,9 @@ impl Render for AgentPanes {
                         })),
                 );
             }
-            div()
+            // A column, as in `no_workspace.rs`: in a row the state sat at the right.
+            v_flex()
                 .size_full()
-                .flex()
-                .items_center()
                 .justify_center()
                 .child(empty)
                 .into_any_element()
@@ -469,3 +470,7 @@ mod tests {
         assert_eq!(with_pane(&full, "T-7", true).len(), MAX_PANES);
     }
 }
+
+#[cfg(test)]
+#[path = "agent_panes_tests.rs"]
+mod layout_tests;

@@ -11,6 +11,8 @@ pub enum StageToggle {
     Workflow,
     Ci,
     Skip,
+    /// Resume after the plan limit that stopped the stage resets.
+    ResumePlan,
 }
 
 impl StageToggle {
@@ -20,6 +22,7 @@ impl StageToggle {
             StageToggle::Workflow => "workflow",
             StageToggle::Ci => "ci",
             StageToggle::Skip => "skip",
+            StageToggle::ResumePlan => "resume",
         }
     }
 
@@ -29,7 +32,21 @@ impl StageToggle {
             StageToggle::Workflow => "Could not change the workflow of the stage.",
             StageToggle::Ci => "Could not change the CI check of the stage.",
             StageToggle::Skip => "Could not change the skip of the stage.",
+            StageToggle::ResumePlan => "Could not change the planned resume.",
         }
+    }
+}
+
+/// An agent picked on the card of a stage. It is for that stage only.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StagePick {
+    pub stage: String,
+    pub agent: String,
+}
+
+impl StagePick {
+    pub fn agent_for(&self, stage: &str) -> Option<&str> {
+        (self.stage == stage).then_some(self.agent.as_str())
     }
 }
 
@@ -42,10 +59,11 @@ pub enum PanelCommand {
     Start(String),
     SendBack(String),
     AnswerInTerminal,
-    Resume,
+    Resume(String),
     /// The agent picker of a card.
-    PickAgent(String),
-    StartStageAgent,
+    PickAgent(StagePick),
+    /// Starts the picked agent for this stage.
+    StartStageAgent(String),
     Toggle {
         kind: StageToggle,
         stage: String,

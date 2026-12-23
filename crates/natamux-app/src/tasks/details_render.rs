@@ -5,15 +5,14 @@ use std::rc::Rc;
 
 use gpui::AnyElement;
 use natamux_proto::agents::activity::latest_line;
-use natamux_proto::events::task_event::wait_reason;
 use natamux_proto::tasks::task::Task;
 use ui::prelude::*;
 
 use super::DetailsPanel;
 use super::run::agent_of;
-use crate::agents::agent_choices::agent_label;
 use crate::app::clock::now_ms;
 use crate::app::security_rules::ci_lock;
+use crate::stages::card_rules::current_waits;
 use crate::stages::progress_tab::{ProgressInput, current_step, timeline};
 use crate::tasks::details_commands::{OnCommand, PanelCommand};
 use crate::workspaces::wrap_up_rules::is_finished_state;
@@ -53,6 +52,7 @@ impl DetailsPanel {
         let dashboard = self.dashboard.read(cx);
         let beside = dashboard.open_task.as_deref() == Some(task.id.as_str());
         Some(ProgressInput {
+            waits: current_waits(&computed.progress, stored),
             steps: computed.steps,
             progress: computed.progress,
             files: shown.files.clone(),
@@ -62,7 +62,6 @@ impl DetailsPanel {
                 .activity
                 .get(&task.id)
                 .and_then(|lines| latest_line(lines).map(str::to_owned)),
-            wait: wait_reason(Some(stored)),
             now_ms: now_ms(),
             busy: shown.busy,
             running: shown.busy.then(|| shown.running.clone()).flatten(),
@@ -73,13 +72,7 @@ impl DetailsPanel {
             open_lanes: shown.open_lanes.clone(),
             open_evidence: shown.open_evidence.clone(),
             card_focus: shown.card_focus.clone(),
-            agent_label: agent_label(Some(
-                shown
-                    .agent
-                    .clone()
-                    .unwrap_or_else(|| agent_of(task))
-                    .as_str(),
-            )),
+            picked_agent: shown.agent.clone(),
             can_answer: beside && task.workspace.is_some(),
             can_act: !is_finished_state(task.state),
             ci_forbidden: ci_lock(&dashboard.data.security).is_some(),

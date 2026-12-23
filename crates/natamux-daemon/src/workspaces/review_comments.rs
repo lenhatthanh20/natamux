@@ -11,17 +11,20 @@ use natamux_core::git::review_file::{review_comments_md, send_prompt};
 use natamux_core::git::review_pin::{pin, quote_lines};
 use natamux_core::js::iso_now;
 use natamux_git::file_diff::read_side;
+use natamux_proto::stages::schema::{StageKind, Step};
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::messages::MAIN_TERMINAL;
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, MAX_COMMENTS, NewReviewComment, REVIEW_COMMENTS_FILE, ReviewComment,
     ReviewCommentsFile,
 };
+use natamux_stages::actions::StageAction;
 use natamux_stages::files::write_stage_file;
 use natamux_store::task_files::{REVIEW_COMMENTS_STORE, archive_dir, write_atomic};
 
-use crate::http::routes::agents::paste_prompt;
+use crate::http::routes::agents::{paste_prompt, refuse_open_dialog};
 use crate::http::server::AppState;
+use crate::stages::act::StageActionInput;
 use crate::stages::errors::{StageError, StageResult, action};
 use crate::tasks::errors::TaskError;
 
@@ -264,36 +267,51 @@ pub fn delete(state: &AppState, task_id: &str, cid: &str) -> StageResult<()> {
     save(&path, &file)
 }
 
-/// Writes `.natamux-task/review-comments.md`, puts one prompt in front of the agent, and only
-/// then marks the drafts sent. A paste that fails leaves them drafts.
-pub fn send(state: &AppState, task_id: &str) -> StageResult<(Task, Vec<ReviewComment>)> {
-    let _guard = lock();
-    let task = state.tasks.get_task(task_id)?;
-    let path = store_path(state, task_id);
-    let mut file = load(&path)?;
-    let is_draft = |comment: &ReviewComment| comment.state == CommentState::Draft;
+fn is_draft(comment: &ReviewComment) -> bool {
+    comment.state == CommentState::Draft
+}
+
+/// Writes `.natamux-task/review-comments.md` with every open comment of `file`, and gives the
+/// comments as the clients see them. Refused when there is no draft.
+fn write_batch(
+    state: &AppState,
+    task: &Task,
+    file: &mut ReviewCommentsFile,
+) -> StageResult<Vec<ReviewComment>> {
     if !file.comments.iter().any(is_draft) {
         return Err(action("No draft comments to send"));
     }
     let Some(workspace) = task.workspace.as_deref() else {
-        return Err(action(format!("{task_id} has no workspace")));
+        return Err(action(format!("{} has no workspace", task.id)));
     };
-    // The moved pins are saved with the new states below.
-    let (mut all, _) = pin_all(state, &task, &mut file);
-    let ids: Vec<String> = all
-        .iter()
-        .filter(|comment| is_draft(comment))
-        .map(|comment| comment.id.clone())
-        .collect();
+    let (all, _) = pin_all(state, task, file);
     let text = review_comments_md(&all);
     write_stage_file(
         &state.data_dir,
-        task_id,
+        &task.id,
         Some(workspace),
         REVIEW_COMMENTS_FILE,
         &text,
     )
     .map_err(|error| StageError::File(error.to_string()))?;
+    Ok(all)
+}
+
+/// Writes `.natamux-task/review-comments.md`, puts one prompt in front of the agent, and only
+/// then marks the drafts sent. A paste that fails leaves them drafts.
+pub fn send(state: &AppState, task_id: &str) -> StageResult<(Task, Vec<ReviewComment>)> {
+    let _guard = lock();
+    let task = state.tasks.get_task(task_id)?;
+    refuse_open_dialog(state, &task)?;
+    let path = store_path(state, task_id);
+    let mut file = load(&path)?;
+    // The moved pins are saved with the new states below.
+    let mut all = write_batch(state, &task, &mut file)?;
+    let ids: Vec<String> = all
+        .iter()
+        .filter(|comment| is_draft(comment))
+        .map(|comment| comment.id.clone())
+        .collect();
     paste_prompt(state, task_id, MAIN_TERMINAL, &send_prompt(ids.len()))?;
 
     let now = iso_now();
@@ -303,6 +321,67 @@ pub fn send(state: &AppState, task_id: &str) -> StageResult<(Task, Vec<ReviewCom
             comment.sent_at = Some(now.clone());
         }
     }
+    save(&path, &file)?;
+    let task = state.tasks.record_review_comments(task_id, &ids)?;
+    Ok((task, sorted(all)))
+}
+
+/// Sends the task back to the stage `to` with every draft: the same file as `send`, and its prompt
+/// after the person's reason, so the comments reach the stage whatever terminal it runs in. The
+/// drafts are marked sent only once the send back is accepted.
+pub fn send_back(
+    state: &AppState,
+    task_id: &str,
+    to: String,
+    reason: Option<String>,
+) -> StageResult<(Task, Vec<ReviewComment>)> {
+    let path = store_path(state, task_id);
+    let batch: Vec<ReviewComment> = {
+        let _guard = lock();
+        let task = state.tasks.get_task(task_id)?;
+        let steps = state.stages.run.steps(&task)?;
+        let target = steps.iter().flat_map(Step::stages).find(|s| s.id == to);
+        // The other kinds get no reason with their prompt, so the comments would be lost.
+        if target.is_some_and(|stage| stage.kind != StageKind::Agent) {
+            return Err(StageError::Input(format!(
+                "The {to} stage does not read comments. Name an agent stage"
+            )));
+        }
+        refuse_open_dialog(state, &task)?;
+        // `act` refuses too, but the file is written by then.
+        state.stages.run.refuse_held_reopen(&task, &to)?;
+        let mut all = write_batch(state, &task, &mut load(&path)?)?;
+        all.retain(is_draft);
+        all
+    };
+    let prompt = send_prompt(batch.len());
+    let input = StageActionInput {
+        to: Some(to),
+        reason: Some(match reason {
+            Some(reason) => format!("{reason}\n\n{prompt}"),
+            None => prompt,
+        }),
+        ..StageActionInput::default()
+    };
+    // Not under the lock: it waits until the stage has started.
+    let task = state.stages.run.act(task_id, StageAction::Reopen, &input)?;
+
+    let _guard = lock();
+    let mut file = load(&path)?;
+    let now = iso_now();
+    let mut ids = Vec::new();
+    for comment in &mut file.comments {
+        // A draft edited meanwhile stays one: the agent got its old text.
+        let given = batch
+            .iter()
+            .any(|sent| sent.id == comment.id && sent.body == comment.body);
+        if given && is_draft(comment) {
+            comment.state = CommentState::Sent;
+            comment.sent_at = Some(now.clone());
+            ids.push(comment.id.clone());
+        }
+    }
+    let (all, _) = pin_all(state, &task, &mut file);
     save(&path, &file)?;
     let task = state.tasks.record_review_comments(task_id, &ids)?;
     Ok((task, sorted(all)))

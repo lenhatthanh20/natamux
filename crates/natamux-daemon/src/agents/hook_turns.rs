@@ -10,10 +10,17 @@ use natamux_agents::hooks::{
 };
 use serde_json::Value;
 
+/// Claude Code ended the turn on Esc. Unlike its `Stop`, this hook names no background work.
+fn is_claude_interrupt(agent: &str, hook: &NormalizedHook) -> bool {
+    agent == "claude-code" && hook.details.get("hook").and_then(Value::as_str) == Some("Interrupt")
+}
+
 #[derive(Default)]
 struct Turn {
     /// The user sent a prompt since the last turn end.
     prompted: bool,
+    /// The main thread used a tool, or asked for one, since the last prompt.
+    acted: bool,
     /// The last turn end left background work or scheduled prompts.
     left_work: bool,
     /// The scheduled prompts that turn end named, to tell their prompt from one of the user.
@@ -46,6 +53,7 @@ impl Turns {
         &mut self,
         task_id: &str,
         terminal: &str,
+        agent: &str,
         hook: &mut NormalizedHook,
     ) -> Signal {
         let head = hook.details.remove(PROMPT_HEAD_KEY);
@@ -53,6 +61,7 @@ impl Turns {
         match hook.signal {
             Signal::Prompt => {
                 let turn = self.0.entry(key).or_default();
+                turn.acted = false;
                 let sent_by_work =
                     hook.details.get(WAKE_KEY).and_then(Value::as_str) == Some(BACKGROUND);
                 let scheduled = head
@@ -63,6 +72,14 @@ impl Turns {
                     turn.prompted = true;
                 }
                 hook.signal
+            }
+            // Work may run on, so the pause must not end the shell, and work that an earlier turn
+            // left still wakes the agent.
+            Signal::TurnEnded if is_claude_interrupt(agent, hook) => {
+                if let Some(turn) = self.0.get_mut(&key) {
+                    turn.prompted = false;
+                }
+                Signal::TurnPaused
             }
             Signal::TurnEnded | Signal::TurnPaused | Signal::TurnAsked => {
                 let scheduled = strings(hook.details.get(SCHEDULED_KEY));
@@ -78,9 +95,9 @@ impl Turns {
                         .insert(BACKGROUND_RESULT_KEY.into(), Value::Bool(true));
                 }
                 *turn = Turn {
-                    prompted: false,
                     left_work: leaves_work,
                     scheduled,
+                    ..Turn::default()
                 };
                 if hook.signal == Signal::TurnEnded && leaves_work {
                     Signal::TurnPaused
@@ -92,8 +109,33 @@ impl Turns {
                 self.0.remove(&key);
                 hook.signal
             }
-            Signal::Activity | Signal::Asking => hook.signal,
+            Signal::Activity | Signal::Asking => {
+                // A subagent in the background says nothing of the last prompt.
+                if !hook.details.contains_key("agentId") {
+                    self.0.entry(key).or_default().acted = true;
+                }
+                hook.signal
+            }
         }
+    }
+
+    /// What a hook tells of the text in the agent's input box, once `note` saw it. True: Claude
+    /// Code ended the turn on Esc before the agent did anything, and puts the prompt back. An
+    /// answer of text only has no hook, so it counts as none. False: the user sent a prompt. Any
+    /// other hook, and a prompt of background work, leaves the box as it is.
+    pub(super) fn text_back(
+        &self,
+        task_id: &str,
+        terminal: &str,
+        agent: &str,
+        hook: &NormalizedHook,
+    ) -> Option<bool> {
+        let turn = self.0.get(&format!("{task_id}/{terminal}"));
+        if is_claude_interrupt(agent, hook) {
+            return turn.is_none_or(|turn| !turn.acted).then_some(true);
+        }
+        let sent = hook.signal == Signal::Prompt && turn.is_some_and(|turn| turn.prompted);
+        sent.then_some(false)
     }
 
     /// The shell ended: the next agent there starts with no turn behind it.

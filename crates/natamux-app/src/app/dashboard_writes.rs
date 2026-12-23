@@ -20,6 +20,7 @@ use crate::projects::repo_trust_dialog::{config_refused, review_task};
 use crate::sidebar::project_moves::after_failed_order;
 use crate::sidebar::workspace_groups::DEFAULT_REPO_ID;
 use crate::tasks::delete_finished::{DeleteJob, DeleteOutcome, delete_summary, delete_toast};
+use crate::tasks::task_changes::refused_text;
 use crate::tasks::task_rules::actions_for;
 use crate::workspaces::finished_rules::removed_text;
 use crate::workspaces::new_workspace_rules::made_toast;
@@ -112,18 +113,25 @@ impl Dashboard {
         kind: &str,
         cx: &mut Context<Self>,
     ) -> Written<SendEventAnswer> {
+        self.send_input(task_id, TaskEventInput::human(kind), cx)
+    }
+
+    /// `send_event` with a payload, such as the stage the event is about.
+    pub fn send_input(
+        &mut self,
+        task_id: &str,
+        input: TaskEventInput,
+        cx: &mut Context<Self>,
+    ) -> Written<SendEventAnswer> {
         let Some(source) = self.source.clone() else {
             return Self::no_daemon();
         };
-        let answer = source.send_event(task_id, TaskEventInput::human(kind));
-        self.write(answer, false, cx, |this, answer, cx| {
+        let kind = input.kind.clone();
+        let answer = source.send_event(task_id, input);
+        self.write(answer, false, cx, move |this, answer, cx| {
             this.take_task(&answer.task);
             if !answer.accepted {
-                let text = format!(
-                    "The daemon did not accept that change. {} stays {}.",
-                    answer.task.id,
-                    answer.task.state.name()
-                );
+                let text = refused_text(&kind, &answer.task);
                 this.toast(&text, ToastTone::Error, None, cx);
             }
         })
@@ -363,15 +371,11 @@ impl Dashboard {
     pub fn start_agent(
         &mut self,
         task_id: &str,
-        agent: &str,
+        input: StartAgentInput,
         cx: &mut Context<Self>,
     ) -> Written<Task> {
         let Some(source) = self.source.clone() else {
             return Self::no_daemon();
-        };
-        let input = StartAgentInput {
-            agent: agent.into(),
-            ..StartAgentInput::default()
         };
         self.start_written(task_id, source.start_agent(task_id, input), cx)
     }

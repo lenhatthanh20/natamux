@@ -1,6 +1,7 @@
 //! A switch back to a task seen lately draws what the view kept, before any read answers
 //! (T-0223, P5). The lines and terminals of the other tasks do not draw the view, and the Docs
-//! view it caches follows the dashboard by itself.
+//! view it caches follows the dashboard by itself. A task that ends while its terminal has the
+//! focus gives it to this view's own handle, also when a layer over the terminal closes later.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -8,15 +9,25 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+use gpui::{AppContext as _, Entity, Focusable, TestAppContext, VisualTestContext};
+use natamux_client::DashboardEvent;
 use natamux_proto::agents::activity::AgentActivity;
+use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::list::TerminalList;
 
 use super::WorkspaceView;
 use crate::app::dashboard::{Dashboard, DashboardChange};
 use crate::app::dashboard_data::Part;
 use crate::app::source::Source;
+use crate::app::test_driver::press;
 use crate::app::test_views;
+use crate::app::window::Root;
+use crate::app::window::flow_tests::root;
+use crate::components::dialog::{DialogLayer, DialogView};
+use crate::palette::palette_layer::PaletteLayer;
+use crate::palette::palette_rows::PaletteMode;
+use crate::tasks::task_confirms::open_confirm_cancel_task;
+use crate::terminals::terminal_cache::{Owner, TerminalCache};
 use crate::workspaces::docs_tab::DocsTab;
 
 // Seed tasks with a workspace; T-0137 has two changed files and a git graph.
@@ -192,4 +203,135 @@ fn the_cached_docs_view_follows_the_source_switch_and_no_agent_line(cx: &mut Tes
         told.get() > 0,
         "the Source switch did not draw the Docs view"
     );
+}
+
+/// Opens `OTHER` in the root view and gives its Terminal 1 the focus.
+fn root_in_terminal(
+    cx: &mut TestAppContext,
+) -> (Entity<Root>, Entity<Dashboard>, &mut VisualTestContext) {
+    let (root, dashboard, cx) = root(cx);
+    dashboard.update(cx, |dashboard, cx| dashboard.open(OTHER, cx));
+    cx.run_until_parked();
+    let terminal = cx
+        .update(|_, cx| TerminalCache::cached(&format!("{OTHER}/1"), cx))
+        .expect("Terminal 1 shows");
+    terminal.update_in(cx, |terminal, window, cx| {
+        window.focus(&terminal.view.focus_handle(cx), cx)
+    });
+    cx.run_until_parked();
+    let focused = terminal.update_in(cx, |terminal, window, cx| terminal.has_focus(window, cx));
+    assert!(focused, "the terminal did not take the focus");
+    (root, dashboard, cx)
+}
+
+/// The daemon tells that `OTHER` changed, as after a `natamux` command in another shell.
+fn change_task(
+    dashboard: &Entity<Dashboard>,
+    change: impl Fn(&mut Task),
+    cx: &mut VisualTestContext,
+) {
+    let mut tasks: Vec<Task> = dashboard.read_with(cx, |dashboard, _| {
+        let tasks = dashboard.data.tasks.iter();
+        tasks.map(|task| (**task).clone()).collect()
+    });
+    let task = tasks.iter_mut().find(|task| task.id == OTHER);
+    change(task.expect("the task is in the list"));
+    let event = DashboardEvent::Tasks(tasks);
+    dashboard.update(cx, |dashboard, cx| dashboard.take_event(event, cx));
+    cx.run_until_parked();
+}
+
+/// Not with Mod+K: off macOS a terminal keeps Ctrl+K.
+fn open_palette(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| PaletteLayer::open(dashboard, PaletteMode::All, None, window, cx));
+    cx.run_until_parked();
+}
+
+/// The focus is inside Root but not on it: the app's chords work and its single keys do not.
+fn assert_quiet_focus(root: &Entity<Root>, cx: &mut VisualTestContext) {
+    let focus = root.read_with(cx, |root, cx| root.focus_handle(cx));
+    // Only what is drawn counts as inside, so a terminal that went does not.
+    assert!(cx.update(|window, cx| focus.contains_focused(window, cx)));
+    assert!(!cx.update(|window, _| focus.is_focused(window)));
+    press(cx, "c");
+    press(cx, "n");
+    let opened = cx.update(|_, cx| DialogLayer::is_open(cx));
+    assert!(!opened, "a single key opened a dialog");
+    press(cx, "mod-k");
+    let opened = cx.update(|_, cx| PaletteLayer::is_open(cx));
+    assert!(opened, "Mod+K did nothing");
+}
+
+/// Regression: the wrap-up took the place of the panes, and the focus stayed in a terminal that
+/// was no longer drawn. Its keys reached no handler of the app, so Cmd+K did nothing. Then the
+/// focus went to Root's own handle, and the rest of a typed word opened Start a task.
+#[gpui::test]
+fn a_cancel_moves_the_focus_out_of_the_terminal_that_goes(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root_in_terminal(cx);
+    let task = dashboard.read_with(cx, |dashboard, _| dashboard.data.task(OTHER).cloned());
+    let task = task.expect("the task is in the list");
+    let confirm = cx.update(|window, cx| open_confirm_cancel_task(&dashboard, &task, window, cx));
+    confirm
+        .expect("a running task has Cancel")
+        .update_in(cx, |confirm, window, cx| confirm.submit(window, cx));
+    cx.run_until_parked();
+
+    let shown = cx.update(|_, cx| TerminalCache::claimed(Owner::Workspace, cx));
+    assert!(shown.is_empty(), "the panes still show: {shown:?}");
+    assert_quiet_focus(&root, cx);
+}
+
+#[gpui::test]
+fn a_task_that_ends_with_the_focus_in_its_terminal_gives_it_up(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root_in_terminal(cx);
+    change_task(&dashboard, |task| task.state = TaskState::Done, cx);
+    assert_quiet_focus(&root, cx);
+}
+
+/// Regression: a layer that closed after the task ended gave the focus back to the terminal that
+/// was gone.
+#[gpui::test]
+fn a_dialog_closed_after_the_task_ended_leaves_no_focus_in_the_terminal(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root_in_terminal(cx);
+    let task = dashboard.read_with(cx, |dashboard, _| dashboard.data.task(OTHER).cloned());
+    let task = task.expect("the task is in the list");
+    cx.update(|window, cx| open_confirm_cancel_task(&dashboard, &task, window, cx))
+        .expect("a running task has Cancel");
+    cx.run_until_parked();
+    change_task(&dashboard, |task| task.state = TaskState::Done, cx);
+    assert!(cx.update(|_, cx| DialogLayer::is_open(cx)));
+
+    press(cx, "escape");
+    assert_quiet_focus(&root, cx);
+}
+
+#[gpui::test]
+fn a_palette_closed_after_the_workspace_went_leaves_no_focus_there(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root_in_terminal(cx);
+    open_palette(&dashboard, cx);
+    let gone = |task: &mut Task| {
+        task.state = TaskState::Done;
+        task.workspace = None;
+    };
+    change_task(&dashboard, gone, cx);
+
+    press(cx, "escape");
+    assert_quiet_focus(&root, cx);
+}
+
+/// Regression: the picked command started at the terminal that was gone and reached no handler.
+#[gpui::test]
+fn a_command_picked_after_the_task_ended_runs(cx: &mut TestAppContext) {
+    let (_root, dashboard, cx) = root_in_terminal(cx);
+    let open = |cx: &mut VisualTestContext| {
+        dashboard.read_with(cx, |dashboard, _| dashboard.view().sidebar_open)
+    };
+    let before = open(cx);
+    open_palette(&dashboard, cx);
+    change_task(&dashboard, |task| task.state = TaskState::Done, cx);
+    cx.update(|window, cx| PaletteLayer::set_query("> hide the sidebar", window, cx));
+    cx.run_until_parked();
+
+    press(cx, "enter");
+    assert_ne!(open(cx), before, "the picked command did nothing");
 }

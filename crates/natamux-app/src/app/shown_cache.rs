@@ -43,6 +43,11 @@ impl<T> ShownCache<T> {
         self.entries.remove(at).map(|entry| entry.value)
     }
 
+    pub fn get_mut(&mut self, id: &str) -> Option<&mut T> {
+        let entry = self.entries.iter_mut().find(|entry| entry.id == id)?;
+        Some(&mut entry.value)
+    }
+
     pub fn mark_stale(&mut self, id: &str) {
         if let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) {
             entry.stale = true;

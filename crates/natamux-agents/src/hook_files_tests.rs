@@ -1,7 +1,7 @@
 use super::*;
 use crate::test_support::{TempDir, git_repo, git_status};
 use natamux_core::agents::hook_settings::claude_code_hook_settings;
-use natamux_proto::agents::claude_code::CLAUDE_CODE_HOOK_EVENTS;
+use natamux_proto::agents::claude_code::claude_code_hook_events;
 use serde_json::json;
 
 fn read(repo: &Path, path: &str) -> String {
@@ -19,7 +19,10 @@ fn none() -> WorkspaceHooks {
 }
 
 fn claude_on() -> WorkspaceHooks {
-    WorkspaceHooks { claude_code: true }
+    WorkspaceHooks {
+        claude_code: true,
+        interrupt: false,
+    }
 }
 
 #[test]
@@ -189,7 +192,8 @@ fn writes_each_one_with_the_hooks_of_the_launch_out_of_git() {
     assert_eq!(
         read(path, ".claude/settings.local.json"),
         hook_file_text_of(&claude_code_workspace_settings(
-            std::env::var("NATAMUX_BIN_DIR").ok().as_deref()
+            std::env::var("NATAMUX_BIN_DIR").ok().as_deref(),
+            false,
         ))
     );
     assert_eq!(
@@ -244,11 +248,13 @@ fn leaves_the_users_own_files_alone() {
 #[test]
 fn gives_claude_code_commands_not_http_hooks_since_copilot_cli_reads_its_file_too() {
     let hook = json!({ "type": "command", "command": "natamux hook claude-code", "timeout": 5 });
-    let hooks: serde_json::Map<String, Value> = CLAUDE_CODE_HOOK_EVENTS
-        .iter()
-        .map(|event| ((*event).to_string(), json!([{ "hooks": [hook.clone()] }])))
-        .collect();
-    assert_eq!(claude_code_hook_file(), json!({ "hooks": hooks }));
+    for interrupt in [true, false] {
+        let hooks: serde_json::Map<String, Value> = claude_code_hook_events(interrupt)
+            .iter()
+            .map(|event| ((*event).to_string(), json!([{ "hooks": [hook.clone()] }])))
+            .collect();
+        assert_eq!(claude_code_hook_file(interrupt), json!({ "hooks": hooks }));
+    }
 }
 
 // T-0373: a key Natamux never writes (here the permissions Claude Code saved) makes the file
@@ -256,7 +262,7 @@ fn gives_claude_code_commands_not_http_hooks_since_copilot_cli_reads_its_file_to
 #[test]
 fn leaves_a_claude_code_file_with_a_key_natamux_never_writes_alone() {
     let repo = TempDir::new("launch");
-    let mut old = claude_code_hook_settings("http://127.0.0.1:1111");
+    let mut old = claude_code_hook_settings("http://127.0.0.1:1111", false);
     old["permissions"] = json!({ "allow": ["Bash(pnpm test)"] });
     let text = hook_file_text_of(&old);
     write(repo.path(), ".claude/settings.local.json", &text);
@@ -269,7 +275,7 @@ fn leaves_a_claude_code_file_with_a_key_natamux_never_writes_alone() {
 #[test]
 fn keeps_a_status_line_of_the_users_own_in_the_claude_code_file() {
     let repo = TempDir::new("launch");
-    let mut old = claude_code_hook_file();
+    let mut old = claude_code_hook_file(false);
     old["statusLine"] = json!({ "type": "command", "command": "~/.claude/line.sh" });
     write(
         repo.path(),

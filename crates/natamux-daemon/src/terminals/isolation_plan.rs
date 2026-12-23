@@ -46,6 +46,8 @@ const KEEP_PREFIXES: [&str; 3] = ["LC_", "CLAUDE_", "ANTHROPIC_"];
 
 /// The Claude Code settings with the hooks that report to the daemon (`start.rs`).
 pub const CLAUDE_SETTINGS_FILE: &str = "claude-code-settings.json";
+/// The same with the `Interrupt` hook, for a Claude Code that knows it.
+pub const CLAUDE_INTERRUPT_SETTINGS_FILE: &str = "claude-code-settings-interrupt.json";
 /// What Claude Code writes in `~/.claude` while it works. The daemon makes the missing folders
 /// before a start, as a grant needs an existing path; it never makes the files.
 pub const CLAUDE_WRITE_DIRS: [&str; 6] = [
@@ -201,7 +203,8 @@ pub fn plan_of(input: PlanInput<'_>) -> IsolationPlan {
     let mut read_only = existing(SYSTEM_READ_ONLY.map(PathBuf::from));
     read_only.extend(toolchain_dirs(path.unwrap_or(""), home, data_dir));
     read_only.extend(existing(bin_dir.map(PathBuf::from)));
-    read_only.extend(existing([data_dir.join(CLAUDE_SETTINGS_FILE)]));
+    let claude_settings = [CLAUDE_SETTINGS_FILE, CLAUDE_INTERRUPT_SETTINGS_FILE];
+    read_only.extend(existing(claude_settings.map(|file| data_dir.join(file))));
     read_only.push(task_dir.to_path_buf());
     read_only.extend(existing(settings.extra_read_only.iter().cloned()));
     let mut read_write = existing(DEVICES.map(PathBuf::from));

@@ -189,3 +189,19 @@ fn gives_no_model_to_an_agent_without_a_model_flag() {
     let task = task_of(Some("muse"), Some("muse-spark-1.2"));
     assert_eq!(task_model(&task, "muse", None), Some("muse-spark-1.2"));
 }
+
+/// Regression test: the next start of the picked agent got the model of the agent before it.
+#[test]
+fn drops_the_model_when_another_agent_becomes_the_tasks() {
+    let env = Env::new();
+    let task = with_model(&env, "opus");
+    env.start(&task, "claude-code", "Go");
+    let model = || env.tasks.get_task(&task.id).unwrap().model;
+    assert_eq!(model().as_deref(), Some("opus"));
+
+    env.start(&task, "codex", "Go");
+    assert_eq!(model(), None);
+    env.start(&task, "codex", "Go on");
+
+    assert!(!env.script_text(&task.id).contains("--model"));
+}

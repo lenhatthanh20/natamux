@@ -34,12 +34,15 @@ GET /subtasks
 GET /attachments
 GET /attachments/a.png
 GET /review-comments
+GET /viewed-files
+PUT /viewed-files
 GET /files
 GET /files/spec.md
 GET /files/shot.png/raw
 GET /changes
 GET /changes/file
 GET /changes/image
+GET /ignored-files
 GET /tree
 GET /file
 GET /graph
@@ -47,6 +50,7 @@ GET /commits/0123abc
 GET /blame
 POST /terminal/ticket
 POST /review-comments/send
+POST /review-comments/send-back
 POST /review-comments
 POST /events
 POST /stage
@@ -68,6 +72,7 @@ PUT /issue
 PUT /workflow
 PUT /ci
 PUT /skip
+PUT /resume
 PUT /files/spec.md
 PUT /file
 DELETE

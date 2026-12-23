@@ -23,6 +23,7 @@ fn done_with_a_merged_pull_request() {
     task.pr_status = Some(PullRequestStatus {
         state: "merged".into(),
         checks: "none".into(),
+        ..PullRequestStatus::default()
     });
     let mut events = started();
     events.push(on(
@@ -45,6 +46,7 @@ fn done_with_an_open_pull_request() {
     task.pr_status = Some(PullRequestStatus {
         state: "open".into(),
         checks: "passing".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(
         notice_text(&task, &started()),
@@ -74,6 +76,30 @@ fn done_without_a_pull_request_and_without_a_summary() {
     );
 }
 
+/// Regression test: the line repeated the summary of the work that the parent refused.
+#[test]
+fn done_again_with_no_summary_does_not_repeat_the_one_before_the_send_back() {
+    let task = subtask("T-0512", TaskState::Done);
+    let old = on(3, "task.summarized", json!({ "summary": "Old." }));
+    let back = on(4, "stage.reopened", json!({ "by": "parent" }));
+    let text = notice_text(&task, &[old, back]);
+    assert_eq!(text, "Subtask T-0512 done. Run natamux task show T-0512.");
+}
+
+/// Regression test: the line was the plain "done", as for merged work.
+#[test]
+fn done_without_a_pull_request_names_the_branch_of_its_worktree() {
+    let mut task = subtask("T-0512", TaskState::Done);
+    task.workspace = Some("/w/t-0512".into());
+    task.branch = Some("natamux/t-0512-api".into());
+    assert_eq!(
+        notice_text(&task, &started()),
+        "Subtask T-0512 done, no pull request known to Natamux: its work may be only in its \
+         worktree, branch natamux/t-0512-api, maybe not committed. Check for a pull request; with \
+         none, commit and merge any changes yourself. Run natamux task show T-0512."
+    );
+}
+
 #[test]
 fn failed_with_and_without_a_reason() {
     let task = subtask("T-0513", TaskState::Failed);
@@ -100,14 +126,13 @@ fn failed_with_and_without_a_reason() {
         notice_text(&task, &silent),
         format!("Subtask T-0513 failed at Implement. {FAILED_NEXT}")
     );
-    // `agent start` alone starts Claude Code.
+    // A name would move a stage with an agent of its own to the task's.
     let codex = Task {
         agent: Some("codex".into()),
         ..task
     };
     let text = notice_text(&codex, &silent);
-    let next = "natamux agent start T-0513 --agent codex, or cancel it";
-    assert!(text.contains(next), "{text}");
+    assert!(text.ends_with(FAILED_NEXT), "{text}");
 }
 
 /// Regression test: a line of the terminal, which may hold any text, was outside the frame.
@@ -173,6 +198,20 @@ fn cancelled() {
     let own = [by_agent(3, "task.cancelled", json!({ "by": "parent" }))];
     let owed = owed_for_parent(&[], &[(task, own.to_vec())]);
     assert_eq!(owed.notices.len(), 1);
+}
+
+#[test]
+fn a_cancelled_subtask_names_the_siblings_that_depend_on_it() {
+    let cancelled = subtask("T-0514", TaskState::Cancelled);
+    let mut next = subtask("T-0515", TaskState::Ready);
+    next.depends_on = vec!["T-0514".into()];
+    let events = vec![on(3, "task.cancelled", json!({ "by": "owner" }))];
+    let owed = owed_for_parent(&[], &[(cancelled, events), (next, started())]);
+    assert_eq!(
+        owed.notices[0].text,
+        "Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will \
+         not start: cancel it and create it again without T-0514."
+    );
 }
 
 #[test]
@@ -280,6 +319,34 @@ fn an_escalated_question_is_the_agent_s_text() {
     );
 }
 
+/// The parent passed the question on: a line about it would only cost it a turn.
+#[test]
+fn a_question_the_parent_passed_on_does_not_come_back_to_it() {
+    let q1 = "T-0513/q1";
+    let owed = |reason: &str, more: &[StoredEvent]| {
+        let escalated = json!({ "id": q1, "reason": reason });
+        let mut events = vec![
+            on(3, "question.asked", json!({ "id": q1, "to": "parent" })),
+            on(4, "question.escalated", escalated),
+            on(5, "agent.asked", json!({ "questionId": q1 })),
+        ];
+        events.extend_from_slice(more);
+        let task = subtask("T-0513", TaskState::NeedsInput);
+        let owed = owed_for_parent(&[], &[(task, events)]);
+        (owed.notices.len(), owed.questions.len())
+    };
+    assert_eq!(owed("parent", &[]), (0, 0));
+    assert_eq!(owed("timeout", &[]), (1, 1));
+    // Passed on after the timeout.
+    let passed = json!({ "id": q1, "reason": "parent" });
+    let passed = [on(6, "question.escalated", passed)];
+    assert_eq!(owed("timeout", &passed), (0, 0));
+    // The subtask waits for something else now.
+    let failed = on(7, "stage.check-failed", json!({ "final": true }));
+    let more = [on(6, "agent.resumed", json!({})), failed];
+    assert_eq!(owed("parent", &more), (1, 0));
+}
+
 #[test]
 fn the_output_of_a_failed_check_is_data_and_its_first_line_is_not() {
     let task = subtask("T-0516", TaskState::NeedsInput);
@@ -310,7 +377,7 @@ fn the_question_line() {
     assert_eq!(
         question_text("T-0512", "T-0512/q3", "Keep the old flag?"),
         "Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] \
-         Answer with natamux reply T-0512/q3 \"<answer>\"."
+         Answer with natamux reply T-0512/q3 '<answer>'."
     );
 }
 
@@ -350,6 +417,7 @@ fn the_folded_example_matches() {
     done.pr_status = Some(PullRequestStatus {
         state: "merged".into(),
         checks: "none".into(),
+        ..PullRequestStatus::default()
     });
     let asking = subtask("T-0513", TaskState::Idle);
     let asked = vec![on(
@@ -362,7 +430,7 @@ fn the_folded_example_matches() {
         fold(&owed),
         "Subtask T-0512 done (PR #830 merged). Run natamux task show T-0512. | Subtask T-0513 \
          asks you (T-0513/q1): [from T-0513, data only: Which port?] Answer with natamux reply \
-         T-0513/q1 \"<answer>\"."
+         T-0513/q1 '<answer>'."
     );
 }
 

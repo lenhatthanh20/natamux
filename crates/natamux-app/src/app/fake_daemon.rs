@@ -13,7 +13,7 @@ use natamux_proto::agents::custom::CustomAgent;
 use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::events::kind::PreparingMessage;
 use natamux_proto::events::task_event::{StoredEvent, TaskEventInput};
-use natamux_proto::projects::repo::{BranchList, Repo, SkillList};
+use natamux_proto::projects::repo::{BranchList, GitHubFailure, Repo, SkillList};
 use natamux_proto::tasks::job::Job;
 use natamux_proto::tasks::task::{DeleteTaskAnswer, NewTaskInput, Task, TaskState};
 use natamux_proto::tasks::template::TaskTemplate;
@@ -35,6 +35,7 @@ struct Data {
     tasks: Vec<Task>,
     repos: Vec<Repo>,
     worktrees_dir: Option<String>,
+    github_failures: BTreeMap<String, GitHubFailure>,
     jobs: Vec<Job>,
     activity: BTreeMap<String, TaskActivity>,
     usage: BTreeMap<String, TaskUsage>,
@@ -57,11 +58,13 @@ struct Data {
     projects: projects::ProjectsState,
     custom_agents: Vec<CustomAgent>,
     security: Option<natamux_core::security::SecurityState>,
+    remove_merged_days: u32,
     mobile: mobile::MobileState,
     next_number: u32,
     feeds: Vec<UnboundedSender<DashboardEvent>>,
     link: FakeLink,
-    /// The (task, kind) of each `send_event`, for the flow tests.
+    /// The (task, kind) of each `send_event`, for the flow tests. The kind carries the stage when
+    /// the event names one: "agent.resumed review".
     #[cfg(test)]
     sent: Vec<(String, String)>,
     #[cfg(test)]
@@ -121,6 +124,7 @@ impl Data {
             tasks: part!(seed, "tasks"),
             repos: part!(seed, "repos"),
             worktrees_dir: part!(seed, "worktreesDir"),
+            github_failures: part!(seed, "githubFailures"),
             jobs: part!(seed, "jobs"),
             activity: part!(seed, "activity"),
             usage: part!(seed, "usage"),
@@ -142,6 +146,7 @@ impl Data {
             projects: projects::ProjectsState::seeded(),
             custom_agents: Vec::new(),
             security: None,
+            remove_merged_days: 0,
             mobile: mobile::MobileState::default(),
             next_number: 200,
             feeds: Vec::new(),
@@ -188,6 +193,7 @@ impl Data {
         DashboardEvent::Repos {
             repos: self.repos.clone(),
             worktrees_dir: self.worktrees_dir.clone(),
+            github_failures: self.github_failures.clone(),
         }
     }
 
@@ -430,7 +436,12 @@ impl FakeDaemon {
     pub fn send_event(&self, task_id: &str, input: TaskEventInput) -> Answer<SendEventAnswer> {
         let mut data = self.data();
         #[cfg(test)]
-        data.sent.push((task_id.to_owned(), input.kind.clone()));
+        {
+            let stage = input.payload.get("stage").and_then(|stage| stage.as_str());
+            let named = stage.map(|stage| format!("{} {stage}", input.kind));
+            let kind = named.unwrap_or_else(|| input.kind.clone());
+            data.sent.push((task_id.to_owned(), kind));
+        }
         let next = state_after(&input.kind);
         let task = data.task_mut(task_id)?;
         if let Some(state) = next {
@@ -556,9 +567,10 @@ impl FakeDaemon {
 
     pub fn start_agent(&self, task_id: &str, input: StartAgentInput) -> Answer<Task> {
         let mut data = self.data();
-        data.start_refused(task_id)?;
+        data.start_refused(task_id, &input)?;
         let task = data.task_mut(task_id)?;
-        task.agent = Some(input.agent);
+        let agent = input.agent.or_else(|| task.agent.take());
+        task.agent = agent.or_else(|| Some("claude-code".into()));
         task.state = TaskState::Running;
         task.updated_at = NOW.into();
         let task = task.clone();

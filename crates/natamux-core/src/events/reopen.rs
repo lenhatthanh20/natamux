@@ -20,6 +20,15 @@ pub fn sends_back(event: &TaskEvent, step: &Step) -> bool {
             && matches!(step, Step::Stage(stage) if stage.kind == StageKind::Review))
 }
 
+/// `natamux task back`: the parent's agent sends its done subtask back. Done stays final for every
+/// other event. The agent token cannot send this one (`DAEMON_ONLY_EVENT_TYPES`).
+pub fn sends_back_done(position: &StagePosition, event: &TaskEvent) -> bool {
+    position.state == TaskState::Done
+        && event.kind == "stage.reopened"
+        && event.source == "system"
+        && payload_string(event, "by") == Some("parent")
+}
+
 /// The stage to go back to: `to`; for changes asked about an agent stage that waits for you,
 /// that stage; else the last agent stage before the current step. Only stages on the way the
 /// task went count.
@@ -165,7 +174,7 @@ pub fn reopen(
 
 /// The lanes of a group that a send back reopens: the target lane (or every lane, for the group
 /// itself) starts again; the others keep their state while the task is in the group, else count
-/// as done.
+/// as done. One that a cancel ended starts again too: nothing else would ever finish it.
 fn group_lanes(
     group: &StageGroup,
     stage: &str,
@@ -180,9 +189,10 @@ fn group_lanes(
             let lane_state = if lane.id == stage || group.id == stage {
                 state_of(lane)
             } else if here {
-                get(&position.lanes, &lane.id)
-                    .copied()
-                    .unwrap_or(TaskState::Done)
+                match get(&position.lanes, &lane.id) {
+                    Some(TaskState::Cancelled) => entry_state(lane),
+                    kept => kept.copied().unwrap_or(TaskState::Done),
+                }
             } else {
                 TaskState::Done
             };

@@ -9,7 +9,7 @@ use natamux_client::ClientError;
 use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::events::task_event::TaskEventInput;
 use natamux_proto::tasks::task::{NewTaskInput, TemplateTaskInput};
-use natamux_proto::workspaces::changes::ChangeStatus;
+use natamux_proto::workspaces::changes::{ChangeScope, ChangeStatus};
 use natamux_proto::workspaces::workspace::{NewWorkspaceInput, PreparingStep, PushStatus};
 use serde_json::{Value, json};
 use support::{exchange, ok};
@@ -34,6 +34,20 @@ fn reads_projects_with_the_worktrees_folder() {
     let (list, _) = ok("GET /repos", body, |client| client.list_repos());
     assert_eq!(list.repos[0].worktrees_dir.as_deref(), Some("/wt"));
     assert_eq!(list.worktrees_dir.as_deref(), Some("/data/worktrees"));
+    assert!(list.github_failures.is_empty());
+}
+
+#[test]
+fn reads_why_github_could_not_be_read() {
+    let body = r#"{"repos":[],"githubFailures":{"shop":{"error":"HTTP 502","lastGoodAt":"2026-10-22T01:00:00.000Z"},"web":{"error":"HTTP 504"}}}"#;
+    let (list, _) = ok("GET /repos", body, |client| client.list_repos());
+    let failures = &list.github_failures;
+    assert_eq!(failures["shop"].error, "HTTP 502");
+    assert_eq!(
+        failures["shop"].last_good_at.as_deref(),
+        Some("2026-10-22T01:00:00.000Z")
+    );
+    assert_eq!(failures["web"].last_good_at, None);
 }
 
 #[test]
@@ -124,7 +138,7 @@ fn reads_the_terminals_events_changes_and_graph_of_a_task() {
 
     let body = r#"{"changes":[{"path":"a.ts","status":"M","added":1,"removed":0}]}"#;
     let (changes, _) = ok("GET /tasks/T-0009/changes", body, |client| {
-        client.list_changes("T-0009", false)
+        client.list_changes("T-0009", ChangeScope::Uncommitted, false)
     });
     assert_eq!(changes[0].status, ChangeStatus::Modified);
 
@@ -287,7 +301,8 @@ fn starts_an_agent() {
         client.start_agent(
             "T-0009",
             StartAgentInput {
-                agent: "codex".into(),
+                agent: Some("codex".into()),
+                stage: Some("spec".into()),
                 prompt: Some("Go".into()),
                 base: None,
                 branch: Some("ABC-12".into()),
@@ -296,7 +311,7 @@ fn starts_an_agent() {
     });
     assert_eq!(
         sent,
-        json!({"agent": "codex", "prompt": "Go", "branch": "ABC-12"})
+        json!({"agent": "codex", "stage": "spec", "prompt": "Go", "branch": "ABC-12"})
     );
 }
 

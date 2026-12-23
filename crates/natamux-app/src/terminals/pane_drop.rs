@@ -2,6 +2,7 @@
 //! the same task that has not ended takes it and types its quoted path. While the drag is over
 //! it, a 2 px outline in the focus colour shows inside the pane. Files dropped from the OS file
 //! manager carry no task, so any pane that has not ended takes them and types their full paths.
+//! A dragged screenshot thumbnail is copied first (`drag_copy.rs`).
 
 use std::any::Any;
 
@@ -9,6 +10,7 @@ use gpui::{Entity, ExternalPaths, Focusable, Global, Stateful, transparent_black
 use natamux_client::TerminalStatus;
 use ui::prelude::*;
 
+use super::drag_copy::keep_dropped;
 use super::paste_rules::os_drop_text;
 use super::remote_terminal::RemoteTerminal;
 use crate::files::explorer_tree::{DraggedPath, drop_text};
@@ -50,6 +52,7 @@ pub fn with_drop(
     let taker = terminal.clone();
     let os_taker = terminal.clone();
     let accepted = task_id.clone();
+    let os_task = task_id.clone();
     let area = div()
         .absolute()
         .inset_0()
@@ -80,7 +83,9 @@ pub fn with_drop(
             if paths.paths().is_empty() {
                 return;
             }
-            let text = os_drop_text(paths.paths(), cfg!(windows));
+            // Inside the drop handler: macOS deletes a dragged screenshot soon after it.
+            let paths = keep_dropped(paths.paths(), &os_task);
+            let text = os_drop_text(&paths, cfg!(windows));
             os_taker.update(cx, |terminal, cx| terminal.paste_text(&text, cx));
             let focus = os_taker.read(cx).view.focus_handle(cx);
             window.focus(&focus, cx);

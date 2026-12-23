@@ -1,4 +1,5 @@
-//! Checks that a local port is answered by the daemon this app owns, without sending the token.
+//! Checks that a local port is answered by the daemon that owns the app's token, without sending
+//! the token.
 //! Another program can listen on a port the app picked or saved; the token must never reach it.
 
 use std::io::{Read, Write};
@@ -20,7 +21,7 @@ pub fn proof_of(token: &str, nonce: &str) -> String {
 }
 
 /// 32 lowercase hex characters, new for every probe.
-fn new_nonce() -> Option<String> {
+pub fn new_nonce() -> Option<String> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes).ok()?;
     Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
@@ -38,7 +39,13 @@ pub fn check(response: &str, token: &str, nonce: &str) -> bool {
     let (Some(start), Some(end)) = (body.find('{'), body.rfind('}')) else {
         return false;
     };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&body[start..=end]) else {
+    body.get(start..=end)
+        .is_some_and(|json| body_proves(json.as_bytes(), token, nonce))
+}
+
+/// True when the JSON body of `/health` carries the proof for `token` and `nonce`.
+pub fn body_proves(body: &[u8], token: &str, nonce: &str) -> bool {
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(body) else {
         return false;
     };
     json["proof"].as_str() == Some(proof_of(token, nonce).as_str())

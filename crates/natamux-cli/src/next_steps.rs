@@ -12,8 +12,20 @@ pub const START_NEXT: &str =
 
 pub const REPLY_NEXT: &str = "Sent; typed at its next idle.";
 
+/// After `reply --to-owner`.
+pub const PASSED_ON_NEXT: &str =
+    "The subtask gets the answer; do not ask the question again yourself.";
+
 /// `task tell`, after the ids it is queued for.
 pub const QUEUED_NEXT: &str = "Typed at the next idle of its agent.";
+
+/// `task back`.
+pub const BACK_NEXT: &str = "A notice comes when it is done again.";
+
+/// `ids`: who gets the text, such as `T-0002, T-0003`.
+pub fn queued_next(ids: &str) -> String {
+    format!("Queued for {ids}. {QUEUED_NEXT}")
+}
 
 /// `task create --start` with an agent token that may not start a subtask: nothing is made.
 pub const START_REFUSED: &str = "Strict mode does not let this agent start a subtask, so nothing was made. Ask the owner to grant subtask.start, or create without --start.";
@@ -31,13 +43,18 @@ pub fn waits_next(reason: &str) -> String {
     format!("{reason}. It starts by itself then.")
 }
 
-/// What a start waits for, as the answer of the daemon says it.
+/// What a start, or its prompt, waits for, as the answer of the daemon says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartWait {
     /// The setup script of the workspace it made.
     Setup,
     /// `agents.maxRunningAgents`.
     Slot,
+    /// An agent runs in the task already: only the prompt waits, for its next idle.
+    Prompt,
+    /// As `Prompt`, but the agent is new: this start made the workspace, or the picked agent took
+    /// the place of another one. It began with the stage.
+    FirstPrompt,
 }
 
 impl StartWait {
@@ -49,20 +66,33 @@ impl StartWait {
         if says("waitsForSetup") {
             return Some(StartWait::Setup);
         }
-        says("waitsForSlot").then_some(StartWait::Slot)
+        if says("waitsForSlot") {
+            return Some(StartWait::Slot);
+        }
+        if says("queued") && says("started") {
+            return Some(StartWait::FirstPrompt);
+        }
+        says("queued").then_some(StartWait::Prompt)
     }
 
     pub fn next(self, agent: &str, id: &str) -> String {
         let when = match self {
             StartWait::Setup => "the setup script is done",
             StartWait::Slot => "fewer agents work (agents.maxRunningAgents)",
+            StartWait::Prompt => return queued_next(id),
+            StartWait::FirstPrompt => {
+                return format!(
+                    "Started {agent} in the terminal of {id}. Your prompt is typed at its next \
+                     idle."
+                );
+            }
         };
         format!("{agent} starts in the terminal of {id} when {when}.")
     }
 }
 
 /// `--key` gave back a subtask that has a workspace, so an earlier call reached its start.
-pub fn made_before_next(task: &Task, agent: &str) -> String {
+pub fn made_before_next(task: &Task) -> String {
     let (id, state) = (&task.id, task.state.name());
     if task.state == TaskState::Ready && !task.depends_on.is_empty() {
         return format!(
@@ -72,7 +102,7 @@ pub fn made_before_next(task: &Task, agent: &str) -> String {
     }
     format!(
         "{id} was made before with this key and is {state}. If no agent works on it, start one \
-         with natamux agent start {id} --agent {agent}."
+         with natamux agent start {id}."
     )
 }
 
@@ -110,9 +140,9 @@ mod tests {
             ..Task::default()
         };
         assert_eq!(
-            made_before_next(&task, "codex"),
+            made_before_next(&task),
             "T-0002 was made before with this key and is running. If no agent works on it, start \
-             one with natamux agent start T-0002 --agent codex."
+             one with natamux agent start T-0002."
         );
         // A start by hand would be refused: the tasks it depends on hold it.
         let held = Task {
@@ -120,7 +150,7 @@ mod tests {
             depends_on: vec!["T-0001".into()],
             ..task
         };
-        let next = made_before_next(&held, "codex");
+        let next = made_before_next(&held);
         assert!(next.contains("starts by itself"), "{next}");
         assert!(!next.contains("agent start"), "{next}");
     }

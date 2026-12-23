@@ -31,6 +31,7 @@ function setup(d) {
   const { S, api, down } = d, bar = $("#apbar"), pills = $("#bs-to"), why = $("#bs-why");
   const yes = sheetOf($("#ascrim"), $("#as-yes"), $("#as-no"), $("#as-err"), () => "Approve");
   const back = sheetOf($("#bscrim"), $("#bs-yes"), $("#bs-no"), $("#bs-err"), () => "Send back");
+  const reasons = new Map(); // typed Send back reasons, per task and stage, in this page's memory only
   let to = null, draftKey = null;
   const waits = (t) => !!t && t.waits === "approve" && !!t.approve;
   // A short note in the banner spot about the open task; the next poll with no arrival clears it.
@@ -51,7 +52,7 @@ function setup(d) {
     $("#bs-yes").disabled = !!over;
     if (over) back.fail(`The reason is too long: ${over}`); else $("#bs-err").hidden = true;
   }
-  why.addEventListener("input", limit);
+  why.addEventListener("input", () => { reasons.set(draftKey, why.value); limit(); });
 
   function pick(id) {
     to = id;
@@ -59,9 +60,9 @@ function setup(d) {
   }
   function openBack() {
     const t = S.cur, a = t.approve, list = a.backTo || [];
-    // A reason typed for this wait stays; another task or stage starts empty.
-    const key = t.id + "|" + a.stage;
-    if (draftKey !== key) { draftKey = key; why.value = ""; }
+    // A reason typed for this wait stays; another task or stage has its own.
+    draftKey = t.id + "|" + a.stage;
+    why.value = reasons.get(draftKey) || "";
     pills.replaceChildren(...list.map((x) => {
       const b = h("button", "bs-pill", x.name);
       b.type = "button"; b.dataset.to = x.id; b.setAttribute("role", "radio");
@@ -92,9 +93,10 @@ function setup(d) {
     sheet.spin(false);
     if (ep !== S.ep) { sheet.close(); return; }
     if (r.status === 401) { sheet.close(); d.unauth(); return; }
+    if (r.ok) reasons.delete(`${t.id}|${body.stage}`); // sent: not offered again, also when the user left
     if (S.cur !== t || vis !== S.vis) { sheet.close(); return; } // the user left this task meanwhile
     if (r.ok && r.j) {
-      sheet.close(); draftKey = null;
+      sheet.close();
       if (r.j.task) NxTerm.applyRow(t, r.j.task); // state Working at once, and Next waiting when others wait
       Object.assign(t, { approve: null }); S.justSent = true;
       d.done(t); paint(); note(ok);
@@ -127,8 +129,8 @@ function setup(d) {
   }
   // A new task on screen: no sheet of the old one stays.
   const reset = () => { [yes, back].forEach((s) => { if (!s.busy) s.close(); }); paint(); };
-  return { paint, reset };
+  return { paint, note, reset, clear() { reasons.clear(); reset(); } };
 }
 
-window.NxApprove = { setup };
+window.NxApprove = { setup, sheetOf };
 })();

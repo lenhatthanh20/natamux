@@ -5,6 +5,7 @@
 use std::borrow::Borrow;
 use std::collections::HashMap;
 
+use natamux_core::tasks::dependencies::{SLOT_NAME, waited_name};
 use natamux_proto::tasks::task::{Task, TaskState};
 
 use crate::tasks::task_changes::task_of;
@@ -40,15 +41,23 @@ pub fn waits_for_in(
     open: &OpenSubtasks,
 ) -> Vec<String> {
     let mut waits: Vec<String> = task
-        .depends_on
-        .iter()
-        .filter(|id| state_of(id).is_some_and(|state| state != TaskState::Done))
-        .cloned()
+        .held_by()
+        .filter_map(|id| waited_name(id, state_of(id)?))
         .collect();
     if matches!(task.state, TaskState::Ready | TaskState::Draft) {
         waits.extend(open.get(&task.id).into_iter().flatten().cloned());
     }
     waits
+}
+
+/// What a row or a card says after "waits for ": the tasks of `waits_for`, else a free agent slot.
+/// Empty: it waits for nothing.
+pub fn waits_names(task: &Task, waits: &[String]) -> String {
+    if waits.is_empty() && task.waits_for_slot() {
+        SLOT_NAME.to_owned()
+    } else {
+        waits.join(", ")
+    }
 }
 
 #[cfg(test)]
@@ -94,5 +103,44 @@ mod tests {
         );
         assert_eq!(open.get("T-1").map(Vec::len), Some(2));
         assert!(!open.contains_key("T-4"));
+    }
+
+    #[test]
+    fn a_ready_task_waits_for_a_free_slot_when_no_task_holds_it() {
+        let mut held = task("T-1", TaskState::Ready, None, &[]);
+        assert_eq!(waits_names(&held, &[]), "");
+        held.stage = "implement".into();
+        held.workspace = Some("/w".into());
+        held.slot_stages = vec!["implement".into()];
+        assert_eq!(waits_names(&held, &[]), "a free agent slot");
+        assert_eq!(waits_names(&held, &["T-2".into()]), "T-2");
+    }
+
+    #[test]
+    fn names_a_cancelled_dependency_as_cancelled() {
+        let tasks = vec![
+            task("T-1", TaskState::Cancelled, None, &[]),
+            task("T-2", TaskState::Ready, None, &["T-1"]),
+        ];
+        let open = open_subtasks(&tasks);
+        let state_of = |id: &str| tasks.iter().find(|task| task.id == id).map(|t| t.state);
+        let waits = waits_for_in(&tasks[1], state_of, &open);
+        assert_eq!(waits, ["T-1 (was cancelled)"]);
+        assert_eq!(waits, waits_for(&tasks[1], &tasks));
+    }
+
+    #[test]
+    fn a_dependency_that_the_task_started_with_is_not_named() {
+        let mut started = task("T-3", TaskState::Running, None, &["T-1", "T-2"]);
+        started.started_with = vec!["T-1".into()];
+        let tasks = vec![
+            task("T-1", TaskState::Cancelled, None, &[]),
+            task("T-2", TaskState::Running, None, &[]),
+            started,
+        ];
+        let open = open_subtasks(&tasks);
+        let state_of = |id: &str| tasks.iter().find(|task| task.id == id).map(|t| t.state);
+        assert_eq!(waits_for_in(&tasks[2], state_of, &open), ["T-2"]);
+        assert_eq!(waits_for(&tasks[2], &tasks), ["T-2"]);
     }
 }

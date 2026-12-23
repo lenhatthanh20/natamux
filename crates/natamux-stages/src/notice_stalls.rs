@@ -14,7 +14,9 @@ use serde_json::Value;
 
 use crate::actions::lane_state;
 use crate::ci::stages_waiting_for_ci;
+use crate::data_frame::data_frame;
 use crate::notice_delivery::Lines;
+use crate::notice_pieces::cut;
 use crate::notices::{Owed, Piece, open_questions};
 
 /// Background or scheduled work holds a notice for at most this long.
@@ -102,10 +104,15 @@ fn stall_text(
     match task.state {
         TaskState::Idle => {
             let minutes = idle_minutes(events, clock, settings.idle_minutes?)?;
+            let line = turn_event(events).and_then(|stored| stored.event.last_message());
+            let said = line.map_or(String::new(), |line| {
+                let quote = data_frame(id, &cut(line));
+                format!(" Last line: {quote}.")
+            });
             Some(format!(
                 "Subtask {id} ended its turn {minutes} min ago at {stage} without natamux done \
-                 (not confirmed as stalled). Run natamux task show {id}, then tell it what to do \
-                 with natamux task tell {id} \"<text>\"."
+                 (not confirmed as stalled).{said} Run natamux task show {id}, then tell it what \
+                 to do with natamux task tell {id} '<text>'."
             ))
         }
         TaskState::Review if settings.review => Some(format!(
@@ -116,7 +123,7 @@ fn stall_text(
             let minutes = quiet_minutes(task, events, clock, settings.quiet_minutes?)?;
             Some(format!(
                 "Subtask {id} is quiet for {minutes} min at {stage} (not confirmed as stuck). Run \
-                 natamux task show {id}. It reads natamux task tell {id} \"<text>\" at its next \
+                 natamux task show {id}. It reads natamux task tell {id} '<text>' at its next \
                  idle."
             ))
         }

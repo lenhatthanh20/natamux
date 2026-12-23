@@ -116,8 +116,29 @@ pub fn image_type_of(path: &str) -> Option<&'static str> {
         .map(|(_, mime)| *mime)
 }
 
-/// Which side of a changed file (an image, or the blame of a text) to read: the last commit or
-/// the working tree.
+/// What the Changes tab compares the working tree with (`?scope=` of the change routes).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ChangeScope {
+    /// The last commit.
+    #[default]
+    Uncommitted,
+    /// The commit where the branch left its base: the work of the whole branch.
+    Branch,
+}
+
+impl ChangeScope {
+    pub const ALL: [ChangeScope; 2] = [Self::Uncommitted, Self::Branch];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Uncommitted => "uncommitted",
+            Self::Branch => "branch",
+        }
+    }
+}
+
+/// Which side of a changed file (an image, or the blame of a text) to read: the commit its scope
+/// compares with, or the working tree.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ImageSide {
     Original,
@@ -198,6 +219,9 @@ pub struct FileDiff {
     pub binary: bool,
     #[serde(default)]
     pub too_large: bool,
+    /// Stands for the content of the file in the working tree, for the viewed marks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_id: Option<String>,
 }
 
 /// The body of `POST /tasks/:id/commit`: the message, trimmed, 1 to `MAX_COMMIT_MESSAGE`.

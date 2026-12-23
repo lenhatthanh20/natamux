@@ -7,8 +7,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { CHANGE_FILES, changesChecks, changesRoute } from "./mobile-shots-changes.mjs";
 import { NEW_FILES, newTaskChecks, newTaskRoute, withMade } from "./mobile-shots-newtask.mjs";
+import { PUSH_FILES, pushChecks, pushRoute } from "./mobile-shots-push.mjs";
 import { QUESTION_FILES, questionChecks, questionRoute } from "./mobile-shots-questions.mjs";
+import { STOP_FILES, stopChecks, stopRoute } from "./mobile-shots-stop.mjs";
 import { themeChecks } from "./mobile-shots-theme.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -19,7 +22,7 @@ const { chromium } = createRequire(path.join(process.env.PLAYWRIGHT_DIR || root,
 
 /* ---------- fixture server: the page files, and fixture answers for the mobile routes ---------- */
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; "
-  + "manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+  + "worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"], "/app.css": ["app.css", "text/css; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"], "/term.js": ["term.js", "text/javascript; charset=utf-8"],
@@ -29,12 +32,14 @@ const FILES = {
   "/approve.js": ["approve.js", "text/javascript; charset=utf-8"],
   "/prompt.js": ["prompt.js", "text/javascript; charset=utf-8"],
   "/banner.js": ["banner.js", "text/javascript; charset=utf-8"],
+  "/ended.js": ["ended.js", "text/javascript; charset=utf-8"],
+  "/pr.js": ["pr.js", "text/javascript; charset=utf-8"],
   "/theme.js": ["theme.js", "text/javascript; charset=utf-8"],
   "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.png": ["icon.png", "image/png"],
   ...Object.fromEntries(["Regular", "Bold", "Italic", "BoldItalic"].map((face) => [`/lilex-${face.toLowerCase()}.ttf`,
     [`../../../../natamux-app/assets/fonts/lilex/Lilex-${face}.ttf`, "font/ttf"]])),
-  ...NEW_FILES, ...QUESTION_FILES,
+  ...NEW_FILES, ...QUESTION_FILES, ...CHANGE_FILES, ...STOP_FILES, ...PUSH_FILES,
 };
 const SCREENS = { "T-0412": "claude-menu", "T-0431": "claude-cursor", "T-0388": "yn" };
 const XSS = "<img src=x onerror=alert(1)>";
@@ -56,6 +61,11 @@ let stageFail = null, stageGate = null, approved = false, approveDetail = APPROV
 // The agent's summary the task answer gets (T-0505); null: the fixture as it is.
 const SUMMARY = "Added the export button and its tests. Found that big files time out. Left the docs page.";
 let detailSummary = null;
+// The state and the question id the task answer gets; null: the fixture as it is.
+let detailState = null, detailQuestion = null;
+// The pull request the task answer gets; null: the fixture as it is.
+const PR = { number: 851, url: "https://github.com/o/r/pull/851", state: "open", checks: "failing" };
+let detailPr = null;
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), "utf8");
 // Terminals: the list of a task (terms(id), else one agent in terminal 1), a screen per terminal
 // (text, lines, or { lines, cursor, cols, rows, alt }), and every screen read with its query.
@@ -155,6 +165,9 @@ const server = http.createServer(async (req, res) => {
     replies.push({ id: parts[1], ...JSON.parse(await readBody(req)) });
     return json(200, { ok: true });
   }
+  if (changesRoute(req, parts, { json })) return;
+  if (await pushRoute(req, parts, { json, readBody })) return;
+  if (await stopRoute(req, parts, { json, readBody })) return;
   if (await questionRoute(req, parts, { json, readBody })) return;
   if (await newTaskRoute(req, url, parts, { json, readBody, fixture })) return;
   const list = () => {
@@ -190,6 +203,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (task.waits === "approve" && approveDetail) task.approve = approveDetail;
     if (detailSummary) task.summary = detailSummary;
+    if (detailState) task.state = detailState;
+    if (detailQuestion) task.question = detailQuestion;
+    if (detailPr) task.pr = detailPr;
     if (extraFile) task.files = [...(task.files || []), { name: extraFile, size: 10, modifiedAt: "2026-12-14T09:12:00Z" }];
     task.terminals = (terms && terms(id)) || task.terminals
       || [tm("1", String(task.stage || "").toLowerCase(), task.group || "idle")];
@@ -283,15 +299,20 @@ const STATES = {
     await STATES.task(page);
     await page.waitForSelector("#t-summary:not([hidden])");
   },
+  async pr(page) {
+    detailPr = PR;
+    await STATES.task(page);
+    await page.waitForSelector("#t-pr:not([hidden])");
+  },
 };
 async function inState(name, opts, fn) {
-  mode = "list"; clock = Date.now(); detailSummary = null;
+  mode = "list"; clock = Date.now(); detailSummary = null; detailPr = null;
   await withPage({ ...opts, paired: name !== "pairing" }, async (page) => {
     await STATES[name](page);
     await settle(page, opts.settle ?? 900);
     await fn(page);
   });
-  mode = "list"; detailSummary = null;
+  mode = "list"; detailSummary = null; detailPr = null;
 }
 
 /* ---------- shots ---------- */
@@ -319,6 +340,24 @@ for (const name of ["task", "summary"]) {
     check("-", name === "task" ? "no summary: the line is hidden" : "summary shows above the tabs", ok, JSON.stringify(m));
   });
 }
+
+/* ---------- the pull request chip of the open task ---------- */
+await inState("pr", {}, async (page) => {
+  const chip = () => page.evaluate(() => {
+    const a = document.querySelector("#t-pr"), seg = document.querySelector("[data-view=task] .seg");
+    return { text: a.textContent, href: a.getAttribute("href"), target: a.target,
+      above: a.getBoundingClientRect().bottom <= seg.getBoundingClientRect().top };
+  });
+  const got = await chip();
+  check("-", "the open task links to its pull request, above the tabs",
+    got.text === "PR #851, checks failed" && got.href === PR.url && got.target === "_blank" && got.above, JSON.stringify(got));
+  detailPr = { ...PR, url: "javascript:alert(1)", checks: "passing" };
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(() => /passed/.test(document.querySelector("#t-pr").textContent), null, { timeout: 6000 }).catch(() => {});
+  const bad = await chip();
+  check("-", "new checks show on the next read; an address that is not https is no link",
+    bad.text === "PR #851, checks passed" && bad.href === null, JSON.stringify(bad));
+});
 
 /* ---------- 17: the Layout table of the spec, within 2 px ---------- */
 // [selector, x, y, w, h]; null skips a value (widths that follow the text depend on the font).
@@ -467,7 +506,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title, file name and summary show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 16 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
+    && m.imgs === 0 && m.scripts === 21 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
     && m.summary === "<b>x</b> done." && m.bolds === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
@@ -1150,7 +1189,7 @@ await inState("list", {}, async (page) => {
   patchList = null;
 });
 
-/* ---------- the open task leaves the list: the phone leaves it and clears the reply ---------- */
+/* ---------- the open task leaves the list without being finished: the phone goes back to the list ---------- */
 for (const [name, patch] of [["an empty list", (all) => { all.tasks = []; return all; }],
   ["a list with other tasks", (all) => { all.tasks = all.tasks.filter((t) => t.id !== "T-0412"); return all; }]]) {
   await inState("list", {}, async (page) => {
@@ -1164,7 +1203,7 @@ for (const [name, patch] of [["an empty list", (all) => { all.tasks = []; return
       pos: document.querySelector("[data-view=task]").dataset.pos, draft: document.querySelector("#reply").value,
       readOnly: document.querySelector("#reply").readOnly, row: !!document.querySelector('li[data-id="T-0412"]'),
     }));
-    check("-", `a task that ends while open leaves the task page and clears the reply: ${name}`,
+    check("-", `a task that is gone and not finished leaves the task page and empties the field: ${name}`,
       seen.pos !== "front" && seen.draft === "" && !seen.readOnly && !seen.row, JSON.stringify(seen));
     patchList = null;
   });
@@ -1190,6 +1229,139 @@ await inState("list", {}, async (page) => {
   check("-", "opening another task and resizing after the open task ended with unseen lines works", pos === "front", pos);
   patchList = null; screenTail = "";
 });
+
+/* ---------- the open task finishes: its view stays, with the word, the summary and the typed text ---------- */
+for (const [state, word] of [["done", "Done"], ["cancelled", "Cancelled"]]) {
+  await inState("list", {}, async (page) => {
+    await page.click('li[data-id="T-0412"] .row');
+    await page.waitForSelector(".ln-q");
+    await page.fill("#reply", "half a draft");
+    detailState = state; detailSummary = SUMMARY;
+    patchList = (all) => { all.tasks = all.tasks.filter((t) => t.id !== "T-0412"); return all; };
+    await repoll(page);
+    await page.waitForFunction((w) => document.querySelector("#t-meta").textContent.includes(w), word, { timeout: 4000 }).catch(() => {});
+    await settle(page, 400);
+    const seen = await page.evaluate(() => ({
+      pos: document.querySelector("[data-view=task]").dataset.pos, meta: document.querySelector("#t-meta").textContent,
+      summary: document.querySelector("#t-summary").textContent, draft: document.querySelector("#reply").value,
+      readOnly: document.querySelector("#reply").readOnly, off: document.querySelector("#send").disabled,
+      note: document.querySelector("#note").textContent, chips: document.querySelectorAll("#chips [data-q]").length,
+      lines: document.querySelectorAll("#lines .ln").length,
+    }));
+    check("-", `a task that is ${state} while open keeps its view with ${word}, the summary and the typed text`,
+      seen.pos === "front" && seen.meta.includes(word) && seen.summary === SUMMARY && seen.draft === "half a draft"
+      && seen.readOnly && seen.off && seen.chips === 0 && seen.lines > 0
+      && seen.note === `This task is ${state}. Nothing can be sent.`, JSON.stringify(seen));
+    await page.click("#back-task");
+    await front(page, "list");
+    patchList = null; detailState = null;
+  });
+}
+patchList = null; detailState = null;
+
+/* ---------- the shells of a finished task close before the list drops it: nothing on screen goes ---------- */
+await inState("list", {}, async (page) => {
+  await page.click('li[data-id="T-0412"] .row');
+  await page.waitForSelector(".ln-q");
+  await page.fill("#reply", "half a draft");
+  detailState = "done"; detailSummary = SUMMARY; terms = () => []; // the screen read answers 404
+  let release;
+  const held = detailGate = { p: new Promise((ok) => { release = ok; }) };
+  for (let n = 0; n < 80 && !held.hit; n++) await settle(page, 100); // until the server has a task read
+  await settle(page, 3600); // one screen poll passes with no shell and no task answer
+  const early = await page.evaluate(() => document.querySelectorAll("#lines .ln").length);
+  release();
+  await page.waitForFunction(() => document.querySelector("#t-meta").textContent.includes("Done"), null, { timeout: 4000 }).catch(() => {});
+  await settle(page, 3600); // another screen poll, and a list answer that still has the task
+  const seen = await page.evaluate(() => ({
+    meta: document.querySelector("#t-meta").textContent, summary: document.querySelector("#t-summary").textContent,
+    draft: document.querySelector("#reply").value, hold: !document.querySelector("#hold").hidden,
+    pills: !document.querySelector("#tpick").hidden, lines: document.querySelectorAll("#lines .ln").length,
+  }));
+  check("-", "a task whose shells close before the list drops it keeps its lines, Done, the summary and the typed text",
+    held.hit && early > 0 && seen.lines > 0 && seen.meta.includes("Done") && seen.summary === SUMMARY
+    && seen.draft === "half a draft" && !seen.hold && !seen.pills, JSON.stringify({ early, seen }));
+});
+terms = null; detailState = null; detailGate = null;
+
+/* ---------- each task keeps its unsent reply while the page lives ---------- */
+const openTaskRow = async (page, id) => {
+  await page.click(`li[data-id="${id}"] .row`);
+  await front(page, "task");
+  await settle(page, 800);
+};
+const backToList = async (page) => {
+  await page.click("#back-task");
+  await front(page, "list");
+  await settle(page, 700);
+};
+await inState("list", {}, async (page) => {
+  const val = () => page.evaluate(() => document.querySelector("#reply").value);
+  await openTaskRow(page, "T-0412");
+  await page.fill("#reply", "for the first");
+  await backToList(page);
+  await openTaskRow(page, "T-0431");
+  const other = await val();
+  await page.fill("#reply", "for the second");
+  await backToList(page);
+  await openTaskRow(page, "T-0412");
+  const first = await val();
+  await backToList(page);
+  await openTaskRow(page, "T-0431");
+  const second = await val();
+  check("-", "a half-typed reply stays with its task across a tap on another task",
+    other === "" && first === "for the first" && second === "for the second", JSON.stringify({ other, first, second }));
+});
+
+/* ---------- one tap sends a kept reply while nothing in the reply row has the focus ---------- */
+// A real press and release at one point: page.click after a fill hides a row that moves in between.
+// It gives how far the middle of Send moved during the press; its top moves with the press effect.
+const tapSend = async (page) => {
+  const middle = async () => { const b = await page.locator("#send").boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const at = await middle();
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await settle(page, 100);
+  const during = await middle();
+  await page.mouse.up();
+  return Math.abs(during.y - at.y);
+};
+await inState("list", {}, async (page) => {
+  await openTaskRow(page, "T-0412");
+  await page.fill("#reply", "one tap");
+  await backToList(page);
+  replies.length = 0;
+  await openTaskRow(page, "T-0412");
+  const focused = await page.evaluate(() => !!document.activeElement.closest(".comp-row"));
+  const moved = await tapSend(page);
+  await page.waitForFunction(() => document.querySelector("#reply").value === "", null, { timeout: 4000 }).catch(() => {});
+  check("-", "one tap on Send sends a kept reply once, and the row does not move during the press",
+    !focused && moved < 1 && replies.length === 1 && replies[0].text === "one tap", JSON.stringify({ focused, moved, replies }));
+});
+
+/* ---------- a kept reply is not offered as the answer of a newer question ---------- */
+await inState("list", {}, async (page) => {
+  const look = () => page.evaluate(() => ({
+    v: document.querySelector("#reply").value, off: document.querySelector("#send").disabled,
+    hold: document.querySelector("#hold").hidden ? "" : document.querySelector("#hold-t").textContent,
+  }));
+  detailQuestion = "q1";
+  await openTaskRow(page, "T-0412");
+  await page.fill("#reply", "my answer");
+  await backToList(page);
+  detailQuestion = "q2";
+  replies.length = 0;
+  await openTaskRow(page, "T-0412");
+  const held = await look();
+  await page.click("#hold-go");
+  await settle(page, 300);
+  const used = await look();
+  check("-", "a kept reply for an older question shows with Send off until the user takes it",
+    held.v === "my answer" && held.off && held.hold === "The question changed." && used.v === "my answer" && !used.off
+    && used.hold === "" && replies.length === 0, JSON.stringify({ held, used, replies }));
+  detailQuestion = null;
+});
+detailQuestion = null;
 
 /* ---------- the new-lines button stays off the question while the draft grows and shrinks ---------- */
 await inState("list", {}, async (page) => {
@@ -1831,6 +2003,61 @@ await inState("task", {}, async (page) => {
     && sent && sent.text === "draft text" && sent.terminal === "1", JSON.stringify({ held, none, sent }));
 });
 
+/* ---------- terminals: a new question of an agent on no stage holds the text typed before it ---------- */
+const byHand = (group, wait = null) => ({ ...tm("2", null, group), agent: "claude", wait });
+terms = () => [tm("1", "implement"), byHand("idle")];
+termScreens = { 1: "first terminal\n$ ", 2: "second terminal\n$ " };
+await inState("list", {}, async (page) => {
+  const look = () => page.evaluate(() => ({
+    v: document.querySelector("#reply").value, off: document.querySelector("#send").disabled,
+    hold: document.querySelector("#hold").hidden ? "" : document.querySelector("#hold-t").textContent,
+  }));
+  const holds = async (text) => {
+    await repoll(page);
+    await page.waitForFunction((t) => !document.querySelector("#hold").hidden && document.querySelector("#hold-t").textContent === t,
+      text, { timeout: 8000 }).catch(() => {});
+    return look();
+  };
+  const isHeld = (x, text) => x.v === text && x.off && x.hold === "The question changed.";
+  const emptied = () => page.waitForFunction(() => document.querySelector("#reply").value === "", null, { timeout: 4000 }).catch(() => {});
+  await openTaskRow(page, "T-0412");
+  await pickTerm(page, "2", "second terminal");
+  await page.fill("#reply", "my old text");
+  replies.length = 0;
+  terms = () => [tm("1", "implement"), byHand("needs-you", 7)];
+  const first = await holds("The question changed.");
+  await page.click("#hold-go");
+  await settle(page, 300);
+  const used = await look();
+  terms = () => [tm("1", "implement"), byHand("needs-you", 8)]; // answered on the Mac, then it asked again
+  const again = await holds("The question changed.");
+  await page.click("#hold-go");
+  await settle(page, 300);
+  const none = replies.length === 0;
+  await tapSend(page);
+  await emptied();
+  const sent = [...replies];
+  check("-", "an agent on no stage: each new question holds the older text; the reply names no question",
+    isHeld(first, "my old text") && !used.off && used.hold === "" && isHeld(again, "my old text") && none
+    && sent.length === 1 && sent[0].text === "my old text" && sent[0].terminal === "2" && !("question" in sent[0]),
+    JSON.stringify({ first, used, again, none, sent }));
+  await settle(page, 1200); // Send is ready again
+  await page.fill("#reply", "move me");
+  detailQuestion = "q1";
+  // It closed; the terminal now on screen waits too. Terminal 3 stays open: with a single terminal the page
+  // uses the state of the task, which is Working after the reply above, and no question would hold the text.
+  terms = () => [tm("1", "implement", "needs-you"), tm("3", null)];
+  const closed = await holds("Terminal 2 closed on the Mac.");
+  const meta = await page.evaluate(() => document.querySelector("#t-meta").textContent);
+  replies.length = 0;
+  await page.click("#hold-go");
+  await emptied();
+  check("-", "Send to <terminal> after a close sends with one tap, also when that terminal asks",
+    closed.hold === "Terminal 2 closed on the Mac." && /Waiting/.test(meta) && replies.length === 1
+    && replies[0].text === "move me" && replies[0].terminal === "1", JSON.stringify({ closed, meta, replies }));
+});
+detailQuestion = null;
+
 /* ---------- terminals: names and screen text of the Mac show as text; a bad colour is dropped ---------- */
 terms = () => [tm("1", XSS, "idle", XSS), tm("2", null)];
 termScreens = { 1: [[{ t: XSS, fg: "red;background:url(/x)" }, { t: " ok", fg: "#00ff00", bg: 300 }]] };
@@ -2334,7 +2561,10 @@ terms = null; termScreens = {};
 
 await newTaskChecks({ inState, check, settle, OUT });
 await themeChecks({ inState, check, settle, OUT, setPatch: (f) => { patchList = f; } });
+await pushChecks({ inState, check, settle, OUT });
 await questionChecks({ inState, check, settle, OUT, setPatch: (f) => { patchList = f; } });
+await changesChecks({ inState, check, settle, OUT });
+await stopChecks({ inState, check, settle, OUT, setTerminals: (f, screens) => { terms = f; termScreens = screens; } });
 // T-0498: the phone never sets the shell's size, so no read of the whole run names one.
 check("-", "no screen read carries cols=, rows= or fit=", screenReads.length > 0 && !sizedReads.length,
   sizedReads.slice(0, 3).join(" "));

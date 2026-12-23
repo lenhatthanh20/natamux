@@ -43,7 +43,12 @@ impl DashboardData {
             DashboardEvent::Repos {
                 repos,
                 worktrees_dir,
-            } => self.repos != *repos || self.worktrees_dir != *worktrees_dir,
+                github_failures,
+            } => {
+                self.repos != *repos
+                    || self.worktrees_dir != *worktrees_dir
+                    || self.github_failures != *github_failures
+            }
             DashboardEvent::Jobs(jobs) => self.jobs != *jobs,
             DashboardEvent::Activity(activity) => self.activity != *activity,
             DashboardEvent::ActivityOf { task_id, activity } => match self.activity.get(task_id) {
@@ -81,7 +86,21 @@ impl DashboardData {
                 }
                 &[Part::Tasks, Part::Terminals, Part::Events]
             }
-            DashboardEvent::Repos { .. } => &[Part::Repos],
+            // The followers of the projects read settings again; a failed check is not for them.
+            DashboardEvent::Repos {
+                repos,
+                worktrees_dir,
+                github_failures,
+            } => {
+                if self.github_failures != *github_failures {
+                    self.gens.bump(Part::GitHub);
+                }
+                if self.repos != *repos || self.worktrees_dir != *worktrees_dir {
+                    &[Part::Repos]
+                } else {
+                    &[]
+                }
+            }
             DashboardEvent::Jobs(_) => &[Part::Jobs],
             DashboardEvent::Activity(_) | DashboardEvent::ActivityOf { .. } => &[Part::Activity],
             DashboardEvent::Usage(_) | DashboardEvent::UsageOf { .. } => &[Part::Usage],
@@ -221,11 +240,18 @@ mod tests {
         // An answer, a hidden, a shown or a forgotten task: no follower was told.
         data.merge_task(task("T-3", TaskState::Ready, "c"));
         assert_eq!(data.tasks_news(&one("T-2", "b")), Some(None));
-        // The same task from the feed changes nothing and tells nobody: the answer stays untold.
-        let same = task("T-3", TaskState::Ready, "c");
-        data.apply(DashboardEvent::TaskChanged(Box::new(same)));
-        assert_eq!(data.tasks_news(&one("T-2", "b")), Some(None));
+        // The same task from the feed changes nothing, but it tells the answer.
+        let same = DashboardEvent::TaskChanged(Box::new(task("T-3", TaskState::Ready, "c")));
+        assert_eq!(data.tasks_news(&same), Some(None));
+        data.apply(same);
+        assert_eq!(data.tasks_news(&one("T-2", "b")), Some(Some("T-2".into())));
         data.apply(one("T-2", "b"));
+        // An equal whole list tells an answer too.
+        data.merge_task(task("T-3", TaskState::Running, "d"));
+        let held = data.tasks.iter().map(|task| (**task).clone()).collect();
+        let same = DashboardEvent::Tasks(held);
+        assert!(!data.changes(&same));
+        data.apply(same);
         assert_eq!(data.tasks_news(&one("T-2", "c")), Some(Some("T-2".into())));
         data.hide_task("T-3");
         assert_eq!(data.tasks_news(&one("T-2", "c")), Some(None));

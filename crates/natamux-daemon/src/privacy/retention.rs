@@ -1,11 +1,11 @@
 //! Retention (`data.retentionDays`): at start and every 24 h, finished tasks older than N days go
 //! through the normal delete, without force. A task with uncommitted changes, or with commits
-//! that only its branch holds, is skipped and logged `refused`, so retention never loses work.
-//! 0 (the default) deletes nothing.
+//! that only its branch holds, is skipped and logged `refused`, so retention loses no work that
+//! git knows of. Files that git ignores, such as an edited `.env`, are not checked: they go with
+//! the worktree. 0 (the default) deletes nothing.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use natamux_core::js::parse_iso_millis;
 use natamux_core::security::data_in;
@@ -16,7 +16,6 @@ use crate::http::server::AppState;
 use crate::privacy::audit;
 
 const DAY_MS: i64 = 86_400_000;
-const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RetentionReport {
@@ -68,8 +67,9 @@ fn tips_of(state: &AppState, task: &Task) -> Option<(PathBuf, Vec<String>)> {
 }
 
 /// True when the delete would drop commits no other branch, remote branch or tag holds. A git
-/// error proves nothing, so it counts as true.
-pub fn has_unique_commits(state: &AppState, task: &Task) -> bool {
+/// error proves nothing, so it counts as true. `safe`: a commit that is kept elsewhere, with all
+/// before it.
+pub fn has_unique_commits(state: &AppState, task: &Task, safe: Option<&str>) -> bool {
     let Some((cwd, tips)) = tips_of(state, task) else {
         return false;
     };
@@ -93,11 +93,12 @@ pub fn has_unique_commits(state: &AppState, task: &Task) -> bool {
     // `--remotes` the pattern is matched without `refs/remotes/`.
     args.push("--branches");
     args.extend(["--exclude=*/natamux-ci/*", "--remotes", "--tags"]);
+    args.extend(safe);
     !git(&cwd, &args, None, &[]).is_ok_and(|count| count.trim() == "0")
 }
 
 fn delete_one(state: &AppState, task: &Task) -> bool {
-    if has_unique_commits(state, task) {
+    if has_unique_commits(state, task, None) {
         return false;
     }
     let deleted = state.workspaces.delete_task_and_workspace(&task.id, false);
@@ -137,7 +138,7 @@ pub fn run_once(state: &AppState, days: u32, now_ms: i64) -> RetentionReport {
     report
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .ok()
@@ -145,31 +146,16 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
-/// Runs now and every 24 h while the daemon lives. The days are read again each time, so a
-/// change of the setting applies at the next run.
-pub fn start(state: &Arc<AppState>) {
-    let state = Arc::downgrade(state);
-    let spawned = std::thread::Builder::new()
-        .name("retention".into())
-        .spawn(move || {
-            loop {
-                let Some(state) = state.upgrade() else {
-                    return;
-                };
-                let days = data_in(&state.data_dir).retention_days;
-                let report = run_once(&state, days, now_ms());
-                if !report.deleted.is_empty() || !report.refused.is_empty() {
-                    eprintln!(
-                        "Retention deleted {} finished tasks and kept {} with work in them.",
-                        report.deleted.len(),
-                        report.refused.len()
-                    );
-                }
-                drop(state);
-                std::thread::sleep(EVERY);
-            }
-        });
-    if let Err(error) = spawned {
-        eprintln!("Retention does not run: {error}");
+/// The run of the day. It reads the days again each time, so a change of the setting applies at the
+/// next run.
+pub(crate) fn run_daily(state: &AppState) {
+    let days = data_in(&state.data_dir).retention_days;
+    let report = run_once(state, days, now_ms());
+    if !report.deleted.is_empty() || !report.refused.is_empty() {
+        eprintln!(
+            "Retention deleted {} finished tasks and kept {} with work in them.",
+            report.deleted.len(),
+            report.refused.len()
+        );
     }
 }

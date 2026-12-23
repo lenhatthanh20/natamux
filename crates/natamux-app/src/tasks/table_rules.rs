@@ -4,6 +4,7 @@
 
 use std::borrow::Borrow;
 
+use natamux_core::tasks::dependencies::waited_name;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::workspaces::workspace::DiffStat;
 
@@ -12,20 +13,19 @@ use super::task_rules::{AgentAction, TaskAction, actions_for, agent_action};
 
 #[path = "table_waits.rs"]
 mod waits;
-pub use waits::{OpenSubtasks, open_subtasks, waits_for_in};
+pub use waits::{OpenSubtasks, open_subtasks, waits_for_in, waits_names};
 
-/// The tasks this task waits for: the ones it depends on that are not done, and its open
+/// The tasks this task waits for: the ones of `Task::held_by` that are not done, and its open
 /// subtasks while no stage has started yet. A task that does not exist is not waited for.
+/// A cancelled dependency is named as such (`waited_name`).
 pub fn waits_for<T: Borrow<Task>>(task: &Task, tasks: &[T]) -> Vec<String> {
     let state_of = |id: &str| {
         let held = tasks.iter().map(task_of).find(|other| other.id == id);
         held.map(|other| other.state)
     };
     let mut waits: Vec<String> = task
-        .depends_on
-        .iter()
-        .filter(|id| state_of(id).is_some_and(|state| state != TaskState::Done))
-        .cloned()
+        .held_by()
+        .filter_map(|id| waited_name(id, state_of(id)?))
         .collect();
     if matches!(task.state, TaskState::Ready | TaskState::Draft) {
         waits.extend(
@@ -64,36 +64,19 @@ pub enum ChecksTone {
     None,
 }
 
-/// "open, checks fail", or None when GitHub was not asked yet.
-pub fn pull_request_summary(task: &Task) -> Option<String> {
-    let status = task.pull_request_status()?;
-    let checks = match status.checks.as_str() {
-        "passing" => Some("checks pass"),
-        "failing" => Some("checks fail"),
-        "pending" => Some("checks running"),
-        _ => None,
-    };
-    Some(match checks {
-        Some(checks) => format!("{}, {checks}", status.state),
-        None => status.state,
-    })
-}
-
-/// The text after the pull request number in the PR cell, and its tone: the state alone when
-/// there are no checks. None when GitHub was not asked yet.
+/// The text after the pull request number in the PR cell ("open, checks fail"), and its tone: red
+/// also for a conflict, amber for requested changes. None when GitHub was not asked yet.
 pub fn pull_request_cell(task: &Task) -> Option<(String, ChecksTone)> {
-    let status = task.pull_request_status()?;
+    let status = task.pr_status.as_ref()?;
     let tone = match status.checks.as_str() {
-        "passing" => ChecksTone::Passing,
         "failing" => ChecksTone::Failing,
+        _ if status.conflicts() => ChecksTone::Failing,
+        _ if status.changes_requested() => ChecksTone::Pending,
+        "passing" => ChecksTone::Passing,
         "pending" => ChecksTone::Pending,
         _ => ChecksTone::None,
     };
-    let text = match tone {
-        ChecksTone::None => status.state,
-        _ => pull_request_summary(task)?,
-    };
-    Some((text, tone))
+    Some((status.summary(), tone))
 }
 
 /// 950, 12.3K, 610K, 1.2M.
@@ -270,7 +253,6 @@ pub fn type_ahead_target(labels: &[&str], typed: &str, from: usize) -> Option<us
 
 #[cfg(test)]
 mod tests {
-
     use super::*;
     use natamux_proto::tasks::task::PullRequestStatus;
 
@@ -323,16 +305,12 @@ mod tests {
     #[test]
     fn says_the_pull_request_state_and_its_checks() {
         let mut task = make("T-1", TaskState::Review);
-        assert_eq!(pull_request_summary(&task), None);
         assert_eq!(pull_request_cell(&task), None);
         task.pr_status = Some(PullRequestStatus {
             state: "open".into(),
             checks: "failing".into(),
+            ..PullRequestStatus::default()
         });
-        assert_eq!(
-            pull_request_summary(&task).as_deref(),
-            Some("open, checks fail")
-        );
         assert_eq!(
             pull_request_cell(&task),
             Some(("open, checks fail".into(), ChecksTone::Failing))
@@ -340,12 +318,32 @@ mod tests {
         task.pr_status = Some(PullRequestStatus {
             state: "merged".into(),
             checks: "none".into(),
+            ..PullRequestStatus::default()
         });
-        assert_eq!(pull_request_summary(&task).as_deref(), Some("merged"));
         assert_eq!(
             pull_request_cell(&task),
             Some(("merged".into(), ChecksTone::None))
         );
+    }
+
+    #[test]
+    fn colours_a_conflict_red_and_requested_changes_amber() {
+        let tone = |mergeable: Option<&str>, review: Option<&str>| {
+            let mut task = make("T-1", TaskState::Ready);
+            task.pr_status = Some(PullRequestStatus {
+                state: "open".into(),
+                checks: "passing".into(),
+                mergeable: mergeable.map(Into::into),
+                review: review.map(Into::into),
+                head: None,
+            });
+            pull_request_cell(&task).map(|(_, tone)| tone)
+        };
+        let conflict = Some("conflicting");
+        assert_eq!(tone(conflict, None), Some(ChecksTone::Failing));
+        let asked = Some("changes-requested");
+        assert_eq!(tone(None, asked), Some(ChecksTone::Pending));
+        assert_eq!(tone(None, None), Some(ChecksTone::Passing));
     }
 
     #[test]

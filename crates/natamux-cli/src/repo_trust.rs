@@ -149,7 +149,8 @@ fn describe(repo: &str, task: Option<&str>, view: &RepoTrustView) -> String {
         text.push_str(&indented(&each.text));
     }
     for each in &view.setup {
-        text.push_str(&format!("\nSetup script {}\n", visible_text(&each.file)));
+        let kind = each.kind();
+        text.push_str(&format!("\n{kind} {}\n", visible_text(&each.file)));
         text.push_str(&indented(&each.text));
     }
     for each in &view.agent_files {
@@ -220,10 +221,16 @@ mod tests {
                 place: "Stage test: check".into(),
                 text: "pnpm test".into(),
             }],
-            setup: vec![SetupScript {
-                file: ".natamux-setup".into(),
-                text: "pnpm install\ncp .env.example .env\n".into(),
-            }],
+            setup: vec![
+                SetupScript {
+                    file: ".natamux-setup".into(),
+                    text: "pnpm install\ncp .env.example .env\n".into(),
+                },
+                SetupScript {
+                    file: ".natamux-cleanup".into(),
+                    text: "docker compose down\n".into(),
+                },
+            ],
             agent_files: vec![SetupScript {
                 file: ".mcp.json".into(),
                 text: "{}\n".into(),
@@ -237,6 +244,7 @@ mod tests {
              my-app is not trusted yet: Natamux asks once per project.\n\
              \nStage test: check\n    pnpm test\n\
              \nSetup script .natamux-setup\n    pnpm install\n    cp .env.example .env\n\
+             \nCleanup script .natamux-cleanup\n    docker compose down\n\
              \nAgent config file .mcp.json\n    {}\n\
              \nThe approval also covers later changes of this project. Strict mode asks again.\n\
              Approve them: natamux repo trust my-app --approve ab12\n"

@@ -443,6 +443,25 @@ fn detaches_a_finished_task_from_the_main_checkout_for_the_next_one() {
     assert_eq!(read_to_string(archived).unwrap(), "# Old spec\n");
 }
 
+/// Regression: the detach deleted the whole stage folder, also what the archive does not keep.
+#[test]
+fn detach_leaves_the_folders_in_the_stage_folder_that_the_archive_does_not_keep() {
+    let fx = Fx::new();
+    let task = new_workspace(&fx.new_parts(), main_checkout_input("Fix", None)).unwrap();
+    fx.settle();
+    let stage_dir = fx.repo.join(".natamux-task");
+    create_dir_all(stage_dir.join("shots")).unwrap();
+    write(stage_dir.join("plan.md"), "# Plan\n").unwrap();
+    write(stage_dir.join("shots/M1.png"), "png").unwrap();
+
+    fx.workspaces.remove(&task.id, false).unwrap();
+
+    assert!(!stage_dir.join("plan.md").exists());
+    assert!(archive_dir(&fx.data, &task.id).join("plan.md").exists());
+    let shot = stage_dir.join("shots/M1.png");
+    assert_eq!(read_to_string(shot).unwrap(), "png");
+}
+
 #[test]
 fn detach_keeps_the_folder_its_changes_and_its_branch_and_no_worktree_comes_after() {
     let fx = Fx::new();

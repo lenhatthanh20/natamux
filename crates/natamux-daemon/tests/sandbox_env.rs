@@ -142,6 +142,8 @@ fn a_stripped_name_stays_out_of_the_isolated_commit_agent() {
     .unwrap();
     assert!(out.contains("DRAFT-DONE"), "{out}");
     assert!(!out.contains(&format!("{NAME}=")), "{out}");
+    // Isolation keeps the mark that stops `natamux` from using the app's saved token.
+    assert!(out.contains("NATAMUX_TASK_ID=commit-draft"), "{out}");
 }
 
 /// T-0375 (R7-2): a start makes the missing folders Claude Code writes, never its files, and

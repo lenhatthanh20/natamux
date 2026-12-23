@@ -526,6 +526,10 @@ fn codex_words(
             .into_iter()
             .map(|arg| if arg == "-c" { arg } else { quote(&arg) }),
     );
+    // Codex's update screen holds a start until someone answers it. It goes before the extra
+    // words, so a `-c` of the user's own wins.
+    words.push("-c".into());
+    words.push("check_for_update_on_startup=false".into());
     // Inline, so its output goes into the terminal history. Codex exits when the flag comes
     // twice, so the user's own one is enough.
     if !options

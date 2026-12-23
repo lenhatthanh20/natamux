@@ -135,6 +135,36 @@ Rules:
 - If the script of a subtask still runs after 15 minutes, for example because it waits for input or starts a server, the subtask goes to `needs-input` too. When the script ends without an error, the agent starts.
 - Without a script file, nothing runs.
 
+## Cleanup script
+
+A setup script or an agent can leave things running outside the worktree, such as containers or a local site. To stop them when the workspace goes, add a cleanup script next to the setup script. Natamux runs it in the worktree, after it closed the terminals and before it deletes the folder.
+
+| Platform | File | Command Natamux runs |
+|---|---|---|
+| macOS and Linux | `.natamux-cleanup` | `sh ./.natamux-cleanup` |
+| Windows | `.natamux-cleanup.ps1` | `powershell.exe -File ./.natamux-cleanup.ps1` |
+
+```bash
+#!/bin/sh
+docker compose down
+```
+
+Rules:
+
+- It follows the same trust rule as the setup script. When the project is not approved, the script does not run, the task's log says **Cleanup script skipped**, and the workspace is removed.
+- It runs before every removal of a worktree: **Remove workspace**, **Delete task**, `natamux workspace remove`, the removal of finished or merged tasks, and the delete of old tasks by age.
+- It gets `PORT`, `NATAMUX_PORT` and `NATAMUX_TASK_ID`, as in a terminal of the task. It gets no input.
+- Until the removal is over, you cannot open a terminal or start an agent in the workspace. A stage that is due waits. If the workspace stays, that stage starts then.
+- After 2 minutes it is stopped, with the programs it started, and counts as failed.
+- The end of its output is in the task's log.
+- When it fails, the workspace stays, and the error shows the last lines of the output. Look at it, then remove the workspace again: the script runs once more, and the workspace goes even if the script fails again. The daily removal works the same way: it keeps the workspace for one run and removes it at the next.
+- Files that the script makes in the worktree and that git sees count as changes that are not committed, so they stop the removal.
+- It does not run for a task in the project folder, or when the worktree folder is already gone.
+
+:::caution
+The script also runs when many workspaces are removed at once. Let it stop only what belongs to its own task. Do not let it delete data that tasks share, such as a common database or volume.
+:::
+
 ## Ports
 
 Each task gets its own block of 10 ports, so dev servers of tasks that run at the same time do not clash.
@@ -173,7 +203,7 @@ See [Terminal](/docs/guides/terminal/).
 
 ## Stage files
 
-Agents read and write stage files, such as `spec.md`, in a `.natamux-task/` folder in the worktree. Natamux adds this folder to the ignore list of your repository, so the files never reach a commit. Natamux copies them to its data folder when a stage ends and puts them back in a new worktree. See [Stages](/docs/concepts/stages/).
+Agents read and write stage files, such as `spec.md`, in a `.natamux-task/` folder in the worktree. Natamux adds this folder to the ignore list of your repository, so the files never reach a commit. Natamux copies them to its data folder when a stage ends and puts them back in a new worktree. It copies only files directly in the folder whose name has letters, digits, `-`, `_` and dots: a subfolder such as `.natamux-task/shots/`, or `my notes.txt`, is only in the worktree. See [Stages](/docs/concepts/stages/).
 
 ## Remove a workspace
 
@@ -191,15 +221,31 @@ Rules:
 - `--yes` is required. It confirms that the folder is deleted.
 - The CLI refuses when the worktree has changes that are not committed: "T-0001 has 2 changes that are not committed. Commit or discard them first". It has no flag to discard them.
 - In the dashboard, the dialog lists the files that are not committed. **Remove anyway** discards them with the folder; the button then reads **Discard and remove**.
-- Natamux closes the terminals of the task, then removes the worktree.
+- Natamux closes the terminals of the task, runs the [cleanup script](#cleanup-script) when the project has one, then removes the worktree.
 - With `--delete-branch`, Natamux deletes the branch only when it is fully merged. Otherwise the branch stays, and the task keeps its branch name. The command output says whether the branch was deleted.
 
 :::caution
-Removing a workspace also deletes the files that git ignores, such as `node_modules`. Commits stay in the branch.
+Removing a workspace also deletes the files that git ignores, such as `node_modules` or an edited `.env`. Commits stay in the branch. The dialogs of the desktop app name up to five of these files, without build folders such as `node_modules`, links and the files Natamux writes itself. An ignored file in a `bin` or `build` folder that git does not ignore as a whole counts, and so does what is in `.natamux-task/` and is [not copied](#stage-files). They only tell you: the button still removes the workspace. The CLI does not name them.
 :::
 
 After you remove a workspace, you can create a new one. If the branch stayed, the new workspace continues on it.
 
+### Remove the workspaces of merged tasks by age
+
+Natamux can remove the workspaces of merged tasks for you. It is off until you pick **7 days**, **14 days** or **30 days** in **Settings > Security > Remove workspaces of merged tasks**.
+
+- It takes tasks that are done, whose pull request GitHub shows as merged, and that did not change for that time. The daemon looks at its start and once a day after that.
+- The task, its stage files and its history stay. The branch is deleted only when it is fully merged, or when the pull request is merged and origin has all its commits.
+- A workspace is kept while it has something to lose or is in use:
+  - changes that are not committed, also files that were never added;
+  - commits that only its branch holds. Commits up to the last one of the merged pull request do not count;
+  - files that git ignores, such as an edited `.env`. Build folders such as `node_modules`, links and the files Natamux writes itself do not count;
+  - folders and other files in `.natamux-task/` that Natamux does [not copy](#stage-files), such as `.natamux-task/shots/`;
+  - a submodule that is checked out;
+  - an open terminal, with an agent in it or not.
+- All of this is checked again right before the removal. The daemon log names each workspace that was removed, and each one that was kept with the reason.
+- A task that works in the project folder is never touched.
+
 ### Detach from the project folder
 
-A task that works in the project folder has **Detach from checkout** in place of **Remove workspace**. Detaching ends the task's terminals and archives its stage files. The project folder, its changes and its branch stay. Natamux never deletes them. `natamux workspace remove` detaches such a task too.
+A task that works in the project folder has **Detach from checkout** in place of **Remove workspace**. Detaching ends the task's terminals and archives its stage files. What Natamux does [not copy](#stage-files) stays in `.natamux-task/`. The project folder, its changes and its branch stay. Natamux never deletes them. `natamux workspace remove` detaches such a task too.

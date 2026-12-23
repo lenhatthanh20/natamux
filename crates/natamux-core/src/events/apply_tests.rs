@@ -28,6 +28,7 @@ fn accepts_record_only_events_in_any_state_without_a_change() {
         "context.fetched",
         "attachment.added",
         "stage.skip-set",
+        "stage.resume-set",
     ] {
         assert_eq!(
             run(at("plan", Running), &[event(kind)]),
@@ -254,6 +255,17 @@ fn lets_a_human_override_set_any_state_and_move_to_a_stage() {
         overridden(at("plan", Ready), json!({"to": "nope"})).1,
         [false]
     );
+}
+
+// The lanes kept Running and Needs input, so the sidebar and Progress showed them at work.
+#[test]
+fn cancels_every_lane_of_a_group_that_is_not_done() {
+    let cancelled = || event("task.cancelled");
+    let (position, accepted) = run(build(NeedsInput, Running, NeedsInput), &[cancelled()]);
+    assert_eq!(position, build(Cancelled, Cancelled, Cancelled));
+    assert_eq!(accepted, [true]);
+    let (position, _) = run(build(Running, Done, Running), &[cancelled()]);
+    assert_eq!(position, build(Cancelled, Done, Cancelled));
 }
 
 #[test]

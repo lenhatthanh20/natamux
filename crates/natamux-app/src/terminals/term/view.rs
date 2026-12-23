@@ -18,7 +18,7 @@ use ui::{ContextMenu, prelude::*};
 
 use super::element::{FrameMemo, HighlightMemo, TermElement};
 use super::input_bytes::encode;
-use super::links;
+use super::links::{self, FileAsk};
 use super::model::{HoveredWord, TermEvent, TermModel};
 use super::mouse_report::{MouseAction, report, wheel_report};
 use super::scrollbar::{self, Show};
@@ -83,6 +83,7 @@ struct OpenMenu {
 pub struct MenuFocus(pub bool);
 
 impl EventEmitter<MenuFocus> for TermView {}
+impl EventEmitter<FileAsk> for TermView {}
 
 /// Where the element laid out the screen at the last frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -133,6 +134,8 @@ pub struct TermView {
     reported: Option<(i32, usize, Side)>,
     /// Where and when the pointer last looked for a link.
     hover_look: Option<(Point<Pixels>, Instant)>,
+    /// The list of files was asked for since the secondary key went down.
+    asked_files: bool,
     pub(super) bar: Bar,
     /// The grid leaves the scrollbar's track free: the scrollbar was not hidden when the view
     /// was made. The old view keeps what it read then (T-G1 rows, the shots).
@@ -187,6 +190,7 @@ impl TermView {
             wheel: px(0.),
             reported: None,
             hover_look: None,
+            asked_files: false,
             bar: Bar::default(),
             keeps_track: Self::show_scrollbar(cx) != Show::Never,
             laid: None,
@@ -237,6 +241,8 @@ impl TermView {
     fn focus_out(&mut self, cx: &mut Context<Self>) {
         self.focused = false;
         self.model.update(cx, |model, _| model.focus_out());
+        // The release of the key goes to what has the focus now.
+        self.forget_link(cx);
         self.blink_off();
         cx.notify();
     }
@@ -495,12 +501,27 @@ impl TermView {
         GridPoint::new(Line(line - content.display_offset as i32), Column(column))
     }
 
-    /// The link of the cell under `position`: an OSC 8 link, else a URL of its line.
+    /// The link of the cell under `position`: an OSC 8 link, else a URL of its line, else a file
+    /// of the worktree.
     fn link_under(&self, position: Point<Pixels>, cx: &App) -> Option<HoveredWord> {
         let (line, column, _) = self.cell_at(position, cx);
         self.model
             .read(cx)
             .link_at(GridPoint::new(Line(line), Column(column)))
+    }
+
+    /// Asks once for the list of files while the secondary key is held, and only over a text
+    /// that may be one: the key is part of many chords, and the list may have to be read.
+    fn ask_files(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        if self.asked_files {
+            return;
+        }
+        let (line, column, _) = self.cell_at(position, cx);
+        let point = GridPoint::new(Line(line), Column(column));
+        if self.model.read(cx).may_be_file(point) {
+            self.asked_files = true;
+            cx.emit(FileAsk::List);
+        }
     }
 
     fn mouse_mode(&self, shift: bool, cx: &App) -> Option<TermMode> {
@@ -661,17 +682,7 @@ impl TermView {
     ) {
         let selecting = self.press.as_ref().is_some_and(|press| press.dragged);
         if !mods.secondary() || selecting || !over {
-            let shown = self
-                .model
-                .read(cx)
-                .last_content()
-                .last_hovered_word
-                .is_some();
-            if shown || self.hover_look.is_some() {
-                self.hover_look = None;
-                self.model.update(cx, |model, _| model.clear_hovered_word());
-                cx.notify();
-            }
+            self.forget_link(cx);
             return;
         }
         // The executor's clock, which tests move by hand.
@@ -682,6 +693,18 @@ impl TermView {
         if due {
             self.hover_look = Some((position, now));
             self.model.update(cx, |model, _| model.find_link(position));
+            self.ask_files(position, cx);
+            cx.notify();
+        }
+    }
+
+    /// No link shows, and the next hold of the key asks for the files again.
+    fn forget_link(&mut self, cx: &mut Context<Self>) {
+        self.asked_files = false;
+        let content = self.model.read(cx).last_content();
+        if content.last_hovered_word.is_some() || self.hover_look.is_some() {
+            self.hover_look = None;
+            self.model.update(cx, |model, _| model.clear_hovered_word());
             cx.notify();
         }
     }
@@ -788,9 +811,12 @@ impl TermView {
             return;
         }
         if let Some(link) = press.as_ref().and_then(|press| press.link.as_ref()) {
-            if self.link_under(event.position, cx).as_ref() == Some(link)
-                && links::may_open(&link.word)
-            {
+            if self.link_under(event.position, cx).as_ref() != Some(link) {
+                return;
+            }
+            if let Some(file) = &link.file {
+                cx.emit(FileAsk::Open(file.clone()));
+            } else if links::may_open(&link.word) {
                 crate::app::links::open_link(&link.word, cx);
             }
             return;

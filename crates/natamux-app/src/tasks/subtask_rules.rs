@@ -3,11 +3,11 @@
 use std::borrow::Borrow;
 use std::collections::BTreeMap;
 
+use natamux_core::tasks::dependencies::waits_text;
 use natamux_proto::events::task_event::StoredEvent;
 use natamux_proto::tasks::open_question::OpenQuestion;
 use natamux_proto::tasks::task::{Task, TaskState};
 
-use super::details_rules::waits_for_text;
 use super::table_rules::pull_request_number;
 use super::task_rules::stage_label;
 use super::task_time::{AgeStyle, format_age};
@@ -22,6 +22,24 @@ pub fn subtasks_of<'a, T: Borrow<Task>>(parent: &str, tasks: &'a [T]) -> Vec<&'a
         .collect();
     found.sort_by(|a, b| a.id.len().cmp(&b.id.len()).then_with(|| a.id.cmp(&b.id)));
     found
+}
+
+/// What the Cancel confirm of a parent says: a cancel does not stop its subtasks. None when it
+/// has no open one.
+pub fn keeps_working_text<T: Borrow<Task>>(parent: &str, tasks: &[T]) -> Option<String> {
+    let open: Vec<&str> = subtasks_of(parent, tasks)
+        .into_iter()
+        .filter(|task| !task.state.is_finished())
+        .map(|task| task.id.as_str())
+        .collect();
+    match open.as_slice() {
+        [] => None,
+        [one] => Some(format!("Its subtask {one} keeps working.")),
+        [rest @ .., last] => Some(format!(
+            "Its subtasks {} and {last} keep working.",
+            rest.join(", ")
+        )),
+    }
 }
 
 /// The open questions the Details of a task show: its own to its parent, and those of its
@@ -112,7 +130,7 @@ pub fn subtask_line(
         TaskState::Failed | TaskState::NeedsInput | TaskState::Blocked => {
             waiting_of(task, events).and_then(|waiting| first_line(&waiting.text))
         }
-        TaskState::Ready | TaskState::Draft => waits_for_text(waiting),
+        TaskState::Ready | TaskState::Draft => waits_text(task, waiting),
         _ => None,
     };
     let state = task.pull_request_status().map(|status| status.state);

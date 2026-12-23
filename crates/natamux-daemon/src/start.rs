@@ -4,17 +4,15 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use natamux_agents::hook_files::{
-    WorkspaceHooks, claude_code_status_line, gemini_hook_settings, hook_file_text_of,
-};
+use natamux_agents::hook_files::{WorkspaceHooks, gemini_hook_settings, hook_file_text_of};
 use natamux_agents::trust::trust_paths;
-use natamux_core::agents::hook_settings::claude_code_hook_settings;
 use natamux_core::workspaces::private_dir::private_dir;
 use natamux_pty::Env;
 use natamux_stages::ci_check::GhCi;
 use tokio::task::JoinHandle;
 
 use crate::agents::agent_gone::AgentGone;
+use crate::agents::claude_settings::write_claude_settings;
 use crate::agents::generic_signals::GenericSignals;
 use crate::agents::hook_service::HookService;
 use crate::agents::idle_pause::IdlePause;
@@ -109,12 +107,8 @@ fn agent_runner(
     daemon_url: &str,
 ) -> std::io::Result<AgentRunner> {
     // Shells reach the daemon on loopback, so do the hooks of the agents they start.
-    let claude_settings_path = config.data_dir.join("claude-code-settings.json");
-    let mut claude_settings = claude_code_hook_settings(daemon_url);
-    // Claude Code tells its plan limits only to its status line; `natamux statusline` passes them
-    // on and still runs the user's own status line.
-    claude_settings["statusLine"] = claude_code_status_line(config.agents.bin_dir.as_deref());
-    std::fs::write(&claude_settings_path, hook_file_text_of(&claude_settings))?;
+    let bin_dir = config.agents.bin_dir.as_deref();
+    let claude_settings_path = write_claude_settings(&config.data_dir, daemon_url, bin_dir)?;
     let gemini_settings_path = config.data_dir.join("gemini-settings.json");
     std::fs::write(
         &gemini_settings_path,
@@ -130,7 +124,10 @@ fn agent_runner(
         terminals: terminals.clone(),
         claude_settings_path,
         gemini_settings_path: Some(gemini_settings_path),
-        workspace_hooks: WorkspaceHooks { claude_code: true },
+        workspace_hooks: WorkspaceHooks {
+            claude_code: true,
+            ..WorkspaceHooks::default()
+        },
         programs: config.agents.programs.clone(),
         extra_args: config.agents.extra_args.clone(),
         windows: cfg!(windows),
@@ -292,7 +289,8 @@ pub async fn start(
     let isolation = start_isolation(&config.data_dir, bin_dir.clone(), &home_of(env));
     pin_worktrees(&store, isolation.as_deref());
     let spawn = with_child_env(with_isolation(spawn, isolation.clone()));
-    let spawn = with_hook_files(spawn, bin_dir);
+    let claude = config.agents.programs.get("claude-code").cloned();
+    let spawn = with_hook_files(spawn, bin_dir, claude);
     let terminals = terminal_service(
         env,
         spawn,
@@ -337,6 +335,7 @@ pub async fn start(
     let (hooks, usage) =
         services::hook_services(config, env, &store, &stages, &open_shells, &cells);
     let _ = cells.hooks.set(Arc::clone(&hooks));
+    crate::agents::silent_turns::watch(&scheduler, config.idle_minute_ms, &hooks, &usage);
     let idle_pause = services::idle_pause(
         config,
         &store,
@@ -399,7 +398,7 @@ pub async fn start(
     state.mobile.start_saved(&state).await;
     state.mobile.stop_on_strict(&state);
     // After the listen, so the hooks of the agents reach the daemon.
-    stages.run.background(|run| run.resume_agents());
+    stages.run.background(|run| run.after_daemon_start());
     idle_pause.start();
     agent_gone.start();
     questions.start();
@@ -485,6 +484,7 @@ impl Daemon {
         self.state.idle_pause.stop();
         self.state.agent_gone.stop();
         self.state.stages.run.forget_setups();
+        self.state.stages.run.tell_held_lines();
         self.state.questions.stop();
         self.state.notices.stop();
         self.state.mobile.stop();

@@ -7,6 +7,7 @@ pub mod config;
 pub mod error;
 mod files_methods;
 mod git_methods;
+pub mod health_proof;
 mod http;
 mod projects_methods;
 mod settings_methods;
@@ -260,6 +261,13 @@ impl Client {
         let (task_id, stage) = (task_id.to_string(), stage.to_string());
         self.with_config(move |config| async move {
             stages::api::set_skip(&config, &task_id, &stage, on).await
+        })
+    }
+
+    pub fn set_resume_plan(&self, task_id: &str, stage: &str, on: bool) -> Answer<Task> {
+        let (task_id, stage) = (task_id.to_string(), stage.to_string());
+        self.with_config(move |config| async move {
+            stages::api::set_resume_plan(&config, &task_id, &stage, on).await
         })
     }
 

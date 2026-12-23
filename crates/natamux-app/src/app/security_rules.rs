@@ -1,6 +1,7 @@
 //! The rules of the app's Strict mode views, with no gpui: the status bar lock, the controls it
 //! turns off with a reason, and the bodies of a save (`PUT /security`).
 
+use natamux_core::security::REMOVE_MERGED_DAYS;
 use natamux_proto::projects::security::SecurityView;
 use serde_json::{Value, json};
 
@@ -127,6 +128,27 @@ pub fn switch_body(view: &SecurityView, on: bool) -> Value {
 /// A pick of the `ciPush` control (Strict only).
 pub fn ci_push_body(view: &SecurityView, ci_push: &str) -> Value {
     strict_body(ci_push, view)
+}
+
+/// The choices of "Remove workspaces of merged tasks", in days; 0 is never.
+const MERGED_DAYS: [u32; 4] = [0, 7, 14, 30];
+pub const MERGED_DAYS_LABELS: [&str; 4] = ["Never", "7 days", "14 days", "30 days"];
+
+/// The choice shown now. Other days, set through the API, show the next longer choice, never
+/// "Never".
+pub fn merged_days_index(view: &SecurityView) -> usize {
+    MERGED_DAYS
+        .iter()
+        .position(|days| *days >= view.remove_merged_days)
+        .unwrap_or(MERGED_DAYS.len() - 1)
+}
+
+/// A pick of the days. The security mode goes with it as it is now: a save always sets it.
+pub fn merged_days_body(view: &SecurityView, index: usize) -> Option<Value> {
+    let days = MERGED_DAYS.get(index)?;
+    let mut body = switch_body(view, view.strict);
+    body[REMOVE_MERGED_DAYS] = json!(days);
+    Some(body)
 }
 
 #[cfg(test)]

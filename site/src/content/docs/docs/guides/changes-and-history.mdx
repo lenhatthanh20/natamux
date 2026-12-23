@@ -21,6 +21,29 @@ The tab lists every file in the workspace that differs from the last commit of t
 
 When no file differs, the tab says **No changes** and **The workspace matches its last commit.**
 
+### Uncommitted or the whole branch
+
+In the desktop app, a switch over the file list says what the files are compared with. It is always there, also when the list is empty.
+
+- **Uncommitted** compares with the last commit: the work that is not committed yet. Every task starts here.
+- **Whole branch** compares with the commit where the branch left its base: all the work of the branch, committed or not, with the new files that git does not track yet. The base is the default branch of the project, or the parent's branch for a [subtask](/docs/concepts/tasks/#subtasks).
+
+Use **Whole branch** to review everything before a pull request, also after the agent committed. Natamux remembers the choice of each task until you quit the app. The number on the **Changes** icon always counts the files that are not committed.
+
+In **Whole branch** you read and comment. These work in **Uncommitted** only:
+
+- **Commit all**, **Rollback…** and the arrows that revert one change.
+- Comments on removed lines. Comments on the other lines work in both, and stay when you switch.
+
+When git cannot compare the branch, the tab says why:
+
+- The branch has more than one merge base with its base, for example after the two were merged into each other. Merge the base into the branch, then press `Shift+R`.
+- The branch and its base have no commit in common.
+
+When the files were listed before, they stay in the list under the message. They can be old then.
+
+A task that works on the default branch itself has no other base, so both views show the same files.
+
 ### Changed files
 
 The header of the file list shows the number of changed files and the total lines added and removed. Each file shows a status letter.
@@ -41,6 +64,12 @@ Click **View as tree** to group files by folder. Click it again to go back to th
 Use the arrow keys to move in the list, `Left` and `Right` to fold folders, and `Enter` to open a file. Press `[` and `]`, or click **Previous file** and **Next file**, to step through the files in the order of the list. Drag the divider to resize the list.
 
 In a narrow window (under 720 px) the list becomes a **Changed file** picker above the diff.
+
+### Mark files as viewed
+
+When you have read a file, press `Shift+V` or click **Mark as viewed** (the check) in the toolbar above the diff. The file gets a check in the list, and the header counts your progress, such as "9 of 14 viewed". Do it again to take the mark away.
+
+When a viewed file changes, its check becomes a dot, **Changed since viewed**, and it no longer counts as viewed. Mark it again after you read the change. A mark is the same in **Uncommitted** and **Whole branch**, and a commit does not clear it.
 
 ### Read a diff
 
@@ -85,7 +114,7 @@ In the desktop app the toolbar has **Ignore whitespace** (on by default) and **S
 
 ### Image diffs
 
-A changed PNG, JPEG, GIF, WebP or SVG file shows as images, not text. You see **Before (last commit)** and **After (working tree)**, side by side or stacked. A new image has only the after side. A deleted one has only the before side.
+A changed PNG, JPEG, GIF, WebP or SVG file shows as images, not text. You see **Before (last commit)** and **After (working tree)**, side by side or stacked. In **Whole branch** the first one is **Before (start of the branch)**. A new image has only the after side. A deleted one has only the before side.
 
 An SVG file shows as text first. Click **Show image preview** to see it drawn.
 
@@ -110,7 +139,10 @@ Each item in the file has its id, file and lines, the quoted code and your text.
 - A comment stays on its code when the agent edits the file. If the agent rewrites that code, the comment shows **outdated** with the code it was about, and stays in the list.
 - When a comment is fixed, click **Resolve**. It leaves the diff and the next `review-comments.md`. **Show resolved** in the list brings it back, with **Reopen**.
 - A draft has **Edit** and **Delete**. A sent comment has **Resolve** and **Delete**.
+- You can comment on stage files such as `spec.md` too, and send every draft with a send back. See [Send back with comments](/docs/concepts/stages/#send-back-with-comments).
 - Send needs an agent in Terminal 1. Without one you get an error and the drafts stay drafts. A paused agent is woken with the prompt. See [Terminal](/docs/guides/terminal/).
+- While the agent shows a permission or option menu, **Send N comments** and **Send now** send nothing and show an error: the Enter after the text would pick an answer. Answer the menu in the terminal, then send again. If no menu is open, type a prompt in the terminal or resume the stage, then send again. A reply from the phone page still goes through.
+- Natamux knows of a menu from the agent's hooks, or from the terminal bell of an agent whose hooks cannot report one. It cannot tell for the menus of OpenCode.
 
 #### Send now
 
@@ -206,7 +238,7 @@ The header of the workspace has two buttons.
 
 Both buttons are off, with a reason in the tooltip, when the task has no branch or has 0 commits ahead of the base. When files are not committed yet, the reason is **Commit your N changed files first**, and **Commit…** takes the place of **Push**: it opens the Changes tab with the cursor in the commit message, and drafts a message when the box is empty. **Create PR** is drawn as the main button only when it can be used.
 
-The pull request gets the task title as its title and the task notes as its body. When the task has a linked GitHub issue, the body ends with `Closes #N`. See [GitHub](/docs/guides/github/).
+The pull request gets the task title as its title. Its body is the task's summary (`natamux done --summary`, the newest one), else the task notes, else `Task T-0001 in Natamux.`. When the task has a linked GitHub issue, the body ends with `Closes #N`. See [GitHub](/docs/guides/github/).
 
 After a pull request exists, **Create PR** becomes **Open pull request** (**Open PR** in a narrow window). It opens the pull request in a new tab.
 
@@ -216,9 +248,9 @@ The pull request needs the GitHub CLI (`gh`) logged in on the machine that runs 
 
 ### Pull request status
 
-The **Pull request** section in the details panel shows the pull request link and a summary such as `open, checks pass`. The states are open, draft, merged and closed. The checks are **checks pass**, **checks fail** and **checks running**. A pull request with no checks shows only its state.
+The **Pull request** section in the details panel shows the pull request link and a summary such as `open, checks pass`. The states are open, draft, merged and closed. The checks are **checks pass**, **checks fail** and **checks running**. A pull request with no checks shows only its state. After them come **conflicts**, when it cannot merge into its base branch, and **changes requested**, when a reviewer asked for changes.
 
-While a dashboard or the app is connected, Natamux asks GitHub about open and draft pull requests and pushed branches every 60 seconds while checks are pending or a pushed branch has no pull request, and every 5 minutes otherwise, and when an agent stops. Click **Check now** to ask at once. When the pull request is merged and the task is at review or later, the task moves to Done.
+While a dashboard or the app is connected, Natamux asks GitHub about open and draft pull requests and pushed branches every 60 seconds while checks are pending or a pushed branch has no pull request, and every 5 minutes otherwise, and when an agent stops. Click **Check now** to ask at once. When the last check failed, the section says [why and how old the summary is](/docs/guides/github/#checks-and-status). When the pull request is merged and the task is at review or later, the task moves to Done.
 
 ## History tab
 

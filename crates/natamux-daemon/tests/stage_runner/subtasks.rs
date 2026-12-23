@@ -183,6 +183,7 @@ pub fn pr_is(f: &Fixture, id: &str, state: &str) {
     let status = PullRequestStatus {
         state: state.into(),
         checks: "passing".into(),
+        ..PullRequestStatus::default()
     };
     f.tasks.record_pull_request_status(id, status).unwrap();
     f.settle();

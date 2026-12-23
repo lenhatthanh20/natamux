@@ -251,3 +251,126 @@ fn an_unknown_wait_does_not_reuse_a_permission_from_an_earlier_run() {
     assert!(step(&service, &id, "PostToolUse").applied.is_empty());
     assert_eq!(fx.state(&id), TaskState::NeedsInput);
 }
+
+#[test]
+fn a_turn_that_ends_without_done_keeps_the_last_line_in_its_event() {
+    let fx = Fx::new();
+    let service = fx.service();
+    let task = fx.make("Fix it");
+    step(&service, &task.id, "UserPromptSubmit");
+
+    let stop = hook(
+        "Stop",
+        json!({ "last_assistant_message": "Fixed.\nI left step 3 out: token ghp_abcdefgh1234." }),
+    );
+    let result = claude(&service, &task.id, &stop, None);
+
+    assert_eq!(result.applied, ["agent.finished"]);
+    assert_eq!(fx.state(&task.id), TaskState::Idle);
+    let payload = fx.last_payload(&task.id);
+    assert_eq!(payload["lastMessage"], "I left step 3 out: token ***.");
+}
+
+/// A Claude Code hook that fired in the subagent `agent`.
+fn in_agent(name: &str, agent: &str) -> Value {
+    hook(name, json!({ "agent_id": agent, "tool_name": "Read" }))
+}
+
+/// A running task whose subagent `a1` asked for a permission.
+fn asked_by_a1(fx: &Fx, service: &HookService) -> String {
+    let id = fx.make("Subagents").id;
+    step(service, &id, "UserPromptSubmit");
+    claude(service, &id, &in_agent("PermissionRequest", "a1"), None);
+    assert_eq!(fx.state(&id), TaskState::NeedsInput);
+    assert_eq!(fx.last_payload(&id)["agentId"], "a1");
+    id
+}
+
+#[test]
+fn a_permission_wait_ends_only_for_the_subagent_that_asked() {
+    for done in ["PostToolUse", "PostToolUseFailure"] {
+        let fx = Fx::new();
+        let service = fx.service();
+        let id = asked_by_a1(&fx, &service);
+        let other = in_agent(done, "a2");
+
+        assert_eq!(claude(&service, &id, &other, None), nothing_for(&id));
+        // The notification Claude Code sends some seconds later names no agent.
+        let later = hook(
+            "Notification",
+            json!({ "notification_type": "permission_prompt" }),
+        );
+        assert_eq!(claude(&service, &id, &later, None), nothing_for(&id));
+        assert_eq!(claude(&service, &id, &other, None), nothing_for(&id));
+        assert_eq!(fx.state(&id), TaskState::NeedsInput);
+
+        // The wait comes from the log, so a new daemon knows who asked too.
+        let service = fx.service();
+        assert_eq!(claude(&service, &id, &other, None), nothing_for(&id));
+        assert_eq!(
+            claude(&service, &id, &in_agent(done, "a1"), None).applied,
+            ["agent.resumed"]
+        );
+        assert_eq!(fx.state(&id), TaskState::Running);
+    }
+}
+
+#[test]
+fn a_wait_of_the_main_thread_ends_only_for_the_main_thread() {
+    for asking in [
+        hook("PermissionRequest", json!({ "tool_name": "Bash" })),
+        hook("PreToolUse", json!({ "tool_name": "AskUserQuestion" })),
+    ] {
+        for done in ["PostToolUse", "PostToolUseFailure"] {
+            let fx = Fx::new();
+            let service = fx.service();
+            let id = fx.make("Lead").id;
+            step(&service, &id, "UserPromptSubmit");
+            assert_eq!(
+                claude(&service, &id, &asking, None).applied,
+                ["agent.asked"]
+            );
+
+            let other = in_agent(done, "a1");
+            assert_eq!(claude(&service, &id, &other, None), nothing_for(&id));
+            assert_eq!(fx.state(&id), TaskState::NeedsInput);
+
+            assert_eq!(step(&service, &id, done).applied, ["agent.resumed"]);
+            assert_eq!(fx.state(&id), TaskState::Running);
+        }
+    }
+}
+
+#[test]
+fn a_notification_names_no_agent_so_any_finished_tool_ends_its_wait() {
+    let fx = Fx::new();
+    let service = fx.service();
+    let id = fx.make("Notified").id;
+    step(&service, &id, "UserPromptSubmit");
+    let asking = hook(
+        "Notification",
+        json!({ "notification_type": "permission_prompt" }),
+    );
+    claude(&service, &id, &asking, None);
+    assert_eq!(fx.state(&id), TaskState::NeedsInput);
+    let other = in_agent("PostToolUse", "a1");
+    assert_eq!(
+        claude(&service, &id, &other, None).applied,
+        ["agent.resumed"]
+    );
+}
+
+#[test]
+fn a_prompt_or_the_end_of_the_turn_ends_the_wait_of_a_subagent() {
+    for (name, applied) in [
+        ("UserPromptSubmit", vec!["agent.resumed"]),
+        ("Stop", vec!["agent.resumed", "agent.finished"]),
+        ("StopFailure", vec!["agent.resumed", "agent.failed"]),
+    ] {
+        let fx = Fx::new();
+        let service = fx.service();
+        let id = asked_by_a1(&fx, &service);
+        claude(&service, &id, &in_agent("PostToolUse", "a2"), None);
+        assert_eq!(step(&service, &id, name).applied, applied, "{name}");
+    }
+}

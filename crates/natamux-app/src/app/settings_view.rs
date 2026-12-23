@@ -5,10 +5,9 @@
 //! keys as a dialog does: Esc, Mod+Enter and a Tab ring.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::rc::Rc;
 
 use gpui::{Entity, FocusHandle, Focusable, KeyDownEvent, KeystrokeEvent, Subscription};
-use ui::{ToggleButtonGroup, ToggleButtonGroupStyle, ToggleButtonSimple, prelude::*};
+use ui::prelude::*;
 
 use super::dashboard::Dashboard;
 use super::dashboard_data::{Part, Seen};
@@ -16,6 +15,7 @@ use super::settings_agents::AgentRows;
 use super::settings_editor_font::EditorSizeRow;
 use super::settings_file_types::FileTypesRows;
 use super::settings_font::FontRows;
+use super::settings_notify_command::NotifyCommandRow;
 use super::settings_rules::{
     SettingRow, SettingsFocus, SettingsPage, page_title, search, shown_page,
 };
@@ -24,7 +24,7 @@ use super::shortcuts::AddProject;
 use super::update::UpdateChanged;
 use crate::components::dialog::DialogLayer;
 use crate::components::form::text_editor;
-use crate::components::input_rules::{DialogKey, dialog_key, ring_step, segment_step};
+use crate::components::input_rules::{DialogKey, dialog_key, ring_step};
 use crate::components::menu::press_of;
 use crate::projects::project_settings_page::{Discarded, ProjectSettingsPage};
 use crate::projects::repo_trust_dialog::rules::repo_name;
@@ -51,6 +51,7 @@ pub struct SettingsView {
     notify_background_focus: FocusHandle,
     flag_background_focus: FocusHandle,
     menu_bar_focus: FocusHandle,
+    keep_awake_focus: FocusHandle,
     sidebar_ids_focus: FocusHandle,
     clean_focus: FocusHandle,
     root_folder_focus: FocusHandle,
@@ -60,6 +61,8 @@ pub struct SettingsView {
     check_focus: FocusHandle,
     strict_focus: FocusHandle,
     ci_push_focus: FocusHandle,
+    merged_days_focus: FocusHandle,
+    pub(super) notify_command: NotifyCommandRow,
     pub(super) font: FontRows,
     pub(super) editor_size: EditorSizeRow,
     pub(super) file_types: FileTypesRows,
@@ -104,6 +107,7 @@ impl SettingsView {
             }
             cx.notify();
         });
+        let notify_command = NotifyCommandRow::new(dashboard.clone(), window, cx);
         let font = FontRows::new(dashboard.clone(), window, cx);
         let editor_size = EditorSizeRow::new(dashboard.clone(), window, cx);
         let file_types = FileTypesRows::new(dashboard.clone(), window, cx);
@@ -129,6 +133,7 @@ impl SettingsView {
             notify_background_focus: cx.focus_handle(),
             flag_background_focus: cx.focus_handle().tab_stop(true),
             menu_bar_focus: cx.focus_handle(),
+            keep_awake_focus: cx.focus_handle(),
             sidebar_ids_focus: cx.focus_handle(),
             clean_focus: cx.focus_handle(),
             root_folder_focus: cx.focus_handle(),
@@ -138,6 +143,8 @@ impl SettingsView {
             check_focus: cx.focus_handle(),
             strict_focus: cx.focus_handle(),
             ci_push_focus: cx.focus_handle().tab_stop(true),
+            merged_days_focus: cx.focus_handle().tab_stop(true),
+            notify_command,
             font,
             editor_size,
             file_types,
@@ -177,6 +184,7 @@ impl SettingsView {
         // The view lives as long as the window: the saved extensions may be newer than the field.
         self.file_types.show_saved(window, cx);
         self.editor_size.show_saved(window, cx);
+        self.notify_command.show_saved(window, cx);
         self.phone.hidden();
         let target = match (self.page(cx), focus) {
             (_, SettingsFocus::Font) => self.font.family.focus_handle(cx),
@@ -311,10 +319,14 @@ impl SettingsView {
                     self.notify_focus.clone(),
                     self.notify_always_focus.clone(),
                     self.notify_background_focus.clone(),
-                    self.flag_background_focus.clone(),
                 ]);
+                ring.extend(self.notify_command.stops(cx));
+                ring.push(self.flag_background_focus.clone());
                 if SettingRow::MenuBar.available() {
                     ring.push(self.menu_bar_focus.clone());
+                }
+                if SettingRow::KeepAwake.available() {
+                    ring.push(self.keep_awake_focus.clone());
                 }
                 ring.extend([self.check_focus.clone(), self.update_focus.clone()]);
             }
@@ -341,6 +353,7 @@ impl SettingsView {
                 if self.dashboard.read(cx).data.security.strict {
                     ring.push(self.ci_push_focus.clone());
                 }
+                ring.push(self.merged_days_focus.clone());
             }
             SettingsPage::Phone => ring.extend(self.phone.stops(cx)),
             SettingsPage::Project(id) => {
@@ -357,8 +370,10 @@ impl SettingsView {
             SettingRow::Notify => vec![self.notify_focus.clone()],
             SettingRow::NotifyAlways => vec![self.notify_always_focus.clone()],
             SettingRow::NotifyBackground => vec![self.notify_background_focus.clone()],
+            SettingRow::NotifyCommand => self.notify_command.stops(cx),
             SettingRow::FlagBackground => vec![self.flag_background_focus.clone()],
             SettingRow::MenuBar => vec![self.menu_bar_focus.clone()],
+            SettingRow::KeepAwake => vec![self.keep_awake_focus.clone()],
             SettingRow::UpdatesVersion => vec![self.check_focus.clone()],
             SettingRow::UpdatesAuto => vec![self.update_focus.clone()],
             SettingRow::EditorFontSize => self.editor_size.stops(cx),
@@ -444,40 +459,6 @@ mod security_page;
 #[path = "settings_phone.rs"]
 mod phone;
 use phone::PhoneRows;
-
-/// Text-only segmented control. Arrow keys and Home / End pick, as in `Segmented`.
-fn segment<const N: usize>(
-    name: &'static str,
-    focus: &FocusHandle,
-    labels: [&'static str; N],
-    selected: usize,
-    on_change: impl Fn(usize, &mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let on_change = Rc::new(on_change);
-    let buttons: [ToggleButtonSimple; N] = std::array::from_fn(|index| {
-        let pick = on_change.clone();
-        ToggleButtonSimple::new(labels[index], move |_, window, cx| pick(index, window, cx))
-            .selected(index == selected)
-    });
-    div()
-        .id(name)
-        .flex_none()
-        .track_focus(focus)
-        .on_key_down(move |event: &KeyDownEvent, window, cx| {
-            if let Some(next) = segment_step(N, selected, &event.keystroke.key) {
-                if next != selected {
-                    on_change(next, window, cx);
-                }
-                cx.stop_propagation();
-            }
-        })
-        .child(
-            ToggleButtonGroup::single_row(name, buttons)
-                .style(ToggleButtonGroupStyle::Outlined)
-                .selected_index(selected)
-                .auto_width(),
-        )
-}
 
 impl Focusable for SettingsView {
     fn focus_handle(&self, _: &App) -> FocusHandle {

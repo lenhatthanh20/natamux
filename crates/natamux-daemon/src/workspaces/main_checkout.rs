@@ -9,7 +9,7 @@ use natamux_agents::trust::untrust_workspace;
 use natamux_git::branches::list_branches;
 use natamux_git::worktrees::tracks_path;
 use natamux_proto::tasks::task::Task;
-use natamux_stages::files::archive_stage_files;
+use natamux_stages::files::{archive_stage_files, not_archived, remove_archived};
 use natamux_store::task_files::STAGE_DIR;
 
 use crate::tasks::records::WorkspaceChange;
@@ -113,7 +113,9 @@ fn remove_stage_dir(folder: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
         Ok(_) if tracks_path(folder, STAGE_DIR) => Ok(()),
-        Ok(meta) if meta.is_dir() => fs::remove_dir_all(&dir),
-        Ok(_) => fs::remove_file(&dir),
+        Ok(meta) if !meta.is_dir() => fs::remove_file(&dir),
+        Ok(_) if not_archived(folder)?.is_empty() => fs::remove_dir_all(&dir),
+        // Nobody was asked about the rest, and no copy of it exists.
+        Ok(_) => remove_archived(folder),
     }
 }

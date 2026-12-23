@@ -28,6 +28,7 @@ fn accepts_any_plain_file_name() {
         "spec.md\n",
         "spec.md.tmp",
         "review-comments.json",
+        "viewed-files.json",
         "",
     ] {
         assert!(check_file_name(name).is_err(), "{name:?}");
@@ -190,6 +191,38 @@ fn archives_and_restores_the_stage_files() {
     // No workspace and no archive: nothing to do.
     assert!(archive_stage_files(data.path(), "T-1", None).is_ok());
     assert!(restore_stage_files(data.path(), "T-9", Some(fresh_workspace)).is_ok());
+}
+
+#[test]
+fn names_what_the_archive_leaves_out_and_removes_only_the_rest() {
+    let work = TempDir::new("work");
+    let stage = work.path().join(".natamux-task");
+    assert_eq!(not_archived(work.path()).unwrap(), Vec::<String>::new());
+    for folder in ["attachments", "empty", "shots"] {
+        std::fs::create_dir_all(stage.join(folder)).unwrap();
+    }
+    for file in [
+        "spec.md",
+        ".DS_Store",
+        "attachments/login page.png",
+        ".env",
+        "shot 1.png",
+        "\u{1ea3}nh.png",
+        "shots/M1.png",
+    ] {
+        std::fs::write(stage.join(file), "x").unwrap();
+    }
+    let left = [".env", "shot 1.png", "shots/", "\u{1ea3}nh.png"];
+    assert_eq!(not_archived(work.path()).unwrap(), left);
+
+    remove_archived(work.path()).unwrap();
+
+    assert!(!stage.join("spec.md").exists());
+    assert!(!stage.join("attachments").exists());
+    assert!(stage.join("shots/M1.png").exists());
+    assert_eq!(not_archived(work.path()).unwrap(), left);
+    // No attachments any more: nothing to do.
+    remove_archived(work.path()).unwrap();
 }
 
 #[test]

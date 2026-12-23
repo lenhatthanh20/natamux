@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use natamux_agents::launch::{Platform, one_shot_command, quote_argument};
 use natamux_core::js::js_trim;
 use natamux_git::commit_drafter::{AgentRun, DAEMON_VARIABLES, MAX_OUTPUT_CHARS, name_of};
+use natamux_git::process::{detach, kill_tree};
 use natamux_pty::Env;
 use natamux_pty::shell_command::shell_command;
 
@@ -123,11 +124,13 @@ pub(crate) fn run_prepared(
         .current_dir(&run.cwd)
         .env_clear()
         .envs(&shell.env)
+        // Without a task id, `natamux` would use the app's saved token: the user's own rights.
+        .env("NATAMUX_TASK_ID", "commit-draft")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     natamux_core::login_path::apply(&mut command);
-    detach(&mut command, shell.detached);
+    detach(&mut command);
     prepare(&mut command, &shell.env)
         .map_err(|error| format!("{name} could not start: {error}"))?;
     let mut child = command
@@ -313,39 +316,6 @@ fn text_of(shared: Shared) -> String {
     let mut text = std::mem::take(&mut collected.text);
     text.push_str(&String::from_utf8_lossy(&rest));
     text
-}
-
-#[cfg(unix)]
-fn detach(command: &mut Command, detached: bool) {
-    use std::os::unix::process::CommandExt;
-    if detached {
-        command.process_group(0);
-    }
-}
-
-#[cfg(windows)]
-fn detach(command: &mut Command, _detached: bool) {
-    use std::os::windows::process::CommandExt;
-    // CREATE_NO_WINDOW
-    command.creation_flags(0x0800_0000);
-}
-
-// Ends the agent and every process it started. On Unix the agent leads its own process group.
-fn kill_tree(child: &mut Child) {
-    let pid = child.id().to_string();
-    let ended = if cfg!(windows) {
-        Command::new("taskkill")
-            .args(["/T", "/F", "/PID", &pid])
-            .output()
-    } else {
-        Command::new("kill")
-            .args(["-s", "KILL", "--", &format!("-{pid}")])
-            .output()
-    };
-    // The group is gone already, or the tool is missing: end the child itself.
-    if ended.is_err() {
-        let _ = child.kill();
-    }
 }
 
 #[cfg(test)]

@@ -458,6 +458,10 @@ impl Dashboard {
         if seen != self.view.seen || results != self.view.seen_results {
             self.view.seen = seen;
             self.view.seen_results = results;
+            // An answer told late was drawn before, with the old marks.
+            if one.is_none() {
+                self.data.gens.bump(Part::View);
+            }
             self.save_view_after(Wait::Later, cx);
         }
     }

@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use gpui::{App, AsyncApp, Entity, Focusable, Window, WindowHandle, point, px};
 use natamux_proto::tasks::task::{Task, TaskState};
+use natamux_proto::workspaces::changes::ChangeScope;
 use natamux_proto::workspaces::workspace::PreparingStep;
 
 use super::clock;
@@ -81,6 +82,7 @@ const SITE: &str = "natamux-site";
 const CLEAN: &str = "T-0144";
 const IMAGE: &str = "T-0147";
 pub(super) const CHANGED_FILE: &str = "src/checkout.ts";
+const COMMITTED_FILE: &str = "src/cart.ts";
 /// The term of the diff's find shot.
 const FOUND_IN_DIFF: &str = "total";
 /// The lines Ask agent quotes: the new body of the function.
@@ -120,6 +122,9 @@ pub fn prepare(shot: Shot) {
     fake_daemon::shared().set_up(link, tasks, repos);
     if shot == Shot::WorkspaceChangesComments {
         fake_daemon::shared().show_review_comments(REVIEWED);
+    }
+    if shot == Shot::WorkspaceChangesBranch {
+        fake_daemon::shared().show_viewed_marks(REVIEWED, COMMITTED_FILE, CHANGED_FILE);
     }
     if shot == Shot::WorkspacePreparing {
         fake_daemon::shared().set_preparing(NO_WORKSPACE, PreparingStep::Fetch);
@@ -231,6 +236,7 @@ async fn steps(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) -> boo
             | Shot::WorkspaceChangesDiff
             | Shot::WorkspaceChangesAsk
             | Shot::WorkspaceChangesComments
+            | Shot::WorkspaceChangesBranch
             | Shot::Rollback
             | Shot::StageEvidence
             | Shot::DiffFind
@@ -416,6 +422,7 @@ fn enter_git(shot: Shot, dashboard: &gpui::Entity<Dashboard>, cx: &mut App) {
         | Shot::WorkspaceChangesDiff
         | Shot::WorkspaceChangesAsk
         | Shot::WorkspaceChangesComments
+        | Shot::WorkspaceChangesBranch
         | Shot::Rollback
         | Shot::DiffFind => changes(dashboard, REVIEWED, cx),
         Shot::ImageDiff => changes(dashboard, IMAGE, cx),
@@ -584,6 +591,7 @@ fn panel_step(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::C
         Shot::WorkspaceChangesDiff
         | Shot::WorkspaceChangesAsk
         | Shot::WorkspaceChangesComments
+        | Shot::WorkspaceChangesBranch
         | Shot::Rollback
         | Shot::DiffFind
         | Shot::DiffBlame => {
@@ -594,6 +602,7 @@ fn panel_step(shot: Shot, root: &mut Root, window: &mut Window, cx: &mut gpui::C
                     changes.shot_ask(ASKED_LINES.0, ASKED_LINES.1, window, cx)
                 }
                 Shot::WorkspaceChangesComments => changes.shot_comments(CHANGED_FILE, cx),
+                Shot::WorkspaceChangesBranch => changes.set_scope(ChangeScope::Branch, cx),
                 Shot::DiffFind => changes.shot_find(CHANGED_FILE, FOUND_IN_DIFF, window, cx),
                 Shot::DiffBlame => changes.shot_blame(CHANGED_FILE, cx),
                 _ => changes.shot_rollback(window, cx),

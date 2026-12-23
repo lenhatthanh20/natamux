@@ -354,7 +354,7 @@ fn check_git(input: &CheckInput, result: &mut CheckResult) -> Result<(), GitErro
 }
 
 /// The last `count` UTF-16 units of the text, as `slice(-count)`.
-pub(crate) fn tail_chars(text: &str, count: usize) -> String {
+pub fn tail_chars(text: &str, count: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
     String::from_utf16_lossy(&units[units.len().saturating_sub(count)..])
 }

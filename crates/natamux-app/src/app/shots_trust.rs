@@ -3,6 +3,7 @@
 //! of a push that also sends commits no remote has and changes a workflow file.
 
 use gpui::{App, Context, Entity, Window};
+use natamux_proto::agents::start::StartAgentInput;
 
 use super::dashboard::Dashboard;
 use super::fake_daemon;
@@ -15,7 +16,6 @@ use crate::stages::ci_approval_rules::{CiAsk, ask_description, ask_rows};
 
 /// The project of the reviewed task; the fake gives its worktree a changed `.mcp.json`.
 const PROJECT: &str = "natamux";
-const AGENT: &str = "claude-code";
 /// As in the CI dialog (`tasks/details_ci.rs`).
 const SHOWN_FILES: usize = 12;
 
@@ -42,7 +42,9 @@ pub fn enter(
     match shot {
         // An error toast with an action stays until it is dismissed.
         Shot::ReviewConfigToast => {
-            let started = dashboard.update(cx, |d, cx| d.start_agent(REVIEWED, AGENT, cx));
+            let started = dashboard.update(cx, |d, cx| {
+                d.start_agent(REVIEWED, StartAgentInput::default(), cx)
+            });
             started.detach();
         }
         Shot::RepoTrustTask => {

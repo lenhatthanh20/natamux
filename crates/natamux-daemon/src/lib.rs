@@ -7,12 +7,15 @@ pub mod agents {
     pub mod access_revoke;
     mod agent_exit;
     pub mod agent_gone;
+    pub(crate) mod claude_settings;
+    mod codex_turns;
     pub mod custom_agents;
     pub mod errors;
     pub mod failure_cause;
     pub mod generic_signals;
     mod hook_activity;
     pub mod hook_config_watch;
+    mod hook_moves;
     #[cfg(test)]
     mod hook_paths;
     pub mod hook_service;
@@ -27,11 +30,13 @@ pub mod agents {
     pub(crate) mod launch_text;
     pub mod notice_shells;
     pub mod notices;
+    mod open_dialog;
     pub mod parent_verbs;
     pub mod pasted_prompt;
     pub mod question_rules;
     pub mod questions;
     pub mod runner;
+    pub mod silent_turns;
     pub mod task_access;
     mod usage_file;
     pub mod usage_service;
@@ -81,6 +86,7 @@ pub mod mobile {
     mod answers;
     mod approve;
     pub mod audit;
+    mod changes;
     pub mod devices;
     pub mod edge;
     mod list;
@@ -88,10 +94,15 @@ pub mod mobile {
     mod new_task;
     mod page_files;
     pub mod pairing;
+    mod push;
+    mod push_send;
+    mod push_sign;
     pub mod routes;
     mod screen;
     pub mod settings;
+    mod stop;
     mod subtasks;
+    mod waits;
 }
 pub mod projects {
     pub mod errors;
@@ -137,7 +148,7 @@ pub mod terminals {
     pub mod screen_files;
     pub mod service;
     pub mod service_rows;
-    mod service_typing;
+    pub mod service_typing;
     pub mod session_input;
     pub mod session_lifecycle;
     pub mod session_output;
@@ -154,30 +165,38 @@ pub mod stages {
     mod branch_path;
     pub mod ci_approval;
     pub mod context;
+    pub mod cut_turns;
     pub mod errors;
     mod gate;
     mod gate_ci;
     pub mod isolated_command;
     pub mod launcher;
     mod launcher_resume;
+    pub mod picked_agent;
+    mod removal_hold;
+    mod resume_plans;
     pub mod run;
     pub mod runner;
     mod setup_hold;
     pub mod shells;
     mod shells_finish;
     pub mod stage_tickets;
+    pub mod start_prompt;
     mod subtask_work;
+    mod typing;
 }
 pub mod start;
 pub mod start_privacy;
 pub mod tasks {
     pub mod errors;
     pub mod helpers;
+    pub(crate) mod model_note;
     mod picked_steps;
     pub mod purge;
     pub mod records;
     mod records_ci;
     mod removal;
+    pub mod search;
     pub mod service;
     pub mod step_memo;
     pub mod store;
@@ -188,7 +207,9 @@ pub mod workspaces {
     pub mod agent_once;
     pub mod branch_name;
     pub mod branch_sync;
+    pub mod change_lists;
     pub mod changes;
+    pub mod cleanup_script;
     pub mod create;
     pub mod create_repair;
     pub mod delete_task;
@@ -204,12 +225,14 @@ pub mod workspaces {
     pub mod new_workspace;
     pub mod publish;
     pub mod remove;
+    pub mod remove_merged;
     pub mod replace;
     pub mod review_comments;
     pub mod search;
     pub mod service;
     pub mod setup_script;
     pub mod trash;
+    pub mod viewed_files;
     pub mod symbols {
         pub mod api;
         pub mod blobs;

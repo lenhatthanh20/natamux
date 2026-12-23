@@ -1,9 +1,9 @@
 //! The Changes screen of a workspace (docs/ui-spec.md 4.24, `ChangesPanel.tsx`,
-//! `ChangedFiles.tsx`): the files not committed at the left (a picker when main is narrow), the
-//! picked file's diff, the commit box under the files, and the comment box under the diff. When
-//! the details panel shows Changes, the panel draws the files and the commit box
-//! (`render_panel`) and main draws only the diff. The workspace view reads the list and hands it
-//! over; this view reads the picked file and its images.
+//! `ChangedFiles.tsx`): the files not committed, or of the whole branch, at the left (a picker
+//! when main is narrow), the picked file's diff, the commit box under the files, and the comment
+//! box under the diff. When the details panel shows Changes, the panel draws the files and the
+//! commit box (`render_panel`) and main draws only the diff. The workspace view reads the list and
+//! hands it over; this view reads the picked file and its images.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -13,7 +13,7 @@ use gpui::{
     Entity, FocusHandle, Focusable, Image, KeyContext, ListAlignment, ListState, Subscription,
     WeakEntity,
 };
-use natamux_proto::workspaces::changes::{FileDiff, ImageSide};
+use natamux_proto::workspaces::changes::{ChangeScope, FileDiff, ImageSide};
 use natamux_proto::workspaces::workspace::ChangeEntry;
 use ui::prelude::*;
 
@@ -26,10 +26,6 @@ use super::editor_find::EditorFind;
 use crate::app::dashboard::Dashboard;
 use crate::app::source::reason;
 use crate::app::view_rules::DetailsView;
-use crate::components::empty_state::EmptyState;
-use crate::components::skeleton::{Loading, SkeletonList};
-use crate::components::text_size::TREE_ROW_HEIGHT;
-use crate::files::file_types::lang_of;
 use crate::tasks::state_filter::width_probe;
 use crate::text_view::text_box::TextBox;
 use crate::workspaces::workspace_rules::GitStep;
@@ -59,7 +55,12 @@ pub struct ChangesView {
     pub(super) dashboard: Entity<Dashboard>,
     pub(super) workspace: WeakEntity<WorkspaceView>,
     pub(super) task_id: Option<String>,
+    /// The files of the scope that shows.
     pub(super) list: Option<Vec<ChangeEntry>>,
+    /// The last list of the other scope.
+    pub(super) other: Option<Vec<ChangeEntry>>,
+    /// The tasks that show the whole branch, while the app runs.
+    pub(super) whole_branch: BTreeSet<String>,
     kept: kept::Kept,
     pub(super) error: Option<String>,
     pub(super) pending: Option<GitStep>,
@@ -97,8 +98,12 @@ pub struct ChangesView {
     pub(super) sending_now: bool,
     pub(super) sent: Option<Result<(), String>>,
     review: review::Review,
+    viewed: viewed::Viewed,
     moves: moves::Moves,
     pub(super) focus: FocusHandle,
+    /// The side of the diff or the find bar that had the focus last, also while it is elsewhere.
+    diff_focus: Option<FocusHandle>,
+    pub(super) scope_focus: FocusHandle,
     pub(super) files_focus: FocusHandle,
     pub(super) layout_focus: FocusHandle,
     pub(super) resize_focus: FocusHandle,
@@ -144,6 +149,8 @@ impl ChangesView {
             workspace,
             task_id: None,
             list: None,
+            other: None,
+            whole_branch: BTreeSet::new(),
             kept: kept::Kept::default(),
             error: None,
             pending: None,
@@ -172,8 +179,11 @@ impl ChangesView {
             sending_now: false,
             sent: None,
             review: review::Review::default(),
+            viewed: viewed::Viewed::default(),
             moves: moves::Moves::default(),
             focus: cx.focus_handle(),
+            diff_focus: None,
+            scope_focus: cx.focus_handle().tab_stop(true),
             files_focus: cx.focus_handle().tab_stop(true),
             layout_focus: cx.focus_handle().tab_stop(true),
             resize_focus: cx.focus_handle().tab_stop(true),
@@ -184,8 +194,7 @@ impl ChangesView {
         }
     }
 
-    /// The workspace's read of the task's files. Another task starts from nothing; a file that
-    /// is gone gives its place to the first one.
+    /// The workspace's read of the task's files not committed. Another task starts from nothing.
     pub fn set_list(
         &mut self,
         task_id: &str,
@@ -196,50 +205,32 @@ impl ChangesView {
         if self.task_id.as_deref() != Some(task_id) {
             self.enter_task(task_id, cx);
             (self.picked, self.cursor, self.file) = (None, None, None);
+            (self.list, self.other, self.error) = (None, None, None);
+            self.kept = kept::Kept::default();
             self.quote = None;
             self.sent = None;
             self.reset_review();
+            self.viewed = viewed::Viewed::default();
             self.moves.undo.clear();
             self.diff.update(cx, |diff, _| diff.clear());
             self.blame.update(cx, |marks, _| marks.detach());
         }
         self.pending = pending;
-        if list.is_some() {
-            self.error = None;
-        }
-        let picked_gone = self.picked.as_ref().is_some_and(|path| {
-            list.as_ref()
-                .is_some_and(|list| !list.iter().any(|entry| &entry.path == path))
-        });
-        if picked_gone {
-            self.picked = None;
-        }
-        let changed = self.list != list;
-        self.prefetch = self.prefetch.take().filter(|_| !changed);
-        if changed {
-            self.kept = kept::Kept::default();
-        }
-        if changed && let Some(list) = &list {
-            // The colours of the listed files' languages are ready before a file is picked.
-            let mut langs: Vec<&'static super::languages::Lang> = Vec::new();
-            for lang in list.iter().filter_map(|entry| lang_of(&entry.path, cx)) {
-                if !langs.iter().any(|known| std::ptr::eq(*known, lang)) {
-                    langs.push(lang);
-                }
+        match self.scope() {
+            ChangeScope::Uncommitted => self.show_list(list, cx),
+            ChangeScope::Branch => {
+                self.other = list;
+                cx.notify();
             }
-            crate::text_view::highlight::Highlights::compile_in_background(langs, cx);
         }
-        self.list = list;
-        if changed || self.file.is_none() {
-            self.read_file(cx);
-        }
-        cx.notify();
     }
 
-    /// A failed first read of the list.
+    /// A failed first read of the files not committed.
     pub fn set_error(&mut self, message: String, cx: &mut Context<Self>) {
-        self.error = Some(message);
-        cx.notify();
+        if !self.is_whole_branch() {
+            self.error = Some(message);
+            cx.notify();
+        }
     }
 
     pub(super) fn mode(&self, cx: &App) -> super::change_tree::FileViewMode {
@@ -268,6 +259,7 @@ impl ChangesView {
     /// keeps what is shown.
     pub fn read_file(&mut self, cx: &mut Context<Self>) {
         self.read_comments(cx);
+        self.read_viewed(cx);
         let (Some(task_id), Some(entry)) = (self.task_id.clone(), self.shown_entry(cx)) else {
             self.file = None;
             return;
@@ -289,7 +281,8 @@ impl ChangesView {
                 images: BTreeMap::new(),
             });
         }
-        let answer = source.file_diff(&task_id, &path);
+        let scope = self.scope();
+        let answer = source.file_diff(&task_id, scope, &path);
         let svg_preview = self.svg_preview;
         self._read = Some(cx.spawn(async move |this, cx| {
             let read = answer.await;
@@ -299,7 +292,7 @@ impl ChangesView {
             let mut images = BTreeMap::new();
             if wants_image {
                 for side in [ImageSide::Original, ImageSide::Modified] {
-                    let bytes = source.file_image(&task_id, &path, side).await;
+                    let bytes = source.file_image(&task_id, scope, &path, side).await;
                     images.insert(side.name(), body::image_read(&path, bytes));
                 }
             }
@@ -392,13 +385,18 @@ impl ChangesView {
         self.message.clone()
     }
 
+    /// The commit box, the comment box or the find bar has the focus, so letters are text.
     pub fn editing(&self, window: &Window, cx: &App) -> bool {
         let focused = |editor: &Option<TextBox>| {
             editor
                 .as_ref()
                 .is_some_and(|editor| editor.focus_handle(cx).contains_focused(window, cx))
         };
-        focused(&self.message) || focused(&self.comment)
+        let finding = self
+            .find
+            .as_ref()
+            .is_some_and(|find| find.focus_handle(cx).contains_focused(window, cx));
+        focused(&self.message) || focused(&self.comment) || finding
     }
 }
 
@@ -411,6 +409,7 @@ impl Focusable for ChangesView {
 impl Render for ChangesView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.take_commit_request(window, cx);
+        self.take_comment_request(window, cx);
         self.take_jump(window, cx);
         self.take_definition(window, cx);
         let mut context = KeyContext::default();
@@ -425,40 +424,35 @@ impl Render for ChangesView {
             .child(width_probe(&self.width));
         let root = self.with_actions(root, cx);
         let root = self.with_editor_tools(root, cx);
-        if let Some(error) = self.error.clone().filter(|_| self.list.is_none()) {
+        let in_panel = self.dashboard.read(cx).panel_shows(DetailsView::Changes);
+        if let Some(body) = self.no_files("changes-loading", "changes-empty") {
+            // The panel has the switch and the comments when it shows Changes.
+            let scope = (!in_panel).then(|| self.render_scope(cx));
+            let comments = (!in_panel).then(|| self.render_comments(cx));
+            self.follow_diff_focus(window, cx);
             return root
-                .child(div().p_4().child(Label::new(error).color(Color::Error)))
+                .children(scope)
+                .child(body)
+                .children(comments)
                 .into_any_element();
         }
-        let Some(list) = self.list.as_ref() else {
-            let skeleton = SkeletonList::new(6, TREE_ROW_HEIGHT);
-            return root
-                .child(Loading::new("changes-loading", true, skeleton).content(div()))
-                .into_any_element();
-        };
-        if list.is_empty() {
-            return root
-                .child(
-                    v_flex().flex_1().w_full().justify_center().child(
-                        EmptyState::new("changes-empty", "file-diff", "No changes")
-                            .body("The workspace matches its last commit."),
-                    ),
-                )
-                .into_any_element();
-        }
-        let body = if self.dashboard.read(cx).panel_shows(DetailsView::Changes) {
+        let body = if in_panel {
             self.render_diff_only(window, cx)
         } else if self.width.read(cx).is_some_and(|width| width >= WIDE_FROM) {
             self.render_wide(window, cx)
         } else {
             self.render_narrow(window, cx)
         };
+        self.follow_diff_focus(window, cx);
         root.child(body).into_any_element()
     }
 }
 
 #[path = "changes_layout.rs"]
 mod layout;
+
+#[path = "changes_scope.rs"]
+mod scope;
 
 #[path = "changes_prefetch.rs"]
 mod prefetch;
@@ -471,6 +465,9 @@ mod kept;
 
 #[path = "changes_rows.rs"]
 mod rows;
+
+#[path = "changes_viewed.rs"]
+mod viewed;
 
 #[path = "changes_boxes.rs"]
 mod boxes;

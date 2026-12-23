@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 pub const EVENT_SOURCES: [&str; 5] = ["agent", "human", "git", "ci", "system"];
 
-pub const EVENT_TYPES: [&str; 67] = [
+pub const EVENT_TYPES: [&str; 70] = [
     "task.created",
     "task.readied",
     "task.blocked",
@@ -53,6 +53,7 @@ pub const EVENT_TYPES: [&str; 67] = [
     "stage.ci-set",
     "stage.ci-started",
     "stage.skip-set",
+    "stage.resume-set",
     "workspace.failed",
     "agent.paused",
     "workspace.warning",
@@ -70,14 +71,16 @@ pub const EVENT_TYPES: [&str; 67] = [
     "agent.unconfirmed",
     "agent.resume-failed",
     "agent.not-restored",
+    "agent.interrupted",
     "task.messaged",
     "subtask.started",
     "notice.unconfirmed",
     "notice.held",
+    "workspace.cleaned",
 ];
 
 /// Events the daemon records itself, without a change of state: a client cannot send them.
-pub const RECORD_ONLY_EVENT_TYPES: [&str; 42] = [
+pub const RECORD_ONLY_EVENT_TYPES: [&str; 45] = [
     "task.created",
     "workspace.created",
     "workspace.removed",
@@ -99,6 +102,7 @@ pub const RECORD_ONLY_EVENT_TYPES: [&str; 42] = [
     "stage.ci-set",
     "stage.ci-started",
     "stage.skip-set",
+    "stage.resume-set",
     "workspace.failed",
     "agent.paused",
     "workspace.warning",
@@ -116,10 +120,12 @@ pub const RECORD_ONLY_EVENT_TYPES: [&str; 42] = [
     "agent.unconfirmed",
     "agent.resume-failed",
     "agent.not-restored",
+    "agent.interrupted",
     "task.messaged",
     "subtask.started",
     "notice.unconfirmed",
     "notice.held",
+    "workspace.cleaned",
 ];
 
 /// The event types a client may send, in `EVENT_TYPES` order.
@@ -183,6 +189,13 @@ impl TaskEvent {
         self.payload.get(name)?.as_str()
     }
 
+    /// Whether the event is about one of `stages`: an event that names no stage always is, and
+    /// with no stages every event is.
+    pub fn is_about(&self, stages: &[&str]) -> bool {
+        let named = self.text("stage");
+        stages.is_empty() || named.is_none_or(|stage| stages.contains(&stage))
+    }
+
     /// The question of an `agent.asked` event, on one line (`latestQuestion`). None when it
     /// carries no message.
     pub fn question(&self) -> Option<String> {
@@ -199,14 +212,22 @@ impl TaskEvent {
         self.text("reason")
             .filter(|reason| failed && !reason.is_empty())
     }
+
+    /// The last line the agent wrote before an `agent.finished`. None when it said nothing, or
+    /// its hook does not tell.
+    pub fn last_message(&self) -> Option<&str> {
+        self.text("lastMessage")
+            .filter(|line| self.kind == "agent.finished" && !line.trim().is_empty())
+    }
 }
 
 /// What the agent asked, from the newest accepted-or-not `agent.asked` event that carries a
-/// message (`latestQuestion`). Events are oldest first.
-pub fn latest_question(events: &[StoredEvent]) -> Option<String> {
+/// message (`latestQuestion`). Events are oldest first. `stages`: as in `wait_reason`.
+pub fn latest_question(events: &[StoredEvent], stages: &[&str]) -> Option<String> {
     events
         .iter()
         .rev()
+        .filter(|stored| stored.event.is_about(stages))
         .find_map(|stored| stored.event.question())
 }
 
@@ -220,8 +241,9 @@ pub enum WaitReason {
 }
 
 /// Events before the last start or resume are old news: then the agent stopped without saying a
-/// thing. No events read yet (None): assume a question.
-pub fn wait_reason(events: Option<&[StoredEvent]>) -> WaitReason {
+/// thing. No events read yet (None): assume a question. `stages`: the ones that wait, as the
+/// events of another stage of the group say nothing about them (`TaskEvent::is_about`).
+pub fn wait_reason(events: Option<&[StoredEvent]>, stages: &[&str]) -> WaitReason {
     let Some(events) = events else {
         return WaitReason::Asked { question: None };
     };
@@ -230,6 +252,9 @@ pub fn wait_reason(events: Option<&[StoredEvent]>) -> WaitReason {
     let mut newer: Option<&TaskEvent> = None;
     for stored in events.iter().rev() {
         let event = &stored.event;
+        if !event.is_about(stages) {
+            continue;
+        }
         if !stored.accepted {
             if event.kind == "agent.asked" && newer.is_none() {
                 newer = Some(event);
@@ -330,18 +355,30 @@ mod tests {
             stored(true, "agent.asked", r#"{"message":"  Which\n  branch?  "}"#),
             stored(true, "agent.asked", r#"{}"#),
         ];
-        assert_eq!(latest_question(&events).as_deref(), Some("Which branch?"));
-        assert_eq!(latest_question(&events[2..]), None);
+        let newest = latest_question(&events, &[]);
+        assert_eq!(newest.as_deref(), Some("Which branch?"));
+        assert_eq!(latest_question(&events[2..], &[]), None);
         let other = stored(true, "agent.failed", r#"{"message":"x"}"#);
         assert_eq!(other.event.question(), None);
     }
 
     #[test]
+    fn the_question_is_one_of_the_given_stages() {
+        let events = [
+            stored(true, "agent.asked", r#"{"message":"A?","stage":"one"}"#),
+            stored(true, "agent.asked", r#"{"message":"B?","stage":"two"}"#),
+        ];
+        assert_eq!(latest_question(&events, &["one"]).as_deref(), Some("A?"));
+        assert_eq!(latest_question(&events, &["two"]).as_deref(), Some("B?"));
+        assert_eq!(latest_question(&events, &[]).as_deref(), Some("B?"));
+    }
+
+    #[test]
     fn a_task_that_waits_is_told_by_its_newest_accepted_event() {
-        assert_eq!(wait_reason(None), WaitReason::Asked { question: None });
+        assert_eq!(wait_reason(None, &[]), WaitReason::Asked { question: None });
         let asked = [stored(true, "agent.asked", r#"{"message":"Why?"}"#)];
         assert_eq!(
-            wait_reason(Some(&asked)),
+            wait_reason(Some(&asked), &[]),
             WaitReason::Asked {
                 question: Some("Why?".into())
             }
@@ -352,14 +389,14 @@ mod tests {
             stored(false, "agent.asked", r#"{"message":"ignored"}"#),
         ];
         assert_eq!(
-            wait_reason(Some(&failed)),
+            wait_reason(Some(&failed), &[]),
             WaitReason::Failed {
                 reason: Some("exit 1".into())
             }
         );
         let silent = [stored(true, "stage.failed", r#"{"reason":""}"#)];
         assert_eq!(
-            wait_reason(Some(&silent)),
+            wait_reason(Some(&silent), &[]),
             WaitReason::Failed { reason: None }
         );
     }
@@ -376,7 +413,7 @@ mod tests {
             ),
         ];
         assert_eq!(
-            wait_reason(Some(&events)),
+            wait_reason(Some(&events), &[]),
             WaitReason::Asked {
                 question: Some("Tests pass. Merge now?".into())
             }
@@ -387,7 +424,7 @@ mod tests {
             stored(true, "agent.asked", r#"{"message":"Which?"}"#),
         ];
         assert_eq!(
-            wait_reason(Some(&older_wait)),
+            wait_reason(Some(&older_wait), &[]),
             WaitReason::Asked {
                 question: Some("Which?".into())
             }
@@ -402,13 +439,34 @@ mod tests {
             r#"{"reasons":["lint","tests",3]}"#,
         )];
         assert_eq!(
-            wait_reason(Some(&events)),
+            wait_reason(Some(&events), &[]),
             WaitReason::CheckFailed {
                 reasons: vec!["lint".into(), "tests".into()]
             }
         );
         let retry = [stored(true, "stage.check-failed", r#"{"final":false}"#)];
-        assert_eq!(wait_reason(Some(&retry)), WaitReason::Stopped);
+        assert_eq!(wait_reason(Some(&retry), &[]), WaitReason::Stopped);
+    }
+
+    // A restart cut both stages of a group, and the user resumed "two".
+    #[test]
+    fn the_events_of_another_stage_do_not_hide_why_a_stage_waits() {
+        let cut = r#"{"reason":"agent.interrupted","message":"Resume the stage","stage":"one"}"#;
+        let events = [
+            stored(true, "agent.asked", cut),
+            stored(true, "agent.asked", r#"{"message":"Two?","stage":"two"}"#),
+            stored(true, "agent.resumed", r#"{"stage":"two"}"#),
+            stored(false, "agent.asked", r#"{"message":"No","stage":"two"}"#),
+        ];
+        let asked = WaitReason::Asked {
+            question: Some("Resume the stage".into()),
+        };
+        assert_eq!(wait_reason(Some(&events), &["one"]), asked);
+        assert_eq!(wait_reason(Some(&events), &["two"]), WaitReason::Stopped);
+        // An event with no stage counts for each of them.
+        let mut events = events.to_vec();
+        events.push(stored(true, "agent.resumed", "{}"));
+        assert_eq!(wait_reason(Some(&events), &["one"]), WaitReason::Stopped);
     }
 
     #[test]
@@ -417,7 +475,7 @@ mod tests {
             stored(true, "agent.asked", r#"{"message":"Why?"}"#),
             stored(true, "agent.resumed", r#"{}"#),
         ];
-        assert_eq!(wait_reason(Some(&events)), WaitReason::Stopped);
-        assert_eq!(wait_reason(Some(&[])), WaitReason::Stopped);
+        assert_eq!(wait_reason(Some(&events), &[]), WaitReason::Stopped);
+        assert_eq!(wait_reason(Some(&[]), &[]), WaitReason::Stopped);
     }
 }

@@ -20,12 +20,12 @@ use crate::components::glyph::StateGlyph;
 use crate::components::shape::ShapeSize;
 use crate::sidebar::card_rules::waiting_of;
 use crate::sidebar::comet::comet_of;
+use crate::sidebar::pull_request_text::pull_request_summary;
 use crate::sidebar::shell_rows::{ShellRow, shell_row_name, shell_tag};
-use crate::sidebar::sidebar_text::{
-    RowTip, card_line, pull_request_summary, row_tooltip, short_reason, step_text,
-};
+use crate::sidebar::sidebar_text::{RowTip, card_line, row_tooltip, short_reason, step_text};
 use crate::sidebar::sidebar_tree::{RowTier, SubtaskCount, row_tier};
 use crate::sidebar::workspace_groups::DEFAULT_REPO_ID;
+use crate::tasks::pull_request_need::{pull_request_need, pull_request_reason};
 use crate::tasks::task_attention::stale_label;
 use crate::tasks::task_time::{AgeStyle, format_age, format_exact};
 
@@ -284,18 +284,22 @@ pub(super) fn age_label(task: &Task, snap: &Snapshot) -> Stateful<Div> {
         )))
 }
 
-/// The right slot of a card: the short reason in the state colour on an attention card (always
-/// shown), else the age.
+/// The right slot of a card or a finished row: the short reason in the state colour on an
+/// attention card and for a pull request that needs the user (always shown), else the age.
 pub(super) fn right_slot(task: &Task, snap: &Snapshot, cx: &App) -> AnyElement {
     let Some(label) = snap.labels.get(&task.id) else {
         return age_label(task, snap).into_any_element();
+    };
+    let state = match pull_request_need(task) {
+        Some(_) => TaskState::NeedsInput,
+        None => task.state,
     };
     div()
         .flex_none()
         .child(
             Label::new(label.clone())
                 .size(LabelSize::Custom(rems_from_px(12_f32)))
-                .color(Color::Custom(state_colors(task.state, cx).fg))
+                .color(Color::Custom(state_colors(state, cx).fg))
                 .single_line(),
         )
         .into_any_element()
@@ -344,6 +348,9 @@ impl Snapshot {
         let line = activity.and_then(latest_line);
         let hidden = blurred.iter().any(|hidden| hidden == repo);
         if let Some(reason) = stale_label(task, line, hidden, self.attention, OFFSET_MINUTES) {
+            self.labels.insert(id.clone(), reason);
+        }
+        if let Some(reason) = pull_request_reason(task) {
             self.labels.insert(id.clone(), reason);
         }
         if let Some(activity) = activity {

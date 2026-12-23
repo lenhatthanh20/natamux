@@ -13,15 +13,18 @@ use ui::{ContextMenu, ContextMenuEntry, Disclosure, Tooltip, prelude::*};
 use super::ChangesView;
 use super::kept::{RowFacts, RowNode};
 use super::rows::{counts_label, file_row, zed_button};
+use super::scope::ROLLBACK_OFF;
 use crate::app::view_rules::WorkspaceTab;
 use crate::components::colors::change_color;
 use crate::components::icons::icon_path;
 use crate::components::menu::MenuLayer;
 use crate::components::resize_rules::Limits;
 use crate::components::text_size::{TREE_ROW_HEIGHT, row_text};
+use crate::components::toast_rules::ToastTone;
+use crate::components::toasts::toast;
 use crate::files::file_icon_view::folder_icon;
 use crate::files::file_tree_menu::copy_path_items;
-use crate::git::change_rules::{count_label, status_tone};
+use crate::git::change_rules::{status_tone, viewed_label};
 use crate::git::change_tree::{FileViewMode, total_counts};
 use crate::git::diff_rules::COUNTS_FROM;
 use crate::git::rollback_dialog;
@@ -109,6 +112,10 @@ impl ChangesView {
         if files.is_empty() {
             return;
         }
+        // The key asks for it here too.
+        if self.is_whole_branch() {
+            return toast(ROLLBACK_OFF, ToastTone::Info, cx);
+        }
         rollback_dialog::open(&self.dashboard, self.workspace.clone(), files, window, cx);
     }
 
@@ -119,7 +126,7 @@ impl ChangesView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let offer = rollback_offer(self.row_entries(node));
+        let offer = (!self.is_whole_branch()).then(|| rollback_offer(self.row_entries(node)));
         let this = cx.weak_entity();
         let focus = self.files_focus.clone();
         let name = node.name().to_owned();
@@ -131,7 +138,14 @@ impl ChangesView {
         let menu = ContextMenu::build(window, cx, move |menu, _, cx| {
             let menu = menu.context(focus).header(format!("Actions for {name}"));
             let menu = match &task_id {
-                Some(task_id) => copy_path_items(menu, &dashboard, task_id, &path, cx).separator(),
+                Some(task_id) => copy_path_items(menu, &dashboard, task_id, &path, cx),
+                None => menu,
+            };
+            let Some(offer) = offer else {
+                return menu;
+            };
+            let menu = match &task_id {
+                Some(_) => menu.separator(),
                 None => menu,
             };
             let entry = ContextMenuEntry::new("Rollback…")
@@ -350,6 +364,14 @@ impl ChangesView {
                     cx.listener(move |view, _: &ClickEvent, _, cx| view.fold_all(any_open, cx)),
                 )
         });
+        let rollback = (!self.is_whole_branch()).then(|| {
+            icon_button("changes-rollback", "undo-2")
+                .disabled(list.is_empty())
+                .tooltip(Tooltip::text("Rollback… (Mod+Alt+Z)"))
+                .on_click(cx.listener(move |view, _: &ClickEvent, window, cx| {
+                    view.open_rollback(view.list.clone().unwrap_or_default(), window, cx)
+                }))
+        });
         h_flex()
             .h(rems_from_px(32.0_f32))
             .flex_none()
@@ -358,7 +380,7 @@ impl ChangesView {
             .border_b_1()
             .border_color(cx.theme().colors().border)
             .child(
-                Label::new(count_label(list.len()))
+                Label::new(viewed_label(self.viewed.count(list), list.len()))
                     .size(LabelSize::Small)
                     .color(Color::Muted),
             )
@@ -379,14 +401,7 @@ impl ChangesView {
                             .update(cx, |dashboard, cx| dashboard.set_changes_view(next, cx));
                     })),
             )
-            .child(
-                icon_button("changes-rollback", "undo-2")
-                    .disabled(list.is_empty())
-                    .tooltip(Tooltip::text("Rollback… (Mod+Alt+Z)"))
-                    .on_click(cx.listener(move |view, _: &ClickEvent, window, cx| {
-                        view.open_rollback(view.list.clone().unwrap_or_default(), window, cx)
-                    })),
-            )
+            .children(rollback)
             .child(
                 icon_button("changes-refresh", "rotate-ccw")
                     .tooltip(Tooltip::text("Refresh (Shift+R)"))
@@ -413,7 +428,10 @@ impl ChangesView {
             0.
         };
         let content = match &row.node {
-            RowNode::File(file) => file_row(&file.entry, self.mode(cx), counts_shown, cx),
+            RowNode::File(file) => {
+                let mark = self.viewed.mark(&file.entry.path);
+                file_row(&file.entry, self.mode(cx), counts_shown, mark, cx)
+            }
             RowNode::Folder(folder) => {
                 let counts = (!row.expanded)
                     .then(|| folder.added.zip(folder.removed))

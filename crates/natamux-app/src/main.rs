@@ -36,10 +36,14 @@ mod app {
     #[cfg(test)]
     pub mod golden_files;
     pub mod jobs;
+    pub mod keep_awake;
     pub mod layout_mode;
     pub mod links;
     pub mod menu_bar;
+    pub mod needs_you_announcer;
     pub mod notify;
+    pub mod notify_command;
+    pub mod notify_pull_request;
     pub mod notify_rules;
     pub mod options;
     pub mod phone_rules;
@@ -49,6 +53,7 @@ mod app {
     pub mod settings_editor_font;
     pub mod settings_file_types;
     pub mod settings_font;
+    pub mod settings_notify_command;
     pub mod settings_reads;
     pub mod settings_rules;
     pub mod settings_theme;
@@ -156,7 +161,6 @@ mod components {
     pub mod toasts;
 }
 mod daemon {
-    pub mod health_proof;
     pub mod process;
     #[cfg(test)]
     mod process_tests;
@@ -240,6 +244,7 @@ mod git {
     pub mod languages;
     pub mod move_rules;
     pub mod review_blocks;
+    pub mod review_row;
     pub mod review_rules;
     pub mod rollback_dialog;
     pub mod rollback_rules;
@@ -299,6 +304,7 @@ mod sidebar {
     pub mod project_color;
     pub mod project_header;
     pub mod project_moves;
+    pub mod pull_request_text;
     pub mod row_menu;
     pub mod shell_rows;
     pub mod sidebar;
@@ -397,6 +403,7 @@ mod tasks {
     pub mod label_picker;
     pub mod label_picker_parts;
     pub mod label_picker_rules;
+    pub mod pull_request_need;
     pub mod state_filter;
     pub mod state_filter_rules;
     pub mod subtask_rules;
@@ -421,6 +428,8 @@ mod tasks {
 }
 mod terminals {
     pub mod agent_panes;
+    pub mod drag_copy;
+    pub mod file_links;
     pub mod find_rules;
     pub mod pane_drop;
     pub mod pane_facts;
@@ -529,11 +538,13 @@ mod text_view {
 }
 mod workspaces {
     pub mod branches;
+    pub mod docs_comments;
     pub mod docs_list;
     #[cfg(test)]
     mod docs_markdown_golden_tests;
     pub mod docs_rules;
     pub mod docs_tab;
+    pub mod docs_unsaved;
     pub mod docs_view;
     pub mod docs_writes;
     pub mod finished_banner;

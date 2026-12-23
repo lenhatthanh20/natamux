@@ -207,8 +207,11 @@ fn a_first_attach_shows_the_skeleton_until_caught_up(cx: &mut TestAppContext) {
     // As a terminal made again after the cache let it go: it drew nothing yet.
     terminal.update(cx, |terminal, _| terminal.drawn = false);
     let first_view = view_id(&terminal, cx);
+    let (cols, rows) = terminal.read_with(cx, |terminal, _| terminal.size);
+    // A snapshot of another size would get a screen of its own.
+    let reset = TerminalEvent::Reset { cols, rows };
 
-    apply(&terminal, vec![reset(), output("qx-first", None)], cx);
+    apply(&terminal, vec![reset, output("qx-first", None)], cx);
     assert!(
         terminal.read_with(cx, |terminal, _| terminal.replaying()),
         "no skeleton on a first attach"

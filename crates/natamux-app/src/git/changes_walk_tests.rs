@@ -1,11 +1,12 @@
 //! T-0448: F7 and Shift+F7 at the last or first change of a file hint once, then go on into the
 //! next or previous file of the panel, at its first or last change. With no file that way they
-//! wrap, and a file with no change to step through is left at once.
+//! wrap, and a file with no change to step through is left at once. Also T41 M5: the keyboard
+//! stays in the diff when its sides are made again.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use gpui::{Entity, TestAppContext, VisualTestContext, WeakEntity};
-use natamux_proto::workspaces::changes::{ChangeStatus, FileDiff};
+use gpui::{Entity, EntityId, Focusable, TestAppContext, VisualTestContext, WeakEntity};
+use natamux_proto::workspaces::changes::{ChangeScope, ChangeStatus, FileDiff};
 use natamux_proto::workspaces::workspace::ChangeEntry;
 use ui::prelude::*;
 
@@ -36,6 +37,7 @@ fn file(path: &str, status: ChangeStatus, original: Option<String>, modified: St
         modified: Some(modified),
         binary: false,
         too_large: false,
+        content_id: None,
     }
 }
 
@@ -213,4 +215,166 @@ fn a_step_while_the_body_is_pending_keeps_the_picked_file(cx: &mut TestAppContex
     });
     settle(cx);
     check(&changes, "b.txt", None, cx);
+}
+
+/// The caret in the diff, as after a click in it.
+fn focus_diff(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) {
+    let diff = changes.read_with(cx, |changes, _| changes.diff.clone());
+    diff.update_in(cx, |diff, window, cx| diff.focus(window, cx));
+    settle(cx);
+    assert!(focused_side(changes, cx).is_some());
+}
+
+/// The side of the diff that has the focus.
+fn focused_side(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) -> Option<EntityId> {
+    changes.update_in(cx, |changes, window, cx| {
+        let side = changes.focused_diff_side(window, cx);
+        side.map(|side| side.id())
+    })
+}
+
+/// The view itself has the focus, so its keys work while no diff shows.
+fn view_focused(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) -> bool {
+    changes.update_in(cx, |changes, window, _| changes.focus.is_focused(window))
+}
+
+fn pick(changes: &Entity<ChangesView>, path: &str, cx: &mut VisualTestContext) {
+    changes.update(cx, |changes, cx| changes.pick(path, cx));
+    settle(cx);
+    check(changes, path, None, cx);
+}
+
+/// T41 M5: after `]` no key worked until a click.
+#[gpui::test]
+fn the_file_keys_work_again_and_again_in_the_diff(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    focus_diff(&changes, cx);
+    for (key, path) in [("]", "b.txt"), ("[", "a.txt"), ("]", "b.txt")] {
+        cx.simulate_keystrokes(key);
+        settle(cx);
+        check(&changes, path, None, cx);
+        assert!(focused_side(&changes, cx).is_some(), "{path} has no focus");
+    }
+}
+
+#[gpui::test]
+fn the_file_keys_go_through_a_file_with_only_a_notice(cx: &mut TestAppContext) {
+    let mut binary = changed_at("b.bin", &[1]);
+    binary.binary = true;
+    let c = changed_at("c.txt", &[20]);
+    let (changes, cx) = open(cx, vec![changed_at("a.txt", &[10]), binary, c]);
+    focus_diff(&changes, cx);
+    cx.simulate_keystrokes("]");
+    settle(cx);
+    check(&changes, "b.bin", None, cx);
+    assert!(view_focused(&changes, cx));
+    cx.simulate_keystrokes("]");
+    settle(cx);
+    check(&changes, "c.txt", None, cx);
+    assert!(focused_side(&changes, cx).is_some());
+}
+
+#[gpui::test]
+fn another_scope_gives_the_keyboard_back_to_the_diff(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    let list = changes.read_with(cx, |changes, _| changes.list.clone());
+    let list = list.expect("the files are listed");
+    focus_diff(&changes, cx);
+    let branch = ChangeScope::Branch;
+    changes.update(cx, |changes, cx| changes.set_scope(branch, cx));
+    settle(cx);
+    assert!(view_focused(&changes, cx), "the skeleton shows");
+
+    let error = natamux_client::ClientError::Status {
+        status: 409,
+        message: "more than one merge base".into(),
+    };
+    changes.update(cx, |changes, cx| {
+        changes.set_branch_list(TASK, Err(error), cx);
+    });
+    settle(cx);
+    assert!(view_focused(&changes, cx), "the error shows");
+
+    changes.update(cx, |changes, cx| {
+        changes.set_branch_list(TASK, Ok(list), cx);
+    });
+    settle(cx);
+    assert!(focused_side(&changes, cx).is_some());
+}
+
+#[gpui::test]
+fn another_option_keeps_the_keyboard_in_the_diff(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    focus_diff(&changes, cx);
+    let before = focused_side(&changes, cx);
+    let dashboard = changes.read_with(cx, |changes, _| changes.dashboard.clone());
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.set_diff_flags(|flags| flags.wrap_prose = !flags.wrap_prose, cx)
+    });
+    settle(cx);
+    let after = focused_side(&changes, cx);
+    assert!(after.is_some());
+    assert_ne!(after, before, "the sides were not made again");
+}
+
+/// The bar goes with the side it searches.
+#[gpui::test]
+fn another_file_takes_the_keyboard_from_the_find_bar_to_the_diff(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    focus_diff(&changes, cx);
+    changes.update_in(cx, |changes, window, cx| changes.find(window, cx));
+    settle(cx);
+    assert!(focused_side(&changes, cx).is_none());
+    pick(&changes, "b.txt", cx);
+    assert!(changes.read_with(cx, |changes, _| changes.find.is_none()));
+    assert!(focused_side(&changes, cx).is_some());
+}
+
+/// The palette and the dialogs give the focus back to the side that had it. That side can be gone
+/// by then: the picked row steps to the next file, or the diff changed under the open dialog.
+#[gpui::test]
+fn a_closed_palette_gives_the_keyboard_to_the_diff_that_shows(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    // The file list stands for the palette.
+    let palette = changes.read_with(cx, |changes, _| changes.files_focus.clone());
+    let open_palette = |cx: &mut VisualTestContext| {
+        focus_diff(&changes, cx);
+        let opener = cx.update(|window, cx| window.focused(cx));
+        cx.update(|window, cx| window.focus(&palette, cx));
+        settle(cx);
+        opener.expect("the diff has the focus")
+    };
+
+    // No draw between the focus and the step, as when a row is picked.
+    let opener = open_palette(cx);
+    changes.update_in(cx, |changes, window, cx| {
+        window.focus(&opener, cx);
+        changes.step_file(Step::Next, cx);
+    });
+    settle(cx);
+    check(&changes, "b.txt", None, cx);
+    assert!(focused_side(&changes, cx).is_some());
+
+    let opener = open_palette(cx);
+    pick(&changes, "a.txt", cx);
+    assert!(cx.update(|window, _| palette.is_focused(window)));
+    cx.update(|window, cx| window.focus(&opener, cx));
+    settle(cx);
+    assert!(focused_side(&changes, cx).is_some());
+}
+
+#[gpui::test]
+fn another_file_leaves_the_focus_outside_the_diff_where_it_is(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    let boxes = changes.update_in(cx, |changes, window, cx| {
+        let comment = changes.comment_box(window, cx);
+        [comment.focus_handle(cx), changes.files_focus.clone()]
+    });
+    for (handle, path) in boxes.into_iter().zip(["b.txt", "a.txt"]) {
+        focus_diff(&changes, cx);
+        cx.update(|window, cx| window.focus(&handle, cx));
+        settle(cx);
+        pick(&changes, path, cx);
+        assert!(cx.update(|window, _| handle.is_focused(window)), "{path}");
+    }
 }

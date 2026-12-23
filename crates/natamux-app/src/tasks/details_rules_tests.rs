@@ -4,7 +4,6 @@ use super::*;
 use crate::tasks::task_rules::actions_for;
 use crate::tasks::task_time::parse_iso_ms;
 use crate::workspaces::branches::branch_options;
-use natamux_proto::tasks::task::PullRequestStatus;
 
 fn task(state: TaskState) -> Task {
     Task {
@@ -207,6 +206,7 @@ fn says_the_state_and_the_checks() {
     one.pr_status = Some(PullRequestStatus {
         state: "open".into(),
         checks: "failing".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(
         pull_request_summary(&one).as_deref(),
@@ -215,16 +215,60 @@ fn says_the_state_and_the_checks() {
     one.pr_status = Some(PullRequestStatus {
         state: "merged".into(),
         checks: "none".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(pull_request_summary(&one).as_deref(), Some("merged"));
     one.pr_status = Some(PullRequestStatus {
         state: "draft".into(),
         checks: "pending".into(),
+        ..PullRequestStatus::default()
     });
     assert_eq!(
         pull_request_summary(&one).as_deref(),
         Some("draft, checks running")
     );
+}
+
+#[test]
+fn says_a_failed_github_check_only_for_an_open_pull_request_of_the_project() {
+    let failure = |at: Option<&str>| GitHubFailure {
+        error: "HTTP 502".into(),
+        last_good_at: at.map(str::to_owned),
+    };
+    let failures = BTreeMap::from([
+        ("default".to_owned(), failure(None)),
+        ("web".to_owned(), failure(Some("2026-10-08T08:38:00.000Z"))),
+    ]);
+    let mut one = task(TaskState::Review);
+    assert_eq!(github_failure(&one, &failures), None);
+    one.pr = Some("https://github.com/o/r/pull/1".into());
+    let now = parse_iso_ms("2026-10-08T09:30:20.000Z").unwrap();
+    let text = |task: &Task| {
+        github_failure(task, &failures).map(|failure| github_failure_text(failure, now, 0))
+    };
+    assert_eq!(
+        text(&one).as_deref(),
+        Some("Not checked since the daemon started: HTTP 502")
+    );
+    one.repo = Some("web".into());
+    assert_eq!(
+        text(&one).as_deref(),
+        Some("Last checked 52m ago: HTTP 502")
+    );
+    one.repo = Some("other".into());
+    assert_eq!(text(&one), None);
+
+    // The daemon asks no more about these: what they show is final.
+    one.repo = Some("web".into());
+    one.pr_status = Some(PullRequestStatus {
+        state: "merged".into(),
+        checks: "none".into(),
+        ..PullRequestStatus::default()
+    });
+    assert_eq!(text(&one), None);
+    one.pr_status = None;
+    one.state = TaskState::Cancelled;
+    assert_eq!(text(&one), None);
 }
 
 #[test]

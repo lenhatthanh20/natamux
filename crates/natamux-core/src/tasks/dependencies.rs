@@ -1,11 +1,11 @@
-//! `waitingOn`, `openSubtasks`, `waitsFor` and `makesCycle`.
+//! `waitingOn`, `openSubtasks`, `waitsFor` and `makesCycle`, and the texts about waiting.
 
 use std::collections::{HashMap, HashSet};
 
 use natamux_proto::tasks::task::{Task, TaskState};
 
-/// The tasks this task waits for: those it depends on that are not done. A task that does not
-/// exist (any more) is not waited for.
+/// The tasks this task waits for: those it depends on that are not done, but not one that it
+/// started with (`Task::held_by`). A task that does not exist (any more) is not waited for.
 pub fn waiting_on(task: &Task, all: &[Task]) -> Vec<String> {
     // The last task with that id wins, as in a JS Map.
     waiting_on_by(task, |id| {
@@ -15,11 +15,84 @@ pub fn waiting_on(task: &Task, all: &[Task]) -> Vec<String> {
 
 /// `waiting_on` with a lookup of a task's state by id, for a caller that keeps tasks by id.
 pub fn waiting_on_by(task: &Task, state_of: impl Fn(&str) -> Option<TaskState>) -> Vec<String> {
-    task.depends_on
-        .iter()
+    task.held_by()
         .filter(|id| state_of(id).is_some_and(|state| state != TaskState::Done))
         .cloned()
         .collect()
+}
+
+/// A dependency as a waiting text names it. None: it is done, so it is not waited for.
+pub fn waited_name(id: &str, state: TaskState) -> Option<String> {
+    match state {
+        TaskState::Done => None,
+        TaskState::Cancelled => Some(format!("{id}{WAS_CANCELLED}")),
+        _ => Some(id.to_owned()),
+    }
+}
+
+const WAS_CANCELLED: &str = " (was cancelled)";
+
+/// "Waits for T-2, T-3 to be done", from the names of `waited_name`. None: nothing is waited for.
+/// A cancelled task is never done, so with one the text does not say "to be done".
+pub fn waits_sentence(names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let cancelled = names.iter().any(|name| name.ends_with(WAS_CANCELLED));
+    let end = if cancelled { "" } else { " to be done" };
+    Some(format!("Waits for {}{end}", names.join(", ")))
+}
+
+/// What a task waits for when `agents.maxRunningAgents` holds it, after "waits for ".
+pub const SLOT_NAME: &str = "a free agent slot";
+
+/// What holds a task: the tasks of `names`, else a free agent slot. None: nothing.
+pub fn waits_text(task: &Task, names: &[String]) -> Option<String> {
+    let slot = || {
+        task.waits_for_slot()
+            .then(|| format!("Waits for {SLOT_NAME}"))
+    };
+    waits_sentence(names).or_else(slot)
+}
+
+/// What to say when `id` is cancelled, about the open tasks that depend on it. One that did not
+/// start never does, as a cancelled task is never done. One that started must not be cancelled for
+/// this: its work would be lost. None: no open task depends on it.
+pub fn stuck_note<'a>(id: &str, tasks: impl IntoIterator<Item = &'a Task>) -> Option<String> {
+    let has = |ids: &[String]| ids.iter().any(|on| on == id);
+    let (started, stuck): (Vec<&Task>, Vec<&Task>) = tasks
+        .into_iter()
+        .filter(|task| !task.state.is_finished() && has(&task.depends_on))
+        .partition(|task| {
+            has(&task.started_with) || !matches!(task.state, TaskState::Draft | TaskState::Ready)
+        });
+    let names = |tasks: &[&Task]| {
+        let ids: Vec<&str> = tasks.iter().map(|task| task.id.as_str()).collect();
+        ids.join(", ")
+    };
+    let mut notes = Vec::new();
+    if !stuck.is_empty() {
+        let (waits, them) = match stuck.len() {
+            1 => ("waits", "it"),
+            _ => ("wait", "them"),
+        };
+        notes.push(format!(
+            "{} {waits} for {id} and will not start: cancel {them} and create {them} again \
+             without {id}.",
+            names(&stuck)
+        ));
+    }
+    if !started.is_empty() {
+        let (goes, it_has) = match started.len() {
+            1 => ("goes", "it has"),
+            _ => ("go", "they have"),
+        };
+        notes.push(format!(
+            "{} already started and {goes} on with the commits {it_has} of {id}.",
+            names(&started)
+        ));
+    }
+    (!notes.is_empty()).then(|| notes.join(" "))
 }
 
 /// The subtasks of this task that are not finished. Its next stage waits for them, as their work
@@ -123,6 +196,112 @@ mod tests {
         let all = family();
         assert_eq!(open_subtasks(&all[0], &all), ids(&["T-0002", "T-0005"]));
         assert!(open_subtasks(&all[1], &all).is_empty());
+    }
+
+    #[test]
+    fn says_that_a_dependency_was_cancelled_and_promises_nothing() {
+        let names = |list: &[(&str, TaskState)]| -> Vec<String> {
+            let named = list.iter().map(|(id, state)| waited_name(id, *state));
+            named.flatten().collect()
+        };
+        assert_eq!(waits_sentence(&[]), None);
+        let open = names(&[("T-1", TaskState::Done), ("T-2", TaskState::Running)]);
+        assert_eq!(
+            waits_sentence(&open).as_deref(),
+            Some("Waits for T-2 to be done")
+        );
+        let stuck = names(&[("T-2", TaskState::Failed), ("T-3", TaskState::Cancelled)]);
+        assert_eq!(
+            waits_sentence(&stuck).as_deref(),
+            Some("Waits for T-2, T-3 (was cancelled)")
+        );
+    }
+
+    #[test]
+    fn says_that_a_ready_task_waits_for_a_slot_when_no_task_holds_it() {
+        let mut held = Task {
+            stage: "implement".into(),
+            slot_stages: vec!["implement".into()],
+            workspace: Some("/w".into()),
+            ..task("T-0002", TaskState::Ready, None, &[])
+        };
+        assert_eq!(
+            waits_text(&held, &[]).as_deref(),
+            Some("Waits for a free agent slot")
+        );
+        assert_eq!(
+            waits_text(&held, &ids(&["T-0001"])).as_deref(),
+            Some("Waits for T-0001 to be done")
+        );
+        held.slot_stages.clear();
+        assert_eq!(waits_text(&held, &[]), None);
+    }
+
+    #[test]
+    fn names_the_open_tasks_that_depend_on_a_cancelled_one() {
+        let mut all = vec![
+            task("T-0002", TaskState::Ready, None, &["T-0001"]),
+            task("T-0003", TaskState::Done, None, &["T-0001"]),
+            task("T-0004", TaskState::Cancelled, None, &["T-0001"]),
+            task("T-0005", TaskState::Ready, None, &["T-0002"]),
+        ];
+        assert_eq!(
+            stuck_note("T-0001", &all).as_deref(),
+            Some(
+                "T-0002 waits for T-0001 and will not start: cancel it and create it again \
+                 without T-0001."
+            )
+        );
+        all.push(task("T-0006", TaskState::Draft, None, &["T-0001"]));
+        assert_eq!(
+            stuck_note("T-0001", &all).as_deref(),
+            Some(
+                "T-0002, T-0006 wait for T-0001 and will not start: cancel them and create them \
+                 again without T-0001."
+            )
+        );
+        assert_eq!(stuck_note("T-0005", &all), None);
+    }
+
+    /// Regression test: the parent was told to cancel a subtask that was at work.
+    #[test]
+    fn does_not_say_to_cancel_a_task_that_started_with_the_cancelled_one() {
+        // Ready between two of its stages.
+        let between = Task {
+            started_with: ids(&["T-0001"]),
+            ..task("T-0003", TaskState::Ready, None, &["T-0001"])
+        };
+        let mut all = vec![
+            task("T-0002", TaskState::Running, None, &["T-0001"]),
+            task("T-0004", TaskState::Ready, None, &["T-0001"]),
+        ];
+        let running = &all[..1];
+        assert_eq!(
+            stuck_note("T-0001", running).as_deref(),
+            Some("T-0002 already started and goes on with the commits it has of T-0001.")
+        );
+        all.push(between);
+        assert_eq!(
+            stuck_note("T-0001", &all).as_deref(),
+            Some(
+                "T-0004 waits for T-0001 and will not start: cancel it and create it again \
+                 without T-0001. T-0002, T-0003 already started and go on with the commits they \
+                 have of T-0001."
+            )
+        );
+    }
+
+    #[test]
+    fn a_dependency_that_the_task_started_with_is_not_waited_for() {
+        let all = [
+            task("T-0001", TaskState::Cancelled, None, &[]),
+            task("T-0002", TaskState::Running, None, &[]),
+        ];
+        let later = Task {
+            started_with: ids(&["T-0001"]),
+            ..task("T-0003", TaskState::Ready, None, &["T-0001", "T-0002"])
+        };
+        assert_eq!(waiting_on(&later, &all), ids(&["T-0002"]));
     }
 
     #[test]

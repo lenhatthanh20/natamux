@@ -2,14 +2,17 @@
 //! `card_rules::card_buttons` gives, Approve first and wide. Every button is off while an action
 //! of the panel is on its way, so a double click sends one request; the clicked one spins.
 
-use ui::prelude::*;
+use ui::{Tooltip, prelude::*};
 
-use super::{ActionsInput, CardInput};
+use super::{ActionsInput, AtReset, CardInput};
 use crate::components::button_style::{action_button, busy, button_icon, key_hint, quiet_button};
 use crate::components::chips::tip_with_keys;
 use crate::stages::card_rules::CardButton;
+use crate::stages::stage_choices::open_agent_menu;
 use crate::stages::stage_view_rules::finished_when;
-use crate::tasks::details_commands::{OnCommand, PanelCommand};
+use crate::tasks::details_commands::{OnCommand, PanelCommand, StageToggle};
+
+const RESET_TIP: &str = "The agent starts again on its session once your plan limit resets";
 
 /// Tests find a card button by `card-<button>`, such as `card-Skip`; only test builds wrap it.
 #[cfg(test)]
@@ -58,10 +61,40 @@ pub(super) fn actions_row(
             other => row.push(row_button(input, *other, actions, on)),
         }
     }
+    let reset = actions.at_reset.as_ref();
+    let reset = reset.map(|at| reset_row(&input.entry.stage, at, actions.busy, on));
     v_flex()
         .gap_2()
         .children(approve)
         .child(h_flex().flex_wrap().gap_2().children(row))
+        .children(reset)
+}
+
+/// One click plans the resume after the plan limit resets; then the row says when, with a Cancel.
+fn reset_row(stage: &str, at: &AtReset, off: bool, on: &OnCommand) -> impl IntoElement {
+    let id = SharedString::from(format!("resume-plan-{stage}"));
+    let command = PanelCommand::Toggle {
+        kind: StageToggle::ResumePlan,
+        stage: stage.to_owned(),
+        on: !at.planned,
+    };
+    let base = if at.planned {
+        quiet_button(id, "Cancel")
+    } else {
+        action_button(id, at.text.clone()).tooltip(Tooltip::text(RESET_TIP))
+    };
+    let click = busy(button(base, on, command, None), at.busy);
+    let click = div()
+        .debug_selector(|| "card-ResumePlan".into())
+        .child(click.disabled(off || at.busy));
+    let time = Label::new(at.text.clone())
+        .size(LabelSize::Small)
+        .color(Color::Muted);
+    h_flex()
+        .flex_wrap()
+        .gap_2()
+        .children(at.planned.then_some(time))
+        .child(click)
 }
 
 fn approve_button(
@@ -108,7 +141,8 @@ fn row_button(
             running,
         ),
         CardButton::Resume => {
-            let resume = button(quiet("resume", "Resume"), on, PanelCommand::Resume, None);
+            let command = PanelCommand::Resume(stage.clone());
+            let resume = button(quiet("resume", "Resume"), on, command, None);
             busy(resume, actions.resuming)
         }
         CardButton::PickAgent => {
@@ -117,7 +151,7 @@ fn row_button(
         CardButton::StartAgent => button(
             act("start-agent", "Start agent"),
             on,
-            PanelCommand::StartStageAgent,
+            PanelCommand::StartStageAgent(stage.clone()),
             running,
         )
         .start_icon(button_icon("play"))
@@ -161,6 +195,7 @@ fn row_button(
 /// "Agent to start": a menu of the agents, the picked one shown.
 fn agent_picker(stage: &str, label: &str, busy: bool, on: &OnCommand) -> Button {
     let on = on.clone();
+    let of_stage = stage.to_owned();
     Button::new(
         SharedString::from(format!("agent-pick-{stage}")),
         label.to_owned(),
@@ -170,7 +205,7 @@ fn agent_picker(stage: &str, label: &str, busy: bool, on: &OnCommand) -> Button 
     .end_icon(Icon::new(IconName::ChevronDown).size(IconSize::XSmall))
     .disabled(busy)
     .on_click(move |event, window, cx| {
-        crate::stages::stage_choices::open_agent_menu(event.position(), on.clone(), window, cx)
+        open_agent_menu(&of_stage, event.position(), on.clone(), window, cx)
     })
 }
 

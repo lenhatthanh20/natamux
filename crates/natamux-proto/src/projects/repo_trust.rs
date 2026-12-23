@@ -26,11 +26,22 @@ pub struct RepoCommand {
     pub text: String,
 }
 
-/// A setup script of the project folder, as text.
+/// A setup or cleanup script or an agent config file of the project folder, as text.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct SetupScript {
     pub file: String,
     pub text: String,
+}
+
+impl SetupScript {
+    /// What the script of a `setup` list is, by its name.
+    pub fn kind(&self) -> &'static str {
+        if self.file.starts_with(".natamux-cleanup") {
+            "Cleanup script"
+        } else {
+            "Setup script"
+        }
+    }
 }
 
 /// The answer of `GET /repos/:id/trust`. `hash` is what `POST /repos/:id/trust` must send back.
@@ -43,13 +54,14 @@ pub struct RepoTrustView {
     pub covered: bool,
     pub hash: String,
     pub commands: Vec<RepoCommand>,
-    /// `.natamux-setup` and `.natamux-setup.ps1`, the ones that exist.
+    /// `.natamux-setup` and `.natamux-cleanup`, also as `.ps1`, the ones that exist.
     #[serde(default)]
     pub setup: Vec<SetupScript>,
     /// Agent config files of the project folder (hooks, MCP servers), the ones that exist.
     #[serde(default, rename = "agentFiles")]
     pub agent_files: Vec<SetupScript>,
-    /// The files that differ from the last approval: changed, new or gone.
+    /// The files that differ from the last approval: changed, new or gone. Empty before the
+    /// first approval.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed: Vec<String>,
     /// Why the agent config cannot be checked (a link, a path outside, a file over the caps).
@@ -106,6 +118,19 @@ mod tests {
         let view: RepoTrustView = serde_json::from_str(text).unwrap();
         assert_eq!(view.changed, [".mcp.json"]);
         assert_eq!(view.unverifiable.as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn names_a_script_by_its_file() {
+        let kind = |file: &str| {
+            let text = String::new();
+            let file = file.into();
+            SetupScript { file, text }.kind()
+        };
+        assert_eq!(kind(".natamux-setup"), "Setup script");
+        assert_eq!(kind(".natamux-setup.ps1"), "Setup script");
+        assert_eq!(kind(".natamux-cleanup"), "Cleanup script");
+        assert_eq!(kind(".natamux-cleanup.ps1"), "Cleanup script");
     }
 
     #[test]

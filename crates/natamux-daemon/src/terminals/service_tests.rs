@@ -84,6 +84,24 @@ fn the_quiet_check_of_a_task_never_waits_for_a_session_of_another_task() {
     assert_eq!(found, Ok(1));
 }
 
+#[test]
+fn a_task_whose_workspace_goes_starts_no_shell_until_that_ended() {
+    let service = service();
+    let _open = attach_one(&service, "1");
+    let size = Size { cols: 80, rows: 24 };
+    service.refuse_starts("T-0001", true);
+
+    let refused = service.run("T-0001", "ls", "2", size);
+    assert_eq!(refused, Err(TerminalError::Removing("T-0001".into())));
+    assert_eq!(service.list("T-0001"), ["1"]);
+    // The shells that run and other tasks go on.
+    service.run("T-0001", "ls", "1", size).unwrap();
+    service.run("T-0002", "ls", "1", size).unwrap();
+
+    service.refuse_starts("T-0001", false);
+    service.run("T-0001", "ls", "2", size).unwrap();
+}
+
 struct TempDir(std::path::PathBuf);
 
 impl Drop for TempDir {
@@ -437,6 +455,30 @@ fn the_owners_unsent_text_counts_as_a_draft() {
     service.input("T-0001", "1", None, "k\x7f");
     assert!(!service.has_draft("T-0001", "1"));
     assert!(!service.has_draft("T-0001", "2"));
+}
+
+// Esc can put the stopped prompt back into the input box of Claude Code, and no key shows it.
+#[test]
+fn a_prompt_put_back_counts_as_a_draft_until_the_line_is_empty() {
+    let service = service();
+    let _detach = attach_one(&service, "1");
+    for keys in ["\r", "\x03", "\x15"] {
+        service.note_text_back("T-0001", "1", true);
+        assert!(service.has_draft("T-0001", "1"));
+        // An edit, a focus report and a line that Natamux types leave the rest of it there.
+        service.input("T-0001", "1", None, "k\x7f\x7f\x1b[I");
+        service.paste("T-0001", "a notice", "1").unwrap();
+        assert!(service.has_draft("T-0001", "1"));
+        service.input("T-0001", "1", None, keys);
+        assert!(!service.has_draft("T-0001", "1"), "{keys:?}");
+    }
+    service.note_text_back("T-0001", "1", true);
+    service.input("T-0001", "1", None, "k");
+    // The next prompt went out. The owner's own key stays a draft.
+    service.note_text_back("T-0001", "1", false);
+    assert!(service.has_draft("T-0001", "1"));
+    service.input("T-0001", "1", None, "\x7f");
+    assert!(!service.has_draft("T-0001", "1"));
 }
 
 // T-0510 M9: an agent that starts again in a new shell (a daemon restart) drops keys typed while

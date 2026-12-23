@@ -28,12 +28,18 @@ mod hook_client;
 mod hooks;
 mod mobile;
 mod mobile_approve;
+mod mobile_changes;
 mod mobile_new_task;
+mod mobile_push;
 mod mobile_questions;
+mod mobile_stop;
 mod mobile_terminals;
 mod privacy;
 mod questions;
 mod raw_client;
+#[cfg(unix)]
+mod remove_cleanup;
+mod remove_merged;
 mod repo_trust;
 mod repos;
 mod repos_order;
@@ -49,7 +55,9 @@ mod subtask_agent;
 mod symbol_usages;
 mod task_events;
 mod task_extras;
+mod task_search;
 mod tasks;
+mod viewed_files;
 mod workspaces;
 
 use hyper::Method;

@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use natamux_core::tasks::dependencies::stuck_note;
 use natamux_proto::events::task_event::{
     RECORD_ONLY_EVENT_TYPES, StoredEvent, WaitReason, wait_reason,
 };
@@ -15,7 +16,8 @@ use serde_json::{Value, json};
 use crate::data_frame::data_frame;
 use crate::notice_delivery::Lines;
 use crate::notice_pieces::{
-    asked_text, cancelled_by_parent, cut, failed_text, of_kind, owner_answers, text_of,
+    asked_text, cancelled_by_parent, cut, cut_by_restart, failed_text, of_kind, owner_answers,
+    passed_on, summary_of, text_of, waits_for_passed_on,
 };
 use crate::subtasks_section::{pr_name, pr_note};
 
@@ -188,9 +190,11 @@ pub fn owed_for_parent(
         let last = lines.last_pair(&task.id);
         let same = |last: &Pair| last.state == pair.state && last.mark == pair.mark;
         let known = last.as_ref().is_some_and(same)
-            || (task.state == TaskState::Cancelled && cancelled_by_parent(events));
+            || (task.state == TaskState::Cancelled && cancelled_by_parent(events))
+            || (task.state == TaskState::NeedsInput
+                && (cut_by_restart(task, events) || waits_for_passed_on(task, events)));
         let text = if told(task.state) && !known {
-            Some(notice_text(task, events))
+            Some(with_stuck(notice_text(task, events), task, subtasks))
         } else if last.is_some_and(|last| last.pr_open) {
             merged_text(task)
         } else {
@@ -205,7 +209,7 @@ pub fn owed_for_parent(
         }
         owed.pairs.insert(task.id.clone(), pair);
         for (id, stored) in open_questions(events) {
-            if !seen_questions.contains(&id) {
+            if !seen_questions.contains(&id) && !passed_on(events, &id) {
                 let question = text_of(stored, "message").unwrap_or_default();
                 owed.questions.push(Piece {
                     text: question_text(&task.id, &id, question),
@@ -219,6 +223,15 @@ pub fn owed_for_parent(
             .extend(answers.filter(|piece| !seen_answers.contains(&piece.id)));
     }
     owed
+}
+
+/// The line of a cancelled subtask also names the siblings that depend on it.
+fn with_stuck(line: String, task: &Task, subtasks: &[(Task, Vec<StoredEvent>)]) -> String {
+    let siblings = subtasks.iter().map(|(other, _)| other);
+    match stuck_note(&task.id, siblings).filter(|_| task.state == TaskState::Cancelled) {
+        Some(note) => format!("{line} {note}"),
+        None => line,
+    }
 }
 
 /// Answers owed to a subtask (3.1): `by: "parent"` or `"owner"`, not listed in its own
@@ -321,9 +334,7 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
     let show = format!("Run natamux task show {id}.");
     match task.state {
         TaskState::Done => {
-            let summary = of_kind(events, "task.summarized")
-                .last()
-                .and_then(|stored| text_of(stored, "summary"))
+            let summary = summary_of(events)
                 .map(cut)
                 .filter(|summary| !summary.is_empty())
                 .map_or(String::new(), |summary| {
@@ -334,11 +345,13 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
         TaskState::Failed => failed_text(task, events),
         TaskState::Cancelled => format!("Subtask {id} cancelled. {show}"),
         TaskState::NeedsInput => {
+            let waiting = task.lanes_in_its_state();
             let question = events
                 .iter()
                 .rev()
+                .filter(|stored| stored.event.is_about(&waiting))
                 .find_map(|stored| asked_text(id, stored));
-            let what = match wait_reason(Some(events)) {
+            let what = match wait_reason(Some(events), &waiting) {
                 WaitReason::CheckFailed { reasons } => match reasons.first() {
                     Some(first) => format!("checks failed twice ({})", check_reason(id, first)),
                     None => "checks failed twice".into(),
@@ -368,7 +381,7 @@ pub fn question_text(subtask_id: &str, question_id: &str, question: &str) -> Str
     let question = data_frame(subtask_id, question);
     format!(
         "Subtask {subtask_id} asks you ({question_id}): {question} Answer with natamux reply \
-         {question_id} \"<answer>\"."
+         {question_id} '<answer>'."
     )
 }
 

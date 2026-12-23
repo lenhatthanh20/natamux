@@ -3,7 +3,9 @@
 //! notification names it, with the terminal that waits, and the alert sound plays. A click brings
 //! the app forward and opens the task on that terminal. macOS shows none when the app does not
 //! run from its bundle, as in a dev run. The Dock icon shows the needs-you count, plus idle tasks not seen since their turn ended, once macOS
-//! allows badges (`dock_badge.rs`). The screen-reader announcement text is kept too; GPUI has no live region to speak it yet (`docs/rust-phase3.md`).
+//! allows badges (`dock_badge.rs`). The user's own command runs for each ring too, also with
+//! notifications off or the window active (`notify_command.rs`). The screen-reader announcement
+//! text is kept too; GPUI has no live region to speak it yet (`docs/rust-phase3.md`).
 
 use futures::channel::mpsc::UnboundedReceiver;
 use gpui::{AnyWindowHandle, Entity, Hsla, SystemNotification};
@@ -12,9 +14,12 @@ use ui::prelude::*;
 
 use super::dashboard::Dashboard;
 use super::dock_badge::set_dock_badge;
+use super::needs_you_announcer::NeedsYouAnnouncer;
+use super::notify_command;
+use super::notify_pull_request::all_rings;
 use super::notify_rules::{
-    NeedsYouAnnouncer, Notification, Ring, States, badge_label, look_at_one, note_tag, plays_sound,
-    rings_with, states_by_id, tag_target, unread_count, with_terminal,
+    Notification, Ring, States, badge_label, look_at_all, look_at_one, note_tag, plays_sound,
+    tag_target, unread_count, with_terminal,
 };
 use super::status_menu::{Pick, StatusMenu};
 use super::status_menu_rules::menu_model;
@@ -45,9 +50,10 @@ impl Notifier {
         (notifier, picks)
     }
 
-    /// After each task list: the Dock count, and a ring for what changed while the window is not
-    /// active. `window` is the main window, which plays the sound. `changed`: the one task that
-    /// changed since the last call, so only it is looked at again; None looks at every task.
+    /// After each task list: the Dock count, the user's command for what changed, and a ring for
+    /// it while the window is not active. `window` is the main window, which plays the sound.
+    /// `changed`: the one task that changed since the last call, so only it is looked at again;
+    /// None looks at every task.
     pub fn after_tasks(
         &mut self,
         dashboard: &Entity<Dashboard>,
@@ -56,7 +62,7 @@ impl Notifier {
         cx: &mut App,
     ) {
         // Borrowed from the dashboard in this block: the posts below need `cx` mutably.
-        let ring = {
+        let (ring, quiet, command) = {
             let board = dashboard.read(cx);
             let (tasks, repos) = (&board.data.tasks, &board.data.repos);
             let (on, loaded) = (board.view().notify, board.data.loaded);
@@ -72,20 +78,33 @@ impl Notifier {
             // With one changed task, `before` holds only that task as it was.
             let before = match (one, &mut self.previous) {
                 (Some(task), Some(previous)) => look_at_one(previous, task),
-                (_, previous) => match previous.replace(states_by_id(tasks)) {
+                (_, previous) => match look_at_all(previous, tasks) {
                     Some(previous) => previous,
                     None => return,
                 },
             };
-            if !on || (window.is_window_active() && !always) {
+            let quiet = !on || (window.is_window_active() && !always);
+            let command = notify_command::active(&view.notify_command, board.notify_command_off());
+            if quiet && command.is_none() {
                 return;
             }
             let results = view.notify_background_results;
-            match one {
-                Some(task) => rings_with(&before, std::slice::from_ref(task), repos, results),
-                None => rings_with(&before, tasks, repos, results),
-            }
+            let find = |id: &str| board.data.task(id);
+            let ring = match one {
+                Some(task) => all_rings(&before, std::slice::from_ref(task), repos, results, find),
+                None => all_rings(&before, tasks, repos, results, find),
+            };
+            (ring, quiet, command)
         };
+        if let Some(command) = command
+            && !ring.is_empty()
+        {
+            let events = ring.iter().map(notify_command::event_of).collect();
+            drop(notify_command::start(command, events));
+        }
+        if quiet {
+            return;
+        }
         for each in &ring {
             post_naming_terminal(dashboard, each, cx);
         }
@@ -237,3 +256,7 @@ pub fn open_from_outside(
         }
     });
 }
+
+#[cfg(all(test, unix))]
+#[path = "notify_tests.rs"]
+mod tests;

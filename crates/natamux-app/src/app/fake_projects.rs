@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use natamux_client::ClientError;
 use natamux_core::workspaces::branch_name::branch_name_for;
+use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::projects::issues::GitHubIssue;
 use natamux_proto::projects::repo::{AddRepo, Repo};
 use natamux_proto::projects::repo_trust::{
@@ -28,6 +29,8 @@ pub(super) struct ProjectsState {
     approved_tasks: BTreeSet<String>,
     /// The tasks whose start is refused until their worktree is approved.
     refused_starts: BTreeSet<String>,
+    /// What every `start_agent` so far asked for, a refused one too.
+    starts: Vec<StartAgentInput>,
     /// The projects whose commands a flow test changed after the dialog read them.
     #[cfg(test)]
     changed: BTreeSet<String>,
@@ -56,6 +59,7 @@ impl ProjectsState {
             untrusted: BTreeSet::new(),
             approved_tasks: BTreeSet::new(),
             refused_starts: BTreeSet::new(),
+            starts: Vec::new(),
             #[cfg(test)]
             changed: BTreeSet::new(),
         }
@@ -194,7 +198,8 @@ impl Data {
     }
 
     /// The daemon's 409 for a start whose worktree agent config changed since its approval.
-    pub(super) fn start_refused(&self, task_id: &str) -> Answer<()> {
+    pub(super) fn start_refused(&mut self, task_id: &str, input: &StartAgentInput) -> Answer<()> {
+        self.projects.starts.push(input.clone());
         let refused = self.projects.refused_starts.contains(task_id);
         if refused && !self.projects.approved_tasks.contains(task_id) {
             return Err(ClientError::Status {
@@ -369,6 +374,11 @@ impl FakeDaemon {
     /// approved.
     pub fn refuse_start(&self, task_id: &str) {
         self.data().projects.refused_starts.insert(task_id.into());
+    }
+
+    #[cfg(test)]
+    pub fn starts(&self) -> Vec<StartAgentInput> {
+        self.data().projects.starts.clone()
     }
 
     /// The project's commands change: a dialog that read the old ones gets a 409 on Approve.

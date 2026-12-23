@@ -64,6 +64,7 @@ Tags: **MVP** = first usable release. **v1** = first public release. **Later** =
 | Start an agent in a workspace terminal (Claude Code first; Codex, others via adapters). Done: Claude Code, with its hooks given through `--settings` | MVP |
 | Embedded terminal per workspace (multiple tabs). Done: several terminals per task, as tabs; each keeps running when the dashboard closes, with recent output on reconnect. The agent runs in terminal 1 | MVP |
 | Setup script per repo (install deps, copy env files) when a workspace is created. Done: `.natamux-setup` (or `.natamux-setup.ps1` on Windows) in the repository runs in the task's first terminal | v1 |
+| Cleanup script per repo before a workspace is removed. Done: `.natamux-cleanup` (or `.natamux-cleanup.ps1` on Windows) runs in the worktree, for at most 2 minutes. Its first failure keeps the workspace, the next try removes it | v1 |
 | Port allocation per workspace so dev servers do not clash. Done: each task has 10 ports from 20000 + 10 × its number; its terminals get `PORT` and `NATAMUX_PORT` | v1 |
 | Clean up a workspace: confirm first, then remove worktree and branch. Done: also all finished (done or cancelled) workspaces of a project at once, from its sidebar group (the app names those with files that are not committed and removes them anyway). A finished task says what is left (changes, push, pull request, branch) in a banner and a wrap-up, with the next step; the remove dialog lists changes that are not committed first (the app can remove anyway, which discards them), names the programs it stops, and deletes the branch only when it is merged (also a squash merge of a merged pull request that origin has) | MVP |
 | Fan-out: one prompt to several agents, compare results, keep the winner. Done: **Fan out** copies a task 1 to 5 times, each with its own workspace and Claude Code; the copies share a `tries-…` label and are compared side by side in the details (state, diff size, pull request); **Keep this one** cancels the other tries | v1 |
@@ -83,7 +84,7 @@ Scope: tasks only. No sprints, no teams, no rosters, no diaries.
 | Subtasks (one level). Done: add them in the details of a task (which counts how many are done), with **Add subtask…** in the row menu, or with `natamux task create --parent`; a subtask shows its parent, its context names the parent, it starts from the parent's branch, and its pull request goes into the parent's branch; the next stage of the parent waits for open subtasks and merges their work in; a subtask that depends on another one gets its work too | v1 |
 | Delegation, parent notices. Design: [design-delegation.md](design-delegation.md). Done (PR #836): the daemon types one line into the parent's Terminal 1 when a subtask is done, failed, cancelled or needs input, only while the parent is idle and 3 s after the owner's last key | v1 |
 | Delegation, agent-started subtasks. Done (PR #832): `natamux task create --parent --start --stages`, at most `agents.maxOpenSubtasks` (5) open subtasks. `agents.maxRunningAgents` limits the agents at work | v1 |
-| Delegation, ask the parent. Done (PR #835): `natamux ask --to parent`, `natamux reply`, to the owner on `--escalate`, timeout or a parent without an agent | v1 |
+| Delegation, ask the parent. Done (PR #835): `natamux ask --to parent`, `natamux reply`, to the owner on `--escalate`, `natamux reply --to-owner`, timeout or a parent without an agent | v1 |
 | Delegation, done summary. Done (PR #833): `natamux done --summary`, shown in the task details, `natamux task show`, the phone page and the parent's `## Subtasks` section of `context.md` | v1 |
 | Delegation, the parent's view. Done: `natamux task list --parent` and the Subtasks block of `natamux task show`; a done subtask with an unmerged pull request says so, and the parent is told when it merges; `agents.waitForMergedSubtasks` | v1 |
 | Dependencies between tasks (a task waits until others are `done`). Done: set in the edit form; unknown tasks and loops are refused; a waiting task shows what it waits for and cannot start an agent | v1 |
@@ -101,6 +102,7 @@ Scope: tasks only. No sprints, no teams, no rosters, no diaries.
 | A GitHub issue for a task made in the app. Done: opened when the spec is approved (or with the pull request, or by hand), and the pull request body says `Closes #N`; `natamux task link` links a ticket elsewhere | v1 |
 | Import from Linear, Jira and others | Later |
 | Search and filter by state, label, agent | MVP |
+| Search the text of old tasks. Done: `natamux task search` scans the title, notes, summary and stage files, newest task first, with no index. For a person only, not for the agent token | v1 |
 
 State changes come from events first (agent finished, agent asked a question, CI failed, PR merged). A human can always override a state.
 
@@ -126,14 +128,14 @@ Goals:
 | Keyboard: `j/k` move, `enter` open, `a` approve, `r` request changes, `/` search | MVP |
 | Desktop and system notifications when a task needs me or finishes. Done in the browser: a notification when a task starts to wait or is done while the tab is in the background, and the count in the tab title. The macOS app also has a menu bar item with a menu of waiting, running and unseen tasks (T-0484) | MVP |
 | Compact "wall" mode for a second monitor | Later |
-| Mobile: phone page (read + reply), over a private network; see `docs/mobile.md` | Later |
+| Mobile: phone page (read + reply, and an alert when a task waits), over a private network; see `docs/mobile.md` | Later |
 | History and stats (tasks per day, time in each state) | Later |
 
 ### 5.4 Review and delivery
 
 | Feature | Tag |
 |---|---|
-| Diff view per task (unified and split). Done: changed files list, a Monaco diff of uncommitted changes, and a git graph of the task branch against its base. The native app reverts one change with its arrow, with Undo (`Mod+Z`) | MVP |
+| Diff view per task (unified and split). Done: changed files list, a Monaco diff of uncommitted changes or of the whole branch, files marked as viewed until they change, and a git graph of the task branch against its base. The native app reverts one change with its arrow, with Undo (`Mod+Z`) | MVP |
 | Inline comments that are sent back to the agent as a follow-up prompt. Done: a comment under the diff, about the file and the line the cursor is on, is pasted into the agent's terminal as its next prompt. Lines selected in the diff can be added, and are quoted to the agent | v1 |
 | Roll back uncommitted changes. Done: in the Changes tab, **Rollback…** on the list, on a file or folder row, or `Mod+Alt+Z` asks which files go back to the last commit; new files are deleted, conflicts are refused. A snapshot made first lets the toast **Undo** the last rollback | v1 |
 | Commit from the app with a message draft. Done: commit all changes with a message; **Generate** and **Commit…** draft the message with the task's agent, or the first installed agent that can answer once, with a simple draft when none can | v1 |

@@ -5,8 +5,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use natamux_core::js::iso_string;
+use natamux_core::tasks::attachments::ATTACHMENTS_DIR;
 use natamux_core::workspaces::safe_write::{copy_inside, write_inside};
-use natamux_store::task_files::{REVIEW_COMMENTS_STORE, STAGE_DIR, archive_dir};
+use natamux_git::ignored::SYSTEM_FILES;
+use natamux_store::task_files::{
+    REVIEW_COMMENTS_STORE, STAGE_DIR, VIEWED_FILES_STORE, archive_dir,
+};
 
 use crate::git::common_dir;
 
@@ -34,13 +38,13 @@ fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
-/// `^[\w-]+(\.[\w-]+)*$`, any extension. Not a temporary file of an atomic write, and not the
-/// review comments store, which shares the archive folder with the stage files.
+/// `^[\w-]+(\.[\w-]+)*$`, any extension. Not a temporary file of an atomic write, and not a
+/// store of the daemon, which shares the archive folder with the stage files.
 fn is_file_name(name: &str) -> bool {
     name.split('.')
         .all(|part| !part.is_empty() && part.chars().all(is_word))
         && !name.ends_with(".tmp")
-        && name != REVIEW_COMMENTS_STORE
+        && ![REVIEW_COMMENTS_STORE, VIEWED_FILES_STORE].contains(&name)
 }
 
 pub fn check_file_name(name: &str) -> Result<&str, StageFileError> {
@@ -224,6 +228,46 @@ pub fn archive_stage_files(
             )
         }
         None => Ok(()),
+    }
+}
+
+/// What `archive_stage_files` leaves out of the stage folder of `workspace`: folders, and files
+/// whose name is no stage file name. Sorted, a folder with a "/" at its end. The attachments are
+/// not in it, as the data folder has them, nor are links, whose target stays.
+pub fn not_archived(workspace: &Path) -> io::Result<Vec<String>> {
+    let dir = workspace.join(STAGE_DIR);
+    if !is_plain_dir(&dir) {
+        return Ok(Vec::new());
+    }
+    let mut left = Vec::new();
+    for entry in fs::read_dir(&dir)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if kind.is_file() {
+            if !is_file_name(&name) && !SYSTEM_FILES.contains(&name.as_str()) {
+                left.push(name);
+            }
+        } else if kind.is_dir()
+            && name != ATTACHMENTS_DIR
+            && fs::read_dir(entry.path())?.next().is_some()
+        {
+            left.push(format!("{name}/"));
+        }
+    }
+    left.sort();
+    Ok(left)
+}
+
+/// Deletes from the stage folder of `workspace` what the data folder has a copy of.
+pub fn remove_archived(workspace: &Path) -> io::Result<()> {
+    let dir = workspace.join(STAGE_DIR);
+    for name in stage_names(&dir) {
+        fs::remove_file(dir.join(name))?;
+    }
+    match fs::remove_dir_all(dir.join(ATTACHMENTS_DIR)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 

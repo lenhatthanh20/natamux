@@ -36,6 +36,7 @@ pub struct NewTask {
     pub priority: Option<String>,
     pub labels: Vec<String>,
     pub agent: Option<String>,
+    pub model: Option<String>,
     pub depends_on: Vec<String>,
     pub context: Option<Context>,
     /// Paths of files for the agents to read.
@@ -64,14 +65,16 @@ pub enum Command {
         parent_id: Option<String>,
         json: bool,
     },
+    TaskSearch(crate::search_command::SearchCommand),
     TaskEdit {
         id: String,
         changes: TaskChanges,
         json: bool,
     },
+    /// With no agent, the task goes on with the one it has.
     AgentStart {
         id: String,
-        agent: String,
+        agent: Option<String>,
         prompt: Option<String>,
         base: Option<String>,
         branch: Option<String>,
@@ -161,10 +164,10 @@ pub enum Command {
     SupportBundle(crate::support_command::SupportCommand),
     PurgeData(crate::purge_data_command::PurgeCommand),
     Skill(&'static crate::skill_command::Topic),
-    /// The answer to a subtask's question, sent to its parent.
+    /// The answer to a subtask's question, sent to its parent. None: passed on to the owner.
     Reply {
         question: String,
-        answer: String,
+        answer: Option<String>,
         json: bool,
     },
 }
@@ -395,11 +398,7 @@ fn agent_command(line: &Line) -> Result<Command, UsageError> {
     no_extra_arguments(line.after_first)?;
     Ok(Command::AgentStart {
         id: task_id(line.first())?,
-        agent: line
-            .values
-            .text("agent")
-            .unwrap_or("claude-code")
-            .to_string(),
+        agent: line.text("agent"),
         prompt: line.text("prompt"),
         base: line.text("base"),
         branch: line.text("branch"),

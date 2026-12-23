@@ -6,10 +6,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use natamux_core::security::{
-    OUTSIDE_CHANGE_WARNING, SecurityState, Source, installed, isolation_of, isolation_value,
-    read_value, to_text, view_of,
+    OUTSIDE_CHANGE_WARNING, REMOVE_MERGED_DAYS, SecurityState, Source, data_in, installed,
+    isolation_of, isolation_value, read_value, to_text, view_of,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 
@@ -57,7 +57,8 @@ impl SecurityStore {
     pub fn save(&self, body: &Value) -> Result<SecurityState, String> {
         let text = with_isolation_kept(checked_text(body)?, body, self.source.path());
         let text = with_network_kept(text, body, self.source.path());
-        let text = with_key_kept(text, body, self.source.path(), "data");
+        let text = with_data_kept(text, body, self.source.path());
+        let text = with_days_kept(text, body, self.source.path());
         self.source
             .write(&text)
             .map_err(|error| format!("security.json could not be written: {error}"))
@@ -112,7 +113,44 @@ pub fn with_network_kept(text: String, body: &Value, file: &Path) -> String {
     with_key_kept(text, body, file, "network")
 }
 
-/// A top-level key the Security page does not show (`network`, `data`): the body's own, else the
+/// `data` that a save leaves out stays as the file has it, but with the `retentionDays` in force:
+/// the reason is the one of `with_days_kept`.
+fn with_data_kept(text: String, body: &Value, file: &Path) -> String {
+    let text = with_key_kept(text, body, file, "data");
+    if body.get("data").is_some() {
+        return text;
+    }
+    let days = file.parent().map_or(0, |dir| data_in(dir).retention_days);
+    let Ok(mut value) = serde_json::from_str::<Value>(&text) else {
+        return text;
+    };
+    let Some(data) = value.get_mut("data").and_then(Value::as_object_mut) else {
+        return text;
+    };
+    if days == 0 {
+        data.remove("retentionDays");
+    } else {
+        data.insert("retentionDays".into(), days.into());
+    }
+    serde_json::to_string_pretty(&value).unwrap_or(text)
+}
+
+/// `REMOVE_MERGED_DAYS` that a save leaves out stays as it is in force, not as the file has it:
+/// a save of something else must not switch on days that came from an outside change.
+fn with_days_kept(text: String, body: &Value, file: &Path) -> String {
+    if body.get(REMOVE_MERGED_DAYS).is_some() {
+        return with_key_kept(text, body, file, REMOVE_MERGED_DAYS);
+    }
+    let folder = file.parent();
+    let days = folder.map_or(0, |dir| data_in(dir).remove_merged_days);
+    if days == 0 {
+        return text;
+    }
+    let in_force = json!({ REMOVE_MERGED_DAYS: days });
+    with_key_kept(text, &in_force, file, REMOVE_MERGED_DAYS)
+}
+
+/// A top-level key that a save may leave out (`network`, `data`): the body's own, else the
 /// file's.
 pub fn with_key_kept(text: String, body: &Value, file: &Path, key: &str) -> String {
     let kept = match body.get(key) {

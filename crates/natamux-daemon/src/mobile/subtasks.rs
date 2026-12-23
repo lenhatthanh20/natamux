@@ -2,7 +2,8 @@
 
 use std::collections::{HashMap, HashSet};
 
-use natamux_proto::events::task_event::latest_question;
+use natamux_core::tasks::dependencies::{waited_name, waits_sentence, waits_text};
+use natamux_proto::events::task_event::{StoredEvent, latest_question};
 use natamux_proto::tasks::open_question::OpenQuestion;
 use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::subtasks_section::pr_name;
@@ -13,6 +14,11 @@ use crate::tasks::service::TaskService;
 /// The longest second line of a subtask: the page shows one line of it.
 const MAX_NOTE: usize = 200;
 
+/// The events read from the end of the log for the cause of a failure. The phone asks every few
+/// seconds, and little is logged after the failure of a task that is still failed.
+/// Known limit: a stage that goes on beside the failed one can log more, and then no cause shows.
+const LAST_EVENTS: usize = 100;
+
 /// The fields of a subtask the phone shows.
 pub(super) struct Sub {
     id: String,
@@ -22,7 +28,9 @@ pub(super) struct Sub {
     stage: String,
     pr: Option<String>,
     summary: Option<String>,
-    depends_on: Vec<String>,
+    held_by: Vec<String>,
+    /// That it waits for a free agent slot, when it does.
+    slot_wait: Option<String>,
     questions: Vec<OpenQuestion>,
 }
 
@@ -39,7 +47,8 @@ pub(super) fn sub_of(task: &Task) -> Option<Sub> {
             .is_some()
             .then(|| format!("{} {}", pr_name(task), state.unwrap_or("open"))),
         summary: task.summary.as_deref().and_then(first_line),
-        depends_on: task.depends_on.clone(),
+        held_by: task.held_by().cloned().collect(),
+        slot_wait: waits_text(task, &[]),
         questions: task.open_questions().to_vec(),
     })
 }
@@ -49,34 +58,45 @@ fn first_line(text: &str) -> Option<String> {
     Some(line.chars().take(MAX_NOTE).collect())
 }
 
+/// The cause of the last failure of `stages`. An older one is no answer when the last has none.
+fn failure_of(events: &[StoredEvent], stages: &[&str]) -> Option<String> {
+    let last = events.iter().rev().find(|stored| {
+        let kind = stored.event.kind.as_str();
+        stored.accepted
+            && stored.event.is_about(stages)
+            && matches!(kind, "agent.failed" | "stage.failed")
+    })?;
+    last.event.failure_reason().and_then(first_line)
+}
+
+/// Why a failed task failed, on one line.
+pub(super) fn failure_note(tasks: &TaskService, id: &str) -> Option<String> {
+    let task = tasks.get_shared(id).ok()?;
+    let events = tasks.last_events(id).ok()?.read(LAST_EVENTS).ok()?;
+    failure_of(&events, &task.lanes_in_its_state())
+}
+
+/// What a subtask that waits for an answer asks, on one line.
+fn question_note(tasks: &TaskService, id: &str) -> Option<String> {
+    let task = tasks.get_shared(id).ok()?;
+    let events = tasks.list_events(id).ok()?;
+    let question = latest_question(&events, &task.lanes_in_its_state())?;
+    first_line(&question)
+}
+
 /// What the second line says after the stage: why it failed, what it asks or waits for, or what
 /// its agent did.
 fn note(tasks: &TaskService, sub: &Sub) -> Option<String> {
     let why = match sub.state {
-        TaskState::Failed => {
-            let events = tasks.list_events(&sub.id).unwrap_or_default();
-            let reason = events
-                .iter()
-                .rev()
-                .find_map(|stored| stored.event.failure_reason());
-            reason.and_then(first_line)
-        }
-        TaskState::NeedsInput => {
-            let events = tasks.list_events(&sub.id).unwrap_or_default();
-            latest_question(&events).as_deref().and_then(first_line)
-        }
+        TaskState::Failed => failure_note(tasks, &sub.id),
+        TaskState::NeedsInput => question_note(tasks, &sub.id),
         TaskState::Ready | TaskState::Draft => {
-            let open = |id: &&String| {
-                let task = tasks.get_task(id);
-                task.is_ok_and(|task| task.state != TaskState::Done)
-            };
-            let waits: Vec<&str> = sub
-                .depends_on
+            let waits: Vec<String> = sub
+                .held_by
                 .iter()
-                .filter(open)
-                .map(String::as_str)
+                .filter_map(|id| waited_name(id, tasks.get_task(id).ok()?.state))
                 .collect();
-            (!waits.is_empty()).then(|| format!("Waits for {} to be done", waits.join(", ")))
+            waits_sentence(&waits).or_else(|| sub.slot_wait.clone())
         }
         _ => None,
     };

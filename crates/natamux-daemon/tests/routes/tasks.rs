@@ -48,6 +48,28 @@ async fn lists_the_background_jobs_that_run_now() {
     running.abort();
 }
 
+/// `natamux task create --model`: the answer says which stages keep their own.
+#[tokio::test(flavor = "multi_thread")]
+async fn says_which_stages_do_not_get_the_model_of_a_new_task() {
+    let d = bare("model-note").await;
+    let stages = json!([
+        { "id": "context", "kind": "context", "gate": "auto" },
+        { "id": "implement", "kind": "agent", "gate": "auto" },
+        { "id": "check", "kind": "agent", "gate": "auto", "agent": "codex" },
+    ]);
+    let settings = json!({ "stages": stages }).to_string();
+    std::fs::write(d.repo().join(".natamux.json"), settings).unwrap();
+
+    let (status, made) = create(&d, json!({ "title": "A", "model": "opus" })).await;
+    assert_eq!(status, 201, "{made}");
+    assert_eq!(made["task"]["model"], "opus");
+    let note = made["modelNote"].as_str().unwrap();
+    assert!(note.contains("in these stages: check."), "{note}");
+
+    let (_, plain) = create(&d, json!({ "title": "B" })).await;
+    assert!(plain.get("modelNote").is_none(), "{plain}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn needs_the_token_for_jobs() {
     let d = bare("jobs-token").await;

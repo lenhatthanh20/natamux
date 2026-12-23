@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use hyper::Method;
+use natamux_git::test_support::commit_a_file;
 use serde_json::{Value, json};
 
 use crate::git_repo::git_daemon;
@@ -48,6 +49,35 @@ async fn keeps_the_list_of_a_timed_read_and_reads_git_now_with_fresh_1() {
     assert_eq!(changes(&d, "").await, json!([]));
     assert_eq!(changes(&d, "?fresh=1").await.as_array().unwrap().len(), 1);
     assert_eq!(changes(&d, "").await.as_array().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reads_the_whole_branch_with_scope_branch_and_refuses_another_scope() {
+    let (d, workspace) = with_workspace("changes-scope").await;
+    commit_a_file(&workspace, "done.txt");
+    std::fs::write(workspace.join("notes.txt"), "hello\n").unwrap();
+    let status_of = |list: &Value| -> Vec<(String, String)> {
+        let text = |entry: &Value, key: &str| entry[key].as_str().unwrap().to_string();
+        let entries = list.as_array().unwrap().iter();
+        entries
+            .map(|entry| (text(entry, "path"), text(entry, "status")))
+            .collect()
+    };
+
+    let done = ("done.txt".to_string(), "A".to_string());
+    let notes = ("notes.txt".to_string(), "U".to_string());
+    let last_commit = changes(&d, "?scope=uncommitted").await;
+    assert_eq!(status_of(&last_commit), std::slice::from_ref(&notes));
+    let branch = changes(&d, "?scope=branch").await;
+    assert_eq!(status_of(&branch), [done, notes]);
+
+    let file = "/tasks/T-0001/changes/file?path=done.txt";
+    let (status, diff) = d.get(&format!("{file}&scope=branch")).await;
+    assert_eq!(status, 200, "{diff}");
+    assert_eq!(diff["modified"], "done.txt\n");
+    // Each scope opens only the files of its own list.
+    assert_eq!(d.get(file).await.0, 404);
+    assert_eq!(d.get("/tasks/T-0001/changes?scope=all").await.0, 400);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -127,6 +157,19 @@ async fn lists_every_file_git_tracks_or_would_add() {
         json!({ "files": [".gitignore", "README.md", "src/a.ts"], "truncated": false })
     );
     assert_eq!(d.get("/tasks/T-0404/tree/files").await.0, 404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn names_the_ignored_files_of_the_worktree() {
+    let (d, workspace) = with_workspace("ignored-files").await;
+    std::fs::write(workspace.join(".gitignore"), "*.sqlite\n").unwrap();
+    std::fs::write(workspace.join("dev.sqlite"), "").unwrap();
+
+    let (status, found) = d.get("/tasks/T-0001/ignored-files").await;
+
+    assert_eq!(status, 200, "{found}");
+    assert_eq!(found, json!({ "names": ["dev.sqlite"], "total": 1 }));
+    assert_eq!(d.get("/tasks/T-0404/ignored-files").await.0, 404);
 }
 
 #[tokio::test(flavor = "multi_thread")]

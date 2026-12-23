@@ -4,6 +4,7 @@
 //! HTTP reactor or the terminal output path.
 
 pub mod blame;
+pub mod branch_changes;
 pub mod branches;
 pub mod changes;
 pub mod ci_snapshot;
@@ -16,10 +17,12 @@ pub mod file_diff;
 pub mod gh;
 pub mod gh_egress;
 pub mod graph;
+pub mod ignored;
 pub mod merge;
 mod numstat;
 pub mod offline;
 pub mod process;
+mod pull_request_status;
 pub mod ref_files;
 pub mod repair;
 pub mod rollback;

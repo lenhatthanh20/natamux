@@ -9,6 +9,7 @@ use natamux_core::tasks::task::issue_link;
 use natamux_core::zod::{Issues, ZodError};
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::tasks::open_question::follow_question;
+use natamux_proto::tasks::slot_wait::follow_slot_wait;
 use natamux_proto::tasks::task::{IssueLink, PullRequestStatus, Task, TaskState};
 use serde_json::{Value, json};
 
@@ -284,12 +285,15 @@ impl Store {
         }
         let event = self.event(task_id, "human", "agent.launched", payload);
         let own = stage.is_none() && restored_in.is_none();
+        // The model was picked for the agent before: another one may not know it.
+        let other = own && task.agent.as_deref().is_some_and(|before| before != agent);
         let updated = Task {
             agent: if own {
                 Some(agent.into())
             } else {
                 task.agent.clone()
             },
+            model: task.model.clone().filter(|_| !other),
             updated_at: event.at.clone(),
             ..task
         };
@@ -301,10 +305,19 @@ impl Store {
     pub fn record_pull_request_status(
         &mut self,
         task_id: &str,
-        status: PullRequestStatus,
+        mut status: PullRequestStatus,
     ) -> TaskResult<Task> {
         let task = self.get_task(task_id)?;
         let before = task.pr_status.clone();
+        // GitHub works the merge out again after each change of the base, with no answer
+        // meanwhile. The last answer for the same commit stays, so a conflict does not blink.
+        if let Some(before) = &before
+            && status.mergeable.is_none()
+            && status.head.is_some()
+            && status.head == before.head
+        {
+            status.mergeable.clone_from(&before.mergeable);
+        }
         if before.as_ref().is_some_and(|before| *before == status) {
             return Ok(task);
         }
@@ -410,6 +423,7 @@ impl Store {
         let mut task = self.get_task(task_id)?;
         let event = self.event(task_id, source, kind, payload);
         follow_question(&mut task.questions, kind, &event.payload, &event.at);
+        follow_slot_wait(&mut task.slot_stages, kind, &event.payload);
         let updated = Task {
             updated_at: event.at.clone(),
             ..task

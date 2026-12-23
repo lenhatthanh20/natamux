@@ -14,6 +14,7 @@ use natamux_core::tasks::inputs::task_id_param;
 use natamux_core::zod::{Issues, Rule, ZodError, object, string};
 use natamux_proto::agents::claude_code::{TASK_ID_HEADER, TERMINAL_HEADER};
 use natamux_proto::agents::custom::CustomAgentList;
+use natamux_proto::tasks::task::Task;
 use serde_json::{Value, json};
 
 use crate::agents::custom_agents::save_custom_agents;
@@ -28,6 +29,7 @@ use crate::http::routes::stages::stage_answer;
 use crate::http::routes::workspaces::branch_field;
 use crate::http::server::{AppState, query_value};
 use crate::stages::errors::{StageError, StageResult, action};
+use crate::stages::picked_agent::Pick;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::workspaces::errors::WorkspaceError;
 
@@ -43,19 +45,30 @@ fn to_value<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
 
-type StartBody = (String, Option<String>, Option<String>, Option<String>);
+struct StartBody {
+    /// The agent to start, for `stage` only when it is given. None: each stage goes on with the
+    /// one it has.
+    agent: Option<String>,
+    stage: Option<String>,
+    prompt: Option<String>,
+    base: Option<String>,
+    branch: Option<String>,
+}
 
-/// `startAgentBodySchema`: the agent, and a prompt, a base and a branch, all optional.
+/// `startAgentBodySchema`: every field is optional.
 fn start_body(value: Option<&Value>) -> Result<StartBody, ZodError> {
     let mut issues = Issues::default();
     let mut parsed = None;
     if let Some(map) = object(value, &[], &mut issues) {
-        let agent = string(
-            map.get("agent"),
-            &[json!("agent")],
-            &[Rule::Min(1), Rule::Max(64)],
-            &mut issues,
-        );
+        let mut name = |field: &str| {
+            string(
+                Some(map.get(field)?),
+                &[json!(field)],
+                &[Rule::Min(1), Rule::Max(64)],
+                &mut issues,
+            )
+        };
+        let (agent, stage) = (name("agent"), name("stage"));
         let prompt = map.get("prompt").map(|prompt| {
             string(
                 Some(prompt),
@@ -74,7 +87,13 @@ fn start_body(value: Option<&Value>) -> Result<StartBody, ZodError> {
             )
         });
         let branch = branch_field(map, &mut issues);
-        parsed = agent.map(|agent| (agent, prompt.flatten(), base, branch));
+        parsed = Some(StartBody {
+            agent,
+            stage,
+            prompt: prompt.flatten(),
+            base,
+            branch,
+        });
     }
     issues.into_result(parsed)
 }
@@ -246,19 +265,23 @@ pub async fn start_agent(
         Ok(id) => id,
         Err(error) => return zod_answer(&error),
     };
-    let (agent, prompt, base, branch) = match start_body(body.as_ref()) {
+    let start = match start_body(body.as_ref()) {
         Ok(parsed) => parsed,
         Err(error) => return zod_answer(&error),
     };
     // Checked before anything is done for nothing.
-    if !is_launchable(&agent) {
-        return stage_error(&StageError::Agent(AgentError::Unknown(agent)));
+    if let Some(agent) = start.agent.as_ref().filter(|agent| !is_launchable(agent)) {
+        return stage_error(&StageError::Agent(AgentError::Unknown(agent.clone())));
     }
     let parent = parent_of_call(who, &id);
+    let by = match who {
+        Caller::Agent(own) => Some(own.clone()),
+        _ => None,
+    };
     stage_answer(StatusCode::OK, move || {
         let workspaces = Arc::clone(&state.workspaces);
         let make = || {
-            let made = workspaces.create(&id, base.as_deref(), branch.as_deref());
+            let made = workspaces.create(&id, start.base.as_deref(), start.branch.as_deref());
             if let Err(error) = &made {
                 // The failure stays in the task's log, as for a new task's workspace (design 6.6).
                 let _ = state
@@ -267,15 +290,27 @@ pub async fn start_agent(
             }
             made.map(|_| ()).map_err(workspace_failure)
         };
-        let task = state
-            .stages
-            .run
-            .start_by_hand(&id, &agent, prompt.as_deref(), Some(&make))?;
-        if let Some(parent) = &parent {
-            note_start(&state.tasks, &id, &agent, parent);
+        let agent = start.agent.as_deref();
+        let pick = Pick {
+            agent,
+            stage: start.stage.as_deref(),
+        };
+        let (prompt, by) = (start.prompt.as_deref(), by.as_deref());
+        let run = &state.stages.run;
+        let started = run.start_by(&id, pick, prompt, Some(&make), by)?;
+        let mut answer = json!({ "task": to_value(&started.task) });
+        // A prompt for an agent that ran before started nothing: the log has the message instead.
+        if let Some(parent) = &parent
+            && (started.new_agent || !started.queued)
+        {
+            note_start(&state.tasks, &id, agent, parent);
         }
-        let mut answer = json!({ "task": to_value(&task) });
-        if state.stages.run.waits_for_setup(&id) {
+        if started.queued {
+            answer["queued"] = json!(true);
+            if started.new_agent {
+                answer["started"] = json!(true);
+            }
+        } else if state.stages.run.waits_for_setup(&id) {
             answer["waitsForSetup"] = json!(true);
         } else if state.stages.run.waits_for_slot(&id) {
             answer["waitsForSlot"] = json!(true);
@@ -314,7 +349,26 @@ pub(crate) fn paste_prompt(
                 "No agent runs in the terminal of {id}. Start the agent first"
             )));
         }
+        run.refuse_message(id, terminal)?;
         state.terminals.paste(id, text, terminal)?;
+    }
+    Ok(())
+}
+
+/// Refuses a review comment while the agent shows a menu: the Enter after the text would pick an
+/// answer. A phone reply does not come here, as it is how a menu is answered there.
+pub(crate) fn refuse_open_dialog(state: &AppState, task: &Task) -> StageResult<()> {
+    let open = state.hooks.dialog_open(task, MAIN_TERMINAL);
+    let open = open.map_err(|error| action(error.to_string()))?;
+    let shown = state.terminals.menu(&task.id, MAIN_TERMINAL).is_some();
+    // With no agent left there is no menu: `paste_prompt` wakes a paused one, or tells why not.
+    if (open || shown) && state.stages.run.agent_runs_now(&task.id, MAIN_TERMINAL) {
+        return Err(action(format!(
+            "The agent of {} waits on a dialog, so nothing was sent. Answer it in its terminal \
+             first. If no dialog is open, type a prompt in that terminal or resume the stage, then \
+             send again",
+            task.id
+        )));
     }
     Ok(())
 }
@@ -339,7 +393,7 @@ pub async fn message(state: Arc<AppState>, id: String, body: Option<Value>) -> A
         Err(error) => return zod_answer(&error),
     };
     stage_answer(StatusCode::OK, move || {
-        state.tasks.get_task(&id)?;
+        refuse_open_dialog(&state, &state.tasks.get_task(&id)?)?;
         paste_prompt(&state, &id, MAIN_TERMINAL, &text)?;
         let task = state.tasks.record_review_comment(&id, &text)?;
         Ok(json!({ "task": to_value(&task) }))

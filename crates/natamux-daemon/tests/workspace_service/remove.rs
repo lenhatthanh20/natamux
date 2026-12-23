@@ -18,6 +18,7 @@ fn merged() -> PullRequestStatus {
     PullRequestStatus {
         state: "merged".into(),
         checks: "passing".into(),
+        ..PullRequestStatus::default()
     }
 }
 
@@ -384,6 +385,52 @@ fn removes_a_worktree_that_has_ignored_files_only() {
 
     assert_eq!(result.task.workspace, None);
     assert!(!path.exists());
+}
+
+#[test]
+fn names_the_ignored_files_that_a_removal_deletes_without_those_of_natamux() {
+    let fx = Fx::new();
+    let ignore = ".env\n.claude/\n.natamux-task/\n";
+    fs::write(fx.repo.join(".gitignore"), ignore).unwrap();
+    run_git(&fx.repo, &["add", ".gitignore"]);
+    run_git(&fx.repo, &["commit", "-m", "ignore"]);
+    let task = fx.task("Fix the bug");
+    let path = path_of(&fx.ws.create(&task.id, None, None).unwrap());
+    fs::create_dir_all(path.join(".claude")).unwrap();
+    fs::create_dir_all(path.join(".natamux-task/attachments")).unwrap();
+    for file in [
+        ".env",
+        ".claude/settings.local.json",
+        ".natamux-task/spec.md",
+        ".natamux-task/attachments/login.png",
+    ] {
+        fs::write(path.join(file), "x").unwrap();
+    }
+
+    let found = fx.ws.ignored_files(&task.id).unwrap();
+
+    assert_eq!(found.names, [".env"]);
+    assert_eq!(found.total, 1);
+    // The archive of the stage files keeps no folder.
+    fs::create_dir(path.join(".natamux-task/mockups")).unwrap();
+    fs::write(path.join(".natamux-task/mockups/a.html"), "x").unwrap();
+    let found = fx.ws.ignored_files(&task.id).unwrap();
+    assert_eq!(found.names, [".env", ".natamux-task/mockups/"]);
+    assert_eq!(found.total, 2);
+    // Deleted outside Natamux: nothing is left to lose.
+    fs::remove_dir_all(&path).unwrap();
+    assert_eq!(fx.ws.ignored_files(&task.id).unwrap().total, 0);
+}
+
+#[test]
+fn a_task_in_the_main_checkout_loses_no_ignored_files() {
+    let fx = Fx::new();
+    fs::write(fx.repo.join(".gitignore"), ".env\n").unwrap();
+    fs::write(fx.repo.join(".env"), "x").unwrap();
+    let task = fx.task("Fix the bug");
+    fx.ws.use_main_checkout(&task.id).unwrap();
+
+    assert_eq!(fx.ws.ignored_files(&task.id).unwrap().total, 0);
 }
 
 #[test]

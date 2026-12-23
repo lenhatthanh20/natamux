@@ -228,6 +228,14 @@ fn tail_fields(
     // Follows the log, so a bad value reads as none and the task still reads.
     let questions = get("questions").filter(|v| Vec::<OpenQuestion>::deserialize(*v).is_ok());
     put("questions", questions.cloned());
+    put(
+        "slotStages",
+        get("slotStages").and_then(|v| stage_list(Some(v))),
+    );
+    put(
+        "startedWith",
+        get("startedWith").and_then(|v| quietly(|quiet| task_ids(v, &[], quiet))),
+    );
     for key in ["createdAt", "updatedAt"] {
         put(
             key,
@@ -295,7 +303,16 @@ fn pull_request_status(value: &Value, path: &[Value], issues: &mut Issues) -> Op
         &CHECK_STATES,
         issues,
     );
-    Some(json!({ "state": state?, "checks": checks? }))
+    let mut status = Map::new();
+    status.insert("state".into(), json!(state?));
+    status.insert("checks".into(), json!(checks?));
+    // Words of GitHub, kept as they are. One that is no text is left out: the task still reads.
+    for name in ["mergeable", "review", "head"] {
+        if let Some(text @ Value::String(_)) = map.get(name) {
+            status.insert(name.into(), text.clone());
+        }
+    }
+    Some(Value::Object(status))
 }
 
 /// `pr`: a bad link reads as none (`.catch(null)`).

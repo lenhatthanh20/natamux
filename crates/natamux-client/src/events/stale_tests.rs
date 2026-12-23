@@ -15,6 +15,20 @@ fn shells_of_a_task_not_shown_are_not_read() {
     assert_eq!(of(r#"{"kind":"workspace.dirty","taskId":"T-1"}"#), None);
 }
 
+/// Regression: a move that keeps the agent changes no shell, so the pane header and the terminal
+/// row went on with the stage before.
+#[test]
+fn a_move_of_a_shown_task_reads_its_terminal_list() {
+    let shown = shown(&["T-1"]);
+    let of = |id: &str, moved: bool| {
+        let task = task_at(id, "One", "a");
+        changed_shells(&task_message("task.updated", &task, Some(moved)), &shown)
+    };
+    assert_eq!(of("T-1", true).as_deref(), Some("T-1"));
+    assert_eq!(of("T-1", false), None);
+    assert_eq!(of("T-2", true), None);
+}
+
 /// T-0420: the list of a `shells.changed` is read in its own lane, so the round of the other
 /// parts must not read it a second time.
 #[test]

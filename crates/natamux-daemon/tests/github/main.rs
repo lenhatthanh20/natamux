@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod github_failures;
 mod issue_importer;
 mod issue_linker;
 mod pull_request_branch_sync;

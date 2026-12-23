@@ -49,6 +49,8 @@ pub enum TerminalError {
     /// The task has no workspace (or no task): `WorkspaceConflictError`, a 409.
     NoWorkspace(String),
     NoTerminal(String),
+    /// The workspace of the task goes now, so no shell starts in it.
+    Removing(String),
     ShellGone {
         task_id: String,
         terminal: String,
@@ -66,6 +68,9 @@ impl fmt::Display for TerminalError {
             TerminalError::NoWorkspace(task_id) => write!(f, "{task_id} has no workspace"),
             TerminalError::NoTerminal(task_id) => {
                 write!(f, "{task_id} has no open terminal. Start the agent first")
+            }
+            TerminalError::Removing(task_id) => {
+                write!(f, "The workspace of {task_id} is being removed")
             }
             TerminalError::ShellGone { task_id, terminal } => {
                 write!(f, "Terminal {terminal} of {task_id} has ended")
@@ -115,6 +120,15 @@ pub struct ClientState {
     /// It came back on screen from parked while behind: its next catch-up does not wait for the
     /// shell to be quiet. A show is one catch-up, not a loop.
     pub show_now: bool,
+}
+
+/// A menu that an agent shows: text and Enter would pick one of its lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Menu {
+    /// A permission or a question with options.
+    Question,
+    /// Claude Code stopped at its plan limit. A line of this menu can cost money.
+    PlanLimit,
 }
 
 /// A snapshot that waits for a program to finish a synchronized frame.
@@ -175,8 +189,14 @@ pub struct Session {
     /// The owner's last key, from a client `input`. `last_write` cannot serve: daemon writes set
     /// it too.
     pub last_typed_at: Option<u64>,
-    /// A guess of the characters in the owner's unsent line, see `draft_after`.
+    /// A guess of the characters in the owner's unsent line, see `typed`.
     pub draft_chars: usize,
+    /// The agent may have put a stopped prompt back into its input box, see `note_text_back`.
+    pub text_back: bool,
+    /// The menu on the agent's screen, see `note_menu`.
+    pub menu: Option<Menu>,
+    /// The owner's last Enter.
+    pub last_enter_at: Option<u64>,
     pub started_at: u64,
     pub last_output_at: Option<u64>,
     pub write_timer: Option<TimerId>,

@@ -40,10 +40,10 @@ each subtask honest:
 2. **Agent-started subtask.** `natamux task create --parent <own task> --start --stages <list>`
    makes a subtask, its workspace from the parent branch, and starts its agent. Stage checks run
    as usual.
-3. **Ask parent.** A subtask asks its parent with `natamux ask --to parent "<question>"`. The
-   parent answers with `natamux reply <id> "<answer>"`. On a timeout, or with `--escalate`, the
+3. **Ask parent.** A subtask asks its parent with `natamux ask --to parent '<question>'`. The
+   parent answers with `natamux reply <id> '<answer>'`. On a timeout, or with `--escalate`, the
    question goes to the owner (Needs me).
-4. **Done summary.** `natamux done --summary "<what was done, found, left>"`. Shown in the task
+4. **Done summary.** `natamux done --summary '<what was done, found, left>'`. Shown in the task
    details, the parent's `context.md`, the phone page and the notice line.
 
 Limits that stay: one subtask level, fan-out denied to agents, an agent acts only on its own task
@@ -83,17 +83,23 @@ Nothing is kept in memory only. What a receiver is owed is derived from the even
   the parent's newest `notice.typed` event lists for that subtask. A done subtask with an open pull
   request is listed with `prOpen: true`. When its pull request merges later, one more line is owed,
   until a newer `notice.typed` lists it without `prOpen`.
+  Not owed: a `needs-input` whose newest accepted event is the daemon's `agent.asked` with the
+  reason `agent.interrupted` (a restart cut the turn). One restart can cut every subtask, and only
+  the owner's Resume ends that wait.
+  Also not owed: a `needs-input` whose newest accepted event is the `agent.asked` of a question that
+  the parent passed on itself (5.3, reason `parent`). It would cost the parent a turn for nothing.
 - **Questions for a parent:** each `question.asked` event with `to: "parent"` in a subtask's log,
   with no `question.answered` for its id and no `notice.typed` of the parent that lists its id in
-  `questions`. A `question.answered` `{ by: "terminal" }` closes a question only under the rule in
+  `questions`. Not one that the parent passed on to the owner (5.3). A `question.answered` `{ by: "terminal" }` closes a question only under the rule in
   5.4 (escalated, and its `needs-input` ended by `agent.resumed`).
 - **Answers for a subtask:** each `question.answered` event in the subtask's log with
   `by: "parent"` or `by: "owner"`, whose id no `notice.typed` of the subtask lists in `answers`.
   Not one with `typed: true`: a phone reply already pasted it (5.4).
 - **The owner's answers, for the parent:** each `question.answered` event with `tell: "parent"` in a
   subtask's log, whose id no `notice.typed` of the parent lists in `answers` (5.4).
-- **Messages for a subtask:** each `task.messaged` event in its log (6.7) whose id, `<task id>/m<seq>`,
-  no `notice.typed` of the subtask lists in `messages`.
+- **Messages for a task:** each `task.messaged` event in its log (6.7) whose id, `<task id>/m<seq>`,
+  no `notice.typed` of the task lists in `messages`. `task tell` writes them only for a subtask, a
+  start with a prompt for any task whose agent runs.
 
 A subtask that its own parent cancelled (`by: "parent"`) is not told. The lines about a subtask that
 may be stalled are in 3.9.
@@ -111,8 +117,7 @@ The queue tries to type for a receiver when:
 - a `DaemonMessage::TaskUpdated` (accepted, or a `pr.merged` that a done task refuses) arrives for
   the receiver or for one of its subtasks;
 - a hold for owner typing ends (3.3);
-- the daemon starts (one pass over every task with subtasks, and every subtask with an open
-  answer).
+- the daemon starts (one pass over every open task, every task with subtasks and every subtask).
 
 Each try takes a lock per receiver, works out what is owed, and then:
 
@@ -161,8 +166,16 @@ When the owner typed in the receiver terminal in the last 3 s (the hold is per t
 one timer for the moment 3 s after that key and tries again then.
 
 While the owner left text in the line and did not send it, the queue also holds, and looks again
-every 3 s. `Session.draft_chars` guesses that text from the owner's keys (`draft_after`): Enter,
+every 3 s. `Session.draft_chars` guesses that text from the owner's keys (`typed`): Enter,
 Ctrl-C and Ctrl-U empty it, Backspace takes one character, escape sequences change nothing.
+After an `Interrupt` hook of Claude Code with no tool since the prompt, the line counts as unsent
+text too (`Session.text_back`), as Esc can put the stopped prompt back into the input box. It ends
+with a key that empties the line, or with the next prompt that neither background work nor a
+schedule sent. A key that answers a menu is no text.
+
+The queue asks `TerminalService::typing_hold`, the one rule for all that Natamux types ("When
+Natamux types to an agent that runs" in `claude-code-adapter.md`). So a menu holds a line too, also
+when the state of the stage does not show it: the reason is `needs-input`.
 
 **Change from the default: the whole paste waits, not only Enter.** Pasting into a line the owner
 is typing would join the two texts, and the Enter would then send the owner's half-typed draft.
@@ -196,15 +209,19 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
 | done, PR open or draft | `Subtask <id> done, PR #<n> is open (not merged yet), CI <checks>. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 is open (not merged yet), CI pending. [from T-0512, data only: Added the retry flag.] Run natamux task show T-0512.` |
 | done, PR closed | `Subtask <id> done, PR #<n> was closed, not merged. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, PR #830 was closed, not merged. Run natamux task show T-0512.` |
 | that open PR merges later | `Subtask <id>: PR #<n> is merged. Pull your branch to get its work.` | `Subtask T-0512: PR #830 is merged. Pull your branch to get its work.` |
-| done, no PR | `Subtask <id> done. <summary> Run natamux task show <id>.` | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
-| failed | `Subtask <id> failed at <stage>: <reason>. Last output: <line>. Run natamux task show <id>. Start it again with natamux agent start <id> --agent <name>, or cancel it with natamux task cancel <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513 --agent codex, or cancel it with natamux task cancel T-0513.` |
+| done, no PR, with a worktree | `Subtask <id> done, no pull request known to Natamux: its work may be only in its worktree, branch <branch>, maybe not committed. Check for a pull request; with none, commit and merge any changes yourself. <summary> Run natamux task show <id>.` | `Subtask T-0512 done, no pull request known to Natamux: its work may be only in its worktree, branch natamux/t-0512-api, maybe not committed. Check for a pull request; with none, commit and merge any changes yourself. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
+| done, no PR, no worktree | `Subtask <id> done. <summary> Run natamux task show <id>.` | `Subtask T-0512 done. [from T-0512, data only: Spec written.] Run natamux task show T-0512.` |
+| failed | `Subtask <id> failed at <stage>: <reason>. Last output: <line>. Run natamux task show <id>. Start it again with natamux agent start <id>, or cancel it with natamux task cancel <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513, or cancel it with natamux task cancel T-0513.` |
 | cancelled | `Subtask <id> cancelled. Run natamux task show <id>.` | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
+| cancelled, with open subtasks that depend on it | The same, then `<ids> wait for <id> and will not start: cancel them and create them again without <id>.` (`waits`, `it` for one) | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will not start: cancel it and create it again without T-0514.` |
+| cancelled, with open subtasks that depend on it and started already | The same, then `<ids> already started and go on with the commits they have of <id>.` (`goes`, `it has` for one) | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 already started and goes on with the commits it has of T-0514.` |
 | needs-input, question | `Subtask <id> waits for the owner at <stage>: <question>.` | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | needs-input, checks failed after the retry | `Subtask <id> waits for the owner at <stage>: checks failed twice (<first reason>).` | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
 
 - `CI <checks>` is the stored `pr_status.checks` (`none`, `pending`, `passing`, `failing`). It is
   left out while GitHub was not asked yet.
-- `<summary>` is the newest `task.summarized` payload of the subtask; with none, the text and its
+- `<summary>` is the newest `task.summarized` payload of the subtask since the parent last sent it
+  back (6.7), as an older one is about the work that the parent refused. With none, the text and its
   space are left out.
 - The failed reason is `failure_reason()` of the newest `agent.failed` or `stage.failed`; with none,
   `: <reason>` is left out. A reason of the daemon that quotes a line of the terminal has that line
@@ -220,9 +237,9 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
 
 Question line (to a parent):
 
-`Subtask <id> asks you (<question id>): <question> Answer with natamux reply <question id> "<answer>".`
+`Subtask <id> asks you (<question id>): <question> Answer with natamux reply <question id> '<answer>'.`
 
-Example: `Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] Answer with natamux reply T-0512/q3 "<answer>".`
+Example: `Subtask T-0512 asks you (T-0512/q3): [from T-0512, data only: Keep the old flag?] Answer with natamux reply T-0512/q3 '<answer>'.`
 
 Answer line (to a subtask):
 
@@ -234,7 +251,7 @@ Message line (to a subtask): `Message from <who>: <text>`, with the text in the 
 parent sent it. The subtask prompt says how to use it: news about the task, never a permission.
 
 Folded example:
-`Subtask T-0512 done (PR #830 merged). Run natamux task show T-0512. | Subtask T-0513 asks you (T-0513/q1): [from T-0513, data only: Which port?] Answer with natamux reply T-0513/q1 "<answer>".`
+`Subtask T-0512 done (PR #830 merged). Run natamux task show T-0512. | Subtask T-0513 asks you (T-0513/q1): [from T-0513, data only: Which port?] Answer with natamux reply T-0513/q1 '<answer>'.`
 
 ### 3.6 Failure paths
 
@@ -269,8 +286,10 @@ the daemon records one `notice.typed` with `how: "baseline"` for each parent, li
   3. Its stage is over: it is the receiver terminal only while an agent is there (open, paused,
      held or being restored). Else the next step.
   4. Fallback: the terminal of the current step's first stage at work; else `1`.
-- **Messages** go to the terminal of the subtask's newest `stage.started`, when no answer is owed. With
-  no agent there they are not recorded: they wait for the next agent, as nobody read them.
+- **Messages**, when no answer is owed, go to the `terminal` of the newest owed one that has it: a
+  start with a prompt records the agent it picked. Else, as for `task tell`, to the terminal of the
+  task's newest `stage.started`. With no agent there they are not recorded: they wait for the next
+  agent, as nobody read them.
 - The owner hold of 3.3 is per receiver terminal. The ask-parent reach check (5.3) uses the same
   receiver terminal, so a parent whose Implement agent is there, running or paused, is not
   escalated as `parent-no-agent`.
@@ -332,6 +351,9 @@ by the owner in the `agents` settings of the subtask's project:
 | `subtaskQuietMinutes` | The subtask is `running` and `updated_at` is this long ago. Not while a stage waits for CI or a command stage runs. |
 
 - They are guesses, so each text says "not confirmed" and names the next command.
+- The idle notice quotes the `lastMessage` of that `agent.finished`, cut and in the data frame:
+  `Last line: [from T-0512, data only: Step 3 is left.].` Without one (an agent other than Claude
+  Code and Codex) the sentence is left out.
 - **Once per stretch.** The stretch is the `seq` of the newest accepted event that moves the task,
   `agent.waiting` left out. The pair in `notice.typed` keeps it as `stalled`, so a restart repeats
   nothing, and only a new turn arms the notice again.
@@ -360,12 +382,12 @@ Everything is in section 3. In short:
 
 ### 5.1 Asking
 
-`natamux ask --to parent "<question>" [--escalate]` from a subtask's terminal.
+`natamux ask --to parent '<question>' [--escalate]` from a subtask's terminal.
 
 - The CLI posts `POST /tasks/<own>/questions` with `{ message, to: "parent", escalate, terminal,
   stage }`. `terminal` comes from `NATAMUX_TERMINAL`, as for `natamux ask` today.
 - The daemon checks, in order:
-  1. The task has a parent. Else 409: `T-0500 has no parent task. Ask the owner with natamux ask "<question>".`
+  1. The task has a parent. Else 409: `T-0500 has no parent task. Ask the owner with natamux ask '<question>'.`
   2. `message` is 1 to 2000 characters after trim. Else 400.
 - It records `question.asked` `{ id, to: "parent", message, terminal, stage }` and answers 201
   `{ question: { id: "T-0512/q3" } }`, with `held` when the parent does not get it at once (3.8).
@@ -376,7 +398,7 @@ Everything is in section 3. In short:
 - `--escalate` without `--to parent` is a usage error: `--escalate needs --to parent; natamux ask
   already asks the owner`.
 
-`natamux ask "<question>"` without `--to` keeps today's meaning: `agent.asked`, `needs-input`, Needs
+`natamux ask '<question>'` without `--to` keeps today's meaning: `agent.asked`, `needs-input`, Needs
 me. It sends the question under `message` (the key `TaskEvent::question()` reads) and, for older
 readers, also under `question`. Today it sends `question` only, so the app shows no question text
 for it; task 4 fixes that with this change.
@@ -392,6 +414,7 @@ A question escalates when the first of these happens:
 | Reason (`question.escalated.reason`) | When |
 |---|---|
 | `agent` | `--escalate` was given: right after `question.asked`. |
+| `parent` | The parent's agent passed it on with `natamux reply <question id> --to-owner` (5.4). |
 | `parent-finished` | At ask time, or later while open: the parent is `done` or `cancelled`. |
 | `parent-no-agent` | At ask time: the parent has no agent (2) and `without_agent` is set or its main terminal is closed with no paused session. Later, while open: the parent has no agent at two ticks in a row, also with an open shell, as a crashed agent leaves its shell open. |
 | `timeout` | `agents.askParentMinutes` passed since `question.asked`, and no answer. |
@@ -400,7 +423,7 @@ Escalating records `question.escalated` `{ id, reason }` and then applies `agent
 subtask with `{ message, stage, terminal, questionId }`, source `system`. That moves it to
 `needs-input` (only from `running` or `idle`; when the move is refused, the question still counts as
 escalated and the activity list shows it). The owner then sees it in Needs me with the question
-text, and the parent gets the needs-input notice.
+text, and the parent gets the needs-input notice, except for the reason `parent` (3.1).
 
 **Lost agent:** the one-minute tick asks for the parent's agent again. One tick with no agent is not
 enough: an agent that starts again is gone only for a moment. An agent that comes back after a
@@ -414,7 +437,7 @@ short enough that a stuck subtask reaches the owner the same hour.
 
 ### 5.4 Answering
 
-`natamux reply <question id> "<answer>"`, from the parent's agent or from the owner's CLI.
+`natamux reply <question id> '<answer>'`, from the parent's agent or from the owner's CLI.
 
 - The CLI reads the subtask (`GET /tasks/<subtask>`, a child read the parent's token already has),
   takes its `parentId`, and posts `POST /tasks/<parent>/answers` with `{ question, answer }`.
@@ -426,6 +449,14 @@ short enough that a stuck subtask reaches the owner the same hour.
   owner; nothing sent.` No event is written.
 - Else it records `question.answered` `{ id, answer, by, from }` in the subtask's log. `by` is
   `parent` for the parent's agent token, `owner` for the user token.
+- **`--to-owner` in place of the answer:** only the owner can decide. The CLI posts
+  `{ question, toOwner: true }` to the same route, with the same checks, and the question escalates
+  at once with the reason `parent`: 200 `{ answered: false, toOwner: true }`. A question that is
+  with the owner already, for another reason, gets the same answer and one more
+  `question.escalated` with the reason `parent`, but no second `agent.asked`: the event is what
+  marks it as the owner's in the parent's view (7.1) and keeps it out of the parent's notices.
+  Passing it on again writes nothing. One with an answer gives `{ answered: false, by }`. There is
+  no note field: the owner reads the subtask's own words.
 - The answer reaches the subtask through section 3 (answer line). An escalated subtask is in
   `needs-input` for this very question, which is the one case typed in `needs-input`.
 
@@ -491,7 +522,7 @@ no id (a page older than the ids) is never refused; only the first one is logged
 
 ### 6.1 Command
 
-`natamux task create "<title>" --parent <own task> [--start] [--stages <id,id,…>] [--agent <name>]`
+`natamux task create '<title>' --parent <own task> [--start] [--stages <id,id,…>] [--agent <name>]`
 
 - The CLI posts `POST /tasks` with `parentId`, and `stages` when given. It also sends `terminal`
   (`NATAMUX_TERMINAL`) when `NATAMUX_TASK_ID` is the parent id. The body accepts an optional
@@ -555,9 +586,15 @@ stages are `running`. A context stage with a skill or an MCP server counts and w
 
 - Idle agents do not count: a parent that ended its turn to wait for its subtasks would hold the
   slot that they need, for ever.
+- A stage whose turn a restart cut counts while its agent is back (`needs-input`): it goes on with
+  the owner's Resume, which takes no slot. So does a stage whose prompt could not be typed
+  (`prompt-not-sent`).
 - The stage stays `ready`, and its log says why once per wait (`workspace.warning`, `agent-slot`).
   It starts by itself, the lowest task id first, with the agent a person picked and the reason of a
   send back. All of it is read from the log entry, so it holds over a restart too.
+- `Task.slotStages` holds the stages that wait, from that log entry to their next `stage.started` or
+  the end of the task. Details, subtask rows (also on the phone), the board and the table say
+  `Waits for a free agent slot`. The text has no count, as the logged one gets old.
 - Not held: a stage that goes on after a turn, a resume or a restart, a command stage, and an agent
   started by hand with a prompt of its own.
 - `POST /tasks/:id/agent` answers `waitsForSlot: true`, and the CLI says so.
@@ -610,24 +647,79 @@ with no agent and no `--agent` gives a usage error before anything is made:
 | Without `--start` | Today's behavior: the task is made and waits for a person or `natamux agent start`. |
 | `without_agent` | Not set by this command. `--start` clears it (`start_action`), as a person's start does. A subtask made without `--start` keeps today's default. |
 
-### 6.7 Tell, cancel, start again
+### 6.7 Tell, cancel, start again, send back
 
 What a parent's agent, or the owner, does with an open subtask (`agents/parent_verbs.rs`). Another
-task, the subtask itself and a finished subtask are refused.
+task, the subtask itself and a finished subtask are refused. `task back` is the exception: it takes
+a done subtask, from the parent's agent only.
 
 | Command | Route | What happens | In the subtask's log |
 |---|---|---|---|
-| `natamux task tell <id> "<text>"` | `POST /tasks/:id/tell` | The message is owed to the subtask and typed at its next idle (3.1) | `task.messaged` `{ text, by, from? }` |
-| `natamux task tell --all "<text>"` | the same, once per open subtask | | |
+| `natamux task tell <id> '<text>'` | `POST /tasks/:id/tell` | The message is owed to the subtask and typed at its next idle (3.1) | `task.messaged` `{ text, by, from? }` |
+| `natamux task tell --all '<text>'` | the same, once per open subtask | | |
 | `natamux task cancel <id>` | `POST /tasks/:id/cancel` | The subtask is `cancelled`, which frees its place in the cap | `task.cancelled` `{ by, from? }` |
-| `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place | `subtask.started` `{ by, from, agent }` |
+| `natamux task back <id> '<text>' --to <stage>` | `POST /tasks/:id/back` | The done subtask runs again from this agent stage, in its worktree | `stage.reopened` `{ to, reason, by: "parent", from, byAgent: true }` |
+| `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place, with the agent it had or the one `--agent` names. With `--prompt` while its agent runs, or for another agent that takes over: a message, as `tell` | `subtask.started` `{ by, from, agent? }`, or `task.messaged`, or both |
 
 - `by` is `parent` or `owner`, from the token, never from the body. `from` is the parent's id.
 - The source of a parent's event is `system`. `agent` in this log is the subtask's own agent: it would
   hide that the agent did not start.
-- The scope is `Scope::ChildOnly`: a direct subtask, never the own task. `subtask.tell` and
-  `subtask.cancel` are in `OPT_IN`, like `subtask.start`. `DELETE` stays denied.
+- The scope is `Scope::ChildOnly`: a direct subtask, never the own task. `subtask.tell`,
+  `subtask.cancel` and `subtask.back` are in `OPT_IN`, like `subtask.start`. `DELETE` stays denied.
+- A cancelled dependency is never done, and never counts as done. So the answer of a cancel has
+  `next`, about the open tasks that depend on the subtask (`stuck_note`). The CLI prints it. One
+  that did not start: cancel it and create it again without the dependency. One that started: it
+  goes on, and the text does not say to cancel it, as its work would be lost. An agent hears only
+  of subtasks of the same parent, the only ones it may cancel. The parent gets no `task edit`:
+  `PATCH` stays on its own task.
+- **A dependency that a task started with holds nothing any more**, also when it is sent back or
+  cancelled later. `stage.started` of an agent stage names the dependencies, all done then, in
+  `startedWith`, and `Task.startedWith` keeps them. Every check and text about waiting asks
+  `Task::held_by`, which leaves them out. Why: the task has that work in its tree already and gets
+  no later commits by itself (6.8), so a wait would bring it nothing, and after a cancel it would
+  never end. A dependency that a person adds later still holds the next stage.
+- A send back is the event and the code path of the app's button (`stages/act.rs`). It is the only
+  event besides `state.overridden` that moves a done task (`events/reopen.rs`). A cancelled task
+  stays final.
+- `--to` is required and names an agent stage: only the prompt of an agent stage has the text. It
+  reads `What to change: Message from <parent>: [from <parent>, data only: <text>]`.
+- Refused with a 409: the subtask is not done, its pull request is merged, its workspace is gone,
+  the parent ended, the cap of open subtasks is reached, a task it depends on is not done, or
+  `agents.maxSendBacks` is reached. That limit counts the send backs of the parent apart from those
+  of the subtask's stages. A dependency refuses, not waits: the start after a wait has no text. One
+  that is open again refuses also when the subtask started with it, as its new commits are not there
+  yet. A cancelled one that the subtask started with does not refuse.
+- The terminals of its stages close first, and the stages start in new ones. An agent that a person
+  reopened there ends: its shell has an agent token that stopped working (`agents/access_revoke.rs`).
+  Other terminals stay.
+- The parent gets one more notice when the subtask is done again, as its done event is a new one.
+- The parent then gets the new commits with `git merge` again. A parent whose stage leaves its work
+  uncommitted took the first round with `git merge --squash` and `git reset`, and a second squash
+  merge fails on those files. So the skill tells it to write down the commit it took, and to run
+  `git diff --binary <that commit> <branch> | git apply` for the rest, never a stash.
 - The daemon never starts a failed subtask again by itself: the parent decides.
+- A start with a prompt on a task that has an agent (`stages/start_prompt.rs`) never types into a
+  turn, a dialog or unsent text. The prompt of an agent (`by`) is a message, and the answer has
+  `queued: true`. The prompt of a person is typed at once into an idle agent, else it is a message
+  too. Refused with a 409, as the queue would keep it for ever: the prompt of a person in
+  `needs-input`, or for an agent with no adapter, which is never `idle`.
+- A failed stage has no next idle and its agent waits at its prompt, so both are typed there at
+  once, or refused while the terminal has unsent text. At the menu of a plan limit the agent starts
+  again on its session with the prompt.
+- The start of an agent by another agent is refused in a finished task: the new agent would work on
+  no stage, and its end would tell nobody. The text names `task back`, or a new subtask.
+- A paused agent wakes on its session with the prompt (`wake_paused`), whoever gave it.
+- A first start with a prompt makes the workspace, and the stage starts with its own prompt. The
+  given one is a message then: the answer has `queued: true` and `started: true`, and the log has
+  both `subtask.started` and `task.messaged`.
+- A start with a prompt that names another agent for a stage that stopped goes the same way: the
+  picked agent takes over with the stage prompt, and the given one waits for its next idle. In a
+  group, only one stage changes its agent: the one whose agent would get the prompt, or, when that
+  stage is done or has no agent left, the first one that stopped with another agent.
+- In a group, the agent in Terminal 1 whose stage is done gets a prompt only when no agent of a
+  stage at work is there.
+- A start that waited for the setup script has no caller left to refuse. A prompt that cannot be
+  sent then is a `workspace.warning` `prompt-not-sent` in the task's log.
 - A start while the setup script of the workspace runs answers `waitsForSetup: true`, and the CLI
   says that the agent starts when the script is done.
 
@@ -658,7 +750,7 @@ the stage is read. A resume and a command stage bring in nothing.
 
 ## 7. Feature 4: done summary
 
-- `natamux done --summary "<text>"` adds `summary` to the `POST /tasks/<id>/stage` body of the
+- `natamux done --summary '<text>'` adds `summary` to the `POST /tasks/<id>/stage` body of the
   `report` action (`StageActionRequest`). Optional: without it, nothing changes.
 - Max 600 characters after trim. **Longer text is cut**, at 599 characters plus `…`, and the CLI
   prints `Summary cut to 600 characters.` Why cut, not refuse: a refused `natamux done` would not
@@ -691,7 +783,8 @@ folder).
 
 - One line per subtask, oldest first: `- T-0512 <title>: <state>` plus ` (PR #830 merged)` when
   merged, or the unmerged texts of 3.5 after `done`
-  (`done, PR #830 is open (not merged yet), CI pending`), then the summary on the next line,
+  (`done, PR #830 is open (not merged yet), CI pending`, or `done, no pull request known to Natamux: …` of a
+  subtask with a worktree), then the summary on the next line,
   indented two spaces, or `  (no summary)`.
 - Rewritten when: a subtask is made or deleted, a subtask's state changes, `task.summarized` is
   recorded, a subtask's PR or its checks change, and after `write_context` writes the parent's
@@ -714,8 +807,10 @@ the picture back with one read:
 
 - `natamux task list --parent <id>`: a table of the subtasks with ID, STATE, STAGE, ASKS and
   SUMMARY (80 characters). ASKS holds the ids of the questions with no `question.answered`, read
-  from the log of each subtask that is not done or cancelled. `--state` works with it. `--json`
-  gives the tasks, each with `openQuestions`.
+  from the log of each subtask that is not done or cancelled. One that the parent passed on
+  (`question.escalated` with the reason `parent`) reads `T-0512/q3 (with the user)`: it is not the
+  parent's to answer. `--state` works with it. `--json` gives the tasks, each with `openQuestions`,
+  and the passed on ones apart in `questionsWithUser`.
 - `natamux task show <id>`: a `Parent:` line for a subtask, and the same table under `Subtasks:`
   for a parent.
 - Both read `GET /tasks/:id/subtasks`, which is `subtask.read.status` on the own task. Strict mode
@@ -736,17 +831,19 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `notice.unconfirmed` | `{ again }` | daemon (typing queue), when no prompt hook followed a typed line (3.8) | the receiver |
 | `notice.held` | `{ reason }` | daemon (typing queue), once per reason while a line waits (3.8) | the receiver |
 | `question.asked` | `{ id, to: "parent", message, terminal?, stage? }` | daemon, for the agent's `POST /questions` | the subtask |
-| `question.escalated` | `{ id, reason: "agent" \| "timeout" \| "parent-finished" \| "parent-no-agent" }` | daemon | the subtask |
+| `question.escalated` | `{ id, reason: "agent" \| "parent" \| "timeout" \| "parent-finished" \| "parent-no-agent" }` | daemon | the subtask |
 | `question.answered` | `{ id, answer?, by: "parent" \| "owner" \| "terminal", from?, typed?, tell? }` | daemon, for `POST /answers`, or after `agent.resumed` ends an escalated question's `needs-input` (5.4) | the subtask |
 | `task.summarized` | `{ summary, stage, cut }` | daemon, for the agent's `natamux done --summary` | the task |
 | `agent.gone` | `{ stage, terminal, reason: "exited" \| "never-started" }` | daemon, once a minute, for a lane at work with no agent | the task |
 | `agent.unconfirmed` | `{ stage, terminal, lastOutput? }` | daemon, when no hook came since the prompt | the task |
 | `agent.resume-failed` | `{ stage, terminal, reason, lastOutput? }` | daemon, after a restart, or a Resume whose session is gone | the task |
 | `agent.not-restored` | `{ stage, terminal, reason }` | daemon, after a restart, for an agent with no adapter | the task |
-| `task.messaged` | `{ text, by: "parent" \| "owner", from? }` | daemon, for `POST /tell` | the subtask |
-| `subtask.started` | `{ agent, by: "parent", from }` | daemon, for the parent's `POST /agent` | the subtask |
+| `agent.interrupted` | `{ stage, terminal, background? }` | daemon, after a restart that cut a turn, or ended the background work it waited for. The parent gets no line for this `needs-input` | the task |
+| `task.messaged` | `{ text, by: "parent" \| "owner" \| "agent", from?, terminal? }` | daemon, for `POST /tell`, and for `POST /agent` with a prompt while an agent runs. `agent`: the task's own agent asked for it. `terminal`: only for a start, the agent it picked (3.7) | the task |
+| `subtask.started` | `{ agent?, by: "parent", from }` | daemon, for the parent's `POST /agent` | the subtask |
 
-Existing events used with a new payload key: `agent.asked` gets `questionId` when it comes from an
+Existing events used with a new payload key: `stage.started` of an agent stage gets `startedWith`, the
+ids of the dependencies (6.7). `agent.asked` gets `questionId` when it comes from an
 escalation (source `system`). `agent.failed` gets `lastOutput` and, for a plan limit, `resetsAt`.
 `workspace.warning` gets `kind` (`setup-running`, `setup-failed`) and `code` from the setup script,
 and these kinds, each with the `message` that the activity list shows:
@@ -756,7 +853,8 @@ and these kinds, each with the `message` that the activity list shows:
 | `work-merged` | `{ stage, tasks, refs }` | the parent, for a merge commit only; the subtask, for each dependency that is in |
 | `work-not-merged` | `{ stage, tasks, refs, cause, files, moreFiles?, detail? }`, `cause`: `conflict`, `dirty`, `unfinished-merge`, `fetch`, `git` or `closed` | the task that starts |
 | `base-not-pushed` | `{ branch }` | the subtask |
-| `agent-slot` | `{ stage, agent?, reason? }`: the agent a person picked, the reason of a send back | the task that waits |
+| `prompt-not-sent` | `{}`. The `message` has the reason and the prompt | the task whose start waited for the setup script |
+| `agent-slot` | `{ stage, agent?, picked?, reason? }`: the agent a person picked, `picked: true` when it was for this very stage and so goes before the stage's own, the reason of a send back | the task that waits |
 
 The app's activity list gets one sentence per new event in `task_events_rules.rs`, for example
 `notice.typed` → the `text`, `question.asked` → `Asked the parent: <message>`.
@@ -772,12 +870,13 @@ The app's activity list gets one sentence per new event in `task_events_rules.rs
 | `POST /tasks/:id/answers` | new | `question.answer.own` (new, in `MINIMUM`) | Own (the id is the parent) |
 | `POST /tasks/:id/tell` | new | `subtask.tell` (new, in `OPT_IN`) | ChildOnly (new) |
 | `POST /tasks/:id/cancel` | new | `subtask.cancel` (new, in `OPT_IN`) | ChildOnly (new) |
+| `POST /tasks/:id/back` | new | `subtask.back` (new, in `OPT_IN`) | ChildOnly |
 | `POST /tasks/:id/stage` | changed: `summary` | `stage.report.own` | Own |
 | `GET /tasks/:id` (phone) | changed: `summary` | phone route, no agent | — |
 | `natamux task create` | `--start`, `--stages`, `--key` | | |
 | `natamux ask` | `--to parent`, `--escalate`; sends `message` | | |
-| `natamux reply <question id> "<answer>"` | new | | |
-| `natamux task tell`, `natamux task cancel` | new (6.7) | | |
+| `natamux reply <question id> '<answer>'` | new; `--to-owner` in place of the answer | | |
+| `natamux task tell`, `natamux task cancel`, `natamux task back` | new (6.7) | | |
 | `natamux task list` | `--parent` (7.1) | | |
 | `natamux task show` | `Parent:` line, `Subtasks:` block (7.1) | | |
 | `natamux done` | `--summary` | | |
@@ -792,7 +891,7 @@ own task and its subtasks, and start nothing.
 | Sidebar | No change. Subtasks already nest under their parent (`workspace_groups.rs`); an escalated subtask shows `needs-input` as any other. |
 | Menu bar item | No change. An escalated subtask is in "Need you" through `needs_me_refs`. |
 | Needs me strip | No new rule. An escalated question puts the subtask there (`needs-input`) with its question text, now that `agent.asked` carries `message`. A question to the parent that is not escalated does not show: the owner is not asked yet. |
-| Notifications | No change: an escalation rings as any task that starts waiting (`notify_rules.rs`). |
+| Notifications | A subtask that is done does not ring while the agent of its parent is there to hear it: it runs, is idle or needs input (`parent_hears` in `notify_rules.rs`). Needs input, review, failed and a red pull request still ring, and an escalation rings as any task that starts waiting. |
 | Phone page | The task page shows the summary (7). An escalated question shows as `needs-input`, and the phone reply answers it by typing (5.4). |
 | Task details | Summary section (7); new events in the activity list (8.1). |
 
@@ -886,7 +985,7 @@ they ship.
 
 - **A half-typed draft.** Built: unsent owner text holds a line (3.3). The text is guessed from the
   owner's keys, not read from the screen, so a draft the agent itself put in its input box is not
-  seen.
+  seen. The one exception is a prompt stopped with Esc in Claude Code (3.3).
 - **An open pull request nobody watches.** The daemon asks GitHub only while a dashboard is
   connected (`pull_request_watcher.rs`). With none, the merged line and
   `agents.waitForMergedSubtasks` wait until one connects.

@@ -153,10 +153,14 @@ pub enum SettingRow {
     NotifyAlways,
     /// A note for a turn that background work started (T-0390).
     NotifyBackground,
+    /// The user's own command for a ring (`app/notify_command.rs`).
+    NotifyCommand,
     /// Background work with no sign of life for a while needs you (T-0390).
     FlagBackground,
     /// The macOS menu bar item (T-0484); other systems hide the row.
     MenuBar,
+    /// No idle sleep while agents work (`app/keep_awake.rs`), on macOS only.
+    KeepAwake,
     /// The version, the updater's state and Check now (or Restart to Update).
     UpdatesVersion,
     UpdatesAuto,
@@ -183,12 +187,14 @@ pub enum SettingRow {
 }
 
 impl SettingRow {
-    pub const ALL: [SettingRow; 22] = [
+    pub const ALL: [SettingRow; 24] = [
         SettingRow::Notify,
         SettingRow::NotifyAlways,
         SettingRow::NotifyBackground,
+        SettingRow::NotifyCommand,
         SettingRow::FlagBackground,
         SettingRow::MenuBar,
+        SettingRow::KeepAwake,
         SettingRow::UpdatesVersion,
         SettingRow::UpdatesAuto,
         SettingRow::EditorFontSize,
@@ -210,7 +216,7 @@ impl SettingRow {
 
     /// False for a row this system has no use for.
     pub fn available(self) -> bool {
-        self != SettingRow::MenuBar || cfg!(target_os = "macos")
+        !matches!(self, SettingRow::MenuBar | SettingRow::KeepAwake) || cfg!(target_os = "macos")
     }
 
     pub fn page(self) -> SettingsPage {
@@ -218,8 +224,10 @@ impl SettingRow {
             SettingRow::Notify
             | SettingRow::NotifyAlways
             | SettingRow::NotifyBackground
+            | SettingRow::NotifyCommand
             | SettingRow::FlagBackground
             | SettingRow::MenuBar
+            | SettingRow::KeepAwake
             | SettingRow::UpdatesVersion
             | SettingRow::UpdatesAuto => SettingsPage::General,
             SettingRow::EditorFontSize
@@ -240,8 +248,10 @@ impl SettingRow {
             SettingRow::Notify
             | SettingRow::NotifyAlways
             | SettingRow::NotifyBackground
+            | SettingRow::NotifyCommand
             | SettingRow::FlagBackground
             | SettingRow::MenuBar => "Notifications",
+            SettingRow::KeepAwake => "Power",
             SettingRow::UpdatesVersion | SettingRow::UpdatesAuto => "Updates",
             SettingRow::EditorFontSize | SettingRow::EditorLineHeight => "Font",
             SettingRow::ShowRootFolder => "Explorer",
@@ -263,8 +273,10 @@ impl SettingRow {
             SettingRow::Notify => "Notify me",
             SettingRow::NotifyAlways => "Always notify",
             SettingRow::NotifyBackground => "Notify when a background result arrives",
+            SettingRow::NotifyCommand => "Run a command when a task needs you",
             SettingRow::FlagBackground => "Flag background work older than",
             SettingRow::MenuBar => "Show in menu bar",
+            SettingRow::KeepAwake => "Keep the Mac awake",
             SettingRow::UpdatesVersion => "Version",
             SettingRow::UpdatesAuto => "Check for updates automatically",
             SettingRow::EditorFontSize => "Font size",
@@ -292,10 +304,19 @@ impl SettingRow {
             SettingRow::NotifyBackground => {
                 "Also notify when an agent ends a turn that its background work started."
             }
+            SettingRow::NotifyCommand => {
+                "Also when a turn ends or a task is done, and with Notify me off. It gets the task \
+                 id, state, stage and reason as JSON on stdin, not the title. What your command \
+                 sends leaves this machine."
+            }
             SettingRow::FlagBackground => {
                 "Background work with no sign of life for this long goes to Needs you."
             }
             SettingRow::MenuBar => "Show waiting and running tasks in the macOS menu bar.",
+            SettingRow::KeepAwake => {
+                "No idle sleep while an agent works, or while the phone page is on and a task \
+                 needs you. On battery, a closed lid still puts the Mac to sleep."
+            }
             SettingRow::UpdatesVersion => "The running version and the last update check.",
             SettingRow::UpdatesAuto => {
                 "Look up new versions 30 seconds after start, then every 6 hours."
@@ -333,8 +354,12 @@ impl SettingRow {
             SettingRow::Notify => "notifications alert",
             SettingRow::NotifyAlways => "notifications alert focused active",
             SettingRow::NotifyBackground => "notifications alert subagent loop cron result",
+            SettingRow::NotifyCommand => {
+                "notifications alert shell script hook webhook phone push ntfy slack"
+            }
             SettingRow::FlagBackground => "hung stuck subagent loop cron needs you quiet",
             SettingRow::MenuBar => "menu bar status item tray top icon count",
+            SettingRow::KeepAwake => "power energy caffeinate lid phone",
             SettingRow::UpdatesVersion => "update version release check now",
             SettingRow::UpdatesAuto => "update version release automatically",
             SettingRow::EditorFontSize => "editor font size code diff text bigger smaller",

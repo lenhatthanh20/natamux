@@ -3,22 +3,49 @@
 use natamux_client::Answer;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, CommitAnswer, CommitMessageDraft, CommitPatch, FileDiff, ImageSide, RollbackResult,
+    BlameAnswer, ChangeScope, CommitAnswer, CommitMessageDraft, CommitPatch, FileDiff, ImageSide,
+    RollbackResult,
 };
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, ReviewComment, SendReviewAnswer,
 };
-use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
+use natamux_proto::workspaces::viewed_files::ViewedFile;
+use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph, IgnoredFiles};
 
 use super::Source;
 
 impl Source {
-    /// The files not committed; `fresh` skips the daemon's 5 s cache (Refresh).
-    pub fn read_changes(&self, task_id: &str, fresh: bool) -> Answer<Vec<ChangeEntry>> {
+    /// The files of `scope`; `fresh` skips the daemon's 5 s cache (Refresh).
+    pub fn read_changes(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        fresh: bool,
+    ) -> Answer<Vec<ChangeEntry>> {
         self.ask(
-            |c| c.list_changes(task_id, fresh),
-            |f| f.list_changes(task_id, fresh),
+            |c| c.list_changes(task_id, scope, fresh),
+            |f| f.list_changes_in(task_id, scope),
         )
+    }
+
+    /// What git ignores in the task's worktree and a removal deletes with it.
+    pub fn ignored_files(&self, task_id: &str) -> Answer<IgnoredFiles> {
+        self.ask(|c| c.ignored_files(task_id), |f| f.ignored_files(task_id))
+    }
+
+    /// `ignored_files` of each of `ids`, read at once. None: it could not be read.
+    pub fn ignored_files_of(
+        &self,
+        ids: &[String],
+    ) -> impl Future<Output = Vec<(String, Option<IgnoredFiles>)>> + use<> {
+        let reads: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                let (id, read) = (id.clone(), self.ignored_files(id));
+                async move { (id, read.await.ok()) }
+            })
+            .collect();
+        futures::future::join_all(reads)
     }
 
     pub fn read_graph(&self, task_id: &str, fresh: bool) -> Answer<GitGraph> {
@@ -33,23 +60,52 @@ impl Source {
         )
     }
 
-    pub fn file_diff(&self, task_id: &str, path: &str) -> Answer<FileDiff> {
+    pub fn file_diff(&self, task_id: &str, scope: ChangeScope, path: &str) -> Answer<FileDiff> {
         self.ask(
-            |c| c.file_diff(task_id, path),
-            |f| f.file_diff(task_id, path),
+            |c| c.file_diff(task_id, scope, path),
+            |f| f.file_diff_in(task_id, scope, path),
         )
     }
 
-    pub fn file_image(&self, task_id: &str, path: &str, side: ImageSide) -> Answer<Vec<u8>> {
+    pub fn viewed_files(&self, task_id: &str) -> Answer<Vec<ViewedFile>> {
+        self.ask(|c| c.viewed_files(task_id), |f| f.viewed_files(task_id))
+    }
+
+    pub fn mark_viewed(
+        &self,
+        task_id: &str,
+        path: &str,
+        seen: Option<String>,
+    ) -> Answer<Vec<ViewedFile>> {
+        let fake = seen.clone();
         self.ask(
-            |c| c.file_image(task_id, path, side),
-            |f| f.file_image(task_id, path, side),
+            |c| c.mark_viewed(task_id, path, seen),
+            |f| f.mark_viewed(task_id, path, fake),
         )
     }
 
-    pub fn blame(&self, task_id: &str, path: &str, side: ImageSide) -> Answer<BlameAnswer> {
+    pub fn file_image(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        path: &str,
+        side: ImageSide,
+    ) -> Answer<Vec<u8>> {
         self.ask(
-            |c| c.blame(task_id, path, side),
+            |c| c.file_image(task_id, scope, path, side),
+            |f| f.file_image(task_id, scope, path, side),
+        )
+    }
+
+    pub fn blame(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        path: &str,
+        side: ImageSide,
+    ) -> Answer<BlameAnswer> {
+        self.ask(
+            |c| c.blame(task_id, scope, path, side),
             |f| f.blame(task_id, path, side),
         )
     }
@@ -130,6 +186,19 @@ impl Source {
         self.ask(
             |c| c.send_review_comments(task_id),
             |f| f.send_review_comments(task_id),
+        )
+    }
+
+    pub fn send_back_with_comments(
+        &self,
+        task_id: &str,
+        to: String,
+        reason: Option<String>,
+    ) -> Answer<SendReviewAnswer> {
+        let fake = (to.clone(), reason.clone());
+        self.ask(
+            |c| c.send_back_with_comments(task_id, to, reason),
+            |f| f.send_back_with_comments(task_id, fake.0, fake.1),
         )
     }
 }

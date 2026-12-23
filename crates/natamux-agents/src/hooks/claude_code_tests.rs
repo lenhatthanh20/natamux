@@ -27,9 +27,11 @@ fn turns_each_event_into_its_signal() {
         ("UserPromptSubmit", "prompt"),
         ("PreToolUse", "activity"),
         ("PostToolUse", "activity"),
+        ("PostToolUseFailure", "activity"),
         ("PermissionRequest", "asking"),
         ("Stop", "turn-ended"),
         ("StopFailure", "failed"),
+        ("Interrupt", "turn-ended"),
     ];
     for (name, signal) in cases {
         assert_eq!(signal_of(name, json!({})), Some(signal), "{name}");
@@ -94,6 +96,17 @@ fn keeps_the_details_of_the_hook_and_cuts_a_long_message() {
 }
 
 #[test]
+fn names_the_subagent_of_the_hook_only_when_it_has_one() {
+    let found = hook("PermissionRequest", json!({ "agent_id": "a1" })).unwrap();
+    assert_eq!(found.details["agentId"], json!("a1"));
+    for odd in [json!(""), Value::Null, json!(7)] {
+        let found = hook("PermissionRequest", json!({ "agent_id": odd })).unwrap();
+        assert_eq!(found.signal, Signal::Asking);
+        assert!(!found.details.contains_key("agentId"));
+    }
+}
+
+#[test]
 fn fails_for_input_that_is_not_a_hook() {
     assert!(run(json!({})).is_err());
     assert!(run(json!("Stop")).is_err());
@@ -140,6 +153,7 @@ fn gives_the_summary_for_the_tool_about_to_run_and_for_a_new_prompt() {
 fn ignores_the_end_of_the_call_that_ran_natamux_ask() {
     let ask = json!({ "tool_name": "Bash", "tool_input": { "command": "natamux ask \"Why?\"" } });
     assert_eq!(signal_of("PostToolUse", ask.clone()), None);
+    assert_eq!(signal_of("PostToolUseFailure", ask.clone()), None);
     assert_eq!(signal_of("PreToolUse", ask), Some("activity"));
     let other = json!({ "tool_name": "Bash", "tool_input": { "command": "natamux done" } });
     assert_eq!(signal_of("PostToolUse", other), Some("activity"));
@@ -173,6 +187,30 @@ fn a_turn_that_ends_on_a_report_or_without_a_message_just_ends() {
     assert_eq!(signal_of("Stop", json!({})), Some("turn-ended"));
 }
 
+#[test]
+fn a_plain_turn_end_keeps_the_last_line_of_the_message() {
+    let last = |extra: Value| {
+        let found = hook("Stop", extra).unwrap();
+        found.details.get("lastMessage").cloned()
+    };
+    let report = "Done.\n\nI left  step 3 out.\n```\n";
+    assert_eq!(
+        last(json!({ "last_assistant_message": report })),
+        Some(json!("I left step 3 out."))
+    );
+    for none in [Value::Null, json!(7), json!(""), json!("```\n---")] {
+        let extra = json!({ "last_assistant_message": none });
+        assert_eq!(last(extra), None, "{none}");
+    }
+    // A question is the `message` of `agent.asked`, and a paused turn did not stop.
+    assert_eq!(last(json!({ "last_assistant_message": "Merge?" })), None);
+    let paused = json!({
+        "last_assistant_message": "Tests run.",
+        "background_tasks": [{ "type": "shell", "command": "make test" }],
+    });
+    assert_eq!(last(paused), None);
+}
+
 // Review rev 1: an odd last message must not lose the turn end.
 #[test]
 fn a_null_or_odd_last_message_still_ends_the_turn() {
@@ -188,4 +226,36 @@ fn keeps_the_kind_of_error_that_ended_a_turn() {
     assert_eq!(failed.details["error"], json!("rate_limit"));
     let odd = hook("StopFailure", json!({ "error": { "type": "x" } })).unwrap();
     assert!(!odd.details.contains_key("error"));
+}
+
+/// Recorded from Claude Code 2.1.356 on 2026-12-23, with the ids and paths replaced: Esc while a
+/// command ran, and Esc at a permission prompt. No other hook followed within 8 seconds.
+#[test]
+fn a_recorded_interrupt_ends_the_turn() {
+    for (reason, mode) in [("stop", "auto"), ("permission_denied", "default")] {
+        let raw = json!({
+            "session_id": "ead987b1-0000-4000-8000-000000000000",
+            "transcript_path": "/home/me/.claude/projects/-work/ead987b1.jsonl",
+            "cwd": "/work",
+            "scratchpad_dir": "/tmp/claude/scratchpad",
+            "prompt_id": "06fdef7f-0000-4000-8000-000000000000",
+            "permission_mode": mode,
+            "effort": { "level": "medium" },
+            "model": "claude-haiku-5-5",
+            "context_window": { "context_window_size": 1_000_000 },
+            "hook_event_name": "Interrupt",
+            "source": "user",
+            "reason": reason,
+            "via": "terminal",
+        });
+        let hook = run(raw).unwrap().unwrap();
+        assert_eq!(hook.signal, Signal::TurnEnded, "{reason}");
+        assert_eq!(hook.cwd.as_deref(), Some("/work"));
+        assert!(hook.transcript.is_some());
+        let details = json!({
+            "hook": "Interrupt",
+            "sessionId": "ead987b1-0000-4000-8000-000000000000",
+        });
+        assert_eq!(Value::Object(hook.details), details);
+    }
 }

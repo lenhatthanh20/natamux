@@ -100,7 +100,7 @@ Set it up with the [phone guide](https://natamux.dev/docs/guides/phone/).
 
 ## Privacy
 
-Natamux has no account or telemetry. Task data stays in the app's user data folder. Agents connect to their own providers using your sign-in. The app checks GitHub for updates only when you turn that on, and the daemon runs your `gh` to read pull request status. Offline mode turns both off. See [PRIVACY.md](PRIVACY.md) for every connection. Natamux does not sandbox agents; review the [security notes](SECURITY.md) before use.
+Natamux has no account or telemetry. Task data stays in the app's user data folder. Agents connect to their own providers using your sign-in. The app checks GitHub for updates only when you turn that on, and the daemon runs your `gh` to read pull request status. It sends an empty alert to a paired phone, through the push service of its browser, only when you turn alerts on there. Offline mode turns these off. See [PRIVACY.md](PRIVACY.md) for every connection. Natamux does not sandbox agents; review the [security notes](SECURITY.md) before use.
 
 ## Project
 

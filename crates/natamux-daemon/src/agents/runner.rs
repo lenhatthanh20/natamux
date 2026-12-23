@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use natamux_agents::claude_version::{all_know_interrupt, knows_interrupt};
 use natamux_agents::custom::{agent_kind, custom_agent};
 use natamux_agents::hook_files::{WorkspaceHooks, prepare_workspace};
 use natamux_agents::launch::{
@@ -18,6 +19,7 @@ use natamux_proto::agents::start::LAUNCHABLE_AGENTS;
 use natamux_proto::tasks::task::Task;
 use natamux_stages::prompts::{arg_values, fill};
 
+use crate::agents::claude_settings::settings_for;
 use crate::agents::errors::AgentError;
 use crate::agents::hook_config_watch::HookConfigWatch;
 use crate::agents::launch_guard::{LaunchGate, drop_trust, guard, path_prefix, with_verify};
@@ -30,6 +32,7 @@ use crate::tasks::service::TaskService;
 use crate::terminals::isolation::Isolation;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::terminals::service::TerminalService;
+use crate::terminals::service_typing::Hold;
 use crate::terminals::types::DEFAULT_SIZE;
 use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
 
@@ -116,7 +119,8 @@ pub struct AgentRunnerOptions {
     pub claude_settings_path: PathBuf,
     /// Gemini CLI settings with its hooks. Default: next to Claude's.
     pub gemini_settings_path: Option<PathBuf>,
-    /// The hook files that only the daemon writes into the workspace.
+    /// The hook files that only the daemon writes into the workspace. `interrupt` is told at
+    /// each start, see `hooks_for`.
     pub workspace_hooks: WorkspaceHooks,
     /// The command of each agent (NATAMUX_<AGENT>_COMMAND), and words to add to its command line
     /// (NATAMUX_<AGENT>_ARGS), such as --model sonnet for Claude Code.
@@ -171,7 +175,7 @@ impl AgentRunner {
             .map(|(agent, words)| (agent.clone(), words.trim().to_string()))
             .collect();
         let terminals = options.terminals.clone();
-        let fronts = options.terminals.clone();
+        let (fronts, holds) = (options.terminals.clone(), options.terminals.clone());
         let pasted = PastedPrompts::new(
             system_clock(),
             Arc::new(move |task_id: &str, terminal: &str, text: &str| {
@@ -179,6 +183,11 @@ impl AgentRunner {
                 let _ = terminals.paste(task_id, text, terminal);
             }),
             Arc::new(move |task_id: &str, terminal: &str| fronts.foreground(task_id, terminal)),
+            Arc::new(move |task_id: &str, terminal: &str| {
+                // The prompt watches the first screen itself.
+                let hold = holds.typing_hold(task_id, terminal);
+                matches!(hold, None | Some(Hold::Loading { .. }))
+            }),
         );
         AgentRunner {
             pasted,
@@ -347,6 +356,20 @@ impl AgentRunner {
         Ok(auto_mode)
     }
 
+    /// The hooks for the worktree's file, the same as each shell writes there
+    /// (`with_hook_files`), and whether the Claude Code that starts knows the `Interrupt` hook.
+    /// Read at each start: Claude Code updates itself while the daemon runs.
+    fn hooks_for(&self, kind: &str, program: &str) -> (WorkspaceHooks, bool) {
+        let hooks = self.options.workspace_hooks;
+        let knows = hooks.claude_code && kind == "claude-code" && knows_interrupt(program);
+        let configured = self.programs.get("claude-code").map(String::as_str);
+        let file = WorkspaceHooks {
+            interrupt: knows && all_know_interrupt(configured, knows_interrupt),
+            ..hooks
+        };
+        (file, knows)
+    }
+
     /// The command line of a start, with the agent's hook file and trust in place first, and
     /// the prompt to paste once the agent is up, for an agent that takes none on the line.
     fn command_of(
@@ -376,10 +399,11 @@ impl AgentRunner {
             stage_words.as_deref(),
         ];
         let auto_mode = self.checked_mode(task, &kind, gate, words)?;
+        let (hooks, knows) = self.hooks_for(&kind, &program);
+        let claude_settings = settings_for(&self.options.claude_settings_path, knows);
         let mut workspace_hooks = false;
         if let Some(workspace) = &task.workspace {
-            workspace_hooks =
-                prepare_workspace(&kind, Path::new(workspace), self.options.workspace_hooks);
+            workspace_hooks = prepare_workspace(&kind, Path::new(workspace), hooks);
             // Strict mode never writes Cursor's or Copilot's trust of a path.
             if trusted && !strict {
                 trust_workspace(&kind, workspace, &self.options.trust_paths);
@@ -410,7 +434,7 @@ impl AgentRunner {
                 prompt: text,
                 session: session.map(str::to_string),
                 platform: self.platform(),
-                claude_settings_path: self.options.claude_settings_path.to_string_lossy().into(),
+                claude_settings_path: claude_settings.to_string_lossy().into(),
                 gemini_settings_path: self.gemini_settings_path.to_string_lossy().into(),
                 auto: !strict && trusted && auto_mode,
                 workspace: task.workspace.clone(),

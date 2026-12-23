@@ -57,20 +57,20 @@ An array of **steps**. A step is a stage, a group of stages that run side by sid
 | `agent` | string | no | The task's agent | The agent this stage starts: `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`, `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro` or `muse`. Only on an `agent` or `testing` stage, of the catalog or your own. |
 | `ci` | boolean | no | `true` for `implement` and `testing` of the catalog, else `false` | Tasks get a **Check on CI** checkbox on this stage. Each CI round force-pushes a snapshot commit to `natamux-ci/<branch>` on `origin`. Only for a testing stage or an agent stage without an `output`. See [Check a stage on CI](/docs/concepts/stages/#check-a-stage-on-ci). |
 | `ownShell` | boolean | no | `true` for the catalog's report stages (Review, Test spec, Security review, Performance check, Accessibility check) | The stage runs in its own terminal (Terminal 5) with a new session, or in a terminal of its own from Terminal 6 when it has its own `agent` or `args`. The stage then does not use Terminal 1, so the task's agent starts there only at the next stage that does. Only for an `agent` stage with an `output`, and not on the stage right after the context. |
-| `endShell` | boolean | no | `false` | When the stage is done or sends the task back, end its agent or command and close its terminal. Without it, the terminal stays open until the task ends or you close it. Only for `context`, `agent` and `testing` stages. Ignored on a stage in Terminal 1, which is never closed. See [End a stage's terminal](/docs/concepts/stages/#end-a-stages-terminal). |
+| `endShell` | boolean | no | `false` | When the stage is done or sends the task back, end its agent or command and close its terminal. Without it, the terminal stays open until the task ends or you close it. Only for `context`, `agent` and `testing` stages. Ignored on a stage in Terminal 1, which keeps the task's agent. See [End a stage's terminal](/docs/concepts/stages/#end-a-stages-terminal). |
 | `args` | string | no | none | Words added to the command line of this stage's agent, after `NATAMUX_<AGENT>_ARGS`, such as `--model sonnet`. Split at spaces, each word quoted, so a quoted value with spaces becomes several words. A word can use `{id}` (the task id) and `{dir}`, such as `--name {id}-review`. The title, description and reference are not filled here: an imported issue's text must not become a flag. Left out until the project's commands are approved. Same rule as `agent`. |
 
 Details:
 
 - `kind` and `gate` are explained in [Stages](/docs/concepts/stages/).
 - `output` is a file name in `.natamux-task/`. It has letters, digits, `_`, `-` and `.`, and ends in `.md`. It has no folder.
-- `prompt` can use `{id}`, `{title}`, `{description}`, `{dir}`, `{ref}` and `{skill:<name>}`. `{id}` is the task id, such as `T-42`. `{dir}` is the stage file folder (`.natamux-task`). `{ref}` is the context reference of the task. Natamux adds a line that names [`natamux skill`](/docs/reference/cli/#skill) and the line `When you are done, run natamux done --summary "<what you did, found and left, in 3 sentences>", unless the steps above say not to.` after your text, so your prompt can say when the agent must not run it, for example after it sends the task back. The catalog's Agent stage has no default prompt and sends no text.
+- `prompt` can use `{id}`, `{title}`, `{description}`, `{dir}`, `{ref}` and `{skill:<name>}`. `{id}` is the task id, such as `T-42`. `{dir}` is the stage file folder (`.natamux-task`). `{ref}` is the context reference of the task. Natamux adds a line that names [`natamux skill`](/docs/reference/cli/#skill) and the line `When you are done, run natamux done --summary '<what you did, found and left, in 3 sentences>', unless the steps above say not to.` after your text, so your prompt can say when the agent must not run it, for example after it sends the task back. The catalog's Agent stage has no default prompt and sends no text.
 - `{skill:<name>}` names a skill. A plugin skill is `<plugin>:<skill>`. Natamux fills it when the stage starts, for the agent of the task. See [Skill placeholder](#skill-placeholder).
 - A stage with `"enabled": false` keeps its settings in the file. The pipeline rules below count only stages that are on.
 - `check` runs in the root of the worktree. It gets 10 minutes. It runs with `sh -c`, or `cmd.exe` on Windows.
 - `command` only has an effect on a `testing` stage. Without it, an agent does the testing.
 - `agent` and `args` are for an `agent` or `testing` stage, wherever it runs, whether it comes from the [catalog](#stage-catalog) or is your own, except the stage right after the context, which keeps the task's agent. Such a stage starts its own agent in its own terminal, so it can use another agent or model without touching the session in Terminal 1. A launch for such a stage does not change the task's agent.
-- A stage with its own `agent` or `args` runs in a terminal of its own: Terminal 6 plus the place of the stage among all stages of the task, counted from 0, so no two stages share one. Natamux closes no agent while the task runs, unless its stage has `"endShell": true`.
+- A stage with its own `agent` or `args` runs in a terminal of its own: Terminal 6 plus the place of the stage among all stages of the task, counted from 0, so no two stages share one. Natamux closes no agent while the task runs, unless its stage has `"endShell": true` or another agent takes over.
 - A stage keeps the terminal it started in until it starts again. A change to these settings applies at the stage's next start, never under an agent that runs. See [Choose a model](/docs/concepts/stages/#choose-a-model).
 - `workflow` only offers the choice. Each task turns it on for itself; it is off by default. A stage of your own does not take the default, so write `"workflow": true` on it to offer the choice.
 
@@ -330,10 +330,10 @@ The issue gets the task title. Its body is the spec, or the task notes without o
 | Field | Type | Default | Meaning |
 |---|---|---|---|
 | `permissionMode` | `auto` or `ask` | `auto` | `auto` starts each agent with the flag below, so it asks for permission less often. `ask` adds no flag: each agent follows your own settings, and a start fails when `NATAMUX_<AGENT>_ARGS` or a stage's `args` holds a word that turns off approvals, such as `--yolo`. Strict mode always uses `ask`. |
-| `maxSendBacks` | whole number, 0 or more | none (no limit) | The most times an agent, or a CI failure, may send the task back from one stage since you last stepped in. Then the stage waits for you. `0`: an agent never sends back by itself. See [The review loop](/docs/concepts/review-loop/#limits). |
+| `maxSendBacks` | whole number, 0 or more | none (no limit) | The most times an agent, or a CI failure, may send the task back from one stage since you last stepped in. Then the stage waits for you. `0`: an agent never sends back by itself. See [The review loop](/docs/concepts/review-loop/#limits). The send backs of a done subtask by its parent's agent (`natamux task back`) count apart; past the limit they are refused |
 | `pauseIdleAfterMinutes` | whole number, `0` or 5 to 1440 | `30` | After how many idle minutes Natamux pauses an agent that ended its turn in a terminal nobody looks at. It ends the terminal and keeps the conversation. `0`: never. See [An idle agent pauses](/docs/guides/terminal/#an-idle-agent-pauses). |
 | `maxOpenSubtasks` | whole number, 1 to 20 | `5` | The most open subtasks a task of this project may have. See [Delegate work to subtasks](/docs/guides/delegation/). |
-| `maxRunningAgents` | whole number, `0` to 100 | `0` (off) | A new stage of this project waits while this many agents work, in all projects. It stays `ready`, its activity list says why, and it starts by itself. An agent that ended its turn does not count. A stage that goes on is not held, nor is an agent you start with your own prompt. |
+| `maxRunningAgents` | whole number, `0` to 100 | `0` (off) | A new stage of this project waits while this many agents work, in all projects. It stays `ready`, the task says **Waits for a free agent slot**, and it starts by itself. An agent that ended its turn does not count; one whose turn a restart cut, or that did not get its prompt yet, does, until you resume or end its stage. A stage that goes on is not held, nor is an agent you start with your own prompt. A [planned resume after a plan limit](/docs/concepts/agents-and-hooks/#resume-after-a-plan-limit) waits for a slot too. |
 | `askParentMinutes` | whole number, 1 to 1440 | `15` | After how many minutes a subtask's question to its parent comes to you when no answer came. See [Ask the parent task](/docs/reference/cli/#ask-the-parent-task). |
 | `subtaskIdleMinutes` | whole number, `0` to 1440 | `0` (off) | Tell the parent's agent when a subtask ended its turn this many minutes ago without `natamux done`. See [Subtasks that may be stalled](/docs/guides/delegation/#subtasks-that-may-be-stalled). |
 | `subtaskQuietMinutes` | whole number, `0` to 1440 | `0` (off) | Tell the parent's agent when a running subtask showed no sign of life for this many minutes. |
@@ -423,7 +423,7 @@ Strict mode is not part of `.natamux.json`: it is a setting of the app, kept in 
 | `ciPush` | `approved-commit` (default), `approved-snapshot` or `forbid` | What **Check on CI** may push: the last commit only, a tree a person approves, or nothing. |
 | `agentAutoMode` | `forbid` | Agents never start in auto mode. |
 | `terminalInputTrace` | `off` | `NATAMUX_INPUT_TRACE` is ignored. |
-| `repoTrust.scope` | `worktree` | Agent config and setup scripts are approved per worktree content, each change asks again, and the digest is checked right before the agent runs. |
+| `repoTrust.scope` | `worktree` | Agent config, setup and cleanup scripts are approved per worktree content, each change asks again, and the digest is checked right before the agent runs. |
 | `repoTrust.bypassHookTrust` | `false` | Codex hook trust is bypassed only for an approved digest. |
 | `agents.permissionMode` | `ask` | Each agent starts in its ask mode. |
 | `agents.requireAskGuarantee` | `true` | An agent without an ask mode does not start. |
@@ -456,12 +456,13 @@ See [SECURITY.md](https://github.com/lenhatthanh20/natamux/blob/main/SECURITY.md
 
 ### Data (`data` in `security.json`)
 
-Not set by Strict mode, except the audit log. Save it with `PUT /security` (a body with a `data` object); a save on the Security page keeps it. A hand-edited file never starts a retention delete.
+Not set by Strict mode, except the audit log. Save it with `PUT /security` (a body with a `data` object); a save on the Security page keeps it. A hand-edited file never deletes a task or removes a workspace.
 
 | Key | Values | Meaning |
 |---|---|---|
-| `data.retentionDays` | number, default `0` (off) | At daemon start and every 24 hours, Done and Cancelled tasks not changed for more than this many days are deleted through the normal delete. A task with uncommitted changes, or with commits only its branch holds, is kept; a `natamux-ci/*` copy on the remote does not count as pushed. |
+| `data.retentionDays` | number, default `0` (off) | At daemon start and every 24 hours, Done and Cancelled tasks not changed for more than this many days are deleted through the normal delete. A task with uncommitted changes, or with commits only its branch holds, is kept; a `natamux-ci/*` copy on the remote does not count as pushed. Files that git ignores are not checked: they are deleted with the worktree. A number written by hand stays off, also after a save on the Security page. |
 | `data.logMaxBytes` | number, default `1048576` | Size cap of the audit, app, daemon and update logs (at least 4096). A full audit log moves to `audit.log.1` and a new file starts. |
+| `removeMergedWorkspacesDays` (beside `data`, not in it) | number, default `0` (off) | At daemon start and every 24 hours, a Done task whose pull request is merged and that did not change for more than this many days loses its workspace. The task stays. See [what is kept](/docs/concepts/workspaces/#remove-the-workspaces-of-merged-tasks-by-age). Set it in **Settings > Security**. A number written by hand stays off, also after a save of another setting. |
 | `data.auditLog` | `true` or `false`; default `true` in Strict mode, else `false` | One JSON line per blocked action or security change in `logs/audit.log` of the data folder: `ts`, `event`, `id`, `result`, `settingsVersion` only. |
 
 See the [data inventory](https://github.com/lenhatthanh20/natamux/blob/main/docs/data-inventory.md) for every file Natamux keeps.
@@ -476,7 +477,7 @@ The file is in the data folder and exists only after you turn mobile on. Change 
 | `port` | 1024 to 65535, default `4318` | Port of the listener. |
 | `hosts` | list of host names, default empty | Names the page accepts in `Host`, besides `127.0.0.1`, `localhost` and `::1`, such as `mac.tail1234.ts.net`. |
 
-Paired phones are in `mobile/devices.json` (hash of the device token only), events in `mobile/audit.log`.
+Paired phones are in `mobile/devices.json` (hash of the device token only, and the push address of a phone with [alerts](/docs/guides/phone/#alerts-on-the-phone) on), events in `mobile/audit.log`. The secret that signs the alerts is in `mobile/push-signing.der`.
 
 ## Examples
 

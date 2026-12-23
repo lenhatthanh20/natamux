@@ -4,6 +4,7 @@
 //! rules are in `review_rules.rs`; the blocks in the diff are in `review_blocks.rs`.
 
 use gpui::{Focusable, Task};
+use natamux_proto::workspaces::changes::ChangeScope;
 use natamux_proto::workspaces::review_comments::{CommentSide, CommentState, ReviewComment};
 use ui::prelude::*;
 
@@ -12,8 +13,8 @@ use crate::app::dashboard::Written;
 use crate::app::source::reason;
 use crate::app::view_rules::WorkspaceTab;
 use crate::git::change_rules::Side;
-use crate::git::comment_rules::{same_task, send_reason};
-use crate::git::review_rules::{CommentAction, draft_count, is_visible, target};
+use crate::git::comment_rules::{UNSAVED_REASON, is_unsaved, same_task, send_reason};
+use crate::git::review_rules::{CommentAction, draft_count, is_visible, stage_file_of, target};
 
 /// The comments of the shown task and what the user is doing with them.
 #[derive(Default)]
@@ -75,11 +76,16 @@ impl ChangesView {
         }));
     }
 
-    /// The comments the diff draws: resolved ones only when asked for.
+    /// The comments the diff draws: resolved ones only when asked for. The line of an old-side
+    /// comment is one of the last commit, which the whole branch does not show.
     pub(super) fn shown_comments(&self) -> Vec<ReviewComment> {
         let show = self.review.show_resolved;
-        let visible = self.review.comments.iter().filter(|c| is_visible(c, show));
-        visible.cloned().collect()
+        let new_only = self.is_whole_branch();
+        let comments = self.review.comments.iter();
+        comments
+            .filter(|c| is_visible(c, show) && !(new_only && c.side == CommentSide::Old))
+            .cloned()
+            .collect()
     }
 
     pub(super) fn toggle_resolved(&mut self, cx: &mut Context<Self>) {
@@ -134,22 +140,27 @@ impl ChangesView {
         cx.notify();
     }
 
-    /// Edit on a draft's block: its text goes into the box, and Save comment writes it back.
+    /// Edit on a draft's block: its text goes into the box, and Save comment writes it back. A
+    /// text in the box that would be lost stays.
     fn edit_comment(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(body) = self
-            .review
-            .comments
-            .iter()
-            .find(|c| c.id == id && c.state == CommentState::Draft)
-            .map(|c| c.body.clone())
-        else {
+        let body_of = |id: &str| {
+            let mut drafts = self.review.comments.iter();
+            let draft = drafts.find(|c| c.id == id && c.state == CommentState::Draft);
+            draft.map(|c| c.body.clone())
+        };
+        let Some(body) = body_of(id) else {
             return;
         };
-        self.review.editing = Some(id.to_owned());
-        self.quote = None;
-        self.sent = None;
+        let edited = self.review.editing.as_deref().and_then(body_of);
         let comment = self.comment_box(window, cx);
-        comment.set_text(body, window, cx);
+        if is_unsaved(&comment.text(cx), edited.as_deref()) {
+            self.sent = Some(Err(UNSAVED_REASON.to_owned()));
+        } else {
+            self.review.editing = Some(id.to_owned());
+            self.quote = None;
+            self.sent = None;
+            comment.set_text(body, window, cx);
+        }
         window.focus(&comment.focus_handle(cx), cx);
         cx.notify();
     }
@@ -257,11 +268,28 @@ impl ChangesView {
         cx.notify();
     }
 
-    /// A click on a row of the list: its file shows and the cursor goes to its first line.
+    /// A click on a row of the list: its file shows and the cursor goes to its first line. The
+    /// switch moves when only the other scope can show it.
     pub(super) fn go_to_comment(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(comment) = self.review.comments.iter().find(|c| c.id == id).cloned() else {
             return;
         };
+        // A stage file is not in the change list: Docs shows it.
+        if let (Some(task), Some(name)) = (&self.task_id, stage_file_of(&comment.path)) {
+            self.dashboard.update(cx, |dashboard, cx| {
+                dashboard.open_stage_file(task, name, cx)
+            });
+            return;
+        }
+        let listed = self
+            .list
+            .as_ref()
+            .is_some_and(|list| list.iter().any(|entry| entry.path == comment.path));
+        if comment.side == CommentSide::Old {
+            self.set_scope(ChangeScope::Uncommitted, cx);
+        } else if !listed {
+            self.set_scope(ChangeScope::Branch, cx);
+        }
         self.pick(&comment.path, cx);
         self.dashboard.update(cx, |dashboard, cx| {
             dashboard.pick_tab(WorkspaceTab::Changes, cx)
@@ -272,6 +300,29 @@ impl ChangesView {
         };
         self.review.jump = Some((comment.path, side, comment.start.max(1)));
         cx.notify();
+    }
+
+    /// A row of the list in Docs: as a click on it here, once the comments are read, and the
+    /// files that tell its scope.
+    pub(super) fn take_comment_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let request = self.dashboard.read(cx).comment_request.clone();
+        let files_read = self.list.is_some() || self.error.is_some();
+        let Some((task, id)) = request.filter(|_| files_read) else {
+            return;
+        };
+        let read = self.review.comments.iter().any(|c| c.id == id);
+        if !read || self.task_id.as_deref() != Some(task.as_str()) {
+            return;
+        }
+        cx.defer_in(window, move |view, _, cx| {
+            let taken = view
+                .dashboard
+                .update(cx, |dashboard, _| dashboard.comment_request.take());
+            // Main and the panel can both ask in one frame.
+            if taken.is_some_and(|(_, taken)| taken == id) {
+                view.go_to_comment(&id, cx);
+            }
+        });
     }
 
     /// Runs a click's jump once the editors show its file.

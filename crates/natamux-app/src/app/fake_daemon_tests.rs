@@ -33,6 +33,7 @@ fn every_part_of_the_seed_reads() {
         data.worktrees_dir.as_deref(),
         Some("/work/.natamux/worktrees")
     );
+    assert_eq!(data.github_failures.len(), 1);
     assert_eq!(data.jobs.len(), 2);
     assert_eq!(data.activity.len(), 3);
     assert_eq!(data.usage.len(), 3);
@@ -81,7 +82,7 @@ fn has_every_task_state_a_subtask_and_two_projects() {
 fn has_a_question_and_a_failure_reason() {
     let fake = FakeDaemon::default();
     let asked = fake.list_events("T-0141").unwrap();
-    assert!(natamux_proto::events::task_event::latest_question(&asked).is_some());
+    assert!(natamux_proto::events::task_event::latest_question(&asked, &[]).is_some());
     let failed = fake.list_events("T-0137").unwrap();
     assert_eq!(
         failed[0].event.failure_reason(),

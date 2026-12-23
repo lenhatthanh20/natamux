@@ -1,5 +1,5 @@
-//! The `task` commands of the command line: create, list, show, edit and link. tell and cancel are
-//! in `subtask_command.rs`.
+//! The `task` commands of the command line: create, list, show, edit and link. tell, cancel and
+//! back are in `subtask_command.rs`, search in `search_command.rs`.
 
 use natamux_proto::tasks::task::TASK_STATES;
 
@@ -24,6 +24,7 @@ pub(crate) fn task_command(line: &Line) -> Result<Command, UsageError> {
                 json: line.json,
             })
         }
+        Some("search") => crate::search_command::search_command(line),
         Some("show") => {
             no_extra_arguments(line.after_first)?;
             Ok(Command::TaskShow {
@@ -34,8 +35,10 @@ pub(crate) fn task_command(line: &Line) -> Result<Command, UsageError> {
         Some("edit") => task_edit(line),
         Some("tell") => crate::subtask_command::tell_command(line),
         Some("cancel") => crate::subtask_command::cancel_command(line),
+        Some("back") => crate::subtask_command::back_command(line),
         _ => usage(format!(
-            "Unknown task command \"{}\". Use create, list, show, edit, link, tell or cancel",
+            "Unknown task command \"{}\". Use create, list, search, show, edit, link, tell, \
+             cancel or back",
             line.second.unwrap_or_default()
         )),
     }
@@ -67,6 +70,7 @@ fn task_create(line: &Line) -> Result<Command, UsageError> {
         priority: line.priority()?,
         labels: values.texts("label").unwrap_or_default().to_vec(),
         agent: line.text("agent"),
+        model: line.text("model"),
         depends_on: task_ids(values.texts("depends-on").unwrap_or_default())?,
         context: values.text("context").map(context_option).transpose()?,
         repo: values.text("repo").map(repo_id).transpose()?,

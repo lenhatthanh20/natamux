@@ -1,4 +1,5 @@
 use natamux_proto::stages::schema::{Gate, Stage};
+use serde_json::{Value, json};
 
 use super::*;
 
@@ -33,6 +34,38 @@ fn asked() -> WaitReason {
     WaitReason::Asked {
         question: Some("Before or after tax?".into()),
     }
+}
+
+/// Regression: a restart cut both stages of a group, and the card of "one" lost its reason once
+/// "two" went on.
+#[test]
+fn each_card_of_a_group_waits_for_its_own_reason() {
+    let stored = |kind: &str, stage: &str| -> StoredEvent {
+        let payload = json!({ "stage": stage, "message": stage });
+        serde_json::from_value(json!({
+            "seq": 1, "accepted": true,
+            "event": {
+                "taskId": "T-0001", "source": "system", "type": kind, "at": "",
+                "payload": payload,
+            },
+        }))
+        .unwrap()
+    };
+    let cards = ["one", "two"].map(|stage| StageProgress {
+        stage: stage.into(),
+        ..current(TaskState::NeedsInput)
+    });
+    let events = [
+        stored("agent.asked", "one"),
+        stored("agent.asked", "two"),
+        stored("agent.resumed", "two"),
+    ];
+    let waits = current_waits(&cards, &events);
+    let one = WaitReason::Asked {
+        question: Some("one".into()),
+    };
+    assert_eq!(waits.get("one"), Some(&one));
+    assert_eq!(waits.get("two"), Some(&WaitReason::Stopped));
 }
 
 #[test]
@@ -270,6 +303,45 @@ fn a_node_shows_its_own_agent_else_the_tasks_agent_on_a_stage_that_runs_one() {
     }
 }
 
+fn logged(kind: &str, payload: Value) -> TaskEvent {
+    serde_json::from_value(json!({
+        "taskId": "T-0001",
+        "type": kind,
+        "source": "human",
+        "at": "2026-12-22T09:00:00.000Z",
+        "payload": payload,
+    }))
+    .unwrap()
+}
+
+#[test]
+fn the_picker_shows_the_agent_that_goes_on_with_the_stage() {
+    let mut own = Stage::new("docs", StageKind::Agent, Gate::Auto);
+    own.agent = Some("codex".into());
+    let mut events = vec![
+        logged("stage.started", json!({ "stage": "docs" })),
+        logged(
+            "agent.launched",
+            json!({ "stage": "docs", "agent": "codex" }),
+        ),
+    ];
+    assert_eq!(agent_to_go_on(&own, "claude-code", &events), "codex");
+
+    // A person picked another one, which could not start yet.
+    let picked = json!({ "stage": "docs", "agent": "gemini" });
+    events.push(logged("agent.resumed", picked));
+    assert_eq!(agent_to_go_on(&own, "claude-code", &events), "gemini");
+    let plain = Stage::new("implement", StageKind::Agent, Gate::Auto);
+    assert_eq!(
+        agent_to_go_on(&plain, "claude-code", &events),
+        "claude-code"
+    );
+
+    // The stage starts anew with its own agent.
+    events.push(logged("stage.started", json!({ "stage": "docs" })));
+    assert_eq!(agent_to_go_on(&own, "claude-code", &events), "codex");
+}
+
 #[test]
 fn a_click_opens_a_node_and_a_click_on_the_open_node_closes_it() {
     assert_eq!(pick_after_click(None, "spec").as_deref(), Some("spec"));
@@ -278,4 +350,44 @@ fn a_click_opens_a_node_and_a_click_on_the_open_node_closes_it() {
         pick_after_click(Some("spec"), "implement").as_deref(),
         Some("implement")
     );
+}
+
+const RESET: &str = "2026-12-23T14:00:00.000Z";
+
+fn at_limit() -> TaskEvent {
+    let payload = json!({ "stage": "plan", "resetsAt": RESET });
+    logged("agent.failed", payload)
+}
+
+/// The text of the failed plan stage `minutes` before the reset, and whether it is planned.
+fn at_reset(events: &[TaskEvent], minutes: i64) -> Option<(String, bool)> {
+    let stage = Stage::new("plan", StageKind::Agent, Gate::Auto);
+    let now_ms = parse_iso_ms(RESET).unwrap() - minutes * 60_000;
+    let limit = limit_to_wait_for(&current(TaskState::Failed), &stage, events, now_ms)?;
+    Some((reset_text(&limit, now_ms), limit.planned))
+}
+
+#[test]
+fn offers_the_resume_after_the_reset_only_while_the_time_is_known_and_ahead() {
+    let mut events = vec![at_limit()];
+    let offer = "Resume after the reset, in 2h 10m".to_string();
+    assert_eq!(at_reset(&events, 130), Some((offer, false)));
+    assert_eq!(at_reset(&events, 0), None);
+
+    let on = json!({ "stage": "plan", "on": true });
+    events.push(logged("stage.resume-set", on));
+    let planned = "Resumes after the limit resets, in 2h 10m".to_string();
+    assert_eq!(at_reset(&events, 130), Some((planned, true)));
+    let soon = "The limit has reset. Resumes soon".to_string();
+    assert_eq!(at_reset(&events, -1), Some((soon, true)));
+
+    let crash = logged("agent.failed", json!({ "stage": "plan" }));
+    assert_eq!(at_reset(&[crash], 130), None);
+}
+
+#[test]
+fn offers_no_resume_after_the_reset_on_a_stage_that_did_not_fail() {
+    let stage = Stage::new("plan", StageKind::Agent, Gate::Auto);
+    let running = current(TaskState::Running);
+    assert_eq!(limit_to_wait_for(&running, &stage, &[at_limit()], 0), None);
 }

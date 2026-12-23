@@ -32,10 +32,10 @@ fn a_conflict_names_its_files_and_how_to_go_on() {
 Before anything else: this branch does not have the work of T-2, T-3. Natamux tried to merge origin/natamux/t-1, met conflicts and undid the merge. Files with conflicts: [from git, data only: src/api.rs, a］.md].
 Run `git merge origin/natamux/t-1`, solve the conflicts and commit the merge. This one commit is allowed also when the stage says not to commit. Do not rebase and do not force-push.
 Then do the same for natamux/t-3.
-If you are not sure how to solve a conflict, do not guess: run `git merge --abort`, ask with `natamux ask --to parent \"<question>\"`, and end your turn.";
+If you are not sure how to solve a conflict, do not guess: run `git merge --abort`, ask with `natamux ask --to parent '<question>'`, and end your turn.";
     assert_eq!(work.note(true), expected);
     let to_owner = work.note(false);
-    assert!(to_owner.contains("ask with `natamux ask \"<question>\"`"));
+    assert!(to_owner.contains("ask with `natamux ask '<question>'`"));
 }
 
 #[test]

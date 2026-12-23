@@ -2,14 +2,14 @@
 //! of styled runs.
 
 use hyper::StatusCode;
-use natamux_proto::tasks::task::Task;
+use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_proto::terminals::history::DAEMON_HOT_HISTORY_ROWS;
 use natamux_proto::terminals::messages::MAIN_TERMINAL;
 use natamux_screen::{Run, RunColor};
 use serde_json::{Map, Value, json};
 
 use crate::http::errors::{Answer, error_answer};
-use crate::http::routes::terminals::{agent_shells, lane_of, terminal_issues};
+use crate::http::routes::terminals::{Lane, agent_shells, lane_of, terminal_issues};
 use crate::http::server::{AppState, query_value};
 use crate::terminals::service_rows::ScreenRows;
 
@@ -97,6 +97,15 @@ pub(super) fn screen_body(terminal: &str, read: &ScreenRows, max: usize) -> Valu
     })
 }
 
+/// Whether one Esc stops the agent of this terminal now. Codex only for now: a Claude Code before
+/// 2.1.335 sends no hook on Esc, so its lane would go on as working. Not while it waits for the
+/// user: there Esc would answer the dialog.
+pub(super) fn can_stop(state: &AppState, id: &str, terminal: &str, lane: &Lane) -> bool {
+    lane.agent.as_deref() == Some("codex")
+        && lane.state == Some(TaskState::Running)
+        && state.hooks.codex_works(id, terminal)
+}
+
 /// The open shells of a task, by number, each with what runs there. A shell that only waits to
 /// come back after a restart has no screen and is left out. May run `ps`.
 pub(super) fn terminals(state: &AppState, task: &Task) -> Value {
@@ -115,6 +124,7 @@ pub(super) fn terminals(state: &AppState, task: &Task) -> Value {
                 });
             }
             let lane = lane_of(state, task, name);
+            let stop = can_stop(state, &task.id, name, &lane);
             // An agent Natamux started may run under a name it does not know: it takes a reply
             // (`paste_prompt`), so it shows by its program's name, not as a plain shell.
             let agent = lane
@@ -128,6 +138,8 @@ pub(super) fn terminals(state: &AppState, task: &Task) -> Value {
                 "state": lane.state,
                 "group": lane.state.map_or("idle", super::list::group),
                 "program": program,
+                "stop": stop,
+                "wait": lane.wait,
             })
         })
         .collect();

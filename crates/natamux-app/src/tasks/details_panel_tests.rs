@@ -426,3 +426,64 @@ fn the_second_click_of_a_double_click_runs_no_action(cx: &mut TestAppContext) {
     click_on(cx, "block");
     assert_eq!(*sent.borrow(), [PanelCommand::TaskEvent("task.blocked")]);
 }
+
+/// T15 M4: the panel kept its old Changes list: the answers of the Changes view told only main.
+/// No `window.refresh()` here: it draws a cached view too, and hides the fault.
+#[gpui::test]
+fn an_answer_of_the_changes_view_draws_the_cached_panel(cx: &mut TestAppContext) {
+    use gpui::{Entity, StyleRefinement};
+    use natamux_proto::workspaces::changes::ChangeScope;
+    use natamux_proto::workspaces::review_comments::CommentSide;
+    use ui::prelude::*;
+
+    use crate::app::fake_daemon;
+    use crate::app::view_rules::DetailsView;
+
+    const TASK: &str = "T-0137";
+
+    /// Caches the panel, as Root does.
+    struct Host(Entity<DetailsPanel>);
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let full = StyleRefinement::default().size_full();
+            div().size_full().child(self.0.clone().cached(full))
+        }
+    }
+
+    let (host, dashboard, cx) = test_views::init_app(cx, |dashboard, window, cx| {
+        let workspace = cx.new(|cx| WorkspaceView::new(dashboard.clone(), cx));
+        let panel = cx.new(|cx| DetailsPanel::new(dashboard, workspace, window, cx));
+        cx.new(|_| Host(panel))
+    });
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.open(TASK, cx);
+        dashboard.show_view(DetailsView::Changes, cx);
+    });
+    cx.run_until_parked();
+    let changes = host.read_with(cx, |host, cx| {
+        let workspace = host.0.read(cx).workspace.read(cx);
+        workspace.changes_view().clone()
+    });
+    let branch = ChangeScope::Branch;
+    changes.update(cx, |changes, cx| changes.set_scope(branch, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("changes-scope-error").is_none());
+
+    let error = natamux_client::ClientError::Status {
+        status: 409,
+        message: "more than one merge base".into(),
+    };
+    changes.update(cx, |changes, cx| {
+        changes.set_branch_list(TASK, Err(error), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("changes-scope-error").is_some());
+
+    assert!(cx.debug_bounds("review-comments").is_none());
+    let fake = fake_daemon::shared();
+    let added = fake.add_review_comment(TASK, "a.txt", CommentSide::New, (0, 0), "Why?".into());
+    added.expect("the comment");
+    changes.update(cx, |changes, cx| changes.read_comments(cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("review-comments").is_some());
+}

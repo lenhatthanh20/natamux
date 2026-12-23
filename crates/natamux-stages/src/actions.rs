@@ -7,8 +7,14 @@ use natamux_proto::stages::schema::{Stage, StageKind, Step};
 use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::Value;
 
+use crate::data_frame::data_frame;
+
 /// Events of an agent that leave it where it was: still at the end of its turn.
 pub const KEEPS_TURN: [&str; 1] = ["agent.active"];
+
+/// A restart cut the turn of an agent, or ended the background work it waited for. Also the
+/// `reason` of the question to the owner about it.
+pub const INTERRUPTED: &str = "agent.interrupted";
 
 /// `STAGE_ACTIONS`.
 pub const STAGE_ACTIONS: [StageAction; 7] = [
@@ -147,18 +153,21 @@ pub fn run_by_agent(stage: &Stage) -> bool {
     stage.kind == StageKind::Agent || (stage.kind == StageKind::Testing && stage.command.is_none())
 }
 
-/// Why a send back asked for changes, for the agent's next prompt.
+/// Why a send back asked for changes, for the agent's next prompt. The words of a parent's agent
+/// (`natamux task back`) read as a message from it.
 pub fn send_back_reason(cause: Option<&TaskEvent>) -> Option<String> {
     let cause = cause?;
     if cause.kind != "stage.reopened" && cause.kind != "review.changes-requested" {
         return None;
     }
-    cause
-        .payload
-        .get("reason")
-        .and_then(|reason| reason.as_str())
-        .filter(|reason| !reason.is_empty())
-        .map(str::to_string)
+    let text = |name: &str| cause.payload.get(name).and_then(Value::as_str);
+    let reason = text("reason").filter(|reason| !reason.is_empty())?;
+    Some(match (text("by"), text("from")) {
+        (Some("parent"), Some(from)) => {
+            format!("Message from {from}: {}", data_frame(from, reason))
+        }
+        _ => reason.to_string(),
+    })
 }
 
 #[cfg(test)]

@@ -10,6 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod base_branch;
+mod branch_changes;
 mod branch_sync;
 mod changes;
 mod create;
@@ -24,6 +25,8 @@ mod on_created;
 mod publish;
 mod remove;
 mod remove_ci;
+#[cfg(unix)]
+mod remove_cleanup;
 mod remove_refusals;
 mod remove_stage_files;
 mod remove_trash;

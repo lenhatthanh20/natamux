@@ -127,6 +127,27 @@ fn t20_a_409_on_approve_shows_the_changed_commands(cx: &mut TestAppContext) {
     assert!(trusted());
 }
 
+/// macOS deletes a dragged screenshot thumbnail soon after the drop, so the dialog holds it.
+#[gpui::test]
+fn a_dropped_screenshot_thumbnail_is_read_at_once(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    let dialog = open_dialog(&dashboard, cx);
+    let root = std::env::temp_dir().join(format!("natamux-drag-ui-{}", std::process::id()));
+    let folder = root.join("TemporaryItems/NSIRD_screencaptureui_test");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("Screenshot.png");
+    std::fs::write(&file, "hello").unwrap();
+    dialog.update(cx, |dialog, cx| dialog.add_paths(vec![file], cx));
+    // Gone before the background read of the sizes ran.
+    std::fs::remove_dir_all(&root).unwrap();
+    cx.run_until_parked();
+    let files = dialog.read_with(cx, |dialog, _| dialog.files.clone());
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert_eq!(files[0].name, "Screenshot.png");
+    assert_eq!(files[0].size, 5);
+    assert_eq!(files[0].data, FileData::Pasted(b"hello".as_slice().into()));
+}
+
 #[gpui::test]
 fn t20_a_dialog_closed_while_the_upload_is_read_still_opens_the_task(cx: &mut TestAppContext) {
     let (_, dashboard, cx) = test_views::init_opener(cx);

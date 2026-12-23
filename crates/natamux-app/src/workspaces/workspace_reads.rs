@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use natamux_client::ClientError;
 use natamux_proto::tasks::task::Task;
+use natamux_proto::workspaces::changes::ChangeScope;
 use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
 use ui::prelude::*;
 
@@ -63,13 +64,27 @@ impl WorkspaceView {
             }
         }
         let graph = source.read_graph(&task.id, fresh);
-        let changes = source.read_changes(&task.id, fresh);
+        // The badge and the header count the files not committed, whatever the tab shows.
+        let changes = source.read_changes(&task.id, ChangeScope::Uncommitted, fresh);
+        let whole_branch = self.changes.read(cx).scope() == ChangeScope::Branch;
+        let read_branch = || source.read_changes(&task.id, ChangeScope::Branch, fresh);
+        let branch = whole_branch.then(read_branch);
         let id = task.id.clone();
         self.changes.update(cx, |changes, cx| changes.read_file(cx));
         cx.spawn(async move |view, cx| {
             let (graph, changes) = (graph.await, changes.await);
-            view.update(cx, |view, cx| view.git_read(&id, graph, changes, cx))
-                .ok();
+            let branch = match branch {
+                Some(read) => Some(read.await),
+                None => None,
+            };
+            view.update(cx, |view, cx| {
+                if let Some(read) = branch {
+                    view.changes
+                        .update(cx, |changes, cx| changes.set_branch_list(&id, read, cx));
+                }
+                view.git_read(&id, graph, changes, cx)
+            })
+            .ok();
         })
         .detach();
     }

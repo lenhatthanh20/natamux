@@ -18,6 +18,8 @@ const STATES: [TaskState; 10] = [
     TaskState::Cancelled,
 ];
 
+const WAITS: [Wait; 3] = [Wait::Hook, Wait::OtherAgent, Wait::Answer];
+
 fn kinds_in(state: TaskState, wait: Wait, signal: Signal) -> Vec<&'static str> {
     plan_signal_events(state, wait, signal, &Map::new())
         .iter()
@@ -232,6 +234,37 @@ fn keeps_waiting_for_an_answer_while_the_agent_works() {
     );
 }
 
+// A subagent's tool is no answer to a permission it did not ask for. All else ends that wait as any
+// permission wait.
+#[test]
+fn keeps_waiting_while_another_subagent_works() {
+    for signal in SIGNALS {
+        let kept = matches!(
+            signal,
+            Signal::Activity | Signal::TurnEnded | Signal::TurnPaused
+        );
+        let planned = kinds_in(TaskState::NeedsInput, Wait::OtherAgent, signal);
+        if kept {
+            assert!(planned.is_empty(), "{}", signal.as_str());
+        } else {
+            let own = kinds_in(TaskState::NeedsInput, Wait::Hook, signal);
+            assert_eq!(planned, own, "{}", signal.as_str());
+        }
+    }
+}
+
+#[test]
+fn a_prompt_of_background_work_ends_only_a_wait_of_the_main_thread() {
+    let payload = json!({ WAKE_KEY: BACKGROUND });
+    let payload = payload.as_object().cloned().unwrap_or_default();
+    for wait in WAITS {
+        let planned = plan_signal_events(TaskState::NeedsInput, wait, Signal::Prompt, &payload);
+        assert_eq!(planned.is_empty(), wait != Wait::Hook, "{wait:?}");
+        let by_user = kinds_in(TaskState::NeedsInput, wait, Signal::Prompt);
+        assert_eq!(by_user, ["agent.resumed"], "{wait:?}");
+    }
+}
+
 // After an API error the session lives on, so a tool that runs shows the agent works again.
 #[test]
 fn resumes_a_failed_task_when_the_agent_works_again() {
@@ -255,7 +288,7 @@ fn only_plans_events_the_state_machine_accepts_in_every_state() {
     let steps = legacy_pipeline();
     for (start, wait) in STATES
         .into_iter()
-        .flat_map(|state| [(state, Wait::Hook), (state, Wait::Answer)])
+        .flat_map(|state| WAITS.map(|wait| (state, wait)))
     {
         for signal in SIGNALS {
             let stage = if start == TaskState::Review {
@@ -396,4 +429,32 @@ fn shortens_in_utf16_units() {
     let line = shorten(&"😀".repeat(50), 80);
     assert_eq!(line, format!("{}…", "😀".repeat(39)));
     assert_eq!(shorten("  a \t\n b  ", 80), "a b");
+}
+
+#[test]
+fn the_last_line_is_clean_masked_and_short() {
+    assert_eq!(
+        last_line("a\n\x1b[1mPushed\x07 to https://me:pw@host/x\n").as_deref(),
+        Some("Pushed to https://host/x")
+    );
+    // Cut first, the start of the token would be too short to be known as one.
+    let token = format!("{} ghp_{}", "x".repeat(190), "a".repeat(36));
+    let line = last_line(&token).unwrap();
+    assert!(!line.contains("ghp_"), "{line}");
+    let long = last_line(&"x".repeat(5000)).unwrap();
+    assert_eq!(utf16_len(&long), 200);
+    assert_eq!(last_line(""), None);
+}
+
+#[test]
+fn only_the_turn_end_carries_the_last_line() {
+    let mut payload = Map::new();
+    payload.insert("hook".into(), json!("Stop"));
+    payload.insert(LAST_MESSAGE_KEY.into(), json!("Done."));
+    let planned = plan_signal_events(TaskState::Idle, Wait::Hook, Signal::TurnEnded, &payload);
+    let said: Vec<bool> = planned
+        .iter()
+        .map(|event| event.payload.contains_key(LAST_MESSAGE_KEY))
+        .collect();
+    assert_eq!(said, [false, true]);
 }

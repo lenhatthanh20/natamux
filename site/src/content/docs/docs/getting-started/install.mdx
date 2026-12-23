@@ -135,7 +135,7 @@ The apps are **not signed** with an Apple Developer ID or a Windows certificate,
 
 </Steps>
 
-Terminals of your tasks run **PowerShell**. A project's setup script on Windows is `.natamux-setup.ps1`; see [Workspaces](/docs/concepts/workspaces/). Install your agents so that PowerShell finds them: open a new PowerShell window and run `claude --version` (or `codex`, `gemini`, `copilot`, `cursor-agent`, `opencode`, and so on).
+Terminals of your tasks run **PowerShell**. A project's setup script on Windows is `.natamux-setup.ps1`, and its cleanup script `.natamux-cleanup.ps1`; see [Workspaces](/docs/concepts/workspaces/). Install your agents so that PowerShell finds them: open a new PowerShell window and run `claude --version` (or `codex`, `gemini`, `copilot`, `cursor-agent`, `opencode`, and so on).
 
 </TabItem>
 <TabItem label="Linux">
@@ -230,15 +230,11 @@ The `natamux` and `nmx` commands ship in the app's folder, beside `natamux-app` 
 | Linux, `.deb` | `/opt/Natamux` |
 | Linux, `.tar.gz` | The folder you unpacked it in |
 
-The command also needs the daemon's token and address, which live in the user data folder (see [Where things are](/docs/guides/desktop-app/#where-things-are)).
-
 <Tabs syncKey="os">
 <TabItem label="macOS">
 
 ```sh frame="terminal"
 export PATH="/Applications/Natamux.app/Contents/MacOS:$PATH"
-export NATAMUX_TOKEN="$(cat "$HOME/Library/Application Support/Natamux/daemon-token")"
-export NATAMUX_URL=http://127.0.0.1:4317
 natamux task list
 ```
 
@@ -248,11 +244,7 @@ natamux task list
 In PowerShell:
 
 ```powershell
-$dir = "$env:LOCALAPPDATA\Natamux"
-if (-not (Test-Path "$dir\data") -and (Test-Path "$env:APPDATA\Natamux")) { $dir = "$env:APPDATA\Natamux" }
 $env:Path = "$env:LOCALAPPDATA\Programs\Natamux;$env:Path"
-$env:NATAMUX_TOKEN = Get-Content "$dir\daemon-token"
-$env:NATAMUX_URL = 'http://127.0.0.1:4317'
 natamux task list
 ```
 
@@ -260,15 +252,21 @@ natamux task list
 <TabItem label="Linux">
 
 ```sh frame="terminal"
-export NATAMUX_TOKEN="$(cat "$HOME/.config/Natamux/daemon-token")"
-export NATAMUX_URL=http://127.0.0.1:4317
 natamux task list
 ```
 
 </TabItem>
 </Tabs>
 
-The app uses port 4317 when it is free, and another free port when it is not. Check the address in the daemon log. See [Desktop app](/docs/guides/desktop-app/) and the [CLI reference](/docs/reference/cli/).
+The command finds the running app by itself: it reads the app's saved token and port, so the app must be open. It does not do this in three cases:
+
+- **Strict mode** is on. The command stops with exit code 2.
+- `NATAMUX_URL` names another computer. The saved token never leaves this one.
+- `NATAMUX_TASK_ID` is set, as in a task terminal. There the task's own token counts.
+
+For these, and for a daemon you started yourself, set `NATAMUX_TOKEN` (and `NATAMUX_URL` when the daemon is not on port 4317). The app's token is the text of `daemon-token` in its [user data folder](/docs/guides/desktop-app/#where-things-are). See the [CLI reference](/docs/reference/cli/#environment).
+
+To start tasks at a set time, see [Start a task on a schedule](/docs/guides/command-line/#start-a-task-on-a-schedule).
 
 ## Next
 

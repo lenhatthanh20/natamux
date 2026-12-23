@@ -8,6 +8,7 @@ use natamux_proto::stages::capabilities::stage_name_of_id;
 use natamux_proto::tasks::task::{Task, TaskState};
 
 use super::notify_rules::unread_tasks;
+use crate::tasks::pull_request_need::attention_state;
 use crate::tasks::task_attention::{Attention, needs_me_refs};
 
 /// Rows per section; the rest folds into one "N more…" row.
@@ -178,7 +179,7 @@ fn row_of(task: &Task, color: &impl Fn(TaskState) -> u32) -> MenuRow {
             stage_name_of_id(&task.stage)
         },
         state: task.state,
-        color: color(task.state),
+        color: color(attention_state(task).unwrap_or(task.state)),
     }
 }
 

@@ -1,6 +1,6 @@
 //! `workspace-changes.ts`: the files of a workspace: its changes, their diffs, its graph and the
 //! files explorer. `WorkspaceChanges` holds the caches and the last rollback of each task; the
-//! calls are in the `impl WorkspaceService` block below.
+//! calls are in the `impl WorkspaceService` block below, the change lists in `change_lists`.
 //!
 //! A cached read is shared by every thread that asks while it runs (`TtlCache`); the threads wait
 //! for it with `block_on`, the one that started it runs git.
@@ -21,7 +21,7 @@ use natamux_git::rollback::{has_commit, restore_from_snapshot, rollback_files, r
 use natamux_git::show::{is_hash, show_commit};
 use natamux_git::tracked::list_files;
 use natamux_proto::workspaces::changes::{
-    BlameAnswer, ChangeStatus, CommitPatch, FileDiff, ImageSide, MAX_FILE_BYTES,
+    BlameAnswer, ChangeScope, ChangeStatus, CommitPatch, FileDiff, ImageSide, MAX_FILE_BYTES,
 };
 use natamux_proto::workspaces::files::{FileList, SavedFile, TreeEntry, WorkspaceFile};
 use natamux_proto::workspaces::search::{ReplaceAnswer, ReplaceRequest, SearchAnswer, SearchQuery};
@@ -29,9 +29,10 @@ use natamux_proto::workspaces::workspace::{ChangeEntry, GitGraph};
 
 use crate::shared::jobs::Clock;
 use crate::shared::ttl_cache::TtlCache;
+use crate::workspaces::change_lists::{KeptChanges, scope_key};
 use crate::workspaces::errors::{WorkspaceError, WorkspaceResult};
 use crate::workspaces::files::{
-    list_folder, read_workspace_file, resolve_inside, write_workspace_file,
+    content_id, list_folder, read_workspace_file, resolve_inside, write_workspace_file,
 };
 use crate::workspaces::kept_files::{KeptFiles, list_key};
 use crate::workspaces::replace;
@@ -53,35 +54,14 @@ struct LastRollback {
 
 /// A kept diff and what it was made from: the change entry, and the size and mtime of the file
 /// in the worktree (None for a deleted file).
-struct KeptDiff {
+pub(crate) struct KeptDiff {
     change: ChangeEntry,
     stat: Option<(u64, Option<SystemTime>)>,
     diff: FileDiff,
 }
 
-/// A change list with its paths indexed. Readers share it: a lookup copies no list.
-pub struct KeptChanges {
-    pub entries: Vec<ChangeEntry>,
-    by_path: HashMap<String, usize>,
-}
-
-impl KeptChanges {
-    pub fn new(entries: Vec<ChangeEntry>) -> KeptChanges {
-        let mut by_path = HashMap::with_capacity(entries.len());
-        for (at, entry) in entries.iter().enumerate() {
-            // The first entry of a path, as a search from the start finds it.
-            by_path.entry(entry.path.clone()).or_insert(at);
-        }
-        KeptChanges { entries, by_path }
-    }
-
-    pub fn get(&self, path: &str) -> Option<&ChangeEntry> {
-        self.by_path.get(path).and_then(|at| self.entries.get(*at))
-    }
-}
-
-/// Per task, by path. Cleared when the task reads its change list again, so a diff is never
-/// older than the list.
+/// Per task and scope (`scope_key`), by path. Cleared when that change list is read again, so a
+/// diff is never older than its list.
 type DiffCache = Arc<Mutex<HashMap<String, HashMap<String, KeptDiff>>>>;
 
 /// A graph and the hash of what it was read from (`graph_inputs`).
@@ -93,8 +73,8 @@ struct KeptGraph {
 type KeptGraphs = Arc<Mutex<HashMap<String, KeptGraph>>>;
 
 pub struct WorkspaceChanges {
-    changes: TtlCache<Arc<KeptChanges>, GitError>,
-    diffs: DiffCache,
+    pub(crate) changes: TtlCache<Arc<KeptChanges>, GitError>,
+    pub(crate) diffs: DiffCache,
     files: KeptFiles,
     graphs: TtlCache<GitGraph, GitError>,
     kept_graphs: KeptGraphs,
@@ -130,9 +110,12 @@ impl WorkspaceChanges {
 
     /// The workspace of the task may have changed.
     pub fn forget(&self, task_id: &str) {
-        self.changes.forget(Some(task_id));
+        for scope in ChangeScope::ALL {
+            let key = scope_key(task_id, scope);
+            self.changes.forget(Some(&key));
+            lock(&self.diffs).remove(&key);
+        }
         self.graphs.forget(Some(task_id));
-        lock(&self.diffs).remove(task_id);
         self.files.forget(task_id);
     }
 
@@ -148,34 +131,22 @@ impl WorkspaceChanges {
 }
 
 impl WorkspaceService {
-    /// The files of the workspace that differ from its last commit, with the lines of each.
-    /// `fresh` reads git now, and the answer replaces the kept one.
-    pub fn changes(&self, task_id: &str, fresh: bool) -> WorkspaceResult<Vec<ChangeEntry>> {
-        Ok(self.change_list(task_id, fresh)?.entries.clone())
-    }
-
-    /// `changes`, shared: no copy of the list.
-    pub fn change_list(&self, task_id: &str, fresh: bool) -> WorkspaceResult<Arc<KeptChanges>> {
-        let workspace = self.workspace_of(task_id)?;
-        if fresh {
-            self.reads.changes.forget(Some(task_id));
-        }
-        let diffs = Arc::clone(&self.reads.diffs);
-        let key = task_id.to_string();
-        let read = self.reads.changes.get(task_id, move || async move {
-            let list = list_changes(&workspace, true);
-            // After the read, so a diff kept from before it is never shown beside this list.
-            lock(&diffs).remove(&key);
-            list.map(|list| Arc::new(KeptChanges::new(list)))
-        });
-        Ok(block_on(read)?)
-    }
-
-    /// Only a file that is in the list of changes can be read: this is what keeps the request
-    /// from reaching any other file.
+    /// Both sides of a file that is not committed.
     pub fn file_diff(&self, task_id: &str, path: &str) -> WorkspaceResult<FileDiff> {
+        self.file_diff_in(task_id, ChangeScope::Uncommitted, path)
+    }
+
+    /// Only a file that is in the list of `scope` can be read: this is what keeps the request
+    /// from reaching any other file.
+    pub fn file_diff_in(
+        &self,
+        task_id: &str,
+        scope: ChangeScope,
+        path: &str,
+    ) -> WorkspaceResult<FileDiff> {
         let workspace = self.workspace_of(task_id)?;
-        let change = self.changed_file(task_id, path)?;
+        let (change, from) = self.changed_file(task_id, scope, path)?;
+        let key = scope_key(task_id, scope);
         // A file that cannot be found (or a link out) is not kept: the read below answers it.
         let stat = if change.status == ChangeStatus::Deleted {
             Some(None)
@@ -187,26 +158,26 @@ impl WorkspaceService {
         };
         if let Some(stat) = stat {
             let kept = lock(&self.reads.diffs);
-            if let Some(kept) = kept.get(task_id).and_then(|files| files.get(path))
+            if let Some(kept) = kept.get(&key).and_then(|files| files.get(path))
                 && kept.change == change
                 && kept.stat == stat
             {
                 return Ok(kept.diff.clone());
             }
         }
-        let diff = read_file_diff(&workspace, &change)?;
+        // Before the texts: a file that changes between the two reads then counts as changed.
+        let content_id = content_id(&workspace, &change.path);
+        let mut diff = read_file_diff(&workspace, &from, &change)?;
+        diff.content_id = Some(content_id);
         if let Some(stat) = stat {
-            lock(&self.reads.diffs)
-                .entry(task_id.to_string())
-                .or_default()
-                .insert(
-                    path.to_string(),
-                    KeptDiff {
-                        change,
-                        stat,
-                        diff: diff.clone(),
-                    },
-                );
+            let kept = KeptDiff {
+                change,
+                stat,
+                diff: diff.clone(),
+            };
+            let mut diffs = lock(&self.reads.diffs);
+            let files = diffs.entry(key).or_default();
+            files.insert(path.to_string(), kept);
         }
         Ok(diff)
     }
@@ -216,19 +187,22 @@ impl WorkspaceService {
     pub fn file_image(
         &self,
         task_id: &str,
+        scope: ChangeScope,
         path: &str,
         side: ImageSide,
     ) -> WorkspaceResult<(String, Vec<u8>)> {
         let workspace = self.workspace_of(task_id)?;
-        let change = self.changed_file(task_id, path)?;
-        Ok(read_file_image(&workspace, &change, side)?)
+        let (change, from) = self.changed_file(task_id, scope, path)?;
+        Ok(read_file_image(&workspace, &from, &change, side)?)
     }
 
     /// Who last changed each line. `Modified`: the file in the worktree, with the explorer's path
-    /// guards. `Original`: a changed file at the last commit, from its old path when renamed.
+    /// guards. `Original`: a changed file at the commit `scope` compares with, from its old path
+    /// when renamed.
     pub fn blame(
         &self,
         task_id: &str,
+        scope: ChangeScope,
         path: &str,
         side: ImageSide,
     ) -> WorkspaceResult<BlameAnswer> {
@@ -245,12 +219,12 @@ impl WorkspaceService {
                 if file.size > MAX_FILE_BYTES {
                     return Err(WorkspaceError::TooLarge(path.to_string()));
                 }
-                read_blame(&workspace, path, false)?
+                read_blame(&workspace, path, None)?
             }
             ImageSide::Original => {
-                let change = self.changed_file(task_id, path)?;
-                let from = change.original_path.as_deref().unwrap_or(&change.path);
-                read_blame(&workspace, from, true)?
+                let (change, from) = self.changed_file(task_id, scope, path)?;
+                let old_path = change.original_path.as_deref().unwrap_or(&change.path);
+                read_blame(&workspace, old_path, Some(&from))?
             }
         };
         answer.path = path.to_string();
@@ -336,7 +310,7 @@ impl WorkspaceService {
             }
             // Without line counts (one git call), and only the picked files in the snapshot: a
             // rollback must not take longer in a large worktree.
-            let changes = KeptChanges::new(list_changes(&workspace, false)?);
+            let changes = KeptChanges::new("HEAD", list_changes(&workspace, false)?);
             let entries = rollback_entries(&changes, paths)?;
             let touched = rollback_paths(&entries);
             let snapshot = snapshot_paths(&workspace, "Natamux rollback", &touched)?;
@@ -399,18 +373,6 @@ impl WorkspaceService {
     pub(crate) fn drop_rollback(&self, task_id: &str) {
         self.reads.drop_rollback(task_id);
     }
-
-    // The kept list first: the dashboard asks for the changes and a diff at the same moment. A file
-    // that changed after that list was read gets one fresh read.
-    fn changed_file(&self, task_id: &str, path: &str) -> WorkspaceResult<ChangeEntry> {
-        let kept = self.change_list(task_id, false)?;
-        if let Some(change) = kept.get(path) {
-            return Ok(change.clone());
-        }
-        let fresh = self.change_list(task_id, true)?;
-        let change = fresh.get(path).cloned();
-        change.ok_or_else(|| WorkspaceError::NotChanged(path.to_string()))
-    }
 }
 
 // A touch forgets the shared read, but most touches are file edits that move no ref: the kept
@@ -455,7 +417,7 @@ fn read_graph(
     read
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())

@@ -2,6 +2,8 @@
 //! double click sends one request; the stage settings and Resume have their own busy marks.
 
 use natamux_client::ClientError;
+use natamux_proto::agents::start::StartAgentInput;
+use natamux_proto::events::task_event::TaskEventInput;
 use natamux_proto::stages::actions::{StageAction, StageActionInput};
 use natamux_proto::tasks::task::Task;
 use ui::prelude::*;
@@ -82,14 +84,32 @@ impl DetailsPanel {
         );
     }
 
-    /// Start agent, Restart agent and the card's picker: the workspace opens on the agent.
-    pub(super) fn start_agent(&mut self, task: &Task, agent: String, cx: &mut Context<Self>) {
+    /// Start agent, Restart agent and the card's picker: the workspace opens on the agent. The
+    /// pick on a card is used up once an agent started; a refused start keeps it.
+    pub(super) fn start_agent(
+        &mut self,
+        task: &Task,
+        input: StartAgentInput,
+        cx: &mut Context<Self>,
+    ) {
         let (id, opened) = (task.id.clone(), task.id.clone());
         self.busy_call(
             cx,
-            move |dashboard, cx| dashboard.start_agent(&id, &agent, cx),
-            move |panel, cx| panel.dashboard.update(cx, |d, cx| d.open(&opened, cx)),
+            move |dashboard, cx| dashboard.start_agent(&id, input, cx),
+            move |panel, cx| {
+                panel.forget_pick(&opened);
+                panel.dashboard.update(cx, |d, cx| d.open(&opened, cx));
+            },
         );
+    }
+
+    fn forget_pick(&mut self, task_id: &str) {
+        if let Some(shown) = self.shown.as_mut().filter(|s| s.task_id == task_id) {
+            shown.agent = None;
+        } else if let Some(kept) = self.cache.get_mut(task_id) {
+            // Another task shows by now.
+            kept.agent = None;
+        }
     }
 
     pub(super) fn toggle(
@@ -125,15 +145,19 @@ impl DetailsPanel {
         .detach();
     }
 
-    pub(super) fn resume(&mut self, task: &Task, cx: &mut Context<Self>) {
+    /// The event names the stage: with none, the daemon refuses it when more than one stage of a
+    /// group waits, as after a restart that cut them all.
+    pub(super) fn resume(&mut self, task: &Task, stage: String, cx: &mut Context<Self>) {
         let Some(shown) = self.shown.as_mut().filter(|shown| !shown.resuming) else {
             return;
         };
         shown.resuming = true;
         let id = task.id.clone();
-        let written = self.dashboard.update(cx, |dashboard, cx| {
-            dashboard.send_event(&id, "agent.resumed", cx)
-        });
+        let mut input = TaskEventInput::human("agent.resumed");
+        input.payload.insert("stage".into(), stage.into());
+        let written = self
+            .dashboard
+            .update(cx, |d, cx| d.send_input(&id, input, cx));
         cx.spawn(async move |panel, cx| {
             written.await.ok();
             panel

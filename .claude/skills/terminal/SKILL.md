@@ -52,6 +52,7 @@ The daemon sections below were written for the Node daemon, so they use its name
 
 - **Find scan.** Terminal find scans in slices of 1,000 rows (`term/find_scan.rs`), with one lock per slice. It stops on a newer term (cancel flag) and at 10,000 matches. The scan starts 120 ms after the last edit of the term.
 - **Cell frame.** The cell frame keeps laid-out and shaped rows (`term/cell_rows.rs`). It reuses a row with the same cells, also when the row moved. Changed rows are found by a per-row cell compare, not by `term.damage()`.
+- **File links.** With the secondary key held, a path on one row is a link when the task's file list has it (`term/links.rs` `file_at`, `term/link_lookup.rs`). The view knows no task: it emits `FileAsk`, and `file_links.rs` gives the list or opens the editor. A file never goes through `open_link`.
 - **Primary selection.** On Linux the primary selection is written at mouse up.
 
 ## Protocol
@@ -110,6 +111,7 @@ Close codes (core): `CLOSE_UNAUTHORIZED` 4401 (bad ticket or query), `CLOSE_REFU
 - **Shared snapshot.** `SnapshotJob` has the clients and the cut offset. A new client joins the running job, unless its frames are being sent, when `cut === -1` (still waiting for a frame), or when nothing was sent since the cut (`cut === session.offset`, empty batch) and the shell size is the same. Otherwise it goes to `nextSnapshot`; its output is dropped until that cut. When the job ends (`endSnapshot`), the next job starts with all of them.
 - **Send.** `snapshot` to every client of the job, then the frames (`splitFrames`) over several turns: at most `SNAPSHOT_SEND_BYTES` (256 KB) or `SERIALIZE_SLICE_MS` per turn, then `setImmediate`. Meanwhile the clients stay in the snapshot phase (new output goes to `waiting`), the job is `sending` (a new client waits for the next job instead of joining), and a client that leaves gets nothing more. Then per client: its `waiting` frames, `replayed {offset}`; then phase `live`.
 - **Always the full history** (T-0403). The app builds a new screen from each snapshot, so rows left out are lost there. A catch-up once sent only `CATCH_UP_HISTORY_ROWS` (1000); that constant now limits only the screen files saved for a restart.
+- **Size of the app's screen.** A snapshot is written into a grid of its own `cols` x `rows`, never into the pane's when the two differ (`RemoteTerminal::reset`). The snapshot has the empty rows under the text too: in fewer rows they push the text into the history and the pane is blank. The first draw resizes the grid to the pane, and the text reflows.
 - **Cut sequence** (T-0515). A read can stop inside an escape sequence. The snapshot ends with the start of it (`natamux-screen` `sequences.rs` `CutSequence`), as the live output goes on with the rest; without it a pane showed `row7G124`. A saved screen (`snapshot_tail`) leaves it out.
 - **`clear` on macOS** (T-0515) prints `ESC[3J ESC[H ESC[2J`, and alacritty moves the erased screen into the history. `take_output` puts the `ESC[3J` last (`clear_history_last`) before the screen, the clients and the ring get the bytes.
 - `settled()` waits for the screen, the running job and the flush. Tests use it.

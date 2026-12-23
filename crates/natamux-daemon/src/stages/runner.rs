@@ -139,11 +139,13 @@ impl StageRun {
         if event.kind == "stage.reopened" {
             self.end_left_shells(task);
         }
+        self.follow_slot_task(task, event, moved);
         if moved {
             self.start_in_background(&task.id, &[TaskState::Ready], Some(event.clone()));
         } else if event.kind == "agent.resumed" && event.source != "agent" {
             let (task_id, event) = (task.id.clone(), event.clone());
-            self.background(move |run| run.resume_stage(&task_id, &event));
+            // As a start of the task, so a second start by hand waits for this one.
+            self.background_start(&task.id, move |run, _| run.resume_stage(&task_id, &event));
         }
         let ended = task.state.is_finished();
         if ended && !RECORD_ONLY_EVENT_TYPES.contains(&event.kind.as_str()) {
@@ -261,6 +263,16 @@ impl StageRun {
         }
     }
 
+    /// `wait_for_start` for a start listed after `before` was read. A caller that is itself the
+    /// listed start would else wait for itself.
+    pub(super) fn wait_for_new_start(&self, task_id: &str, before: Option<&Arc<Work>>) {
+        let now = self.state().start_work.get(task_id).cloned();
+        let Some(now) = now else { return };
+        if before.is_none_or(|before| !Arc::ptr_eq(&now, before)) {
+            self.wait_for_start(task_id);
+        }
+    }
+
     /// Whether a new stage of the task waits for its subtasks: the open ones, and with
     /// `agents.waitForMergedSubtasks` also the done ones whose pull request is open.
     pub(super) fn waits_for_subtasks(&self, task: &Task, blockers: &Blockers) -> bool {
@@ -355,6 +367,10 @@ impl StageRun {
         stage: &Stage,
         cause: Option<&TaskEvent>,
     ) -> StageResult<()> {
+        // Before the task is read, so a stage never starts on a workspace that is gone by now.
+        if self.held_by_removal(task_id, cause) {
+            return Ok(());
+        }
         let starting = key(task_id, &stage.id);
         if !self.state().starting.insert(starting.clone()) {
             return Ok(());

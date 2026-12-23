@@ -13,7 +13,7 @@ use crate::app::links::open_link;
 use crate::components::button_style::{action_button, quiet_button};
 use crate::components::glyph::StateGlyph;
 use crate::components::shape::ShapeSize;
-use crate::sidebar::sidebar_text::{pull_request_number, pull_request_summary};
+use crate::sidebar::pull_request_text::{pull_request_number, pull_request_summary};
 use crate::tasks::task_time::parse_iso_ms;
 
 type OnClick = Rc<dyn Fn(&mut Window, &mut App)>;

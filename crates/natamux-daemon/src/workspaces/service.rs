@@ -26,6 +26,7 @@ use crate::shared::jobs::{Clock, JobGuard, Jobs, system_clock};
 use crate::shared::scheduler::Scheduler;
 use crate::tasks::errors::TaskError;
 use crate::tasks::service::TaskService;
+use crate::terminals::isolation::Isolation;
 use crate::workspaces::changes::WorkspaceChanges;
 use crate::workspaces::diff_stats::DiffStats;
 use crate::workspaces::dirty::DirtyTracker;
@@ -35,6 +36,9 @@ use crate::workspaces::symbols::api::Symbols;
 
 /// Ends the shells of a task and waits until they have ended.
 pub type CloseTerminals = Arc<dyn Fn(&str) + Send + Sync>;
+/// Called with true when the removal of a task's workspace begins, and with false when it ended:
+/// in between nothing starts in the folder.
+pub type HoldStarts = Arc<dyn Fn(&str, bool) + Send + Sync>;
 /// Called with the folder of a new worktree before its task has it.
 pub type BeforeCreated = Arc<dyn Fn(&Task, &Path) + Send + Sync>;
 /// Called after a workspace is made, for example to run its setup script. Its failure is ignored.
@@ -47,6 +51,18 @@ pub type IsInstalled = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 /// The body of a task's pull request. Its error (an issue that could not be opened) refuses the
 /// pull request.
 pub type PullRequestBody = Arc<dyn Fn(&Task) -> WorkspaceResult<String> + Send + Sync>;
+
+/// The body without the closing line of an issue. The summary comes first: it says what changed,
+/// the notes only what was asked.
+pub fn pull_request_text(task: &Task) -> String {
+    [task.summary.as_deref(), Some(task.description.as_str())]
+        .into_iter()
+        .flatten()
+        .map(js_trim)
+        .find(|text| !text.is_empty())
+        .map_or_else(|| format!("Task {} in Natamux.", task.id), str::to_string)
+}
+
 /// Runs an agent once for a message: the output, or why it gave none.
 pub type RunAgentOnce = Arc<dyn Fn(AgentRun) -> Result<String, String> + Send + Sync>;
 /// Where a failed draft and the times of a new workspace are written down.
@@ -68,6 +84,7 @@ pub struct WorkspaceOptions {
     /// For the time of each step of a new workspace, and the caches of git reads.
     pub now: Clock,
     pub close_terminals: CloseTerminals,
+    pub hold_starts: HoldStarts,
     pub before_created: Option<BeforeCreated>,
     pub on_created: Option<OnCreated>,
     pub program_of: ProgramOf,
@@ -75,6 +92,8 @@ pub struct WorkspaceOptions {
     pub pull_request_body: PullRequestBody,
     pub run_gh: RunGh,
     pub run_agent_once: RunAgentOnce,
+    /// The sandbox of the cleanup script while isolation is on.
+    pub isolation: Option<Arc<Isolation>>,
     pub log: LogFn,
     /// Where the agents keep their trusted folders; a removed worktree leaves them. None: no
     /// agent config is touched (tests).
@@ -106,21 +125,16 @@ impl WorkspaceOptions {
             scheduler,
             now: system_clock(),
             close_terminals: Arc::new(|_| {}),
+            hold_starts: Arc::new(|_, _| {}),
             before_created: None,
             on_created: None,
             program_of: Arc::new(|agent| default_program(agent).to_string()),
             // Every program counts as installed; the wiring sets the PATH check.
             is_installed: Arc::new(|_| true),
-            pull_request_body: Arc::new(|task| {
-                let notes = js_trim(&task.description);
-                Ok(if notes.is_empty() {
-                    format!("Task {} in Natamux.", task.id)
-                } else {
-                    notes.to_string()
-                })
-            }),
+            pull_request_body: Arc::new(|task| Ok(pull_request_text(task))),
             run_gh: default_run_gh(),
             run_agent_once: Arc::new(|_| Err("No agent runner is set".to_string())),
+            isolation: None,
             log: Arc::new(|message| eprintln!("{message}")),
             trust_paths: None,
             index_in_background: false,
@@ -187,6 +201,7 @@ pub struct WorkspaceService {
     pub(crate) jobs: Arc<Jobs>,
     pub(crate) now: Clock,
     pub(crate) close_terminals: CloseTerminals,
+    pub(crate) hold_starts: HoldStarts,
     pub(crate) before_created: Option<BeforeCreated>,
     pub(crate) on_created: Option<OnCreated>,
     pub(crate) program_of: ProgramOf,
@@ -194,6 +209,7 @@ pub struct WorkspaceService {
     pub(crate) pull_request_body: PullRequestBody,
     pub(crate) run_gh: RunGh,
     pub(crate) run_agent_once: RunAgentOnce,
+    pub(crate) isolation: Option<Arc<Isolation>>,
     pub(crate) log: LogFn,
     pub(crate) trust_paths: Option<TrustPaths>,
     /// The tasks with a change that runs now.
@@ -238,6 +254,7 @@ impl WorkspaceService {
             jobs: options.jobs,
             now,
             close_terminals: options.close_terminals,
+            hold_starts: options.hold_starts,
             before_created: options.before_created,
             on_created: options.on_created,
             program_of: options.program_of,
@@ -245,6 +262,7 @@ impl WorkspaceService {
             pull_request_body: options.pull_request_body,
             run_gh: options.run_gh,
             run_agent_once: options.run_agent_once,
+            isolation: options.isolation,
             log: redacted(options.log),
             trust_paths: options.trust_paths,
             busy: Mutex::default(),

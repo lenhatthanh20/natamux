@@ -1,18 +1,21 @@
-//! The unsaved edits of the app, while it runs: the files of the editor tab and the stage files of
-//! the Docs tab (`useFileDrafts` and the drafts `DocsTab.tsx` keeps). One entity, so the Files
-//! tree, the Docs list and the quit question see the same drafts; views observe it.
+//! The unsaved edits of the app, while it runs: the files of the editor tab, and the stage files
+//! and the review comment of the Docs tab (`useFileDrafts` and the drafts `DocsTab.tsx` keeps).
+//! One entity, so the Files tree, the Docs list and the quit question see the same drafts; views
+//! observe it.
 
 use std::collections::BTreeMap;
 
 use gpui::{App, AppContext, Context, Entity, Global};
 
 use super::file_drafts::{Drafts, FileDraft, QuitQuestion, quit_question};
-use crate::workspaces::docs_rules::DocDraft;
+use crate::workspaces::docs_rules::{CommentDraft, DocDraft};
 
 #[derive(Default)]
 pub struct DraftStore {
     files: Drafts,
     docs: BTreeMap<(String, String), DocDraft>,
+    /// By task: the text in the comment box of Docs.
+    comments: BTreeMap<String, CommentDraft>,
 }
 
 struct GlobalDraftStore(Entity<DraftStore>);
@@ -76,6 +79,31 @@ impl DraftStore {
             None => self.docs.remove(&key),
         };
         cx.notify();
+    }
+
+    pub fn comment(&self, task: &str) -> Option<&CommentDraft> {
+        self.comments.get(task)
+    }
+
+    /// None drops the comment.
+    pub fn set_comment(
+        &mut self,
+        task: &str,
+        comment: Option<CommentDraft>,
+        cx: &mut Context<Self>,
+    ) {
+        match comment {
+            Some(comment) => self.comments.insert(task.to_owned(), comment),
+            None => self.comments.remove(task),
+        };
+        cx.notify();
+    }
+
+    /// Each key in the comment box. Wakes nobody: only the box shows the text.
+    pub fn set_comment_text(&mut self, task: &str, text: String) {
+        if let Some(comment) = self.comments.get_mut(task) {
+            comment.text = text;
+        }
     }
 
     /// The paths of the task's files with an unsaved edit.

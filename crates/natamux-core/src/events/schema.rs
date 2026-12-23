@@ -95,13 +95,15 @@ mod tests {
              \"stage.approved\"|\"stage.passed\"|\"stage.failed\"|\"stage.reopened\"|\
              \"stage.skipped\"|\"context.fetched\"|\"issue.linked\"|\"issue.created\"|\
              \"agent.waiting\"|\"agent.stopped\"|\"attachment.added\"|\"stage.workflow-set\"|\
-             \"stage.ci-set\"|\"stage.ci-started\"|\"stage.skip-set\"|\"workspace.failed\"|\
-             \"agent.paused\"|\"workspace.warning\"|\"workspace.branch-changed\"|\
-             \"stage.ci-approved\"|\"stage.ci-approval-needed\"|\"stage.ci-blocked\"|\
+             \"stage.ci-set\"|\"stage.ci-started\"|\"stage.skip-set\"|\"stage.resume-set\"|\
+             \"workspace.failed\"|\"agent.paused\"|\"workspace.warning\"|\
+             \"workspace.branch-changed\"|\"stage.ci-approved\"|\
+             \"stage.ci-approval-needed\"|\"stage.ci-blocked\"|\
              \"agent.policy-blocked\"|\"question.asked\"|\"question.escalated\"|\
              \"question.answered\"|\"task.summarized\"|\"notice.typed\"|\"agent.gone\"|\
              \"agent.unconfirmed\"|\"agent.resume-failed\"|\"agent.not-restored\"|\
-             \"task.messaged\"|\"subtask.started\"|\"notice.unconfirmed\"|\"notice.held\"; at: \
+             \"agent.interrupted\"|\"task.messaged\"|\"subtask.started\"|\
+             \"notice.unconfirmed\"|\"notice.held\"|\"workspace.cleaned\"; at: \
              Invalid input: expected string, received undefined"
         );
     }

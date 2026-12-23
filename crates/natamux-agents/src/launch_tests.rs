@@ -405,7 +405,8 @@ fn adds_no_auto_flag_of_any_agent_to_each_agent_in_the_ask_mode() {
 fn keeps_the_codex_hooks_in_the_ask_mode() {
     let codex = launch("codex", with(base(), "codex"));
     assert!(codex.contains(" --dangerously-bypass-hook-trust "));
-    assert_eq!(codex.split(" -c ").count(), codex_hook_args().len() / 2 + 1);
+    // One `-c` for each hook, and one for the update check.
+    assert_eq!(codex.split(" -c ").count(), codex_hook_args().len() / 2 + 2);
 }
 
 #[test]

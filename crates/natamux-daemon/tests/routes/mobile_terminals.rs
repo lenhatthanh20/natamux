@@ -167,6 +167,48 @@ async fn a_reply_goes_to_the_terminal_it_names() {
     assert!(d.ptys()[0].written().is_empty());
 }
 
+// Regression: the page could not tell a new question of an agent on no stage from an older one.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_on_no_stage_that_asks_has_a_wait_and_takes_a_reply() {
+    let d = daemon("mobile-terminal-wait", true).await;
+    let phone = turn_on(&d).await;
+    let (token, _) = pair(&d, &phone).await;
+    let mut first = d.open("cols=80&rows=24").await;
+    first.until(|socket| socket.replayed()).await;
+    let mut second = d.open("cols=80&rows=24&terminal=2").await;
+    second.until(|socket| socket.replayed()).await;
+    for pty in d.ptys() {
+        pty.set_program("claude");
+        pty.set_commands(&["claude"]);
+    }
+    for (terminal, event) in [("1", "UserPromptSubmit"), ("2", "PermissionRequest")] {
+        let headers = [
+            ("x-natamux-task", "T-0001"),
+            ("x-natamux-terminal", terminal),
+        ];
+        let body = json!({ "hook_event_name": event, "session_id": format!("s-{terminal}") });
+        let (status, answer) = d
+            .hook("claude-code", "", &headers, Some(TOKEN), &body)
+            .await;
+        assert_eq!(status, 200, "{event}: {answer}");
+    }
+
+    let task = phone.get("/tasks/T-0001", &token).await.json();
+    let terminals = task["terminals"].as_array().unwrap();
+    assert_eq!(terminals[0]["group"], "working", "{task}");
+    assert_eq!(terminals[0].get("wait"), Some(&Value::Null), "{task}");
+    assert_eq!(terminals[1]["group"], "needs-you", "{task}");
+    assert!(terminals[1]["wait"].is_i64(), "{task}");
+    assert!(task.get("question").is_none(), "{task}");
+
+    let body = json!({ "text": "ANSWER-FOR-TWO", "terminal": "2" });
+    let sent = phone.post("/tasks/T-0001/reply", &token, &body).await;
+    assert_eq!(sent.status, 200);
+    let agent = d.ptys()[1].clone();
+    eventually(|| agent.written().join("").contains("ANSWER-FOR-TWO")).await;
+    assert!(d.ptys()[0].written().is_empty());
+}
+
 // Regression (T-0515 M320): `sleep` in a plain shell opened the reply field, and the reply was
 // typed into the shell.
 #[cfg(not(windows))]

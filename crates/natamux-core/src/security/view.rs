@@ -30,5 +30,7 @@ pub fn view_of(state: &SecurityState) -> SecurityView {
         network: None,
         // The daemon route sets it from its own Source, which a test can force.
         machine_strict: false,
+        // The route sets it too: the days are no part of the state.
+        remove_merged_days: 0,
     }
 }

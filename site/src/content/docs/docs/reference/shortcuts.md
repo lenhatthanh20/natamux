@@ -136,6 +136,7 @@ These work when a workspace is open.
 |---|---|
 | Previous changed file | `[` |
 | Next changed file | `]` |
+| Mark the shown file as viewed, or take the mark away | `Shift+V` |
 | Next change; twice at the last change, the next file | `F7` or `Alt+F5` |
 | Previous change; twice at the first change, the previous file | `Shift+F7` or `Shift+Alt+F5` |
 | Comment on the file or the selection for the agent | `Mod+Shift+A` |
@@ -145,7 +146,7 @@ These work when a workspace is open.
 | Draft the commit message with the agent | `Mod+Shift+G` |
 | Open the file in the editor | `F4` |
 
-`Mod+Shift+A` puts the cursor in the comment box. With lines selected in the diff, it also adds them to the comment. In that box, `Mod+Enter` adds the comment as a draft; **Send now** sends it at once. `Mod+Shift+G` works only with the cursor in the commit box. See [Changes and history](/docs/guides/changes-and-history/).
+`Mod+Shift+A` puts the cursor in the comment box. With lines selected in the diff, it also adds them to the comment. It works in the **Source** view of **Docs** too. In that box, `Mod+Enter` adds the comment as a draft; **Send now** sends it at once. `Mod+Shift+G` works only with the cursor in the commit box. See [Changes and history](/docs/guides/changes-and-history/).
 
 ## Find in Files
 

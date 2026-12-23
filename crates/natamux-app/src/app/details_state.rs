@@ -208,10 +208,19 @@ impl Dashboard {
         self.update_view(cx, |state| state.menu_bar = !state.menu_bar);
     }
 
+    pub fn toggle_keep_awake(&mut self, cx: &mut Context<Self>) {
+        self.update_view(cx, |state| state.keep_awake = !state.keep_awake);
+    }
+
     pub fn toggle_notify_background_results(&mut self, cx: &mut Context<Self>) {
         self.update_view(cx, |state| {
             state.notify_background_results = !state.notify_background_results
         });
+    }
+
+    /// The user's own command for a ring (`app/notify_command.rs`); empty: none.
+    pub fn set_notify_command(&mut self, command: String, cx: &mut Context<Self>) {
+        self.update_view(cx, |state| state.notify_command = command);
     }
 
     /// 0 turns the flag off (`tasks/task_quiet.rs`).

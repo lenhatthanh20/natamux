@@ -7,9 +7,9 @@ use natamux_proto::tasks::task::TaskState;
 use serde_json::Value;
 
 use crate::events::moves::{Move, MoveTo, lane_of, move_of, payload_string, with_paths};
-use crate::events::reopen::{reopen, reopen_target, sends_back};
+use crate::events::reopen::{reopen, reopen_target, sends_back, sends_back_done};
 use crate::stages::position::{
-    StagePosition, combined_state, enter_step, get, step_index, taken_stages, with,
+    Lanes, StagePosition, combined_state, enter_step, get, step_index, taken_stages, with,
 };
 use crate::stages::terminal_lane::PinnedTerminals;
 use crate::tasks::state::is_terminal_state;
@@ -138,6 +138,17 @@ fn finish_lane(
     (with_paths(done, paths), false)
 }
 
+/// The lanes of a group that ends or moves as a whole: each one that is not done gets `state`.
+fn open_lanes_at(lanes: &Lanes, state: TaskState) -> Lanes {
+    lanes
+        .iter()
+        .map(|(id, lane)| {
+            let done = *lane == TaskState::Done;
+            (id.clone(), if done { *lane } else { state })
+        })
+        .collect()
+}
+
 /// A state set by hand: on a stage (it is reopened), on a group (every lane that is not done),
 /// or on the current step.
 fn override_state(
@@ -167,18 +178,7 @@ fn override_state(
     }
     let mut next = position.clone();
     if let Some(Step::Group(_)) = step {
-        next.lanes = position
-            .lanes
-            .iter()
-            .map(|(id, state)| {
-                let lane = if *state == TaskState::Done {
-                    *state
-                } else {
-                    target
-                };
-                (id.clone(), lane)
-            })
-            .collect();
+        next.lanes = open_lanes_at(&position.lanes, target);
     }
     next.state = target;
     AppliedEvent {
@@ -354,11 +354,12 @@ pub fn apply_task_event(
     if event.kind == "state.overridden" {
         return override_state(position, event, steps, step.as_ref());
     }
-    if is_terminal_state(position.state) {
+    if is_terminal_state(position.state) && !sends_back_done(position, event) {
         return keep(position, false);
     }
     if event.kind == "task.cancelled" {
         let mut next = position.clone();
+        next.lanes = open_lanes_at(&position.lanes, TaskState::Cancelled);
         next.state = TaskState::Cancelled;
         return AppliedEvent {
             position: next,

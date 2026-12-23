@@ -1,5 +1,4 @@
 use natamux_proto::events::task_event::TaskEvent;
-use natamux_proto::tasks::task::PullRequestStatus;
 use serde_json::json;
 
 use super::*;
@@ -255,6 +254,7 @@ fn the_pull_request_chip_shows_the_checks() {
         Some(PullRequestStatus {
             state: "open".into(),
             checks: checks.into(),
+            ..PullRequestStatus::default()
         })
     };
     let cases = [
@@ -268,4 +268,64 @@ fn the_pull_request_chip_shows_the_checks() {
         let chip = pr_chip(&review).unwrap();
         assert_eq!((chip.text.as_str(), chip.tone), (text, tone));
     }
+}
+
+#[test]
+fn the_pull_request_chip_shows_a_conflict_and_requested_changes() {
+    let chip = |state: &str, checks: &str, conflict: bool, changes: bool| {
+        let mut task = task(TaskState::Ready);
+        task.pr = Some("https://github.com/o/r/pull/12".into());
+        task.pr_status = Some(PullRequestStatus {
+            state: state.into(),
+            checks: checks.into(),
+            mergeable: conflict.then(|| "conflicting".into()),
+            review: changes.then(|| "changes-requested".into()),
+            head: None,
+        });
+        let chip = pr_chip(&task).unwrap();
+        (chip.text, chip.tone)
+    };
+    assert_eq!(
+        chip("open", "passing", true, false),
+        ("#12 ✓ · conflicts".into(), Some(TaskState::Failed))
+    );
+    assert_eq!(
+        chip("open", "passing", false, true),
+        (
+            "#12 ✓ · changes requested".into(),
+            Some(TaskState::NeedsInput)
+        )
+    );
+    assert_eq!(
+        chip("open", "failing", true, true),
+        (
+            "#12 ✕ · conflicts · changes requested".into(),
+            Some(TaskState::Failed)
+        )
+    );
+    assert_eq!(
+        chip("merged", "passing", true, true),
+        ("#12 ✓".into(), Some(TaskState::Done))
+    );
+}
+
+/// Regression: a restart cut both stages of a group, and the reason of "one" was gone from the
+/// sidebar once "two" went on.
+#[test]
+fn a_card_keeps_the_reason_of_the_stage_that_still_waits() {
+    let mut both = task(TaskState::NeedsInput);
+    both.lanes.insert("one".into(), "needs-input".into());
+    both.lanes.insert("two".into(), "running".into());
+    let of = |stage: &str, mut stored: StoredEvent| {
+        stored.event.payload.insert("stage".into(), stage.into());
+        stored
+    };
+    let mut resumed = asked("");
+    resumed.event.kind = "agent.resumed".into();
+    let events = [of("one", asked("Resume the stage")), of("two", resumed)];
+    let waiting = waiting_of(&both, Some(&events));
+    assert_eq!(
+        waiting.map(|waiting| waiting.text).as_deref(),
+        Some("Resume the stage")
+    );
 }

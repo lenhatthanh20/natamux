@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 67] = [
+const EVENT_SENTENCE: [(&str, &str); 70] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -60,6 +60,7 @@ const EVENT_SENTENCE: [(&str, &str); 67] = [
     ("stage.ci-set", "CI check choice changed"),
     ("stage.ci-started", "CI check started"),
     ("stage.skip-set", "Skip choice changed"),
+    ("stage.resume-set", "Planned resume changed"),
     ("workspace.failed", "Workspace failed"),
     ("agent.paused", "Agent paused while idle"),
     ("workspace.warning", "Workspace warning"),
@@ -80,10 +81,12 @@ const EVENT_SENTENCE: [(&str, &str); 67] = [
     ("agent.unconfirmed", "Agent start not confirmed"),
     ("agent.resume-failed", "Agent did not come back"),
     ("agent.not-restored", "Agent not started again"),
+    ("agent.interrupted", "Turn cut off by a restart"),
     ("task.messaged", "Message to the agent"),
     ("subtask.started", "Started by the parent"),
     ("notice.unconfirmed", "Notice not confirmed"),
     ("notice.held", "Notice held"),
+    ("workspace.cleaned", "Cleanup script done"),
 ];
 
 /// The name of a path of a branch by its id.
@@ -159,6 +162,10 @@ fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -
     let text = |key: &str| payload.get(key).and_then(Value::as_str);
     match kind {
         "question.asked" => Some(format!("Asked the parent: {}", text("message")?)),
+        "question.escalated" if text("reason") == Some("parent") => Some(format!(
+            "The parent passed question {} on to the owner",
+            text("id")?
+        )),
         "question.escalated" => Some(format!(
             "Question {} went to the owner ({})",
             text("id")?,
@@ -175,6 +182,7 @@ fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -
         "task.messaged" => {
             let by = match text("by")? {
                 "parent" => "the parent",
+                "agent" => "the task's own agent",
                 _ => "the owner",
             };
             Some(format!("Message from {by}: {}", text("text")?))
@@ -183,6 +191,7 @@ fn delegation_sentence(kind: &str, source: &str, payload: &Map<String, Value>) -
         "task.cancelled" if source != "agent" && text("by") == Some("parent") => {
             Some("Cancelled by the parent".into())
         }
+        "stage.reopened" if text("by") == Some("parent") => Some("Sent back by the parent".into()),
         _ => None,
     }
 }
@@ -268,7 +277,10 @@ fn notice_detail(event: &TaskEvent) -> Option<String> {
 }
 
 fn detail_of(event: &TaskEvent) -> Option<String> {
-    if event.kind == "workspace.failed" || event.kind == "workspace.warning" {
+    if matches!(
+        event.kind.as_str(),
+        "workspace.failed" | "workspace.warning" | "workspace.cleaned"
+    ) {
         let message = event.payload.get("message")?.as_str()?;
         return (!message.is_empty()).then(|| message.to_string());
     }
@@ -291,11 +303,15 @@ fn detail_of(event: &TaskEvent) -> Option<String> {
     if event.kind == "agent.finished" {
         let next = event
             .payload
-            .get("scheduled")?
-            .as_array()?
-            .first()?
-            .as_str()?;
-        return Some(format!("Finished its turn \u{b7} next: {next}"));
+            .get("scheduled")
+            .and_then(Value::as_array)
+            .and_then(|prompts| prompts.first())
+            .and_then(Value::as_str);
+        return match (event.last_message(), next) {
+            (Some(said), Some(next)) => Some(format!("{said} \u{b7} next: {next}")),
+            (Some(said), None) => Some(said.to_string()),
+            (None, next) => next.map(|next| format!("Finished its turn \u{b7} next: {next}")),
+        };
     }
     if !matches!(event.kind.as_str(), "agent.waiting" | "agent.asked") {
         return None;
@@ -312,7 +328,8 @@ fn detail_of(event: &TaskEvent) -> Option<String> {
 
 /// Consecutive events of the same kind, from the same actor, become one line with a count, so
 /// "Details edited" four times in a row reads as "Details edited ×4". Oldest first in, oldest
-/// first out.
+/// first out. Turn ends that say different things stay apart: the lanes of a parallel step may stop
+/// one after the other, each for its own reason.
 pub fn group_events<'a>(
     events: impl IntoIterator<Item = &'a StoredEvent>,
     path_names: &PathNames,
@@ -327,7 +344,8 @@ pub fn group_events<'a>(
             Some(last)
                 if last.sentence == sentence
                     && last.actor == actor
-                    && last.accepted == stored.accepted =>
+                    && last.accepted == stored.accepted
+                    && (event.kind != "agent.finished" || last.detail == detail) =>
             {
                 last.count += 1;
                 last.at = event.at.clone();
@@ -350,8 +368,13 @@ pub fn group_events<'a>(
     lines
 }
 
-/// "Details edited ×4 · You"
-pub fn describe_line(line: &ActivityLine) -> String {
+/// "Details edited ×4 · You". A blurred project hides what an agent said at the end of its turn,
+/// also where a notice quotes it (`data_frame` of natamux-stages).
+pub fn describe_line(line: &ActivityLine, blurred: bool) -> String {
+    let sentence = match line.sentence.split_once("[from ") {
+        Some((before, _)) if blurred => format!("{before}…"),
+        _ => line.sentence.clone(),
+    };
     let times = if line.count > 1 {
         format!(" ×{}", line.count)
     } else {
@@ -360,8 +383,9 @@ pub fn describe_line(line: &ActivityLine) -> String {
     let detail = line
         .detail
         .as_ref()
+        .filter(|_| !blurred || line.kind != "agent.finished")
         .map_or(String::new(), |detail| format!(": {detail}"));
-    format!("{}{times}{detail} · {}", line.sentence, line.actor)
+    format!("{sentence}{times}{detail} · {}", line.actor)
 }
 
 /// The Activity section's lines, newest first. "Agent is working" lines, in logs written before
@@ -378,3 +402,7 @@ pub fn timeline_lines(events: &[StoredEvent]) -> Vec<ActivityLine> {
 #[cfg(test)]
 #[path = "task_events_rules_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "task_events_turn_end_tests.rs"]
+mod turn_end_tests;

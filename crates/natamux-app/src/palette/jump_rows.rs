@@ -11,6 +11,7 @@ use super::palette_rows::{
     MAX_ROWS, PaletteMode, PaletteRow, PaletteScope, PaletteSection, scoped, task_row,
 };
 use super::task_match::ranked_tasks;
+use crate::tasks::pull_request_need::attention_state;
 use crate::tasks::task_attention::{Attention, is_quiet};
 use crate::tasks::task_changes::task_of;
 use crate::tasks::task_sort::{state_rank, task_number};
@@ -69,7 +70,7 @@ pub fn jump_group(task: &Task, at: impl Into<Attention>) -> JumpGroup {
             JumpGroup::Running
         };
     }
-    if WAITING_RANK.contains(&task.state) {
+    if attention_state(task).is_some() {
         JumpGroup::NeedsYou
     } else {
         JumpGroup::Other

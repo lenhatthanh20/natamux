@@ -8,13 +8,14 @@ use natamux_agents::launch::{Platform, quote_argument};
 use natamux_agents::skill_resolve::{SkillContext, fill_skills};
 use natamux_core::stages::capabilities::runs_workflow;
 use natamux_core::stages::terminal_lane::{
-    StageAgent, stage_agent, stage_terminals, terminal_at_start, terminal_of_stage_pinned,
+    StageAgent, stage_terminals, terminal_at_start, terminal_of_stage_pinned,
 };
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::projects::repo_trust::UNTRUSTED_REASON;
 use natamux_proto::stages::actions::STAGE_TICKET_ENV;
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::stages::terminal_lane::free_terminal;
+use natamux_proto::tasks::started_with::STARTED_WITH;
 use natamux_proto::tasks::task::Task;
 use natamux_stages::actions::send_back_reason;
 use natamux_stages::checks::current_head;
@@ -181,7 +182,7 @@ impl StageRun {
         if self.held_by_tasks(task, stage, &blockers, resumed)? {
             return Ok(());
         }
-        let chosen = self.state().chosen_agents.get(&task.id).cloned();
+        let chosen = self.chosen_for(&task.id, &stage.id);
         if task.without_agent == Some(true) && chosen.is_none() {
             return Ok(());
         }
@@ -200,13 +201,7 @@ impl StageRun {
             self.bring_in_work(task, stage, workspace, &blockers.done_subtasks)?
         };
         let head = current_head(workspace);
-        let own = stage_agent(stage);
-        let agent = own
-            .agent
-            .clone()
-            .or(chosen)
-            .or_else(|| task.agent.clone())
-            .unwrap_or_else(|| "claude-code".into());
+        let (agent, own, picked) = self.agent_at_start(task, stage, chosen)?;
         let terminal = self.start_terminal(task, &stage.id)?;
         // A prompt typed to the agent took the stage up again: the agent has its prompt. With no
         // agent left (the app restarted), the agent goes on with its last session of the stage.
@@ -217,7 +212,13 @@ impl StageRun {
             None
         };
         let prompt = (!running && session.is_none()).then(|| prompt_for(&agent));
-        let extra = start_facts(head, prompt.as_ref(), &agent);
+        let mut extra = start_facts(head, prompt.as_ref(), &agent);
+        if !resumed && !task.depends_on.is_empty() {
+            extra.insert(STARTED_WITH.into(), json!(task.depends_on));
+        }
+        if picked {
+            extra.insert("picked".into(), json!(agent));
+        }
         if !self.mark_started(task, stage, extra)? || running {
             return Ok(());
         }
@@ -266,19 +267,27 @@ impl StageRun {
     ) -> Result<(), String> {
         // The agent of the stage before still ends its turn there; this stage needs a new one.
         self.close_pending_shell(task_id, terminal);
+        let none = own.agent.is_none() && own.args.is_none();
+        // One that a person picked for an earlier round, or for one stage of a group, must not get
+        // the prompt of this agent. One that they started by hand in the task's terminal does.
+        if !none || self.launched_for_stage(task_id, terminal) {
+            self.end_other_agent(task_id, terminal, agent);
+        }
         let paused = self.paused_session(task_id, terminal, agent);
-        let session = session.or(paused.as_deref());
+        let open = self.options.open_shells.as_ref();
+        let last = open.and_then(|open| open.session_of(task_id, terminal, agent));
+        let at_limit = self.end_at_limit(task_id, terminal);
+        let last = last.filter(|_| at_limit);
+        let session = session.or(paused.as_deref()).or(last.as_deref());
         if text.is_empty() && session.is_none() && self.agent_runs(task_id, terminal) {
             return Ok(());
         }
         if session.is_none() && self.agent_runs(task_id, terminal) {
+            let how = (false, self.options.terminals.scheduler().now());
             return self
-                .options
-                .terminals
-                .paste(task_id, text, terminal)
+                .type_to_agent(task_id, stage_id, terminal, text, how)
                 .map_err(|error| error.to_string());
         }
-        let none = own.agent.is_none() && own.args.is_none();
         let own_agent = if none {
             OwnAgent::default()
         } else {
@@ -318,6 +327,7 @@ impl StageRun {
     }
 
     pub fn note_launch(&self, task_id: &str, terminal: &str, agent: &str) {
+        self.options.terminals.note_new_agent(task_id, terminal);
         let launched = Launched {
             agent: agent.into(),
             at: self.now(),

@@ -1,5 +1,6 @@
 use natamux_proto::stages::catalog::full_pipeline;
 use natamux_proto::stages::progress::{StageStatus, stage_progress};
+use natamux_proto::tasks::task::PullRequestStatus;
 use serde_json::{Map, json};
 
 use super::*;
@@ -251,6 +252,21 @@ fn shows_the_button_when_the_task_waits_and_the_activity_when_it_works() {
     assert_eq!(next_text(&running, Some("Editing x.rs")), "Editing x.rs");
     assert_eq!(next_text(&running, None), "Working");
     assert_eq!(next_text(&waiting, Some("x")), "");
+}
+
+#[test]
+fn offers_to_open_a_task_at_rest_whose_pull_request_needs_the_user() {
+    let mut idle = task("a", "2026-10-09T09:59:30Z");
+    idle.state = TaskState::Idle;
+    let now = natamux_ms("2026-10-09T10:00:00Z");
+    assert_eq!(next_button(&idle, now), None);
+    idle.pr = Some("https://github.com/o/r/pull/12".into());
+    idle.pr_status = Some(PullRequestStatus {
+        state: "open".into(),
+        checks: "failing".into(),
+        ..PullRequestStatus::default()
+    });
+    assert_eq!(next_button(&idle, now), Some("Open"));
 }
 
 #[test]

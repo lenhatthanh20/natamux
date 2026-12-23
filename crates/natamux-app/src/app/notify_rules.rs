@@ -1,6 +1,5 @@
-//! Which tasks ring, what the ring says, and the count on the Dock icon (`lib/notify.ts`), and the
-//! screen-reader announcement of `features/app/NeedsYouAnnouncer.tsx`. `finishedText` is
-//! `workspaces/wrap_up_rules.rs`.
+//! Which tasks ring, what the ring says, and the count on the Dock icon (`lib/notify.ts`).
+//! `finishedText` is `workspaces/wrap_up_rules.rs`.
 
 // Ported with their tests (spec D14); the notifier and the app shell call them.
 #![cfg_attr(not(test), allow(dead_code))]
@@ -15,6 +14,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 
 use crate::app::view_rules::is_unseen;
 use crate::app::view_rules::seen_results::is_result_unseen;
+use crate::tasks::pull_request_need::pull_request_need;
 use crate::tasks::task_changes::task_of;
 use crate::tasks::task_rules::needs_me;
 
@@ -27,6 +27,17 @@ pub struct Seen {
     pub idle: BTreeSet<String>,
     /// The task's last background result (`backgroundResultAt`, T-0390).
     pub result: Option<String>,
+    /// The commit whose pull request was a reason to look, kept while a check runs again: a
+    /// flaky check on the same commit rings once.
+    pub pull_request: Option<String>,
+}
+
+impl Seen {
+    fn keep_told(&mut self, before: &Seen) {
+        if self.pull_request.is_none() {
+            self.pull_request.clone_from(&before.pull_request);
+        }
+    }
 }
 
 /// Each task at the last look.
@@ -101,7 +112,13 @@ fn seen_of(task: &Task) -> Seen {
         waits: waiting_stages(task),
         idle: idle_stages(task),
         result: task.background_result_at.clone(),
+        pull_request: told_commit(task),
     }
+}
+
+/// The commit the user is told of now: the head of a pull request that needs them.
+pub(super) fn told_commit(task: &Task) -> Option<String> {
+    pull_request_need(task).map(|status| status.head.clone().unwrap_or_default())
 }
 
 pub fn states_by_id<T: Borrow<Task>>(tasks: &[T]) -> States {
@@ -112,13 +129,29 @@ pub fn states_by_id<T: Borrow<Task>>(tasks: &[T]) -> States {
         .collect()
 }
 
+/// A look at every task. What comes back is the last look, None the first time.
+pub fn look_at_all<T: Borrow<Task>>(previous: &mut Option<States>, tasks: &[T]) -> Option<States> {
+    let mut now = states_by_id(tasks);
+    if let Some(previous) = previous {
+        for (id, seen) in &mut now {
+            if let Some(before) = previous.get(id) {
+                seen.keep_told(before);
+            }
+        }
+    }
+    previous.replace(now)
+}
+
 /// A look at the one task that changed since the last look: `previous` then holds the task as it
 /// is now, with no look at the other tasks. What comes back holds only how the task was, so
 /// `rings` of it and this one task gives what `rings` of both whole lists would.
 pub fn look_at_one(previous: &mut States, task: &Task) -> States {
-    let now = seen_of(task);
+    let mut now = seen_of(task);
     match previous.get_mut(&task.id) {
-        Some(held) => States::from([(task.id.clone(), std::mem::replace(held, now))]),
+        Some(held) => {
+            now.keep_told(held);
+            States::from([(task.id.clone(), std::mem::replace(held, now))])
+        }
         None => {
             previous.insert(task.id.clone(), now);
             States::new()
@@ -156,16 +189,7 @@ fn note_of(
     } else {
         Some(stage_name_of_id(stage))
     };
-    let project = task
-        .repo
-        .as_deref()
-        .and_then(|id| repos.iter().find(|repo| repo.id == id));
-    let place = match project {
-        Some(repo) => format!("{} · {}", task.id, repo.name),
-        None => task.id.clone(),
-    };
-    // The body is two lines: a line break in a name would push the place onto more.
-    let place = place.replace(['\r', '\n'], " ");
+    let place = place_of(task, repos);
     let what = match (result, stage.as_deref()) {
         (true, Some(stage)) => format!("New background result at {stage}"),
         (true, None) => "New background result".into(),
@@ -175,6 +199,20 @@ fn note_of(
         title: task.title.clone(),
         body: format!("{what}\n{place}"),
     }
+}
+
+/// The second line of a note: "T-0201 · natamux".
+pub(super) fn place_of(task: &Task, repos: &[Repo]) -> String {
+    let project = task
+        .repo
+        .as_deref()
+        .and_then(|id| repos.iter().find(|repo| repo.id == id));
+    let place = match project {
+        Some(repo) => format!("{} · {}", task.id, repo.name),
+        None => task.id.clone(),
+    };
+    // The body is two lines: a line break in a name would push the place onto more.
+    place.replace(['\r', '\n'], " ")
 }
 
 fn what_happened(state: TaskState, stage: Option<&str>) -> String {
@@ -197,7 +235,16 @@ fn what_happened(state: TaskState, stage: Option<&str>) -> String {
 pub struct Ring {
     pub task_id: String,
     pub stage: Option<String>,
+    /// The state that rings: of the stage's lane, else of the task.
+    pub state: TaskState,
     pub note: Notification,
+}
+
+impl Ring {
+    /// What happened, such as "Spec waits for your approval": the first line of the note.
+    pub fn reason(&self) -> &str {
+        self.note.body.lines().next().unwrap_or_default()
+    }
 }
 
 /// The stages that became idle since the last look: an agent ended its turn with a report, which
@@ -223,16 +270,26 @@ fn new_result(before: &Seen, task: &Task) -> bool {
 /// rings again when another of its terminals starts to wait), the stages whose agent ended its
 /// turn, then the tasks that became done.
 pub fn rings<T: Borrow<Task>>(previous: &States, tasks: &[T], repos: &[Repo]) -> Vec<Ring> {
-    rings_with(previous, tasks, repos, false)
+    rings_with(previous, tasks, repos, false, |_| None)
+}
+
+/// The agent of a live parent is told of a done subtask, so the owner need not hear it.
+fn parent_hears<'a>(task: &Task, find: impl Fn(&str) -> Option<&'a Task>) -> bool {
+    task.parent_id
+        .as_deref()
+        .and_then(find)
+        .is_some_and(|parent| parent.agent.is_some() && parent.state.has_live_agent())
 }
 
 /// `rings`, where a turn that background work started rings only when `results` is on: a loop
-/// may end such a turn every few minutes. The user's own turn ends ring as before.
-pub fn rings_with<T: Borrow<Task>>(
+/// may end such a turn every few minutes. The user's own turn ends ring as before. `find` gives
+/// any task by id: a parent may not be among `tasks`.
+pub fn rings_with<'a, T: Borrow<Task>>(
     previous: &States,
     tasks: &[T],
     repos: &[Repo],
     results: bool,
+    find: impl Fn(&str) -> Option<&'a Task>,
 ) -> Vec<Ring> {
     let started: HashSet<&str> = tasks_that_started_waiting(previous, tasks)
         .iter()
@@ -260,6 +317,7 @@ pub fn rings_with<T: Borrow<Task>>(
         if result && results {
             ring.push(Ring {
                 task_id: task.id.clone(),
+                state: task.state,
                 note: note_of(task, task.state, &task.stage, true, repos),
                 stage: (!task.stage.is_empty()).then(|| task.stage.clone()),
             });
@@ -267,6 +325,7 @@ pub fn rings_with<T: Borrow<Task>>(
         for (stage, state) in new {
             ring.push(Ring {
                 task_id: task.id.clone(),
+                state,
                 note: notification_at(task, state, &stage, repos),
                 stage: (!stage.is_empty()).then_some(stage),
             });
@@ -275,9 +334,11 @@ pub fn rings_with<T: Borrow<Task>>(
     ring.extend(
         tasks_that_finished(previous, tasks)
             .into_iter()
+            .filter(|task| !parent_hears(task, &find))
             .map(|task| Ring {
                 task_id: task.id.clone(),
                 stage: None,
+                state: task.state,
                 note: notification_for(task, repos),
             }),
     );
@@ -338,7 +399,8 @@ pub fn unread_count<T: Borrow<Task>>(
     unread_tasks(tasks, seen, results).len()
 }
 
-/// The tasks `unread_count` counts, in list order.
+/// The tasks `unread_count` counts, in list order. One whose pull request needs the user is in
+/// the needs-you count already.
 pub fn unread_tasks<'a, T: Borrow<Task>>(
     tasks: &'a [T],
     seen: &[(String, TaskState)],
@@ -351,8 +413,10 @@ pub fn unread_tasks<'a, T: Borrow<Task>>(
         .map(task_of)
         .filter(|task| {
             let id = task.id.as_str();
-            (task.state == TaskState::Idle && is_unseen(entry_of(&seen, id), id, task.state))
-                || is_result_unseen(entry_of(&results, id), task)
+            let idle = task.state == TaskState::Idle;
+            let news = (idle && is_unseen(entry_of(&seen, id), id, task.state))
+                || is_result_unseen(entry_of(&results, id), task);
+            news && pull_request_need(task).is_none()
         })
         .collect()
 }
@@ -405,46 +469,6 @@ pub fn tasks_that_finished<'a, T: Borrow<Task>>(
             })
         })
         .collect()
-}
-
-/// What a screen reader says, politely, when a task starts to wait for the user.
-#[derive(Debug, Default)]
-pub struct NeedsYouAnnouncer {
-    /// The tasks that waited already. None before the first loaded update: those are not news.
-    known: Option<HashSet<String>>,
-    announcement: String,
-}
-
-impl NeedsYouAnnouncer {
-    /// `waiting` is `needs_me_refs`. `loaded` is false until the task list has loaded: an empty
-    /// list before that is not "nothing waits".
-    pub fn update<T: Borrow<Task>>(&mut self, waiting: &[T], loaded: bool) {
-        if !loaded {
-            return;
-        }
-        let fresh: Vec<&Task> = match &self.known {
-            None => Vec::new(),
-            Some(known) => waiting
-                .iter()
-                .map(task_of)
-                .filter(|task| !known.contains(&task.id))
-                .collect(),
-        };
-        let ids = waiting.iter().map(|task| task_of(task).id.clone());
-        self.known = Some(ids.collect());
-        if !fresh.is_empty() {
-            let lines: Vec<String> = fresh
-                .iter()
-                .map(|task| format!("{} needs you", task.title))
-                .collect();
-            self.announcement = lines.join(". ");
-        }
-    }
-
-    /// The text of the last announcement; it stays until the next one.
-    pub fn text(&self) -> &str {
-        &self.announcement
-    }
 }
 
 #[cfg(test)]

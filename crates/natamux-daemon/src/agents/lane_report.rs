@@ -3,7 +3,7 @@
 //! who stopped the agent is no failure. The parent of a subtask hears it as any other question.
 
 use natamux_proto::tasks::task::TaskState;
-use natamux_stages::actions::lane_state;
+use natamux_stages::actions::{INTERRUPTED, lane_state};
 use serde_json::{Value, json};
 
 use crate::stages::run::step_in;
@@ -23,6 +23,10 @@ pub const SETUP_FAILED: &str = "setup-failed";
 /// No agent started in a lane yet, because the setup script still runs. Only a reason too.
 pub const SETUP_SLOW: &str = "setup-slow";
 
+/// The agent of a lane runs, and the prompt of its stage could not be typed to it. Only a reason:
+/// the question has the text.
+pub const PROMPT_NOT_SENT: &str = "prompt-not-sent";
+
 /// Whether an `agent.asked` with this reason came from the daemon. The agent never asked it, so
 /// any later hook of the agent ends the wait.
 pub(super) fn is_lane_report(reason: &str) -> bool {
@@ -31,8 +35,10 @@ pub(super) fn is_lane_report(reason: &str) -> bool {
         UNCONFIRMED,
         RESUME_FAILED,
         NOT_RESTORED,
+        INTERRUPTED,
         SETUP_FAILED,
         SETUP_SLOW,
+        PROMPT_NOT_SENT,
     ];
     reasons.contains(&reason)
 }

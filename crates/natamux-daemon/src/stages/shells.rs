@@ -91,7 +91,8 @@ impl StageRun {
     }
 
     /// Ends the agent or command of a stage set to end its shell, and closes the shell. Shell 1
-    /// keeps the task's agent and is never closed. An agent that ended the stage itself, by
+    /// keeps the task's agent: only another agent that takes over a stage ends the one there, and
+    /// starts in the same shell (`picked_agent.rs`). An agent that ended the stage itself, by
     /// `natamux done` or a send back, still runs that command: its shell closes at the turn end.
     /// The shell an open subtask was made from stays open (`kept_terminals`). True when it closes.
     pub(super) fn close_stage_shell(&self, task_id: &str, steps: &[Step], stage: &Stage) -> bool {
@@ -292,7 +293,7 @@ impl StageRun {
             .collect()
     }
 
-    fn close_shell_now(&self, task_id: &str, terminal: &str) {
+    pub(super) fn close_shell_now(&self, task_id: &str, terminal: &str) {
         self.options.terminals.close_one(task_id, terminal);
         self.forget_shell(task_id, terminal);
     }
@@ -335,6 +336,17 @@ impl StageRun {
     /// a person just started counts. Only for a one-off act of a person, never on a timer.
     pub fn agent_runs_now(&self, task_id: &str, terminal: &str) -> bool {
         self.agent_runs_in(task_id, terminal, false) || self.agent_runs_in(task_id, terminal, true)
+    }
+
+    /// Whether an agent must end in the shell before another one starts there: as
+    /// `agent_runs_now`, or one that only the processes show. A shell in front can be the script of
+    /// an agent. That is no reason to paste into it, but a launch line must not go to it.
+    pub(super) fn agent_to_end(&self, task_id: &str, terminal: &str) -> bool {
+        let shown = || {
+            let commands = self.options.terminals.commands_now(task_id, terminal);
+            self.agent_of_commands(task_id, commands.as_deref())
+        };
+        self.agent_runs_now(task_id, terminal) || shown().is_some()
     }
 
     fn agent_runs_in(&self, task_id: &str, terminal: &str, fresh: bool) -> bool {

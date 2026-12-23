@@ -3,15 +3,20 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use natamux_agents::hook_files::{WorkspaceHooks, workspace_file};
+use natamux_agents::launch::LAUNCHABLE_AGENTS;
 use natamux_agents::trust::untrust_workspace;
 use natamux_core::security::{CiMode, ci_mode, unpin_git_dirs};
 use natamux_git::branches::delete_branch_force;
 use natamux_git::changes::list_changes;
 use natamux_git::ci_snapshot::unpin_task;
 use natamux_git::commit_push::delete_remote_ref;
+use natamux_git::ignored::{count, ignored_files};
 use natamux_git::worktrees::{WorktreeState, has_submodules, worktree_state};
 use natamux_proto::tasks::task::Task;
-use natamux_stages::files::archive_stage_files;
+use natamux_proto::workspaces::workspace::IgnoredFiles;
+use natamux_stages::files::{archive_stage_files, not_archived};
+use natamux_store::task_files::STAGE_DIR;
 
 use crate::stages::ci_approval::ci_branches_of;
 use crate::tasks::records::WorkspaceChange;
@@ -36,6 +41,61 @@ impl BranchRule {
     }
 }
 
+/// What a caller checks on top of `remove_unattended`.
+pub type UnattendedCheck<'a> = &'a dyn Fn() -> WorkspaceResult<()>;
+
+/// What a worktree must pass before it goes: once before the terminals of the task end, and again
+/// right before the removal.
+#[derive(Clone, Copy)]
+enum Guard<'a> {
+    /// The person chose to lose what is not committed.
+    Discard,
+    Clean,
+    Unattended(UnattendedCheck<'a>),
+}
+
+impl Guard<'_> {
+    /// True when git must be forced: it refuses changes and submodules alike.
+    fn check(self, task_id: &str, folder: &Path) -> WorkspaceResult<bool> {
+        let extra = match self {
+            Guard::Discard => return Ok(true),
+            Guard::Clean => return clean_worktree(task_id, folder),
+            Guard::Unattended(extra) => extra,
+        };
+        let refuse = |why: String| Err(WorkspaceError::Conflict(format!("{task_id} {why}")));
+        if clean_worktree(task_id, folder)? {
+            // The commits and the ignored files inside a submodule go with the folder, and
+            // nothing here reads them.
+            return refuse("has a submodule checked out".into());
+        }
+        let ignored = lost_with(folder)?.total;
+        if ignored > 0 {
+            return refuse(format!("has files that git ignores ({ignored})"));
+        }
+        extra()?;
+        Ok(false)
+    }
+}
+
+/// While it lives, no terminal and no stage of the task starts.
+struct StartsHeld<'a> {
+    service: &'a WorkspaceService,
+    task_id: &'a str,
+}
+
+impl<'a> StartsHeld<'a> {
+    fn new(service: &'a WorkspaceService, task_id: &'a str) -> Self {
+        (service.hold_starts)(task_id, true);
+        Self { service, task_id }
+    }
+}
+
+impl Drop for StartsHeld<'_> {
+    fn drop(&mut self) {
+        (self.service.hold_starts)(self.task_id, false);
+    }
+}
+
 impl WorkspaceService {
     /// Removes the worktree folder. The branch goes too when it is fully merged, otherwise it
     /// stays (with `delete_branch`). A folder that was already deleted outside Natamux is only
@@ -45,7 +105,18 @@ impl WorkspaceService {
         task_id: &str,
         delete_branch: bool,
     ) -> WorkspaceResult<RemoveWorkspaceResult> {
-        self.remove_with(task_id, BranchRule::finished_or_keep(delete_branch), false)
+        let rule = BranchRule::finished_or_keep(delete_branch);
+        self.remove_with(task_id, rule, Guard::Clean)
+    }
+
+    /// `remove` with nobody at the app to read a dialog: files that git ignores and submodules
+    /// refuse it too, and so does `check`.
+    pub fn remove_unattended(
+        &self,
+        task_id: &str,
+        check: UnattendedCheck<'_>,
+    ) -> WorkspaceResult<RemoveWorkspaceResult> {
+        self.remove_with(task_id, BranchRule::Finished, Guard::Unattended(check))
     }
 
     /// `remove`, but changes that are not committed are discarded with the folder.
@@ -54,7 +125,8 @@ impl WorkspaceService {
         task_id: &str,
         delete_branch: bool,
     ) -> WorkspaceResult<RemoveWorkspaceResult> {
-        self.remove_with(task_id, BranchRule::finished_or_keep(delete_branch), true)
+        let rule = BranchRule::finished_or_keep(delete_branch);
+        self.remove_with(task_id, rule, Guard::Discard)
     }
 
     /// Removes the worktree of a task that is being deleted. The branch goes too, merged or not.
@@ -64,7 +136,23 @@ impl WorkspaceService {
         task_id: &str,
         discard: bool,
     ) -> WorkspaceResult<RemoveWorkspaceResult> {
-        self.remove_with(task_id, BranchRule::Force, discard)
+        let guard = if discard {
+            Guard::Discard
+        } else {
+            Guard::Clean
+        };
+        self.remove_with(task_id, BranchRule::Force, guard)
+    }
+
+    /// What git ignores in the worktree of the task, which a removal deletes with the folder.
+    /// Nothing for a main checkout, which stays, and for a folder that is gone.
+    pub fn ignored_files(&self, task_id: &str) -> WorkspaceResult<IgnoredFiles> {
+        let folder = self.workspace_of(task_id)?;
+        let stays = self.tasks.get_task(task_id)?.main_checkout == Some(true);
+        if stays || !folder.is_dir() {
+            return Ok(IgnoredFiles::default());
+        }
+        lost_with(&folder)
     }
 
     /// Deletes the branch of a task that has no workspace any more, and its CI branch on origin.
@@ -141,9 +229,11 @@ impl WorkspaceService {
         &self,
         task_id: &str,
         rule: BranchRule,
-        discard: bool,
+        guard: Guard<'_>,
     ) -> WorkspaceResult<RemoveWorkspaceResult> {
         self.exclusive(task_id, "Removing worktree", || {
+            // The terminals end once, and the cleanup script and git may take minutes after that.
+            let _held = StartsHeld::new(self, task_id);
             // Before the folder goes: the branch the agent switched to is the one to delete.
             let task = self.sync_branch(task_id)?;
             let Some(workspace) = task.workspace.clone() else {
@@ -165,17 +255,18 @@ impl WorkspaceService {
             }
             // `git worktree remove --force` drops the changes and the submodules alike.
             let force = match state {
-                WorktreeState::Present if discard => true,
-                WorktreeState::Present => clean_worktree(task_id, folder)?,
+                WorktreeState::Present => guard.check(task_id, folder)?,
                 _ => false,
             };
             // A terminal that runs in the folder would keep files open while git removes it.
             (self.close_terminals)(task_id);
-            // The agent may have written a file between the check and its end, and the trash
-            // takes the folder with no check of its own (`git worktree remove` had one).
+            // The agent may have written a file between the check and its end, or the cleanup
+            // script, and the trash takes the folder with no check of its own (`git worktree
+            // remove` had one).
             if state == WorktreeState::Present
-                && !discard
-                && let Err(error) = clean_worktree(task_id, folder)
+                && let Err(error) = self
+                    .run_cleanup(&task, folder)
+                    .and_then(|()| guard.check(task_id, folder))
             {
                 let _ = self.tasks.stop_agents(task_id);
                 return Err(error);
@@ -235,11 +326,36 @@ impl WorkspaceService {
     }
 }
 
+/// What git ignores in the worktree and nothing else keeps. In the stage folder that is what the
+/// archive leaves out.
+fn lost_with(folder: &Path) -> WorkspaceResult<IgnoredFiles> {
+    let mut found = ignored_files(folder, &own_paths())?;
+    let left = not_archived(folder).map_err(|error| WorkspaceError::Io(error.to_string()))?;
+    for name in left {
+        count(&format!("{STAGE_DIR}/{name}"), &mut found);
+    }
+    Ok(found)
+}
+
+/// What Natamux itself writes into a worktree: the stage folder, which `lost_with` looks at on its
+/// own, and the hook files of the agents.
+fn own_paths() -> Vec<&'static str> {
+    let hooks = WorkspaceHooks {
+        claude_code: true,
+        ..WorkspaceHooks::default()
+    };
+    let hook_files = LAUNCHABLE_AGENTS
+        .into_iter()
+        .filter_map(|agent| workspace_file(agent, hooks))
+        .map(|file| file.path);
+    std::iter::once(STAGE_DIR).chain(hook_files).collect()
+}
+
 /// Refuses a worktree with changes that are not committed (git would), before the agent and the
 /// terminals of the task are ended for nothing. A status that git cannot read proves nothing, so
 /// its error stops the removal too. `remove_anyway` skips it. True when submodules are checked
 /// out: git refuses those too, and the status counts changes inside them, so forcing loses no
-/// work.
+/// work git knows of. Ignored files do not count: the Remove dialogs name them (`ignored_files`).
 fn clean_worktree(task_id: &str, folder: &Path) -> WorkspaceResult<bool> {
     let changes = list_changes(folder, false)?.len();
     if changes > 0 {

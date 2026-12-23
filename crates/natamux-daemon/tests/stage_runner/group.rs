@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::{Fixture, run_git, term_input};
 
-fn at_build(f: &Fixture) -> Task {
+pub fn at_build(f: &Fixture) -> Task {
     let task = f.created(json!({ "title": "Export tasks", "agent": "claude-code" }));
     f.apply(
         &task.id,

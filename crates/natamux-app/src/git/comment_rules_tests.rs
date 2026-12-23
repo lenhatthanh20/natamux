@@ -156,6 +156,15 @@ fn turns_send_off_until_something_is_written() {
 }
 
 #[test]
+fn a_text_is_unsaved_unless_it_is_blank_or_the_text_of_the_draft() {
+    assert!(is_unsaved("Why?", None));
+    assert!(is_unsaved("Why not?", Some("Why?")));
+    assert!(!is_unsaved(" Why?\n", Some("Why?")));
+    assert!(!is_unsaved("  ", None));
+    assert!(!is_unsaved("", Some("Why?")));
+}
+
+#[test]
 fn only_the_comment_button_that_sends_spins() {
     assert_eq!(comment_spinners(true, false), (true, false));
     assert_eq!(comment_spinners(true, true), (false, true));

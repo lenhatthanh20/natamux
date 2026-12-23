@@ -241,79 +241,6 @@ fn lists_tasks_that_became_done_not_cancelled_ones() {
     assert_eq!(ids(&tasks_that_finished(&before, &now)), ["T-0001"]);
 }
 
-fn waiting(id: &str, title: &str) -> Task {
-    Task {
-        title: title.into(),
-        ..task(id, TaskState::NeedsInput)
-    }
-}
-
-fn first() -> Task {
-    waiting("T-0001", "Fix the token refresh race in the login flow")
-}
-
-#[test]
-fn says_nothing_for_the_tasks_that_wait_when_the_page_opens() {
-    let mut announcer = NeedsYouAnnouncer::default();
-    announcer.update(&[first()], true);
-    assert_eq!(announcer.text(), "");
-}
-
-#[test]
-fn says_nothing_for_the_tasks_that_wait_when_the_task_list_first_loads() {
-    let mut announcer = NeedsYouAnnouncer::default();
-    announcer.update::<Task>(&[], false);
-    announcer.update(&[first()], true);
-    assert_eq!(announcer.text(), "");
-}
-
-#[test]
-fn names_a_task_that_starts_to_wait_politely() {
-    let mut announcer = NeedsYouAnnouncer::default();
-    announcer.update(&[first()], true);
-    announcer.update(&[first(), waiting("T-0002", "Add CSV export")], true);
-    assert_eq!(announcer.text(), "Add CSV export needs you");
-}
-
-#[test]
-fn names_every_task_that_starts_to_wait_at_once() {
-    let mut announcer = NeedsYouAnnouncer::default();
-    announcer.update(&[first()], true);
-    announcer.update(
-        &[
-            first(),
-            waiting("T-0002", "Add CSV export"),
-            waiting("T-0003", "Fix login"),
-        ],
-        true,
-    );
-    assert_eq!(
-        announcer.text(),
-        "Add CSV export needs you. Fix login needs you"
-    );
-}
-
-#[test]
-fn says_nothing_new_when_a_task_stops_waiting() {
-    let mut announcer = NeedsYouAnnouncer::default();
-    announcer.update(&[first(), waiting("T-0002", "Add CSV export")], true);
-    announcer.update(&[first()], true);
-    assert_eq!(announcer.text(), "");
-}
-
-#[test]
-fn names_a_task_again_when_it_stops_waiting_and_then_waits_again() {
-    let mut announcer = NeedsYouAnnouncer::default();
-    let later = waiting("T-0002", "Ship docs");
-    let other = waiting("T-0003", "Fix login");
-    announcer.update(&[first()], true);
-    announcer.update(&[first(), later.clone()], true);
-    announcer.update(&[first(), other.clone()], true);
-    assert_eq!(announcer.text(), "Fix login needs you");
-    announcer.update(&[first(), other, later], true);
-    assert_eq!(announcer.text(), "Ship docs needs you");
-}
-
 // T-0304: an agent that ends its turn with a report rings, so the user goes to read it.
 #[test]
 fn rings_once_when_an_agent_ends_its_turn_without_a_question() {
@@ -433,6 +360,60 @@ fn a_look_at_one_changed_task_rings_as_a_look_at_the_whole_list() {
     assert_eq!(rang, 5);
 }
 
+fn subtask(state: TaskState) -> Task {
+    Task {
+        parent_id: Some("T-0001".into()),
+        ..task("T-0002", state)
+    }
+}
+
+/// The reasons that ring when the subtask goes from running to `now` under `parent`.
+fn rang_under(parent: &Task, now: TaskState) -> Vec<String> {
+    let before = states_by_id(&[subtask(TaskState::Running)]);
+    let find = |id: &str| (id == parent.id).then_some(parent);
+    rings_with(&before, &[subtask(now)], &[], false, find)
+        .iter()
+        .map(|ring| ring.reason().to_owned())
+        .collect()
+}
+
+fn parent(state: TaskState) -> Task {
+    Task {
+        agent: Some("claude-code".into()),
+        ..task("T-0001", state)
+    }
+}
+
+#[test]
+fn a_done_subtask_does_not_ring_while_the_agent_of_its_parent_is_live() {
+    for state in [TaskState::Running, TaskState::Idle, TaskState::NeedsInput] {
+        assert!(rang_under(&parent(state), TaskState::Done).is_empty());
+    }
+    for state in [TaskState::Review, TaskState::Failed, TaskState::Done] {
+        assert_eq!(rang_under(&parent(state), TaskState::Done), ["Done"]);
+    }
+    let no_agent = task("T-0001", TaskState::Running);
+    assert_eq!(rang_under(&no_agent, TaskState::Done), ["Done"]);
+    let other = Task {
+        id: "T-0009".into(),
+        ..parent(TaskState::Running)
+    };
+    assert_eq!(rang_under(&other, TaskState::Done), ["Done"]);
+}
+
+#[test]
+fn a_subtask_of_a_live_parent_still_rings_for_all_but_done() {
+    let live = parent(TaskState::Running);
+    for (state, reason) in [
+        (TaskState::NeedsInput, "Needs your input"),
+        (TaskState::Review, "Waits for your review"),
+        (TaskState::Failed, "Failed"),
+        (TaskState::Idle, "Finished its turn"),
+    ] {
+        assert_eq!(rang_under(&live, state), [reason]);
+    }
+}
+
 // T-0390: a turn that background work started.
 fn with_result(task: Task, at: &str) -> Task {
     Task {
@@ -449,12 +430,12 @@ fn rings_a_background_result_only_when_asked_to() {
         "2026-11-26T09:00:00.000Z",
     )];
 
-    assert!(rings_with(&before, &now, &repos(), false).is_empty());
-    let ring = rings_with(&before, &now, &repos(), true);
+    assert!(rings_with(&before, &now, &repos(), false, |_| None).is_empty());
+    let ring = rings_with(&before, &now, &repos(), true, |_| None);
     assert_eq!(ring.len(), 1);
     assert_eq!(ring[0].stage.as_deref(), Some("implement"));
     assert!(ring[0].note.body.starts_with("New background result at "));
-    assert!(rings_with(&states_by_id(&now), &now, &repos(), true).is_empty());
+    assert!(rings_with(&states_by_id(&now), &now, &repos(), true, |_| None).is_empty());
 }
 
 #[test]
@@ -463,10 +444,16 @@ fn a_turn_end_of_a_loop_rings_only_as_a_background_result() {
     let idle = at_stage("T-0001", TaskState::Idle, "implement");
     let looped = [with_result(idle.clone(), "2026-11-26T09:00:00.000Z")];
 
-    assert!(rings_with(&before, &looped, &repos(), false).is_empty());
-    assert_eq!(rings_with(&before, &looped, &repos(), true).len(), 1);
+    assert!(rings_with(&before, &looped, &repos(), false, |_| None).is_empty());
+    assert_eq!(
+        rings_with(&before, &looped, &repos(), true, |_| None).len(),
+        1
+    );
     // A turn end the user started still rings as before.
-    assert_eq!(rings_with(&before, &[idle], &repos(), false).len(), 1);
+    assert_eq!(
+        rings_with(&before, &[idle], &repos(), false, |_| None).len(),
+        1
+    );
 }
 
 #[test]

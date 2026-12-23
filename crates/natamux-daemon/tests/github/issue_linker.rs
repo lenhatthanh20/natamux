@@ -252,6 +252,31 @@ fn ends_the_pull_request_body_with_the_closing_line() {
 }
 
 #[test]
+fn writes_the_summary_in_the_body_before_the_task_notes() {
+    let fx = Fx::new();
+    let (linker, _) = linker(&fx);
+    let task = create(
+        &fx,
+        json!({ "title": "Export", "description": "Export tasks as CSV." }),
+    );
+    link(&fx, &task.id, 3);
+    let task = fx
+        .tasks
+        .record_summary(
+            &task.id,
+            "Added the CSV export.",
+            "implement",
+            false,
+            "agent",
+        )
+        .unwrap();
+
+    let body = linker.pull_request_body(&task).unwrap();
+
+    assert_eq!(body, "Added the CSV export.\n\nCloses #3");
+}
+
+#[test]
 fn opens_the_issue_with_the_pull_request_in_a_pipeline_without_a_spec_stage() {
     let fx = Fx::new();
     let (linker, _) = linker(&fx);

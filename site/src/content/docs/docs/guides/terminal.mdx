@@ -60,6 +60,23 @@ To jump to an extra terminal of any workspace, press `Mod+J` outside a terminal,
 
 `Cmd+F` on macOS, or `Ctrl+Shift+F` on Windows and Linux, opens **Find**. (`Cmd+Shift+F` on macOS opens **Find in Files**, and so does `Ctrl+Shift+F` on Windows and Linux outside a terminal.) Press `Enter` for the next match and `Shift+Enter` for the previous one. **Match case** and **Use regular expression** are toggles. `Esc` closes the bar.
 
+### Drop a file on a terminal
+
+In the desktop app, drag files from your file manager onto a pane. It types their full paths, quoted when needed, and takes the focus. Press `Enter` yourself.
+
+On macOS you can also drag the thumbnail that shows right after a screenshot. macOS deletes that temporary file soon after, so Natamux copies it first and types the path of the copy. The copy stays with the task and is removed when you delete the task. A file over 20 MB, such as a long screen recording, is not copied: save it first, then drag the saved file.
+
+### Open a file from the output
+
+In the desktop app, hold `Cmd` on macOS, or `Ctrl` on Windows and Linux, and move the pointer over a file path in the output, such as `src/app.ts:120` or `src/app.ts:120:5`. When the task's workspace has that file, the path is underlined. Click it to open the file in an editor tab, on that line and column.
+
+- The path must start at the root of the workspace. A path that starts with `/` or `../` stays plain text, so nothing outside the workspace opens.
+- The text needs a `/` or a line number. `app.ts` alone stays plain text.
+- A path that wraps onto the next row, or that has a space, stays plain text. [`Mod+P`](/docs/guides/dashboard/#files-of-the-worktree) finds such a file by a part of its name.
+- Files that git ignores stay plain text.
+
+### Scroll back
+
 When you scroll up, **Jump to latest** brings you back to the end. Links to web addresses open in a new tab. A terminal keeps its screen and the history above it while no one looks at it, so when you switch tasks or reload the dashboard, you can scroll back as far as the pane could. In the desktop app, a terminal that fell far behind its output (an agent that prints a lot while the pane is hidden, or a lost connection) comes back with only its last 1,000 lines of history, so it shows again sooner. When the pane is narrower or wider than before, long lines wrap again to fit it, as in any terminal.
 
 Like Ghostty, the history is limited by memory, about 10 MB for each terminal, not by a number of lines. So a narrow pane keeps more lines than a wide one:
@@ -98,7 +115,7 @@ When an agent asks something, the task goes to **Needs input** and the current s
 
 When an agent ends its turn without a question and without `natamux done`, the task goes to **Idle**, shown as a grey speech bubble. Idle is not red. The desktop app notifies once (**Finished its turn**) and counts the task on the Dock until you open it. Type in the terminal to give the agent its next prompt, or click **Resume** in the stage card to ask it to go on with the stage.
 
-After you quit and open the app again, Natamux starts the agent of each running, idle, waiting or in-review task again, in its terminal. An agent that told Natamux its session (Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor and the others with hooks) goes on with the same conversation; an agent with no session starts again with the stage prompt. **Resume** after you quit the agent in its terminal does the same. The task keeps its state. The other terminals of the task come back too, see [A terminal after a daemon restart](#a-terminal-after-a-daemon-restart).
+After you quit and open the app again, Natamux starts the agent of each running, idle, waiting or in-review task again, in its terminal. An agent that told Natamux its session (Claude Code, Codex, Gemini CLI, Copilot CLI, Cursor and the others with hooks) goes on with the same conversation; an agent with no session starts again with the stage prompt. **Resume** after you quit the agent in its terminal does the same. A task whose agent was in the middle of a turn goes to **Needs input**: click **Resume** to let the agent go on, see [A turn cut off by a restart](/docs/concepts/agents-and-hooks/#a-turn-cut-off-by-a-restart). Every other task keeps its state. The other terminals of the task come back too, see [A terminal after a daemon restart](#a-terminal-after-a-daemon-restart).
 
 ### Send a message to the agent
 
@@ -108,7 +125,7 @@ This works only while an agent runs in Terminal 1, or is [paused](#an-idle-agent
 
 ### Needs input or failed
 
-A failed task shows the reason in its current stage card in the details (on a phone, in a banner under the header). Use **Start agent** or **Restart agent** to run the agent again. For the task states, see [Tasks](/docs/concepts/tasks/).
+A failed task shows the reason in its current stage card in the details (on a phone, in a banner under the header). Use **Start agent** or **Restart agent** to run the agent again. To let another agent take over, pick it next to **Start agent** in the stage card: the agent before it ends, and the new one goes on in the same worktree. For the task states, see [Tasks](/docs/concepts/tasks/).
 
 ### An idle agent pauses
 
@@ -148,7 +165,7 @@ Natamux remembers the terminals of each task that is not done or cancelled. Afte
 
 - The agent of a running, idle, waiting or in-review stage starts again at once, as in [Type to the agent](#type-to-the-agent).
 - Every other terminal comes back with the same name when you open its task, or when the **Agents** view shows its Terminal 1. Until then nothing runs in it, so the start stays fast.
-- An agent comes back on its last conversation, with no new prompt. It waits for you, and the task keeps its state.
+- An agent comes back on its last conversation, with no new prompt, and waits for you. The task keeps its state, except when the restart cut a turn, or came before a waiting prompt was typed: then it goes to **Needs input**.
 - A plain terminal, and a terminal whose agent never named its conversation, come back as a plain terminal in the workspace folder.
 - A terminal you closed, or that a stage closed with `endShell`, does not come back. A terminal whose agent you quit comes back as a plain terminal.
 
@@ -158,7 +175,7 @@ The programs that ran in a terminal, such as a dev server, are gone; only their 
 
 When a pane changes size, for example when a panel opens or a new terminal is added, Natamux hides it while the size changes and fades it in after the terminal has redrawn.
 
-While the daemon is down, the pane shows **Reconnecting…** If a pane shows **The terminal ended.** and an **Open a new terminal** link at the bottom, click it. If it shows **The terminal could not start.** at the top, click **Start a new terminal** instead. Natamux opens a fresh terminal in the same workspace folder.
+While the daemon is down, the pane shows **Reconnecting…** If a pane shows **The terminal ended.** and an **Open a new terminal** link at the bottom, click it. If it shows **The terminal could not start** at the top, the reason follows, for example that the workspace of the task is being removed. Point at a cut reason to read all of it. When the reason is gone, click **Start a new terminal**. In both cases Natamux opens a fresh terminal in the same workspace folder.
 
 For a task whose agent does not start again on its own, use **Start agent**.
 

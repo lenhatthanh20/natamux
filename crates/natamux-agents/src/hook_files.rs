@@ -10,7 +10,7 @@ use natamux_core::js::js_trim;
 use natamux_core::json::{parse_js, to_js_string_pretty};
 use natamux_core::workspaces::safe_write::write_inside;
 use natamux_proto::agents::claude_code::{
-    CLAUDE_CODE_HOOK_EVENTS, STATUS_LINE_ARG, TASK_ID_HEADER, is_natamux_status_line,
+    STATUS_LINE_ARG, TASK_ID_HEADER, claude_code_hook_events, is_natamux_status_line,
 };
 use serde_json::{Map, Value, json};
 
@@ -90,11 +90,10 @@ pub fn gemini_hook_settings() -> Value {
 
 /// Claude Code's hooks for a Claude Code started by hand. Commands, not the `http` hooks of
 /// `--settings`: Copilot CLI reads this file too and refuses an `http` hook on loopback.
-pub fn claude_code_hook_file() -> Value {
+pub fn claude_code_hook_file(interrupt: bool) -> Value {
     let hook = json!({ "type": "command", "command": format!("{HOOK} claude-code"), "timeout": 5 });
-    json!({
-        "hooks": events_object(&CLAUDE_CODE_HOOK_EVENTS, |_| json!([{ "hooks": [hook.clone()] }])),
-    })
+    let entry = json!([{ "hooks": [hook] }]);
+    json!({ "hooks": events_object(claude_code_hook_events(interrupt), |_| entry.clone()) })
 }
 
 /// The status line of a Claude Code that Natamux starts. By the app's own path when the daemon
@@ -116,8 +115,8 @@ fn bin_dir() -> Option<String> {
 }
 
 /// The workspace file of Claude Code: its hooks and Natamux's status line.
-pub fn claude_code_workspace_settings(bin_dir: Option<&str>) -> Value {
-    let mut settings = claude_code_hook_file();
+pub fn claude_code_workspace_settings(bin_dir: Option<&str>, interrupt: bool) -> Value {
+    let mut settings = claude_code_hook_file(interrupt);
     settings["statusLine"] = claude_code_status_line(bin_dir);
     settings
 }
@@ -258,11 +257,12 @@ pub struct WorkspaceFile {
     pub content: String,
 }
 
-/// Whether to write Claude Code's file. With it in place a Claude Code that Natamux starts gets
-/// no `--settings`, so only the daemon turns it on.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct WorkspaceHooks {
+    /// Only the daemon writes Claude Code's file: a start with it gets no `--settings`.
     pub claude_code: bool,
+    /// Whether that Claude Code knows the `Interrupt` hook (`claude_version`).
+    pub interrupt: bool,
 }
 
 /// `JSON.stringify(value, null, 2)` and a line break: the text of a hook file.
@@ -277,7 +277,10 @@ pub fn workspace_file(agent: &str, hooks: WorkspaceHooks) -> Option<WorkspaceFil
     let (path, content) = match agent {
         "claude-code" if hooks.claude_code => (
             ".claude/settings.local.json",
-            hook_file_text_of(&claude_code_workspace_settings(bin_dir().as_deref())),
+            hook_file_text_of(&claude_code_workspace_settings(
+                bin_dir().as_deref(),
+                hooks.interrupt,
+            )),
         ),
         "gemini" => (
             ".gemini/settings.json",

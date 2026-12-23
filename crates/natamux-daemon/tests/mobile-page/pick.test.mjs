@@ -68,6 +68,16 @@ test("clean: keeps program null (the Mac cannot tell what runs), drops a known p
   assert.deepEqual(list, [{ ...shell("1"), program: null }, shell("2"), shell("3")]);
 });
 
+test("clean: keeps stop only when it is true", () => {
+  const list = P.clean([
+    { name: "1", stage: "implement", agent: "codex", group: "working", stop: true },
+    { name: "2", stage: "review", agent: "claude", group: "working", stop: false },
+    { name: "3", stage: null, agent: null, group: "idle", stop: "yes" },
+  ]);
+  assert.deepEqual(list, [{ name: "1", stage: "implement", agent: "codex", group: "working", stop: true },
+    agent("2", "review", "working"), shell("3")]);
+});
+
 // T-0496: which terminals get their input area cut (app.js asks this for the terminal on screen).
 test("cuts: an agent or program null cuts; a program name or no field does not", () => {
   const one = (x) => P.clean([{ name: "1", group: "idle", ...x }])[0];
@@ -88,4 +98,13 @@ test("cuts: never on the alternate screen", () => {
     assert.equal(P.cuts(x, false), true);
     assert.equal(P.cuts(x), true);
   }
+});
+
+test("clean: keeps wait only when it is a number", () => {
+  const list = P.clean([
+    { ...agent("1", null, "needs-you"), wait: 7 },
+    { ...agent("2", "implement", "needs-you"), wait: null },
+    { ...agent("3", null), wait: "7" },
+  ]);
+  assert.deepEqual(list, [{ ...agent("1", null, "needs-you"), wait: 7 }, agent("2", "implement", "needs-you"), agent("3", null)]);
 });

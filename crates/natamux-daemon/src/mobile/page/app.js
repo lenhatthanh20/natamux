@@ -90,11 +90,15 @@ setInterval(() => {
 }, 1000);
 
 /* ---------- task list poll ---------- */
-// The open task left the list (done or cancelled on the Mac): clear it and its reply, back to the list.
+// Clears the open task and goes back to the list. Its draft stays (reply.js).
 function dropCur() {
-  S.cur = null; resetReply(); ap.reset(); fol.reset();
+  S.cur = null; resetReply(); ap.reset(); stop.reset(); fol.reset();
   if (S.depth) { Object.assign(S, { depth: 0, hide: "sink" }); layout(); }
 }
+// The open task finished, or left the list (ended.js).
+const showEnded = (t) => { renderFiles(t); ap.paint(); paintTerm(); };
+const leftList = NxEnded.watch({ S, byMap, api, down, unauth: () => unauth(), drop: dropCur, reopen: (t) => fillTask(t),
+  show: showEnded });
 let polling = null; // the session (S.ep) that has a poll in flight; an old one never blocks a new pairing
 async function pollList() {
   if (polling === S.ep || !S.paired || S.list === "unpaired") return;
@@ -103,22 +107,23 @@ async function pollList() {
   if (!S.paired || ep !== S.ep) return; // sign-out, a 401 or a new pairing came in meanwhile: this answer is old
   if (r.status === 401) return unauth();
   if (down(r) || !r.ok || !r.j) { setList("offline"); return; }
-  const arrivals = NxTerm.applyTasks(byMap, r.j, !S.everOk), wasOk = S.list === "ok";
+  const tasks = NxEnded.current(byMap, r.j.tasks || []);
+  const arrivals = NxTerm.applyTasks(byMap, { tasks }, !S.everOk), wasOk = S.list === "ok";
   T = [...byMap.values()]; foot.count(needsList().length); qs.update(r.j.questions || []);
-  if (S.cur && !byMap.has(S.cur.id)) dropCur();
+  leftList();
   const cur = S.cur;
   Object.assign(S, { everOk: true, listAt: Date.now() });
   if (!T.length && !qs.any()) { list.clear(); setList("empty"); }
   else if (!wasOk) setList("ok"); else { renderList(); setConn("ok"); }
   if (S.depth === 0) blip();
   // Metadata follows any shown field; the chips also follow how many tasks wait.
-  if (cur && S.depth >= 1) {
+  if (cur && byMap.get(cur.id) === cur && S.depth >= 1) {
     const key = metaKey(cur) + needsList().length + "/" + (cur.wn || 0); // a changed wait refreshes the chips
     if (cur._k !== metaKey(cur)) fillMeta();
     if (S.pk !== key) { S.pk = key; refresh(); }
     // Every poll reads the terminals again: an agent that starts or exits in a terminal changes
     // neither the task state nor its update time, and the input cut must follow it.
-    loadTask(cur);
+    loadTask(cur); chg.load();
   }
   reconcileToast(); ap.paint(); // after the banner check: a wait that ended may leave a note
   arrivals.forEach(arrive);
@@ -186,14 +191,14 @@ const many = (t) => (t.terms || []).length > 1;
 const GROUP = { "needs-you": "needs", working: "working", idle: "idle" };
 // The header and the chips follow the terminal on screen; with one terminal the task state is used.
 function face(t) {
-  const x = many(t) && termOf(t);
+  const x = !t.ended && many(t) && termOf(t);
   if (!x) return { state: t.state, label: t.label, stage: t.stage };
   const state = GROUP[x.group], label = state === "working" ? "Working" : x.agent ? "Idle" : "Shell";
   return { state, label, stage: x.agent && x.stage ? cap1(x.stage) : t.stage };
 }
 const needs = (t) => face(t).state === "needs";
 // A reply goes to an agent only. No terminal known yet, or none open: as before, the daemon decides.
-const canReply = (t) => !t || !(t.terms || []).length || !!(termOf(t) && termOf(t).agent);
+const canReply = (t) => !t || (!t.ended && (!(t.terms || []).length || !!(termOf(t) && termOf(t).agent)));
 const cutsInput = (t, alt) => NxPick.cuts(termOf(t), alt);
 const tp = NxPick.picker({
   els: { box: $("#tpick"), row: $("#tp-row"), all: $("#tp-all"), allDot: $("#tp-all-dot"), allN: $("#tp-all-n"),
@@ -202,7 +207,7 @@ const tp = NxPick.picker({
 });
 function paintTerm() {
   const t = S.cur;
-  tp.render(t.terms || [], t.tn); fillMeta(); reply.paint(); refresh();
+  tp.render(t.terms || [], t.tn); fillMeta(); reply.paint(); stop.paint(); refresh();
 }
 // Shows a terminal: the old lines go, the read starts at once. The draft stays; a chip answer is
 // dropped by the chips (it fits one question). A tap also confirms a draft kept after a close.
@@ -227,7 +232,7 @@ function setTerms(t, list) {
   const now = termOf(t), gone = !!had && !!t.tn && !now;
   if (t.repick || gone || !t.tn) {
     // Text typed for a terminal that closed is kept, and is not sent until the user confirms.
-    if (gone && !t.repick && ta.value.trim()) S.hold = { from: was ? NxPick.label(was) : "Terminal " + t.tn };
+    if (gone && ta.value.trim()) S.hold = { from: was ? NxPick.label(was) : "Terminal " + t.tn };
     const first = t.pv !== S.vis; // the visit has its terminal from here on: screen reads may start
     t.repick = false; t.pv = S.vis; showTerm(t, NxPick.pick(t.terms, t.stage));
     if (recut(t) || first) loadScreen();
@@ -252,7 +257,7 @@ function fillMeta() {
   m.replaceChildren(v.state === "needs" ? waitEl(waitWord(t)) : stateEl(v), h("span", "tid", t.id),
     h("span", "stage", cap1(v.stage || "")), projEl(t));
   if (m._k && m._k !== v.state) anim(m.firstElementChild, "pop");
-  m._k = v.state; t._k = metaKey(t); fillSummary(t);
+  m._k = v.state; t._k = metaKey(t); fillSummary(t); NxPr.paint($("#t-pr"), t.pr);
   if ($(".age", m)) $(".age", m).textContent = age(t);
 }
 function setTab(k) {
@@ -263,7 +268,7 @@ function setTab(k) {
   });
   $("#ind").dataset.at = view("task").dataset.tab = k; // the terminal pills show on the Terminal tab only
   $$(".pane").forEach((p) => { p.dataset.on = String(p.dataset.pane === k); });
-  tp.fit(); fol.sync();
+  tp.fit(); fol.sync(); chg.load();
 }
 const pane = NxTerm.pane({
   // An approval is answered with the bar, not with answer chips.
@@ -300,10 +305,15 @@ async function loadScreen() {
   const was = t.fresh; t.fresh = true; S.capAt = Date.now(); blip("#dot-t");
   if (S.noShell) {
     t.rev = null;
-    if (tn) loadTask(t); // the terminal on screen closed: the list says which are left
-    if (t.term.length) pane.rebuild([]); else if (!was) refresh();
+    if (t.ended) return; // the lines last read stay
+    // The Mac closes the shells of a finished task at once: the old lines stay, without choices,
+    // until a task read sent from now on says that this task goes on.
+    if (t.term.length) t.fresh = false;
+    if (tn || t.term.length) { t.lost = true; loadTask(t); } // it also says which terminals are left
+    if (was !== t.fresh) refresh();
     return;
   }
+  t.lost = false;
   // A shell opened after the list said none was open (the read named none, so it was terminal 1).
   if (!tn && t.terms && !t.terms.length && typeof r.j.terminal === "string") { t.tn = r.j.terminal; loadTask(t); }
   t.rev = typeof r.j.rev === "string" ? r.j.rev : null;
@@ -325,17 +335,23 @@ setInterval(() => {
   if (!document.hidden) { loadScreen(); if (S.cur && S.cur.filesErr && S.depth && S.paired) loadTask(S.cur); }
 }, 3000);
 const renderFiles = (t) => $("#files").replaceChildren(...fileRows(t.files, t.filesErr));
+const chg = NxChanges.setup({ S, api, h, unauth: () => unauth(), box: $("#changes"), sum: $("#changes-sum") });
 // One read gives the stage files and the terminals. A failed load is shown and retried by the
 // screen poll; busy and the result are per opening.
 async function loadTask(t) {
-  if (t.fbusy === S.vis) return; const ep = S.ep, vis = S.vis; t.fbusy = vis;
+  if (t.fbusy === S.vis) return; const ep = S.ep, vis = S.vis, lost = t.lost; t.fbusy = vis;
   const r = await api(`/tasks/${enc(t.id)}`); if (t.fbusy === vis) t.fbusy = 0;
   if (ep !== S.ep || vis !== S.vis) return;
   if (r.status === 401) return unauth();
+  if (t.ended) return; // an answer from before the end
   t.filesErr = !r.ok || !r.j;
   t.files = t.filesErr ? [] : Array.isArray(r.j.files) ? r.j.files : []; // on a failed read an old list must not look current
-  if (!t.filesErr) Object.assign(t, { approve: r.j.approve || null, summary: r.j.summary || "", question: r.j.question || null });
+  if (!t.filesErr) Object.assign(t, { approve: r.j.approve || null, summary: r.j.summary || "", question: r.j.question || null,
+    pr: r.j.pr || null });
   if (S.cur !== t) return;
+  if (!t.filesErr && NxEnded.end(S, t, r.j)) return showEnded(t);
+  // No shell was found before this read was sent, none since, and the task goes on.
+  if (lost && t.lost && !t.filesErr && t.term.length) pane.rebuild([]);
   // The list poll reloads every 5 s: redraw the rows only when they changed.
   const fk = JSON.stringify([t.files, t.filesErr]);
   if (t.fk !== fk || t.fv !== vis) { Object.assign(t, { fk, fv: vis }); renderFiles(t); }
@@ -369,10 +385,10 @@ function fillTask(t) {
   if (!known || (t.tn || "1") !== (name || "1")) Object.assign(t, { term: [], rev: null });
   t.tn = name; t.pv = known ? S.vis : 0;
   $("#f-id").textContent = $("#back-file-l").textContent = t.id;
-  $("#t-meta")._k = face(t).state; fol.reset(); term.scrollLeft = 0; fitFont(); pane.show(t); renderFiles(t);
-  resetReply(); ap.reset(); // a reply still on its way belongs to the old open
+  $("#t-meta")._k = face(t).state; fol.reset(); term.scrollLeft = 0; fitFont(); pane.show(t); renderFiles(t); chg.paint(t);
+  resetReply(); ap.reset(); stop.reset(); // a reply still on its way belongs to the old open
   tp.reset(); paintTerm();
-  requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadTask(t);
+  requestAnimationFrame(() => { fol.end(true); fol.fades(); }); loadScreen(); loadTask(t); chg.load();
 }
 /* ---------- open and close: the row grows into the task page; with no row on screen the page rises ---------- */
 const mo = $("#morph"), boxOf = (li) => (S.list === "ok" ? NxMotion.rowBox(li, scr) : null);
@@ -467,6 +483,9 @@ $("#try-now").addEventListener("click", retryNow);
 /* ---------- reply (reply.js) ---------- */
 const reply = NxReply.composer({
   S, api, down, later, unauth, canReply: () => canReply(S.cur), many: () => !!S.cur && many(S.cur),
+  waits: () => needs(S.cur),
+  // An agent on no stage has a wait of its own; the question of the task is of the stage's agent.
+  question: () => (S.cur ? termOf(S.cur)?.wait ?? S.cur.question : undefined),
   target: () => { const x = S.cur && termOf(S.cur); return x ? NxPick.label(x) : null; },
   next: () => { const n = needsList().find((x) => x !== S.cur); if (n) switchTask(n.id); },
   sent(t, key) {
@@ -493,10 +512,15 @@ const ap = NxApprove.setup({
   // The answer's row is on the task already; the next poll and task read confirm it.
   done(t) { S.tk = t.key; renderList(); fillMeta(); refresh(); loadTask(t); },
 });
+/* ---------- stop the agent on screen (stop.js) ---------- */
+const stop = NxStop.setup({
+  S, api, down, unauth, note: ap.note, term: () => termOf(S.cur), reload: loadTask,
+  sent: () => setTimeout(() => { pollList(); loadScreen(); }, 1000), // Codex's hook needs a moment
+});
 /* ---------- pairing and sign out (session.js) ---------- */
 function showPairing() {
   Object.assign(S, { paired: false, depth: 0, hide: "sink", everOk: false, cur: null, ep: S.ep + 1 });
-  resetReply(); ap.reset(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); nt.close(); foot.count(0);
+  resetReply(); reply.clear(); ap.clear(); stop.reset(); fol.reset(); byMap.clear(); T = []; list.clear(); sess.reset(); nt.close(); foot.count(0);
   layout();
 }
 const sess = NxSession.setup({

@@ -9,6 +9,7 @@ use natamux_proto::workspaces::changes::{
 use natamux_proto::workspaces::review_comments::{
     CommentSide, CommentState, ReviewComment, SendReviewAnswer,
 };
+use natamux_proto::workspaces::viewed_files::ViewedFile;
 use ui::prelude::*;
 
 use super::writes::Written;
@@ -201,6 +202,21 @@ impl Dashboard {
             cx,
             |_, _, _| {},
         )
+    }
+
+    /// Marks a file as viewed with the content its diff showed; None takes the mark away.
+    pub fn mark_viewed(
+        &mut self,
+        task_id: &str,
+        path: &str,
+        seen: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Written<Vec<ViewedFile>> {
+        let Some(source) = self.source.clone() else {
+            return Self::no_daemon();
+        };
+        let answer = source.mark_viewed(task_id, path, seen);
+        self.write(answer, false, cx, |_, _, _| {})
     }
 
     /// Send N comments: one prompt to the agent; the task's log gets a line.

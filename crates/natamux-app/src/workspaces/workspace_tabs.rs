@@ -40,7 +40,7 @@ impl WorkspaceView {
             .into_any_element()
     }
 
-    /// The commit box or the comment box has the focus.
+    /// The commit box, the comment box or the find bar of the diff has the focus.
     pub fn changes_editing(&self, window: &Window, cx: &App) -> bool {
         self.changes.read(cx).editing(window, cx)
     }

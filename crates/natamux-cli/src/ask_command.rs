@@ -6,12 +6,12 @@ use natamux_proto::events::notice_reason::{is_only_recorded, reason_text};
 use natamux_proto::tasks::question::subtask_of;
 use natamux_proto::terminals::query::encode;
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::command::{Command, Line, UsageError, usage};
 use crate::daemon::{DaemonClient, SendEventRequest, Transport};
 use crate::format::format_event_result;
-use crate::next_steps::REPLY_NEXT;
+use crate::next_steps::{PASSED_ON_NEXT, REPLY_NEXT};
 
 pub const ESCALATE_ALONE: &str = "--escalate needs --to parent; natamux ask already asks the owner";
 
@@ -41,7 +41,7 @@ pub(crate) fn ask_command(line: &Line) -> Result<Command, UsageError> {
 
 pub(crate) fn reply_command(line: &Line) -> Result<Command, UsageError> {
     let Some((question, words)) = line.words.split_first() else {
-        return usage("A question id is required: natamux reply T-0512/q3 \"<answer>\"");
+        return usage("A question id is required: natamux reply T-0512/q3 '<answer>'");
     };
     if subtask_of(question).is_none() {
         return usage(format!(
@@ -49,14 +49,19 @@ pub(crate) fn reply_command(line: &Line) -> Result<Command, UsageError> {
         ));
     }
     let answer = words.join(" ").trim().to_string();
-    if answer.is_empty() {
+    let to_owner = line.values.flag("to-owner");
+    if to_owner && !answer.is_empty() {
+        return usage("--to-owner passes the question on, so it takes no answer");
+    }
+    if !to_owner && answer.is_empty() {
         return usage(format!(
-            "An answer is required: natamux reply {question} \"<answer>\""
+            "An answer is required: natamux reply {question} '<the answer>', or --to-owner when \
+             only the owner can decide"
         ));
     }
     Ok(Command::Reply {
         question: question.clone(),
-        answer,
+        answer: (!to_owner).then_some(answer),
         json: line.json,
     })
 }
@@ -151,16 +156,11 @@ pub async fn ask_parent<T: Transport>(
     ))
 }
 
-#[derive(Serialize)]
-struct Reply<'a> {
-    question: &'a str,
-    answer: &'a str,
-}
-
 /// `natamux reply`: answers the question at the subtask's parent, from its agent or the owner.
+/// Without an answer, the question goes on to the owner.
 pub async fn reply<T: Transport>(
     question: &str,
-    answer: &str,
+    answer: Option<&str>,
     json: bool,
     client: &DaemonClient<T>,
 ) -> Result<String, String> {
@@ -172,18 +172,27 @@ pub async fn reply<T: Transport>(
         ));
     };
     let path = format!("/tasks/{}/answers", encode(&parent));
-    let request = Reply { question, answer };
+    let request = match answer {
+        Some(answer) => json!({ "question": question, "answer": answer }),
+        None => json!({ "question": question, "toOwner": true }),
+    };
     let body = client.call(Method::POST, &path, Some(&request)).await?;
     let mut body = body.unwrap_or(Value::Null);
-    let answered = body["answered"] == true;
+    let done = if body["answered"] == true {
+        Some((format!("Answered {question}."), REPLY_NEXT))
+    } else if body["toOwner"] == true {
+        Some((format!("{question} went to the owner."), PASSED_ON_NEXT))
+    } else {
+        None
+    };
     if json {
-        if let (true, Some(fields)) = (answered, body.as_object_mut()) {
-            fields.insert("next".into(), REPLY_NEXT.into());
+        if let (Some((_, next)), Some(fields)) = (done, body.as_object_mut()) {
+            fields.insert("next".into(), next.into());
         }
         return pretty(&body);
     }
-    if answered {
-        return Ok(format!("Answered {question}. {REPLY_NEXT}\n"));
+    if let Some((what, next)) = done {
+        return Ok(format!("{what} {next}\n"));
     }
     let by = if body["by"] == "parent" {
         "the parent"

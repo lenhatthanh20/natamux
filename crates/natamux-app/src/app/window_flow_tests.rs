@@ -17,6 +17,7 @@ use crate::app::fake_daemon;
 use crate::app::shortcuts;
 use crate::app::shots_files::doc_draft;
 use crate::app::source::Source;
+use crate::app::status_menu::Pick;
 use crate::app::test_driver::{press, text_of, type_text};
 use crate::app::test_views;
 use crate::app::view_rules::DetailsView;
@@ -290,4 +291,20 @@ fn the_task_list_shown_again_reveals_a_task_opened_while_it_was_hidden(cx: &mut 
     cx.run_until_parked();
     show(true, cx);
     assert_eq!(requests(cx), before.0 + 1);
+}
+
+/// Regression: a view that is no longer drawn but still held kept the focus, and a pick in the
+/// macOS menu bar item started there and reached no handler.
+#[gpui::test]
+fn a_menu_bar_pick_runs_when_the_focus_is_in_a_view_that_went(cx: &mut TestAppContext) {
+    let (root, _dashboard, cx) = root(cx);
+    let gone = cx.update(|_, cx| cx.focus_handle());
+    cx.update(|window, cx| window.focus(&gone, cx));
+    cx.run_until_parked();
+
+    root.update_in(cx, |root, window, cx| {
+        root.menu_pick(Pick::NewTask, window, cx)
+    });
+    cx.run_until_parked();
+    assert!(cx.update(|_, cx| DialogLayer::is_open(cx)));
 }

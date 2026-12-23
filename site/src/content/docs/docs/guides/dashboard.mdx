@@ -48,13 +48,14 @@ The **Files** view of the details panel lists the files and folders of the task'
 - The first row is the task's folder. Click it to fold the whole tree. Turn off **Show root folder** in **Settings → Editor** to list the files without it.
 - Click a folder, or press `Right` and `Left`, to open or close it. A folder is read when you open it.
 - A changed file has the same letter and color as in the [Changes tab](/docs/guides/changes-and-history/#changed-files). A folder with changes below has a dot.
+- Right-click a file, a folder, a tab or a row of the **Changes** list for **Reveal in Finder** (**Reveal in File Explorer** on Windows, **Open Containing Folder** on Linux). It selects the item in your file manager and does not open a file. It is off for a deleted file, and when the app uses a Natamux daemon on another machine.
 - Drag a file or folder onto a terminal of the same task to type its path there, such as `src/app.ts `. Natamux pastes it, so the agent gets it as one piece, and does not press Enter. A path with a space is quoted. This works where the details sit beside the terminal, in a wide window.
 - In the desktop app, you can also drag files or folders from Finder, Explorer or your Linux file manager onto any terminal. It types their full paths the same way.
 - Click a file, or press `Enter`, to open it in a tab of the workspace named after the file (in the desktop app, over the terminals). Edit it and press `Mod+S` or **Save**. **Revert** drops your changes and **Close the file** closes the tab.
 - In the desktop app, each file you open gets its own tab above the editor, in the order you opened them. Opening a file that is already open shows its tab. Click a tab to show its file; each file keeps its cursor and scroll. Tabs that do not fit wrap to the next row. Two files with the same name show their folder. A dot on a tab means an edit that is not saved.
 - The **x** on a tab or in the header closes that file and asks first when it has an edit that is not saved. `Mod+W` closes the shown file and keeps its edit. Closing the shown file shows the tab at its place. After the last one, the workspace goes back to the screen you used before.
 - An edit that is not saved stays when you switch tabs, files or tasks. The file shows **edited** in the list.
-- Right-click a tab for **Close**, **Close Others**, **Close to the Right**, **Copy Path** and **Copy Relative Path**. **Close Others** and **Close to the Right** leave a tab with an edit that is not saved open. `Ctrl+Tab` and `Ctrl+Shift+Tab` go to the next and the previous tab. `Mod+Shift+T` opens the file you closed last again.
+- Right-click a tab for **Close**, **Close Others**, **Close to the Right**, **Copy Path**, **Copy Relative Path** and **Reveal in Finder**. **Close Others** and **Close to the Right** leave a tab with an edit that is not saved open. `Ctrl+Tab` and `Ctrl+Shift+Tab` go to the next and the previous tab. `Mod+Shift+T` opens the file you closed last again.
 - `Mod+P` opens a file of the workspace by name: type some letters of the name, pick a row, press `Enter`. `name:120` or `name:120:5` also puts the cursor on that line and column. With nothing typed the list shows the open files and the ones you closed last. Files that git ignores are not listed. The letters can be word starts (`fpr` finds `file_picker_rules.rs`), several words in any order, or a pattern with `*` and `?`; `files/pick` matches folder and name.
 - `Mod+Shift+F` opens **Find in Files** and `Mod+Shift+H` opens **Replace in Files**. Type the text; the hits show grouped by file, with a preview of the file below. **Match case**, **Words** and **Regex** work as in the editor's Find. **File mask** takes patterns such as `*.php, !*Test.php`; **Directory** limits the search to a folder (also **Find in Folder…** in the right-click menu of a folder in the Files tab). `Enter` or a double click opens the hit in an editor tab. `Alt+↓` shows your last searches. Files that git ignores, binary files, files over 1 MB and files that are not UTF-8 are skipped. At most 1000 lines are listed; narrow the search when it says so.
 - In **Replace in Files**, type the new text (with **Regex** on, `$1` to `$9` work). **Preserve case** keeps an upper-case or capitalized match in that shape. Press `Delete` on a row to leave it out, **Replace** (`Mod+Shift+1`) for one row, **Replace All in File** on a file, or **Replace All** (`Mod+Alt+Enter`) after the confirm. A file you changed on disk since the search, or a file with unsaved edits in a tab (marked **Unsaved**), is skipped and the message says so. There is no undo; the Changes tab shows every changed line and can roll it back.
@@ -87,12 +88,12 @@ In the workspace list:
 - Right-click a project, press `Shift+F10`, or click **...** next to it for **Start a task**, **Settings**, **Rename…**, **Blur names**, **Move up**, **Move down**, **Remove finished workspaces** and **Remove project**.
 - **Rename…** changes the name Natamux shows for the project. The folder on disk, the tasks and the existing branches keep their names. A new task branch uses the new name where the branch pattern has `{project}`.
 - To change the order of the projects, drag a project onto another one: drop it on the upper half to put it above, on the lower half to put it below. **Move up** and **Move down** in its menu do the same one step at a time. The order is saved and is the same everywhere projects are listed.
-- To hide a project while you share your screen, click the eye next to it (**Blur names**). The names of the project, its tasks, subtasks, agents and finished workspaces blur, also in **Pinned**. The state of each task stays visible. Click the eye again (**Show names**) to see them. Natamux remembers the choice.
-- Finished workspaces (done or cancelled) are folded under "N finished". To clear them, click **Remove finished workspaces** on that row, or choose it in the menu of the project. Natamux asks first and lists the tasks. When a workspace has files that are not committed, the confirm names it and reads **Remove anyway**: those files are lost. It removes the workspaces one after the other. Pinned workspaces, other projects and workspaces that the filter hides are not touched. One message reports the result. The tasks stay, and a branch with commits that are not merged stays.
+- To hide a project while you share your screen, click the eye next to it (**Blur names**). The names of the project, its tasks, subtasks, agents and finished workspaces blur, also in **Pinned**. The state of each task stays visible. Click the eye again (**Show names**) to see them. The **Activity** list of a task in such a project also leaves out the last line its agent wrote. Natamux remembers the choice.
+- Finished workspaces (done or cancelled) are folded under "N finished". To clear them, click **Remove finished workspaces** on that row, or choose it in the menu of the project. Natamux asks first and lists the tasks. When a workspace has files that are not committed, the confirm names it and reads **Remove anyway**: those files are lost. It also names files that git ignores, such as `.env`, which go with the worktrees. It removes the workspaces one after the other. Pinned workspaces, other projects and workspaces that the filter hides are not touched. One message reports the result. The tasks stay, and a branch with commits that are not merged stays.
 - Only the open workspace shows the work under it: one row per terminal, then its open subtasks. A folded task still shows its subtasks that wait on you, failed or are blocked. Click a task, or press `Right` on it, to open it; the task that was open before folds. A terminal row shows the state, the agent's icon, the stage (or **Terminal 2** for an agent you started yourself), what the agent does and the terminal (**T1**). A terminal with no agent shows a terminal icon and its program, such as **zsh**. Click a terminal row to open the task's terminal on it. While a subtask is open, its parent stays open too. Natamux reads the terminals of tasks that work or wait, and of the open workspace.
 - In the desktop app, opening a task card keeps its title, state icon, and age at the same size and position. The title can use a second line when the card is open.
 - Double-click a title, or press `F2`, to rename it.
-- Right-click a row, or press `Shift+F10`, for **View changes**, **Rename**, **Add subtask…**, **Pin to the top**, **Copy branch name**, **Copy folder path**, **Cancel task**, **Remove workspace** and **Delete task**. **Add subtask…** asks for a title and adds a draft subtask of the task; a subtask has no such item. **Cancel task** shows while the task is not done or cancelled; it asks first, then stops the agent and its terminals and marks the task cancelled. The commits, the branch and the workspace stay. **Remove workspace** deletes the worktree and keeps the task. **Delete task** deletes the task, its notes and its history, and the worktree and the branch when there are any, also commits that are not merged. Both ask first. For **Remove workspace**, when the worktree has changes that are not committed, the app lists them first and offers **Remove anyway**, which discards them. **Delete task** always discards them: its confirm warns that they are lost, and names how many there are once the app has read them. Its button works at once. A confirmed **Delete task** takes the task out of every view at once; the delete itself runs in the background, one task after the other, and the footer shows **Removing worktree** while a worktree goes. When a delete fails, the task comes back and a message says why. Pinned workspaces move to a **Pinned** section at the top.
+- Right-click a row, or press `Shift+F10`, for **View changes**, **Rename**, **Add subtask…**, **Pin to the top**, **Copy branch name**, **Copy folder path**, **Reveal in Finder**, **Cancel task**, **Remove workspace** and **Delete task**. **Add subtask…** asks for a title and adds a draft subtask of the task; a subtask has no such item. **Cancel task** shows while the task is not done or cancelled; it asks first, then stops the agent and its terminals and marks the task cancelled. The commits, the branch and the workspace stay. Open subtasks of the task [keep working](/docs/guides/delegation/#steer-a-subtask), and the confirm names them. **Remove workspace** deletes the worktree and keeps the task. **Delete task** deletes the task, its notes and its history, and the worktree and the branch when there are any, also commits that are not merged. Both ask first. For **Remove workspace**, when the worktree has changes that are not committed, the app lists them first and offers **Remove anyway**, which discards them. **Delete task** always discards them: its confirm warns that they are lost, and names how many there are once the app has read them. Its button works at once. A confirmed **Delete task** takes the task out of every view at once; the delete itself runs in the background, one task after the other, and the footer shows **Removing worktree** while a worktree goes. When a delete fails, the task comes back and a message says why. Pinned workspaces move to a **Pinned** section at the top.
 - Press `Delete` on a row to remove the workspace. Natamux asks first, as described in [When a task is finished](#when-a-task-is-finished).
 - A task that finishes while it is open keeps its row in place. It moves under "N finished" when you open another task.
 
@@ -104,6 +105,7 @@ When a task is done or cancelled, Natamux says so once with a message. When the 
 - The **Terminal** tab (in the desktop app, the main area) shows the wrap-up instead of the terminals; once you open a terminal there, **Back to wrap-up** in a terminal's header goes back to it. It lists the changes, the push, the pull request and the branch, each with a mark and a button when there is something to do. Under **Terminals** are the terminals that still run and the terminals the task ended, with their agent and stage, and **Show last screen**. **Reopen agent** starts the task's agent again in Terminal 1, on its last conversation; the task keeps its state. It is not there while an agent runs in Terminal 1.
 - **Remove workspace** asks first. The dialog lists what goes and what stays:
   - The dialog lists files that are not committed and offers **View changes** and **Commit…**. **Remove anyway** discards them and removes the workspace.
+  - It names up to five files that git ignores, such as an edited `.env` or a local database, because they go with the folder. Build folders such as `node_modules` are left out. Folders in `.natamux-task/`, such as screenshots of an agent, are named too: Natamux keeps no copy of them. "Could not check for files that git ignores." means that the read failed or took more than 5 seconds.
   - It names a program that still runs, such as `node` in Terminal 7, and the button then reads **Stop it and remove**.
   - **Also delete the branch** is on when the branch is merged. A branch with commits that are not merged always stays. A branch that GitHub merged with a squash goes too, once origin has all of its commits.
   - The task, its notes, docs and history stay.
@@ -124,6 +126,8 @@ Pick a view with the **Layout** switch above the list.
 <Figure src="/screens/native/progress" width={1600} height={900} alt="The native Progress layout with one row per task and columns for Context, Spec, Reproduce the bug, Plan, Test spec, Implement, Review and Manual review. State markers and the next action appear in each row." caption="The native Progress layout shows each task against its stages, with the next action on the right." />
 
 The table columns are Id, Task, State, Agent, Branch, Changes, PR, Cost and Last activity. A narrow window shows fewer columns. Below 560 px wide each task is a card. Changes and PR appear only when some task has a value. **Cost** shows only in a wide window, and only when some task has usage. It is the estimated cost of the task; hover it for the tokens. Click the header to sort; tasks with no price come last.
+
+Chips after the title say what a task waits for and which task it is part of. When the Task column is narrow, the title and **part of** are shortened before **waits for**. Hover a shortened chip for its full text.
 
 The default order puts what needs you first: Needs input, In review, Failed, Blocked, Running, Idle, Ready, Draft, Done, Cancelled.
 
@@ -215,7 +219,7 @@ The palette also changes the view (**All tasks**, **Agents**, table, board, prog
 | State | Icon | Meaning |
 |---|---|---|
 | Draft | Dashed ring | A task in the backlog. |
-| Ready | Ring | Marked ready to start. |
+| Ready | Ring | Marked ready to start. With a [limit on the agents at work](/docs/reference/configuration/#agents), a held task says **Waits for a free agent slot** and starts by itself. |
 | Running | Full disk that blinks | An agent works on it. |
 | Running, but quiet | Half disk in amber | It runs, but the agent has been silent for 10 minutes. |
 | Idle | Speech bubble, grey | The agent ended its turn without a question and without `natamux done`. It does not need you. |
@@ -231,6 +235,8 @@ See [Status icons](/docs/guides/status-icons/) for every icon and what to do abo
 ## Needs you
 
 A task needs you when it is in Needs input, In review, Failed or Blocked state, or when it is running but has shown no sign of life for 10 minutes (it shows as quiet).
+
+A task with an open pull request also needs you when a check fails, the pull request conflicts with its base branch, or a reviewer asked for changes. This counts only while no agent is at work on the task: at **Release**, in the Idle or In review state, when the task is done, or when it is ready and has no agent (**No agent, a plain terminal**). While an agent works, or the next stage is about to start, only the pull request text shows the problem. The row in the sidebar says **Checks fail**, **Conflicts** or **Changes requested** in place of the age. The task stays in the list until the pull request is fixed, merged or closed. The phone page does not list it for this reason.
 
 - In the status bar, a count ("2 need you" in its tooltip) shows them. Click it to open a palette of those tasks, tasks without a workspace too. It ignores the filter.
 - In the sidebar, a task that waits on you, failed or is blocked is a tinted card with the agent's question. See [Sidebar](#sidebar).
@@ -253,17 +259,50 @@ When a task starts to wait for you, or is done, while the app is not in front, m
 
 - The title is the task title.
 - The first line says what happened, at which stage, and in which terminal: **Needs your input at Spec · Terminal 5**, **Spec waits for your approval**, **Failed at Build**, **Blocked at Plan** or **Done**.
+- For a pull request, the first line names what is wrong: **Pull request #12: checks fail, conflicts**. It comes once per commit, so a check that you run again does not notify twice.
 - The second line is the task id and its project, such as `T-0003 · storefront`.
 
 To get them also while you use the app, even for the task you have open, turn on **Always notify** in **Settings → General**.
 
 When stages run side by side, each terminal that starts to wait rings, also when the task already waits in another terminal.
 
+A subtask that is done does not notify while the agent of its parent task is at work, has ended its turn, or waits for your input: [that agent hears of it](/docs/guides/delegation/#what-the-parent-hears). A subtask that waits for you, fails or ends its turn notifies as any task does.
+
 An agent that ends its turn with a report, not a question, also notifies: **Finished its turn at Implement**. The task stays idle, not red, but the Dock counts it until you open the task, so a report you missed still shows. An agent whose turn ends on a question, or that runs `natamux ask`, keeps the task waiting for you until you answer.
 
 Click it to bring the app forward and open the task on the terminal it names. A newer notification of the same terminal replaces the older one.
 
 The app icon in the Dock shows how many tasks need you, plus idle tasks whose finished turn you have not opened yet, also with **Notify me** off. **(N) Natamux** in the window title counts only the tasks that need you. The count goes away when nothing waits.
+
+### Run your own command
+
+To hear of a task away from the computer, let Natamux run a command of yours, such as a script that sends a message to your phone. Type it in **Settings → General → Run a command when a task needs you**. It saves when you press Enter or leave the field. **Test** runs it now with a made-up task and says whether it worked.
+
+The command runs each time a task starts to wait for you, an agent ends its turn, a task is done, or a pull request needs you. It does not run for a done subtask that does not notify. It also runs while you use the app and with **Notify me** off. Background results count only with **Notify when a background result arrives** on. It reads one line of JSON on stdin:
+
+```json
+{"task":"T-42","state":"needs-input","stage":"spec","reason":"Needs your input at Spec"}
+```
+
+| Field | Value |
+|---|---|
+| `task` | The task id |
+| `state` | `needs-input`, `review`, `failed`, `blocked`, `idle` (the agent ended its turn) or `done`. For a background result or a pull request, the state the task has, such as `ready` |
+| `stage` | The stage id, or `null` when no stage is named, as for a done task or a pull request |
+| `reason` | What happened, in the words of the notification |
+
+An example for macOS and Linux that sends the line to a topic on [ntfy](https://ntfy.sh). Anyone who knows the topic name can read it, so pick one that is hard to guess. Save it as `~/bin/needs-me.sh`, run `chmod +x ~/bin/needs-me.sh`, and type `~/bin/needs-me.sh` in the field:
+
+```sh
+#!/bin/sh
+curl -fsS --data-binary @- https://ntfy.sh/your-topic
+```
+
+- The task title is not in the JSON. What your command sends leaves your machine, so the title leaves only when your script looks it up and sends it.
+- It runs with `sh` (`cmd.exe` on Windows), in your home folder, with the `PATH` of your login shell (on Windows, the one the app has). After 10 seconds Natamux stops it.
+- It only observes: its output and exit code change nothing in a task. The reason of a failed run goes to `logs/app.log`.
+- The command is a setting of the app on this computer. Natamux never reads it from a repository. It is kept as plain text, so put a password in the script, not in the field.
+- In Strict mode it does not run.
 
 ## Repositories
 
@@ -292,14 +331,14 @@ Run **Import GitHub issues** in the command palette to turn open GitHub issues i
 
 **Settings** gathers the app-wide settings in one dialog. Open it with **Settings…** in the Account menu or `Mod+,`. Changes apply at once.
 
-- **General**: **Notify me**, **Always notify** and other notification switches, and **Updates** (the running version and **Check for updates automatically**, the same as the tick in the app menu). See [Desktop app](/docs/guides/desktop-app/#menu).
+- **General**: **Notify me**, **Always notify** and other notification switches, [a command of your own](#run-your-own-command), **Keep the Mac awake** (macOS), and **Updates** (the running version and **Check for updates automatically**, the same as the tick in the app menu). See [Desktop app](/docs/guides/desktop-app/#menu) and [Keep the Mac awake](/docs/guides/desktop-app/#keep-the-mac-awake).
 - **Appearance**: **Theme**, **UI size** and **Terminal font**, the same as in the Account menu, and **Task ids in the sidebar**. **Light theme** and **Dark theme** pick the theme of each look, and **Theme** picks which look shows:
 
   | Look | Themes |
   |---|---|
   | Light | Natamux Light (default), Ayu Light, Catppuccin Latte, GitHub Light, Gruvbox Light, Rosé Pine Dawn, Solarized Light |
   | Dark | Natamux Dark (default), Ayu Dark, Catppuccin Mocha, Dracula, GitHub Dark, Gruvbox Dark, Nord, Rosé Pine, Solarized Dark, Tokyo Night |
-- **Editor**, **Agents** and **Security**: the editor font and file types, custom agents, and the security mode.
+- **Editor**, **Agents** and **Security**: the editor font and file types, custom agents, and the security mode with [**Remove workspaces of merged tasks**](/docs/concepts/workspaces/#remove-the-workspaces-of-merged-tasks-by-age).
 - **Projects**: a **Settings** button per project opens its [Project settings](#project-settings).
 
 ## Account menu

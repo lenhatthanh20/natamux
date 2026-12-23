@@ -38,7 +38,8 @@ pub(super) struct Inner {
     pub(super) output_seen: Mutex<HashMap<String, bool>>,
     pub(super) next_attach: AtomicU64,
     /// Held while a shell starts, so two attaches at once start one shell, and the limit holds.
-    pub(super) starting: Mutex<()>,
+    /// It has the tasks that start none (`refuse_starts`).
+    pub(super) starting: Mutex<HashSet<String>>,
     /// The size a client claimed last, for any shell. A shell that starts with nobody looking
     /// takes it, so its first viewer does not resize it (T-0403).
     pub(super) claimed_size: Mutex<Option<Size>>,
@@ -231,9 +232,10 @@ impl Inner {
         if let Some(session) = self.get(task_id, terminal) {
             return Ok((session, false));
         }
-        let _starting = lock(&self.starting);
+        let refused = lock(&self.starting);
         match self.get(task_id, terminal) {
             Some(session) => Ok((session, false)),
+            None if refused.contains(task_id) => Err(TerminalError::Removing(task_id.into())),
             None => self
                 .start(task_id, terminal, size)
                 .map(|session| (session, true)),

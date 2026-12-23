@@ -7,8 +7,9 @@ use serde_json::{Map, Value, json};
 
 use super::fields;
 use super::{
-    BACKGROUND, HookResult, NormalizedHook, PROMPT_HEAD_KEY, SUMMARY_LENGTH, Signal, WAKE_KEY,
-    input_runs_ask, question_of, shorten, slice_utf16,
+    BACKGROUND, HookResult, LAST_MESSAGE_KEY, NormalizedHook, PROMPT_HEAD_KEY, RUNNING_KEY,
+    SUBAGENT_END, SUMMARY_LENGTH, Signal, WAKE_KEY, input_runs_ask, last_line, question_of,
+    shorten, slice_utf16,
 };
 
 const MAX_MESSAGE_LENGTH: usize = 500;
@@ -34,6 +35,8 @@ struct Input {
     event: String,
     cwd: Option<String>,
     session_id: Option<String>,
+    /// The subagent the hook fired in. Claude Code sends none for the main thread.
+    agent_id: Option<String>,
     transcript_path: Option<String>,
     notification_type: Option<String>,
     message: Option<String>,
@@ -53,6 +56,12 @@ fn read(map: &Map<String, Value>, issues: &mut Issues) -> Input {
         event: fields::event_name(map, "hook_event_name", issues),
         cwd: fields::text(map, "cwd", issues),
         session_id: fields::text(map, "session_id", issues),
+        // Read leniently: without it the hook still counts, as one of an unknown agent.
+        agent_id: map
+            .get("agent_id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string),
         transcript_path: fields::text(map, "transcript_path", issues),
         notification_type: fields::text(map, "notification_type", issues),
         message: fields::text(map, "message", issues),
@@ -99,6 +108,12 @@ fn task_text(entry: &Value) -> Option<String> {
         Some(what) => Some(format!("{name}: {what}")),
         None => Some(name.to_string()),
     }
+}
+
+/// The id of a task that still runs.
+fn running_id(entry: &Value) -> Option<String> {
+    task_text(entry)?;
+    entry.get("id")?.as_str().map(str::to_string)
 }
 
 /// The prompt of a cron, else its schedule; empty when it has neither.
@@ -205,7 +220,7 @@ fn signal(input: &Input, waiting: bool) -> Option<Signal> {
         "PreToolUse" if input.tool_name.as_deref() == Some("AskUserQuestion") => {
             Some(Signal::Asking)
         }
-        "PreToolUse" | "PostToolUse" => Some(Signal::Activity),
+        "PreToolUse" | "PostToolUse" | "PostToolUseFailure" => Some(Signal::Activity),
         "PermissionRequest" => Some(Signal::Asking),
         "Notification" => input
             .notification_type
@@ -215,8 +230,11 @@ fn signal(input: &Input, waiting: bool) -> Option<Signal> {
         // A question waits for the user even while background work runs on (T-0390).
         "Stop" if question(input).is_some() => Some(Signal::TurnAsked),
         "Stop" if waiting => Some(Signal::TurnPaused),
-        "Stop" => Some(Signal::TurnEnded),
+        // Esc ends the turn too, also at a permission prompt; no `Stop` follows.
+        "Stop" | "Interrupt" => Some(Signal::TurnEnded),
         "StopFailure" => Some(Signal::Failed),
+        // One with no id does not say whose wait may end.
+        SUBAGENT_END if input.agent_id.is_some() => Some(Signal::Activity),
         _ => None,
     }
 }
@@ -226,6 +244,9 @@ fn details(input: &Input, work: &Background) -> Map<String, Value> {
     details.insert("hook".into(), json!(input.event));
     if let Some(id) = &input.session_id {
         details.insert("sessionId".into(), json!(id));
+    }
+    if let Some(id) = &input.agent_id {
+        details.insert("agentId".into(), json!(id));
     }
     if let Some(kind) = &input.notification_type {
         details.insert("notificationType".into(), json!(kind));
@@ -251,6 +272,12 @@ fn details(input: &Input, work: &Background) -> Map<String, Value> {
     if !work.scheduled.is_empty() {
         details.insert("scheduled".into(), capped(&work.scheduled));
     }
+    if input.event == "Stop" {
+        let running = entries(input.background_tasks.as_ref(), running_id);
+        if !running.is_empty() {
+            details.insert(RUNNING_KEY.into(), json!(running));
+        }
+    }
     if input.event == "UserPromptSubmit"
         && let Some(prompt) = input.prompt.as_deref()
     {
@@ -274,7 +301,8 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
     };
     let input = read(map, &mut issues);
     let input = issues.into_result(Some(input))?;
-    if input.event == "PostToolUse" && input_runs_ask(input.tool_input.as_ref()) {
+    let after_tool = matches!(input.event.as_str(), "PostToolUse" | "PostToolUseFailure");
+    if after_tool && input_runs_ask(input.tool_input.as_ref()) {
         return Ok(None);
     }
     let work = background_work(&input);
@@ -293,9 +321,15 @@ pub fn normalize(raw: &Value, _home: &Path) -> HookResult {
         _ if !waiting_for.is_empty() => Some(waiting_summary(waiting_for)),
         _ => None,
     };
+    let mut details = details(&input, &work);
+    if signal == Signal::TurnEnded
+        && let Some(line) = input.last_assistant_message.as_deref().and_then(last_line)
+    {
+        details.insert(LAST_MESSAGE_KEY.into(), json!(line));
+    }
     Ok(Some(NormalizedHook {
         signal,
-        details: details(&input, &work),
+        details,
         cwd: input.cwd,
         summary,
         tool: input.tool_name,

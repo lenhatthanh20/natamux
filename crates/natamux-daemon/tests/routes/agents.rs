@@ -7,6 +7,7 @@ use natamux_proto::terminals::ended::EndedShell;
 use serde_json::json;
 
 use crate::git_repo::git_daemon;
+use crate::mobile::{pair, turn_on};
 use crate::server::{TOKEN, TestDaemon, bare, daemon, eventually};
 
 const REOPEN: &str = "/tasks/T-0001/agent/reopen";
@@ -124,6 +125,43 @@ async fn sends_a_review_comment_to_the_agent_in_the_first_terminal() {
     assert_eq!(last["payload"]["text"], "Rename the function");
 }
 
+async fn claude_hook(d: &TestDaemon, name: &str) {
+    let headers = [("x-natamux-task", "T-0001"), ("x-natamux-terminal", "1")];
+    let body = json!({ "hook_event_name": name });
+    let (status, _) = d
+        .hook("claude-code", "", &headers, Some(TOKEN), &body)
+        .await;
+    assert_eq!(status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn keeps_a_review_comment_out_of_a_permission_menu_that_a_phone_reply_answers() {
+    let d = daemon("comment-dialog", true).await;
+    let phone = turn_on(&d).await;
+    let (cookie, _) = pair(&d, &phone).await;
+    let mut socket = d.open("cols=80&rows=24").await;
+    socket.until(|socket| socket.replayed()).await;
+    d.ptys()[0].set_program("node");
+    claude_hook(&d, "PermissionRequest").await;
+
+    let (status, body) = message(&d, "Rename the function").await;
+
+    assert_eq!(status, 409, "{body}");
+    let why = body["message"].as_str().unwrap();
+    assert!(why.contains("waits on a dialog"), "{why}");
+    assert!(d.ptys()[0].written().is_empty());
+
+    let reply = json!({ "text": "1" });
+    let replied = phone.post("/tasks/T-0001/reply", &cookie, &reply).await;
+    assert_eq!(replied.status, 200);
+    let pty = d.ptys()[0].clone();
+    eventually(|| pty.written() == ["\x1b[200~1\x1b[201~", "\r"]).await;
+
+    claude_hook(&d, "PostToolUse").await;
+    let (status, body) = message(&d, "Rename the function").await;
+    assert_eq!(status, 200, "{body}");
+}
+
 async fn with_workspace(name: &str) -> TestDaemon {
     let d = bare(name).await;
     d.make_task("Fix the bug").await;
@@ -170,6 +208,26 @@ async fn answers_404_for_an_agent_it_cannot_start_and_makes_a_missing_workspace(
     if cfg!(unix) {
         assert!(d.ptys()[0].written().join("").contains("agent-launch-"));
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn starts_the_agent_of_the_task_when_the_body_names_none() {
+    let d = bare("start-own").await;
+    let body = json!({ "title": "Fix the bug", "agent": "codex" });
+    d.send(Method::POST, "/tasks", Some(TOKEN), &body).await;
+    d.give_workspace("T-0001");
+
+    for wrong in [json!({ "agent": "" }), json!({ "stage": 3 })] {
+        let (status, answer) = start(&d, wrong).await;
+        assert_eq!(status, 400, "{answer}");
+    }
+    assert!(d.ptys().is_empty());
+
+    let (status, answer) = start(&d, json!({})).await;
+
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["task"]["agent"], "codex");
+    assert_eq!(d.ptys().len(), 1);
 }
 
 // T-0001 is done; Claude Code ended in Terminal 1 on session s-1.

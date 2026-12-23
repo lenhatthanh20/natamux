@@ -244,7 +244,7 @@ fn a_refused_start_answers_409_until_the_worktree_is_approved() {
     let fake = FakeDaemon::default();
     fake.refuse_start("T-0143");
     let input = StartAgentInput {
-        agent: "codex".into(),
+        agent: Some("codex".into()),
         ..StartAgentInput::default()
     };
     let error = fake.start_agent("T-0143", input.clone()).unwrap_err();

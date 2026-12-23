@@ -69,7 +69,9 @@ Natamux uses the model each agent picks. Set it in one of these places:
 | `NATAMUX_<AGENT>_ARGS` | Every agent Natamux starts | `NATAMUX_CLAUDE_ARGS="--model opus"`. See [Environment variables](/docs/reference/environment-variables/). |
 | The stage's `args` | One `agent` or `testing` stage | `{ "id": "test-spec", …, "agent": "codex", "args": "--model gpt-5" }`, or **Agent** and **Arguments** in the stage settings |
 
-A stage with its own agent or arguments runs in a terminal of its own: Terminal 6 plus the place of the stage among all stages of the task, counted from 0. The first stage would get Terminal 6, the fourth Terminal 9, whether or not the stages before it have an agent of their own. So no two stages share a terminal, and the numbers can have gaps. Natamux closes no agent while the task runs, unless a stage asks for it (see [End a stage's terminal](#end-a-stages-terminal)), so Terminal 1 keeps the task's agent and its session. When such a stage runs again, for example after a send back, its prompt goes into the agent in its terminal, which still has the context of the last round. All terminals of a task close when the task is done or cancelled.
+One task can also have a model of its own: `natamux task create "…" --model opus`. It goes to the task's agent. A stage with another agent, or whose `args` name a model, keeps its own, and the command names those stages.
+
+A stage with its own agent or arguments runs in a terminal of its own: Terminal 6 plus the place of the stage among all stages of the task, counted from 0. The first stage would get Terminal 6, the fourth Terminal 9, whether or not the stages before it have an agent of their own. So no two stages share a terminal, and the numbers can have gaps. Natamux closes no agent while the task runs, unless a stage asks for it or another agent takes over (see [End a stage's terminal](#end-a-stages-terminal)), so Terminal 1 keeps the task's agent and its session. When such a stage runs again, for example after a send back, its prompt goes into the agent in its terminal, which still has the context of the last round. All terminals of a task close when the task is done or cancelled.
 
 A stage keeps the terminal it started in until it starts again. A settings change, such as a new `agent`, `args` or `ownShell`, applies at the stage's next start, never under an agent that runs. A stage that needs another kind of terminal then moves to the terminal the settings give: it gained or lost its own agent, or `ownShell` was turned on or off. A lane of a group keeps its terminal.
 
@@ -155,6 +157,7 @@ The **Docs** tab of a workspace (key `4`) lists the stage files of the task, suc
 - Other text files, such as `.txt` or `.json`, show as raw text. An image (png, jpg, gif, webp) shows as a picture. A file that is not text shows a short note instead.
 - An HTML file shows its source. Click **Open in browser** to see it as a page in your default browser. The button shows while the task has a workspace.
 - Click **Edit** to change a file, then **Save**. If the file changed after you began, Natamux asks before it replaces the new text. Your unsaved edit stays when you switch to another file or tab.
+- In **Source**, select lines and press `Mod+Shift+A`, or click **Comment**, to comment on them for the agent. See [Send back with comments](#send-back-with-comments).
 - A task with no stage file shows **Write context.md** to start the first one.
 - **Attachments** lists the files attached to the task. An image opens in the tab; any other file downloads.
 - HTML in a file is not shown. Images are not loaded; the alt text shows instead. Only `http`, `https` and `mailto` links open, in your browser. Other links show as plain text.
@@ -184,7 +187,7 @@ natamux done --task T-0001 --stage implement
 
 Use `--stage` only when two stages run side by side and Natamux cannot tell which one you mean.
 
-`natamux done` in the terminal of a stage that does not run now is refused, for example from Review after it sent the task back. Implement stays running until its own agent reports. Every stage prompt ends with the line `When you are done, run natamux done --summary "<what you did, found and left, in 3 sentences>", unless the steps above say not to.`
+`natamux done` in the terminal of a stage that does not run now is refused, for example from Review after it sent the task back. Implement stays running until its own agent reports. Every stage prompt ends with the line `When you are done, run natamux done --summary '<what you did, found and left, in 3 sentences>', unless the steps above say not to.`
 
 The turn end that follows `natamux done` does not count as "stopped early".
 
@@ -199,7 +202,7 @@ The turn end that follows `natamux done` does not count as "stopped early".
 | Mark as done | **Mark as done** | `natamux done --task T-0001` |
 | Pass or fail | | `natamux stage pass T-0001`, `natamux stage fail T-0001` |
 
-The buttons are in the stage card in the **Progress** view of the details, beside the workspace, so you can approve while you read the diff. When the stage waits for you, the card also says why, with **Answer in terminal** and **Resume**. With the details closed, click the state of the task in the workspace header (**In review**, **Needs input** or **Failed**) to open them at the current stage. On a phone, a banner under the header shows **Ready for review** with **Approve** and **Send back**.
+The buttons are in the stage card in the **Progress** view of the details, beside the workspace, so you can approve while you read the diff. When the stage waits for you, the card also says why, with **Answer in terminal** and **Resume**. To give the stage to another agent, pick it next to **Start agent**: it takes the place of the agent before it, also of the stage's own `agent`, and starts without the stage's `args`. The next time the stage starts, it uses its own agent again. A stage that failed at a plan limit can [resume after the reset](/docs/concepts/agents-and-hooks/#resume-after-a-plan-limit). With the details closed, click the state of the task in the workspace header (**In review**, **Needs input** or **Failed**) to open them at the current stage. On a phone, a banner under the header shows **Ready for review** with **Approve** and **Send back**.
 
 Add `--stage <id>` when two stages run side by side.
 
@@ -268,10 +271,10 @@ A stage that only writes a report can run in its own terminal with a new session
 Turn on **End the agent when done** in the stage settings (`"endShell": true`) to free the memory of a stage once it is done. It is off by default, and only for context, agent and testing stages outside Terminal 1.
 
 - Done means the stage passed, was approved or was skipped, or sent the task back to an earlier stage. A stage that waits for your approval keeps its terminal until you approve.
-- Without the setting, Natamux does not close the stage's terminal while the task runs.
+- Without the setting, Natamux does not close the stage's terminal while the task runs. Only another agent that takes over a stage ends the agent there, with text you did not send, and starts in the same terminal.
 - Natamux ends the agent or command in the stage's terminal and closes the terminal. Other terminals go on.
 - When the stage's own agent ends the stage (`natamux done`, or `natamux stage back`), Natamux waits until that agent ends its turn, at most 60 seconds, so its last command is not cut off. A next stage in the same terminal does not wait.
-- Terminal 1 is never closed, because it keeps the task's agent and its session. A stage there shows "This stage runs in Terminal 1, which cannot be closed." in place of the checkbox, and `"endShell": true` on it is ignored.
+- The setting never closes Terminal 1, because it keeps the task's agent and its session. A stage there shows "This stage runs in Terminal 1, which cannot be closed." in place of the checkbox, and `"endShell": true` on it is ignored.
 - A next stage in the same terminal starts a new agent with a new session and the full stage prompt.
 - A send back to the stage starts a new agent in its terminal.
 - The last stage is left to the end of the task, which keeps the last screen of each terminal. A terminal closed earlier keeps no screen.
@@ -433,6 +436,25 @@ The branch says which path it took (**Took Small change** in the dashboard, **Ta
 - A send back to a stage before the branch clears the choice. The conditions are checked again when the task gets to the branch.
 
 A task keeps the paths it was made with. If you change the branch later, a path the task does not have is passed over.
+
+#### Send back with comments
+
+You can comment on `spec.md`, `plan.md` or any other text file of the task, and send all comments back at once.
+
+1. In **Docs**, open the file. For Markdown, click **Source**.
+2. Select the lines, or put the cursor on a line, and press `Mod+Shift+A`.
+3. Write what should change, and press `Mod+Enter`. The comment is a **draft**: it shows in the **Comments** list under the file, and the agent does not get it yet. Add as many as you want, in any files.
+4. Click **Send back with N comments**. Pick the stage to go back to, add a reason if you want, and press `Mod+Enter`.
+
+Natamux writes the comments to `.natamux-task/review-comments.md`, and the prompt of the stage asks its agent to read that file. This works in any terminal the stage uses. The drafts become **sent** only when the send back is accepted.
+
+- The drafts on your [code changes](/docs/guides/changes-and-history/#comment-for-the-agent) go along too. The Docs list shows them, so the number on the button is always what is sent.
+- **Send back** in the stage card does the same while there are drafts.
+- A comment you did not add yet stays in the box when you look at another task, until you quit Natamux.
+- While the box holds a change to a draft that you did not save, **Send back with N comments** is off: save or cancel the comment first. When the draft is sent another way meanwhile, your text stays in the box as a new comment.
+- **Edit** on another draft does not replace a text that you did not save.
+- Only a stage with an agent prompt of its own (kind `agent`) reads comments. If you pick another stage, such as Context or Testing, the drafts stay drafts.
+- After the agent rewrites a file, many comments can show **outdated**: the lines they were on are gone. Click **Resolve** when a comment is done.
 
 ## Testing with a command
 

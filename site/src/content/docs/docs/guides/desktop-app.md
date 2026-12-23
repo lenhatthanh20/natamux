@@ -31,11 +31,22 @@ The app also has View, Task and Tools menus. Links to release pages open in your
 
 ## Notifications and the Dock
 
-The Dock icon shows how many tasks need you, plus idle tasks whose finished turn you have not opened. **Notify me** is on by default; allow notifications when macOS asks to see the count. If it still does not show, turn on **Badge application icon** in System Settings → Notifications → Natamux. With **Notify me** on, a task that needs you or is done while the app is in the back shows a macOS notification with a sound. See [Notifications in the desktop app](/docs/guides/dashboard/#notifications).
+The Dock icon shows how many tasks need you, plus idle tasks whose finished turn you have not opened. **Notify me** is on by default; allow notifications when macOS asks to see the count. If it still does not show, turn on **Badge application icon** in System Settings → Notifications → Natamux. With **Notify me** on, a task that needs you or is done while the app is in the back shows a macOS notification with a sound. See [Notifications in the desktop app](/docs/guides/dashboard/#notifications). To hear of a task away from the computer, [run your own command](/docs/guides/dashboard/#run-your-own-command).
 
 ## Menu bar
 
 On macOS the Natamux mark sits in the menu bar at the top right of the screen. Click it for a short version of the sidebar: the tasks that need you, the running ones and the ones with results you have not opened, up to 8 per group. Click a task to bring the window forward on it. The menu also has Open Natamux, New Task…, Settings… and Quit Natamux. To hide the mark, turn off **Show in menu bar** in Settings → General.
+
+## Keep the Mac awake
+
+A Mac that goes to sleep stops every agent, and the phone page does not answer. So on macOS the app holds off idle sleep:
+
+- while an agent works. An agent with no sign of life for 2 hours no longer counts;
+- while the [phone page](/docs/guides/phone/) is on and a task with a workspace needs you.
+
+The screen can still turn off. It works on battery too, so a long run uses the battery. It cannot stop the sleep of a closed lid: on battery a closed Mac always sleeps, and on power it sleeps when no external display is connected.
+
+It is on by default. To turn it off, use **Keep the Mac awake** in Settings → General. The Mac can sleep again when you quit Natamux.
 
 ## Full Disk Access on macOS
 
@@ -75,7 +86,7 @@ The app updates itself, the way other desktop apps do. It looks for a new versio
 2. The app checks the signed release and downloads the right file for an install it can update itself. The status bar shows what it does: **Checking for updates…** (for a check you asked for), then **Downloading 1.0.6 · 42 MB**. **Check for Updates…** is off while a check or download runs.
 3. It checks the signature of `SHA256SUMS.txt` of the release, then the download against `SHA256SUMS.txt`. On macOS it also runs `codesign --verify --deep --strict`, which checks that the code signature is intact, not who signed it; the signature of `SHA256SUMS.txt` proves who published. It checks the version too. A release without a valid signature is not installed.
 4. The status bar shows **Restart to update**, and the menu has **Restart to Update to 1.0.6**, while the downloaded update is ready. After **Check for Updates…**, a dialog also offers **Restart Now** or **Later**. A timed check never opens a dialog: it shows one message with **Restart Now** and **What's New** (the release page). A ready update is not checked or downloaded again; **Check for Updates…** shows its dialog again.
-5. **Restart Now**, or a click on **Restart to update**, asks first if an editor has unsaved drafts. Then the app installs the new version and opens again. Tasks, worktrees and settings stay.
+5. **Restart Now**, or a click on **Restart to update**, asks first when a task is running or an editor has unsaved drafts, and lists them. A task that waits for background work counts as running. **Restart now** goes on: the restart stops the agents, and a turn that is cut off does not go on by itself. Its task goes to **Needs input**, and **Resume** lets the agent go on. **Cancel** keeps the update ready for later. Then the app installs the new version and opens again. Tasks, worktrees and settings stay.
 6. The first start of the new version shows **What's new in Natamux 1.0.6**: the release notes of that version, with a link to the full changelog. It shows once. **What's New** in the menu, the command palette or Settings shows it again.
 
 **Settings → General → Updates** shows the running version and, under it, what the updater did last: "Up to date · last checked 3m ago", "1.0.6 is ready to install", or the error of the last check. Its **Check now…** button turns into **Restart to Update** while an update is ready. **What's New** next to it shows the notes of the running version.
@@ -117,7 +128,7 @@ A new Windows install keeps the folder in `%LOCALAPPDATA%\Natamux`, so a roaming
 |---|---|
 | `settings.json` | Whether timed update checks are on (`autoUpdate`), and `offline`. An older version also kept its repository here |
 | `daemon-token` | The daemon token, readable only by you. It stays the same between runs |
-| `daemon-port` | The running daemon's loopback port, for the Rust CLI |
+| `daemon-port` | The running daemon's loopback port. The `natamux` command reads it |
 | `data/` | Tasks, the task index and worktrees (`data/tasks`, `data/worktrees`) |
 | `logs/daemon.log` | The daemon's output |
 | `logs/update.log` | Update checks, downloads and installs |

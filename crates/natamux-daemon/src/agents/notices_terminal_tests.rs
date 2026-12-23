@@ -6,6 +6,7 @@ use serde_json::json;
 
 use super::tests::{CHILD, Fixture, PARENT, at, fixture};
 use super::*;
+use crate::terminals::types::Menu;
 
 const DONE_LINE: &str = "Subtask T-0512 done. Run natamux task show T-0512.";
 
@@ -62,6 +63,20 @@ fn a_draft_in_the_receiver_terminal_holds_the_line() {
     f.scheduler.advance(HOLD_MS * 2);
     assert!(f.pasted().is_empty());
     guard(&f.shells.drafts).clear();
+    f.scheduler.advance(HOLD_MS);
+    assert_eq!(f.pasted(), in_8(DONE_LINE));
+}
+
+/// The Enter after the line would pick an answer.
+#[test]
+fn a_menu_holds_the_line_until_it_is_gone() {
+    let f = made_from_8();
+    f.start();
+    guard(&f.shells.menus).insert(at(PARENT, "8"), Menu::Question);
+    f.moved(CHILD, TaskState::Done, "stage.passed");
+    f.scheduler.advance(HOLD_MS * 3);
+    assert!(f.pasted().is_empty());
+    guard(&f.shells.menus).clear();
     f.scheduler.advance(HOLD_MS);
     assert_eq!(f.pasted(), in_8(DONE_LINE));
 }

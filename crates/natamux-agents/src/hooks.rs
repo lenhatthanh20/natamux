@@ -5,8 +5,10 @@
 use std::path::Path;
 
 use natamux_core::js::{is_js_space, utf16_len};
+use natamux_core::privacy::redact::redact_text;
 use natamux_core::zod::ZodError;
 use natamux_proto::tasks::task::TaskState;
+use natamux_proto::terminals::text::plain_text;
 use serde_json::{Map, Value};
 
 pub mod claude_code;
@@ -33,6 +35,17 @@ pub const BACKGROUND: &str = "background";
 pub const PROMPT_HEAD_KEY: &str = "promptHead";
 pub const SCHEDULED_KEY: &str = "scheduled";
 pub const BACKGROUND_RESULT_KEY: &str = "backgroundResult";
+
+/// The ids of the background work that still runs at a turn end. The id of a subagent is the
+/// `agentId` of its hooks.
+pub const RUNNING_KEY: &str = "running";
+
+/// The hook of a subagent that ended. It says nothing about the turn of the main thread.
+pub const SUBAGENT_END: &str = "SubagentStop";
+
+/// The last line the agent wrote before a plain turn end, for `agent.finished` only.
+pub const LAST_MESSAGE_KEY: &str = "lastMessage";
+const LAST_MESSAGE_LENGTH: usize = 200;
 
 /// What an agent tells Natamux, whatever the agent calls it. `TurnPaused`: the turn ended, but the
 /// agent's background work will wake it again. `TurnAsked`: the turn ended on a question to the
@@ -175,17 +188,20 @@ fn planned(kind: &'static str, payload: &Map<String, Value>) -> PlannedEvent {
 }
 
 /// Why a task in needs input waits. `Hook`: a permission prompt or an options dialog of the agent;
-/// the agent working again, or ending its turn, ends it. `Answer`: a question in plain text or
-/// `natamux ask`; only the user's answer (a prompt) ends it.
+/// the agent working again, or ending its turn, ends it. `OtherAgent`: the same, but this hook
+/// does not come from the one that asked (the main thread or a subagent), so neither its work nor
+/// its turn end ends the wait. `Answer`: a question in plain text or `natamux ask`; only the
+/// user's answer (a prompt) ends it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wait {
     Hook,
+    OtherAgent,
     Answer,
 }
 
 // Brings an idle task back to running, then adds the closing event. A task that waits for an
-// answer keeps waiting: the turn end is no answer. A hook's wait ends with the turn: a permission
-// the user denied leaves no other hook to end it.
+// answer keeps waiting: the turn end is no answer. A hook's wait ends with the turn of the one
+// that asked: a permission the user denied leaves no other hook to end it.
 fn end_turn(
     state: TaskState,
     wait: Wait,
@@ -195,10 +211,17 @@ fn end_turn(
     match (state, wait) {
         (TaskState::Running, _) => vec![planned(closing, payload)],
         (TaskState::Idle, _) | (TaskState::NeedsInput, Wait::Hook) => {
-            vec![planned("agent.resumed", payload), planned(closing, payload)]
+            // The last line belongs to the turn end: the log keeps it once.
+            let mut start = payload.clone();
+            start.remove(LAST_MESSAGE_KEY);
+            vec![planned("agent.resumed", &start), planned(closing, payload)]
         }
         _ => Vec::new(),
     }
+}
+
+fn woken(payload: &Map<String, Value>) -> bool {
+    payload.get(WAKE_KEY).and_then(Value::as_str) == Some(BACKGROUND)
 }
 
 /// Which task events a signal means for a task in this state. `wait` counts only in needs input.
@@ -217,13 +240,16 @@ pub fn plan_signal_events(
                 planned("agent.started", payload),
             ],
             TaskState::Ready => vec![planned("agent.started", payload)],
+            // Background work sent this prompt, so the user did not answer yet.
+            TaskState::NeedsInput if wait != Wait::Hook && woken(payload) => Vec::new(),
             TaskState::Idle | TaskState::NeedsInput | TaskState::Review | TaskState::Failed => {
                 vec![planned("agent.resumed", payload)]
             }
             _ => Vec::new(),
         },
         // A tool ran, so a permission that was asked for has been answered, or the agent works
-        // again after an API error. A tool after `natamux ask` answers nothing.
+        // again after an API error. A tool after `natamux ask`, or of one that did not ask,
+        // answers nothing.
         Signal::Activity => match (state, wait) {
             (TaskState::Idle | TaskState::Failed, _) | (TaskState::NeedsInput, Wait::Hook) => {
                 vec![planned("agent.resumed", payload)]
@@ -236,7 +262,7 @@ pub fn plan_signal_events(
             vec![planned("agent.asked", payload)]
         }
         // The turn ended on a question after a hook's wait: the question waits now.
-        Signal::TurnAsked if state == TaskState::NeedsInput && wait == Wait::Hook => vec![
+        Signal::TurnAsked if state == TaskState::NeedsInput && wait != Wait::Answer => vec![
             planned("agent.resumed", payload),
             planned("agent.asked", payload),
         ],
@@ -331,6 +357,16 @@ pub fn question_of(message: &str) -> Option<&str> {
     }
     let line = bare(line);
     is_question(line).then_some(line)
+}
+
+/// The last line with words in an agent's last message, for the log. Masked before the cut: the
+/// start of a token alone is not known as one.
+pub(crate) fn last_line(message: &str) -> Option<String> {
+    let text = plain_text(message);
+    let line = text
+        .lines()
+        .rfind(|line| line.contains(char::is_alphanumeric))?;
+    Some(shorten(&redact_text(line), LAST_MESSAGE_LENGTH))
 }
 
 /// `text.slice(0, units)`, counted in UTF-16 units. A pair cut in the middle is dropped whole,

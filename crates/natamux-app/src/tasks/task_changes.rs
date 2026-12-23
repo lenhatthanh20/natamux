@@ -7,6 +7,25 @@
 use std::borrow::Borrow;
 
 use natamux_proto::tasks::task::Task;
+use serde_json::Value;
+
+/// The toast of an event of the user that the daemon refused. The Resume of a whole task names no
+/// stage, so it fits none when more than one stage of a group waits, as after a restart that cut
+/// them all.
+pub fn refused_text(kind: &str, task: &Task) -> String {
+    let id = &task.id;
+    let waits = |state: &&Value| {
+        matches!(
+            state.as_str(),
+            Some("idle" | "needs-input" | "review" | "failed")
+        )
+    };
+    if kind == "agent.resumed" && task.lanes.values().filter(waits).count() > 1 {
+        return format!("More than one stage of {id} waits. Click Resume on each stage card.");
+    }
+    let state = task.state.name();
+    format!("The daemon did not accept that change. {id} stays {state}.")
+}
 
 fn by_recent(a: &Task, b: &Task) -> std::cmp::Ordering {
     b.updated_at
@@ -136,6 +155,24 @@ mod tests {
             ["Live"]
         );
         assert_eq!(titles(upsert_task(&[late], live)), ["Live"]);
+    }
+
+    #[test]
+    fn a_refused_resume_of_two_waiting_stages_says_where_to_resume_them() {
+        let lanes = |implement: &str| {
+            let lanes = serde_json::json!({ "test-spec": "needs-input", "implement": implement });
+            make(|t| {
+                t.state = TaskState::NeedsInput;
+                t.lanes = lanes.as_object().cloned().unwrap_or_default();
+            })
+        };
+        assert_eq!(
+            refused_text("agent.resumed", &lanes("idle")),
+            "More than one stage of T-0001 waits. Click Resume on each stage card."
+        );
+        let plain = "The daemon did not accept that change. T-0001 stays needs-input.";
+        assert_eq!(refused_text("agent.resumed", &lanes("running")), plain);
+        assert_eq!(refused_text("task.blocked", &lanes("idle")), plain);
     }
 
     #[test]

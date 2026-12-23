@@ -241,6 +241,12 @@ fn counts_changed_files() {
 }
 
 #[test]
+fn the_header_says_how_many_files_are_viewed_once_one_is() {
+    assert_eq!(viewed_label(0, 14), "14 changed files");
+    assert_eq!(viewed_label(9, 14), "9 of 14 viewed");
+}
+
+#[test]
 fn names_lines_with_the_dash_it_is_given() {
     assert_eq!(lines_label(12, 12, "–"), "line 12");
     assert_eq!(lines_label(12, 14, "–"), "lines 12–14");
@@ -279,6 +285,7 @@ fn file(
         modified: modified.map(String::from),
         binary: false,
         too_large: false,
+        content_id: None,
     }
 }
 

@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use gpui::{Bounds, TestAppContext, VisualTestContext};
-use natamux_proto::events::task_event::WaitReason;
 use natamux_proto::stages::progress::{StageProgress, StageStatus};
 use natamux_proto::stages::schema::{
     BranchPath, Condition, Gate, Stage, StageBranch, StageKind, Step,
@@ -170,7 +169,7 @@ fn branch_input(taken: bool, expanded: bool) -> ProgressInput {
         files: None,
         usage: None,
         activity: None,
-        wait: WaitReason::Stopped,
+        waits: BTreeMap::new(),
         now_ms: 0,
         busy: false,
         running: None,
@@ -185,7 +184,7 @@ fn branch_input(taken: bool, expanded: bool) -> ProgressInput {
         },
         open_evidence: BTreeSet::new(),
         card_focus: BTreeMap::new(),
-        agent_label: String::new(),
+        picked_agent: None,
         can_answer: false,
         can_act: false,
         ci_forbidden: false,

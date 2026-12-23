@@ -91,6 +91,7 @@ a1.5 1.5 0 0 1-2.2-2.2l6.7-6.7" fill="none" stroke="currentColor" stroke-width="
 M16.9 7.1l1.8-1.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z" fill="none"
  stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></symbol>
 <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4.5M12 17.2v.1" fill="none" stroke="currentColor"
  stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </defs></svg>
@@ -166,7 +167,7 @@ It works once and ends in 5 minutes.</p>
 <button class="tab-plus" type="button" id="t-new" aria-label="New task" aria-haspopup="dialog"
  aria-expanded="false"><span><svg class="ic"><use href="#i-plus"/></svg></span></button>
 <button class="tab" type="button" id="refresh"><svg class="ic"><use href="#i-refresh"/></svg>Refresh</button>
-<button class="tab" type="button" id="logout" aria-label="This phone: theme and sign out"><svg class="ic"><use
+<button class="tab" type="button" id="logout" aria-label="This phone: alerts, theme and sign out"><svg class="ic"><use
  href="#i-phone"/></svg>This phone</button>
 </div></nav>
 </div>
@@ -184,7 +185,8 @@ It works once and ends in 5 minutes.</p>
 <div class="vbar" id="vbar" aria-hidden="true" hidden><i></i></div>
 </section>
 <section class="pane pane-files" data-pane="files" data-on="false" role="tabpanel" id="pane-files"
- aria-labelledby="tab-files"><h2 class="files-h">Stage files</h2><ul class="rows" id="files"></ul></section>
+ aria-labelledby="tab-files"><h2 class="files-h">Stage files</h2><ul class="rows" id="files"></ul>
+<h2 class="files-h ch-h">Changes <span class="c-n" id="changes-sum"></span></h2><ul class="rows" id="changes"></ul></section>
 </div>
 <header class="th glass" id="th"><div class="nav-row">
 <button class="icon-btn back" type="button" id="back-task" aria-label="Back to tasks"><svg class="ic"><use
@@ -192,7 +194,8 @@ It works once and ends in 5 minutes.</p>
 <div class="th-r"><span class="live" id="live-tk" data-s="ok" role="status"><span class="dot" id="dot-t" data-s="ok"
  aria-hidden="true"><i></i></span><span id="live-tk-t">Live</span></span></div>
 </div>
-<div class="th-body" id="th-body"><h1 class="task-title" id="t-title"></h1><div class="th-meta" id="t-meta"></div><p class="task-summary" id="t-summary" hidden></p></div>
+<div class="th-body" id="th-body"><h1 class="task-title" id="t-title"></h1><div class="th-meta" id="t-meta"></div>
+<a class="pr-chip" id="t-pr" target="_blank" rel="noopener noreferrer" hidden></a><p class="task-summary" id="t-summary" hidden></p></div>
 <div class="th-body"><div class="seg" role="tablist" aria-label="Task view"><span class="seg-ind" id="ind"
  data-at="term"></span><button type="button" role="tab" id="tab-term" aria-controls="pane-term" data-seg="term"
  aria-selected="true" tabindex="0">Terminal</button><button type="button" role="tab" id="tab-files"
@@ -209,6 +212,7 @@ It works once and ends in 5 minutes.</p>
 <div class="comp-row"><label class="sr" for="reply">Answer the agent</label>
 <textarea id="reply" class="field comp-input" rows="1" placeholder="Answer the agent"
  autocapitalize="sentences" enterkeyhint="enter"></textarea>
+<button class="stop" id="stop" type="button" aria-haspopup="dialog" hidden></button>
 <button class="send" id="send" type="submit" aria-label="Send" data-state="idle" disabled><span
  class="send-bg"></span><span class="send-okbg"></span><svg class="ic si-idle"><use href="#i-send"/></svg><svg
  class="ic si-busy"><use href="#i-spin"/></svg><svg class="ic si-ok"><use href="#i-tick"/></svg></button></div>
@@ -301,6 +305,9 @@ It works once and ends in 5 minutes.</p>
  data-k="system" aria-checked="true"><svg class="ic"><use href="#i-sys"/></svg>System</button><button type="button"
  role="radio" data-k="light" aria-checked="false"><svg class="ic"><use href="#i-sun"/></svg>Light</button><button
  type="button" role="radio" data-k="dark" aria-checked="false"><svg class="ic"><use href="#i-moon"/></svg>Dark</button></div>
+<div class="ph-al"><span id="al-l">Alert me when a task waits</span><button class="nt-sw" id="al-sw" type="button"
+ role="switch" aria-checked="false" aria-labelledby="al-l" aria-describedby="al-note"></button></div>
+<p class="ph-note ph-al-n" id="al-note" role="status"></p>
 <button class="sh-btn sh-danger ph-out" type="button" id="sh-yes">Sign out this phone</button></div>
 <div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="sh-no">Cancel</button></div>
 </div></div>
@@ -318,6 +325,12 @@ It works once and ends in 5 minutes.</p>
 <button class="sh-btn sh-go" type="button" id="bs-yes">Send back</button><p class="sh-err" id="bs-err" role="alert"
  hidden></p></div>
 <div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="bs-no">Cancel</button></div>
+</div></div>
+<div class="scrim" id="xscrim" data-on="false"><div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="xs-t">
+<div class="sh-grp glass"><div class="sh-msg"><h2 id="xs-t">Stop?</h2><p>Codex ends its turn now. The changes it made stay.</p></div>
+<button class="sh-btn sh-go sh-danger" type="button" id="xs-yes">Stop</button><p class="sh-err" id="xs-err" role="alert"
+ hidden></p></div>
+<div class="sh-grp"><button class="sh-btn sh-cancel" type="button" id="xs-no">Cancel</button></div>
 </div></div>
 <div class="scrim" id="nt-ctx-scrim" data-on="false"><div class="sheet" role="dialog" aria-modal="true"
  aria-labelledby="nt-ctx-t"><div class="sh-grp glass"><div class="sh-msg"><h2 id="nt-ctx-t">Context from</h2>
@@ -338,10 +351,15 @@ It works once and ends in 5 minutes.</p>
 <script src="term.js"></script>
 <script src="prompt.js"></script>
 <script src="motion.js"></script>
+<script src="push.js"></script>
 <script src="session.js"></script>
 <script src="reply.js"></script>
 <script src="approve.js"></script>
+<script src="stop.js"></script>
 <script src="banner.js"></script>
+<script src="ended.js"></script>
+<script src="pr.js"></script>
+<script src="changes.js"></script>
 <script src="footer.js"></script>
 <script src="newtask-rules.js"></script>
 <script src="newtask-data.js"></script>

@@ -9,8 +9,11 @@ on:
       - "crates/natamux-daemon/tests/fixtures/mobile/**"
       - "crates/natamux-daemon/tests/mobile-page/**"
       - "scripts/mobile-shots.mjs"
+      - "scripts/mobile-shots-changes.mjs"
       - "scripts/mobile-shots-newtask.mjs"
+      - "scripts/mobile-shots-push.mjs"
       - "scripts/mobile-shots-questions.mjs"
+      - "scripts/mobile-shots-stop.mjs"
       - "scripts/mobile-shots-theme.mjs"
       - ".github/workflows/mobile-page.yml"
   pull_request:
@@ -19,8 +22,11 @@ on:
       - "crates/natamux-daemon/tests/fixtures/mobile/**"
       - "crates/natamux-daemon/tests/mobile-page/**"
       - "scripts/mobile-shots.mjs"
+      - "scripts/mobile-shots-changes.mjs"
       - "scripts/mobile-shots-newtask.mjs"
+      - "scripts/mobile-shots-push.mjs"
       - "scripts/mobile-shots-questions.mjs"
+      - "scripts/mobile-shots-stop.mjs"
       - "scripts/mobile-shots-theme.mjs"
       - ".github/workflows/mobile-page.yml"
 

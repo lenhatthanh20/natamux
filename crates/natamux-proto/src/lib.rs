@@ -12,6 +12,7 @@ pub mod agents {
 pub mod events {
     pub mod kind;
     pub mod notice_reason;
+    pub mod resume_plan;
     pub mod task_event;
 }
 pub mod projects {
@@ -46,6 +47,9 @@ pub mod tasks {
     pub mod open_question;
     pub mod ports;
     pub mod question;
+    pub mod search;
+    pub mod slot_wait;
+    pub mod started_with;
     pub mod task;
     pub mod template;
 }
@@ -63,5 +67,6 @@ pub mod workspaces {
     pub mod review_comments;
     pub mod search;
     pub mod symbols;
+    pub mod viewed_files;
     pub mod workspace;
 }

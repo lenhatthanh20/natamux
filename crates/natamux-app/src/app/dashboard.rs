@@ -14,7 +14,7 @@ use natamux_client::DashboardEvent;
 use natamux_proto::tasks::task::{Task, TaskState};
 use ui::prelude::*;
 
-use super::dashboard_data::{BulkRuns, DashboardData, Part};
+use super::dashboard_data::{BulkRuns, DashboardData};
 use super::settings_rules::{SettingsFocus, SettingsPage};
 use super::sign_in::StartProblem;
 use super::source::{Rows, Source};
@@ -78,6 +78,7 @@ pub struct Dashboard {
     signal: Entity<()>,
     rows: Option<Rows>,
     _feed: Option<gpui::Task<()>>,
+    _security_read: Option<gpui::Task<()>>,
     view: ViewState,
     view_folder: Option<PathBuf>,
     saves: saves::Saves,
@@ -98,6 +99,8 @@ pub struct Dashboard {
     /// The tab the open workspace shows, and the task whose commit box Commit… asked for.
     pub workspace_tab: WorkspaceTab,
     pub commit_request: Option<String>,
+    /// The review comment that Changes should go to, and its task (`show_comment`).
+    pub comment_request: Option<(String, String)>,
     pub files: tabs::FileViews,
     /// The open task and its count of files to commit (`set_open_changes`).
     pub open_changes: Option<(String, usize)>,
@@ -137,6 +140,7 @@ impl Dashboard {
             signal: cx.new(|_| ()),
             rows: None,
             _feed: None,
+            _security_read: None,
             view: saved.view,
             view_folder: saved.folder,
             saves: saves::Saves::default(),
@@ -152,6 +156,7 @@ impl Dashboard {
             shell_request: None,
             workspace_tab: WorkspaceTab::Terminal,
             commit_request: None,
+            comment_request: None,
             files: tabs::FileViews::default(),
             open_changes: None,
             last_add_repo: None,
@@ -193,11 +198,12 @@ impl Dashboard {
     }
 
     /// `data.apply` bumps the parts the event changed; an event that changes nothing notifies
-    /// nobody. The three workspace events only go to their subscribers. The followers are told
-    /// by the signal alone, so the window draws only when one of them asks for it.
+    /// nobody, but a task event still tells an answer that came before it. The three workspace
+    /// events only go to their subscribers. The followers are told by the signal alone.
     fn apply(&mut self, event: DashboardEvent, cx: &mut Context<Self>) {
         super::app_log::log_status(&event, &mut self.data.link_down, &self.source, cx);
         let before = self.data.gens;
+        let told = self.data.tasks_told;
         let news = self.data.tasks_news(&event);
         match &event {
             DashboardEvent::WorkspaceChanged { task_id } => {
@@ -223,7 +229,7 @@ impl Dashboard {
             self.toast(&notice.text, notice.tone, None, cx);
         }
         if let Some(one) = news
-            && self.data.gens.get(Part::Tasks) != before.get(Part::Tasks)
+            && self.data.tasks_told != told
         {
             self.after_tasks(one, cx);
         }

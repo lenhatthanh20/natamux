@@ -3,8 +3,10 @@
 
 use std::collections::HashMap;
 
+use natamux_agents::claude_version::knows_interrupt;
 use natamux_agents::hook_files::{WorkspaceHooks, workspace_file};
 
+use crate::access;
 use crate::command::{Command, parse_command};
 use crate::daemon::{DaemonClient, Transport};
 use crate::execute::{execute, print_json};
@@ -130,7 +132,8 @@ pub async fn run_cli<T: Transport>(
         }
         // It only prints settings, so it needs no token and does not call the daemon.
         Command::HooksClaudeCode => {
-            print_json(io, &claude_code_hook_settings(&daemon_url(env)));
+            let interrupt = knows_interrupt("claude");
+            print_json(io, &claude_code_hook_settings(&daemon_url(env), interrupt));
             return EXIT_OK;
         }
         Command::HooksFile(agent) => {
@@ -149,20 +152,15 @@ pub async fn run_cli<T: Transport>(
         return EXIT_USAGE;
     }
 
-    let Some(token) = env.trimmed("NATAMUX_TOKEN") else {
-        io.stderr("NATAMUX_TOKEN is not set. Use the token the daemon printed when it started.\n");
-        return EXIT_USAGE;
+    let config = match access::find(env, connect).await {
+        Ok(config) => config,
+        Err((message, code)) => {
+            io.stderr(&message);
+            return code;
+        }
     };
-    let base_url = daemon_url(env);
-    // shortcut: the HTTP client speaks plain HTTP only (no TLS without a new crate); the daemon
-    // listens on plain HTTP on this machine.
-    if !base_url.starts_with("http://") {
-        io.stderr(&format!(
-            "Error: NATAMUX_URL must start with http:// (got {base_url:?}).\n"
-        ));
-        return EXIT_FAILED;
-    }
-    let client = DaemonClient::new(&base_url, connect(&base_url, token));
+    let transport = connect(&config.base_url, &config.token);
+    let client = DaemonClient::new(&config.base_url, transport);
     match take_parent_agent(&mut command, &client).await {
         Ok(()) => {}
         Err(NoAgent::Failed(message)) => {

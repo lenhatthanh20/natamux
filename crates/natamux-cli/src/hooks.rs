@@ -3,12 +3,13 @@
 //! Claude Code reads them from its environment when it sends a hook.
 
 use natamux_proto::agents::claude_code::{
-    CLAUDE_CODE_HOOK_EVENTS, TASK_ENV_VAR, TASK_ID_HEADER, TERMINAL_ENV_VAR, TERMINAL_HEADER,
-    TOKEN_ENV_VAR,
+    TASK_ENV_VAR, TASK_ID_HEADER, TERMINAL_ENV_VAR, TERMINAL_HEADER, TOKEN_ENV_VAR,
+    claude_code_hook_events,
 };
 use serde_json::{Map, Value, json};
 
-pub fn claude_code_hook_settings(daemon_url: &str) -> Value {
+/// `interrupt`: whether the user's Claude Code knows that hook (`claude_version`).
+pub fn claude_code_hook_settings(daemon_url: &str, interrupt: bool) -> Value {
     let mut headers = Map::new();
     headers.insert(
         "Authorization".into(),
@@ -26,7 +27,7 @@ pub fn claude_code_hook_settings(daemon_url: &str) -> Value {
         "allowedEnvVars": [TOKEN_ENV_VAR, TASK_ENV_VAR, TERMINAL_ENV_VAR],
         "timeout": 5,
     });
-    let hooks: Map<String, Value> = CLAUDE_CODE_HOOK_EVENTS
+    let hooks: Map<String, Value> = claude_code_hook_events(interrupt)
         .iter()
         .map(|event| (event.to_string(), json!([{ "hooks": [hook.clone()] }])))
         .collect();
@@ -38,14 +39,16 @@ mod tests {
     use super::*;
 
     fn settings() -> Value {
-        claude_code_hook_settings("http://127.0.0.1:4317/")
+        claude_code_hook_settings("http://127.0.0.1:4317/", true)
     }
 
     #[test]
     fn has_a_hook_for_every_event_natamux_listens_to() {
-        let settings = settings();
-        let names: Vec<&String> = settings["hooks"].as_object().unwrap().keys().collect();
-        assert_eq!(names, CLAUDE_CODE_HOOK_EVENTS);
+        for interrupt in [true, false] {
+            let settings = claude_code_hook_settings("http://127.0.0.1:4317", interrupt);
+            let names: Vec<&String> = settings["hooks"].as_object().unwrap().keys().collect();
+            assert_eq!(names, claude_code_hook_events(interrupt));
+        }
     }
 
     #[test]

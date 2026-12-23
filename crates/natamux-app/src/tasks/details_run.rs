@@ -4,6 +4,7 @@
 use std::rc::Rc;
 
 use gpui::{ClipboardItem, Entity, point};
+use natamux_proto::agents::start::StartAgentInput;
 use natamux_proto::events::task_event::TaskEvent;
 use natamux_proto::stages::actions::StageAction;
 use natamux_proto::stages::progress::StageProgress;
@@ -127,19 +128,22 @@ impl DetailsPanel {
                 self.open_send_back(&task, &stage, window, cx);
             }
             PanelCommand::AnswerInTerminal => self.answer_in_terminal(&task, cx),
-            PanelCommand::Resume => self.resume(&task, cx),
-            PanelCommand::PickAgent(agent) => {
+            PanelCommand::Resume(stage) => self.resume(&task, stage, cx),
+            PanelCommand::PickAgent(pick) => {
                 if let Some(shown) = self.shown.as_mut() {
-                    shown.agent = Some(agent);
+                    shown.agent = Some(pick);
                 }
             }
-            PanelCommand::StartStageAgent => {
-                let agent = self
-                    .shown
-                    .as_ref()
-                    .and_then(|shown| shown.agent.clone())
-                    .unwrap_or_else(|| agent_of(&task));
-                self.start_agent(&task, agent, cx);
+            PanelCommand::StartStageAgent(stage) => {
+                // With no pick, the stage goes on with the agent it has.
+                let pick = self.shown.as_ref().and_then(|shown| shown.agent.as_ref());
+                let agent = pick.and_then(|pick| pick.agent_for(&stage));
+                let input = StartAgentInput {
+                    agent: agent.map(str::to_owned),
+                    stage: Some(stage),
+                    ..StartAgentInput::default()
+                };
+                self.start_agent(&task, input, cx);
             }
             PanelCommand::Toggle { kind, stage, on } => self.toggle(&task, kind, stage, on, cx),
             PanelCommand::SelectStage(stage) => {
@@ -179,7 +183,9 @@ impl DetailsPanel {
             PanelCommand::TaskEvent(event) => {
                 self.busy_call(cx, move |d, cx| d.send_event(&id, event, cx), |_, _| {});
             }
-            PanelCommand::StartAgent => self.start_agent(task, agent_of(task), cx),
+            PanelCommand::StartAgent => {
+                self.start_agent(task, StartAgentInput::default(), cx);
+            }
             PanelCommand::CreateWorkspace => {
                 let base = self.shown.as_ref().and_then(|shown| shown.base.clone());
                 let opened = id.clone();

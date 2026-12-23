@@ -208,3 +208,80 @@ fn reads_the_pull_request_status_of_a_task() {
         ("merged", "passing")
     );
 }
+
+#[test]
+fn names_the_problems_of_an_open_pull_request_only() {
+    let status = |state: &str| PullRequestStatus {
+        state: state.into(),
+        checks: "failing".into(),
+        mergeable: Some("conflicting".into()),
+        review: Some("changes-requested".into()),
+        head: None,
+    };
+    for state in ["open", "draft"] {
+        assert_eq!(
+            status(state).problems(),
+            ["checks fail", "conflicts", "changes requested"]
+        );
+    }
+    assert_eq!(
+        status("open").summary(),
+        "open, checks fail, conflicts, changes requested"
+    );
+    assert!(status("merged").problems().is_empty());
+    assert_eq!(status("merged").summary(), "merged, checks fail");
+}
+
+#[test]
+fn a_status_with_no_new_facts_is_written_as_before() {
+    let status: PullRequestStatus =
+        serde_json::from_str(r#"{"state":"open","checks":"passing"}"#).unwrap();
+    assert!(status.problems().is_empty());
+    assert_eq!(
+        serde_json::to_string(&status).unwrap(),
+        r#"{"state":"open","checks":"passing"}"#
+    );
+}
+
+#[test]
+fn a_ready_task_waits_for_a_slot_only_at_a_stage_that_waits() {
+    let task = Task {
+        state: TaskState::Ready,
+        stage: "implement".into(),
+        workspace: Some("/w".into()),
+        slot_stages: vec!["implement".into()],
+        ..Task::default()
+    };
+    assert!(task.waits_for_slot());
+    let changed = |change: &dyn Fn(&mut Task)| {
+        let mut other = task.clone();
+        change(&mut other);
+        other.waits_for_slot()
+    };
+    assert!(!changed(&|task| task.state = TaskState::Running));
+    assert!(!changed(&|task| task.stage = "review".into()));
+    assert!(!changed(&|task| task.workspace = None));
+    assert!(!changed(&|task| task.slot_stages.clear()));
+    // In a group, the lane of the stage says whether it still waits.
+    let lane = |state: &'static str| {
+        changed(&|task| {
+            task.stage = "work".into();
+            task.lanes.insert("implement".into(), state.into());
+        })
+    };
+    assert!(lane("ready"));
+    assert!(!lane("done"));
+}
+
+#[test]
+fn names_the_lanes_that_give_the_task_its_state() {
+    let mut task = Task {
+        state: TaskState::NeedsInput,
+        ..Task::default()
+    };
+    assert!(task.lanes_in_its_state().is_empty());
+    for (stage, state) in [("one", "needs-input"), ("two", "running")] {
+        task.lanes.insert(stage.into(), state.into());
+    }
+    assert_eq!(task.lanes_in_its_state(), ["one"]);
+}

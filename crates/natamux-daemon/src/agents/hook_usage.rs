@@ -3,7 +3,14 @@
 
 use std::collections::HashMap;
 
+use natamux_agents::hooks::Signal;
+
 use super::hook_service::Lane;
+
+/// The signals after which the session's file holds the usage of a whole model call.
+pub(super) fn reads_usage(signal: Signal) -> bool {
+    signal.ends_turn() || matches!(signal, Signal::Failed | Signal::Asking)
+}
 
 /// What decides the stage of a hook's usage: the terminal's lane now, the stage reported there
 /// whose turn end is still to come, and whether this hook is that turn end.

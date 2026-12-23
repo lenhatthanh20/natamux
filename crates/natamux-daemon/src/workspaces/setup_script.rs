@@ -6,6 +6,9 @@ use std::path::Path;
 
 pub const SETUP_SCRIPT: &str = ".natamux-setup";
 pub const SETUP_SCRIPT_WINDOWS: &str = ".natamux-setup.ps1";
+/// The other end of it: runs before the worktree is removed (`cleanup_script`).
+pub const CLEANUP_SCRIPT: &str = ".natamux-cleanup";
+pub const CLEANUP_SCRIPT_WINDOWS: &str = ".natamux-cleanup.ps1";
 /// The task event of a setup script that did not run: the project's commands are not approved.
 pub const WORKSPACE_WARNING_EVENT: &str = "workspace.warning";
 pub const SETUP_SKIPPED: &str = "Setup script skipped: repo commands are not approved";
@@ -44,7 +47,7 @@ pub fn setup_command(worktree: &Path, task_id: &str, windows: bool) -> Option<St
 
 /// A link could point somewhere else between the trust check and the run, so only a regular
 /// file runs.
-fn regular_file(path: &Path) -> bool {
+pub fn regular_file(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
 }
 

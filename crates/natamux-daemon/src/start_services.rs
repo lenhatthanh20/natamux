@@ -125,9 +125,9 @@ pub(super) fn workspace_service(
         Arc::clone(&store.jobs),
         Arc::clone(scheduler),
     );
-    let closing = terminals.clone();
+    let (closing, typing, removing) = (terminals.clone(), terminals.clone(), stages.clone());
     options.close_terminals = Arc::new(move |task_id: &str| closing.close_and_wait(task_id).wait());
-    let typing = terminals.clone();
+    options.hold_starts = Arc::new(move |task_id, held| removing.run.hold_starts(task_id, held));
     let (trust, logging) = (Arc::clone(&store.repos), store.tasks.clone());
     let (holding, trusted) = (stages.clone(), Arc::clone(&store.repos));
     let timers = Arc::clone(scheduler);
@@ -152,6 +152,7 @@ pub(super) fn workspace_service(
     options.pull_request_body =
         Arc::new(move |task: &Task| linking.pull_request_body(task).map_err(link_failure));
     options.run_agent_once = run_agent_once_with(agents.isolation());
+    options.isolation = agents.isolation();
     options.trust_paths = Some(agents.trust_paths().clone());
     options.index_in_background = true;
     let service = WorkspaceService::new(options);

@@ -9,6 +9,7 @@ use gpui::{Entity, TestAppContext, VisualTestContext};
 use natamux_proto::stages::progress::{StageProgress, StageStatus};
 use natamux_proto::stages::schema::{Gate, StageKind};
 use natamux_proto::tasks::task::Task;
+use natamux_proto::workspaces::review_comments::{CommentSide, CommentState};
 use serde_json::{Map, Value};
 
 use super::{SendBackDialog, open};
@@ -195,4 +196,67 @@ fn t10_the_picker_changes_the_target(cx: &mut TestAppContext) {
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(sent[0].get("to"), Some(&Value::from("plan")));
     assert!(!is_open(cx));
+}
+
+fn add_draft(body: &str) {
+    fake_daemon::shared()
+        .add_review_comment(
+            TASK,
+            ".natamux-task/spec.md",
+            CommentSide::New,
+            (0, 0),
+            body.into(),
+        )
+        .unwrap();
+}
+
+fn comment_states() -> Vec<CommentState> {
+    let comments = fake_daemon::shared().review_comments(TASK).unwrap();
+    comments.iter().map(|comment| comment.state).collect()
+}
+
+#[gpui::test]
+fn the_drafts_go_with_the_send_back_and_are_sent(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    add_draft("Name the currency");
+    add_draft("Say what an empty list gives");
+    let task = task_of(&dashboard, TASK, cx);
+    let dialog = open_for(&dashboard, &task, cx);
+    assert_eq!(
+        dialog.read_with(cx, |dialog, _| dialog.comments_to_send()),
+        2
+    );
+    // No reason: the comments are one.
+    press(cx, "mod-enter");
+    let sent = reopened(TASK);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].get("to"), Some(&Value::from("code")));
+    let reason = sent[0].get("reason").and_then(Value::as_str).unwrap();
+    assert!(reason.starts_with("Review comments: 2 new."), "{reason}");
+    assert_eq!(comment_states(), [CommentState::Sent, CommentState::Sent]);
+    assert!(!is_open(cx));
+}
+
+#[gpui::test]
+fn a_stage_that_reads_no_reason_leaves_the_drafts(cx: &mut TestAppContext) {
+    let (_, dashboard, cx) = test_views::init_opener(cx);
+    add_draft("Name the currency");
+    let task = task_of(&dashboard, TASK, cx);
+    let mut progress = progress();
+    progress[1].kind = StageKind::Testing;
+    let dialog = cx.update(|window, cx| {
+        open(&dashboard, &task, "review", &progress, window, cx).expect("the stage is there")
+    });
+    cx.run_until_parked();
+    // The last stage an agent works on, not the last one.
+    assert_eq!(dialog.read_with(cx, |dialog, _| dialog.to.clone()), "plan");
+    dialog.update(cx, |dialog, cx| {
+        dialog.to = "code".into();
+        cx.notify();
+    });
+    press(cx, "mod-enter");
+    let sent = reopened(TASK);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].get("reason"), None, "{sent:?}");
+    assert_eq!(comment_states(), [CommentState::Draft]);
 }

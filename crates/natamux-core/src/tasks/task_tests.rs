@@ -160,6 +160,24 @@ fn keeps_the_open_questions_and_drops_a_bad_list() {
 }
 
 #[test]
+fn keeps_the_stages_that_wait_for_a_slot_and_drops_a_bad_list() {
+    let task = ok(json!({ "slotStages": ["implement"] }));
+    assert_eq!(task.slot_stages, ["implement"]);
+    for bad in [json!(null), json!("x"), json!([1])] {
+        assert!(ok(json!({ "slotStages": bad })).slot_stages.is_empty());
+    }
+    let saved = serde_json::to_value(ok(json!({}))).unwrap();
+    assert!(saved.get("slotStages").is_none());
+}
+
+#[test]
+fn keeps_the_tasks_it_started_with_and_drops_a_bad_list() {
+    let read = |list: Value| ok(json!({ "startedWith": list })).started_with;
+    assert_eq!(read(json!(["T-0001"])), ["T-0001"]);
+    assert!(read(json!([1])).is_empty());
+}
+
+#[test]
 fn reads_whether_the_task_works_in_the_main_checkout_and_a_bad_value_as_not() {
     assert_eq!(ok(json!({"mainCheckout": true})).main_checkout, Some(true));
     assert_eq!(ok(json!({})).main_checkout, None);
@@ -468,4 +486,15 @@ fn an_import_line_with_no_repo_is_not_an_issue() {
         imported_issue("x\nImported from https://github.com/a/b/issues/5"),
         Some(("https://github.com/a/b/issues/5".into(), "5".into()))
     );
+}
+
+#[test]
+fn keeps_the_merge_the_review_and_the_commit_of_a_pull_request() {
+    let status = json!({ "state": "open", "checks": "none", "mergeable": "conflicting",
+        "review": "changes-requested", "head": "abc123" });
+    let task = ok(json!({ "prStatus": status }));
+    assert_eq!(serde_json::to_value(task.pr_status).unwrap(), status);
+
+    let odd = ok(json!({ "prStatus": { "state": "open", "checks": "none", "mergeable": 1 } }));
+    assert_eq!(odd.pr_status.map(|status| status.mergeable), Some(None));
 }

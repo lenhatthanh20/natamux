@@ -48,12 +48,12 @@ Every agent has its own hook names. Natamux turns them into seven common signals
 | Signal | Meaning | Effect on the task |
 |---|---|---|
 | `prompt` | A prompt was sent to the agent. | A `draft` or `ready` task becomes `running`. A task in `idle`, `needs-input` or `review` becomes `running` again. |
-| `activity` | The agent ran a tool. | A task in `idle` becomes `running`. A task in `needs-input` because of a permission or an options dialog becomes `running`: you answered it. One that waits for your answer (`natamux ask`, a question) keeps waiting. Otherwise the dashboard shows that the agent is alive. |
+| `activity` | The agent ran a tool. | A task in `idle` becomes `running`. A task in `needs-input` because of a permission or an options dialog becomes `running`: you answered it. With Claude Code, a tool of a subagent does not count as your answer when the main agent or another subagent asked. One that waits for your answer (`natamux ask`, a question) keeps waiting. Otherwise the dashboard shows that the agent is alive. |
 | `asking` | The agent waits for you: a permission or a question. | A `running` or `idle` task becomes `needs-input`. |
 | `turn-ended` | The agent finished its turn. | A `running` task becomes `idle`, unless the agent ran `natamux done` first. The desktop app notifies once ("Finished its turn") and counts the task on the Dock until you open it; `idle` is not red. A task that waits for your answer stays `needs-input`; one that waited on a permission becomes `idle`. |
 | `turn-paused` | The agent finished its turn, but background work will wake it again. | The task stays `running`, and its summary says what the agent waits for, such as `Waiting for Bash: pnpm test`. It is not quiet. A task that waits for your answer stays `needs-input`; one that waited on a permission becomes `running`. |
 | `turn-asked` | The agent finished its turn on a question: its last line, or the line before the list of options it ends with, ends in `?` (Claude Code and Codex). | A `running` or `idle` task becomes `needs-input`, and the question is shown. |
-| `failed` | The agent stopped with an error. | A `running`, `idle` or `needs-input` task becomes `failed`. |
+| `failed` | The agent stopped with an error. | A `running`, `idle` or `needs-input` task becomes `failed`, and says why. See [Why a turn failed](#why-a-turn-failed). |
 
 A turn that ends without `natamux done` means the agent stopped early. The task is then `idle`, or `needs-input` when the turn ends on a question or after `natamux ask`; it waits until you answer. The stage is done only when the agent runs `natamux done`. Then the checks run. See [Stages](/docs/concepts/stages/).
 
@@ -62,6 +62,28 @@ A turn that ends without `natamux done` means the agent stopped early. The task 
 Some agents start work in the background, such as a test run in a background shell, a monitor or a scheduled prompt, and end their turn while it runs. That is not a question for you. The daemon logs `agent.waiting`, keeps the task `running` and shows `Waiting for …` with what the agent waits for, for example `Waiting for Bash: pnpm test and 1 more`. The task is not quiet and is not in **Needs you**. When the work wakes the agent, the usual hooks go on. Claude Code reports this today. See [Claude Code](/docs/agents/claude-code/#events-and-states).
 
 Hooks also send a one-line summary of what the agent does now, such as `Edit src/a.ts`. The dashboard shows it.
+
+### Why a turn failed
+
+A failed task shows its reason on its card, on the [phone page](/docs/guides/phone/) and in the notice to a parent task. When the hook of an agent reports the failure, or the [session file of Codex](/docs/agents/codex/#a-turn-that-fails) does, the reason is the first of these:
+
+- **A plan or rate limit**, with the time it resets when Natamux knows it.
+- **The kind of error**, from Claude Code and Qwen Code. A known code shows in words: `authentication_failed` is **sign-in failed**, and `server_error` is **API server error or overload**. A code that Natamux does not know shows as the agent sent it.
+- **The error message**, from OpenCode and Codex, or from Qwen Code when it does not know the kind. It is cut to one line of 200 characters, with known secrets removed.
+- **Cursor reported an error**, from Cursor: its hook gives no cause. Read the terminal for more.
+
+Without any of these, the card says **The agent failed.** Read the terminal for the cause. That is always so for Copilot.
+
+### Resume after a plan limit
+
+When a plan limit stopped the agent and Natamux knows the reset time, the stage card in the desktop app has a button such as **Resume after the reset, in 2h 10m**. Only Claude Code and Codex tell their reset time.
+
+- One click plans one resume. The card then says when, with **Cancel**. Without a click, nothing starts by itself.
+- A few minutes after the reset, Natamux ends the agent that waits in the terminal, starts it again on its session and asks it to go on.
+- The plan stays when you restart Natamux. When Natamux is closed or the computer sleeps at the reset, the stage resumes soon after it is back.
+- Several planned stages start one after the other, about a minute apart. They wait for a free slot when the project sets [`agents.maxRunningAgents`](/docs/reference/configuration/).
+- When you use the terminal at that time, the resume waits: for an unsent text at most 10 minutes, then the text is lost. On macOS and Linux it also waits until another program you run there, such as an editor, ends.
+- When you go on with the stage in another way first, the plan ends. When the agent hits the next limit, click again.
 
 ### How a hook finds its task
 
@@ -76,7 +98,7 @@ Natamux adds the hooks for one run of the agent. It does not change your own age
 
 | Agent | How the hooks are added | Where | In git? |
 |---|---|---|---|
-| Claude Code | A hook file in the worktree. If that file is your own: `--settings <file>` on the command line, with hooks that post to the daemon over HTTP | `.claude/settings.local.json`, or `claude-code-settings.json` in the data folder | Kept out of git |
+| Claude Code | A hook file in the worktree. If that file is your own: `--settings <file>` on the command line, with hooks that post to the daemon over HTTP | `.claude/settings.local.json`, or `claude-code-settings.json` (`claude-code-settings-interrupt.json` from version 2.1.335 on) in the data folder | Kept out of git |
 | Codex | `-c hooks.<Event>=...` for each hook event, and `--dangerously-bypass-hook-trust`. The same hooks are also in a project file, for a Codex you start by hand | The command line, and `.codex/config.toml` | Kept out of git |
 | Gemini CLI | A settings file in the worktree. If that file is your own: the variable `GEMINI_CLI_SYSTEM_SETTINGS_PATH` points to a settings file | `.gemini/settings.json`, or `gemini-settings.json` in the data folder | Kept out of git |
 | Copilot CLI | A hook file in the worktree | `.github/hooks/natamux.json` | Kept out of git |
@@ -130,6 +152,29 @@ An agent that you end yourself, with `/exit` or `Ctrl+C`, does not fail the stag
 - The agent did not come back after a restart of Natamux, or Natamux cannot start it again.
 
 Natamux does not end or restart anything here. Look at the terminal, then resume the stage.
+
+### When the terminal is not free
+
+Natamux types to an agent that runs: the prompt of a stage, failed checks, a message, the text of **Resume**. It never types into text you did not send, or into a dialog of the agent, as the `Enter` after it would send your text or pick an answer.
+
+- **Resume** and **Send back** do nothing then, and say why. Send or clear your text (`Ctrl+U`), or answer the dialog, then click again.
+- A prompt that Natamux types by itself, such as the one of the next stage, waits. After a minute the task goes to **Needs input** and says why. Free the terminal, then click **Resume**: the agent gets that prompt.
+
+### A turn cut off by a restart
+
+Quitting or updating Natamux stops the agents. When you open it again, an agent goes on with its conversation, but not with the turn it was in. Its stage goes to `needs-input`, and the task says that the turn was cut.
+
+Click **Resume**. Natamux then tells the agent to check whether its last action completed, and to go on. When the agent waited for background work, such as a test run, the message says that this work is gone. If the agent still loads, the message waits up to 30 seconds. You can also type to the agent yourself: when you press `Enter` in its terminal after the click, Natamux does not send its message.
+
+When two stages run at the same time, both can be cut. Click **Resume** on the card of each stage in the **Progress** view.
+
+Natamux sends nothing without your click: for an agent that does not report `Esc`, a turn that you stopped just before the restart looks the same as one that was cut.
+
+## The last line of a turn
+
+When Claude Code or Codex ends its turn without `natamux done` and without a question, the **Activity** list of the task shows the last line it wrote: "Agent finished its turn: The staging config is missing, so step 3 is left." So you know why the task is idle before you open its terminal. In a parallel step, each agent has its own line.
+
+Natamux keeps this one line, up to 200 characters, in the event log of the task. It masks the password of a URL and tokens it knows, as in its own logs. While the names of a project are blurred, the list leaves the line out. It is not in notifications.
 
 ## Agents without hooks
 

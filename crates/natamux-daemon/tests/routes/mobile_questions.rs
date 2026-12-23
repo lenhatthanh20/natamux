@@ -118,3 +118,73 @@ async fn a_bad_answer_changes_nothing() {
     // The call with no device leaves no line.
     assert_eq!(answer_lines(&d).len(), 4);
 }
+
+/// The row of a failed task said nothing about the cause; only a subtask did.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_task_says_why_in_its_row_and_under_its_parent() {
+    let (d, phone, cookie) = family("mobile-failed-reason").await;
+    let list = phone.get("/tasks", &cookie).await.json();
+    assert!(list["tasks"][0].get("reason").is_none(), "{list}");
+
+    move_to(&d, "T-0001", "running").await;
+    for (id, reason) in [("T-0001", "sign-in failed"), ("T-0002", "model not found")] {
+        let payload = json!({ "reason": reason });
+        let failed = json!({ "source": "system", "type": "agent.failed", "payload": payload });
+        let answer = send(&d, &format!("/tasks/{id}/events"), failed).await;
+        assert_eq!(answer["task"]["state"], "failed", "{answer}");
+    }
+
+    let list = phone.get("/tasks", &cookie).await.json();
+    let row = &list["tasks"][0];
+    assert_eq!(row["reason"], "sign-in failed", "{list}");
+    assert_eq!(row["subtasks"][0]["note"], "model not found", "{list}");
+}
+
+async fn log(d: &TestDaemon, id: &str, kind: &str, payload: Value) -> Value {
+    let body = json!({ "source": "agent", "type": kind, "payload": payload });
+    let answer = send(d, &format!("/tasks/{id}/events"), body).await;
+    assert_eq!(answer["accepted"], true, "{answer}");
+    answer
+}
+
+/// Regression: the row told what the stage beside the waiting one had asked, or why that one had
+/// failed, although it went on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_row_tells_the_reason_of_the_stage_of_a_group_that_still_waits() {
+    let d = bare("mobile-group-reason").await;
+    d.set_full_pipeline();
+    let parent = d.make_task("Parent").await;
+    d.give_workspace(&parent);
+    let child = json!({ "title": "Child", "parentId": parent });
+    send(&d, "/tasks", child).await;
+    let phone = turn_on(&d).await;
+    let (cookie, _) = pair(&d, &phone).await;
+    let resumed = json!({ "stage": "implement" });
+
+    for id in ["T-0001", "T-0002"] {
+        let payload = json!({ "to": "running", "stage": "build" });
+        let body = json!({ "source": "human", "type": "state.overridden", "payload": payload });
+        send(&d, &format!("/tasks/{id}/events"), body).await;
+        for (stage, question) in [("test-spec", "A?"), ("implement", "B?")] {
+            let payload = json!({ "stage": stage, "message": question });
+            log(&d, id, "agent.asked", payload).await;
+        }
+        let answer = log(&d, id, "agent.resumed", resumed.clone()).await;
+        assert_eq!(answer["task"]["state"], "needs-input", "{answer}");
+    }
+    let list = phone.get("/tasks", &cookie).await.json();
+    assert_eq!(list["tasks"][0]["subtasks"][0]["note"], "A?", "{list}");
+
+    for id in ["T-0001", "T-0002"] {
+        for (stage, reason) in [("test-spec", "no model"), ("implement", "no network")] {
+            let payload = json!({ "stage": stage, "reason": reason });
+            log(&d, id, "agent.failed", payload).await;
+        }
+        let answer = log(&d, id, "agent.resumed", resumed.clone()).await;
+        assert_eq!(answer["task"]["state"], "failed", "{answer}");
+    }
+    let list = phone.get("/tasks", &cookie).await.json();
+    let row = &list["tasks"][0];
+    assert_eq!(row["reason"], "no model", "{list}");
+    assert_eq!(row["subtasks"][0]["note"], "no model", "{list}");
+}

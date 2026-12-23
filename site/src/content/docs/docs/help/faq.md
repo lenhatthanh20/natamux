@@ -47,7 +47,7 @@ Yes. The workflow is the `stages` list in `.natamux.json` at the root of the rep
 
 ## Does it work with monorepos and any language?
 
-Yes. Natamux does not depend on a language. It works with git, and every check is a shell command you write: the `check` and `command` of a stage, and the condition of a branch path. A `.natamux-setup` script prepares each new worktree, for example with an install. Each task also gets a block of ten ports in `$PORT`, so dev servers do not collide. See [Workspaces](/docs/concepts/workspaces/) and [Stages](/docs/concepts/stages/).
+Yes. Natamux does not depend on a language. It works with git, and every check is a shell command you write: the `check` and `command` of a stage, and the condition of a branch path. A `.natamux-setup` script prepares each new worktree, for example with an install, and a `.natamux-cleanup` script stops what is left before the worktree is removed. Each task also gets a block of ten ports in `$PORT`, so dev servers do not collide. See [Workspaces](/docs/concepts/workspaces/) and [Stages](/docs/concepts/stages/).
 
 ## Which agent should I use for which stage?
 
@@ -76,7 +76,7 @@ Not by default. Each task works in its own git worktree and branch. If you turn 
 
 ## What happens when I quit the app?
 
-Quitting stops the daemon and every agent and terminal. The app asks first. Tasks, worktrees and changes stay, and the agents of running, idle, waiting and in-review tasks start again when you open the app. The other terminals of a task come back when you open the task, and each agent in them goes on with its last conversation. See [A terminal after a daemon restart](/docs/guides/terminal/#a-terminal-after-a-daemon-restart). Closing the window quits too, after the same question. See [Desktop app](/docs/guides/desktop-app/).
+Quitting stops the daemon and every agent and terminal. The app asks first. Tasks, worktrees and changes stay, and the agents of running, idle, waiting and in-review tasks start again when you open the app. An agent that was in the middle of a turn waits for your click on **Resume**, see [A turn cut off by a restart](/docs/concepts/agents-and-hooks/#a-turn-cut-off-by-a-restart). The other terminals of a task come back when you open the task, and each agent in them goes on with its last conversation. See [A terminal after a daemon restart](/docs/guides/terminal/#a-terminal-after-a-daemon-restart). Closing the window quits too, after the same question. See [Desktop app](/docs/guides/desktop-app/).
 
 ## Does it update itself?
 

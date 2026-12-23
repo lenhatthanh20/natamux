@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use natamux_proto::tasks::task::TaskState;
 
 use super::*;
+use crate::app::commands_files::DOCS_ANY;
 
 #[test]
 fn gives_every_command_its_own_id() {
@@ -267,6 +268,9 @@ fn adds_a_review_comment_with_mod_enter_in_the_box_and_sends_them_with_mod_alt_e
         command_by_id("diff.add-comment").map(|command| command.contexts),
         Some(&[COMMENT_BOX][..])
     );
+    // Opens the box in Changes and in Docs.
+    let comment = command_by_id("diff.comment").map(|command| command.contexts);
+    assert_eq!(comment, Some(&[CHANGES_ANY, DOCS_ANY][..]));
     assert_eq!(shortcut_of("diff.send-comments"), Some("Mod+Alt+Enter"));
     assert_eq!(
         command_by_id("diff.send-comments").map(|command| command.contexts),
@@ -319,6 +323,7 @@ fn has_the_keys_of_the_changes_tab() {
     assert_eq!(keys_of("tab.changes"), Some(&["2"][..]));
     assert_eq!(keys_of("tab.history"), Some(&["3"][..]));
     assert_eq!(keys_of("changes.refresh"), Some(&["Shift+R"][..]));
+    assert_eq!(keys_of("diff.viewed"), Some(&["Shift+V"][..]));
     assert_eq!(keys_of("diff.next-change"), Some(&["Alt+F5", "F7"][..]));
     assert_eq!(
         keys_of("diff.prev-change"),

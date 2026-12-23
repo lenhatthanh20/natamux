@@ -11,7 +11,7 @@ use natamux_proto::agents::activity::{TaskActivity, TaskUsage};
 use natamux_proto::agents::limits::AgentLimits;
 use natamux_proto::events::kind::PreparingMessage;
 use natamux_proto::events::task_event::StoredEvent;
-use natamux_proto::projects::repo::Repo;
+use natamux_proto::projects::repo::{GitHubFailure, Repo};
 use natamux_proto::tasks::job::Job;
 use natamux_proto::tasks::task::Task;
 use natamux_proto::terminals::list::TerminalList;
@@ -105,6 +105,7 @@ pub struct DashboardData {
     deleting: BTreeMap<String, Arc<Task>>,
     pub repos: Vec<Repo>,
     pub worktrees_dir: Option<String>,
+    pub github_failures: BTreeMap<String, GitHubFailure>,
     pub jobs: Vec<Job>,
     pub activity: BTreeMap<String, TaskActivity>,
     pub usage: BTreeMap<String, TaskUsage>,
@@ -115,6 +116,8 @@ pub struct DashboardData {
     pub diff_stats: BTreeMap<String, DiffStat>,
     /// `GET /security`, read at connect and on `security.changed`.
     pub security: natamux_proto::projects::security::SecurityView,
+    /// The last read worked. Until then `security` is only a default, or old.
+    pub security_read: bool,
     pub terminals: BTreeMap<String, TerminalList>,
     /// When the feed last brought the list of each task (`list_came`).
     lists_at: BTreeMap<String, Instant>,
@@ -129,8 +132,8 @@ pub struct DashboardData {
     ended_early: VecDeque<(String, Option<String>)>,
     /// What changed: views that follow the dashboard skip a notify of parts they do not read.
     pub gens: Generations,
-    /// The Tasks generation after the last task event that changed the list: the followers of
-    /// the list were told up to it (`tasks_news`).
+    /// The Tasks generation after the last task event: the followers of the list were told up to
+    /// it (`tasks_news`). An answer moves the list past it, and the next task event tells that.
     pub(super) tasks_told: u64,
 }
 
@@ -150,6 +153,7 @@ impl Default for DashboardData {
             deleting: BTreeMap::new(),
             repos: Vec::new(),
             worktrees_dir: None,
+            github_failures: BTreeMap::new(),
             jobs: Vec::new(),
             activity: BTreeMap::new(),
             usage: BTreeMap::new(),
@@ -157,6 +161,7 @@ impl Default for DashboardData {
             warned: None,
             diff_stats: BTreeMap::new(),
             security: Default::default(),
+            security_read: false,
             terminals: BTreeMap::new(),
             lists_at: BTreeMap::new(),
             preparing: BTreeMap::new(),
@@ -197,8 +202,8 @@ impl DashboardData {
                 // An equal list has no task that is being deleted, and the tasks held stay.
                 if changes {
                     self.set_tasks(tasks);
-                    self.tasks_told = self.gens.get(Part::Tasks);
                 }
+                self.tasks_told = self.gens.get(Part::Tasks);
                 self.loaded = true;
                 self.link = Link::Live;
                 let known = &self.by_id;
@@ -209,19 +214,18 @@ impl DashboardData {
             }
             // No task goes, so nothing tied to one is dropped; one task is not the loaded list.
             DashboardEvent::TaskChanged(task) => {
-                let before = self.gens.get(Part::Tasks);
                 self.merge_task(*task);
-                // Only a change is told: an equal task leaves an untold answer untold.
-                if self.gens.get(Part::Tasks) != before {
-                    self.tasks_told = self.gens.get(Part::Tasks);
-                }
+                // Also for an equal task: the answer that brought it first told nobody.
+                self.tasks_told = self.gens.get(Part::Tasks);
             }
             DashboardEvent::Repos {
                 repos,
                 worktrees_dir,
+                github_failures,
             } => {
                 self.repos = repos;
                 self.worktrees_dir = worktrees_dir;
+                self.github_failures = github_failures;
             }
             DashboardEvent::Jobs(jobs) => self.jobs = jobs,
             DashboardEvent::Activity(activity) => self.activity = activity,

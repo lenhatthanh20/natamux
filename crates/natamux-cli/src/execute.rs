@@ -136,6 +136,7 @@ pub async fn execute<T: Transport>(
         | Command::PurgeData(_) => Ok(()),
         Command::TaskCreate(task) => crate::task_execute::create_task(task, cx).await,
         Command::Subtask(subtask) => crate::subtask_command::run(subtask, cx).await,
+        Command::TaskSearch(search) => crate::search_command::run(search, cx).await,
         Command::TaskList { .. } | Command::TaskShow { .. } => read_tasks(command, cx).await,
         Command::EventSend {
             id,
@@ -230,7 +231,7 @@ async fn agent_or_stage<T: Transport>(
             json,
         } => {
             let (prompt, base, branch) = (prompt.as_deref(), base.as_deref(), branch.as_deref());
-            start_agent(id, agent, prompt, [base, branch], *json, cx).await
+            start_agent(id, agent.as_deref(), prompt, [base, branch], *json, cx).await
         }
         Command::AgentDone {
             id,
@@ -297,7 +298,7 @@ async fn agent_or_stage<T: Transport>(
             answer,
             json,
         } => {
-            let text = reply(question, answer, *json, cx.client).await?;
+            let text = reply(question, answer.as_deref(), *json, cx.client).await?;
             cx.io.stdout(&text);
             Ok(())
         }
@@ -362,7 +363,7 @@ async fn edit_task<T: Transport>(
 
 async fn start_agent<T: Transport>(
     id: &str,
-    agent: &str,
+    agent: Option<&str>,
     prompt: Option<&str>,
     [base, branch]: [Option<&str>; 2],
     json: bool,
@@ -372,14 +373,17 @@ async fn start_agent<T: Transport>(
         .client
         .start_agent(id, agent, prompt, base, branch)
         .await?;
-    let next = waits.map(|wait| wait.next(agent, id));
+    let next = waits.map(|wait| wait.next(agent.unwrap_or("The agent"), id));
     let receipt = Receipt {
         task: &task,
         next: next.as_deref(),
     };
     output(cx.io, json, &receipt, || match &next {
         Some(next) => format!("{next}\n"),
-        None => format!("Started {agent} in the terminal of {id}\n"),
+        None => {
+            let agent = agent.unwrap_or("the agent");
+            format!("Started {agent} in the terminal of {id}\n")
+        }
     });
     Ok(())
 }

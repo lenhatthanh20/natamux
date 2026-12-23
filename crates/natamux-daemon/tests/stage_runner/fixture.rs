@@ -57,6 +57,7 @@ pub struct Fixture {
     pub jobs: Arc<Jobs>,
     /// Makes the spawn of chosen shells fail (the `vi.spyOn(terminals, 'run')` of Node).
     pub spawn_gate: SpawnGate,
+    agents_load: bool,
 }
 
 /// The `agents.maxSendBacks` of the tests that reach the limit.
@@ -70,7 +71,16 @@ fn default_settings() -> ProjectSettings {
 }
 
 impl Fixture {
+    /// On the real clock, where no test waits for an agent to load.
     pub fn new() -> Fixture {
+        Fixture::with(Scheduler::real(), false)
+    }
+
+    pub fn on(scheduler: Arc<Scheduler>) -> Fixture {
+        Fixture::with(scheduler, true)
+    }
+
+    fn with(scheduler: Arc<Scheduler>, agents_load: bool) -> Fixture {
         let dir = TempDir::new();
         let repo = test_repo(&dir.0);
         let data_dir = dir.0.join("data");
@@ -96,7 +106,7 @@ impl Fixture {
         tasks.init().unwrap();
         let spawn_gate = SpawnGate::default();
         let (spawn, ptys) = fake_spawner_gated(Arc::clone(&spawn_gate));
-        let terminals = fake_terminals(&tasks, spawn, &bus);
+        let terminals = fake_terminals(&tasks, spawn, &bus, scheduler);
         let home = dir.0.join("home");
         let modes = Arc::clone(&settings);
         let launched: Arc<Mutex<Vec<AgentLaunch>>> = Arc::default();
@@ -148,6 +158,7 @@ impl Fixture {
             ci: Arc::default(),
             jobs,
             spawn_gate,
+            agents_load,
             dir,
         };
         fixture.runner = fixture.make_runner(None);
@@ -208,6 +219,7 @@ impl Fixture {
         options.ci = Arc::clone(&self.ci) as Arc<dyn CiCheck>;
         options.open_shells = open_shells;
         options.jobs = Arc::clone(&self.jobs);
+        options.agents_load = self.agents_load;
         options
     }
 
@@ -428,28 +440,12 @@ impl Fixture {
     }
 }
 
-/// `createTestRepo`: a git repository with one empty commit on main, and its own identity.
-fn test_repo(root: &Path) -> PathBuf {
-    let repo = root.join("repo");
-    std::fs::create_dir_all(&repo).unwrap();
-    run_git(&repo, &["init", "-q", "-b", "main"]);
-    for (key, value) in [
-        ("user.name", "Test"),
-        ("user.email", "test@example.com"),
-        ("commit.gpgsign", "false"),
-        ("core.autocrlf", "false"),
-    ] {
-        run_git(&repo, &["config", key, value]);
-    }
-    run_git(&repo, &["commit", "-q", "--allow-empty", "-m", "init"]);
-    repo
-}
-
 /// Terminals with fake ptys in the task's workspace.
 fn fake_terminals(
     tasks: &TaskService,
     spawn: Arc<natamux_daemon::terminals::session_lifecycle::SpawnPty>,
     bus: &Arc<EventBus>,
+    scheduler: Arc<Scheduler>,
 ) -> TerminalService {
     let workspaces = tasks.clone();
     TerminalService::new(TerminalOptions {
@@ -465,7 +461,7 @@ fn fake_terminals(
             .iter()
             .map(|(name, value)| (name.to_string(), value.to_string()))
             .collect(),
-        scheduler: Scheduler::real(),
+        scheduler,
         on_output: None,
         is_ended: None,
         bus: Some(Arc::clone(bus)),

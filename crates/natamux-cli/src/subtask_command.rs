@@ -1,14 +1,14 @@
-//! `natamux task tell` and `natamux task cancel` (design-delegation 6.7): what a parent's agent,
-//! or the owner, does with an open subtask.
+//! `natamux task tell`, `natamux task cancel` and `natamux task back` (design-delegation 6.7): what
+//! a parent's agent does with a subtask, and the owner with an open one.
 
 use natamux_client::Method;
 use natamux_proto::terminals::query::encode;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::command::{Command, Line, UsageError, no_extra_arguments, task_id, usage};
 use crate::daemon::{DaemonClient, Transport};
 use crate::execute::{Ctx, output};
-use crate::next_steps::QUEUED_NEXT;
+use crate::next_steps::{BACK_NEXT, QUEUED_NEXT, queued_next};
 
 const NO_PARENT: &str = "Name the parent with --parent T-42, or set NATAMUX_TASK_ID.";
 
@@ -21,6 +21,13 @@ pub enum SubtaskCommand {
     },
     Cancel {
         id: String,
+        json: bool,
+    },
+    Back {
+        id: String,
+        /// The stage to go back to.
+        to: String,
+        text: String,
         json: bool,
     },
 }
@@ -44,7 +51,7 @@ pub(crate) fn tell_command(line: &Line) -> Result<Command, UsageError> {
     };
     let text = words.join(" ").trim().to_string();
     if text.is_empty() {
-        return usage("A message is required: natamux task tell T-0512 \"<text>\"");
+        return usage("A message is required: natamux task tell T-0512 '<text>'");
     }
     Ok(Command::Subtask(SubtaskCommand::Tell {
         to,
@@ -57,6 +64,23 @@ pub(crate) fn cancel_command(line: &Line) -> Result<Command, UsageError> {
     no_extra_arguments(line.after_first)?;
     Ok(Command::Subtask(SubtaskCommand::Cancel {
         id: task_id(line.first())?,
+        json: line.json,
+    }))
+}
+
+pub(crate) fn back_command(line: &Line) -> Result<Command, UsageError> {
+    let id = task_id(line.first())?;
+    let text = line.after_first.join(" ").trim().to_string();
+    let Some(to) = line.text("to").filter(|_| !text.is_empty()) else {
+        return usage(
+            "Say what to change, and the stage: \
+             natamux task back T-0512 '<what to change>' --to implement",
+        );
+    };
+    Ok(Command::Subtask(SubtaskCommand::Back {
+        id,
+        to,
+        text,
         json: line.json,
     }))
 }
@@ -77,16 +101,32 @@ pub(crate) async fn run<T: Transport>(
             };
             tell(&ids, text, cx.client).await?;
             let sent = json!({ "queued": ids, "next": QUEUED_NEXT });
-            output(cx.io, *json, &sent, || {
-                format!("Queued for {}. {QUEUED_NEXT}\n", ids.join(", "))
-            });
+            let next = queued_next(&ids.join(", "));
+            output(cx.io, *json, &sent, || format!("{next}\n"));
         }
         SubtaskCommand::Cancel { id, json } => {
             let path = format!("/tasks/{}/cancel", encode(id));
             let none = json!({});
             let body = cx.client.call(Method::POST, &path, Some(&none)).await?;
-            let task = body.and_then(|body| body.get("task").cloned());
-            output(cx.io, *json, &task, || format!("Cancelled {id}.\n"));
+            let body = body.unwrap_or_default();
+            // Sent when open tasks depend on the cancelled one.
+            let next = body.get("next").and_then(Value::as_str);
+            let mut task = body.get("task").cloned();
+            if let (Some(next), Some(Value::Object(task))) = (next, task.as_mut()) {
+                task.insert("next".into(), next.into());
+            }
+            output(cx.io, *json, &task, || match next {
+                Some(next) => format!("Cancelled {id}.\n{next}\n"),
+                None => format!("Cancelled {id}.\n"),
+            });
+        }
+        SubtaskCommand::Back { id, to, text, json } => {
+            let path = format!("/tasks/{}/back", encode(id));
+            let body = json!({ "to": to, "text": text });
+            cx.client.call(Method::POST, &path, Some(&body)).await?;
+            let sent = json!({ "sentBack": id, "to": to, "next": BACK_NEXT });
+            let next = format!("Sent {id} back to {to}. {BACK_NEXT}");
+            output(cx.io, *json, &sent, || format!("{next}\n"));
         }
     }
     Ok(())

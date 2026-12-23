@@ -14,7 +14,13 @@ fn describe(kind: &str, value: Value) -> String {
     describe_event(kind, "system", &payload(value), &PathNames::new())
 }
 
-fn stored(seq: u64, kind: &str, source: &str, accepted: bool, value: Value) -> StoredEvent {
+pub(super) fn stored(
+    seq: u64,
+    kind: &str,
+    source: &str,
+    accepted: bool,
+    value: Value,
+) -> StoredEvent {
     StoredEvent {
         seq,
         accepted,
@@ -32,11 +38,14 @@ fn human(seq: u64, kind: &str) -> StoredEvent {
     stored(seq, kind, "human", true, json!({}))
 }
 
-fn texts(lines: &[ActivityLine]) -> Vec<String> {
-    lines.iter().map(describe_line).collect()
+pub(super) fn texts(lines: &[ActivityLine]) -> Vec<String> {
+    lines
+        .iter()
+        .map(|line| describe_line(line, false))
+        .collect()
 }
 
-fn group(events: &[StoredEvent]) -> Vec<ActivityLine> {
+pub(super) fn group(events: &[StoredEvent]) -> Vec<ActivityLine> {
     group_events(events, &PathNames::new())
 }
 
@@ -136,7 +145,7 @@ fn shows_the_path_in_grouped_lines() {
     let names = PathNames::from([("small".to_string(), "Small change".to_string())]);
     let lines = group_events(&[event], &names);
     assert_eq!(
-        describe_line(&lines[0]),
+        describe_line(&lines[0], false),
         "Stage approved → Small change · You"
     );
 }
@@ -210,18 +219,15 @@ fn keeps_a_send_back_by_ci_apart_from_one_by_a_person() {
 }
 
 #[test]
-fn says_why_a_workspace_could_not_be_made() {
-    let failed = stored(
-        1,
-        "workspace.failed",
-        "system",
-        true,
-        json!({"message": "index.lock exists"}),
-    );
-    assert_eq!(
-        group(&[failed])[0].detail.as_deref(),
-        Some("index.lock exists")
-    );
+fn says_why_a_workspace_could_not_be_made_and_what_its_cleanup_printed() {
+    for kind in ["workspace.failed", "workspace.cleaned"] {
+        let payload = json!({"message": "index.lock exists"});
+        let event = stored(1, kind, "system", true, payload);
+        assert_eq!(
+            group(&[event])[0].detail.as_deref(),
+            Some("index.lock exists")
+        );
+    }
 }
 
 #[test]
@@ -393,6 +399,13 @@ fn names_the_question_its_text_and_who_answered_it() {
         ),
         "Question T-2/q1 went to the owner (timeout)"
     );
+    assert_eq!(
+        describe(
+            "question.escalated",
+            json!({"id": "T-2/q1", "reason": "parent"})
+        ),
+        "The parent passed question T-2/q1 on to the owner"
+    );
     for (by, who) in [
         ("parent", "the parent"),
         ("owner", "the owner"),
@@ -413,12 +426,19 @@ fn says_what_a_parent_did_with_its_subtask() {
         describe("task.messaged", message),
         "Message from the parent: Use userId."
     );
+    let own = json!({"by": "agent", "from": "T-1", "text": "Go on."});
+    assert_eq!(
+        describe("task.messaged", own),
+        "Message from the task's own agent: Go on."
+    );
     let cancelled = describe("task.cancelled", json!({"by": "parent", "from": "T-1"}));
     assert_eq!(cancelled, "Cancelled by the parent");
     assert_eq!(describe("task.cancelled", json!({})), "Cancelled");
     let own = payload(json!({"by": "parent"}));
     let own = describe_event("task.cancelled", "agent", &own, &PathNames::new());
     assert_eq!(own, "Cancelled");
+    let back = json!({"to": "implement", "by": "parent", "from": "T-1", "byAgent": true});
+    assert_eq!(describe("stage.reopened", back), "Sent back by the parent");
     let started = json!({"by": "parent", "from": "T-1", "agent": "codex"});
     assert_eq!(
         describe("subtask.started", started),

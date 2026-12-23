@@ -38,6 +38,8 @@ pub enum AgentAction {
     /// A message for the agent of a direct subtask.
     SubtaskTell,
     SubtaskCancel,
+    /// Sending a done direct subtask back to a stage.
+    SubtaskBack,
 }
 
 impl AgentAction {
@@ -73,6 +75,7 @@ impl AgentAction {
             SubtaskStart => "subtask.start",
             SubtaskTell => "subtask.tell",
             SubtaskCancel => "subtask.cancel",
+            SubtaskBack => "subtask.back",
         }
     }
 
@@ -110,6 +113,8 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("PUT", "security"),
     // The bundle shows the security state an agent could plan around.
     ("GET", "support-bundle"),
+    // It reads the text of every task.
+    ("GET", "search"),
     // Saved templates and plan limits have no task to cut them to.
     ("GET", "templates"),
     ("GET", "limits"),
@@ -118,6 +123,10 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("DELETE", "tasks/*"),
     ("DELETE", "tasks/*/terminals/*"),
     ("DELETE", "tasks/*/review-comments/*"),
+    ("POST", "tasks/*/review-comments/send-back"),
+    // What the person has read is not for the agent.
+    ("GET", "tasks/*/viewed-files"),
+    ("PUT", "tasks/*/viewed-files"),
     ("DELETE", "tasks/*/workspace"),
     // Fan-out makes top-level tasks and starts their agents.
     ("POST", "tasks/*/fan-out"),
@@ -125,6 +134,8 @@ pub const AGENT_DENIED: &[(&str, &str)] = &[
     ("POST", "tasks/*/stages/*/ci-approve"),
     // The whole file list is for the app's Open a file by name; an agent has its shell.
     ("GET", "tasks/*/tree/files"),
+    // For the Remove dialogs, and an agent may not remove a workspace.
+    ("GET", "tasks/*/ignored-files"),
     // Search and replace in files are for the app's dialog; an agent has its shell.
     ("POST", "tasks/*/search"),
     ("POST", "tasks/*/replace"),
@@ -220,7 +231,7 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
         ) => (FilesRwOwn, Scope::Child),
         ("PUT", ["files", _] | ["file"]) => (FilesRwOwn, Scope::Own),
         ("PATCH", [] | ["review-comments", _])
-        | ("PUT", ["issue" | "workflow" | "ci" | "skip"])
+        | ("PUT", ["issue" | "workflow" | "ci" | "skip" | "resume"])
         | ("POST", ["review-comments"] | ["review-comments", "send"]) => {
             (TaskUpdateOwn, Scope::Own)
         }
@@ -241,6 +252,7 @@ fn task_route(method: &str, rest: &[&str]) -> Option<(AgentAction, Scope)> {
         ("POST", ["answers"]) => (QuestionAnswerOwn, Scope::Own),
         ("POST", ["tell"]) => (SubtaskTell, Scope::ChildOnly),
         ("POST", ["cancel"]) => (SubtaskCancel, Scope::ChildOnly),
+        ("POST", ["back"]) => (SubtaskBack, Scope::ChildOnly),
         _ => return None,
     };
     Some(classified)

@@ -1,11 +1,18 @@
 //! What one stage card shows (`StageCard.tsx`, `StageActions`, `StageNotices`): its chip, its
 //! buttons in order, and its notices. Pure, so the views only draw what this says.
 
-use natamux_proto::events::task_event::WaitReason;
+use std::collections::BTreeMap;
+
+use natamux_core::events::moves::payload_string;
+use natamux_proto::events::resume_plan::{PlanLimit, plan_limit};
+use natamux_proto::events::task_event::{StoredEvent, TaskEvent, WaitReason, wait_reason};
 use natamux_proto::stages::progress::{StageProgress, StageStatus};
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::stages::terminal_lane::can_have_own_agent;
 use natamux_proto::tasks::task::{Task, TaskState};
+
+use crate::agents::limits_rules::resets_in;
+use crate::tasks::task_time::parse_iso_ms;
 
 /// The chip after a card's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,6 +125,22 @@ pub fn card_buttons(
     buttons
 }
 
+/// Why each current stage waits, by id: from its own events, as the stages of a group wait for
+/// reasons of their own.
+pub fn current_waits(
+    progress: &[StageProgress],
+    events: &[StoredEvent],
+) -> BTreeMap<String, WaitReason> {
+    progress
+        .iter()
+        .filter(|entry| entry.status == StageStatus::Current)
+        .map(|entry| {
+            let reason = wait_reason(Some(events), &[entry.stage.as_str()]);
+            (entry.stage.clone(), reason)
+        })
+        .collect()
+}
+
 /// The boxes of the current stage (`StageNotices`): the reasons while the agent does not fix
 /// them, else why a stage that needs input or failed waits.
 pub fn card_notices(entry: &StageProgress, wait: &WaitReason) -> Vec<CardNotice> {
@@ -166,6 +189,34 @@ pub fn card_facts(
             Vec::new()
         },
         notices: card_notices(entry, wait),
+    }
+}
+
+/// The plan limit that stopped the current stage, while its card can plan the resume after the
+/// reset or cancel it. `events`: the accepted ones, oldest first. None when no reset time is known,
+/// or when it is over and nothing is planned.
+pub fn limit_to_wait_for<'a>(
+    entry: &StageProgress,
+    stage: &Stage,
+    events: &'a [TaskEvent],
+    now_ms: i64,
+) -> Option<PlanLimit<'a>> {
+    let failed = entry.status == StageStatus::Current && entry.state == Some(TaskState::Failed);
+    if !failed || !can_have_own_agent(stage) {
+        return None;
+    }
+    let limit = plan_limit(events.iter().rev(), &stage.id)?;
+    (limit.planned || parse_iso_ms(limit.resets_at)? > now_ms).then_some(limit)
+}
+
+/// The button that plans the resume, or the line that stands in its place once it is planned.
+pub fn reset_text(limit: &PlanLimit, now_ms: i64) -> String {
+    let left = resets_in(Some(limit.resets_at), now_ms).unwrap_or_default();
+    let over = parse_iso_ms(limit.resets_at).is_some_and(|at| at <= now_ms);
+    match (limit.planned, over) {
+        (true, true) => "The limit has reset. Resumes soon".into(),
+        (true, false) => format!("Resumes after the limit resets, {left}"),
+        (false, _) => format!("Resume after the reset, {left}"),
     }
 }
 
@@ -247,6 +298,28 @@ pub fn node_agent(stage: &Stage, task_agent: &str) -> Option<(String, bool)> {
         Some(agent) => Some((agent.clone(), false)),
         None => can_have_own_agent(stage).then(|| (task_agent.to_owned(), true)),
     }
+}
+
+/// The agent that goes on with a stage that stopped, when nobody picks one: the one a person put
+/// on it for this round, else its own or the task's.
+pub fn agent_to_go_on<'a>(
+    stage: &'a Stage,
+    task_agent: &'a str,
+    events: &'a [TaskEvent],
+) -> &'a str {
+    for event in events.iter().rev() {
+        if payload_string(event, "stage") != Some(stage.id.as_str()) {
+            continue;
+        }
+        if event.kind == "stage.started" {
+            break;
+        }
+        let names = ["agent.launched", "agent.resumed"].contains(&event.kind.as_str());
+        if let Some(agent) = payload_string(event, "agent").filter(|_| names) {
+            return agent;
+        }
+    }
+    stage.agent.as_deref().unwrap_or(task_agent)
 }
 
 /// The pick after a click on `clicked`: a click on the selected node closes it, any other node

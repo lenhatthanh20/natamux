@@ -71,6 +71,7 @@ async fn vast(
                     modified: Some(caret_text(true)),
                     binary: false,
                     too_large: false,
+                    content_id: None,
                 },
             );
             id

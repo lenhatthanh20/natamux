@@ -5,7 +5,7 @@ use super::commands::{
     BODY, CHANGES, CHANGES_ANY, COMMENT_BOX, COMMIT_BOX, Category, Command, DIFF_EDITOR, MenuName,
     SheetGroup, When, command, group, keys, menu, when,
 };
-use super::commands_files::DOCS;
+use super::commands_files::{DOCS, DOCS_ANY};
 
 /// Single keys of the workspace: its body, its Changes and History tabs, and Docs.
 const TAB_KEYS: &[&str] = &[BODY, CHANGES, DOCS];
@@ -59,6 +59,19 @@ pub const GIT_COMMANDS: &[Command] = &[
         &["]"],
         &[CHANGES],
     )),
+    // Not the plain letter: that one jumps to a file by its name in the list.
+    in_workspace(keys(
+        group(
+            command(
+                "diff.viewed",
+                "Mark the shown file as viewed",
+                Category::Workspace,
+            ),
+            SheetGroup::Diff,
+        ),
+        &["Shift+V"],
+        &[CHANGES],
+    )),
     in_workspace(keys(
         group(
             command(
@@ -105,7 +118,7 @@ pub const GIT_COMMANDS: &[Command] = &[
             SheetGroup::Diff,
         ),
         &["Mod+Shift+A"],
-        &[CHANGES_ANY],
+        &[CHANGES_ANY, DOCS_ANY],
     )),
     in_workspace(keys(
         group(

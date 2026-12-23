@@ -31,11 +31,12 @@ use theme::ActiveTheme;
 
 use super::event_loop::{self, Listener};
 use super::grid_layout::whole;
+use super::links::FilePlace;
 use super::writer::TermWriter;
 use super::{colors, links};
 
 use self::find_scan::Found;
-use self::link_lookup::link_at;
+use self::link_lookup::{link_at, may_be_file};
 
 /// How often the screen wakes its view while output streams, until the lane sets its own.
 pub const DEFAULT_PACE: Duration = Duration::from_millis(4);
@@ -179,6 +180,8 @@ pub struct IndexedCell {
 pub struct HoveredWord {
     pub word: String,
     pub range: RangeInclusive<Point>,
+    /// The file of the worktree it names: it opens in the app's own editor, never outside.
+    pub file: Option<FilePlace>,
 }
 
 /// The shown screen as the last sync copied it.
@@ -255,6 +258,9 @@ pub struct TermModel {
     /// Where the pointer looked for a link, in window pixels.
     hovered: Option<gpui::Point<Pixels>>,
     hovered_word: Option<HoveredWord>,
+    /// The files of the task's worktree, sorted: only a path of these is a link. Empty until the
+    /// view asked for them.
+    files: Arc<Vec<String>>,
     pub matches: Vec<Match>,
     /// The selection is the active match, not one the user made.
     match_selected: bool,
@@ -315,6 +321,7 @@ impl TermModel {
             after_cr: false,
             hovered: None,
             hovered_word: None,
+            files: Arc::default(),
             matches: Vec::new(),
             match_selected: false,
             bell: false,
@@ -571,13 +578,30 @@ impl TermModel {
     }
 
     pub fn clear_hovered_word(&mut self) {
+        // A look not run yet would bring the link back.
+        self.queue
+            .retain(|change| !matches!(change, Change::FindLink(_)));
         self.hovered = None;
         self.hovered_word = None;
     }
 
     /// The link at `point` on the screen as it is now.
     pub fn link_at(&self, point: Point) -> Option<HoveredWord> {
-        link_at(&self.term.lock_unfair(), point)
+        link_at(&self.term.lock_unfair(), point, &self.files)
+    }
+
+    /// The text at `point` may be a file of the worktree.
+    pub fn may_be_file(&self, point: Point) -> bool {
+        may_be_file(&self.term.lock_unfair(), point)
+    }
+
+    /// The files of the worktree, sorted. The link under the pointer is looked for again.
+    pub fn set_files(&mut self, files: Arc<Vec<String>>, cx: &mut Context<Self>) {
+        self.files = files;
+        if let Some(position) = self.hovered {
+            self.queue.push_back(Change::FindLink(position));
+            cx.emit(TermEvent::Wakeup);
+        }
     }
 
     /// The OSC 8 target of the cell at `point`, if it has one.
@@ -697,13 +721,13 @@ impl TermModel {
                 self.hovered = Some(position);
                 // A `file://` link shows its path.
                 self.hovered_word =
-                    link_at(term, self.cell_at(term, position).0).map(|mut link| {
+                    link_at(term, self.cell_at(term, position).0, &self.files).map(|mut link| {
                         link.word = links::shown(&link.word).to_owned();
                         link
                     });
             }
             Change::OpenLink(position) => {
-                if let Some(link) = link_at(term, self.cell_at(term, position).0)
+                if let Some(link) = link_at(term, self.cell_at(term, position).0, &self.files)
                     && links::may_open(&link.word)
                 {
                     crate::app::links::open_link(&link.word, cx);

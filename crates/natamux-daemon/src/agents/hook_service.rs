@@ -7,21 +7,23 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 
-use natamux_agents::hooks::{NormalizedHook, Signal, Wait, find_adapter, plan_signal_events};
+use natamux_agents::hooks::{NormalizedHook, Signal, find_adapter};
 use natamux_core::tasks::inputs::task_id_param;
 use natamux_proto::tasks::task::{Task, TaskState};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 
+use super::codex_turns::OpenTurns;
 use super::errors::HookError;
-use super::failure_cause::{ResetOf, tell_limit};
-use super::hook_activity::{Activities, changes_files, is_before_tool};
+use super::failure_cause::ResetOf;
+use super::hook_activity::{Activities, changes_files};
+use super::hook_moves::ends_subagent;
 pub use super::hook_stages::{Lane, NoStages, StageLookup};
+use super::hook_stages::{MenuShells, shell_state_of};
 use super::hook_turns::Turns;
-use super::hook_usage::{TurnStage, UsageStages};
-use super::hook_waits::wait_at_end;
+use super::hook_usage::{TurnStage, UsageStages, reads_usage};
 use crate::shared::event_bus::{DaemonMessage, EventBus};
+use crate::shared::jobs::system_clock;
 use crate::tasks::errors::TaskError;
-use crate::tasks::records::ActivityOptions;
 use crate::tasks::service::TaskService;
 use crate::terminals::limits::MAIN_TERMINAL;
 
@@ -38,22 +40,6 @@ impl HookResult {
             applied: Vec::new(),
         }
     }
-}
-
-/// The state of an agent in a shell that no stage uses. A turn end is idle and a question waits
-/// for the user, as for the task's own agent.
-fn shell_state_of(signal: Signal) -> TaskState {
-    match signal {
-        Signal::Prompt | Signal::Activity | Signal::TurnPaused => TaskState::Running,
-        Signal::TurnEnded => TaskState::Idle,
-        Signal::Asking | Signal::TurnAsked => TaskState::NeedsInput,
-        Signal::Failed => TaskState::Failed,
-    }
-}
-
-/// The signals after which the session's file holds the usage of a whole model call.
-fn reads_usage(signal: Signal) -> bool {
-    signal.ends_turn() || matches!(signal, Signal::Failed | Signal::Asking)
 }
 
 pub type SessionSeen = Arc<dyn Fn(&str, &str, &str, &str) + Send + Sync>;
@@ -82,8 +68,12 @@ pub struct HookOptions {
 #[derive(Default)]
 struct State {
     activities: Activities,
-    /// The state of each agent in a shell that no stage uses, by task id, then terminal.
-    shell_states: HashMap<String, HashMap<String, TaskState>>,
+    /// The state of each agent in a shell that no stage uses, by task id, then terminal, with the
+    /// number of its last change.
+    shell_states: HashMap<String, HashMap<String, (TaskState, i64)>>,
+    /// The number of the last change of a shell's state. It starts at the time of the daemon's
+    /// start: the phone page keeps its texts over a restart, so an old number must not come again.
+    shell_changes: i64,
     /// "<task>/<terminal>" of the shells whose state the last read of the task's shells dropped,
     /// as no agent runs there for it (see `forget_shells_except`). No dashboard shows their
     /// state, so a hook there sends no shells.changed: each one would only read the shells, and
@@ -96,17 +86,19 @@ struct State {
 }
 
 pub struct HookService {
-    tasks: TaskService,
-    stages: Arc<dyn StageLookup>,
-    options: HookOptions,
+    pub(super) tasks: TaskService,
+    pub(super) stages: Arc<dyn StageLookup>,
+    pub(super) options: HookOptions,
     /// One hook at a time for each task, so two hooks of a task never interleave while hooks of
     /// other tasks run on. All the state a hook writes is kept by task id.
     serial: Mutex<HashMap<String, Arc<Mutex<()>>>>,
     state: Mutex<State>,
     /// Counts the hooks that changed a task. A hook reads its task before it holds the task's
     /// lock; when the count did not move, no hook changed the task in between.
-    changes: AtomicU64,
-    resets: OnceLock<ResetOf>,
+    pub(super) changes: AtomicU64,
+    pub(super) resets: OnceLock<ResetOf>,
+    pub(super) open_turns: OpenTurns,
+    pub(super) menus: MenuShells,
 }
 
 impl HookService {
@@ -116,9 +108,14 @@ impl HookService {
             stages,
             options,
             serial: Mutex::new(HashMap::new()),
-            state: Mutex::new(State::default()),
+            state: Mutex::new(State {
+                shell_changes: system_clock()(),
+                ..State::default()
+            }),
             changes: AtomicU64::new(0),
             resets: OnceLock::new(),
+            open_turns: OpenTurns::default(),
+            menus: MenuShells::default(),
         }
     }
 
@@ -200,7 +197,20 @@ impl HookService {
             .shell_states
             .get(task_id)
             .and_then(|states| states.get(terminal))
-            .copied()
+            .map(|(state, _)| *state)
+    }
+
+    /// The number of the wait of an agent in a shell that no stage uses, None while it does not
+    /// wait. Such an agent writes no event, so its question has no id.
+    pub fn shell_wait(&self, task_id: &str, terminal: &str) -> Option<i64> {
+        let state = self.state();
+        let (now, number) = state.shell_states.get(task_id)?.get(terminal)?;
+        (*now == TaskState::NeedsInput).then_some(*number)
+    }
+
+    /// Whether the hooks of a Codex in this terminal say that its turn has not ended.
+    pub fn codex_works(&self, task_id: &str, terminal: &str) -> bool {
+        self.open_turns.is_open(task_id, terminal)
     }
 
     /// Called with the shells where an agent runs now. An agent started later in another shell
@@ -262,12 +272,23 @@ impl HookService {
     ) -> Result<HookResult, HookError> {
         let adapter =
             find_adapter(agent_id).ok_or_else(|| HookError::UnknownAgent(agent_id.to_string()))?;
-        let Some(mut hook) = adapter
+        let hook = adapter
             .normalize(raw, &self.options.home)
-            .map_err(HookError::Invalid)?
-        else {
-            return Ok(HookResult::none());
-        };
+            .map_err(HookError::Invalid)?;
+        match hook {
+            Some(hook) => self.apply(adapter.id(), hook, task_id_header, terminal, by_cwd),
+            None => Ok(HookResult::none()),
+        }
+    }
+
+    pub(super) fn apply(
+        &self,
+        agent: &str,
+        mut hook: NormalizedHook,
+        task_id_header: Option<&str>,
+        terminal: Option<&str>,
+        by_cwd: bool,
+    ) -> Result<HookResult, HookError> {
         let cwd = hook.cwd.as_deref().filter(|_| by_cwd);
         let seen = self.changes.load(Ordering::SeqCst);
         let header = task_id_header.filter(|header| task_id_param(header).is_ok());
@@ -302,7 +323,22 @@ impl HookService {
             return Ok(HookResult::none());
         }
         let shell = terminal.unwrap_or(MAIN_TERMINAL);
-        let pause_signal = self.state().turns.note(&task.id, shell, &mut hook);
+        let menu = self.menus.note(&task.id, shell, agent, &hook);
+        if let Some(terminal) = terminal {
+            self.stages.note_menu(&task.id, terminal, menu);
+        }
+        if ends_subagent(&hook) {
+            let applied = self.subagent_ended(&task, &hook, agent, terminal)?;
+            return Ok(HookResult {
+                task_id: Some(task.id.clone()),
+                applied,
+            });
+        }
+        let pause_signal = self.state().turns.note(&task.id, shell, agent, &mut hook);
+        let text_back = self.state().turns.text_back(&task.id, shell, agent, &hook);
+        if let (Some(terminal), Some(back)) = (terminal, text_back) {
+            self.stages.note_text_back(&task.id, terminal, back);
+        }
         let noted = self.state().activities.note(&task.id, shell, &hook);
         self.publish_activity(&task.id, noted);
         let session = hook.details.get("sessionId").and_then(Value::as_str);
@@ -310,7 +346,7 @@ impl HookService {
             (terminal, session, &self.options.session_seen)
             && !session.is_empty()
         {
-            seen(&task.id, terminal, adapter.id(), session);
+            seen(&task.id, terminal, agent, session);
         }
         if changes_files(&hook)
             && let Some(changed) = &self.options.workspace_changed
@@ -320,7 +356,8 @@ impl HookService {
         if let Some(seen) = &self.options.signal_seen {
             seen(&task.id, shell, pause_signal);
         }
-        self.after_noted(&task, &hook, adapter.id(), terminal, shell)
+        self.open_turns.note(&task.id, shell, agent, &hook);
+        self.after_noted(&task, &hook, agent, terminal, shell)
     }
 
     /// The stage side of `handle`: the lane, the report, the usage, then the task's events or the
@@ -333,15 +370,7 @@ impl HookService {
         terminal: Option<&str>,
         shell: &str,
     ) -> Result<HookResult, HookError> {
-        // A finished task stays as it is, even with lanes left running: an agent reopened in it
-        // has a state of its own, as one on no stage.
-        let lane = if task.state.is_finished() {
-            None
-        } else {
-            self.stages
-                .lane_for(task, terminal)
-                .map_err(HookError::Failed)?
-        };
+        let lane = self.lane_at(task, terminal)?;
         let pending = self.stages.report_of(&task.id, shell);
         // The turn in which the agent ran `natamux done`, or sent the task back, ends as planned,
         // not "stopped early", even when background work is still running.
@@ -371,54 +400,7 @@ impl HookService {
         if let Some(states) = self.state().shell_states.get_mut(&task.id) {
             states.remove(shell);
         }
-        let wait = if state == TaskState::NeedsInput {
-            // Only the end of the log: a long task has thousands of events.
-            let read = self.tasks.last_events(&task.id)?;
-            let tail = |limit| read.read(limit).map_err(TaskError::Failed);
-            wait_at_end(tail, &stage, &task.stage, shell)?
-        } else {
-            Wait::Answer
-        };
-        // A before-tool hook can fire before the permission card, so it is no proof of an answer.
-        let before_permission = state == TaskState::NeedsInput
-            && hook.signal == Signal::Activity
-            && hook
-                .details
-                .get("hook")
-                .and_then(Value::as_str)
-                .is_some_and(is_before_tool);
-        let plan = if before_permission {
-            Vec::new()
-        } else {
-            plan_signal_events(state, wait, hook.signal, &hook.details)
-        };
-        let mut applied = Vec::new();
-        let mut stages = None;
-        for planned in plan {
-            let mut payload = planned.payload.clone();
-            payload.insert("stage".into(), Value::String(stage.clone()));
-            if planned.kind == "agent.failed" {
-                tell_limit(&mut payload, agent, self.resets.get());
-            }
-            let input = json!({
-                "source": "agent",
-                "type": planned.kind,
-                "payload": Value::Object(payload),
-            });
-            let stages = stages.get_or_insert_with(|| self.tasks.catalog(task.repo.as_deref()));
-            self.tasks.apply_event_in(&task.id, stages, Some(&input))?;
-            self.changes.fetch_add(1, Ordering::SeqCst);
-            applied.push(planned.kind);
-        }
-        // A hook that changes nothing still shows that a running agent is alive.
-        // Judged on the copy this hook holds: a throttled sign of life takes no store lock.
-        let options = ActivityOptions::default();
-        if applied.is_empty()
-            && self.tasks.activity_due(task, &options)
-            && self.tasks.record_activity(&task.id, options)?
-        {
-            self.changes.fetch_add(1, Ordering::SeqCst);
-        }
+        let applied = self.move_lane(task, hook, agent, shell, (stage, state))?;
         Ok(done(applied))
     }
 
@@ -427,14 +409,17 @@ impl HookService {
             let mut state = self.state();
             let State {
                 shell_states,
+                shell_changes,
                 hidden_shells,
                 ..
             } = &mut *state;
             let states = shell_states.entry(task_id.to_string()).or_default();
-            if states.get(shell) == Some(&new) {
+            // Two hooks can tell the same menu: it stays one wait.
+            if states.get(shell).is_some_and(|(old, _)| *old == new) {
                 false
             } else {
-                states.insert(shell.to_string(), new);
+                *shell_changes += 1;
+                states.insert(shell.to_string(), (new, *shell_changes));
                 // The dashboards show this state with the task's shells.
                 !hidden_shells.contains(&format!("{task_id}/{shell}"))
             }
@@ -469,6 +454,8 @@ impl HookService {
     /// next agent in this shell starts with no stage and no file.
     pub fn shell_ended(&self, task_id: &str, terminal: &str) {
         self.state().turns.forget(task_id, terminal);
+        self.open_turns.forget(task_id, terminal);
+        self.menus.forget(task_id, terminal);
         // No Stop hook follows a closed shell, so its line would show for ever.
         let forgotten = self.state().activities.forget(task_id, terminal);
         self.publish_activity(task_id, forgotten);

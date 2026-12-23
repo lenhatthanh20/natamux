@@ -79,6 +79,7 @@ pub(crate) async fn create_task<T: Transport>(
         priority: task.priority.clone(),
         labels: task.labels.clone(),
         agent: task.agent.clone(),
+        model: task.model.clone(),
         depends_on: task.depends_on.clone(),
         context: task.context.as_ref().map(|context| ContextBody {
             source: context.source.clone(),
@@ -91,11 +92,17 @@ pub(crate) async fn create_task<T: Transport>(
         terminal: terminal.clone(),
         key: task.key.clone(),
     };
-    let created = cx.client.create_task(&request).await?;
+    let (created, model_note) = cx.client.create_task(&request).await?;
     let made = terminal.is_some().then(|| made_next(&created.id));
     let mut line = format!("Created {}  {}\n", created.id, created.title);
     if let Some(next) = &made {
         line.push_str(&format!("{next}\n"));
+    }
+    // On stderr with --json, so stdout stays one JSON value.
+    match model_note {
+        Some(note) if task.json => cx.io.stderr(&format!("{note}\n")),
+        Some(note) => line.push_str(&format!("{note}\n")),
+        None => {}
     }
     // The parser and `take_parent_agent` make sure a start has an agent.
     let (true, Some(agent)) = (task.start, task.agent.as_deref()) else {
@@ -125,12 +132,15 @@ async fn start_created<T: Transport>(
     // A new task has no workspace: `--key` gave back one that was started, maybe failed since.
     // A repeated create never starts it again.
     if created.workspace.is_some() {
-        let next = made_before_next(created, agent);
+        let next = made_before_next(created);
         print_receipt(created, "", Some(&next), json, cx);
         return Ok(());
     }
     // The daemon makes the workspace from the parent's branch first, then launches.
-    let started = cx.client.start_agent(id, agent, None, None, None).await;
+    let started = cx
+        .client
+        .start_agent(id, Some(agent), None, None, None)
+        .await;
     let and_here = |next: String| {
         if here {
             format!("{next} {START_NEXT}")

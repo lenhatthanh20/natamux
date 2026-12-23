@@ -19,6 +19,7 @@ use natamux_proto::tasks::task::{DeleteTaskAnswer, NewTaskInput, Task, TaskChang
 use natamux_proto::tasks::template::{TaskTemplate, TemplateInput};
 use natamux_proto::terminals::ended::EndedShell;
 use natamux_proto::terminals::list::TerminalList;
+use natamux_proto::workspaces::changes::ChangeScope;
 use natamux_proto::workspaces::workspace::{
     ChangeEntry, FanOutInput, GitGraph, NewWorkspaceInput, RemoveWorkspaceAnswer,
 };
@@ -67,6 +68,14 @@ impl Rows {
 }
 
 impl Source {
+    /// The daemon's address; None for the fake, which has no files.
+    pub fn daemon_url(&self) -> Option<&str> {
+        match self {
+            Source::Daemon(client) => Some(&client.config().base_url),
+            Source::FakeDaemon => None,
+        }
+    }
+
     pub fn watch_dashboard(&self) -> Feed {
         match self {
             Source::Daemon(client) => {
@@ -140,7 +149,7 @@ impl Source {
     /// The files not committed in a task's workspace.
     pub fn list_changes(&self, task_id: &str) -> Answer<Vec<ChangeEntry>> {
         self.ask(
-            |c| c.list_changes(task_id, false),
+            |c| c.list_changes(task_id, ChangeScope::Uncommitted, false),
             |f| f.list_changes(task_id, false),
         )
     }
@@ -269,6 +278,9 @@ impl Source {
             }
             (Source::Daemon(client), StageToggle::Ci) => client.set_ci(task_id, stage, on),
             (Source::Daemon(client), StageToggle::Skip) => client.set_skip(task_id, stage, on),
+            (Source::Daemon(client), StageToggle::ResumePlan) => {
+                client.set_resume_plan(task_id, stage, on)
+            }
             (Source::FakeDaemon, kind) => {
                 ready(fake_daemon::shared().set_stage_toggle(task_id, kind.name(), stage, on))
             }

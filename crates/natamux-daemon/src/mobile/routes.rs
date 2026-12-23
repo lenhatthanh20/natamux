@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use hyper::body::Incoming;
 use hyper::header::{HeaderValue, SET_COOKIE};
-use hyper::{Method, Request, StatusCode};
+use hyper::{HeaderMap, Method, Request, StatusCode};
 use natamux_proto::tasks::task::{Task, is_task_id};
 use natamux_stages::files::{list_stage_files, read_stage_file};
 use serde_json::{Value, json};
@@ -13,14 +13,17 @@ use serde_json::{Value, json};
 use super::answers::answer;
 use super::approve::{approve_view, audit_action, refused_read, stage_action};
 use super::audit::{self, Event};
+use super::changes::changes;
 use super::edge::{
     allowed_hosts, check_request, clear_cookie, cookie_token, device_cookie, security_headers,
 };
-use super::list::{tasks, view};
+use super::list::{pr_view, tasks, view};
 use super::new_task;
 use super::page_files::static_file;
 use super::pairing::PairError;
+use super::push;
 use super::screen::{SCREEN_ROWS, screen_body, screen_query, terminal_name, terminals};
+use super::stop;
 use crate::agents::question_rules::Reply;
 use crate::http::body::read_body;
 use crate::http::errors::{
@@ -30,7 +33,7 @@ use crate::http::routes::agents::paste_prompt;
 use crate::http::routes::projects::{branches, get_settings, list_skills, remote_branches};
 use crate::http::server::AppState;
 
-const BODY_LIMIT: usize = 64 * 1024;
+pub(super) const BODY_LIMIT: usize = 64 * 1024;
 const MAX_FILE_BYTES: usize = 512 * 1024;
 const MAX_REPLY: usize = 4000;
 
@@ -38,18 +41,23 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
     security_headers(route(request, state).await)
 }
 
-async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
-    let mobile = &state.mobile;
+/// The answer to a request no route may see: any one in Strict mode, or a foreign host or origin.
+fn refusal(request: &Request<Incoming>, state: &AppState) -> Option<Answer> {
     // A request that is already in flight when Strict switches on gets no data.
-    if super::listener::strict(&state) {
-        mobile.stop();
+    if super::listener::strict(state) {
+        state.mobile.stop();
         let message = "Strict mode keeps task data on the Mac.";
-        return error_answer(StatusCode::FORBIDDEN, "forbidden", message);
+        return Some(error_answer(StatusCode::FORBIDDEN, "forbidden", message));
     }
-    let hosts = allowed_hosts(&mobile.settings().hosts);
-    if let Some(refused) = check_request(request.method(), request.headers(), &hosts) {
+    let hosts = allowed_hosts(&state.mobile.settings().hosts);
+    check_request(request.method(), request.headers(), &hosts)
+}
+
+async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
+    if let Some(refused) = refusal(&request, &state) {
         return refused;
     }
+    let mobile = &state.mobile;
     let method = request.method().clone();
     let path = request.uri().path().to_string();
     let query = request.uri().query().unwrap_or_default().to_string();
@@ -60,10 +68,7 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
     }
     let (head, body) = request.into_parts();
     if method == Method::POST && path == "/pair" {
-        return match read_body(&head.headers, body, BODY_LIMIT).await {
-            Ok(body) => pair(&state, body),
-            Err(error) => error.answer(),
-        };
+        return pair(&state, &head.headers, body).await;
     }
     let device = cookie_token(&head.headers).and_then(|token| mobile.devices.find_by_token(&token));
     let Some(device) = device else {
@@ -77,6 +82,7 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
         (&Method::GET, ["tasks", id, "files", name]) => {
             file(state, id.to_string(), name.to_string()).await
         }
+        (&Method::GET, ["tasks", id, "changes"]) => changes(state, id.to_string()).await,
         (&Method::GET, ["tasks", id, "screen"]) => screen(state, id.to_string(), &query).await,
         (&Method::POST, ["tasks", id, "reply"]) => {
             match read_body(&head.headers, body, BODY_LIMIT).await {
@@ -96,6 +102,9 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
                 }
             }
         }
+        (&Method::POST, ["tasks", id, "interrupt"]) => {
+            stop::interrupt(state, device, id, &head.headers, body).await
+        }
         // `id` is the parent: the owner answers a question of a subtask in its place.
         (&Method::POST, ["tasks", id, "answers"]) => {
             match read_body(&head.headers, body, BODY_LIMIT).await {
@@ -113,6 +122,8 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
         (&Method::GET, ["git", "branches"]) => branches(state, &query).await,
         (&Method::GET, ["git", "remote-branches"]) => remote_branches(state, &query).await,
         (&Method::POST, ["workspaces"]) => new_task::post(state, device, &head.headers, body).await,
+        (&Method::GET, ["push"]) => push::show(&state, &device),
+        (&Method::POST, ["push"]) => push::set(&state, &device, &head.headers, body).await,
         (&Method::POST, ["logout"]) => logout(&state, &device),
         _ => not_found(method.as_str(), &path),
     }
@@ -128,8 +139,11 @@ fn event(name: &'static str, result: &'static str) -> Event<'static> {
     }
 }
 
-fn pair(state: &AppState, body: Option<Value>) -> Answer {
-    let body = body.unwrap_or(Value::Null);
+async fn pair(state: &AppState, headers: &HeaderMap, body: Incoming) -> Answer {
+    let body = match read_body(headers, body, BODY_LIMIT).await {
+        Ok(body) => body.unwrap_or(Value::Null),
+        Err(error) => return error.answer(),
+    };
     let code = body["code"].as_str().unwrap_or_default();
     let name = body["name"].as_str().unwrap_or_default();
     let log = |name: &'static str, result: &'static str| {
@@ -222,6 +236,9 @@ async fn task(state: Arc<AppState>, id: String) -> Answer {
         body["terminals"] = terminals(&state, &task);
         if let Some(approve) = approve_view(&state, &task) {
             body["approve"] = approve;
+        }
+        if let Some(pr) = pr_view(&task) {
+            body["pr"] = pr;
         }
         if let Some(summary) = &task.summary {
             body["summary"] = json!(summary);

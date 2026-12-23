@@ -10,6 +10,7 @@ use ui::{Tooltip, prelude::*};
 use super::super::new_workspace_rules::{FileData, PickedFile, fit_attachments, format_bytes};
 use super::NewWorkspaceDialog;
 use crate::components::settings_card::foot_text;
+use crate::terminals::drag_copy::drag_bytes;
 
 const ATTACH_TEXT: &str = "Add files or drop them here";
 const ATTACH_TIP: &str =
@@ -88,15 +89,26 @@ impl NewWorkspaceDialog {
     /// Files from the picker or dropped on the dialog. Their sizes are read off the main thread;
     /// a file that cannot be read fails the start with its name.
     pub(super) fn add_paths(&mut self, paths: Vec<PathBuf>, cx: &mut Context<Self>) {
+        // Read here, not later: macOS deletes a dragged screenshot soon after the drop.
+        let paths: Vec<_> = paths
+            .into_iter()
+            .map(|path| (drag_bytes(&path), path))
+            .collect();
         let sizes = cx.background_executor().spawn(async move {
             paths
                 .into_iter()
-                .map(|path| {
-                    let size = std::fs::metadata(&path).map_or(0, |meta| meta.len());
+                .map(|(bytes, path)| {
                     let name = path
                         .file_name()
                         .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-                    (name, size, FileData::Path(path))
+                    let (size, data) = match bytes {
+                        Some(bytes) => (bytes.len() as u64, FileData::Pasted(bytes)),
+                        None => {
+                            let size = std::fs::metadata(&path).map_or(0, |meta| meta.len());
+                            (size, FileData::Path(path))
+                        }
+                    };
+                    (name, size, data)
                 })
                 .collect::<Vec<_>>()
         });
