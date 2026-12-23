@@ -126,7 +126,8 @@ impl DetailsPanel {
         let observe = Self::follow_dashboard(&dashboard, cx);
         // The workspace's views draw here: a new git state or list draws the panel again.
         let follow = cx.observe(&workspace, |_, _, cx| cx.notify());
-        let mut subscriptions = vec![changes, observe, follow];
+        let list = Self::follow_changes(&workspace, cx);
+        let mut subscriptions = vec![changes, observe, follow, list];
         if let Some(reads) = SettingsReads::global(cx) {
             subscriptions.push(
                 cx.subscribe(&reads, |panel, _, event: &SettingsRefreshed, cx| {

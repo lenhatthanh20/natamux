@@ -101,6 +101,8 @@ pub struct ChangesView {
     viewed: viewed::Viewed,
     moves: moves::Moves,
     pub(super) focus: FocusHandle,
+    /// The side of the diff or the find bar that had the focus last, also while it is elsewhere.
+    diff_focus: Option<FocusHandle>,
     pub(super) scope_focus: FocusHandle,
     pub(super) files_focus: FocusHandle,
     pub(super) layout_focus: FocusHandle,
@@ -180,6 +182,7 @@ impl ChangesView {
             viewed: viewed::Viewed::default(),
             moves: moves::Moves::default(),
             focus: cx.focus_handle(),
+            diff_focus: None,
             scope_focus: cx.focus_handle().tab_stop(true),
             files_focus: cx.focus_handle().tab_stop(true),
             layout_focus: cx.focus_handle().tab_stop(true),
@@ -426,6 +429,7 @@ impl Render for ChangesView {
             // The panel has the switch and the comments when it shows Changes.
             let scope = (!in_panel).then(|| self.render_scope(cx));
             let comments = (!in_panel).then(|| self.render_comments(cx));
+            self.follow_diff_focus(window, cx);
             return root
                 .children(scope)
                 .child(body)
@@ -439,6 +443,7 @@ impl Render for ChangesView {
         } else {
             self.render_narrow(window, cx)
         };
+        self.follow_diff_focus(window, cx);
         root.child(body).into_any_element()
     }
 }

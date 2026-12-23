@@ -5,6 +5,7 @@
 //! (Mod+Shift+G in the commit box), add a review comment (Mod+Enter in the comment box) and
 //! send them (Mod+Alt+Enter), and undo the last revert arrow (Mod+Z in the diff).
 
+use gpui::Focusable;
 use ui::prelude::*;
 
 use super::ChangesView;
@@ -80,6 +81,48 @@ impl ChangesView {
             }
             _ => {}
         }
+    }
+
+    /// The side or the find bar with the focus went away (another file, scope or option): the diff
+    /// that shows takes the focus, or this view until one does. With the focus on a view that is
+    /// gone, no shortcut works until a click. Runs once the body of the draw is built.
+    pub(super) fn follow_diff_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let diff = self.diff.read(cx);
+        let text = matches!(self.body_kind(), BodyKind::Text | BodyKind::Whole);
+        // During a read the sides of the file before are still there, but not drawn.
+        let sides = diff.sides.as_ref().filter(|_| {
+            let file = self.file.as_ref();
+            text && file.is_some_and(|file| diff.shown(&file.path))
+        });
+        let side = diff.side_with_focus(window, cx).filter(|_| sides.is_some());
+        let find = self.find.as_ref().filter(|find| {
+            // The toolbar, which has the bar, shows with a file.
+            self.file.is_some() && diff.shows_side(find.read(cx).target().id())
+        });
+        let find = find.map(|find| find.focus_handle(cx));
+        let drawn = side
+            .map(|side| side.focus_handle(cx))
+            .or(find.filter(|find| find.is_focused(window)));
+        if drawn.is_some() {
+            self.diff_focus = drawn;
+            return;
+        }
+        // The focus is somewhere else: nothing moves. The handle stays, because a palette, a menu
+        // or a dialog gives the focus back to it when it closes.
+        let gone = self.diff_focus.clone();
+        let Some(gone) = gone.filter(|gone| gone.is_focused(window)) else {
+            return;
+        };
+        let next = match sides {
+            Some(sides) => sides.right.focus_handle(cx),
+            None => self.focus.clone(),
+        };
+        self.diff_focus = Some(next.clone());
+        cx.defer_in(window, move |_, window, cx| {
+            if gone.is_focused(window) {
+                window.focus(&next, cx);
+            }
+        });
     }
 
     fn rollback_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {

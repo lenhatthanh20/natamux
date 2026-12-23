@@ -13,6 +13,7 @@ use crate::app::dashboard_data::{Part, Seen};
 use crate::app::view_rules::DetailsView;
 use crate::tasks::details_rules::github_failure;
 use crate::tasks::tries_rules::{tries_of, try_group};
+use crate::workspaces::workspace_view::WorkspaceView;
 
 /// What the view shown reads of the parts that change while agents work. They change many times
 /// a second, mostly for other tasks or for what the view shown does not read.
@@ -55,6 +56,20 @@ pub(super) fn slices_of(dashboard: &Dashboard) -> Slices {
 }
 
 impl DetailsPanel {
+    /// The panel draws the Changes list itself, not as a child view, so what the Changes view
+    /// reads alone (an error, the comments, the viewed marks) draws only main without this.
+    pub(super) fn follow_changes(
+        workspace: &Entity<WorkspaceView>,
+        cx: &mut Context<Self>,
+    ) -> Subscription {
+        let changes = workspace.read(cx).changes_view().clone();
+        cx.observe(&changes, |panel, _, cx| {
+            if panel.view(cx) == DetailsView::Changes {
+                cx.notify();
+            }
+        })
+    }
+
     /// The task shown follows the open or the selected task (View, Tasks).
     pub(super) fn follow_dashboard(
         dashboard: &Entity<Dashboard>,
