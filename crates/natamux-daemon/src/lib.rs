@@ -171,6 +171,7 @@ pub mod stages {
     pub mod launcher;
     mod launcher_resume;
     pub mod picked_agent;
+    mod removal_hold;
     pub mod run;
     pub mod runner;
     mod setup_hold;

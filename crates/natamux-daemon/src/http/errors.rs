@@ -123,9 +123,10 @@ pub fn invalid(issues: &[Issue]) -> Answer {
 
 pub fn terminal_error(error: &TerminalError) -> Answer {
     let (status, code) = match error {
-        TerminalError::NoWorkspace(_) | TerminalError::NoTerminal(_) | TerminalError::Limit(_) => {
-            (StatusCode::CONFLICT, "conflict")
-        }
+        TerminalError::NoWorkspace(_)
+        | TerminalError::NoTerminal(_)
+        | TerminalError::Removing(_)
+        | TerminalError::Limit(_) => (StatusCode::CONFLICT, "conflict"),
         TerminalError::TaskNotFound(_) => (StatusCode::NOT_FOUND, "not_found"),
         TerminalError::ShellGone { .. } | TerminalError::Spawn(_) => {
             return json_answer(

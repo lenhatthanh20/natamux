@@ -36,6 +36,9 @@ use crate::workspaces::symbols::api::Symbols;
 
 /// Ends the shells of a task and waits until they have ended.
 pub type CloseTerminals = Arc<dyn Fn(&str) + Send + Sync>;
+/// Called with true when the removal of a task's workspace begins, and with false when it ended:
+/// in between nothing starts in the folder.
+pub type HoldStarts = Arc<dyn Fn(&str, bool) + Send + Sync>;
 /// Called with the folder of a new worktree before its task has it.
 pub type BeforeCreated = Arc<dyn Fn(&Task, &Path) + Send + Sync>;
 /// Called after a workspace is made, for example to run its setup script. Its failure is ignored.
@@ -81,6 +84,7 @@ pub struct WorkspaceOptions {
     /// For the time of each step of a new workspace, and the caches of git reads.
     pub now: Clock,
     pub close_terminals: CloseTerminals,
+    pub hold_starts: HoldStarts,
     pub before_created: Option<BeforeCreated>,
     pub on_created: Option<OnCreated>,
     pub program_of: ProgramOf,
@@ -121,6 +125,7 @@ impl WorkspaceOptions {
             scheduler,
             now: system_clock(),
             close_terminals: Arc::new(|_| {}),
+            hold_starts: Arc::new(|_, _| {}),
             before_created: None,
             on_created: None,
             program_of: Arc::new(|agent| default_program(agent).to_string()),
@@ -196,6 +201,7 @@ pub struct WorkspaceService {
     pub(crate) jobs: Arc<Jobs>,
     pub(crate) now: Clock,
     pub(crate) close_terminals: CloseTerminals,
+    pub(crate) hold_starts: HoldStarts,
     pub(crate) before_created: Option<BeforeCreated>,
     pub(crate) on_created: Option<OnCreated>,
     pub(crate) program_of: ProgramOf,
@@ -248,6 +254,7 @@ impl WorkspaceService {
             jobs: options.jobs,
             now,
             close_terminals: options.close_terminals,
+            hold_starts: options.hold_starts,
             before_created: options.before_created,
             on_created: options.on_created,
             program_of: options.program_of,

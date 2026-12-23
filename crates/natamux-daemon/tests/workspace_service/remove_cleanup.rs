@@ -134,3 +134,26 @@ fn a_folder_that_is_gone_gets_no_cleanup() {
 
     assert_eq!(fx.workspace_of(&task.id), None);
 }
+
+/// Regression test: a terminal or a stage could start in the folder while the script ran.
+#[test]
+fn nothing_may_start_from_before_the_script_until_the_removal_is_over() {
+    let fx = Fx::new();
+    let task = with_script(&fx, "exit 1\n");
+    approve(&fx);
+    let holds: Arc<Mutex<Vec<(bool, bool)>>> = Arc::default();
+    let (seen, tasks) = (Arc::clone(&holds), fx.tasks.clone());
+    let ws = fx.build(|options| {
+        options.hold_starts = Arc::new(move |id, hold| {
+            let workspace = tasks.get_task(id).unwrap().workspace;
+            seen.lock().unwrap().push((hold, workspace.is_some()));
+        });
+    });
+
+    assert!(is_conflict(&ws.remove(&task.id, true)));
+    assert_eq!(*holds.lock().unwrap(), [(true, true), (false, true)]);
+
+    holds.lock().unwrap().clear();
+    ws.remove(&task.id, true).unwrap();
+    assert_eq!(*holds.lock().unwrap(), [(true, true), (false, false)]);
+}

@@ -154,6 +154,7 @@ Rules:
 - It follows the same trust rule as the setup script. When the project is not approved, the script does not run, the task's log says **Cleanup script skipped**, and the workspace is removed.
 - It runs before every removal of a worktree: **Remove workspace**, **Delete task**, `natamux workspace remove`, the removal of finished or merged tasks, and the delete of old tasks by age.
 - It gets `PORT`, `NATAMUX_PORT` and `NATAMUX_TASK_ID`, as in a terminal of the task. It gets no input.
+- Until the removal is over, you cannot open a terminal or start an agent in the workspace. A stage that is due waits. If the workspace stays, that stage starts then.
 - After 2 minutes it is stopped, with the programs it started, and counts as failed.
 - The end of its output is in the task's log.
 - When it fails, the workspace stays, and the error shows the last lines of the output. Look at it, then remove the workspace again: the script runs once more, and the workspace goes even if the script fails again. The daily removal works the same way: it keeps the workspace for one run and removes it at the next.

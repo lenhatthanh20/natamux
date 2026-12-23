@@ -262,7 +262,7 @@ impl StageRun {
             let task = self.task(&id).ok().filter(|task| !task.state.is_finished());
             let ready = task
                 .as_ref()
-                .is_some_and(|task| self.slot_stage_ready(task));
+                .is_some_and(|task| !self.is_removing(&task.id) && self.slot_stage_ready(task));
             let limit = task.map(|task| self.settings(&task).agents.running_agents_limit());
             (id, limit, ready)
         };

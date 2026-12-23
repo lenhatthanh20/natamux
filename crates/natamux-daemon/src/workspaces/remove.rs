@@ -77,6 +77,25 @@ impl Guard<'_> {
     }
 }
 
+/// While it lives, no terminal and no stage of the task starts.
+struct StartsHeld<'a> {
+    service: &'a WorkspaceService,
+    task_id: &'a str,
+}
+
+impl<'a> StartsHeld<'a> {
+    fn new(service: &'a WorkspaceService, task_id: &'a str) -> Self {
+        (service.hold_starts)(task_id, true);
+        Self { service, task_id }
+    }
+}
+
+impl Drop for StartsHeld<'_> {
+    fn drop(&mut self) {
+        (self.service.hold_starts)(self.task_id, false);
+    }
+}
+
 impl WorkspaceService {
     /// Removes the worktree folder. The branch goes too when it is fully merged, otherwise it
     /// stays (with `delete_branch`). A folder that was already deleted outside Natamux is only
@@ -213,6 +232,8 @@ impl WorkspaceService {
         guard: Guard<'_>,
     ) -> WorkspaceResult<RemoveWorkspaceResult> {
         self.exclusive(task_id, "Removing worktree", || {
+            // The terminals end once, and the cleanup script and git may take minutes after that.
+            let _held = StartsHeld::new(self, task_id);
             // Before the folder goes: the branch the agent switched to is the one to delete.
             let task = self.sync_branch(task_id)?;
             let Some(workspace) = task.workspace.clone() else {

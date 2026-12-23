@@ -37,6 +37,8 @@ mod mobile_terminals;
 mod privacy;
 mod questions;
 mod raw_client;
+#[cfg(unix)]
+mod remove_cleanup;
 mod remove_merged;
 mod repo_trust;
 mod repos;

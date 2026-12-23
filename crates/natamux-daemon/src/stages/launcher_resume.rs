@@ -377,6 +377,7 @@ impl StageRun {
         by: Option<&str>,
     ) -> StageResult<Started> {
         let pick = pick.into();
+        self.refuse_in_removal(task_id)?;
         self.options.tasks.set_without_agent(task_id, false)?;
         let mut made = false;
         if let Some(make) = make_workspace

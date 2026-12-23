@@ -211,6 +211,10 @@ impl StageRun {
         let Some(open) = &self.options.open_shells else {
             return;
         };
+        // The attach is refused too, and the shells must keep their agents for a later one.
+        if self.is_removing(task_id) {
+            return;
+        }
         let waiting = open.waiting(task_id);
         let others = waiting.iter().filter(|name| {
             name.as_str() != attached && (visible || !open.is_paused(task_id, name))

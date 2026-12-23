@@ -154,12 +154,7 @@ async fn a_squash_merge_whose_branch_is_gone_on_github_counts_up_to_the_merged_c
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cleanup_script_that_fails_keeps_the_workspace_for_one_run() {
     let d = git_daemon("remove-merged-cleanup").await;
-    std::fs::write(d.repo().join(".natamux-cleanup"), "exit 3\n").unwrap();
-    run_git(&d.repo(), &["add", ".natamux-cleanup"]);
-    run_git(&d.repo(), &["commit", "-m", "cleanup"]);
-    let repos = &d.daemon.state.repos;
-    let hash = repos.trust_view("default").unwrap().hash;
-    repos.approve("default", &hash).unwrap();
+    crate::remove_cleanup::approved_script(&d, "exit 3\n");
     let (id, workspace) = merged_task(&d, "Has a site").await;
     let later = now_ms() + 15 * DAY_MS;
 
