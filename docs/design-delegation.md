@@ -447,8 +447,11 @@ short enough that a stuck subtask reaches the owner the same hour.
 - **`--to-owner` in place of the answer:** only the owner can decide. The CLI posts
   `{ question, toOwner: true }` to the same route, with the same checks, and the question escalates
   at once with the reason `parent`: 200 `{ answered: false, toOwner: true }`. A question that is
-  with the owner already gets the same answer and no new event; one with an answer gives
-  `{ answered: false, by }`. There is no note field: the owner reads the subtask's own words.
+  with the owner already, for another reason, gets the same answer and one more
+  `question.escalated` with the reason `parent`, but no second `agent.asked`: the event is what
+  marks it as the owner's in the parent's view (7.1) and keeps it out of the parent's notices.
+  Passing it on again writes nothing. One with an answer gives `{ answered: false, by }`. There is
+  no note field: the owner reads the subtask's own words.
 - The answer reaches the subtask through section 3 (answer line). An escalated subtask is in
   `needs-input` for this very question, which is the one case typed in `needs-input`.
 

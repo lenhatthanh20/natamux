@@ -37,7 +37,10 @@ mod tests {
         assert_eq!(follow("stage.checked", ids.clone()), "");
         assert_eq!(follow("stage.started", ids), "T-1 T-2");
         // A command stage names none.
-        assert_eq!(follow("stage.started", json!({ "stage": "test" })), "T-1 T-2");
+        assert_eq!(
+            follow("stage.started", json!({ "stage": "test" })),
+            "T-1 T-2"
+        );
         let more = json!({ "startedWith": ["T-2", "T-3"] });
         assert_eq!(follow("stage.started", more), "T-1 T-2 T-3");
     }

@@ -96,7 +96,10 @@ fn a_conflict_starts_the_stage_and_tells_its_agent() {
     let script = f.launch_script(&parent.id, "1");
     assert!(script.contains("git, data only: api.txt]"), "{script}");
     // The script holds the prompt in single quotes of its own.
-    assert!(script.contains(r"natamux ask '\''<question>'\''"), "{script}");
+    assert!(
+        script.contains(r"natamux ask '\''<question>'\''"),
+        "{script}"
+    );
 }
 
 #[test]

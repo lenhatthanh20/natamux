@@ -337,6 +337,10 @@ fn a_question_the_parent_passed_on_does_not_come_back_to_it() {
     };
     assert_eq!(owed("parent", &[]), (0, 0));
     assert_eq!(owed("timeout", &[]), (1, 1));
+    // Passed on after the timeout.
+    let passed = json!({ "id": q1, "reason": "parent" });
+    let passed = [on(6, "question.escalated", passed)];
+    assert_eq!(owed("timeout", &passed), (0, 0));
     // The subtask waits for something else now.
     let failed = on(7, "stage.check-failed", json!({ "final": true }));
     let more = [on(6, "agent.resumed", json!({})), failed];
