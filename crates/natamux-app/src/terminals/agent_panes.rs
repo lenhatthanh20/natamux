@@ -387,10 +387,9 @@ impl Render for AgentPanes {
                         })),
                 );
             }
-            div()
+            // A column, as in `no_workspace.rs`: in a row the state sat at the right.
+            v_flex()
                 .size_full()
-                .flex()
-                .items_center()
                 .justify_center()
                 .child(empty)
                 .into_any_element()
@@ -471,3 +470,7 @@ mod tests {
         assert_eq!(with_pane(&full, "T-7", true).len(), MAX_PANES);
     }
 }
+
+#[cfg(test)]
+#[path = "agent_panes_tests.rs"]
+mod layout_tests;

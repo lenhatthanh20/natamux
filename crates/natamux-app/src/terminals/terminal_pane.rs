@@ -64,13 +64,36 @@ pub fn paused_text(minutes: u64) -> String {
 }
 
 /// The strip at the top of the body while the terminal is not open.
-fn strip_text(status: &TerminalStatus) -> Option<&'static str> {
+fn strip_text(status: &TerminalStatus) -> Option<SharedString> {
     match status {
-        TerminalStatus::Connecting => Some("Connecting\u{2026}"),
-        TerminalStatus::Reconnecting => Some("Reconnecting\u{2026}"),
-        TerminalStatus::Failed(_) => Some("The terminal could not start."),
+        TerminalStatus::Connecting => Some("Connecting\u{2026}".into()),
+        TerminalStatus::Reconnecting => Some("Reconnecting\u{2026}".into()),
+        TerminalStatus::Failed(reason) => {
+            Some(format!("The terminal could not start: {reason}").into())
+        }
         TerminalStatus::Open | TerminalStatus::Ended { .. } | TerminalStatus::Paused { .. } => None,
     }
+}
+
+/// The strip's text. A reason can be longer than the pane: it is cut, never the button after it,
+/// and the tooltip has it whole.
+fn strip_label(key: &str, text: SharedString, failed: bool) -> AnyElement {
+    let color = if failed { Color::Error } else { Color::Muted };
+    let label = div().min_w_0().child(
+        Label::new(text.clone())
+            .size(LabelSize::Small)
+            .color(color)
+            .truncate()
+            .single_line(),
+    );
+    if !failed {
+        return label.into_any_element();
+    }
+    label
+        .id(SharedString::from(format!("{key}-strip-reason")))
+        .debug_selector(|| format!("{key}-strip-reason"))
+        .tooltip(Tooltip::text(text))
+        .into_any_element()
 }
 
 #[derive(IntoElement)]
@@ -199,7 +222,7 @@ pub fn strip_shows(failed: bool, waited: Duration) -> bool {
 }
 
 impl TerminalPane {
-    /// "Connecting…", "Reconnecting…" (after 200 ms) or "The terminal could not start."
+    /// "Connecting…", "Reconnecting…" (after 200 ms) or "The terminal could not start: " and why.
     fn strip(&self, status: &TerminalStatus, window: &mut Window, cx: &mut App) -> Option<Div> {
         let clock = window.use_keyed_state(
             SharedString::from(format!("{}-strip", self.key)),
@@ -246,11 +269,7 @@ impl TerminalPane {
                 .border_b_1()
                 .border_color(colors.border)
                 .when(!failed, |strip| strip.child(Spinner::new(IconSize::XSmall)))
-                .child(Label::new(text).size(LabelSize::Small).color(if failed {
-                    Color::Error
-                } else {
-                    Color::Muted
-                }))
+                .child(strip_label(&self.key, text, failed))
                 .when(failed, |strip| {
                     strip.children(self.new_terminal_button("restart", "Start a new terminal"))
                 }),

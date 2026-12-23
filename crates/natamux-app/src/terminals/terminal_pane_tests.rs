@@ -1,6 +1,13 @@
+use std::sync::Arc;
+
+use gpui::{Bounds, TestAppContext};
 use natamux_proto::tasks::task::TaskState;
 
 use super::*;
+use crate::app::source::Source;
+use crate::app::test_views;
+use crate::terminals::pane_header::PaneTitle;
+use crate::terminals::remote_terminal::Target;
 
 fn task(id: &str, state: TaskState) -> Task {
     Task {
@@ -90,6 +97,62 @@ fn says_after_how_many_idle_minutes_the_terminal_paused_and_shows_no_strip() {
         "Paused after 30 min idle. Starts again when shown."
     );
     assert_eq!(strip_text(&TerminalStatus::Paused { minutes: 30 }), None);
+}
+
+const REMOVING: &str = "The workspace of T-0017 is being removed";
+
+#[test]
+fn a_refused_terminal_says_why() {
+    let text = strip_text(&TerminalStatus::Failed(REMOVING.into()));
+    let expected = "The terminal could not start: The workspace of T-0017 is being removed";
+    assert_eq!(text, Some(SharedString::from(expected)));
+}
+
+/// A pane whose terminal was refused.
+struct RefusedPane {
+    width: f32,
+    terminal: Entity<RemoteTerminal>,
+}
+
+impl Render for RefusedPane {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // On every draw: the fake daemon opens the terminal once it is laid out.
+        self.terminal.update(cx, |terminal, _| {
+            terminal.set_status(TerminalStatus::Failed(REMOVING.into()));
+        });
+        let header = PaneHeader::new("pane", PaneTitle::Terminal("Terminal 2".into()));
+        let pane = TerminalPane::new("pane", self.terminal.clone(), header);
+        let pane = pane.on_new_terminal(|_, _| {});
+        div().w(px(self.width)).h(px(300.)).child(pane)
+    }
+}
+
+/// Where the reason is drawn in a pane `width` wide.
+fn reason_bounds(width: f32, cx: &mut TestAppContext) -> Bounds<Pixels> {
+    let (_pane, cx) = cx.add_window_view(move |window, cx| {
+        let target = Target {
+            task_id: "T-0146".into(),
+            terminal: "2".into(),
+        };
+        let source = Arc::new(Source::FakeDaemon);
+        RefusedPane {
+            width,
+            terminal: cx.new(|cx| RemoteTerminal::new(source, target, window, cx)),
+        }
+    });
+    cx.run_until_parked();
+    cx.debug_bounds("pane-strip-reason")
+        .expect("the reason was not drawn")
+}
+
+#[gpui::test]
+fn a_narrow_pane_cuts_the_reason_and_not_the_button(cx: &mut TestAppContext) {
+    test_views::init(cx);
+    let wide = reason_bounds(1200., cx);
+    let narrow = reason_bounds(300., cx);
+    assert!(narrow.size.width < wide.size.width, "reason not cut");
+    // Start a new terminal takes more than 100 px after it.
+    assert!(narrow.right() < px(200.), "no room for the button");
 }
 
 // B-T11: six panes waiting to connect drew a frame per refresh each for 200 ms.

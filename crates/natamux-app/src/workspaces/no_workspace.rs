@@ -148,10 +148,11 @@ impl RenderOnce for NoWorkspace {
                 .child(Label::new("Preparing workspace").weight(FontWeight::MEDIUM))
                 .child(Label::new(step_text(step)).color(Color::Muted))
                 .into_any_element(),
+            // In a column: taffy counts the free space twice when the auto margins of the state and
+            // `justify_center` are on one axis, and the state sat at the right.
             None if self.task.main_checkout == Some(true) => {
-                EmptyState::new("no-workspace", "folder-git-2", "No workspace")
-                    .body(DETACHED)
-                    .into_any_element()
+                let state = EmptyState::new("no-workspace", "folder-git-2", "No workspace");
+                v_flex().child(state.body(DETACHED)).into_any_element()
             }
             None => {
                 let start =
@@ -204,7 +205,57 @@ impl RenderOnce for NoWorkspace {
 
 #[cfg(test)]
 mod tests {
+    use gpui::TestAppContext;
+
     use super::*;
+    use crate::app::test_views;
+
+    const WIDTH: f32 = 900.;
+
+    struct Host {
+        main_checkout: Option<bool>,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let task = Task {
+                id: "T-1".into(),
+                main_checkout: self.main_checkout,
+                ..Task::default()
+            };
+            div().w(px(WIDTH)).h(px(600.)).child(NoWorkspace {
+                task,
+                branches: None,
+                base: None,
+                parent_branch: None,
+                busy: false,
+                waiting_for: Vec::new(),
+                preparing: None,
+                on_pick: Rc::new(|_: String, _: &mut Window, _: &mut App| {}),
+                on_create: Rc::new(|_: &mut Window, _: &mut App| {}),
+                on_start: Rc::new(|_: &mut Window, _: &mut App| {}),
+            })
+        }
+    }
+
+    fn assert_centred(main_checkout: Option<bool>, cx: &mut TestAppContext) {
+        test_views::init(cx);
+        let (_host, cx) = cx.add_window_view(move |_, _| Host { main_checkout });
+        cx.run_until_parked();
+        let state = cx.debug_bounds("empty-state").expect("no empty state");
+        let off = f32::from(state.center().x) - WIDTH / 2.;
+        assert!(off.abs() < 1., "{off} px from the middle");
+    }
+
+    #[gpui::test]
+    fn a_detached_task_has_its_empty_state_in_the_middle(cx: &mut TestAppContext) {
+        assert_centred(Some(true), cx);
+    }
+
+    #[gpui::test]
+    fn a_task_that_never_had_a_workspace_has_it_in_the_middle(cx: &mut TestAppContext) {
+        assert_centred(None, cx);
+    }
 
     fn list(branches: &[&str], current: Option<&str>, default: Option<&str>) -> BranchList {
         BranchList {
