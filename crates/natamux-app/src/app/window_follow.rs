@@ -174,7 +174,7 @@ impl Root {
 
     /// A dialog, a menu, the palette, Settings, Sign in or a tool shows. They draw with Root
     /// and follow no part of their own.
-    fn layered(&self, cx: &App) -> bool {
+    pub(super) fn layered(&self, cx: &App) -> bool {
         self.sign_in.is_some()
             || !matches!(self.tool, super::Tool::None)
             || self.dashboard.read(cx).settings.is_some()

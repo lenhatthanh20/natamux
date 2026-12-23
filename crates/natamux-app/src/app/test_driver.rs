@@ -53,11 +53,17 @@ pub fn press_now(cx: &mut VisualTestContext, keys: &str) {
 pub fn activate(cx: &mut VisualTestContext) {
     let space = Keystroke::parse("space").expect("a key gpui reads");
     cx.simulate_event(KeyDownEvent {
-        keystroke: space.clone(),
+        keystroke: space,
         is_held: false,
         prefer_character_input: false,
     });
-    cx.simulate_event(KeyUpEvent { keystroke: space });
+    release(cx, "space");
+}
+
+/// Lets go of a key: `press` sends only the way down.
+pub fn release(cx: &mut VisualTestContext, key: &str) {
+    let keystroke = Keystroke::parse(key).expect("a key gpui reads");
+    cx.simulate_event(KeyUpEvent { keystroke });
 }
 
 /// Clicks the middle of the element drawn with this debug selector, such as `MENU_ITEM-<label>`

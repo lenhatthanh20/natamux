@@ -4,7 +4,9 @@
 
 use std::time::Duration;
 
-use gpui::{ClickEvent, Entity, StyleRefinement, Subscription, WeakEntity};
+use gpui::{
+    ClickEvent, Entity, FocusHandle, KeyDownEvent, StyleRefinement, Subscription, WeakEntity,
+};
 use natamux_proto::tasks::task::TaskState;
 use ui::prelude::*;
 
@@ -22,12 +24,18 @@ use crate::app::status_limits::LimitsItem;
 use crate::app::title_bar::{TitleBar, title_bar_height};
 use crate::app::update::{self, UpdateChanged};
 use crate::app::update_state::UpdateState;
+use crate::components::input_rules::{DialogKey, dialog_key, ring_step};
+use crate::components::menu::press_of;
 use crate::components::motion;
 use crate::tasks::task_attention::{needs_me_count, next_quiet_ms};
 use crate::tasks::task_changes::task_of;
 
 /// A running task turns quiet by the clock alone, so the counts are made again this often.
 const COUNTS_FRESH_MS: i64 = 1000;
+
+/// The key contexts where Tab does not go to the title bar: it is text or a key of the shell
+/// there, or it would leave a form half filled.
+const KEEPS_TAB: [&str; 4] = ["Editor", "Terminal", "Dialog", "NatamuxEdit"];
 
 /// The state of the status bar's toggles. Root holds it: it follows the layout of the window.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,6 +62,10 @@ fn counts_hold(made_at: Option<i64>, now: i64) -> bool {
 
 pub(super) struct TitleBarView {
     dashboard: Entity<Dashboard>,
+    /// The focus of the `+` button and of the account button.
+    pub(super) stops: [FocusHandle; 2],
+    /// What had the focus before Tab moved it to a button.
+    came_from: Option<FocusHandle>,
     #[cfg(test)]
     draws: usize,
     _observe: Subscription,
@@ -66,9 +78,25 @@ impl TitleBarView {
         let observe = Dashboard::redraw_on(&dashboard, parts, cx);
         Self {
             dashboard,
+            stops: [cx.focus_handle(), cx.focus_handle()],
+            came_from: None,
             #[cfg(test)]
             draws: 0,
             _observe: observe,
+        }
+    }
+
+    /// Tab and Shift+Tab go round the buttons and the view the focus came from.
+    fn step(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let on = self.stops.iter().position(|stop| stop.is_focused(window));
+        if on.is_none() {
+            self.came_from = window.focused(cx);
+        }
+        let view = self.stops.len();
+        let next = ring_step(view + 1, on.or(Some(view)), back);
+        let next = next.and_then(|at| self.stops.get(at));
+        if let Some(focus) = next.or(self.came_from.as_ref()) {
+            window.focus(focus, cx);
         }
     }
 }
@@ -86,7 +114,7 @@ impl Render for TitleBarView {
             .as_deref()
             .and_then(|id| dashboard.data.task(id));
         let crumb = crumb(open, dashboard.agents_open, &dashboard.data.repos);
-        TitleBar::new(crumb, self.dashboard.clone())
+        TitleBar::new(crumb, self.dashboard.clone(), self.stops.clone())
     }
 }
 
@@ -287,6 +315,28 @@ impl Render for StatusBarView {
 }
 
 impl Root {
+    /// A Tab that no view took moves the focus to the title bar's buttons and back.
+    pub(super) fn on_tab(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let back = match dialog_key(press_of(&event.keystroke)) {
+            Some(DialogKey::Next) => false,
+            Some(DialogKey::Previous) => true,
+            _ => return,
+        };
+        let contexts = window.context_stack();
+        let kept = |name: &&str| contexts.iter().any(|context| context.contains(name));
+        if self.layered(cx) || KEEPS_TAB.iter().any(kept) {
+            return;
+        }
+        self.title_bar
+            .update(cx, |bar, cx| bar.step(back, window, cx));
+        cx.stop_propagation();
+    }
+
     /// The two bars, cached: Root draws on every frame of a terminal, the bars only when they
     /// changed.
     pub(super) fn render_bars(

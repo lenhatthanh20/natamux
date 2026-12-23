@@ -18,7 +18,7 @@ use crate::app::dashboard::Dashboard;
 use crate::app::fake_daemon;
 use crate::app::menu_bar::open_app_menu;
 use crate::app::shortcuts::NewTask;
-use crate::app::test_driver::{click_on, press};
+use crate::app::test_driver::{activate, click_on, press, release};
 use crate::app::title_bar::open_add_menu;
 use crate::components::dialog::DialogLayer;
 use crate::components::menu::MenuLayer;
@@ -180,4 +180,56 @@ fn enter_on_settings_in_the_account_menu_opens_settings(cx: &mut TestAppContext)
     cx.run_until_parked();
     assert!(is_open(cx).is_none());
     assert!(dashboard.read_with(cx, |dashboard, _| dashboard.settings.is_some()));
+}
+
+/// T-0519 M132: no key could reach the account button, so only the mouse opened its menu.
+#[gpui::test]
+fn tab_reaches_the_title_bar_and_the_account_menu_opens_by_keyboard(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root(cx);
+    let list = list_focus(&root, cx);
+    let bar = root.read_with(cx, |root, _| root.title_bar.clone());
+    let [add, account] = bar.read_with(cx, |bar, _| bar.stops.clone());
+    let steps = [
+        ("tab", &add),
+        ("tab", &account),
+        ("tab", &list),
+        ("shift-tab", &account),
+        ("shift-tab", &add),
+        ("shift-tab", &list),
+        ("shift-tab", &account),
+    ];
+    for (step, (key, focus)) in steps.into_iter().enumerate() {
+        press(cx, key);
+        let there = cx.update(|window, _| focus.is_focused(window));
+        assert!(there, "step {step}, {key}");
+    }
+
+    // A pick that opens nothing: the theme in use. Its Enter must not open the menu again when
+    // the key goes up over the button.
+    activate(cx);
+    cx.run_until_parked();
+    assert_eq!(is_open(cx), Some(true));
+    press(cx, "home down down enter");
+    release(cx, "enter");
+    cx.run_until_parked();
+    assert!(is_open(cx).is_none());
+    assert!(cx.update(|window, _| account.is_focused(window)));
+
+    activate(cx);
+    cx.run_until_parked();
+    press(cx, "home enter");
+    cx.run_until_parked();
+    assert!(dashboard.read_with(cx, |dashboard, _| dashboard.settings.is_some()));
+}
+
+/// Tab stays text in a box, so it does not leave the sidebar filter.
+#[gpui::test]
+fn tab_in_a_text_box_does_not_go_to_the_title_bar(cx: &mut TestAppContext) {
+    let (root, _, cx) = root(cx);
+    let filter = root.read_with(cx, |root, cx| root.filter(cx));
+    let focus = cx.update(|_, cx| filter.focus_handle(cx));
+    cx.update(|window, cx| window.focus(&focus, cx));
+    cx.run_until_parked();
+    press(cx, "tab");
+    assert!(cx.update(|window, _| focus.is_focused(window)));
 }

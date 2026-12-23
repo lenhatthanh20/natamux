@@ -3,7 +3,7 @@
 //! macOS it is the window's drag area, with a gutter for the traffic lights; elsewhere it starts
 //! with the menu bar (`menu_bar.rs`). The toggles and the needs-you count live in the status bar.
 
-use gpui::{Action, Entity, FontWeight, MouseButton, Stateful, WindowControlArea};
+use gpui::{Action, Entity, FocusHandle, FontWeight, MouseButton, Stateful, WindowControlArea};
 use ui::{ButtonLike, ContextMenu, ContextMenuEntry, Tooltip, prelude::*};
 
 use super::account_menu::open_account_menu;
@@ -27,11 +27,17 @@ pub struct TitleBar {
     crumb: Crumb,
     /// The dashboard the account menu changes.
     dashboard: Entity<Dashboard>,
+    /// The focus of the `+` button and of the account button.
+    stops: [FocusHandle; 2],
 }
 
 impl TitleBar {
-    pub fn new(crumb: Crumb, dashboard: Entity<Dashboard>) -> Self {
-        Self { crumb, dashboard }
+    pub fn new(crumb: Crumb, dashboard: Entity<Dashboard>, stops: [FocusHandle; 2]) -> Self {
+        Self {
+            crumb,
+            dashboard,
+            stops,
+        }
     }
 }
 
@@ -151,6 +157,7 @@ impl RenderOnce for TitleBar {
             Crumb::View(_) if menus.is_some() => None,
             crumb => Some(render_crumb(crumb, cx)),
         };
+        let [add_focus, account_focus] = &self.stops;
         let colors = cx.theme().colors();
         let left_pad = if MAC && !window.is_fullscreen() {
             px(ui::utils::TRAFFIC_LIGHT_PADDING)
@@ -174,8 +181,8 @@ impl RenderOnce for TitleBar {
             .child(
                 h_flex()
                     .gap_0p5()
-                    .child(add_button())
-                    .child(account_button(self.dashboard)),
+                    .child(add_button().track_focus(add_focus))
+                    .child(account_button(self.dashboard).track_focus(account_focus)),
             )
     }
 }

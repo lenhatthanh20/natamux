@@ -273,6 +273,7 @@ impl Render for Root {
             // A tooltip must not come up over the menu or dialog this press opens.
             .capture_any_mouse_down(|_, _, cx| ui::note_press(cx))
             .on_modifiers_changed(TerminalCache::modifiers_changed)
+            .on_key_down(cx.listener(Self::on_tab))
             .on_action(cx.listener(Self::back))
             .on_action(cx.listener(Self::show_all))
             .on_action(cx.listener(Self::show_agents))

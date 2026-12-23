@@ -413,7 +413,7 @@ The move off Zed's GPL crates (`docs/plan-mit-license.md`) redraws the terminal,
   - Import issues: Retry is a plain button with no border.
   - Projects: the fake daemon's worktree folder is `/work/.natamux/worktrees`, the reference's demo `/data/worktrees`.
   - Sign in: `NATAMUX_TOKEN` in the help line is not in the mono font; the window keeps the traffic lights and no title bar.
-- **Keys.** F6 and Shift+F6 (move between the parts of the window) and the accessible diff view are not in the app, so the shortcut sheet does not list them. The sheet lists "First or last row", "Collapse or expand a group" and "Move a stage" as one row each, as the web, although the app has a command per key.
+- **Keys.** F6 and Shift+F6 (move between the parts of the window) and the accessible diff view are not in the app, so the shortcut sheet does not list them. The sheet lists "First or last row", "Collapse or expand a group" and "Move a stage" as one row each, as the web, although the app has a command per key. Tab and Shift+Tab go round the title bar's `+` and Account buttons and the view the focus came from (T-0519); a text box, a terminal, the Changes tab and a layer keep their own Tab.
 
 ## Lean layout (T-0158): where it differs from the React screens
 
