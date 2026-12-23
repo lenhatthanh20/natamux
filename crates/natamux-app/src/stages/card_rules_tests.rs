@@ -319,3 +319,43 @@ fn a_click_opens_a_node_and_a_click_on_the_open_node_closes_it() {
         Some("implement")
     );
 }
+
+const RESET: &str = "2026-12-23T14:00:00.000Z";
+
+fn at_limit() -> TaskEvent {
+    let payload = json!({ "stage": "plan", "resetsAt": RESET });
+    logged("agent.failed", payload)
+}
+
+/// The text of the failed plan stage `minutes` before the reset, and whether it is planned.
+fn at_reset(events: &[TaskEvent], minutes: i64) -> Option<(String, bool)> {
+    let stage = Stage::new("plan", StageKind::Agent, Gate::Auto);
+    let now_ms = parse_iso_ms(RESET).unwrap() - minutes * 60_000;
+    let limit = limit_to_wait_for(&current(TaskState::Failed), &stage, events, now_ms)?;
+    Some((reset_text(&limit, now_ms), limit.planned))
+}
+
+#[test]
+fn offers_the_resume_after_the_reset_only_while_the_time_is_known_and_ahead() {
+    let mut events = vec![at_limit()];
+    let offer = "Resume after the reset, in 2h 10m".to_string();
+    assert_eq!(at_reset(&events, 130), Some((offer, false)));
+    assert_eq!(at_reset(&events, 0), None);
+
+    let on = json!({ "stage": "plan", "on": true });
+    events.push(logged("stage.resume-set", on));
+    let planned = "Resumes after the limit resets, in 2h 10m".to_string();
+    assert_eq!(at_reset(&events, 130), Some((planned, true)));
+    let soon = "The limit has reset. Resumes soon".to_string();
+    assert_eq!(at_reset(&events, -1), Some((soon, true)));
+
+    let crash = logged("agent.failed", json!({ "stage": "plan" }));
+    assert_eq!(at_reset(&[crash], 130), None);
+}
+
+#[test]
+fn offers_no_resume_after_the_reset_on_a_stage_that_did_not_fail() {
+    let stage = Stage::new("plan", StageKind::Agent, Gate::Auto);
+    let running = current(TaskState::Running);
+    assert_eq!(limit_to_wait_for(&running, &stage, &[at_limit()], 0), None);
+}

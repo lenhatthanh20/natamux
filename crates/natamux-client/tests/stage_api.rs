@@ -60,7 +60,7 @@ fn a_refused_stage_action_gives_the_daemons_message() {
 }
 
 #[test]
-fn puts_the_workflow_ci_and_skip_marks_with_the_stage_and_on() {
+fn puts_the_marks_of_a_stage_with_the_stage_and_on() {
     let answer = task_answer();
     let (task, sent) = ok("PUT /tasks/T-0009/workflow", &answer, |c| {
         c.set_workflow("T-0009", "plan", true)
@@ -75,6 +75,10 @@ fn puts_the_workflow_ci_and_skip_marks_with_the_stage_and_on() {
         c.set_skip("T-0009", "release", true)
     });
     assert_eq!(sent, json!({"stage": "release", "on": true}));
+    let (_, sent) = ok("PUT /tasks/T-0009/resume", &answer, |c| {
+        c.set_resume_plan("T-0009", "plan", true)
+    });
+    assert_eq!(sent, json!({"stage": "plan", "on": true}));
 }
 
 #[test]

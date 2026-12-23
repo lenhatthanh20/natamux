@@ -50,9 +50,11 @@ impl StageRun {
         let cut = self.cut_prompt(&task.id, &stage.id);
         let picked = event.payload.get("agent").and_then(Value::as_str);
         let ended = picked.is_some_and(|agent| self.end_for_pick(&task.id, &terminal, agent));
+        let planned = self.end_for_plan(&task.id, &terminal, event);
         if !self.agent_runs(&task.id, &terminal) {
             // The session of the picked agent does not know what the ended one did.
             let go_on = cut.or(ended.then_some(OTHER_AGENT_NOTE));
+            let go_on = go_on.or(planned.then_some(GO_ON_PROMPT));
             let go_on = go_on.unwrap_or_default();
             self.relaunch(&task, &stage, None, false, false, go_on)?;
         } else if cut.is_some() {

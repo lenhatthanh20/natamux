@@ -2,11 +2,15 @@
 //! buttons in order, and its notices. Pure, so the views only draw what this says.
 
 use natamux_core::events::moves::payload_string;
+use natamux_proto::events::resume_plan::{PlanLimit, plan_limit};
 use natamux_proto::events::task_event::{TaskEvent, WaitReason};
 use natamux_proto::stages::progress::{StageProgress, StageStatus};
 use natamux_proto::stages::schema::{Stage, StageKind};
 use natamux_proto::stages::terminal_lane::can_have_own_agent;
 use natamux_proto::tasks::task::{Task, TaskState};
+
+use crate::agents::limits_rules::resets_in;
+use crate::tasks::task_time::parse_iso_ms;
 
 /// The chip after a card's name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,6 +171,34 @@ pub fn card_facts(
             Vec::new()
         },
         notices: card_notices(entry, wait),
+    }
+}
+
+/// The plan limit that stopped the current stage, while its card can plan the resume after the
+/// reset or cancel it. `events`: the accepted ones, oldest first. None when no reset time is known,
+/// or when it is over and nothing is planned.
+pub fn limit_to_wait_for<'a>(
+    entry: &StageProgress,
+    stage: &Stage,
+    events: &'a [TaskEvent],
+    now_ms: i64,
+) -> Option<PlanLimit<'a>> {
+    let failed = entry.status == StageStatus::Current && entry.state == Some(TaskState::Failed);
+    if !failed || !can_have_own_agent(stage) {
+        return None;
+    }
+    let limit = plan_limit(events.iter().rev(), &stage.id)?;
+    (limit.planned || parse_iso_ms(limit.resets_at)? > now_ms).then_some(limit)
+}
+
+/// The button that plans the resume, or the line that stands in its place once it is planned.
+pub fn reset_text(limit: &PlanLimit, now_ms: i64) -> String {
+    let left = resets_in(Some(limit.resets_at), now_ms).unwrap_or_default();
+    let over = parse_iso_ms(limit.resets_at).is_some_and(|at| at <= now_ms);
+    match (limit.planned, over) {
+        (true, true) => "The limit has reset. Resumes soon".into(),
+        (true, false) => format!("Resumes after the limit resets, {left}"),
+        (false, _) => format!("Resume after the reset, {left}"),
     }
 }
 

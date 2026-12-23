@@ -352,6 +352,7 @@ impl FakeDaemon {
                 set_member(task.skip_stages.get_or_insert_with(Vec::new), stage, on);
                 "stage.skip-set"
             }
+            "resume" => "stage.resume-set",
             other => return Err(status(400, &format!("No stage choice named {other}"))),
         };
         let task = task.clone();

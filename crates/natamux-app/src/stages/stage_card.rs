@@ -70,6 +70,16 @@ pub struct ActionsInput {
     pub running: Option<PanelCommand>,
     pub resuming: bool,
     pub agent_label: String,
+    /// The stage failed at a plan limit with a known reset time.
+    pub at_reset: Option<AtReset>,
+}
+
+/// The resume of a stage once its plan limit resets: a button, or its time with a Cancel.
+pub struct AtReset {
+    /// `card_rules::reset_text`.
+    pub text: String,
+    pub planned: bool,
+    pub busy: bool,
 }
 
 fn kilobytes(size: u64) -> String {

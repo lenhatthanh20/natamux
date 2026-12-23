@@ -28,6 +28,7 @@ fn accepts_record_only_events_in_any_state_without_a_change() {
         "context.fetched",
         "attachment.added",
         "stage.skip-set",
+        "stage.resume-set",
     ] {
         assert_eq!(
             run(at("plan", Running), &[event(kind)]),

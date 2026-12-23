@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use super::task_time::parse_iso_ms;
 
 /// One short sentence for every kind of event in `EVENT_TYPES`; a test keeps the two in step.
-const EVENT_SENTENCE: [(&str, &str); 68] = [
+const EVENT_SENTENCE: [(&str, &str); 69] = [
     ("task.created", "Task created"),
     ("task.readied", "Marked ready"),
     ("task.blocked", "Blocked"),
@@ -60,6 +60,7 @@ const EVENT_SENTENCE: [(&str, &str); 68] = [
     ("stage.ci-set", "CI check choice changed"),
     ("stage.ci-started", "CI check started"),
     ("stage.skip-set", "Skip choice changed"),
+    ("stage.resume-set", "Planned resume changed"),
     ("workspace.failed", "Workspace failed"),
     ("agent.paused", "Agent paused while idle"),
     ("workspace.warning", "Workspace warning"),
