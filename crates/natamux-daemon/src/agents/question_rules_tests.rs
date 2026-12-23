@@ -73,7 +73,7 @@ fn words_the_errors_as_the_design_does() {
     let no_parent = QuestionError::NoParent("T-0500".into()).to_string();
     assert_eq!(
         no_parent,
-        "T-0500 has no parent task. Ask the owner with natamux ask \"<question>\"."
+        "T-0500 has no parent task. Ask the owner with natamux ask '<question>'."
     );
     let missing = QuestionError::NoQuestion {
         question: "T-0512/q3".into(),

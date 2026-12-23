@@ -154,7 +154,7 @@ fn ends_the_context_of_a_subtask_with_its_parent() {
     assert!(context.contains("## Parent task"));
     assert!(context.contains(&format!("{}: Export", parent.id)));
     assert!(context.contains("Use CSV."));
-    let ask = "`natamux ask --to parent \"<question>\"`";
+    let ask = "`natamux ask --to parent '<question>'`";
     assert!(context.contains(ask), "{context}");
     let folder = archive_dir(&f.data_dir, &parent.id);
     assert!(context.contains(&format!("Stage files of the parent: {}", folder.display())));

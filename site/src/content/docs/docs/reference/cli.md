@@ -139,7 +139,7 @@ natamux task back T-43 'Add tests for the empty list.' --to implement
 - `task create --start` in a task's terminal first checks the security mode. In Strict mode without the `subtask.start` grant it makes nothing.
 - `task create --start` of a task that depends on one that is not done exits with 0 and prints, for example, `T-0513 waits for T-0512 to be done. It starts by itself then.`
 - `task create --start` and `agent start` of a workspace whose setup script still runs print, for example, `codex starts in the terminal of T-0513 when the setup script is done.`
-- `task cancel` of a subtask that other open tasks depend on also prints, for example, `T-0514 waits for T-0513 and will not start: cancel it and create it again without T-0513.` With `--json`, that line is the `next` field.
+- `task cancel` of a subtask that other open tasks depend on also prints, for example, `T-0514 waits for T-0513 and will not start: cancel it and create it again without T-0513.` For a task that started already: `T-0514 already started and goes on with the commits it has of T-0513.` An agent hears only of subtasks of the same parent. With `--json`, that line is the `next` field.
 - `task tell` and `task cancel` are for an open subtask, from the agent of its parent or from you. A message has at most 4000 characters. The answer `Queued for T-43. Typed at the next idle of its agent.` says that the message is stored, not that the agent read it. In Strict mode, an agent needs the grants `subtask.tell` and `subtask.cancel`. See [Steer a subtask](/docs/guides/delegation/#steer-a-subtask).
 - `task back` is for a done subtask, from the agent of its parent only: you get 403. It answers, for example, `Sent T-43 back to implement. A notice comes when it is done again.` The text has at most 4000 characters. It is refused when the pull request of the subtask is merged, its workspace is removed, a task it depends on is not done, the parent has no place for one more open subtask, or `agents.maxSendBacks` is reached. In Strict mode, the agent needs the grant `subtask.back`.
 - With `--key`, a subtask that was already started is not started again: the command prints its state.
@@ -181,10 +181,10 @@ A failed stage never gets an idle by itself, so a prompt for it is refused too w
 Run these from an agent, inside a task's terminal.
 
 ```sh
-natamux ask "Keep the old CSV columns, or drop them?"
+natamux ask 'Keep the old CSV columns, or drop them?'
 natamux done
 natamux done --stage implement
-natamux done --summary "Added the retry flag. Docs left for the parent."
+natamux done --summary 'Added the retry flag. Docs left for the parent.'
 ```
 
 - `ask` sends an `agent.asked` event with your question. The task moves to needs input.
@@ -196,8 +196,8 @@ natamux done --summary "Added the retry flag. Docs left for the parent."
 The agent of a subtask can ask the agent of its parent task instead of you:
 
 ```sh
-natamux ask --to parent "Which API should the client use?"
-natamux ask --to parent --escalate "Delete the old table?"
+natamux ask --to parent 'Which API should the client use?'
+natamux ask --to parent --escalate 'Delete the old table?'
 natamux reply T-0512/q3 'Use the REST API.'
 natamux reply T-0512/q3 --to-owner
 ```
@@ -347,7 +347,7 @@ natamux hook copilot agentStop
 
 ## JSON output
 
-Add `--json` to print JSON. Tasks come as task objects, `task list` as an array (with `--parent`, each task also has `openQuestions`), `task search` as `{ hits, more }`, `events` as an array of stored events, `event` and `ask` as `{ task, accepted }`, `workspace remove` as `{ task, branchDeleted }`. `task create --parent` and `reply` add a `next` field when there is a next step for the agent.
+Add `--json` to print JSON. Tasks come as task objects, `task list` as an array (with `--parent`, each task also has `openQuestions`, and `questionsWithUser` with the ones that the parent passed on to you), `task search` as `{ hits, more }`, `events` as an array of stored events, `event` and `ask` as `{ task, accepted }`, `workspace remove` as `{ task, branchDeleted }`. `task create --parent` and `reply` add a `next` field when there is a next step for the agent.
 
 ```sh
 natamux task list --json

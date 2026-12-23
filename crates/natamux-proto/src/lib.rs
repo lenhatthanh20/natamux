@@ -49,6 +49,7 @@ pub mod tasks {
     pub mod question;
     pub mod search;
     pub mod slot_wait;
+    pub mod started_with;
     pub mod task;
     pub mod template;
 }

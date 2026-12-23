@@ -49,7 +49,7 @@ Use this to tell the user where something is. `Mod` is ⌘ on macOS and Ctrl els
 
 ## Agents
 
-- With hooks: `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`. Without hooks: `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro`, `muse`. An agent without hooks must report with `natamux ask "<question>"` and `natamux done`.
+- With hooks: `claude-code`, `codex`, `gemini`, `copilot`, `cursor`, `opencode`, `qwen`, `droid`. Without hooks: `amp`, `kimi`, `goose`, `aider`, `crush`, `cline`, `kiro`, `muse`. An agent without hooks must report with `natamux ask '<question>'` and `natamux done`.
 - The model: the agent's own settings, `NATAMUX_CLAUDE_ARGS` (one variable per agent) for the daemon, or `args` of a stage.
 - **Settings > Agents** adds a custom agent: a built-in one with another command, or any other CLI.
 

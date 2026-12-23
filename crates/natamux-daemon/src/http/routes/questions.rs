@@ -167,7 +167,11 @@ async fn cancel(state: Arc<AppState>, id: String, who: &Caller) -> Answer {
         let task = parent_verbs::cancel(&state.tasks, &id, parent.as_deref())?;
         // The task is cancelled by now, so a failed read of the list only drops the advice.
         let all = state.tasks.list_tasks(None).unwrap_or_default();
-        Ok(match stuck_note(&id, &all) {
+        // An agent can cancel its own subtasks only, so it hears of no other task.
+        let named = all
+            .iter()
+            .filter(|task| parent.is_none() || task.parent_id == parent);
+        Ok(match stuck_note(&id, named) {
             Some(next) => json!({ "task": task, "next": next }),
             None => json!({ "task": task }),
         })

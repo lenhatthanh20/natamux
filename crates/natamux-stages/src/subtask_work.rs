@@ -212,7 +212,7 @@ impl MissingWork {
         format!(
             "Before anything else: this branch does not have {work}. {what}{more}\nIf you are not \
              sure how to solve a conflict, do not guess: {abort}ask with \
-             `natamux ask{to_parent} \"<question>\"`, and end your turn."
+             `natamux ask{to_parent} '<question>'`, and end your turn."
         )
     }
 }

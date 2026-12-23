@@ -50,7 +50,7 @@ async fn a_subtask_asks_its_own_parent_and_no_other_task() {
 
     let parent = d.agent_token("T-0001");
     let orphan = post(&d, "/tasks/T-0001/questions", &parent, ask.clone()).await;
-    let message = "T-0001 has no parent task. Ask the owner with natamux ask \"<question>\".";
+    let message = "T-0001 has no parent task. Ask the owner with natamux ask '<question>'.";
     assert_eq!(
         orphan,
         (409, json!({ "error": "conflict", "message": message }))

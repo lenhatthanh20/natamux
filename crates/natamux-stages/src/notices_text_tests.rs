@@ -76,6 +76,16 @@ fn done_without_a_pull_request_and_without_a_summary() {
     );
 }
 
+/// Regression test: the line repeated the summary of the work that the parent refused.
+#[test]
+fn done_again_with_no_summary_does_not_repeat_the_one_before_the_send_back() {
+    let task = subtask("T-0512", TaskState::Done);
+    let old = on(3, "task.summarized", json!({ "summary": "Old." }));
+    let back = on(4, "stage.reopened", json!({ "by": "parent" }));
+    let text = notice_text(&task, &[old, back]);
+    assert_eq!(text, "Subtask T-0512 done. Run natamux task show T-0512.");
+}
+
 /// Regression test: the line was the plain "done", as for merged work.
 #[test]
 fn done_without_a_pull_request_names_the_branch_of_its_worktree() {
@@ -327,6 +337,10 @@ fn a_question_the_parent_passed_on_does_not_come_back_to_it() {
     };
     assert_eq!(owed("parent", &[]), (0, 0));
     assert_eq!(owed("timeout", &[]), (1, 1));
+    // Passed on after the timeout.
+    let passed = json!({ "id": q1, "reason": "parent" });
+    let passed = [on(6, "question.escalated", passed)];
+    assert_eq!(owed("timeout", &passed), (0, 0));
     // The subtask waits for something else now.
     let failed = on(7, "stage.check-failed", json!({ "final": true }));
     let more = [on(6, "agent.resumed", json!({})), failed];

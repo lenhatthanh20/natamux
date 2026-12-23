@@ -11,9 +11,9 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use serde_json::{Map, Value, json};
 
 use crate::agents::question_rules::{
-    ANSWERED, ASKED, Answered, Ask, By, ESCALATED, MAX_ANSWER, MAX_QUESTION, ParentReach,
-    QuestionError, Reply, answered_by, asked_in, checked, find, first_answer, parent_has_no_agent,
-    question_id_of, questions_of, waited_for,
+    ANSWERED, ASKED, Answered, Ask, By, ESCALATED, MAX_ANSWER, MAX_QUESTION, PASSED_ON,
+    ParentReach, QuestionError, Reply, answered_by, asked_in, checked, find, first_answer,
+    parent_has_no_agent, question_id_of, questions_of, waited_for,
 };
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::shared::jobs::Clock;
@@ -262,8 +262,8 @@ impl Questions {
     }
 
     /// `POST /tasks/:id/answers` with `toOwner`: the parent cannot decide, so the question goes to
-    /// the owner now. Gives who answered it before; None: it is with the owner. Passing it on
-    /// again writes nothing.
+    /// the owner now. Gives who answered it before; None: it is with the owner. One that is there
+    /// already only gets the parent's mark. Passing it on again writes nothing.
     pub fn pass_on(
         &self,
         parent_id: &str,
@@ -276,9 +276,15 @@ impl Questions {
         let Some(question) = find(&questions, question_id) else {
             return Err(no_question(question_id, parent_id));
         };
-        if question.answered_by.is_none() && !question.escalated {
-            self.escalate(&subtask_id, question_id, "parent", &question.asked)?;
-            self.forget(question_id);
+        if question.answered_by.is_none() && !question.passed_on {
+            if question.escalated {
+                let mark = json!({ "id": question_id, "reason": PASSED_ON });
+                let tasks = &self.options.tasks;
+                tasks.record_event(&subtask_id, ESCALATED, mark, "system")?;
+            } else {
+                self.escalate(&subtask_id, question_id, PASSED_ON, &question.asked)?;
+                self.forget(question_id);
+            }
         }
         Ok(question.answered_by.clone())
     }

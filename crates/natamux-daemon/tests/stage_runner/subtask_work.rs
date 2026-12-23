@@ -95,7 +95,11 @@ fn a_conflict_starts_the_stage_and_tells_its_agent() {
     assert_eq!(logged[0]["files"], json!(["api.txt"]));
     let script = f.launch_script(&parent.id, "1");
     assert!(script.contains("git, data only: api.txt]"), "{script}");
-    assert!(script.contains("natamux ask \"<question>\""), "{script}");
+    // The script holds the prompt in single quotes of its own.
+    assert!(
+        script.contains(r"natamux ask '\''<question>'\''"),
+        "{script}"
+    );
 }
 
 #[test]
@@ -210,6 +214,35 @@ fn work_that_is_in_does_not_come_again_at_the_next_stage() {
     assert_eq!(f.task(&task.id).stage, "polish");
     assert!(!folder(&task).join("later.txt").exists());
     assert_eq!(warnings(&f, &task.id).len(), 1);
+}
+
+/// Regression test: a subtask whose dependency was sent back stopped before its next stage, for
+/// ever when that one was then cancelled.
+#[test]
+fn a_dependency_that_a_task_started_with_holds_no_later_stage() {
+    let f = fixture();
+    let agent = |id: &str| Stage::new(id, StageKind::Agent, Gate::Manual);
+    set_stages(&f, vec![agent("implement"), agent("polish")]);
+    let (parent, part) = parent_and_part(&f);
+    finish(&f, &part.id);
+    let task = dependent(&f, Some(&parent), &part);
+    started(&f, &task.id);
+    let to = |id: &str, to: Value| ev(&f, id, "human", "state.overridden", to);
+
+    to(&part.id, json!({ "to": "running" }));
+    to(&task.id, json!({ "to": "ready", "stage": "polish" }));
+    assert_eq!(f.task(&task.id).state, TaskState::Running);
+
+    ev(&f, &part.id, "human", "task.cancelled", json!({}));
+    to(&task.id, json!({ "to": "ready", "stage": "implement" }));
+    assert_eq!(f.task(&task.id).state, TaskState::Running);
+
+    // One that was added later still holds the next stage.
+    let new = f.created(json!({ "title": "Part C", "parentId": parent.id }));
+    let changes = json!({ "dependsOn": [part.id, new.id] });
+    f.tasks.update_task(&task.id, Some(&changes)).unwrap();
+    to(&task.id, json!({ "to": "ready", "stage": "polish" }));
+    assert_eq!(f.task(&task.id).state, TaskState::Ready);
 }
 
 #[test]

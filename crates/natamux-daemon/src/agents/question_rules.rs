@@ -11,6 +11,8 @@ use crate::tasks::errors::TaskError;
 pub const ASKED: &str = "question.asked";
 pub const ESCALATED: &str = "question.escalated";
 pub const ANSWERED: &str = "question.answered";
+/// The reason of an escalation by the parent itself.
+pub const PASSED_ON: &str = "parent";
 /// The most characters of a question and of an answer (the phone reply limit).
 pub const MAX_QUESTION: usize = 2000;
 pub const MAX_ANSWER: usize = 4000;
@@ -80,7 +82,7 @@ impl std::fmt::Display for QuestionError {
         match self {
             QuestionError::NoParent(id) => write!(
                 f,
-                "{id} has no parent task. Ask the owner with natamux ask \"<question>\"."
+                "{id} has no parent task. Ask the owner with natamux ask '<question>'."
             ),
             QuestionError::NoQuestion { question, parent } => {
                 write!(f, "No question {question} for {parent}")
@@ -99,6 +101,8 @@ pub struct Question {
     pub asked: Map<String, Value>,
     pub at_ms: i64,
     pub escalated: bool,
+    /// The parent passed it on, maybe after it was escalated for another reason.
+    pub passed_on: bool,
     pub answered_by: Option<String>,
 }
 
@@ -126,9 +130,13 @@ pub fn questions_of(events: &[StoredEvent]) -> Vec<Question> {
                 asked: event.payload.clone(),
                 at_ms: parse_iso_millis(&event.at).unwrap_or(0),
                 escalated: false,
+                passed_on: false,
                 answered_by: None,
             }),
-            (ESCALATED, Some(question)) => question.escalated = true,
+            (ESCALATED, Some(question)) => {
+                question.escalated = true;
+                question.passed_on |= text(&event.payload, "reason") == Some(PASSED_ON);
+            }
             (ANSWERED, Some(question)) if question.answered_by.is_none() => {
                 question.answered_by = Some(answered_by(stored));
             }

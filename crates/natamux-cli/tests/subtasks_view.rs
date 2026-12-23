@@ -76,6 +76,31 @@ fn list_parent_prints_only_the_subtasks_with_their_open_questions() {
     assert_eq!(result.stdout, "No subtasks.\n");
 }
 
+/// Regression test: a question that the parent had passed on looked like one it had to answer.
+#[test]
+fn list_parent_marks_a_question_that_is_with_the_user() {
+    let events = |call: &Call| {
+        if !call.url.ends_with("/tasks/T-0003/events") {
+            return daemon(call);
+        }
+        // With no answer in time, the parent may still give one.
+        json_reply(json!({ "events": [
+            event(1, "question.asked", json!({ "id": "T-0003/q1", "message": "A?" })),
+            event(2, "question.asked", json!({ "id": "T-0003/q2", "message": "B?" })),
+            event(3, "question.escalated", json!({ "id": "T-0003/q1", "reason": "parent" })),
+            event(4, "question.escalated", json!({ "id": "T-0003/q2", "reason": "timeout" })),
+        ]}))
+    };
+    let result = run(&["task", "list", "--parent", "T-0001"], events);
+    let asks = "T-0003/q1 (with the user), T-0003/q2";
+    assert_eq!(cells(&result.stdout)[2][3], asks);
+
+    let result = run(&["task", "list", "--parent", "T-0001", "--json"], events);
+    let printed: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(printed[1]["openQuestions"], json!(["T-0003/q2"]));
+    assert_eq!(printed[1]["questionsWithUser"], json!(["T-0003/q1"]));
+}
+
 #[test]
 fn list_parent_keeps_the_state_filter() {
     let argv = ["task", "list", "--parent", "T-0001", "--state", "done"];
