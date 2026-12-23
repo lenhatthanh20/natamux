@@ -511,7 +511,7 @@ no id (a page older than the ids) is never refused; only the first one is logged
   follows the log and is part of `GET /tasks`, so the app needs no extra read. A question asked
   before this field existed is not in it; it still escalates and can be answered.
 - **App:** the parent's card, open or closed, has a count chip ("1 question"), which opens Details
-  at the oldest question. If the question closes while an answer is typed, a toast keeps the text. A row of Subtasks shows the state, stage, pull request and first line of the summary,
+  at the oldest question, with the caret in its answer box. If the question closes while an answer is typed, a toast keeps the text. A row of Subtasks shows the state, stage, pull request and first line of the summary,
   and for each question the badge "Asks the parent · 12m". The badge opens the answer box, which
   posts `POST /tasks/<parent>/answers` with the user token.
 - **Phone:** `GET /tasks` of the phone page has `questions` (oldest first) and `subtasks` on each

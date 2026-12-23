@@ -31,6 +31,31 @@ impl FakeDaemon {
         data.tasks_changed();
     }
 
+    /// A second parent, T-0600, whose subtask T-0603 asks T-0603/q1.
+    #[cfg(test)]
+    pub fn show_second_parent(&self) {
+        let mut data = self.data();
+        let copies: Vec<Task> = data
+            .tasks
+            .iter()
+            .filter(|task| ["T-0500", "T-0503"].contains(&task.id.as_str()))
+            .cloned()
+            .map(|mut task| {
+                task.id = task.id.replace("T-05", "T-06");
+                task.parent_id = task.parent_id.map(|id| id.replace("T-05", "T-06"));
+                for question in &mut task.questions {
+                    question.id = question.id.replace("T-05", "T-06");
+                }
+                task
+            })
+            .collect();
+        data.tasks.extend(copies);
+        if let Some(list) = data.terminals.get("T-0500").cloned() {
+            data.terminals.insert("T-0600".into(), list);
+        }
+        data.tasks_changed();
+    }
+
     /// The first answer counts, as in the daemon. A question no task has open was answered by the
     /// parent before.
     pub fn answer_question(&self, question: &str, answer: &str) -> Answer<AnsweredQuestion> {

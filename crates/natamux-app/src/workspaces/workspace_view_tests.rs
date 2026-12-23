@@ -410,6 +410,24 @@ fn the_open_task_picked_again_from_the_diff_focuses_its_terminal(cx: &mut TestAp
     assert_eq!(focused_terminal(cx), None);
 }
 
+/// T-0519 M114: a task with no live agent went back to the diff that covered its terminals.
+#[gpui::test]
+fn an_in_review_task_picked_again_from_the_diff_focuses_its_terminal(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root_in_terminal(cx);
+    change_task(&dashboard, |task| task.state = TaskState::Review, cx);
+    let elsewhere = root.read_with(cx, |root, cx| root.focus_handle(cx));
+    for tab in [WorkspaceTab::Changes, WorkspaceTab::Docs] {
+        dashboard.update(cx, |dashboard, cx| dashboard.pick_tab(tab, cx));
+        cx.update(|window, cx| window.focus(&elsewhere, cx));
+        frames(cx);
+        assert_eq!(focused_terminal(cx), None, "{tab:?}");
+
+        dashboard.update(cx, |dashboard, cx| dashboard.open(OTHER, cx));
+        frames(cx);
+        assert!(focused_terminal(cx).is_some(), "{tab:?}");
+    }
+}
+
 /// T-0519: Retry went with the failed read while it had the focus, and the workspace behind the
 /// dialog took it: Escape then closed Docs and left the dialog open.
 #[gpui::test]

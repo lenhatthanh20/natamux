@@ -121,10 +121,9 @@ fn add_task_open(cx: &mut VisualTestContext) -> bool {
     })
 }
 
-/// The add menu, which has no toggled entry, opens with its first entry picked. Today Enter on
-/// "Add a task" only closes the menu (see "Bugs found" of the MIT move): the entry sends the
-/// app's action, and an action sent while the menu has the focus does not reach the root view.
-/// The same action from the list, or a click on the entry, opens Add a task.
+/// The add menu, which has no toggled entry, opens with its first entry picked. T-0519 M119:
+/// Enter on "Add a task" only closed the menu, as an action sent while the menu has the focus
+/// does not reach the root view. The entry sends it from the menu's opener.
 #[gpui::test]
 fn t23_enter_in_the_add_menu_as_it_opens(cx: &mut TestAppContext) {
     let (root, dashboard, cx) = root(cx);
@@ -136,6 +135,7 @@ fn t23_enter_in_the_add_menu_as_it_opens(cx: &mut TestAppContext) {
     press(cx, "enter");
     let from_menu = add_task_open(cx);
     let menu_open = is_open(cx).is_some();
+    press(cx, "escape");
     let list_focused = cx.update(|window, _| opener.is_focused(window));
     cx.update(|window, cx| window.dispatch_action(Box::new(NewTask), cx));
     cx.run_until_parked();
@@ -158,13 +158,26 @@ fn t23_enter_in_the_add_menu_as_it_opens(cx: &mut TestAppContext) {
     let from_click = add_task_open(cx);
     let seen = format!(
         "picked on open {picked:?}; enter: menu open {menu_open}, add a task {from_menu}, list \
-         focused {list_focused}; the action from the list: add a task {from_list}; from the open \
-         menu: add a task {from_open_menu}; a click: add a task {from_click}"
+         focused after it {list_focused}; the action from the list: add a task {from_list}; \
+         from the open menu: add a task {from_open_menu}; a click: add a task {from_click}"
     );
     assert_eq!(
         seen,
-        "picked on open Some(0); enter: menu open false, add a task false, list focused true; \
-         the action from the list: add a task true; from the open menu: add a task false; a click: add a task \
-         true"
+        "picked on open Some(0); enter: menu open false, add a task true, list focused \
+         after it true; the action from the list: add a task true; from the open menu: add a \
+         task false; a click: add a task true"
     );
+}
+
+/// T-0519 M119: the rows of the account menu that send an action did nothing on Enter either.
+#[gpui::test]
+fn enter_on_settings_in_the_account_menu_opens_settings(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root(cx);
+    list_focus(&root, cx);
+    account(&root, &dashboard, cx);
+    cx.run_until_parked();
+    press(cx, "home enter");
+    cx.run_until_parked();
+    assert!(is_open(cx).is_none());
+    assert!(dashboard.read_with(cx, |dashboard, _| dashboard.settings.is_some()));
 }

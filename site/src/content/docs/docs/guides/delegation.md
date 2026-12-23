@@ -165,7 +165,7 @@ The question comes to you, in **Needs me**, when the parent passes it on, with `
 
 You can answer any open question, also before it comes to you:
 
-- **In the app:** the card of the parent shows a chip such as **1 question**. Click it to open **Details** at that subtask. **Subtasks** lists each subtask with its state, stage, pull request and summary. A subtask that asks has the badge **Asks the parent · 12m**: click it, type your answer and press **Send answer** (`⌘↵`). The subtask's own **Details** shows the question too, with **Answer**, and a **Subtask of T-0500** link to the parent.
+- **In the app:** the card of the parent shows a chip such as **1 question**. Click it to open **Details** at that subtask, ready for your answer. **Subtasks** lists each subtask with its state, stage, pull request and summary. A subtask that asks has the badge **Asks the parent · 12m**: click it, type your answer and press **Send answer** (`⌘↵`). The subtask's own **Details** shows the question too, with **Answer**, and a **Subtask of T-0500** link to the parent.
 - **On the phone:** [Questions for a parent](/docs/guides/phone/#questions-for-a-parent) at the top of the task list.
 - **In a terminal:** `natamux reply`.
 

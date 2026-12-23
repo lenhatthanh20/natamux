@@ -36,13 +36,14 @@ pub async fn run(handle: WindowHandle<Root>, shot: Shot, cx: &mut AsyncApp) {
             dashboard.update(cx, |dashboard, cx| dashboard.show_question(PARENT, cx));
         }
     });
-    if shown.is_err() || shot != Shot::SubtaskAnswer {
+    if shown.is_err() || shot != Shot::SubtaskQuestion {
         return;
     }
     cx.background_executor().timer(SETTLE).await;
     handle
         .update(cx, |root, window, cx| {
             let panel = root.details_panel().clone();
+            // The click opened the answer box: this shot has it closed.
             panel.update(cx, |panel, cx| {
                 panel.toggle_answer(QUESTION.into(), window, cx)
             });

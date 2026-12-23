@@ -14,7 +14,7 @@ use natamux_screen::frames::whole_chars;
 use natamux_screen::{Screen, clear_history_last};
 
 use super::limits::{EXIT_WAIT_MS, KILL_GRACE_MS, PARSE_TURN_BYTES};
-use super::screen_files::RESTORED_LINE;
+use super::screen_files::restored_screen;
 use super::session_input::set_paused;
 use super::session_output::{flush_output, queue_output};
 use super::session_snapshot::{
@@ -78,11 +78,10 @@ pub fn spawn_session(new: NewSession<'_>) -> Result<SessionRef, TerminalError> {
     .map_err(|error| TerminalError::Spawn(error.to_string()))?;
     let program = pty.foreground();
     let processes = pty.processes();
-    let mut screen = Screen::new(new.size.cols, new.size.rows);
-    if let Some(old) = &new.restored {
-        screen.write(old);
-        screen.write(RESTORED_LINE.as_bytes());
-    }
+    let screen = match &new.restored {
+        Some(old) => restored_screen(old, new.size),
+        None => Screen::new(new.size.cols, new.size.rows),
+    };
     Ok(Arc::new_cyclic(|this| {
         Mutex::new(Session {
             task_id: new.task_id.into(),

@@ -367,6 +367,7 @@ impl Dashboard {
             self.shell_request = Some(ShellRequest {
                 task_id: id.to_owned(),
                 name,
+                focus: true,
             });
         }
     }

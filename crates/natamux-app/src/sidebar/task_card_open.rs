@@ -174,7 +174,8 @@ impl WorkspaceTree {
         .into_any_element()
     }
 
-    /// "1 question": the open questions of the subtasks. A click opens Details at the oldest.
+    /// "1 question": the open questions of the subtasks. A click opens the answer box
+    /// of the oldest in Details.
     pub(super) fn question_chip(
         &self,
         task: &Task,

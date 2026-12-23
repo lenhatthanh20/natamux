@@ -159,9 +159,18 @@ impl Dashboard {
         self.touch_view(cx);
     }
 
-    /// The question count of a card: the task opens with its Details at the question.
+    /// The question count of a card: the task opens with its Details at the question. The answer
+    /// box takes the focus, so no terminal may. In the open task, main stays as it is.
     pub fn show_question(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.open(id, cx);
+        if self.open_task.as_deref() == Some(id) {
+            self.close_settings(cx);
+            self.select(Some(id.to_owned()), cx);
+        } else {
+            self.open(id, cx);
+        }
+        if let Some(request) = &mut self.shell_request {
+            request.focus = false;
+        }
         self.request_panel(id, PanelRequest::Question, cx);
     }
 

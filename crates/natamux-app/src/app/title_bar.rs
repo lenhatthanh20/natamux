@@ -8,7 +8,7 @@ use ui::{ButtonLike, ContextMenu, ContextMenuEntry, Tooltip, prelude::*};
 
 use super::account_menu::open_account_menu;
 use super::dashboard::Dashboard;
-use super::menu_bar::{menu_row, menu_row_shown};
+use super::menu_bar::{menu_row, menu_row_shown, send_from_menu};
 use super::shell_rules::Crumb;
 use super::shortcuts::{NewTask, NewWorkspace};
 use crate::components::glyph::StateGlyph;
@@ -43,7 +43,7 @@ pub fn open_add_menu(position: gpui::Point<Pixels>, window: &mut Window, cx: &mu
             .custom_icon_path(icon_path(icon))
             .icon_color(Color::Muted)
             .action(action)
-            .handler(move |window, cx| window.dispatch_action(run.boxed_clone(), cx))
+            .handler(move |window, cx| send_from_menu(run.as_ref(), window, cx))
     };
     let menu = ContextMenu::build(window, cx, move |menu, _, _| {
         menu.item(entry("Add a task", "plus", Box::new(NewTask)))

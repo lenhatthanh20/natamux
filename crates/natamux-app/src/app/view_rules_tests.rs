@@ -167,13 +167,15 @@ fn opening_another_task_asks_for_its_first_agent_terminal() {
     let pending = ShellRequest {
         task_id: "T-1".into(),
         name: Some("5".into()),
+        focus: true,
     };
     let other = request_on_open(Some("T-1"), Some(&pending), "T-2");
     assert_eq!(
         other,
         Some(ShellRequest {
             task_id: "T-2".into(),
-            name: None
+            name: None,
+            focus: true,
         })
     );
     assert_eq!(
@@ -187,6 +189,7 @@ fn opening_the_same_task_again_keeps_its_request() {
     let pending = ShellRequest {
         task_id: "T-1".into(),
         name: Some("5".into()),
+        focus: true,
     };
     assert_eq!(
         request_on_open(Some("T-1"), Some(&pending), "T-1"),

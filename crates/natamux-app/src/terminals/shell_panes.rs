@@ -232,7 +232,7 @@ impl ShellPanes {
         let remembered = self.dashboard.read(cx).remembered_terminal(task_id);
         let wanted = opened_pane(names, request.name, remembered, first_agent);
         self.shown = Some(wanted.clone());
-        self.focus_next = Some(wanted);
+        self.focus_next = request.focus.then_some(wanted);
     }
 
     /// The names of the task's panes, its first agent terminal and the daemon. None until the

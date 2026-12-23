@@ -16,8 +16,11 @@ use crate::workspaces::workspace_rules::{shown_after_remember, tab_to_open};
 
 impl Dashboard {
     /// The screen the workspace of `task` opens on: its terminals while its agent works or
-    /// waits, else the one the user used last in it.
+    /// waits, or when it is the open task, else the one the user used last in it.
     pub(super) fn tab_on_open(&self, id: &str) -> WorkspaceTab {
+        if self.open_task.as_deref() == Some(id) {
+            return WorkspaceTab::Terminal;
+        }
         let saved = self.view.tab_of(id);
         let state = self.data.task(id).map(|task| task.state);
         state.map_or(WorkspaceTab::Terminal, |state| tab_to_open(state, saved))
