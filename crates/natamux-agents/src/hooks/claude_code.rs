@@ -223,7 +223,8 @@ fn signal(input: &Input, waiting: bool) -> Option<Signal> {
         // A question waits for the user even while background work runs on (T-0390).
         "Stop" if question(input).is_some() => Some(Signal::TurnAsked),
         "Stop" if waiting => Some(Signal::TurnPaused),
-        "Stop" => Some(Signal::TurnEnded),
+        // Esc ends the turn too, also at a permission prompt; no `Stop` follows.
+        "Stop" | "Interrupt" => Some(Signal::TurnEnded),
         "StopFailure" => Some(Signal::Failed),
         _ => None,
     }

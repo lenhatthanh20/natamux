@@ -254,7 +254,10 @@ impl WorkspaceService {
 /// What Natamux itself writes into a worktree: the stage files, which are archived, and the hook
 /// files of the agents.
 fn own_paths() -> Vec<&'static str> {
-    let hooks = WorkspaceHooks { claude_code: true };
+    let hooks = WorkspaceHooks {
+        claude_code: true,
+        ..WorkspaceHooks::default()
+    };
     let hook_files = LAUNCHABLE_AGENTS
         .into_iter()
         .filter_map(|agent| workspace_file(agent, hooks))

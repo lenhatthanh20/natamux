@@ -87,7 +87,7 @@ Natamux adds the hooks for one run of the agent. It does not change your own age
 
 | Agent | How the hooks are added | Where | In git? |
 |---|---|---|---|
-| Claude Code | A hook file in the worktree. If that file is your own: `--settings <file>` on the command line, with hooks that post to the daemon over HTTP | `.claude/settings.local.json`, or `claude-code-settings.json` in the data folder | Kept out of git |
+| Claude Code | A hook file in the worktree. If that file is your own: `--settings <file>` on the command line, with hooks that post to the daemon over HTTP | `.claude/settings.local.json`, or `claude-code-settings.json` (`claude-code-settings-interrupt.json` from version 2.1.335 on) in the data folder | Kept out of git |
 | Codex | `-c hooks.<Event>=...` for each hook event, and `--dangerously-bypass-hook-trust`. The same hooks are also in a project file, for a Codex you start by hand | The command line, and `.codex/config.toml` | Kept out of git |
 | Gemini CLI | A settings file in the worktree. If that file is your own: the variable `GEMINI_CLI_SYSTEM_SETTINGS_PATH` points to a settings file | `.gemini/settings.json`, or `gemini-settings.json` in the data folder | Kept out of git |
 | Copilot CLI | A hook file in the worktree | `.github/hooks/natamux.json` | Kept out of git |
@@ -150,7 +150,7 @@ Click **Resume**. Natamux then tells the agent to check whether its last action 
 
 When two stages run at the same time, both can be cut. Click **Resume** on the card of each stage in the **Progress** view.
 
-Natamux sends nothing without your click: a turn that you stopped with `Esc` just before the restart looks the same as one that was cut.
+Natamux sends nothing without your click: for an agent that does not report `Esc`, a turn that you stopped just before the restart looks the same as one that was cut.
 
 ## The last line of a turn
 

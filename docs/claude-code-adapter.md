@@ -11,7 +11,8 @@ Facts below come from the Claude Code docs (`code.claude.com/docs/en/hooks` and 
 - A hook that cannot reach its endpoint, or gets a non-2xx answer, is a non-blocking error. Claude Code goes on.
 - Every hook gets `session_id`, `cwd` (the directory the session started in), `transcript_path`, `hook_event_name` and `permission_mode`. `agent_id` is added inside a subagent; the main thread sends none (docs read again on 2026-12-23). The hook schema text in Claude Code 2.1.356 says the same, also for `--agent` sessions, and says to use this field to tell the two apart.
 - `PostToolUseFailure` fires when a tool that started fails. It does not fire for a denied permission. `PermissionRequest` has no `tool_use_id`, so a request cannot be matched to the end of its call.
-- `Stop` fires **whenever Claude finishes responding, not only when a task is done**. It does not fire when the user interrupts. An API error fires `StopFailure` instead.
+- `Stop` fires **whenever Claude finishes responding, not only when a task is done**. It does not fire when the user interrupts: Claude Code 2.1.335 and later fire `Interrupt` then. An API error fires `StopFailure` instead.
+- `Interrupt` ([docs](https://code.claude.com/docs/en/hooks#interrupt), read 2026-12-23) fires when an interrupt ends the turn of the main conversation. It has `source` (`user`, `session`, `system`), `reason` (`stop`, `permission_denied`, `rewind`, `other`) and an optional `via`, but no list of background work. It does not fire while Claude Code exits, nor when Ctrl+Enter sends a queued message.
 - `Stop` also gets `background_tasks` (work still in flight: `shell`, `subagent`, `monitor`, `workflow` and more, each with `type`, `status`, `description`, and `command` for a shell) and `session_crons` (scheduled prompts of the session). The docs (read 2026-10-11) say they tell "session is done" from "session is paused waiting for background work to wake it back up". Both are missing in older versions.
 - `Notification` has a `notification_type`. Among them: `permission_prompt` (an approval waited about six seconds), `idle_prompt` (Claude finished about 60 seconds ago and nobody typed), `elicitation_dialog`, `agent_needs_input`.
 - `PermissionRequest` fires when Claude Code is about to ask for permission, so it is faster than the `permission_prompt` notification.
@@ -42,6 +43,9 @@ Facts below come from the Claude Code docs (`code.claude.com/docs/en/hooks` and 
 | `Stop` on a question, background work or not | running | `agent.asked` (with `waitingFor`) | needs input; the work runs on |
 | `Stop` with no question | needs input from a hook | `agent.resumed`, `agent.finished` (or `agent.waiting`) | idle (or running): a denied permission leaves no tool hook, so the turn end ends the wait |
 | `Stop` (any) | needs input for an answer | none | needs input: a turn end does not answer a question |
+| `Interrupt` | running | `agent.finished` | idle: the user stopped the turn with Esc |
+| `Interrupt` | needs input from a hook | `agent.resumed`, `agent.finished` | idle: Esc at a permission prompt |
+| `Interrupt` | needs input for an answer | none | needs input |
 | `StopFailure` | running | `agent.failed` | failed |
 | `StopFailure` | needs input | `agent.resumed`, `agent.failed` | failed |
 
@@ -51,18 +55,18 @@ A question is the last line of `last_assistant_message` (markdown such as `**` a
 
 **Two kinds of needs input.** The daemon keeps, for each terminal, whether its needs input came from a hook (`PermissionRequest`, a `Notification`, `PreToolUse` of `AskUserQuestion`, and the same hooks of other agents). That wait ends when the agent works again or ends its turn. Any other needs input (`natamux ask`, a turn that ended on a question, a send back over the limit, or one from before a restart) waits for an answer: only a prompt, Answer or a stage action ends it.
 
-**Who asked.** The main thread or a subagent can wait for a permission while another subagent finishes a tool. The adapter puts `agent_id` in the event's payload as `agentId`, so `agent.asked` keeps who asked, also over a restart. A finished tool of a subagent ends the wait only when that subagent asked. A `PermissionRequest` or `PreToolUse` without an id is of the main thread, so no subagent ends that wait: the next finished tool of the main thread does. A `Notification`, a terminal bell or a wait the daemon raised does not say who asked, so any finished tool ends it. A finished tool of the main thread ends every hook wait, also one a subagent opened: after a denied call, the main thread going on can be the only sign that the wait is over. So one case still ends a wait too early: a subagent waits and the main thread finishes a tool. A prompt, `Stop` and `StopFailure` end the wait whoever asked. The `permission_prompt` notification that follows a request names no agent; it is dropped while the task waits, so it does not replace who asked. A second request while the task waits is dropped too, so the end of the first one shows the task as running.
+**Who asked.** The main thread or a subagent can wait for a permission while another subagent finishes a tool. The adapter puts `agent_id` in the event's payload as `agentId`, so `agent.asked` keeps who asked, also over a restart. A finished tool of a subagent ends the wait only when that subagent asked. A `PermissionRequest` or `PreToolUse` without an id is of the main thread, so no subagent ends that wait: the next finished tool of the main thread does. A `Notification`, a terminal bell or a wait the daemon raised does not say who asked, so any finished tool ends it. A finished tool of the main thread ends every hook wait, also one a subagent opened: after a denied call, the main thread going on can be the only sign that the wait is over. So one case still ends a wait too early: a subagent waits and the main thread finishes a tool. A prompt, `Stop`, `Interrupt` and `StopFailure` end the wait whoever asked. The `permission_prompt` notification that follows a request names no agent; it is dropped while the task waits, so it does not replace who asked. A second request while the task waits is dropped too, so the end of the first one shows the task as running.
 
 Everything else is ignored and not logged, so the event log does not fill with calls that change nothing. `idle_prompt` is ignored: `Stop` already moved the task to idle or needs input.
 
-**A choice to know about:** `Stop` fires after every answer. A turn that ends on a question puts the task in needs input; any other turn end puts it in idle, and the desktop app rings "Finished its turn" so you can read the report. The Dock counts that idle task until you open it. A task that waits for an answer (`natamux ask`, a question) keeps waiting at a turn end; a hook's wait (a permission) ends with it. The stage is done only when the agent runs `natamux done`; the daemon drops the `Stop` that follows that report, runs the checks, and the stage then waits for approval ("in review") or moves on. A person can also mark the stage as done, or type the next prompt, which resumes it.
+**A choice to know about:** `Stop` fires after every answer. A turn that ends on a question puts the task in needs input; any other turn end puts it in idle, and the desktop app rings "Finished its turn" so you can read the report. The Dock counts that idle task until you open it. A task that waits for an answer (`natamux ask`, a question) keeps waiting at a turn end; a hook's wait (a permission) ends with it. The stage is done only when the agent runs `natamux done`; the daemon drops the `Stop` or `Interrupt` that follows that report, runs the checks, and the stage then waits for approval ("in review") or moves on. A person can also mark the stage as done, or type the next prompt, which resumes it.
 
 **Resume after a restart.** Quitting the app ends every agent. A task keeps its state, except a stage whose turn was cut. The agent of a stage starts again in that stage's terminal in two cases:
 
 - When the daemon starts, after it listens: each stage that is `running`, `needs-input` or `review`, when its shell still had its agent (see the list of open shells below). A stage that was `running` waits for the person now, see "A turn that a restart cut" below. Every other stage keeps its state; a stage in review moves to running only when you type to the agent. A task no agent was started for, whose agent Natamux cannot launch, or whose agent the person quit before the app closed, is left alone; **Resume** starts it.
 - When a person clicks **Resume** (or sends `agent.resumed` from the CLI or the API) and no agent runs in the stage's terminal.
 
-**A turn that a restart cut.** The agent comes back at its prompt, so a stage that is still `running` once its agent started again on its session would look at work with nothing going on. The daemon records `agent.interrupted` for it and asks the owner (`agent.asked` with that `reason`), which moves the stage to `needs-input` and shows **Resume**. Nothing is typed before that click: Claude Code sends no hook when a person stops a turn with Esc, so a stopped turn looks the same as a cut one. The click types one of these to the agent, or starts it again with that prompt when it is gone:
+**A turn that a restart cut.** The agent comes back at its prompt, so a stage that is still `running` once its agent started again on its session would look at work with nothing going on. The daemon records `agent.interrupted` for it and asks the owner (`agent.asked` with that `reason`), which moves the stage to `needs-input` and shows **Resume**. Nothing is typed before that click: a Claude Code before 2.1.335 sends no hook when a person stops a turn with Esc, so a stopped turn can look the same as a cut one. The click types one of these to the agent, or starts it again with that prompt when it is gone:
 
 - `Natamux restarted and cut your turn. Check whether your last action completed, then go on.`
 - For a stage that waited for background work (`backgroundSince`, and `agent.waiting` is the last thing its agent did; `background: true` in the event): `Natamux restarted, and the background work you waited for is gone. Check what it finished, start it again if you still need it, then go on.`
@@ -131,7 +135,7 @@ export NATAMUX_TASK_ID=T-0001        # optional when claude starts inside the ta
 claude --settings "$(natamux hooks claude-code)"
 ```
 
-`natamux hooks claude-code` prints the settings JSON: one `http` hook for each event above, pointing at `$NATAMUX_URL` (default `http://127.0.0.1:4317`). The token and the task id are never written into it.
+`natamux hooks claude-code` prints the settings JSON: one `http` hook for each event above, pointing at `$NATAMUX_URL` (default `http://127.0.0.1:4317`). `Interrupt` is in it only when the `claude` on the PATH knows it (see "Esc" below). The token and the task id are never written into it.
 
 ## Start from the dashboard
 
@@ -142,28 +146,24 @@ claude '<title> - <description>'
 ```
 
 - The hooks are in the worktree's `.claude/settings.local.json` (see `agent-adapters.md`, agents started by hand). Each runs `natamux hook claude-code`.
-- When that file has hooks of the user's own, Natamux leaves it alone and adds `--settings '<data dir>/claude-code-settings.json'`. The daemon writes that file at start. It holds the `http` hooks of `natamux hooks claude-code`, pointed at the daemon on loopback, so nothing has to be installed in `~/.claude`. Natamux never passes both: Claude Code would run each hook twice.
+- When that file has hooks of the user's own, Natamux leaves it alone and adds `--settings '<data dir>/claude-code-settings.json'`. The daemon writes that file at start, and beside it `claude-code-settings-interrupt.json`, the one it gives to a Claude Code that knows the `Interrupt` hook. Each holds the `http` hooks of `natamux hooks claude-code`, pointed at the daemon on loopback, so nothing has to be installed in `~/.claude`. Natamux never passes both: Claude Code would run each hook twice.
 - Why commands in the worktree and not `http` hooks: GitHub Copilot CLI (1.0.12 and later) reads `.claude/settings.json` and `.claude/settings.local.json` too. It refuses an `http` hook that is not `https://` and prints a warning at start. `natamux hook claude-code` does nothing without `CLAUDECODE=1`, which Claude Code sets and Copilot does not, so Copilot's events never reach the daemon as Claude Code's.
 - The shell of the terminal has `NATAMUX_TOKEN`, `NATAMUX_URL` and `NATAMUX_TASK_ID`, so the hooks name the task.
 - `NATAMUX_CLAUDE_COMMAND` replaces `claude`, for example with a full path.
 - The task gets `agent: claude-code` and an `agent.launched` line in its activity. The first prompt then moves it to running through `UserPromptSubmit`.
 - The prompt is put on one line: the shell runs the command at the first line end.
 
-## Known gap
+## Esc
 
-`Stop` does not fire when the user interrupts Claude Code (Esc). A task that was running then stays "running" until the next hook arrives. Other ADEs have the same problem (Orca guesses an interrupt for this). Seen in the real session below: the last event of the test was an `agent.resumed` with no `agent.finished` after it.
+`Stop` does not fire when the user interrupts Claude Code (Esc). Claude Code 2.1.335 and later run the `Interrupt` hook instead, and the turn ends as after a `Stop`: the task is `idle`.
 
-**The status Claude Code reports itself.** Claude Code 2.1.295 and later speak the [Program Status Protocol](https://superlogical.com/rex/docs/build/program-status) (OSC 7501): once the terminal answered its question, it prints a report such as `ESC ] 7501 ; state=idle ST` when its state changes. Natamux uses one fact of it, to close the gap above:
+- **Only for a version that knows it.** The changelog of 2.1.332 says that 2.1.331 and older open a dialog at start for a settings file that names an unknown hook event. That would hold a launch. So Natamux writes `Interrupt` only when the program answers `claude --version` with 2.1.335 or later (`natamux-agents/src/claude_version.rs`). It asks at each new shell and at each start of Claude Code, and runs the program again only when its file changed, since Claude Code updates itself.
+- **What counts as old:** no `claude` on the login PATH (also one that is only a shell alias), no answer within 3 seconds, or a program with another name, such as a wrapper. The hooks are then the ones from before.
+- **The shell stays.** The hook names no background work, so the idle pause does not end the shell of a turn that ended with it. Codex's `Interrupt` lets the shell pause.
 
-- The daemon answers the question (`ESC ] 7501 ; ? ST`) of a Claude Code that Natamux started, once for each start (`agents/program_status.rs`). It answers itself, so this also works with no app open. The answer goes out before the app can answer the device attributes question that follows, because that answer first would mean "not supported". Windows gets no answer: it is not proven that its console passes one on.
-- `state=idle` for the program as a whole (no `id`) counts when the hooks say that a turn goes on (a `UserPromptSubmit` with no turn end since), and for 3 seconds (`IDLE_QUIET_MS`) neither a hook nor another state follows. Then, if the agent still runs in the terminal and its lane is `running`, the turn ended: `agent.finished` with `hook: "ProgramStatus"`, and the lane is `idle`, as after the `Interrupt` hook of Codex.
-- A hook always wins, before and after the report. A stage that was reported with `natamux done`, a lane that waits for you, and a turn that ended with background work left do not change.
-- The report names no background work, so the idle pause does not end the shell after it.
-- Anything else changes nothing: another state only takes back an idle report, and an unknown or missing value is skipped. Any program can print these bytes, so a terminal where Natamux did not start Claude Code is not read, and a report never marks a stage done.
+**Known gap.** With an older Claude Code, or one that counts as old, a task that was running stays "running" after Esc until the next hook arrives. Other ADEs have the same problem (Orca guesses an interrupt for this). Seen in the first real session below: the last event of the test was an `agent.resumed` with no `agent.finished` after it.
 
-Not proven with a real session: what Claude Code prints after the answer, and that it says `idle` after Esc. Its release notes only say that it reports working, waiting and done; the protocol asks an interrupted program to report idle (both read on 2026-12-23). The question itself is in the recorded starts of `crates/natamux-screen/tests/fixtures/t0446`. When Claude Code says something else, or a hook of the stopped tool comes after the report, the task stays running and the next paragraph holds. An agent that you start by hand is not read.
-
-What Natamux does when no report comes: every hook of a running task, even one that changes nothing (for example `PostToolUse`), moves the time of the task's last update, at most once every 30 seconds. It adds no line to the task's log, so the dashboard does not read the log again for it. When a running task has had no update for 10 minutes, and its agent does not wait for background work, the dashboard marks it "quiet", lists it among the tasks that need you, and says it may be stuck, interrupted or closed. It is a hint, not a state: the task stays running until you or the agent change it. The 10 minutes are a guess: a long command keeps an agent silent without any hook, so such a task can be marked quiet by mistake.
+What Natamux does about it: every hook of a running task, even one that changes nothing (for example `PostToolUse`), moves the time of the task's last update, at most once every 30 seconds. It adds no line to the task's log, so the dashboard does not read the log again for it. When a running task has had no update for 10 minutes, and its agent does not wait for background work, the dashboard marks it "quiet", lists it among the tasks that need you, and says it may be stuck, interrupted or closed. It is a hint, not a state: the task stays running until you or the agent change it. The 10 minutes are a guess: a long command keeps an agent silent without any hook, so such a task can be marked quiet by mistake.
 
 ## Verified with a real session
 
@@ -171,9 +171,21 @@ What Natamux does when no report comes: every hook of a running task, even one t
 
 - `UserPromptSubmit` on a draft task wrote `task.readied` and `agent.started`, 24 ms apart. The task went from draft to running.
 - Before stages existed, `Stop` wrote `agent.finished` and the task went to in review (it goes to needs input now). A prompt typed while in review wrote `agent.resumed`. Three such rounds all matched. Every event had the source `agent` and was accepted.
-- An interrupted prompt left the task running (the known gap above).
+- An interrupted prompt left the task running (the known gap above; this version had no `Interrupt` hook).
 - **A proxy can block the hooks.** With a proxy set on the machine, both hooks failed with "proxy refused the connection". Claude Code sends an `http` hook through the proxy, and the docs do not say that loopback is exempt for hooks. `export NO_PROXY="localhost,127.0.0.1"` and `export no_proxy="$NO_PROXY"` before starting `claude` fixed it. Many company machines have a proxy, so a user may need this. A `command` hook that runs `curl --noproxy "*"` is the other way round it. Natamux now adds `127.0.0.1,localhost,::1` to `NO_PROXY` and `no_proxy` in every task terminal and keeps the hosts already there (`no-proxy.ts`). A shell profile that sets these variables again must keep `127.0.0.1` in them.
 - **`--settings` adds to the other hooks, it does not replace them.** Claude Code reported "Ran 2 stop hooks" although these settings define one. The second came from the user's own settings. This is evidence from one session, not a statement in the docs.
+
+## `Interrupt`, recorded from real sessions
+
+2026-12-23, Claude Code 2.1.356 on a Mac, in a terminal with a logging `command` hook on each event of `CLAUDE_CODE_HOOK_EVENTS`. The hooks did not go to a daemon.
+
+| Esc | Hooks before | `Interrupt` | Hooks in the 8 seconds after |
+|---|---|---|---|
+| Right after the prompt | `UserPromptSubmit` | after 0.12 s, `reason: stop` | none |
+| While a Bash command ran | `UserPromptSubmit`, `PreToolUse` | after 0.14 s, `reason: stop` | none: no `PostToolUse`, `PostToolUseFailure` or `Stop` |
+| At a permission prompt | `UserPromptSubmit`, `PreToolUse`, `PermissionRequest` | after 0.11 s, `reason: permission_denied` | none |
+
+Each had `source: user` and `via: terminal`, and no `background_tasks`. The test `a_recorded_interrupt_ends_the_turn` keeps the payload.
 
 ## Seen in a session transcript (T-0390)
 
@@ -199,6 +211,8 @@ Checked on 2026-11-26 in the transcript of a Claude Code 2.1.322 session of 2026
 - The permission path (`PermissionRequest`, and `Notification` with `permission_prompt`). In the test, Claude Code did not ask for permission to create a file, so those hooks never fired. The tester's guess is that the session ran in an auto permission mode (not checked). Skipped on purpose; it is covered only by tests with made-up input.
 - `agent_id` on `PermissionRequest` and on the tool hooks of a subagent. Built from the docs and the schema text of Claude Code only, which list it as a field of every hook that fires in a subagent. To check: record both payloads in one session with two subagents. If `PermissionRequest` of a subagent came without it, the wait would count as one of the main thread: the subagent's own finished tool would not end it, only the next one of the main thread, a prompt, `Stop` or `StopFailure`.
 - How fast a permission prompt moves the task to "needs input".
+- `Interrupt` with background work still running, and with the reasons `rewind` and `other`.
+- The dialog of 2.1.331 and older for an unknown event: from the changelog only.
 - How Claude Code behaves when the daemon answers slowly. The hooks use a 5 second timeout.
 - `Stop` with background work. Built from the docs only. Still to check with a real session: the `status` values of `background_tasks`, which hook comes first when a background shell ends, and whether a scheduled wakeup shows in `session_crons`.
 - The prompt of a cron that fires (T-0390). Natamux takes it to be the cron's `prompt`; when it is not, the turn counts as the user's and is not marked. When a wake sends no `UserPromptSubmit` at all, the "no prompt since the last turn end" rule still marks the turn.

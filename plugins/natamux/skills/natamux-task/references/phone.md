@@ -20,7 +20,7 @@ The same with commands: `natamux mobile on --host mac.tail1234.ts.net`, `natamux
 - List the files the task's branch changed against its base, with the lines added and removed (**Files** tab, **Changes**). It does not show their code or a diff.
 - Show the pull request of the open task and its checks, with a link to it. The state is as old as the last answer from GitHub, which needs the app open.
 - Reply to an agent, answer a question of a subtask, approve a stage that waits, or send it back.
-- Stop the turn of a working Codex: one Esc, after a confirm. The button shows only while the Codex on screen works. Other agents have none, because no hook of theirs reports that Esc ended the turn.
+- Stop the turn of a working Codex: one Esc, after a confirm. The button shows only while the Codex on screen works. For now the button is only for Codex.
 - Start a task in a project that is approved on the computer.
 - Alert the phone while the page is closed, when a task has waited for the user for 3 minutes. Off by default, one switch per phone: **This phone > Alert me when a task waits**. On an iPhone the page must be on the home screen. The alert says only "A task needs you" and goes through the push service of the browser (Apple, Google, Mozilla or Microsoft).
 - Keep an unsent reply for each task and terminal until the page is reloaded, and keep the open task on screen when it becomes Done or Cancelled.

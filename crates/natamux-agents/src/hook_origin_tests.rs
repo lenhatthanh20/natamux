@@ -70,6 +70,40 @@ fn exact_bytes_are_enough_outside_any_repository() {
     assert!(!is_natamux_file(dir.path(), CURSOR, b"{}\n"));
 }
 
+// An update of Claude Code changes the text Natamux writes, not whose file it is.
+#[test]
+fn the_claude_code_file_is_natamuxs_own_with_and_without_the_interrupt_hook() {
+    let path = ".claude/settings.local.json";
+    let dir = crate::test_support::TempDir::new("origin-claude");
+    if exclude_file(dir.path()).is_some() {
+        return;
+    }
+    let texts = [false, true].map(|interrupt| text_at(path, interrupt).unwrap());
+    assert_ne!(texts[0], texts[1]);
+    for text in &texts {
+        assert!(is_natamux_file(dir.path(), path, text.as_bytes()));
+    }
+}
+
+// A Claude Code that was updated gets the `Interrupt` hook; one that went back loses it, as an
+// old one opens a dialog at start for an event it does not know.
+#[test]
+fn writes_the_claude_code_file_again_when_its_version_changed() {
+    let repo = crate::test_support::TempDir::new("origin-version");
+    let events = |interrupt| {
+        let hooks = WorkspaceHooks {
+            claude_code: true,
+            interrupt,
+        };
+        assert!(prepare_workspace("claude-code", repo.path(), hooks));
+        let file = repo.path().join(".claude/settings.local.json");
+        let text = fs::read_to_string(file).unwrap();
+        let written: serde_json::Value = serde_json::from_str(&text).unwrap();
+        written["hooks"].as_object().unwrap().len()
+    };
+    assert_eq!([events(false), events(true), events(false)], [8, 9, 8]);
+}
+
 #[test]
 fn a_committed_file_is_tracked_and_a_new_one_is_not() {
     let Some(repo) = git_repo("origin-tracked") else {

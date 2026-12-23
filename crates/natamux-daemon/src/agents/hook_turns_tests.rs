@@ -19,8 +19,17 @@ fn hook(signal: Signal, details: Value) -> NormalizedHook {
 
 /// Notes the hook in shell "1" of T-1; gives the signal for the idle pause and the details.
 fn note(turns: &mut Turns, signal: Signal, details: Value) -> (Signal, Map<String, Value>) {
+    note_of("claude-code", turns, signal, details)
+}
+
+fn note_of(
+    agent: &str,
+    turns: &mut Turns,
+    signal: Signal,
+    details: Value,
+) -> (Signal, Map<String, Value>) {
     let mut hook = hook(signal, details);
-    let pause = turns.note("T-1", "1", &mut hook);
+    let pause = turns.note("T-1", "1", agent, &mut hook);
     (pause, hook.details)
 }
 
@@ -130,7 +139,7 @@ fn keeps_shells_apart_and_forgets_an_ended_one() {
     let mut turns = Turns::default();
     paused(&mut turns);
     let mut other = hook(Signal::TurnPaused, json!({}));
-    turns.note("T-1", "2", &mut other);
+    turns.note("T-1", "2", "claude-code", &mut other);
     assert!(!marked(&other.details));
 
     turns.forget("T-1", "1");
@@ -147,22 +156,22 @@ fn a_failure_ends_what_it_knew() {
     assert!(!marked(&paused(&mut turns)));
 }
 
-/// A status tells no background work: the pause must not end the shell, and what an earlier turn
-/// left still counts.
+/// Esc tells no background work: the pause must not end the shell, and what an earlier turn left
+/// still counts.
 #[test]
-fn a_status_ends_the_turn_and_keeps_the_shell() {
+fn an_interrupt_of_claude_code_ends_the_turn_and_keeps_the_shell() {
     let mut turns = Turns::default();
     paused(&mut turns);
-    note(
-        &mut turns,
-        Signal::Prompt,
-        json!({ PROMPT_HEAD_KEY: "stop there" }),
-    );
+    let prompt = json!({ PROMPT_HEAD_KEY: "stop there" });
+    note(&mut turns, Signal::Prompt, prompt);
 
-    let status = json!({ "hook": STATUS_HOOK });
-    let (pause, details) = note(&mut turns, Signal::TurnEnded, status);
+    let interrupt = json!({ "hook": "Interrupt" });
+    let (pause, details) = note(&mut turns, Signal::TurnEnded, interrupt.clone());
 
     assert_eq!(pause, Signal::TurnPaused);
     assert!(!marked(&details));
     assert!(marked(&paused(&mut turns)));
+    // The same hook of Codex lets its shell pause, as before.
+    let (pause, _) = note_of("codex", &mut turns, Signal::TurnEnded, interrupt);
+    assert_eq!(pause, Signal::TurnEnded);
 }

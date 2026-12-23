@@ -313,7 +313,7 @@ impl HookService {
             return Ok(HookResult::none());
         }
         let shell = terminal.unwrap_or(MAIN_TERMINAL);
-        let pause_signal = self.state().turns.note(&task.id, shell, &mut hook);
+        let pause_signal = self.state().turns.note(&task.id, shell, agent, &mut hook);
         let noted = self.state().activities.note(&task.id, shell, &hook);
         self.publish_activity(&task.id, noted);
         let session = hook.details.get("sessionId").and_then(Value::as_str);

@@ -31,6 +31,7 @@ fn turns_each_event_into_its_signal() {
         ("PermissionRequest", "asking"),
         ("Stop", "turn-ended"),
         ("StopFailure", "failed"),
+        ("Interrupt", "turn-ended"),
     ];
     for (name, signal) in cases {
         assert_eq!(signal_of(name, json!({})), Some(signal), "{name}");
@@ -225,4 +226,36 @@ fn keeps_the_kind_of_error_that_ended_a_turn() {
     assert_eq!(failed.details["error"], json!("rate_limit"));
     let odd = hook("StopFailure", json!({ "error": { "type": "x" } })).unwrap();
     assert!(!odd.details.contains_key("error"));
+}
+
+/// Recorded from Claude Code 2.1.356 on 2026-12-23, with the ids and paths replaced: Esc while a
+/// command ran, and Esc at a permission prompt. No other hook followed within 8 seconds.
+#[test]
+fn a_recorded_interrupt_ends_the_turn() {
+    for (reason, mode) in [("stop", "auto"), ("permission_denied", "default")] {
+        let raw = json!({
+            "session_id": "ead987b1-0000-4000-8000-000000000000",
+            "transcript_path": "/home/me/.claude/projects/-work/ead987b1.jsonl",
+            "cwd": "/work",
+            "scratchpad_dir": "/tmp/claude/scratchpad",
+            "prompt_id": "06fdef7f-0000-4000-8000-000000000000",
+            "permission_mode": mode,
+            "effort": { "level": "medium" },
+            "model": "claude-haiku-5-5",
+            "context_window": { "context_window_size": 1_000_000 },
+            "hook_event_name": "Interrupt",
+            "source": "user",
+            "reason": reason,
+            "via": "terminal",
+        });
+        let hook = run(raw).unwrap().unwrap();
+        assert_eq!(hook.signal, Signal::TurnEnded, "{reason}");
+        assert_eq!(hook.cwd.as_deref(), Some("/work"));
+        assert!(hook.transcript.is_some());
+        let details = json!({
+            "hook": "Interrupt",
+            "sessionId": "ead987b1-0000-4000-8000-000000000000",
+        });
+        assert_eq!(Value::Object(hook.details), details);
+    }
 }

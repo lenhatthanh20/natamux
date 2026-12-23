@@ -385,11 +385,12 @@ pub(super) fn hook_services(
         home: home.clone(),
         read_delay: USAGE_READ_DELAY,
     }));
-    let (noted, seen) = (Arc::clone(open_shells), Arc::clone(&usage));
+    let noted = Arc::clone(open_shells);
+    let seen = Arc::clone(&usage);
     let changed = Arc::clone(&cells.workspaces);
     let (idle, gone) = (Arc::clone(&cells.idle), Arc::clone(&cells.gone));
-    let (notices, launches) = (Arc::clone(&cells.notices), stages.clone());
-    let statuses = Arc::clone(store.signals.statuses());
+    let notices = Arc::clone(&cells.notices);
+    let launches = stages.clone();
     let hooks = Arc::new(HookService::new(
         store.tasks.clone(),
         Arc::new(stages.clone()),
@@ -408,7 +409,6 @@ pub(super) fn hook_services(
             signal_seen: Some(Arc::new(
                 move |task: &str, terminal: &str, signal: Signal| {
                     launches.run.agent_reported(task, terminal);
-                    statuses.note_hook(task, terminal, signal);
                     if let Some(idle) = idle.get() {
                         idle.note_signal(task, terminal, signal);
                     }
@@ -434,7 +434,6 @@ pub(super) fn hook_services(
     let reset_of: ResetOf = Arc::new(move |agent: &str| reset_in(&limits.limits(), agent));
     store.signals.read_resets(Arc::clone(&reset_of));
     hooks.read_resets(reset_of);
-    crate::agents::program_status::link_daemon(store.signals.statuses(), stages, &hooks);
     (hooks, usage)
 }
 

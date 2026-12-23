@@ -10,8 +10,10 @@ use natamux_agents::hooks::{
 };
 use serde_json::Value;
 
-/// The `hook` of a turn end that Claude Code's own status told, not a hook (`program_status`).
-pub(super) const STATUS_HOOK: &str = "ProgramStatus";
+/// Claude Code ended the turn on Esc. Unlike its `Stop`, this hook names no background work.
+fn is_claude_interrupt(agent: &str, hook: &NormalizedHook) -> bool {
+    agent == "claude-code" && hook.details.get("hook").and_then(Value::as_str) == Some("Interrupt")
+}
 
 #[derive(Default)]
 struct Turn {
@@ -40,10 +42,6 @@ fn strings(value: Option<&Value>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn is_status(hook: &NormalizedHook) -> bool {
-    hook.details.get("hook").and_then(Value::as_str) == Some(STATUS_HOOK)
-}
-
 impl Turns {
     /// Notes a hook of a shell. A turn end of a turn that background work started, which leaves
     /// work again, gets `backgroundResult`. The start of a prompt leaves the details here, so it
@@ -53,6 +51,7 @@ impl Turns {
         &mut self,
         task_id: &str,
         terminal: &str,
+        agent: &str,
         hook: &mut NormalizedHook,
     ) -> Signal {
         let head = hook.details.remove(PROMPT_HEAD_KEY);
@@ -71,9 +70,9 @@ impl Turns {
                 }
                 hook.signal
             }
-            // A status names no background work. What runs may go on, so the pause must not end the
-            // shell, and work left by an earlier turn still wakes the agent.
-            Signal::TurnEnded if is_status(hook) => {
+            // Work may run on, so the pause must not end the shell, and work that an earlier turn
+            // left still wakes the agent.
+            Signal::TurnEnded if is_claude_interrupt(agent, hook) => {
                 if let Some(turn) = self.0.get_mut(&key) {
                     turn.prompted = false;
                 }

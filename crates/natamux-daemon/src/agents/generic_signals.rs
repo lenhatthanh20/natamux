@@ -22,7 +22,6 @@ use self::launch_watch::{LaunchWatch, Launches};
 use self::signal_worker::Worker;
 use super::failure_cause::ResetOf;
 use super::launch_text::BellScan;
-use super::program_status::ProgramStatuses;
 use super::runner::AgentLaunch;
 use crate::shared::jobs::{Clock, system_clock};
 use crate::tasks::service::TaskService;
@@ -126,7 +125,6 @@ pub struct GenericSignals {
     watching: Mutex<Watching>,
     jobs: Mutex<Sender<Job>>,
     resets: Arc<OnceLock<ResetOf>>,
-    statuses: Arc<ProgramStatuses>,
 }
 
 impl GenericSignals {
@@ -158,7 +156,6 @@ impl GenericSignals {
             watching: Mutex::new(Watching::default()),
             jobs: Mutex::new(sender),
             resets,
-            statuses: Arc::default(),
         }
     }
 
@@ -166,11 +163,6 @@ impl GenericSignals {
     /// plan limits are read by a service made later.
     pub fn read_resets(&self, reset_of: ResetOf) {
         let _ = self.resets.set(reset_of);
-    }
-
-    /// What Claude Code says of itself in its terminals.
-    pub fn statuses(&self) -> &Arc<ProgramStatuses> {
-        &self.statuses
     }
 
     fn send(&self, job: Job) {
@@ -193,13 +185,11 @@ impl GenericSignals {
     pub fn watch_launch(&self, launch: &AgentLaunch) {
         let watch = LaunchWatch::new(launch.clone(), (self.now)(), self.windows);
         self.watching().launches.insert(watch);
-        self.statuses.note_launch(launch);
     }
 
     /// The shell of a terminal closed: no agent is left there to watch.
     pub fn shell_closed(&self, task_id: &str, terminal: &str) {
         self.watching().launches.drop_watch(task_id, terminal);
-        self.statuses.forget(task_id, terminal);
     }
 
     pub fn on_output(&self, task_id: &str, terminal: &str, data: &[u8]) {
@@ -207,7 +197,6 @@ impl GenericSignals {
         if let Some(job) = self.check_launch(task_id, terminal, data, now) {
             self.send(job);
         }
-        self.statuses.on_output(task_id, terminal, data);
         if terminal != MAIN_TERMINAL {
             return;
         }

@@ -12,12 +12,12 @@ mod background_work;
 mod basics;
 mod failed_group;
 mod failure_reason;
+mod interrupt;
 mod open_dialog;
 mod pushed;
 mod resume_waits;
 mod sign_of_life;
 mod silent_turns;
-mod status_idle;
 mod usage_stage;
 mod workspace_removed;
 

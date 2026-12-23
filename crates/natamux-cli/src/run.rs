@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use natamux_agents::claude_version::knows_interrupt;
 use natamux_agents::hook_files::{WorkspaceHooks, workspace_file};
 
 use crate::access;
@@ -131,7 +132,8 @@ pub async fn run_cli<T: Transport>(
         }
         // It only prints settings, so it needs no token and does not call the daemon.
         Command::HooksClaudeCode => {
-            print_json(io, &claude_code_hook_settings(&daemon_url(env)));
+            let interrupt = knows_interrupt("claude");
+            print_json(io, &claude_code_hook_settings(&daemon_url(env), interrupt));
             return EXIT_OK;
         }
         Command::HooksFile(agent) => {

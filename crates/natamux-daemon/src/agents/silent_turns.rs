@@ -18,23 +18,6 @@ use super::usage_service::UsageService;
 use crate::shared::scheduler::Scheduler;
 
 impl HookService {
-    /// Whether the lane of a terminal still counts on its agent, for a turn that ended with no
-    /// hook.
-    pub(super) fn lane_works(&self, task_id: &str, terminal: &str) -> Result<bool, HookError> {
-        let task = self.tasks.get_shared(task_id)?;
-        if task.state.is_finished() {
-            return Ok(false);
-        }
-        let lane = self
-            .stages
-            .lane_for(&task, Some(terminal))
-            .map_err(HookError::Failed)?;
-        // A lane that waits for the user already says why, and the checks of a stage reported
-        // with `natamux done` go on without the agent.
-        Ok(matches!(lane, Some((_, TaskState::Running)))
-            && stage_left(&self.tasks, task_id, terminal).is_some())
-    }
-
     /// Fails the lane of a silent turn when its session file tells that the turn failed.
     fn fail_silent(&self, turn: &SilentTurn, usage: &UsageService) -> Result<(), HookError> {
         let home = &self.options.home;
@@ -42,7 +25,20 @@ impl HookService {
             return Ok(());
         };
         let (task_id, terminal) = (turn.task_id.as_str(), turn.terminal.as_str());
-        if !self.lane_works(task_id, terminal)? {
+        let task = self.tasks.get_shared(task_id)?;
+        if task.state.is_finished() {
+            return Ok(());
+        }
+        let lane = self
+            .stages
+            .lane_for(&task, Some(terminal))
+            .map_err(HookError::Failed)?;
+        // A lane that waits for the user already says why.
+        if !matches!(lane, Some((_, TaskState::Running))) {
+            return Ok(());
+        }
+        // The checks of a stage reported with `natamux done` go on without the agent.
+        if stage_left(&self.tasks, task_id, terminal).is_none() {
             return Ok(());
         }
         // Before the event: its reason says when the plan resets.

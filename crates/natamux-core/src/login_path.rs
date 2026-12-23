@@ -2,7 +2,7 @@
 //! daemon serves at once; only a program that is spawned waits for it. `set_var` is never used:
 //! threads already run, so it is not safe.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -102,6 +102,11 @@ pub fn apply_from(cell: &LoginPath, command: &mut Command) {
 /// shortcut: an alias or a function of the user's shell is not found, so that program counts as
 /// not installed; asking the shell instead would start a login shell for each check.
 pub fn is_on_path(program: &str) -> bool {
+    program_file(program).is_some()
+}
+
+/// The file that the program of a command line is, found as `is_on_path` tells.
+pub fn program_file(program: &str) -> Option<PathBuf> {
     let path = wait()
         .or_else(|| std::env::var("PATH").ok())
         .unwrap_or_default();
@@ -117,32 +122,35 @@ fn first_word(line: &str) -> &str {
     }
 }
 
-/// Whether `word` names a file: as a path when it has a separator, else in a folder of `path`.
+/// The file `word` names: as a path when it has a separator, else in a folder of `path`.
 /// On Windows a name without an extension also tries each ending of `pathext` (`.EXE;.CMD`).
-pub fn find_program(word: &str, path: &str, pathext: &str, windows: bool) -> bool {
+pub fn find_program(word: &str, path: &str, pathext: &str, windows: bool) -> Option<PathBuf> {
     if word.is_empty() {
-        return false;
+        return None;
     }
     if word.contains('/') || (windows && word.contains('\\')) {
-        return is_program_file(Path::new(word), pathext, windows);
+        return existing_file(Path::new(word), pathext, windows);
     }
     let separator = if windows { ';' } else { ':' };
     path.split(separator)
         .filter(|folder| !folder.is_empty())
-        .any(|folder| is_program_file(&Path::new(folder).join(word), pathext, windows))
+        .find_map(|folder| existing_file(&Path::new(folder).join(word), pathext, windows))
 }
 
-fn is_program_file(file: &Path, pathext: &str, windows: bool) -> bool {
-    if file.is_file() {
-        return true;
-    }
-    windows
-        && file.extension().is_none()
-        && pathext
+fn existing_file(file: &Path, pathext: &str, windows: bool) -> Option<PathBuf> {
+    // The endings first: npm puts a shell script `claude`, which Windows cannot run, beside
+    // `claude.cmd`.
+    let with_ending = (windows && file.extension().is_none()).then(|| {
+        pathext
             .split(';')
             .map(|ending| ending.trim_start_matches('.'))
             .filter(|ending| !ending.is_empty())
-            .any(|ending| file.with_extension(ending).is_file())
+            .map(|ending| file.with_extension(ending))
+            .find(|file| file.is_file())
+    });
+    with_ending
+        .flatten()
+        .or_else(|| file.is_file().then(|| file.to_path_buf()))
 }
 
 #[cfg(test)]
@@ -232,12 +240,15 @@ mod tests {
         let (empty, bin) = (folder("empty"), folder("bin"));
         std::fs::write(bin.join("codex"), "").unwrap();
         let path = format!("{}::{}", empty.display(), bin.display());
-        assert!(find_program("codex", &path, "", false));
-        assert!(!find_program("claude", &path, "", false));
-        assert!(!find_program("", &path, "", false));
+        assert_eq!(
+            find_program("codex", &path, "", false),
+            Some(bin.join("codex"))
+        );
+        assert_eq!(find_program("claude", &path, "", false), None);
+        assert_eq!(find_program("", &path, "", false), None);
         // A folder of that name is not a program.
         std::fs::create_dir_all(bin.join("gemini")).unwrap();
-        assert!(!find_program("gemini", &path, "", false));
+        assert_eq!(find_program("gemini", &path, "", false), None);
     }
 
     #[cfg(unix)]
@@ -247,13 +258,9 @@ mod tests {
         let file = bin.join("my-claude");
         std::fs::write(&file, "").unwrap();
         let word = file.to_string_lossy().into_owned();
-        assert!(find_program(&word, "", "", false));
-        assert!(!find_program(
-            &format!("{word}-gone"),
-            "/usr/bin",
-            "",
-            false
-        ));
+        assert_eq!(find_program(&word, "", "", false), Some(file));
+        let gone = format!("{word}-gone");
+        assert_eq!(find_program(&gone, "/usr/bin", "", false), None);
     }
 
     #[test]
@@ -261,9 +268,13 @@ mod tests {
         let bin = folder("pathext");
         std::fs::write(bin.join("claude.CMD"), "").unwrap();
         let path = bin.to_string_lossy().into_owned();
-        assert!(find_program("claude", &path, ".EXE;.CMD", true));
-        assert!(!find_program("claude", &path, ".EXE", true));
-        assert!(!find_program("claude", &path, ".EXE;.CMD", false));
+        let cmd = Some(bin.join("claude.CMD"));
+        assert_eq!(find_program("claude", &path, ".EXE;.CMD", true), cmd);
+        assert_eq!(find_program("claude", &path, ".EXE", true), None);
+        assert_eq!(find_program("claude", &path, ".EXE;.CMD", false), None);
+        // The shell script of npm beside it is not the one Windows runs.
+        std::fs::write(bin.join("claude"), "").unwrap();
+        assert_eq!(find_program("claude", &path, ".EXE;.CMD", true), cmd);
     }
 
     #[test]

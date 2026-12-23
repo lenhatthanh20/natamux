@@ -47,14 +47,6 @@ impl TerminalService {
         Ok(())
     }
 
-    /// Sends a terminal's own answer to the program in the shell, for a question that no client
-    /// answers. Nothing happens when the shell is gone.
-    pub fn answer(&self, task_id: &str, terminal: &str, answer: &str) {
-        if let Some(session) = self.inner.get(task_id, terminal) {
-            write(&mut lock(&session), answer);
-        }
-    }
-
     /// Whether the owner typed in the shell in the last `ms`. Only a client `input` counts.
     pub fn typed_within(&self, task_id: &str, terminal: &str, ms: u64) -> bool {
         self.last_typed_at(task_id, terminal)

@@ -49,7 +49,7 @@ To get the prompts back, set `"agents": { "permissionMode": "ask" }` in [`.natam
 Nothing changes in your own `~/.claude` files.
 
 - **In the task's worktree.** Each Natamux terminal writes `.claude/settings.local.json` with one hook for each event below, and adds it to the repository's `.git/info/exclude`, so git ignores it. The file also sets a status line that runs `natamux statusline`. Each hook runs `natamux hook claude-code`, which sends the event to the daemon. So `claude` started by hand in a task terminal reports too. Other keys in that file, such as the permissions Claude Code saves there, stay.
-- **With `--settings`.** If that file has hooks of your own, Natamux leaves it alone. It then starts Claude Code with `--settings <data dir>/claude-code-settings.json`, which holds one `http` hook for each event. These post to the daemon on loopback.
+- **With `--settings`.** If that file has hooks of your own, Natamux leaves it alone. It then starts Claude Code with `--settings <data dir>/claude-code-settings.json` (`claude-code-settings-interrupt.json` for version 2.1.335 or later), which holds one `http` hook for each event. These post to the daemon on loopback.
 
 The hooks read `NATAMUX_TOKEN`, `NATAMUX_TASK_ID` and `NATAMUX_TERMINAL` from the environment of the Claude Code process. Natamux terminals set them. The token is never written into a settings file.
 
@@ -64,6 +64,7 @@ GitHub Copilot CLI reads `.claude/settings.local.json` too. `natamux hook claude
 | `PermissionRequest` | Claude Code is about to ask for permission | needs input |
 | `Notification` (`permission_prompt`, `elicitation_dialog`, `agent_needs_input`) | Claude Code waits for you | needs input |
 | `Stop` | The agent finished its answer | idle. When background work is still running (a background shell, a monitor or a scheduled prompt), the agent only paused: the task stays running and says `Waiting for Bash: pnpm test`, until the work wakes the agent again. See [Waiting for background work](/docs/concepts/agents-and-hooks/#waiting-for-background-work) |
+| `Interrupt` (Claude Code 2.1.335 or later) | You stopped the turn with Esc, also at a permission prompt | idle |
 | `StopFailure` | An API error ended the turn | failed. The session goes on: type to the agent, or click **Start agent**, and the stage goes on. Pick another agent there, and that one takes over. See [Why a turn failed](/docs/concepts/agents-and-hooks/#why-a-turn-failed) |
 
 Other events are ignored. A stage is done only when the agent runs `natamux done` or you mark it done. See [Stages](/docs/concepts/stages/).
@@ -80,7 +81,7 @@ export NATAMUX_TASK_ID=T-42   # optional inside the task's workspace
 claude --settings "$(natamux hooks claude-code)"
 ```
 
-`natamux hooks claude-code` prints the settings JSON. It needs no token and does not call the daemon. It points the hooks at `NATAMUX_URL`, or `http://127.0.0.1:4317` when that is not set.
+`natamux hooks claude-code` prints the settings JSON. It needs no token and does not call the daemon. It runs `claude --version` first, to add the `Interrupt` hook only for a version that knows it. It points the hooks at `NATAMUX_URL`, or `http://127.0.0.1:4317` when that is not set.
 
 The daemon finds the task from `NATAMUX_TASK_ID`. Without it, it uses the task whose workspace holds the session's working directory.
 
@@ -131,7 +132,7 @@ Real Claude Code sessions. The permission path (`PermissionRequest` and the perm
 
 ## Limits
 
-- `Stop` does not fire when you interrupt Claude Code with Esc. On macOS and Linux, Natamux then reads the status that Claude Code 2.1.295 and later report on the terminal. When it says idle and no hook follows for 3 seconds, the task becomes idle. This works for a Claude Code that Natamux started. Without that report the task stays running, and after 10 minutes with no hook the dashboard marks it quiet.
+- Before version 2.1.335, Claude Code runs no hook when you stop it with Esc. The task then stays running, and after 10 minutes with no hook the dashboard marks it quiet. The same holds when Natamux cannot tell the version: it asks the `claude` on your PATH, not a shell alias or a wrapper with another name. After an update of Claude Code, open a new terminal or start the agent again to get the `Interrupt` hook.
 - Because `Stop` fires after every answer, a task shows "idle" at the end of each turn, even when the agent asked a question in plain text. Idle does not count as needing you, so check the terminal when you expect a reply.
 - `--settings` adds to your own hooks. It does not replace them.
 - In its default TUI, Claude Code may leave empty rows under its footer after a turn: when its live area gets shorter, the rows it freed stay empty. Natamux sizes the terminal right; this is how Claude Code draws. `/tui fullscreen` avoids it, and a wider pane makes the footer shorter.

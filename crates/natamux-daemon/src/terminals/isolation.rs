@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
+use natamux_agents::claude_version::knows_interrupt;
 use natamux_agents::hook_files::{WorkspaceHooks, prepare_agent_hooks};
 use natamux_agents::launch_isolation::{ISOLATION_AGENT_REASON, isolated_adapter_ok};
 use natamux_core::formats::is_task_id_shape;
@@ -324,7 +325,11 @@ pub fn with_hook_files(spawn: Arc<SpawnPty>, bin_dir: Option<String>) -> Arc<Spa
         // The shell is the program that needs the login PATH; the daemon itself does not wait.
         use_login_path(&mut options.env, bin_dir.as_deref());
         with_registry_path(&mut options.env, bin_dir.as_deref());
-        prepare_agent_hooks(&options.cwd, WorkspaceHooks { claude_code: true });
+        let hooks = WorkspaceHooks {
+            claude_code: true,
+            interrupt: knows_interrupt("claude"),
+        };
+        prepare_agent_hooks(&options.cwd, hooks);
         (*spawn)(options)
     })
 }
