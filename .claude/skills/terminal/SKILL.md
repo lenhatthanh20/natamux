@@ -48,6 +48,8 @@ The daemon sections below were written for the Node daemon, so they use its name
   - The shell of an ended task with no client ends after `ENDED_IDLE_MS` (60 s), unless a non-shell program runs in it. It is checked again later.
   - `closeOne` sends SIGHUP, then SIGKILL after `KILL_GRACE_MS`. The SIGKILL still goes out when the shell ended but a program that ignored SIGHUP (`leftover`) runs on; `closeAndWait` and `closeAllAndWait` wait for it.
   - Daemon shutdown awaits `closeAllAndWait`, so no shell outlives a quit. The desktop app waits for the daemon to exit (at most `DAEMON_STOP_WAIT_MS`, 5 s) before it quits.
+- **Answers to a program.** The app answers what a program asks its terminal (colours, device attributes), as client input. The daemon answers one question itself: whether the status reports of Claude Code are read (OSC 7501, `agents/program_status.rs`, with `TerminalService::answer`). It does so on the output path, so the answer is there before the app's next one. See "Known gap" in `docs/claude-code-adapter.md`.
+
 ## App pane notes (T-0438)
 
 - **Find scan.** Terminal find scans in slices of 1,000 rows (`term/find_scan.rs`), with one lock per slice. It stops on a newer term (cancel flag) and at 10,000 matches. The scan starts 120 ms after the last edit of the term.

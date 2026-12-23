@@ -10,6 +10,9 @@ use natamux_agents::hooks::{
 };
 use serde_json::Value;
 
+/// The `hook` of a turn end that Claude Code's own status told, not a hook (`program_status`).
+pub(super) const STATUS_HOOK: &str = "ProgramStatus";
+
 #[derive(Default)]
 struct Turn {
     /// The user sent a prompt since the last turn end.
@@ -35,6 +38,10 @@ fn strings(value: Option<&Value>) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+fn is_status(hook: &NormalizedHook) -> bool {
+    hook.details.get("hook").and_then(Value::as_str) == Some(STATUS_HOOK)
 }
 
 impl Turns {
@@ -63,6 +70,14 @@ impl Turns {
                     turn.prompted = true;
                 }
                 hook.signal
+            }
+            // A status names no background work. What runs may go on, so the pause must not end the
+            // shell, and work left by an earlier turn still wakes the agent.
+            Signal::TurnEnded if is_status(hook) => {
+                if let Some(turn) = self.0.get_mut(&key) {
+                    turn.prompted = false;
+                }
+                Signal::TurnPaused
             }
             Signal::TurnEnded | Signal::TurnPaused | Signal::TurnAsked => {
                 let scheduled = strings(hook.details.get(SCHEDULED_KEY));

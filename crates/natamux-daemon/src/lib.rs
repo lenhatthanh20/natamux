@@ -31,10 +31,12 @@ pub mod agents {
     mod open_dialog;
     pub mod parent_verbs;
     pub mod pasted_prompt;
+    pub mod program_status;
     pub mod question_rules;
     pub mod questions;
     pub mod runner;
     pub mod silent_turns;
+    mod status_scan;
     pub mod task_access;
     mod usage_file;
     pub mod usage_service;

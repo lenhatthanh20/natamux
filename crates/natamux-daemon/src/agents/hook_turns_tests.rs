@@ -146,3 +146,23 @@ fn a_failure_ends_what_it_knew() {
 
     assert!(!marked(&paused(&mut turns)));
 }
+
+/// A status tells no background work: the pause must not end the shell, and what an earlier turn
+/// left still counts.
+#[test]
+fn a_status_ends_the_turn_and_keeps_the_shell() {
+    let mut turns = Turns::default();
+    paused(&mut turns);
+    note(
+        &mut turns,
+        Signal::Prompt,
+        json!({ PROMPT_HEAD_KEY: "stop there" }),
+    );
+
+    let status = json!({ "hook": STATUS_HOOK });
+    let (pause, details) = note(&mut turns, Signal::TurnEnded, status);
+
+    assert_eq!(pause, Signal::TurnPaused);
+    assert!(!marked(&details));
+    assert!(marked(&paused(&mut turns)));
+}

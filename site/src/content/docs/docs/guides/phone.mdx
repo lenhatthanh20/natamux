@@ -170,7 +170,7 @@ When you see on the phone that Codex took the wrong way, stop its turn. A red bu
 2. Tap **Stop**. The computer presses Esc once in that terminal, and the button spins.
 3. Codex reports that its turn ended. The button goes away and the terminal shows as idle. The changes Codex made stay. Type what it should do instead, and send it.
 
-- Only Codex has the button. It is the agent that tells Natamux when Esc ended its turn. Claude Code [sends nothing on Esc](/docs/agents/claude-code/#limits), so the task would go on as running. Stop the other agents on the computer.
+- Only Codex has the button. It is the agent that tells Natamux when Esc ended its turn. Claude Code [runs no hook on Esc](/docs/agents/claude-code/#limits), so the phone could not be sure that the turn ended. Stop the other agents on the computer.
 - While Codex waits for your answer, there is no button, and the computer sends no Esc: the key would reject what Codex asks.
 - If the turn ended a moment before your tap, the sheet closes with **Codex is not working here now. Nothing was sent.**
 - If Codex goes on for 10 seconds after the Esc, the button comes back with a note. Try again, or stop it on the computer.

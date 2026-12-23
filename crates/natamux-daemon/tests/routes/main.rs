@@ -34,6 +34,9 @@ mod mobile_questions;
 mod mobile_stop;
 mod mobile_terminals;
 mod privacy;
+// Windows gets no answer, and types a launch in full.
+#[cfg(unix)]
+mod program_status;
 mod questions;
 mod raw_client;
 mod repo_trust;
