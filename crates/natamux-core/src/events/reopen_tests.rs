@@ -16,6 +16,19 @@ fn sends_a_task_back_to_one_lane_of_a_group_and_keeps_the_other_result() {
 }
 
 #[test]
+fn a_stage_set_by_hand_in_a_cancelled_group_starts_the_other_cancelled_lane_again() {
+    let by_hand = event_with(
+        "state.overridden",
+        json!({"to": "running", "stage": "implement"}),
+    );
+    let events = [by_hand];
+    let (position, _) = run(build(Cancelled, Cancelled, Cancelled), &events);
+    assert_eq!(position, build(Running, Ready, Running));
+    let (position, _) = run(build(Cancelled, Done, Cancelled), &events);
+    assert_eq!(position, build(Running, Done, Running));
+}
+
+#[test]
 fn sends_changes_asked_in_review_to_the_code_stage_of_the_step_before() {
     let (position, _) = run(at("review", Review), &[event("review.changes-requested")]);
     assert_eq!(position, build(Ready, Done, Ready));

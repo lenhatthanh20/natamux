@@ -39,7 +39,7 @@ impl Render for Holder {
 }
 
 /// The workspace view shows the task, and its Changes view shows `PATH`.
-fn open(cx: &mut TestAppContext) -> (Entity<ChangesView>, &mut VisualTestContext) {
+pub(crate) fn open(cx: &mut TestAppContext) -> (Entity<ChangesView>, &mut VisualTestContext) {
     let fake = fake_daemon::shared();
     let diff = FileDiff {
         path: PATH.into(),
@@ -72,7 +72,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<ChangesView>, &mut VisualTestContext
 }
 
 /// The reads land, the diff is built, and the frame after it draws.
-fn settle(cx: &mut VisualTestContext) {
+pub(crate) fn settle(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.run_until_parked();
         cx.update(|window, _| window.refresh());

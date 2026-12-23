@@ -59,6 +59,12 @@ pub fn set_root_focus(focus: FocusHandle, cx: &mut App) {
     *bar(cx).root_focus.borrow_mut() = Some(focus);
 }
 
+/// The root view's focus, for a view whose focused part is no longer drawn.
+pub fn root_focus(cx: &App) -> Option<FocusHandle> {
+    cx.try_global::<MenuBar>()
+        .and_then(|bar| bar.root_focus.borrow().clone())
+}
+
 /// Where an item's action starts: the opener while it reaches the action. A focus that is no
 /// longer drawn (or none) starts it at the window's root node, above every handler, so the
 /// action would do nothing (T-0368); the root view's focus takes it then.
@@ -72,10 +78,8 @@ fn action_focus(
     if let Some(focus) = context.filter(reaches) {
         return Some(focus.clone());
     }
-    let root = cx
-        .try_global::<MenuBar>()
-        .and_then(|bar| bar.root_focus.borrow().clone());
-    root.filter(|focus| reaches(&focus))
+    root_focus(cx)
+        .filter(|focus| reaches(&focus))
         .or_else(|| context.cloned())
 }
 

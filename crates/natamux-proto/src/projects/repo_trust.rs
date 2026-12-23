@@ -60,7 +60,8 @@ pub struct RepoTrustView {
     /// Agent config files of the project folder (hooks, MCP servers), the ones that exist.
     #[serde(default, rename = "agentFiles")]
     pub agent_files: Vec<SetupScript>,
-    /// The files that differ from the last approval: changed, new or gone.
+    /// The files that differ from the last approval: changed, new or gone. Empty before the
+    /// first approval.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub changed: Vec<String>,
     /// Why the agent config cannot be checked (a link, a path outside, a file over the caps).

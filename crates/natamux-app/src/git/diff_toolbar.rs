@@ -53,7 +53,19 @@ impl ChangesView {
             .read(cx)
             .is_some_and(|width| width < FULL_LABELS_FROM);
         let (options, blocked) = self.diff_options(kind == BodyKind::Whole, cx);
+        let show_terminals = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.dashboard.update(cx, |dashboard, cx| {
+                dashboard.pick_tab(WorkspaceTab::Terminal, cx)
+            });
+        });
+        let terminals = terminals_button("changes-terminals").on_click(show_terminals);
+        // Alone on its row it can still be wider than a narrow main: then it wraps too.
         let right = h_flex()
+            .debug_selector(|| "DIFF-TOOLBAR-RIGHT".into())
+            .min_w_0()
+            .max_w_full()
+            .flex_wrap()
+            .justify_end()
             .gap_1()
             .children((kind == BodyKind::Text).then(|| self.text_parts(cx)))
             .children(
@@ -63,13 +75,11 @@ impl ChangesView {
             .children(self.toggles(&entry.path, kind, options.wrap, cx))
             .child(self.viewed_toggle(&entry.path, cx))
             .child(self.file_steps(cx))
-            .child(terminals_button("changes-terminals").on_click(cx.listener(
-                |this, _: &ClickEvent, _, cx| {
-                    this.dashboard.update(cx, |dashboard, cx| {
-                        dashboard.pick_tab(WorkspaceTab::Terminal, cx)
-                    });
-                },
-            )));
+            .child(
+                div()
+                    .debug_selector(|| "DIFF-TERMINALS".into())
+                    .child(terminals),
+            );
         let toolbar = h_flex()
             .min_h(rems_from_px(36.0_f32))
             .flex_none()
@@ -380,3 +390,7 @@ impl ChangesView {
             )
     }
 }
+
+#[cfg(test)]
+#[path = "diff_toolbar_tests.rs"]
+mod tests;

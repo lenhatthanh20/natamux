@@ -1,6 +1,7 @@
 //! A switch back to a task seen lately draws what the view kept, before any read answers
 //! (T-0223, P5). The lines and terminals of the other tasks do not draw the view, and the Docs
-//! view it caches follows the dashboard by itself.
+//! view it caches follows the dashboard by itself. A task that ends while its terminal has the
+//! focus gives the focus to the root view.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -8,7 +9,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{AppContext as _, Entity, TestAppContext, VisualTestContext};
+use gpui::{AppContext as _, Entity, Focusable, TestAppContext, VisualTestContext};
 use natamux_proto::agents::activity::AgentActivity;
 use natamux_proto::terminals::list::TerminalList;
 
@@ -17,6 +18,10 @@ use crate::app::dashboard::{Dashboard, DashboardChange};
 use crate::app::dashboard_data::Part;
 use crate::app::source::Source;
 use crate::app::test_views;
+use crate::app::window::flow_tests::root;
+use crate::components::dialog::DialogView;
+use crate::tasks::task_confirms::open_confirm_cancel_task;
+use crate::terminals::terminal_cache::{Owner, TerminalCache};
 use crate::workspaces::docs_tab::DocsTab;
 
 // Seed tasks with a workspace; T-0137 has two changed files and a git graph.
@@ -192,4 +197,38 @@ fn the_cached_docs_view_follows_the_source_switch_and_no_agent_line(cx: &mut Tes
         told.get() > 0,
         "the Source switch did not draw the Docs view"
     );
+}
+
+/// Regression: the wrap-up took the place of the panes, and the focus stayed in a terminal that
+/// was no longer drawn. Its keys reached no handler of the app, so Cmd+K did nothing.
+#[gpui::test]
+fn a_cancel_moves_the_focus_out_of_the_terminal_that_goes(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root(cx);
+    let root_focus = root.read_with(cx, |root, cx| root.focus_handle(cx));
+    dashboard.update(cx, |dashboard, cx| dashboard.open(OTHER, cx));
+    cx.run_until_parked();
+    let terminal = cx
+        .update(|_, cx| TerminalCache::cached(&format!("{OTHER}/1"), cx))
+        .expect("Terminal 1 shows");
+    let in_terminal = |cx: &mut VisualTestContext| {
+        terminal.update_in(cx, |terminal, window, cx| terminal.has_focus(window, cx))
+    };
+    terminal.update_in(cx, |terminal, window, cx| {
+        window.focus(&terminal.view.focus_handle(cx), cx)
+    });
+    cx.run_until_parked();
+    assert!(in_terminal(cx), "the terminal did not take the focus");
+
+    let task = dashboard.read_with(cx, |dashboard, _| dashboard.data.task(OTHER).cloned());
+    let task = task.expect("the task is in the list");
+    let confirm = cx.update(|window, cx| open_confirm_cancel_task(&dashboard, &task, window, cx));
+    confirm
+        .expect("a running task has Cancel")
+        .update_in(cx, |confirm, window, cx| confirm.submit(window, cx));
+    cx.run_until_parked();
+
+    let shown = cx.update(|_, cx| TerminalCache::claimed(Owner::Workspace, cx));
+    assert!(shown.is_empty(), "the panes still show: {shown:?}");
+    assert!(!in_terminal(cx), "the focus stayed in the terminal");
+    assert!(cx.update(|window, cx| root_focus.contains_focused(window, cx)));
 }

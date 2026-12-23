@@ -9,7 +9,7 @@ use gpui::{Entity, Pixels, TestAppContext, VisualTestContext, size};
 use natamux_client::TerminalEvent;
 use ui::prelude::*;
 
-use super::super::behaviour_tests::{Host, PANE, draw, open, settle};
+use super::super::behaviour_tests::{Host, PANE, content, draw, open, settle, zed};
 use super::super::{RemoteTerminal, sent};
 use super::SIZE_SETTLE;
 
@@ -164,6 +164,85 @@ fn a_snapshot_at_the_panes_size_swaps_the_screen_and_tells_no_size(cx: &mut Test
     settle(cx);
     assert!(sent::sizes().is_empty(), "the swap told a size");
     assert_eq!(terminal.read_with(cx, |terminal, _| terminal.size), size);
+}
+
+/// A pane that changed while its terminal attached (34 x 39, then 80 x 20): the snapshot is of
+/// the old size. Written into fewer rows, the empty rows under its text pushed the text into the
+/// history, and the pane was blank.
+#[gpui::test]
+fn a_snapshot_of_another_size_than_the_pane_shows_its_text(cx: &mut TestAppContext) {
+    let (_, terminal, cx) = open(cx, PANE, false);
+    let pane = terminal.read_with(cx, |terminal, _| terminal.size);
+    let old = (34, 39);
+    assert!(pane.1 < old.1, "{pane:?}");
+    // 50 rows of history, two rows of text and 37 empty ones, then the cursor under the text.
+    let mut bytes = "history\r\n".repeat(50);
+    bytes.push_str("shown-one\r\nshown-two\r\n");
+    bytes.push_str(&"\r\n".repeat(36));
+    bytes.push_str("\x1b[3;1H");
+
+    // The first attach, and a later snapshot.
+    for drawn in [false, true] {
+        terminal.update(cx, |terminal, _| {
+            terminal.drawn = drawn;
+            (terminal.size, terminal.seen) = (old, Some(old));
+        });
+        sent::sizes();
+        let reset = TerminalEvent::Reset {
+            cols: old.0,
+            rows: old.1,
+        };
+        let output = TerminalEvent::Output {
+            bytes: bytes.clone().into_bytes(),
+            end: None,
+        };
+        apply(&terminal, vec![reset, output], cx);
+        let replaying = terminal.read_with(cx, |terminal, _| terminal.replaying());
+        assert_eq!(replaying, !drawn, "the skeleton");
+        apply(&terminal, vec![TerminalEvent::CaughtUp { offset: 1 }], cx);
+        settle(cx);
+        settle(cx);
+
+        let shown: String = content(&terminal, cx, |content| {
+            content.cells.iter().map(|cell| cell.cell.c).collect()
+        });
+        for text in ["shown-one", "shown-two"] {
+            assert!(shown.contains(text), "drawn {drawn}: {text} is not shown");
+        }
+        assert_eq!(sent::sizes(), [pane], "drawn {drawn}");
+        // The new screen has the focus of the old one, and its keys reach the shell.
+        let focused = terminal.update_in(cx, |terminal, window, cx| terminal.has_focus(window, cx));
+        assert!(focused, "drawn {drawn}: the focus was lost");
+        sent::take();
+        zed(&terminal, cx).update(cx, |screen, _| screen.type_bytes(b"k".to_vec()));
+        cx.run_until_parked();
+        assert_eq!(sent::take(), ["k"], "drawn {drawn}");
+    }
+}
+
+/// A socket lost while a snapshot of another size came: the next one, of the pane's size, is
+/// shown, not the one cut short.
+#[gpui::test]
+fn a_new_first_snapshot_drops_the_screen_of_the_one_before(cx: &mut TestAppContext) {
+    let (_, terminal, cx) = open(cx, PANE, false);
+    let (cols, rows) = terminal.read_with(cx, |terminal, _| terminal.size);
+    terminal.update(cx, |terminal, _| terminal.drawn = false);
+    let output = |text: &str| TerminalEvent::Output {
+        bytes: text.as_bytes().to_vec(),
+        end: None,
+    };
+    let events = vec![
+        TerminalEvent::Reset { cols: 34, rows: 39 },
+        output("cut-short"),
+        TerminalEvent::Reset { cols, rows },
+        output("whole"),
+        TerminalEvent::CaughtUp { offset: 5 },
+    ];
+    apply(&terminal, events, cx);
+    settle(cx);
+    let text = zed(&terminal, cx).read_with(cx, |screen, _| screen.get_content());
+    assert!(text.contains("whole"), "{text}");
+    assert!(!text.contains("cut-short"), "{text}");
 }
 
 #[gpui::test]

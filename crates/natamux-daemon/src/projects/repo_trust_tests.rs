@@ -166,12 +166,15 @@ fn a_changed_byte_in_a_setup_or_cleanup_script_needs_a_new_approval() {
                 text: "pnpm install\n".into(),
             }]
         );
+        // Never approved, so nothing changed since an approval.
+        assert!(shown.changed.is_empty(), "{:?}", shown.changed);
         s.repos.approve("default", &shown.hash).unwrap();
         assert!(s.repos.is_trusted(None));
 
         write(s.folder().join(script), "pnpm install;\n").unwrap();
 
         assert!(!s.repos.is_trusted(None));
+        assert_eq!(s.view().changed, [script]);
     }
 }
 
@@ -354,7 +357,8 @@ fn only_the_exact_agent_config_natamux_writes_and_keeps_out_of_git_needs_no_appr
     exclude_from_git(&s.folder(), "/.cursor/hooks.json");
     let view = s.view();
     assert!(!view.trusted);
-    assert_eq!(view.changed, [".cursor/hooks.json"]);
+    let files: Vec<&str> = view.agent_files.iter().map(|it| it.file.as_str()).collect();
+    assert_eq!(files, [".cursor/hooks.json"]);
 }
 
 #[test]

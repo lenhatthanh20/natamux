@@ -404,4 +404,4 @@ impl ChangesView {
 
 #[cfg(test)]
 #[path = "changes_workspace_tests.rs"]
-mod workspace_tests;
+pub(super) mod workspace_tests;

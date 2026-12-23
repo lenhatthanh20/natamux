@@ -136,10 +136,10 @@ impl Repos {
         if worktree.is_none() {
             self.trust.note(id, trusted);
         }
-        let changed = if trusted {
-            Vec::new()
-        } else {
-            current.changed_files(approval)
+        let changed = match approval {
+            Some(_) if !trusted => current.changed_files(approval),
+            // Never approved: the files are new to the user, not changed.
+            _ => Vec::new(),
         };
         let covered = current.covered(approval);
         Ok(current.view(trusted, covered, changed))
