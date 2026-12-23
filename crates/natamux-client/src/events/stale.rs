@@ -127,8 +127,9 @@ pub(crate) async fn timed<T>(
     answer
 }
 
-/// The shown task whose shells a message says changed. Its list has a lane of its own
-/// (`terminal_lists.rs`), so it never waits for the reads of the other parts.
+/// The shown task whose terminal list is out of date: its shells changed, or it moved. The list
+/// names each terminal's stage, and a move that keeps the agent changes no shell. It has a lane of
+/// its own (`terminal_lists.rs`), so it never waits for the reads of the other parts.
 #[cfg(test)]
 pub(crate) fn changed_shells(text: &str, shown: &BTreeSet<String>) -> Option<String> {
     shells_of(&Head::parse(text)?, shown)
@@ -137,8 +138,8 @@ pub(crate) fn changed_shells(text: &str, shown: &BTreeSet<String>) -> Option<Str
 /// `changed_shells` of a message parsed once.
 pub(crate) fn shells_of(head: &Head, shown: &BTreeSet<String>) -> Option<String> {
     let id = head.task_id.as_ref()?;
-    let shells = head.kind.resource() == Some(Resource::Shells);
-    (shells && shown.contains(id)).then(|| id.clone())
+    let stale = head.kind.resource() == Some(Resource::Shells) || head.moved;
+    (stale && shown.contains(id)).then(|| id.clone())
 }
 
 /// The events of one task message, and whether the task list must be read too. None for a message

@@ -317,6 +317,16 @@ impl ChangesView {
         self.cancel_edit(window, cx);
     }
 
+    /// Why nothing was sent or added. A line of its own, where a long reason wraps: beside the
+    /// label it was cut at the edge of the pane.
+    fn comment_error(&self) -> Option<Div> {
+        let error = self.sent.clone()?.err()?;
+        let text = Label::new(error)
+            .size(LabelSize::XSmall)
+            .color(Color::Error);
+        Some(div().debug_selector(|| "comment-error".into()).child(text))
+    }
+
     pub(super) fn render_comment_box(
         &mut self,
         window: &mut Window,
@@ -331,13 +341,10 @@ impl ChangesView {
             Some(id) => format!("Edit comment {id}"),
             None => comment_label(line, self.quote.as_ref()),
         };
-        let status = self.sent.as_ref().map(|sent| match sent {
-            Ok(()) => Label::new(SENT_TEXT)
+        let sent = matches!(self.sent, Some(Ok(()))).then(|| {
+            Label::new(SENT_TEXT)
                 .size(LabelSize::XSmall)
-                .color(Color::Success),
-            Err(message) => Label::new(message.clone())
-                .size(LabelSize::XSmall)
-                .color(Color::Error),
+                .color(Color::Success)
         });
         let chip = self.quote_chip(cx);
         let reason = send_reason(&written);
@@ -385,8 +392,9 @@ impl ChangesView {
                 h_flex()
                     .gap_2()
                     .child(Label::new(label).size(LabelSize::Small).color(Color::Muted))
-                    .children(status),
+                    .children(sent),
             )
+            .children(self.comment_error())
             .children(chip)
             .child(input_box(&comment, cx))
             .child(end_row([second.into_any_element(), add]))

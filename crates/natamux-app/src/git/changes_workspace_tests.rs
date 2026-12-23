@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext, size};
 use natamux_proto::workspaces::changes::{ChangeScope, ChangeStatus, FileDiff};
 use natamux_proto::workspaces::review_comments::CommentSide;
 use ui::prelude::*;
@@ -469,4 +469,23 @@ fn edit_of_a_draft_keeps_a_comment_that_is_not_added_yet(cx: &mut TestAppContext
 
     assert_eq!(edit_over("Too slow", cx), ("Too slow".to_owned(), None));
     assert_eq!(edit_over("", cx), ("Why?".to_owned(), Some(id.clone())));
+}
+
+/// Regression: the pane edge cut a long error of Send now, with what to do next.
+#[gpui::test]
+fn a_long_error_of_send_now_wraps_in_the_pane(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx);
+    cx.simulate_resize(size(px(700.), px(700.)));
+    let mut error_bounds = |text: String| {
+        changes.update(cx, |changes, cx| {
+            changes.sent = Some(Err(text));
+            cx.notify();
+        });
+        settle(cx);
+        cx.debug_bounds("comment-error").expect("the error shows")
+    };
+    let short = error_bounds("No agent".into());
+    let long = error_bounds("The agent waits on a dialog. ".repeat(8));
+    assert!(long.size.height > short.size.height, "{long:?} {short:?}");
+    assert!(long.right() <= px(700.), "{long:?}");
 }

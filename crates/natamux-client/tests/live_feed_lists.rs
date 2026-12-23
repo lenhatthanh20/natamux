@@ -22,6 +22,13 @@ fn shells_changed(task_id: &str) -> String {
     format!(r#"{{"kind":"shells.changed","taskId":"{task_id}"}}"#)
 }
 
+/// T-1 moved to `stage`. A whole task, as the daemon sends it: the feed takes `moved` from no
+/// other.
+fn moved(stage: &str) -> String {
+    let task = format!(r#"{{"id":"T-1","title":"One","stage":"{stage}","updatedAt":"a"}}"#);
+    format!(r#"{{"kind":"task.updated","task":{task},"accepted":true,"moved":true}}"#)
+}
+
 fn lists(daemon: &FakeDaemon, task_ids: &[String], names: &str) {
     daemon.state(|state| {
         for id in task_ids {
@@ -130,6 +137,35 @@ fn a_shells_change_reads_its_list_while_the_task_list_hangs() {
             start.elapsed()
         );
         assert_eq!(task_id, "T-1");
+    });
+}
+
+/// Regression: Approve gave the next stage to the agent that runs, so no shell changed and no
+/// `shells.changed` came. The pane header and the terminal row went on with the stage before.
+#[test]
+fn a_move_that_changes_no_shell_reads_the_list_too() {
+    let rt = runtime();
+    let mut daemon = rt.block_on(FakeDaemon::start());
+    let on_stage = |daemon: &FakeDaemon, stage: &str| {
+        let body = format!(r#"{{"terminals":["1"],"lanes":{{"1":{{"stage":"{stage}"}}}}}}"#);
+        daemon.state(|state| state.answer(&list_route("T-1"), "200 OK", &body));
+    };
+    let stage_of = |list: &TerminalList| list.lanes["1"].stage.clone();
+    on_stage(&daemon, "spec");
+    let client = daemon.client();
+    rt.block_on(async {
+        let mut feed = client.watch_dashboard();
+        let mut conn = daemon.next_events().await;
+        connected(&mut feed).await;
+        feed.terminals.show(ids(1));
+        let (_, before) = next_list(&mut feed).await;
+        assert_eq!(stage_of(&before).as_deref(), Some("spec"));
+
+        on_stage(&daemon, "implement");
+        conn.text(&moved("implement")).await;
+        let (task_id, after) = next_list(&mut feed).await;
+        assert_eq!(task_id, "T-1");
+        assert_eq!(stage_of(&after).as_deref(), Some("implement"));
     });
 }
 

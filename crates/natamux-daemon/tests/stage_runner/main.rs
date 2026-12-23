@@ -40,6 +40,7 @@ mod kept_shell;
 mod own_agent;
 mod own_pipeline;
 mod picked_agent;
+mod picked_script_agent;
 mod pinned_terminals;
 mod prompt_back;
 mod removal_hold;

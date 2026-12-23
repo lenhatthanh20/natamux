@@ -323,8 +323,7 @@ impl StageRun {
     /// Before the agent that a person picked starts in a terminal, the one it takes the place of
     /// ends. True when one ended.
     pub(super) fn end_for_pick(&self, task_id: &str, terminal: &str, agent: &str) -> bool {
-        let ends =
-            self.gives_way(task_id, terminal, agent) && self.agent_runs_now(task_id, terminal);
+        let ends = self.gives_way(task_id, terminal, agent) && self.agent_to_end(task_id, terminal);
         if ends {
             self.close_shell_now(task_id, terminal);
         }
@@ -334,7 +333,7 @@ impl StageRun {
     /// Before `agent` starts in a terminal: another one that still runs there ends, so no two
     /// agents write in one worktree.
     pub(super) fn end_other_agent(&self, task_id: &str, terminal: &str, agent: &str) {
-        if self.other_agent_in(task_id, terminal, agent) && self.agent_runs_now(task_id, terminal) {
+        if self.other_agent_in(task_id, terminal, agent) && self.agent_to_end(task_id, terminal) {
             self.close_shell_now(task_id, terminal);
         }
     }

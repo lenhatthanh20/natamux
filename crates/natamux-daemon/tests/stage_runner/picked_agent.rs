@@ -15,7 +15,7 @@ use crate::running_agent_prompt::failed_spec;
 use crate::shells_come_back::{restart, shell};
 use crate::{FakePty, Fixture};
 
-fn start<'a>(f: &Fixture, id: &str, pick: impl Into<Pick<'a>>) -> Task {
+pub(crate) fn start<'a>(f: &Fixture, id: &str, pick: impl Into<Pick<'a>>) -> Task {
     let run = &f.runner.run;
     run.start_by_hand(id, pick, None, None).unwrap();
     f.settle();
@@ -27,7 +27,7 @@ fn resumes(f: &Fixture, id: &str) -> Vec<Value> {
 }
 
 /// Claude Code works on the spec in Terminal 1.
-fn spec(f: &Fixture) -> Task {
+pub(crate) fn spec(f: &Fixture) -> Task {
     let made = f.created(json!({ "title": "Export tasks", "agent": "claude-code" }));
     let task = f.with_workspace(&made.id);
     f.pty(0).set_program(Some("node"));
@@ -35,7 +35,7 @@ fn spec(f: &Fixture) -> Task {
 }
 
 /// Codex, the agent of Write docs, failed in Terminal 7.
-fn failed_docs(f: &Fixture) -> Task {
+pub(crate) fn failed_docs(f: &Fixture) -> Task {
     docs_pipeline(f, Some("--model gpt-5"), false);
     let task = f.implementing("implement");
     report(f, &task.id, "1");
