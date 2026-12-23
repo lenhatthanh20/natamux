@@ -10,6 +10,7 @@ use ui::prelude::*;
 use super::Root;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Generations, Part, Seen};
+use crate::app::menu_bar::action_focus;
 use crate::app::notify::open_from_outside;
 use crate::app::shortcuts::{NewTask, OpenSettings, Quit};
 use crate::app::status_menu::Pick;
@@ -101,7 +102,7 @@ impl Root {
         .detach();
     }
 
-    fn menu_pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn menu_pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
         // A status item click does not activate the app, unlike a notification click; this also
         // unhides it and brings it from another Space.
         cx.activate(true);
@@ -117,9 +118,10 @@ impl Root {
             // Root's own Quit, so the question about unsaved drafts still shows.
             Pick::Quit => Box::new(Quit),
         };
-        // With nothing focused the action would start above every handler (`menu_bar.rs`).
-        if window.focused(cx).is_none() {
-            window.focus(&self.focus, cx);
+        // With no focus, or one that is no longer drawn, it would start above every handler.
+        let focus = window.focused(cx);
+        if let Some(focus) = action_focus(focus.as_ref(), action.as_ref(), window, cx) {
+            window.focus(&focus, cx);
         }
         window.dispatch_action(action, cx);
     }
