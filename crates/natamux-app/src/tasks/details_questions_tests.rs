@@ -125,6 +125,7 @@ fn the_question_count_gives_the_focus_to_the_answer_box(cx: &mut TestAppContext)
 }
 
 /// Clicks the question count of `parent`: its box opens with the focus. Gives the box.
+#[track_caller]
 fn seek(
     parent: &str,
     details: &Entity<DetailsPanel>,
@@ -143,6 +144,8 @@ fn seek(
 #[gpui::test]
 fn the_question_count_of_another_parent_keeps_the_typed_answer(cx: &mut TestAppContext) {
     let (details, dashboard, cx) = parent_open(cx);
+    // The opened task focuses its terminal on the next frame: that comes first.
+    frames(cx);
     fake_daemon::shared().show_second_parent();
     cx.run_until_parked();
 
@@ -172,6 +175,8 @@ fn the_question_count_of_another_parent_keeps_the_typed_answer(cx: &mut TestAppC
 #[gpui::test]
 fn a_failed_send_keeps_the_text_behind_another_box(cx: &mut TestAppContext) {
     let (details, dashboard, cx) = parent_open(cx);
+    // The opened task focuses its terminal on the next frame: that comes first.
+    frames(cx);
     fake_daemon::shared().show_second_parent();
     cx.run_until_parked();
     seek(PARENT, &details, &dashboard, cx);
