@@ -155,7 +155,8 @@ async fn a_row_tells_the_reason_of_the_stage_of_a_group_that_still_waits() {
     d.set_full_pipeline();
     let parent = d.make_task("Parent").await;
     d.give_workspace(&parent);
-    send(&d, "/tasks", json!({ "title": "Child", "parentId": parent })).await;
+    let child = json!({ "title": "Child", "parentId": parent });
+    send(&d, "/tasks", child).await;
     let phone = turn_on(&d).await;
     let (cookie, _) = pair(&d, &phone).await;
     let resumed = json!({ "stage": "implement" });
