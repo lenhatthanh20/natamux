@@ -5,7 +5,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use gpui::{Entity, FocusHandle, Focusable, MouseButton, MouseDownEvent, anchored, deferred, point};
+use gpui::{
+    Entity, FocusHandle, Focusable, MouseButton, MouseDownEvent, anchored, deferred, point,
+};
 use ui::prelude::*;
 
 use super::Root;
