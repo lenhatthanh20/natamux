@@ -7,6 +7,7 @@ const START: i64 = 1_000;
 struct Env {
     clock: Arc<AtomicI64>,
     front: Arc<Mutex<Option<String>>>,
+    free: Arc<AtomicBool>,
     pasted: Arc<Mutex<Vec<(String, String, String)>>>,
     prompts: Arc<PastedPrompts>,
 }
@@ -15,6 +16,8 @@ struct Env {
 fn env() -> Env {
     let clock = Arc::new(AtomicI64::new(START));
     let front = Arc::new(Mutex::new(Some("zsh".to_string())));
+    let free = Arc::new(AtomicBool::new(true));
+    let is_free = Arc::clone(&free);
     let pasted = Arc::new(Mutex::new(Vec::new()));
     let now = Arc::clone(&clock);
     let in_front = Arc::clone(&front);
@@ -27,10 +30,12 @@ fn env() -> Env {
                 .push((task.into(), terminal.into(), text.into()));
         }),
         Arc::new(move |_: &str, _: &str| in_front.lock().unwrap().clone()),
+        Arc::new(move |_: &str, _: &str| is_free.load(Ordering::SeqCst)),
     );
     Env {
         clock,
         front,
+        free,
         pasted,
         prompts,
     }
@@ -71,6 +76,22 @@ impl Env {
 
 fn one(terminal: &str, text: &str) -> Vec<(String, String, String)> {
     vec![("T-0001".into(), terminal.into(), text.into())]
+}
+
+/// The owner already types into the agent that comes up.
+#[test]
+fn waits_until_the_terminal_is_free() {
+    let env = env();
+    env.hold("1", "Fix the bug");
+    env.agent_up(2_000);
+    env.free.store(false, Ordering::SeqCst);
+    env.at(2_000 + LAUNCH_WATCH_MS);
+    env.prompts.tick();
+    assert!(env.pasted().is_empty());
+
+    env.free.store(true, Ordering::SeqCst);
+    env.prompts.tick();
+    assert_eq!(env.pasted(), one("1", "Fix the bug"));
 }
 
 #[test]

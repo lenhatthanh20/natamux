@@ -417,3 +417,67 @@ async fn a_refused_send_back_keeps_the_drafts() {
     assert!(send_backs(&d).await.is_empty());
     assert_eq!(comments(&d).await[0]["state"], "draft");
 }
+
+async fn claude_hook(d: &TestDaemon, name: &str) {
+    let headers = [("x-natamux-task", "T-0001"), ("x-natamux-terminal", "1")];
+    let body = json!({ "hook_event_name": name });
+    d.hook("claude-code", "", &headers, Some(TOKEN), &body)
+        .await;
+}
+
+/// Regression test: the prompt of the send back and its Enter went into the menu, and the drafts
+/// were marked sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_back_keeps_the_drafts_while_the_agent_shows_a_permission_menu() {
+    let (d, _) = at_the_gate("rc-back-dialog").await;
+    comment_on_the_spec(&d).await;
+    let _agent = with_agent(&d).await;
+    claude_hook(&d, "PermissionRequest").await;
+
+    let back = format!("{BASE}/send-back");
+    let (status, answer) = d.post(&back, &json!({ "to": "implement" })).await;
+
+    assert_eq!(status, 409, "{answer}");
+    let why = answer["message"].as_str().unwrap();
+    assert!(why.contains("waits on a dialog"), "{why}");
+    assert!(d.ptys()[0].written().is_empty());
+    assert!(send_backs(&d).await.is_empty());
+    assert_eq!(comments(&d).await[0]["state"], "draft");
+}
+
+/// Regression test: each of these joined the line that the owner had not sent, and sent both.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_click_that_would_type_behind_unsent_text_says_why_it_did_nothing() {
+    let (d, _) = at_the_gate("rc-unsent").await;
+    comment_on_the_spec(&d).await;
+    let _agent = with_agent(&d).await;
+    claude_hook(&d, "UserPromptSubmit").await;
+    claude_hook(&d, "Stop").await;
+    let (_, task) = d.get("/tasks/T-0001").await;
+    assert_eq!(task["task"]["state"], "idle", "{task}");
+    let terminals = &d.daemon.state.terminals;
+    terminals.input("T-0001", "1", None, "half a sen");
+
+    let resume = json!({
+        "source": "human", "type": "agent.resumed", "payload": { "stage": "implement" },
+    });
+    for (path, body) in [
+        ("/tasks/T-0001/events".to_string(), resume),
+        (format!("{BASE}/send"), json!({})),
+        (format!("{BASE}/send-back"), json!({ "to": "implement" })),
+        (
+            "/tasks/T-0001/agent/message".to_string(),
+            json!({ "text": "Rename it" }),
+        ),
+    ] {
+        let (status, answer) = d.post(&path, &body).await;
+        assert_eq!(status, 409, "{path}: {answer}");
+        let why = answer["message"].as_str().unwrap();
+        assert!(why.contains("unsent text"), "{path}: {why}");
+    }
+
+    assert_eq!(d.ptys()[0].written(), ["half a sen"]);
+    let (_, task) = d.get("/tasks/T-0001").await;
+    assert_eq!(task["task"]["state"], "idle", "{task}");
+    assert_eq!(comments(&d).await[0]["state"], "draft");
+}

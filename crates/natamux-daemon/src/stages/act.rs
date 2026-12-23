@@ -139,6 +139,7 @@ impl StageRun {
         let from = if agent_there || input.by_agent {
             Some(self.agent_sends_back(task, step, input.terminal.as_deref())?)
         } else {
+            self.refuse_held_reopen(task, input.to.as_deref().unwrap_or(&task.stage))?;
             None
         };
         let mut payload = Map::new();

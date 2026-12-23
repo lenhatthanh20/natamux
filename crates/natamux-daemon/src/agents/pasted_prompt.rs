@@ -9,6 +9,8 @@
 //! launch line's title of a failed or ended agent came). Where the platform does not tell the
 //! program in front (Windows), only those titles tell.
 //!
+//! A prompt that is due waits on while the terminal is not free, as with unsent text of the owner.
+//!
 //! `on_output` runs on the terminal's output path: one lock on a small map, no other work.
 
 use std::collections::HashMap;
@@ -35,6 +37,9 @@ pub type Paste = Arc<dyn Fn(&str, &str, &str) + Send + Sync>;
 /// not tell.
 pub type Front = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
 
+/// Whether a text may be typed into a terminal now: task id, terminal.
+pub type Free = Arc<dyn Fn(&str, &str) -> bool + Send + Sync>;
+
 struct Held {
     text: String,
     at: i64,
@@ -57,6 +62,7 @@ pub struct PastedPrompts {
     now: Clock,
     paste: Paste,
     front: Front,
+    free: Free,
     held: Mutex<HashMap<String, Held>>,
     ticking: AtomicBool,
 }
@@ -129,11 +135,12 @@ impl Held {
 }
 
 impl PastedPrompts {
-    pub fn new(now: Clock, paste: Paste, front: Front) -> Arc<PastedPrompts> {
+    pub fn new(now: Clock, paste: Paste, front: Front, free: Free) -> Arc<PastedPrompts> {
         Arc::new(PastedPrompts {
             now,
             paste,
             front,
+            free,
             held: Mutex::new(HashMap::new()),
             ticking: AtomicBool::new(false),
         })
@@ -176,24 +183,25 @@ impl PastedPrompts {
     pub fn tick(&self) {
         let keys: Vec<String> = self.lock().keys().cloned().collect();
         // Asked with no lock held: the output path takes this lock under the terminal's own.
-        let fronts: Vec<(String, Option<String>)> = keys
+        let shells: Vec<(String, Option<String>, bool)> = keys
             .into_iter()
             .map(|key| {
-                let front = key
-                    .split_once('/')
-                    .and_then(|(task_id, terminal)| (self.front)(task_id, terminal));
-                (key, front)
+                let (task_id, terminal) = key.split_once('/').unwrap_or((key.as_str(), ""));
+                let front = (self.front)(task_id, terminal);
+                let free = (self.free)(task_id, terminal);
+                (key, front, free)
             })
             .collect();
         let now = (self.now)();
         let due: Vec<(String, String)> = {
             let mut held = self.lock();
             let mut due = Vec::new();
-            for (key, front) in fronts {
+            for (key, front, free) in shells {
                 let Some(prompt) = held.get_mut(&key) else {
                     continue;
                 };
                 match prompt.verdict(front.as_deref(), now) {
+                    Verdict::Paste if !free => {}
                     Verdict::Wait => {}
                     Verdict::Drop => {
                         held.remove(&key);

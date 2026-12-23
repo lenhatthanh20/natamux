@@ -27,6 +27,7 @@ natamux task create '<title>' --parent "$NATAMUX_TASK_ID" --start --key part-2 -
 - The work of a done subtask is wrong: send it back with `natamux task back T-0512 '<what to change>' --to implement`, then end your turn.
   - `--to` is an agent stage of the subtask. That stage and the ones after it run again in the same worktree and branch, and the agent gets your text. A notice comes when it is done again: then merge its branch again.
   - It needs a free place among your open subtasks. With `agents.maxSendBacks`, a send back past the limit is refused: ask the user.
+  - `natamux agent start` is refused for a done or cancelled subtask. Use `task back` for a done one, and make a new subtask for a cancelled one.
   - Refused after its pull request is merged or its workspace is removed: make a new subtask with `--start` and a brief that says what to correct. Only commits move between tasks: first commit what T-0512 left in its worktree. While its branch has commits that are not merged, add `--depends-on T-0512`: the new one gets those commits.
   - Refused while a task it depends on is not done, such as one you just sent back: send it back after the notice of that one.
   - A subtask that depends on it and started already does not get the new commits by itself: tell it.

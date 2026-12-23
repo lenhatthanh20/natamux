@@ -251,11 +251,9 @@ impl StageRun {
                     .map(|reason| format!("- {reason}")),
             );
             lines.push("Fix them, then run `natamux done` again.".into());
+            let how = (false, self.options.terminals.scheduler().now());
             // The terminal closed since: the reasons are in the log, and the next failure waits.
-            let _ = self
-                .options
-                .terminals
-                .paste(task_id, &lines.join("\n"), &terminal);
+            let _ = self.type_to_agent(task_id, stage_id, &terminal, &lines.join("\n"), how);
         }
         Ok(())
     }

@@ -11,9 +11,7 @@ use natamux_stages::ci::stages_waiting_for_ci;
 use serde_json::{Value, json};
 
 use crate::agents::lane_report::RESUME_FAILED;
-use crate::agents::notices::HOLD_MS;
 use crate::stages::ci_approval::pending_approval;
-use crate::stages::errors::StageResult;
 use crate::stages::run::StageRun;
 
 /// What Resume tells an agent whose turn a restart cut.
@@ -35,7 +33,7 @@ pub(super) fn last_act<'a>(events: &'a [StoredEvent], stage_id: &str) -> Option<
     })
 }
 
-fn of_other_stage(event: &TaskEvent, stage_id: &str) -> bool {
+pub(super) fn of_other_stage(event: &TaskEvent, stage_id: &str) -> bool {
     let stage = event.payload.get("stage").and_then(Value::as_str);
     stage.is_some_and(|stage| stage != stage_id)
 }
@@ -101,51 +99,5 @@ impl StageRun {
             }
         }
         None
-    }
-
-    /// Types the prompt to the agent that came back. An agent that still loads loses keys, and a
-    /// paste would join the owner's unsent text, so the prompt waits for both, and everything is
-    /// looked at again then. `clicked_at` is the time of the Resume on the terminals' clock.
-    pub(super) fn go_on_after_cut(
-        &self,
-        task_id: &str,
-        stage_id: &str,
-        terminal: &str,
-        clicked_at: u64,
-    ) -> StageResult<()> {
-        let Some(prompt) = self.cut_prompt(task_id, stage_id) else {
-            return Ok(());
-        };
-        let terminals = &self.options.terminals;
-        // The owner sent the agent a line of their own. No event tells it: the prompt hook of a
-        // stage that is running already logs nothing.
-        if terminals.entered_since(task_id, terminal, clicked_at)
-            || !self.agent_runs(task_id, terminal)
-        {
-            return Ok(());
-        }
-        let scheduler = terminals.scheduler();
-        let held = terminals.has_draft(task_id, terminal)
-            || terminals.typed_within(task_id, terminal, HOLD_MS);
-        let hold = held.then(|| scheduler.now().saturating_add(HOLD_MS));
-        let Some(try_at) = terminals.ready_at(task_id, terminal).or(hold) else {
-            terminals.paste(task_id, prompt, terminal)?;
-            return Ok(());
-        };
-        let run = self.weak();
-        let [task_id, stage_id, terminal] = [task_id, stage_id, terminal].map(str::to_string);
-        scheduler.after(try_at.saturating_sub(scheduler.now()), move || {
-            let Some(run) = run.upgrade() else {
-                return;
-            };
-            // The checks may run `ps`, which must not hold the timers.
-            run.background(move |run| {
-                let told = run.go_on_after_cut(&task_id, &stage_id, &terminal, clicked_at);
-                if let Err(error) = told {
-                    eprintln!("Could not tell the agent of {task_id} to go on: {error}");
-                }
-            });
-        });
-        Ok(())
     }
 }

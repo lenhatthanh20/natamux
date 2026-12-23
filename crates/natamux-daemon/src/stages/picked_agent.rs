@@ -13,7 +13,7 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{lane_state, run_by_agent};
 use serde_json::{Value, json};
 
-use crate::stages::errors::StageResult;
+use crate::stages::errors::{StageResult, action};
 use crate::stages::run::{EventInput, StageRun, Work, key};
 use crate::stages::runner::payload_text;
 
@@ -248,7 +248,8 @@ impl StageRun {
     }
 
     /// Resumes the stopped stages of the current step that another agent takes over, and with
-    /// `own_too` also the failed ones that go on with their own. Returns their terminals.
+    /// `own_too` also the failed ones that go on with their own. Returns their terminals. An error
+    /// when a stage went on before its picked agent could take over.
     pub(super) fn resume_stopped(
         &self,
         task_id: &str,
@@ -275,18 +276,29 @@ impl StageRun {
             if !goes_on {
                 continue;
             }
+            self.refuse_held_resume(task_id, Some(&stage.id), picked)?;
             let mut payload = json!({ "stage": stage.id });
             if let Some(agent) = picked {
                 payload["agent"] = json!(agent);
             }
-            resumed.push(payload);
-            terminals.push(terminal);
+            resumed.push((stage.id.as_str(), terminal, payload));
         }
         let mut starts = Vec::new();
-        for payload in &resumed {
+        let mut lost = None;
+        for (stage, terminal, payload) in resumed {
             let before = self.state().start_work.get(task_id).cloned();
-            let input = EventInput::new("human", "agent.resumed", payload.clone());
-            self.apply(task_id, &input)?;
+            let input = EventInput::new("human", "agent.resumed", payload);
+            // The stage can go on by itself since its state was read, as at the reset of a plan.
+            if !self.apply(task_id, &input)?.accepted {
+                // A second click finds the agent of the first one.
+                let agent = pick.agent_for(stage).filter(|agent| {
+                    self.picked_agent(task_id, stage, &terminal).as_deref() != Some(*agent)
+                        && self.gives_way(task_id, &terminal, agent)
+                });
+                lost = lost.or(agent.map(|agent| (stage, agent)));
+                continue;
+            }
+            terminals.push(terminal);
             let now = self.state().start_work.get(task_id).cloned();
             let new = |now: &Arc<Work>| before.as_ref().is_none_or(|old| !Arc::ptr_eq(now, old));
             starts.extend(now.filter(new));
@@ -299,6 +311,11 @@ impl StageRun {
                     start.wait();
                 }
             });
+        }
+        if let Some((stage, agent)) = lost {
+            return Err(action(format!(
+                "{task_id}: the {stage} stage went on already, so {agent} was not started"
+            )));
         }
         Ok(terminals)
     }

@@ -174,7 +174,7 @@ A task that has an agent already gets no second one. Its agent gets the `--promp
 
 When the task had no workspace, or another `--agent` takes over a stage that stopped, the stage starts with its own prompt, and yours is typed after that turn: `Started codex in the terminal of T-42. Your prompt is typed at its next idle.` When a start waited for the setup script and its prompt is refused after that, the activity list says why and keeps the prompt.
 
-A failed stage never gets an idle by itself, so a prompt for it is refused too while its terminal has unsent text. The prompt that an agent gives to its subtask is always queued, like `task tell`, unless the subtask failed or its agent is paused.
+A failed stage never gets an idle by itself, so a prompt for it is refused too while its terminal has unsent text. When it failed at a plan limit and Claude Code shows its menu, the agent starts again on its session with your prompt. The prompt that an agent gives to its subtask is always queued, like `task tell`, unless the subtask failed or its agent is paused. An agent cannot start one in a finished subtask: it sends a done one back with `natamux task back`, and makes a new subtask for a cancelled one.
 
 ## ask and done
 

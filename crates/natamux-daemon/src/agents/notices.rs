@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 
 use crate::shared::event_bus::{DaemonMessage, EventBus};
 use crate::shared::scheduler::{Scheduler, TimerId};
+use crate::terminals::service_typing::Hold;
 
 #[path = "notices_confirm.rs"]
 mod confirm;
@@ -30,8 +31,7 @@ mod confirm;
 mod tick;
 pub use tick::Stalls;
 
-/// How long the owner's last key holds a line.
-pub const HOLD_MS: u64 = 3_000;
+pub use crate::terminals::service_typing::HOLD_MS;
 
 /// Written once the first start with the queue recorded its baseline.
 pub const BASELINE_FILE: &str = "delegation-baseline";
@@ -49,10 +49,8 @@ pub trait NoticeShells: Send + Sync {
     /// Checks the recorded terminal (none: Terminal 1) and picks the receiver terminal.
     fn receiver(&self, task: &Task, recorded: Option<&str>) -> Receiver;
     fn agent_here(&self, task_id: &str, terminal: &str) -> AgentHere;
-    /// The owner's last key in the terminal.
-    fn last_typed_at(&self, task_id: &str, terminal: &str) -> Option<u64>;
-    /// The owner left unsent text in the terminal's line.
-    fn has_draft(&self, task_id: &str, terminal: &str) -> bool;
+    /// Why nothing may be typed there now, as `TerminalService::typing_hold`.
+    fn typing_hold(&self, task_id: &str, terminal: &str) -> Option<Hold>;
     /// When the agent in the terminal is ready for typed text; None: ready now.
     fn ready_at(&self, task_id: &str, terminal: &str) -> Option<u64>;
     /// Pastes the line and presses Enter.
@@ -312,7 +310,7 @@ impl NoticeQueue {
             })
         } else {
             match act {
-                Act::Paste | Act::Wake => self.held_by_owner(receiver, &terminal),
+                Act::Paste | Act::Wake => self.held_by_terminal(receiver, &terminal),
                 Act::Hold => Some(Held {
                     reason: state.name(),
                     until: None,
@@ -340,25 +338,21 @@ impl NoticeQueue {
             .collect()
     }
 
-    /// When the owner's typing lets a line through: 3 s after the last key. Unsent text holds
-    /// too, as a paste would join it and Enter would send both: the queue looks again every 3 s.
-    /// None: not held.
-    fn held_by_owner(&self, receiver: &str, terminal: &str) -> Option<Held> {
-        let shells = &self.options.shells;
+    /// What the terminal shows that a line must not go into, such as unsent text or a menu, and
+    /// when the queue looks again. None: not held.
+    fn held_by_terminal(&self, receiver: &str, terminal: &str) -> Option<Held> {
+        let hold = self.options.shells.typing_hold(receiver, terminal)?;
         let now = self.options.scheduler.now();
-        let typed = shells.last_typed_at(receiver, terminal);
-        let free_at = typed
-            .map(|at| at.saturating_add(HOLD_MS))
-            .filter(|at| *at > now);
-        if shells.has_draft(receiver, terminal) {
-            return Some(Held {
-                reason: UNSENT_TEXT,
-                until: Some(free_at.unwrap_or(now + HOLD_MS)),
-            });
-        }
-        free_at.map(|at| Held {
-            reason: TYPING,
-            until: Some(at),
+        let wait = hold.wait_ms(now);
+        let reason = match hold {
+            Hold::Menu(_) => TaskState::NeedsInput.name(),
+            Hold::Unsent => UNSENT_TEXT,
+            Hold::Typing { .. } => TYPING,
+            Hold::Loading { .. } => LOADING,
+        };
+        (wait > 0).then_some(Held {
+            reason,
+            until: Some(now + wait),
         })
     }
 

@@ -11,6 +11,8 @@ Look first at the history of the task: `natamux events T-0001`, or **Details > A
 | A check fails again and again | Read the reasons in **Progress > Show evidence**. After two failures the task waits: the user fixes it and clicks **Mark as done**, or **Approve anyway** |
 | The task stays idle | The agent ended its turn without `natamux done`. The activity shows its last line (Claude Code, Codex). Type in the terminal, or click **Resume** |
 | A Codex stage fails about 3 minutes after its last action | Codex sends no hook for a failed turn, so Natamux reads the error from its session file. The reason says why, such as a plan limit and when it resets. Then type to Codex, or click **Start agent** |
+| The task needs input: "Natamux could not type the prompt" | The user has unsent text in the terminal of the agent, or the agent shows a dialog. The user sends or clears the text, or answers, then clicks **Resume**: the agent gets the prompt |
+| **Resume** or **Send back** says "Nothing was sent" | The same reasons. Nothing changed: free the terminal, then click again |
 | A stage failed at a plan limit | The user can click **Resume after the reset** on the stage card, when Natamux knows the reset time (Claude Code, Codex). The stage then resumes once by itself. Only a person can plan this, not an agent |
 | The task needs input after a restart | The restart cut the turn of the agent. The user clicks **Resume**, and Natamux tells the agent to check its last action and go on. With parallel stages, the user clicks **Resume** on the card of each stage |
 | The state does not follow the agent | The agent was started by hand, or its hooks did not load. Use **Start agent**. Check `command -v natamux`. Behind a proxy, add `127.0.0.1` to `NO_PROXY` |

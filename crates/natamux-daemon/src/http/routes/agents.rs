@@ -349,6 +349,7 @@ pub(crate) fn paste_prompt(
                 "No agent runs in the terminal of {id}. Start the agent first"
             )));
         }
+        run.refuse_message(id, terminal)?;
         state.terminals.paste(id, text, terminal)?;
     }
     Ok(())
@@ -358,10 +359,10 @@ pub(crate) fn paste_prompt(
 /// answer. A phone reply does not come here, as it is how a menu is answered there.
 pub(crate) fn refuse_open_dialog(state: &AppState, task: &Task) -> StageResult<()> {
     let open = state.hooks.dialog_open(task, MAIN_TERMINAL);
+    let open = open.map_err(|error| action(error.to_string()))?;
+    let shown = state.terminals.menu(&task.id, MAIN_TERMINAL).is_some();
     // With no agent left there is no menu: `paste_prompt` wakes a paused one, or tells why not.
-    if open.map_err(|error| action(error.to_string()))?
-        && state.stages.run.agent_runs_now(&task.id, MAIN_TERMINAL)
-    {
+    if (open || shown) && state.stages.run.agent_runs_now(&task.id, MAIN_TERMINAL) {
         return Err(action(format!(
             "The agent of {} waits on a dialog, so nothing was sent. Answer it in its terminal \
              first. If no dialog is open, type a prompt in that terminal or resume the stage, then \

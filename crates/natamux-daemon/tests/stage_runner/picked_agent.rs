@@ -1,5 +1,6 @@
 //! The agent a person picks for a stage that stopped takes the place of the one before it.
 
+use natamux_daemon::shared::event_bus::DaemonMessage;
 use natamux_daemon::stages::act::StageActionInput;
 use natamux_daemon::stages::picked_agent::{OTHER_AGENT_NOTE, Pick};
 use natamux_daemon::stages::shells::LAUNCH_GRACE_MS;
@@ -416,5 +417,37 @@ fn a_pick_for_a_stage_at_work_with_its_own_agent_stands_for_the_round() {
     f.settle();
     let script = f.launch_script(&task.id, "7");
     assert!(script.contains("--resume 's-8'"), "{script}");
+    assert_eq!(launches_of(&f, &task.id, "codex").len(), 1);
+}
+
+/// Regression test: the call answered as if Codex had started, and Claude Code went on.
+#[test]
+fn a_pick_for_a_stage_that_went_on_meanwhile_says_that_its_agent_did_not_start() {
+    let f = Fixture::new();
+    let task = f.implementing("build");
+    for stage in ["implement", "test-spec"] {
+        let failed = json!({ "stage": stage, "sessionId": "s-1" });
+        ev(&f, &task.id, "agent", "agent.failed", failed);
+    }
+    // The planned resume of Implement comes in while the pick resumes Test spec.
+    let (tasks, id) = (f.tasks.clone(), task.id.clone());
+    f.bus.subscribe(move |message| {
+        if let DaemonMessage::TaskUpdated { event, .. } = message
+            && event.kind == "agent.resumed"
+            && event.source == "human"
+        {
+            let payload = json!({ "stage": "implement" });
+            let input = json!({ "source": "system", "type": "agent.resumed", "payload": payload });
+            tasks.apply_event(&id, Some(&input)).unwrap();
+        }
+    });
+
+    let run = &f.runner.run;
+    let refused = run.start_by_hand(&task.id, "codex", None, None);
+    f.settle();
+
+    let why = refused.unwrap_err().to_string();
+    let expected = "the implement stage went on already, so codex was not started";
+    assert!(why.contains(expected), "{why}");
     assert_eq!(launches_of(&f, &task.id, "codex").len(), 1);
 }

@@ -9,7 +9,7 @@ use crate::Fixture;
 use crate::context::{last_start, make_skill, payloads_of, set_stages};
 use crate::resume_helpers::ev;
 use crate::setup_hold::{script_ends, subtask_at};
-use crate::shells_come_back::restart;
+use crate::shells_come_back::{restart, shell};
 use crate::subtasks::{finish, fixture, start};
 
 /// One agent may work: the first task has it, the second one waits.
@@ -187,6 +187,29 @@ fn a_failed_stage_that_waited_for_a_slot_before_goes_on_at_once() {
     f.settle();
 
     assert!(!run.waits_for_slot(&second.id));
+    assert_eq!(f.task(&second.id).state, TaskState::Running);
+}
+
+/// Regression test: the stage that a restart cut waits for the owner, so its slot looked free. The
+/// waiting stage started, and the Resume then came on top.
+#[test]
+fn a_stage_that_a_restart_cut_keeps_its_slot_until_it_ends() {
+    let mut f = fixture();
+    let (first, second) = one_works_one_waits(&f);
+    let list = [shell("1", Some("claude-code"), Some("s-1"))];
+
+    restart(&mut f, &first.id, &list);
+    f.runner.run.resume_agents();
+    f.settle();
+
+    assert_eq!(f.task(&first.id).state, TaskState::NeedsInput);
+    assert!(f.task(&second.id).waits_for_slot());
+
+    ev(&f, &first.id, "human", "agent.resumed", json!({}));
+    assert_eq!(f.task(&first.id).state, TaskState::Running);
+    assert!(f.task(&second.id).waits_for_slot());
+
+    turn_ends(&f, &first.id);
     assert_eq!(f.task(&second.id).state, TaskState::Running);
 }
 

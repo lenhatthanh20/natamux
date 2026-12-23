@@ -23,6 +23,10 @@ pub const SETUP_FAILED: &str = "setup-failed";
 /// No agent started in a lane yet, because the setup script still runs. Only a reason too.
 pub const SETUP_SLOW: &str = "setup-slow";
 
+/// The agent of a lane runs, and the prompt of its stage could not be typed to it. Only a reason:
+/// the question has the text.
+pub const PROMPT_NOT_SENT: &str = "prompt-not-sent";
+
 /// Whether an `agent.asked` with this reason came from the daemon. The agent never asked it, so
 /// any later hook of the agent ends the wait.
 pub(super) fn is_lane_report(reason: &str) -> bool {
@@ -34,6 +38,7 @@ pub(super) fn is_lane_report(reason: &str) -> bool {
         INTERRUPTED,
         SETUP_FAILED,
         SETUP_SLOW,
+        PROMPT_NOT_SENT,
     ];
     reasons.contains(&reason)
 }

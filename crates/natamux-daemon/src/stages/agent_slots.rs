@@ -139,7 +139,9 @@ impl StageRun {
         Ok(None)
     }
 
-    /// The stages of all tasks that an agent works on now.
+    /// The stages of all tasks that an agent works on now. One whose turn a restart cut keeps its
+    /// slot while its agent is back: else a waiting stage takes it, and the Resume of the owner
+    /// brings one agent too many.
     fn lanes_at_work(&self) -> HashSet<String> {
         let mut lanes = HashSet::new();
         for task in self.all_tasks() {
@@ -150,13 +152,25 @@ impl StageRun {
                 continue;
             };
             for stage in step.stages() {
-                let running = lane_state(&task, &step, &stage.id) == TaskState::Running;
-                if running && self.has_agent(&task, stage) {
+                let works = match lane_state(&task, &step, &stage.id) {
+                    TaskState::Running => true,
+                    TaskState::NeedsInput => self.is_cut(&task, &stage.id),
+                    _ => false,
+                };
+                if works && self.has_agent(&task, stage) {
                     lanes.insert(key(&task.id, &stage.id));
                 }
             }
         }
         lanes
+    }
+
+    /// A restart cut the turn of the stage, and its agent waits for the Resume.
+    fn is_cut(&self, task: &Task, stage_id: &str) -> bool {
+        self.cut_prompt(&task.id, stage_id).is_some()
+            && self
+                .terminal_of(task, stage_id)
+                .is_ok_and(|terminal| self.agent_runs(&task.id, &terminal))
     }
 
     /// Whether one more agent may work for the project of the task. For a resume that no person

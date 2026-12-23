@@ -157,3 +157,20 @@ pub fn term_input(terminal: &str) -> natamux_daemon::stages::act::StageActionInp
         ..Default::default()
     }
 }
+
+/// `createTestRepo`: a git repository with one empty commit on main, and its own identity.
+pub fn test_repo(root: &Path) -> PathBuf {
+    let repo = root.join("repo");
+    std::fs::create_dir_all(&repo).unwrap();
+    run_git(&repo, &["init", "-q", "-b", "main"]);
+    for (key, value) in [
+        ("user.name", "Test"),
+        ("user.email", "test@example.com"),
+        ("commit.gpgsign", "false"),
+        ("core.autocrlf", "false"),
+    ] {
+        run_git(&repo, &["config", key, value]);
+    }
+    run_git(&repo, &["commit", "-q", "--allow-empty", "-m", "init"]);
+    repo
+}

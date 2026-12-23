@@ -116,6 +116,7 @@ pub(crate) fn windows_runner(f: &mut Fixture) {
     let clock = Arc::clone(&f.clock);
     options.now = Arc::new(move || clock.load(Ordering::SeqCst));
     options.windows = true;
+    options.agents_load = false;
     options.home = f.home.clone();
     options.jobs = Arc::clone(&f.jobs);
     f.runner = StageRunner::new(options);

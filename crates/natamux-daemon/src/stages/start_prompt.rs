@@ -10,13 +10,14 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{RESUMED_STATES, lane_state, run_by_agent};
 use serde_json::json;
 
-use crate::agents::notices::HOLD_MS;
 use crate::agents::parent_verbs::queue_prompt;
 use crate::agents::runner::OwnAgent;
 use crate::stages::errors::{StageError, StageResult, action};
 use crate::stages::picked_agent::{Pick, is_stopped};
 use crate::stages::run::StageRun;
 use crate::terminals::limits::MAIN_TERMINAL;
+use crate::terminals::service_typing::Hold;
+use crate::terminals::types::Menu;
 use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
 
 /// What a start did.
@@ -205,16 +206,12 @@ impl StageRun {
         prompt: &str,
         by: Option<&str>,
     ) -> StageResult<bool> {
-        let terminals = &self.options.terminals;
         let id = task.id.as_str();
         let state = self.state_in(task, terminal);
-        // An agent that still loads loses the keys.
-        let free = !terminals.has_draft(id, terminal)
-            && !terminals.typed_within(id, terminal, HOLD_MS)
-            && terminals.ready_at(id, terminal).is_none();
+        let hold = self.typing_hold(id, terminal);
         let queued = match state {
             TaskState::Running => true,
-            TaskState::Idle => by.is_some() || !free,
+            TaskState::Idle => by.is_some() || hold.is_some(),
             // Its agent waits at its prompt, and no idle comes before somebody acts.
             TaskState::Failed => false,
             _ => by.is_some(),
@@ -238,14 +235,43 @@ impl StageRun {
                  resume the stage, then send the prompt again"
             )));
         }
-        if !free {
+        match hold {
+            None => {
+                self.options.terminals.paste(id, prompt, terminal)?;
+                Ok(false)
+            }
+            Some(Hold::Menu(Menu::PlanLimit)) => self.prompt_at_limit(task, terminal, prompt, by),
+            Some(hold) => Err(action(format!(
+                "The prompt was not sent to {id}, as {}. Try again after that",
+                hold.why()
+            ))),
+        }
+    }
+
+    /// A prompt for an agent that shows the menu of its plan limit: it starts again on its session
+    /// with the prompt. With no session to go on with, the prompt waits for its next idle.
+    fn prompt_at_limit(
+        &self,
+        task: &Task,
+        terminal: &str,
+        prompt: &str,
+        by: Option<&str>,
+    ) -> StageResult<bool> {
+        if self.end_at_limit(&task.id, terminal)
+            && let Some((_, stage)) = self.stage_in(task, terminal)
+            && self.relaunch(task, &stage, None, false, false, prompt)?
+        {
+            return Ok(false);
+        }
+        if !self.agent_runs(&task.id, terminal) {
             return Err(action(format!(
-                "The terminal of {id} has unsent text, or its agent still starts, so the prompt \
-                 was not sent. Try again in a moment"
+                "The agent of {} stopped at its plan limit and did not start again, so the prompt \
+                 was not sent. The task's log says why",
+                task.id
             )));
         }
-        terminals.paste(id, prompt, terminal)?;
-        Ok(false)
+        queue_prompt(&self.options.tasks, &task.id, terminal, prompt, by)?;
+        Ok(true)
     }
 
     /// A start that waited for the setup script. `lanes`: the stages waited too. As in a new

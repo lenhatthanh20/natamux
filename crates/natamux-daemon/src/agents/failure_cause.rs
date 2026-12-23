@@ -104,6 +104,12 @@ fn hook_error(error: &str, message: &str, agent: &str) -> Option<String> {
     Some(line)
 }
 
+/// Whether the details of a failure name a limit, of the plan or of the API.
+pub fn names_limit(details: &Map<String, Value>) -> bool {
+    let text = |key: &str| details.get(key).and_then(Value::as_str).unwrap_or_default();
+    text("error") == LIMIT_ERROR || plan_limit(text("message"), "", None).is_some()
+}
+
 /// Says in the `reason` of a hook's `agent.failed` why the agent failed: its plan limit, else the
 /// error that the hook names. With no cause the payload stays as it is.
 pub fn tell_cause(payload: &mut Map<String, Value>, agent: &str, reset_of: Option<&ResetOf>) {

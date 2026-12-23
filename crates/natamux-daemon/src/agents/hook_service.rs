@@ -307,6 +307,10 @@ impl HookService {
             return Ok(HookResult::none());
         }
         let shell = terminal.unwrap_or(MAIN_TERMINAL);
+        let menu = self.menus.note(&task.id, shell, agent, &hook);
+        if let Some(terminal) = terminal {
+            self.stages.note_menu(&task.id, terminal, menu);
+        }
         if ends_subagent(&hook) {
             let applied = self.subagent_ended(&task, &hook, agent, terminal)?;
             return Ok(HookResult {
@@ -373,7 +377,6 @@ impl HookService {
         let Some((stage, state)) = lane else {
             // An agent on no stage of the step: one the user started by hand, or a reviewer that
             // sent the task back. It has a state of its own and leaves the task alone.
-            self.menus.note(&task.id, shell, hook.signal);
             self.set_shell_state(&task.id, shell, shell_state_of(hook.signal));
             return Ok(done(Vec::new()));
         };
@@ -433,6 +436,7 @@ impl HookService {
     pub fn shell_ended(&self, task_id: &str, terminal: &str) {
         self.state().turns.forget(task_id, terminal);
         self.open_turns.forget(task_id, terminal);
+        self.menus.forget(task_id, terminal);
         // No Stop hook follows a closed shell, so its line would show for ever.
         let forgotten = self.state().activities.forget(task_id, terminal);
         self.publish_activity(task_id, forgotten);
