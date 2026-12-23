@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use natamux_core::tasks::dependencies::{waited_name, waits_sentence};
+use natamux_core::tasks::dependencies::{waited_name, waits_sentence, waits_text};
 use natamux_proto::events::task_event::{StoredEvent, latest_question};
 use natamux_proto::tasks::open_question::OpenQuestion;
 use natamux_proto::tasks::task::{Task, TaskState};
@@ -28,6 +28,8 @@ pub(super) struct Sub {
     pr: Option<String>,
     summary: Option<String>,
     depends_on: Vec<String>,
+    /// That it waits for a free agent slot, when it does.
+    slot_wait: Option<String>,
     questions: Vec<OpenQuestion>,
 }
 
@@ -45,6 +47,7 @@ pub(super) fn sub_of(task: &Task) -> Option<Sub> {
             .then(|| format!("{} {}", pr_name(task), state.unwrap_or("open"))),
         summary: task.summary.as_deref().and_then(first_line),
         depends_on: task.depends_on.clone(),
+        slot_wait: waits_text(task, &[]),
         questions: task.open_questions().to_vec(),
     })
 }
@@ -84,7 +87,7 @@ fn note(tasks: &TaskService, sub: &Sub) -> Option<String> {
                 .iter()
                 .filter_map(|id| waited_name(id, tasks.get_task(id).ok()?.state))
                 .collect();
-            waits_sentence(&waits)
+            waits_sentence(&waits).or_else(|| sub.slot_wait.clone())
         }
         _ => None,
     };

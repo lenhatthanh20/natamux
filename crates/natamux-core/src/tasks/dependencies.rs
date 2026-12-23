@@ -44,6 +44,18 @@ pub fn waits_sentence(names: &[String]) -> Option<String> {
     Some(format!("Waits for {}{end}", names.join(", ")))
 }
 
+/// What a task waits for when `agents.maxRunningAgents` holds it, after "waits for ".
+pub const SLOT_NAME: &str = "a free agent slot";
+
+/// What holds a task: the tasks of `names`, else a free agent slot. None: nothing.
+pub fn waits_text(task: &Task, names: &[String]) -> Option<String> {
+    let slot = || {
+        task.waits_for_slot()
+            .then(|| format!("Waits for {SLOT_NAME}"))
+    };
+    waits_sentence(names).or_else(slot)
+}
+
 /// What to say when `id` is cancelled: the open tasks that depend on it never start, as a
 /// cancelled task is never done. None: no open task depends on it.
 pub fn stuck_note<'a>(id: &str, tasks: impl IntoIterator<Item = &'a Task>) -> Option<String> {
@@ -184,6 +196,26 @@ mod tests {
             waits_sentence(&stuck).as_deref(),
             Some("Waits for T-2, T-3 (was cancelled)")
         );
+    }
+
+    #[test]
+    fn says_that_a_ready_task_waits_for_a_slot_when_no_task_holds_it() {
+        let mut held = Task {
+            stage: "implement".into(),
+            slot_stages: vec!["implement".into()],
+            workspace: Some("/w".into()),
+            ..task("T-0002", TaskState::Ready, None, &[])
+        };
+        assert_eq!(
+            waits_text(&held, &[]).as_deref(),
+            Some("Waits for a free agent slot")
+        );
+        assert_eq!(
+            waits_text(&held, &ids(&["T-0001"])).as_deref(),
+            Some("Waits for T-0001 to be done")
+        );
+        held.slot_stages.clear();
+        assert_eq!(waits_text(&held, &[]), None);
     }
 
     #[test]

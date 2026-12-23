@@ -13,7 +13,7 @@ use super::task_rules::{AgentAction, TaskAction, actions_for, agent_action};
 
 #[path = "table_waits.rs"]
 mod waits;
-pub use waits::{OpenSubtasks, open_subtasks, waits_for_in};
+pub use waits::{OpenSubtasks, open_subtasks, waits_for_in, waits_names};
 
 /// The tasks this task waits for: the ones it depends on that are not done, and its open
 /// subtasks while no stage has started yet. A task that does not exist is not waited for.

@@ -3,6 +3,7 @@
 //! Usage, Subtasks, Tries, Details and Activity (the last four are in `details_lists.rs`).
 
 use gpui::{AnyElement, FontWeight};
+use natamux_core::tasks::dependencies::waits_text;
 use natamux_proto::tasks::task::Task;
 use ui::{Tooltip, prelude::*};
 
@@ -21,7 +22,7 @@ use crate::tasks::details_commands::{OnCommand, PanelCommand};
 use crate::tasks::details_rules::{
     NO_NOTES, NO_WORKSPACE, PORTS_HINT, agent_button, background_quiet_banner,
     details_start_branch, github_failure, github_failure_text, ports_text, pull_request_label,
-    pull_request_summary, quiet_banner, waits_for_text,
+    pull_request_summary, quiet_banner,
 };
 use crate::tasks::task_attention::is_quiet;
 use crate::tasks::task_rules::{actions_for, agent_action, context_text};
@@ -170,7 +171,7 @@ impl DetailsPanel {
                     this.child(banner(text))
                 },
             )
-            .children(waits_for_text(waiting).map(banner))
+            .children(waits_text(task, waiting).map(banner))
             .children(asks)
             .child(self.action_row(task, waiting, on))
     }

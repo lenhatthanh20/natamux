@@ -242,3 +242,33 @@ fn a_status_with_no_new_facts_is_written_as_before() {
         r#"{"state":"open","checks":"passing"}"#
     );
 }
+
+#[test]
+fn a_ready_task_waits_for_a_slot_only_at_a_stage_that_waits() {
+    let task = Task {
+        state: TaskState::Ready,
+        stage: "implement".into(),
+        workspace: Some("/w".into()),
+        slot_stages: vec!["implement".into()],
+        ..Task::default()
+    };
+    assert!(task.waits_for_slot());
+    let changed = |change: &dyn Fn(&mut Task)| {
+        let mut other = task.clone();
+        change(&mut other);
+        other.waits_for_slot()
+    };
+    assert!(!changed(&|task| task.state = TaskState::Running));
+    assert!(!changed(&|task| task.stage = "review".into()));
+    assert!(!changed(&|task| task.workspace = None));
+    assert!(!changed(&|task| task.slot_stages.clear()));
+    // In a group, the lane of the stage says whether it still waits.
+    let lane = |state: &'static str| {
+        changed(&|task| {
+            task.stage = "work".into();
+            task.lanes.insert("implement".into(), state.into());
+        })
+    };
+    assert!(lane("ready"));
+    assert!(!lane("done"));
+}
