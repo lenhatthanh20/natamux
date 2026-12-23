@@ -132,8 +132,8 @@ pub struct DashboardData {
     ended_early: VecDeque<(String, Option<String>)>,
     /// What changed: views that follow the dashboard skip a notify of parts they do not read.
     pub gens: Generations,
-    /// The Tasks generation after the last task event that changed the list: the followers of
-    /// the list were told up to it (`tasks_news`).
+    /// The Tasks generation after the last task event: the followers of the list were told up to
+    /// it (`tasks_news`). An answer moves the list past it, and the next task event tells that.
     pub(super) tasks_told: u64,
 }
 
@@ -202,8 +202,8 @@ impl DashboardData {
                 // An equal list has no task that is being deleted, and the tasks held stay.
                 if changes {
                     self.set_tasks(tasks);
-                    self.tasks_told = self.gens.get(Part::Tasks);
                 }
+                self.tasks_told = self.gens.get(Part::Tasks);
                 self.loaded = true;
                 self.link = Link::Live;
                 let known = &self.by_id;
@@ -214,12 +214,9 @@ impl DashboardData {
             }
             // No task goes, so nothing tied to one is dropped; one task is not the loaded list.
             DashboardEvent::TaskChanged(task) => {
-                let before = self.gens.get(Part::Tasks);
                 self.merge_task(*task);
-                // Only a change is told: an equal task leaves an untold answer untold.
-                if self.gens.get(Part::Tasks) != before {
-                    self.tasks_told = self.gens.get(Part::Tasks);
-                }
+                // Also for an equal task: the answer that brought it first told nobody.
+                self.tasks_told = self.gens.get(Part::Tasks);
             }
             DashboardEvent::Repos {
                 repos,

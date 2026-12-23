@@ -165,6 +165,29 @@ fn a_click_with_the_key_opens_the_file_at_its_line(cx: &mut TestAppContext) {
     assert_eq!(cx.opened_url(), None, "it went to the system");
 }
 
+/// Regression: the editor took the place of the terminal, so the release of the key reached no
+/// listener, and the path was still underlined when the terminal showed again.
+#[gpui::test]
+fn the_underline_goes_when_the_terminal_loses_the_focus(cx: &mut TestAppContext) {
+    let (terminal, _dashboard, cx) = open("at src/cart.ts:2:5 end", cx);
+    let at = cell(&terminal, 6, cx);
+    let path = Some("src/cart.ts:2:5".to_owned());
+    hover(at, cx);
+    click(at, held(), cx);
+    assert_eq!(underlined(&terminal, cx), path);
+    // No pointer and no key event comes from here on.
+    cx.update(|window, cx| window.blur(cx));
+    settle(cx);
+    assert_eq!(underlined(&terminal, cx), None, "the focus left");
+
+    hover(at, cx);
+    assert_eq!(underlined(&terminal, cx), path, "a new hold of the key");
+    click(at, held(), cx);
+    cx.deactivate_window();
+    settle(cx);
+    assert_eq!(underlined(&terminal, cx), None, "the window went back");
+}
+
 #[gpui::test]
 fn a_path_out_of_the_worktree_opens_nothing(cx: &mut TestAppContext) {
     let (terminal, dashboard, cx) = open("../src/cart.ts:2 /etc/hosts:1 src/gone.ts:3", cx);

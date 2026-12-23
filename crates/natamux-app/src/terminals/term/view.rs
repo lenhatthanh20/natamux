@@ -241,6 +241,8 @@ impl TermView {
     fn focus_out(&mut self, cx: &mut Context<Self>) {
         self.focused = false;
         self.model.update(cx, |model, _| model.focus_out());
+        // The release of the key goes to what has the focus now.
+        self.forget_link(cx);
         self.blink_off();
         cx.notify();
     }
@@ -680,18 +682,7 @@ impl TermView {
     ) {
         let selecting = self.press.as_ref().is_some_and(|press| press.dragged);
         if !mods.secondary() || selecting || !over {
-            self.asked_files = false;
-            let shown = self
-                .model
-                .read(cx)
-                .last_content()
-                .last_hovered_word
-                .is_some();
-            if shown || self.hover_look.is_some() {
-                self.hover_look = None;
-                self.model.update(cx, |model, _| model.clear_hovered_word());
-                cx.notify();
-            }
+            self.forget_link(cx);
             return;
         }
         // The executor's clock, which tests move by hand.
@@ -703,6 +694,17 @@ impl TermView {
             self.hover_look = Some((position, now));
             self.model.update(cx, |model, _| model.find_link(position));
             self.ask_files(position, cx);
+            cx.notify();
+        }
+    }
+
+    /// No link shows, and the next hold of the key asks for the files again.
+    fn forget_link(&mut self, cx: &mut Context<Self>) {
+        self.asked_files = false;
+        let content = self.model.read(cx).last_content();
+        if content.last_hovered_word.is_some() || self.hover_look.is_some() {
+            self.hover_look = None;
+            self.model.update(cx, |model, _| model.clear_hovered_word());
             cx.notify();
         }
     }

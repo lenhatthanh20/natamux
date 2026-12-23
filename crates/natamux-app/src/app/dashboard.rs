@@ -14,7 +14,7 @@ use natamux_client::DashboardEvent;
 use natamux_proto::tasks::task::{Task, TaskState};
 use ui::prelude::*;
 
-use super::dashboard_data::{BulkRuns, DashboardData, Part};
+use super::dashboard_data::{BulkRuns, DashboardData};
 use super::settings_rules::{SettingsFocus, SettingsPage};
 use super::sign_in::StartProblem;
 use super::source::{Rows, Source};
@@ -198,11 +198,12 @@ impl Dashboard {
     }
 
     /// `data.apply` bumps the parts the event changed; an event that changes nothing notifies
-    /// nobody. The three workspace events only go to their subscribers. The followers are told
-    /// by the signal alone, so the window draws only when one of them asks for it.
+    /// nobody, but a task event still tells an answer that came before it. The three workspace
+    /// events only go to their subscribers. The followers are told by the signal alone.
     fn apply(&mut self, event: DashboardEvent, cx: &mut Context<Self>) {
         super::app_log::log_status(&event, &mut self.data.link_down, &self.source, cx);
         let before = self.data.gens;
+        let told = self.data.tasks_told;
         let news = self.data.tasks_news(&event);
         match &event {
             DashboardEvent::WorkspaceChanged { task_id } => {
@@ -228,7 +229,7 @@ impl Dashboard {
             self.toast(&notice.text, notice.tone, None, cx);
         }
         if let Some(one) = news
-            && self.data.gens.get(Part::Tasks) != before.get(Part::Tasks)
+            && self.data.tasks_told != told
         {
             self.after_tasks(one, cx);
         }

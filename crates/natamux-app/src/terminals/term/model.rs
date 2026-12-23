@@ -578,6 +578,9 @@ impl TermModel {
     }
 
     pub fn clear_hovered_word(&mut self) {
+        // A look not run yet would bring the link back.
+        self.queue
+            .retain(|change| !matches!(change, Change::FindLink(_)));
         self.hovered = None;
         self.hovered_word = None;
     }
