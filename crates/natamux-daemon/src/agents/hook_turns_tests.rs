@@ -190,7 +190,8 @@ fn tells_when_a_stopped_prompt_is_back_in_the_input_box() {
     let prompt = json!({ PROMPT_HEAD_KEY: "go on" });
 
     assert_eq!(after(claude, Signal::Prompt, prompt.clone()), Some(false));
-    assert_eq!(after(claude, Signal::Activity, json!({})), None);
+    let subagent = json!({ "agentId": "a1" });
+    assert_eq!(after(claude, Signal::Activity, subagent), None);
     let stopped = after(claude, Signal::TurnEnded, interrupt.clone());
     assert_eq!(stopped, Some(true));
     let woken = json!({ WAKE_KEY: BACKGROUND });
@@ -198,4 +199,26 @@ fn tells_when_a_stopped_prompt_is_back_in_the_input_box() {
     assert_eq!(after(claude, Signal::TurnEnded, json!({})), None);
     assert_eq!(after(claude, Signal::Prompt, prompt), Some(false));
     assert_eq!(after("codex", Signal::TurnEnded, interrupt), None);
+}
+
+/// Regression test: the box counted as full after each Esc, so no notice was typed any more.
+#[test]
+fn the_input_box_stays_empty_when_esc_comes_after_a_tool_or_at_a_permission() {
+    for signal in [Signal::Activity, Signal::Asking] {
+        let mut turns = Turns::default();
+        let mut after = |signal: Signal, details: Value| {
+            let mut hook = hook(signal, details);
+            turns.note("T-1", "1", "claude-code", &mut hook);
+            turns.text_back("T-1", "1", "claude-code", &hook)
+        };
+        let interrupt = json!({ "hook": "Interrupt" });
+        let prompt = json!({ PROMPT_HEAD_KEY: "go on" });
+        after(Signal::Prompt, prompt.clone());
+        assert_eq!(after(signal, json!({})), None);
+        assert_eq!(after(Signal::TurnEnded, interrupt.clone()), None);
+
+        // The next prompt is stopped before any answer.
+        assert_eq!(after(Signal::Prompt, prompt), Some(false));
+        assert_eq!(after(Signal::TurnEnded, interrupt), Some(true));
+    }
 }

@@ -150,6 +150,24 @@ fn check_can_go_back(task: &Task) -> TaskResult<()> {
     Err(TaskError::Conflict(why))
 }
 
+/// The start of an agent by another agent. In a finished task the new one would work on no stage,
+/// with no checks, and its end would tell nobody.
+pub fn check_can_start(task: &Task) -> TaskResult<()> {
+    let id = &task.id;
+    if !task.state.is_finished() {
+        return Ok(());
+    }
+    if task.state != TaskState::Done {
+        let state = task.state.name();
+        let why = format!("{id} is {state}. Make a new subtask for the work");
+        return Err(TaskError::Conflict(why));
+    }
+    check_can_go_back(task)?;
+    Err(TaskError::Conflict(format!(
+        "{id} is done. Send it back with natamux task back {id} <text> --to <stage>"
+    )))
+}
+
 /// Logs that the parent's agent started the agent of the subtask, for the first time or again.
 /// `agent`: the one it named, if any.
 pub fn note_start(tasks: &TaskService, id: &str, agent: Option<&str>, parent: &str) {

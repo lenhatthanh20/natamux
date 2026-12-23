@@ -32,6 +32,7 @@ use crate::tasks::service::TaskService;
 use crate::terminals::isolation::Isolation;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::terminals::service::TerminalService;
+use crate::terminals::service_typing::Hold;
 use crate::terminals::types::DEFAULT_SIZE;
 use crate::workspaces::setup_script::WORKSPACE_WARNING_EVENT;
 
@@ -174,7 +175,7 @@ impl AgentRunner {
             .map(|(agent, words)| (agent.clone(), words.trim().to_string()))
             .collect();
         let terminals = options.terminals.clone();
-        let fronts = options.terminals.clone();
+        let (fronts, holds) = (options.terminals.clone(), options.terminals.clone());
         let pasted = PastedPrompts::new(
             system_clock(),
             Arc::new(move |task_id: &str, terminal: &str, text: &str| {
@@ -182,6 +183,11 @@ impl AgentRunner {
                 let _ = terminals.paste(task_id, text, terminal);
             }),
             Arc::new(move |task_id: &str, terminal: &str| fronts.foreground(task_id, terminal)),
+            Arc::new(move |task_id: &str, terminal: &str| {
+                // The prompt watches the first screen itself.
+                let hold = holds.typing_hold(task_id, terminal);
+                matches!(hold, None | Some(Hold::Loading { .. }))
+            }),
         );
         AgentRunner {
             pasted,

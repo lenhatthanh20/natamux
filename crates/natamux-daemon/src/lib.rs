@@ -148,7 +148,7 @@ pub mod terminals {
     pub mod screen_files;
     pub mod service;
     pub mod service_rows;
-    mod service_typing;
+    pub mod service_typing;
     pub mod session_input;
     pub mod session_lifecycle;
     pub mod session_output;
@@ -183,6 +183,7 @@ pub mod stages {
     pub mod stage_tickets;
     pub mod start_prompt;
     mod subtask_work;
+    mod typing;
 }
 pub mod start;
 pub mod start_privacy;

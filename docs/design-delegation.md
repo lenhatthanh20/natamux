@@ -168,9 +168,14 @@ one timer for the moment 3 s after that key and tries again then.
 While the owner left text in the line and did not send it, the queue also holds, and looks again
 every 3 s. `Session.draft_chars` guesses that text from the owner's keys (`typed`): Enter,
 Ctrl-C and Ctrl-U empty it, Backspace takes one character, escape sequences change nothing.
-After an `Interrupt` hook of Claude Code the line counts as unsent text too (`Session.text_back`),
-as Esc can put the stopped prompt back into the input box. It ends with a key that empties the line,
-or with the next prompt that neither background work nor a schedule sent.
+After an `Interrupt` hook of Claude Code with no tool since the prompt, the line counts as unsent
+text too (`Session.text_back`), as Esc can put the stopped prompt back into the input box. It ends
+with a key that empties the line, or with the next prompt that neither background work nor a
+schedule sent. A key that answers a menu is no text.
+
+The queue asks `TerminalService::typing_hold`, the one rule for all that Natamux types ("When
+Natamux types to an agent that runs" in `claude-code-adapter.md`). So a menu holds a line too, also
+when the state of the stage does not show it: the reason is `needs-input`.
 
 **Change from the default: the whole paste waits, not only Enter.** Pasting into a line the owner
 is typing would join the two texts, and the Enter would then send the owner's half-typed draft.
@@ -581,6 +586,9 @@ stages are `running`. A context stage with a skill or an MCP server counts and w
 
 - Idle agents do not count: a parent that ended its turn to wait for its subtasks would hold the
   slot that they need, for ever.
+- A stage whose turn a restart cut counts while its agent is back (`needs-input`): it goes on with
+  the owner's Resume, which takes no slot. So does a stage whose prompt could not be typed
+  (`prompt-not-sent`).
 - The stage stays `ready`, and its log says why once per wait (`workspace.warning`, `agent-slot`).
   It starts by itself, the lowest task id first, with the agent a person picked and the reason of a
   send back. All of it is read from the log entry, so it holds over a restart too.
@@ -696,7 +704,10 @@ a done subtask, from the parent's agent only.
   too. Refused with a 409, as the queue would keep it for ever: the prompt of a person in
   `needs-input`, or for an agent with no adapter, which is never `idle`.
 - A failed stage has no next idle and its agent waits at its prompt, so both are typed there at
-  once, or refused while the terminal has unsent text.
+  once, or refused while the terminal has unsent text. At the menu of a plan limit the agent starts
+  again on its session with the prompt.
+- The start of an agent by another agent is refused in a finished task: the new agent would work on
+  no stage, and its end would tell nobody. The text names `task back`, or a new subtask.
 - A paused agent wakes on its session with the prompt (`wake_paused`), whoever gave it.
 - A first start with a prompt makes the workspace, and the stage starts with its own prompt. The
   given one is a message then: the answer has `queued: true` and `started: true`, and the log has

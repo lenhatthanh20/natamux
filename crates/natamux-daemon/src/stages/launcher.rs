@@ -274,15 +274,18 @@ impl StageRun {
             self.end_other_agent(task_id, terminal, agent);
         }
         let paused = self.paused_session(task_id, terminal, agent);
-        let session = session.or(paused.as_deref());
+        let open = self.options.open_shells.as_ref();
+        let last = open.and_then(|open| open.session_of(task_id, terminal, agent));
+        let at_limit = self.end_at_limit(task_id, terminal);
+        let last = last.filter(|_| at_limit);
+        let session = session.or(paused.as_deref()).or(last.as_deref());
         if text.is_empty() && session.is_none() && self.agent_runs(task_id, terminal) {
             return Ok(());
         }
         if session.is_none() && self.agent_runs(task_id, terminal) {
+            let how = (false, self.options.terminals.scheduler().now());
             return self
-                .options
-                .terminals
-                .paste(task_id, text, terminal)
+                .type_to_agent(task_id, stage_id, terminal, text, how)
                 .map_err(|error| error.to_string());
         }
         let own_agent = if none {
@@ -324,6 +327,7 @@ impl StageRun {
     }
 
     pub fn note_launch(&self, task_id: &str, terminal: &str, agent: &str) {
+        self.options.terminals.note_new_agent(task_id, terminal);
         let launched = Launched {
             agent: agent.into(),
             at: self.now(),

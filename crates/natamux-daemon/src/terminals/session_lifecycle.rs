@@ -117,6 +117,7 @@ pub fn spawn_session(new: NewSession<'_>) -> Result<SessionRef, TerminalError> {
             last_typed_at: None,
             draft_chars: 0,
             text_back: false,
+            menu: None,
             last_enter_at: None,
             started_at: new.scheduler.now(),
             last_output_at: None,

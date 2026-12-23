@@ -68,6 +68,7 @@ mod subtask_work;
 mod subtasks;
 mod summary;
 mod terminals_agents;
+mod typing_rule;
 mod wake_own_agent;
 mod windows_hand_agent;
 mod workflow;

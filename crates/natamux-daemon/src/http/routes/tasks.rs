@@ -274,6 +274,11 @@ pub async fn post_event(
     // Any event may end the step before a branch, whose conditions are checked first. Only the
     // daemon picks the path.
     stage_answer(StatusCode::OK, move || {
+        if !by_agent && input.kind == "agent.resumed" {
+            let text = |name: &str| input.payload.get(name).and_then(Value::as_str);
+            let run = &state.stages.run;
+            run.refuse_held_resume(&id, text("stage"), text("agent"))?;
+        }
         let event = state.stages.run.with_path(&id, input)?;
         let applied = state.tasks.apply_event(&id, Some(&event.to_value()))?;
         Ok(json!({ "task": to_value(&applied.task), "accepted": applied.accepted, "moved": applied.moved }))

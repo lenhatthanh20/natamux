@@ -14,6 +14,7 @@ use natamux_stages::ci::stages_waiting_for_ci;
 use serde_json::{Value, json};
 
 use crate::agents::lane_report::{NOT_RESTORED, RESUME_FAILED, report_lane};
+use crate::agents::parent_verbs::check_can_start;
 use crate::stages::cut_turns::last_act;
 use crate::stages::errors::{StageResult, action};
 use crate::stages::launcher::GO_ON_PROMPT;
@@ -47,29 +48,33 @@ impl StageRun {
             return Ok(());
         };
         let terminal = self.terminal_of(&task, &stage.id)?;
-        let cut = self.cut_prompt(&task.id, &stage.id);
+        let owed = self.owed_text(&task.id, &stage.id, &terminal);
+        let go_on = owed.is_none();
+        let text = owed.or_else(|| self.cut_prompt(&task.id, &stage.id).map(String::from));
         let picked = event.payload.get("agent").and_then(Value::as_str);
         let ended = picked.is_some_and(|agent| self.end_for_pick(&task.id, &terminal, agent));
         let planned = self.end_for_plan(&task.id, &terminal, event);
+        let at_limit = self.end_at_limit(&task.id, &terminal);
         if !self.agent_runs(&task.id, &terminal) {
             // The session of the picked agent does not know what the ended one did.
-            let go_on = cut.or(ended.then_some(OTHER_AGENT_NOTE));
-            let go_on = go_on.or(planned.then_some(GO_ON_PROMPT));
-            let go_on = go_on.unwrap_or_default();
-            self.relaunch(&task, &stage, None, false, false, go_on)?;
-        } else if cut.is_some() {
-            self.go_on_after_cut(&task.id, &stage.id, &terminal, clicked_at)?;
-        } else if self.ended_turn(&task.id, &stage.id) {
-            self.options
-                .terminals
-                .paste(&task.id, GO_ON_PROMPT, &terminal)?;
+            let more = ended.then_some(OTHER_AGENT_NOTE);
+            let more = more.or((planned || at_limit).then_some(GO_ON_PROMPT));
+            let text = text.or(more.map(String::from)).unwrap_or_default();
+            self.relaunch(&task, &stage, None, false, false, &text)?;
+            return Ok(());
+        }
+        let ended_turn = || self.ended_turn(&task.id, &stage.id);
+        let text = text.or_else(|| ended_turn().then(|| GO_ON_PROMPT.to_string()));
+        if let Some(text) = text {
+            let how = (go_on, clicked_at);
+            self.type_to_agent(&task.id, &stage.id, &terminal, &text, how)?;
         }
         Ok(())
     }
 
     /// True when the last thing the stage's agent did was to end its turn. After an API error the
     /// agent waits at its prompt too.
-    fn ended_turn(&self, task_id: &str, stage_id: &str) -> bool {
+    pub(super) fn ended_turn(&self, task_id: &str, stage_id: &str) -> bool {
         last_act(&self.events(task_id), stage_id)
             .is_some_and(|event| event.kind == "agent.finished" || event.kind == "agent.failed")
     }
@@ -227,7 +232,7 @@ impl StageRun {
     /// for this round, goes before the stage's own and the task's. At the daemon's start
     /// (`restart`) its pane shows a spinner until the agent runs. True when it was started on a
     /// session.
-    fn relaunch(
+    pub(super) fn relaunch(
         &self,
         task: &Task,
         stage: &Stage,
@@ -379,6 +384,9 @@ impl StageRun {
         by: Option<&str>,
     ) -> StageResult<Started> {
         let pick = pick.into();
+        if by.is_some() {
+            check_can_start(&self.task(task_id)?)?;
+        }
         self.refuse_in_removal(task_id)?;
         self.options.tasks.set_without_agent(task_id, false)?;
         let mut made = false;

@@ -347,6 +347,9 @@ pub fn send_back(
                 "The {to} stage does not read comments. Name an agent stage"
             )));
         }
+        refuse_open_dialog(state, &task)?;
+        // `act` refuses too, but the file is written by then.
+        state.stages.run.refuse_held_reopen(&task, &to)?;
         let mut all = write_batch(state, &task, &mut load(&path)?)?;
         all.retain(is_draft);
         all

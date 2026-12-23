@@ -122,6 +122,15 @@ pub struct ClientState {
     pub show_now: bool,
 }
 
+/// A menu that an agent shows: text and Enter would pick one of its lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Menu {
+    /// A permission or a question with options.
+    Question,
+    /// Claude Code stopped at its plan limit. A line of this menu can cost money.
+    PlanLimit,
+}
+
 /// A snapshot that waits for a program to finish a synchronized frame.
 pub struct SnapshotJob {
     pub clients: Vec<ClientRef>,
@@ -184,6 +193,8 @@ pub struct Session {
     pub draft_chars: usize,
     /// The agent may have put a stopped prompt back into its input box, see `note_text_back`.
     pub text_back: bool,
+    /// The menu on the agent's screen, see `note_menu`.
+    pub menu: Option<Menu>,
     /// The owner's last Enter.
     pub last_enter_at: Option<u64>,
     pub started_at: u64,

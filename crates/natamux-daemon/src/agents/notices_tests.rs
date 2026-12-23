@@ -5,6 +5,7 @@ use natamux_proto::events::task_event::TaskEvent;
 use serde_json::{Map, json};
 
 use super::*;
+use crate::terminals::types::Menu;
 
 pub(super) const PARENT: &str = "T-0500";
 pub(super) const CHILD: &str = "T-0512";
@@ -44,6 +45,7 @@ pub(super) struct FakeShells {
     pub(super) agents: Mutex<HashMap<String, AgentHere>>,
     pub(super) typed_at: Mutex<HashMap<String, u64>>,
     pub(super) drafts: Mutex<HashSet<String>>,
+    pub(super) menus: Mutex<HashMap<String, Menu>>,
     pub(super) ready_at: Mutex<HashMap<String, u64>>,
     pub(super) pasted: Mutex<Vec<(String, String)>>,
     pub(super) woken: Mutex<Vec<(String, String)>>,
@@ -76,12 +78,18 @@ impl NoticeShells for FakeShells {
         agent.unwrap_or(AgentHere::None)
     }
 
-    fn last_typed_at(&self, task_id: &str, terminal: &str) -> Option<u64> {
-        guard(&self.typed_at).get(&at(task_id, terminal)).copied()
-    }
-
-    fn has_draft(&self, task_id: &str, terminal: &str) -> bool {
-        guard(&self.drafts).contains(&at(task_id, terminal))
+    fn typing_hold(&self, task_id: &str, terminal: &str) -> Option<Hold> {
+        let shell = at(task_id, terminal);
+        if let Some(menu) = guard(&self.menus).get(&shell) {
+            return Some(Hold::Menu(*menu));
+        }
+        if guard(&self.drafts).contains(&shell) {
+            return Some(Hold::Unsent);
+        }
+        let typed = guard(&self.typed_at).get(&shell).copied()?;
+        Some(Hold::Typing {
+            until: typed + HOLD_MS,
+        })
     }
 
     fn ready_at(&self, task_id: &str, terminal: &str) -> Option<u64> {

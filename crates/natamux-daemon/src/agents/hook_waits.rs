@@ -117,7 +117,7 @@ fn wait_in(
 
 /// The hook wait that `asked`, the payload of an `agent.asked`, is for `hook`: `Hook` when it
 /// shows that the one who asked goes on or is gone. Only the main thread names no subagent.
-fn held_against(asked: &Map<String, Value>, hook: Option<&NormalizedHook>) -> Wait {
+pub(super) fn held_against(asked: &Map<String, Value>, hook: Option<&NormalizedHook>) -> Wait {
     let Some(hook) = hook else {
         return Wait::Hook;
     };

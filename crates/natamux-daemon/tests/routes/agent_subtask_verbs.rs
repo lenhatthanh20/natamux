@@ -166,3 +166,34 @@ async fn only_the_parents_agent_sends_a_done_subtask_back() {
     let (status, _) = post(&d, "/tasks/T-0003/events", &child, &own).await;
     assert_eq!(status, 403);
 }
+
+/// Regression test: an agent started in the done subtask, on no stage and with no checks, and the
+/// parent waited for a notice that never came.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_starts_nothing_in_a_finished_subtask() {
+    let d = three_tasks("subtask-start-done").await;
+    let parent = d.agent_token("T-0001");
+    d.give_workspace("T-0003");
+    let payload = json!({ "to": "done" });
+    let done = json!({ "source": "human", "type": "state.overridden", "payload": payload });
+    let (status, _) = post(&d, "/tasks/T-0003/events", TOKEN, &done).await;
+    assert!(status < 300, "{status}");
+    let child = json!({ "title": "D", "parentId": "T-0001" });
+    let (status, made) = post(&d, "/tasks", TOKEN, &child).await;
+    assert_eq!(status, 201, "{made}");
+    let (status, _) = post(&d, "/tasks/T-0004/cancel", TOKEN, &json!({})).await;
+    assert_eq!(status, 200);
+
+    for (id, way_out) in [
+        ("T-0003", "natamux task back T-0003"),
+        ("T-0004", "Make a new subtask"),
+    ] {
+        let body = json!({ "prompt": "Fix the dates" });
+        let path = format!("/tasks/{id}/agent");
+        let (status, answer) = post(&d, &path, &parent, &body).await;
+        assert_eq!(status, 409, "{answer}");
+        let message = answer["message"].as_str().unwrap();
+        assert!(message.contains(way_out), "{message}");
+    }
+    assert!(d.ptys().is_empty());
+}

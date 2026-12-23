@@ -10,10 +10,10 @@ use natamux_proto::tasks::task::{Task, TaskState};
 use natamux_stages::actions::{lane_state, run_by_agent};
 use serde_json::{Value, json};
 
-use crate::agents::notices::HOLD_MS;
 use crate::stages::errors::{StageResult, action};
 use crate::stages::run::StageRun;
 use crate::stages::shells::is_shell;
+use crate::terminals::service_typing::HOLD_MS;
 
 const CHECK_MS: u64 = 60_000;
 

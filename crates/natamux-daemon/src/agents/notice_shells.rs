@@ -24,6 +24,7 @@ use crate::tasks::service::TaskService;
 use crate::terminals::limits::MAIN_TERMINAL;
 use crate::terminals::open_shells::OpenShells;
 use crate::terminals::service::TerminalService;
+use crate::terminals::service_typing::Hold;
 
 /// The receiver terminal (3.7). `recorded`: the terminal of the agent that made the subtasks, or
 /// that asked; none means Terminal 1. `agent_there`: an agent runs, is paused, held or comes back
@@ -139,12 +140,8 @@ impl NoticeShells for MainShells {
         agent_here(paused, comes_back, runs, loading)
     }
 
-    fn last_typed_at(&self, task_id: &str, terminal: &str) -> Option<u64> {
-        self.terminals.last_typed_at(task_id, terminal)
-    }
-
-    fn has_draft(&self, task_id: &str, terminal: &str) -> bool {
-        self.terminals.has_draft(task_id, terminal)
+    fn typing_hold(&self, task_id: &str, terminal: &str) -> Option<Hold> {
+        self.terminals.typing_hold(task_id, terminal)
     }
 
     fn ready_at(&self, task_id: &str, terminal: &str) -> Option<u64> {

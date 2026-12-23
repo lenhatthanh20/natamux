@@ -139,7 +139,9 @@ impl StageRun {
         Ok(None)
     }
 
-    /// The stages of all tasks that an agent works on now.
+    /// The stages of all tasks that an agent works on now. One whose agent only needs the Resume of
+    /// the owner keeps its slot: else a waiting stage takes it, and that Resume brings one agent
+    /// too many.
     fn lanes_at_work(&self) -> HashSet<String> {
         let mut lanes = HashSet::new();
         for task in self.all_tasks() {
@@ -150,13 +152,26 @@ impl StageRun {
                 continue;
             };
             for stage in step.stages() {
-                let running = lane_state(&task, &step, &stage.id) == TaskState::Running;
-                if running && self.has_agent(&task, stage) {
+                let works = match lane_state(&task, &step, &stage.id) {
+                    TaskState::Running => true,
+                    TaskState::NeedsInput => self.needs_resume(&task, &stage.id),
+                    _ => false,
+                };
+                if works && self.has_agent(&task, stage) {
                     lanes.insert(key(&task.id, &stage.id));
                 }
             }
         }
         lanes
+    }
+
+    /// The agent of the stage waits for the Resume: a restart cut its turn, or its prompt could not
+    /// be typed.
+    fn needs_resume(&self, task: &Task, stage_id: &str) -> bool {
+        (self.cut_prompt(&task.id, stage_id).is_some() || self.is_owed(&task.id, stage_id))
+            && self
+                .terminal_of(task, stage_id)
+                .is_ok_and(|terminal| self.agent_runs(&task.id, &terminal))
     }
 
     /// Whether one more agent may work for the project of the task. For a resume that no person

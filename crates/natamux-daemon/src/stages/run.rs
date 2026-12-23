@@ -31,6 +31,7 @@ use crate::stages::errors::{StageResult, action};
 use crate::stages::removal_hold::HeldStages;
 use crate::stages::setup_hold::Setups;
 use crate::stages::stage_tickets::StageTickets;
+use crate::stages::typing::Line;
 use crate::tasks::errors::TaskError;
 use crate::tasks::service::TaskService;
 use crate::tasks::store::Applied;
@@ -72,6 +73,8 @@ pub struct StageRunOptions {
     pub trusted_of: TrustedOf,
     /// The one-time result tickets of command stages.
     pub stage_tickets: Arc<StageTickets>,
+    /// Whether a text waits while an agent loads. Tests on the real clock set false.
+    pub agents_load: bool,
 }
 
 impl StageRunOptions {
@@ -107,6 +110,7 @@ impl StageRunOptions {
             end_shell_grace_ms: END_SHELL_GRACE_MS,
             trusted_of: trust_always(true),
             stage_tickets: Arc::default(),
+            agents_load: true,
         }
     }
 }
@@ -166,6 +170,8 @@ pub struct State {
     /// Tasks whose agent stage waits for the tasks it depends on to be done.
     pub waiting_for_tasks: HashSet<String>,
     pub launched: HashMap<String, Launched>,
+    /// The text that waits for each terminal, see `typing`.
+    pub(super) held_lines: HashMap<String, Line>,
     /// The end of the output of those terminals, on Windows.
     pub output_tails: HashMap<String, String>,
     /// The agent a person picked, while the stage it starts is starting: by task, or by task and
