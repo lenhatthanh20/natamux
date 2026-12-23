@@ -40,7 +40,7 @@ impl ChangesView {
         }
         let root = v_flex().key_context(context).size_full();
         let root = self.with_actions(root, cx);
-        let root = root.child(self.render_scope(cx));
+        let root = root.child(self.render_scope(window, cx));
         if let Some(body) = self.no_files("changes-panel-loading", "changes-panel-empty") {
             // A draft can be on a file that is committed: its row goes to Whole branch.
             let comments = self.render_comments(cx);

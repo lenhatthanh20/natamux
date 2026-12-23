@@ -13,7 +13,7 @@ use natamux_proto::terminals::list::TerminalList;
 use ui::prelude::*;
 
 use self::list_read::ListRead;
-use super::pane_facts::{PaneFacts, agent_lanes, focus_after_close, pane_facts, restoring_label};
+use super::pane_facts::{PaneFacts, agent_lanes, pane_facts, restoring_label};
 use super::pane_grid::{GAP, grid_rows, skeleton};
 use super::pane_header::{PaneHeader, PaneTitle};
 use super::pane_rules::{
@@ -173,47 +173,6 @@ impl ShellPanes {
         self.added.push(name.clone());
         self.shown = Some(name.clone());
         self.focus_next = Some(name);
-        cx.notify();
-    }
-
-    fn close(&mut self, name: String, window: &Window, cx: &mut Context<Self>) {
-        let Some(task_id) = self.task_id.clone() else {
-            return;
-        };
-        let key = terminal_key(&task_id, &name);
-        let was_focused = TerminalCache::cached(&key, cx)
-            .is_some_and(|terminal| terminal.read(cx).has_focus(window, cx));
-        let was_shown = self.shown.as_deref() == Some(name.as_str());
-        if was_focused || was_shown {
-            let names = self.names(self.list(cx));
-            let next = focus_after_close(&names, &name);
-            if was_shown {
-                self.shown = next.clone();
-            }
-            if was_focused {
-                self.focus_next = next;
-            }
-        }
-        TerminalCache::forget(&key, cx);
-        self.added.retain(|each| *each != name);
-        self.exited.remove(&name);
-        self.closing.insert(name.clone());
-        let failure = format!("Could not close Terminal {name}.");
-        let answer = self.dashboard.update(cx, |dashboard, cx| {
-            dashboard.end_terminal(&task_id, &name, failure, cx)
-        });
-        cx.spawn(async move |panes, cx| {
-            let closed = answer.await.is_ok();
-            panes
-                .update(cx, |panes, cx| {
-                    if !closed {
-                        panes.closing.remove(&name);
-                    }
-                    cx.notify();
-                })
-                .ok();
-        })
-        .detach();
         cx.notify();
     }
 
@@ -396,7 +355,8 @@ impl ShellPanes {
                 }
             })
             .on_new_terminal(move |_, cx| {
-                this.update(cx, |panes, cx| panes.add(cx)).ok();
+                this.update(cx, |panes, cx| panes.start_after(&name, cx))
+                    .ok();
             })
             .into_any_element()
     }
@@ -494,6 +454,9 @@ impl Render for ShellPanes {
 
 #[path = "shell_panes_list.rs"]
 mod list_read;
+
+#[path = "shell_panes_close.rs"]
+mod close;
 
 #[cfg(test)]
 #[path = "shell_panes_tests.rs"]

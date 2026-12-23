@@ -349,6 +349,11 @@ impl StageRun {
         self.agent_runs_now(task_id, terminal) || shown().is_some()
     }
 
+    /// An agent that `agent_runs` misses, as a shell script is one with only a shell in front.
+    pub(super) fn script_agent_in(&self, task_id: &str, terminal: &str) -> bool {
+        !self.agent_runs(task_id, terminal) && self.agent_to_end(task_id, terminal)
+    }
+
     fn agent_runs_in(&self, task_id: &str, terminal: &str, fresh: bool) -> bool {
         let shell = key(task_id, terminal);
         if !self.options.terminals.is_open(task_id, terminal) {

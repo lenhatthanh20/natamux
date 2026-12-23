@@ -979,6 +979,8 @@ impl TextInput {
     /// hard tabs gets one tab char instead of the spaces.
     fn tab(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         if self.read_only {
+            // The view around can move the focus.
+            cx.propagate();
             return;
         }
         let selection = self.model.selection();
@@ -1037,6 +1039,8 @@ impl TextInput {
     /// its indent, or loses its leading tab.
     fn backtab(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         if self.read_only {
+            // The view around can move the focus.
+            cx.propagate();
             return;
         }
         let selection = self.model.selection();

@@ -171,14 +171,14 @@ impl TerminalPane {
 
     fn new_terminal_button(&self, id: &str, label: &'static str) -> Option<impl IntoElement> {
         let run = self.on_new_terminal.clone()?;
-        Some(
-            quiet_button(SharedString::from(format!("{}-{id}", self.key)), label)
-                .label_size(LabelSize::Small)
-                .tooltip(Tooltip::text(
-                    "Starts a plain terminal in the task's workspace. It does not start the agent.",
-                ))
-                .on_click(move |_: &ClickEvent, window, cx| run(window, cx)),
-        )
+        let id = format!("{}-{id}", self.key);
+        let button = quiet_button(SharedString::from(id.clone()), label)
+            .label_size(LabelSize::Small)
+            .tooltip(Tooltip::text(
+                "Starts a plain terminal in the task's workspace. It does not start the agent.",
+            ))
+            .on_click(move |_: &ClickEvent, window, cx| run(window, cx));
+        Some(div().flex_none().debug_selector(|| id).child(button))
     }
 }
 

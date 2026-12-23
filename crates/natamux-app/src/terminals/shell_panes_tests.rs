@@ -5,13 +5,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{Entity, EntityId, TestAppContext, VisualTestContext};
+use natamux_client::TerminalStatus;
 use natamux_proto::terminals::list::TerminalList;
 use ui::prelude::*;
 
 use super::ShellPanes;
 use crate::app::dashboard::Dashboard;
 use crate::app::source::Source;
+use crate::app::test_driver::click_on;
 use crate::app::test_views;
 use crate::terminals::terminal_cache::{Owner, TerminalCache};
 
@@ -335,4 +337,65 @@ fn new_terminal_skips_the_name_of_a_terminal_that_still_closes(cx: &mut TestAppC
     });
 
     assert_eq!(add_terminal(&panes, cx).as_deref(), Some("3"));
+}
+
+/// No stage of T-0146 keeps a name, so its next new terminal is Terminal 3.
+fn free_names(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) {
+    dashboard.update(cx, |dashboard, _| {
+        let list = dashboard.data.terminals.get_mut("T-0146").unwrap();
+        list.reserved.clear();
+    });
+}
+
+/// Puts `status` on a terminal on screen and draws it. Returns the terminal's entity.
+fn set_status(key: &str, status: TerminalStatus, cx: &mut VisualTestContext) -> EntityId {
+    let terminal = cx.update(|_, cx| TerminalCache::cached(key, cx));
+    let terminal = terminal.expect("the terminal is on screen");
+    terminal.update(cx, |terminal, cx| {
+        terminal.set_status(status);
+        cx.notify();
+    });
+    cx.update(|window, _| window.refresh());
+    cx.run_until_parked();
+    terminal.entity_id()
+}
+
+/// T-0519 K4: the new terminal opened in another pane, and the refused one stayed with its strip.
+#[gpui::test]
+fn a_new_terminal_takes_the_pane_of_one_that_could_not_start(cx: &mut TestAppContext) {
+    let (dashboard, panes, cx) = open_task("T-0146", listed(&["1", "2", "10", "12"]), cx);
+    free_names(&dashboard, cx);
+    assert_eq!(add_terminal(&panes, cx).as_deref(), Some("3"));
+    cx.run_until_parked();
+    let shown = drawn(cx);
+    let refused = TerminalStatus::Failed("The workspace is being removed".into());
+    let old = set_status("T-0146/3", refused, cx);
+
+    click_on(cx, "T-0146/3-restart");
+    cx.run_until_parked();
+
+    assert_eq!(drawn(cx), shown, "the grid has other panes");
+    let (new, status) = cx.update(|_, cx| {
+        let new = TerminalCache::cached("T-0146/3", cx).map(|terminal| terminal.entity_id());
+        (new, TerminalCache::status("T-0146/3", cx))
+    });
+    assert_ne!(new, Some(old), "the refused terminal is still there");
+    assert!(
+        !matches!(status, None | Some(TerminalStatus::Failed(_))),
+        "{status:?}"
+    );
+}
+
+#[gpui::test]
+fn a_new_terminal_after_an_ended_one_gets_a_pane_of_its_own(cx: &mut TestAppContext) {
+    let (dashboard, _, cx) = open_task("T-0146", listed(&["1", "2", "10", "12"]), cx);
+    free_names(&dashboard, cx);
+    let old = set_status("T-0146/2", TerminalStatus::Ended { code: Some(0) }, cx);
+
+    click_on(cx, "T-0146/2-again");
+    cx.run_until_parked();
+
+    assert_eq!(drawn(cx), ["1", "10", "12", "2", "3"]);
+    let kept = cx.update(|_, cx| TerminalCache::cached("T-0146/2", cx));
+    assert_eq!(kept.map(|terminal| terminal.entity_id()), Some(old));
 }

@@ -52,7 +52,8 @@ impl StageRun {
         let go_on = owed.is_none();
         let text = owed.or_else(|| self.cut_prompt(&task.id, &stage.id).map(String::from));
         let picked = event.payload.get("agent").and_then(Value::as_str);
-        let ended = picked.is_some_and(|agent| self.end_for_pick(&task.id, &terminal, agent));
+        let ended = picked.is_some_and(|agent| self.end_for_pick(&task.id, &terminal, agent))
+            || self.end_script_agent(&task.id, &terminal);
         let planned = self.end_for_plan(&task.id, &terminal, event);
         let at_limit = self.end_at_limit(&task.id, &terminal);
         if !self.agent_runs(&task.id, &terminal) {

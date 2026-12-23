@@ -16,12 +16,13 @@ use crate::app::source::Source;
 use crate::app::test_driver::{click_on, press};
 use crate::app::test_views;
 use crate::components::dialog::DialogLayer;
+use crate::projects::projects_dialog::ProjectsDialog;
 use crate::tasks::add_task_dialog::AddTaskDialog;
 use crate::workspaces::new_workspace_dialog::NewWorkspaceDialog;
 
-/// The root view as `window::open` makes it on a fake with projects and no tasks.
-fn welcome(cx: &mut TestAppContext) -> (Entity<Root>, &mut VisualTestContext) {
-    fake_daemon::shared().set_up(FakeLink::Live, false, true);
+/// The root view as `window::open` makes it on a fake with no tasks, with or without projects.
+fn welcome(projects: bool, cx: &mut TestAppContext) -> (Entity<Root>, &mut VisualTestContext) {
+    fake_daemon::shared().set_up(FakeLink::Live, false, projects);
     test_views::init(cx);
     cx.update(shortcuts::bind);
     let (root, cx) = cx.add_window_view(|window, cx| {
@@ -60,7 +61,7 @@ fn opened<V: 'static>(root: &Entity<Root>, cx: &mut VisualTestContext) -> bool {
 
 #[gpui::test]
 fn the_welcome_buttons_and_keys_open_their_dialogs(cx: &mut TestAppContext) {
-    let (root, cx) = welcome(cx);
+    let (root, cx) = welcome(true, cx);
     click_on(cx, "tasks-empty-add");
     let add_click = opened::<AddTaskDialog>(&root, cx);
     press(cx, "n");
@@ -74,4 +75,24 @@ fn the_welcome_buttons_and_keys_open_their_dialogs(cx: &mut TestAppContext) {
         (true, true, true, true),
         "(Add task click, n, Start a task click, c)"
     );
+}
+
+/// T-0519 K2: after an app start no drawn view has the focus, so the action these buttons sent
+/// reached nobody until a click.
+#[gpui::test]
+fn the_add_project_buttons_work_while_no_drawn_view_has_the_focus(cx: &mut TestAppContext) {
+    let (root, cx) = welcome(false, cx);
+    for button in [
+        "workspaces-add-project",
+        "sidebar-add-project",
+        "welcome-type-path",
+    ] {
+        cx.update(|window, cx| {
+            let gone = cx.focus_handle();
+            window.focus(&gone, cx);
+        });
+        cx.run_until_parked();
+        click_on(cx, button);
+        assert!(opened::<ProjectsDialog>(&root, cx), "{button}");
+    }
 }

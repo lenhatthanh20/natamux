@@ -4,6 +4,7 @@
 //! the revert arrows and comments on the old side work against the last commit, so they are only
 //! in Uncommitted.
 
+use gpui::KeyDownEvent;
 use natamux_client::ClientError;
 use natamux_proto::workspaces::changes::ChangeScope;
 use natamux_proto::workspaces::workspace::ChangeEntry;
@@ -11,11 +12,15 @@ use ui::prelude::*;
 
 use super::{ChangesView, kept};
 use crate::app::source::reason;
+use crate::app::view_rules::DetailsView;
 use crate::components::empty_state::EmptyState;
+use crate::components::input_rules::{DialogKey, dialog_key, ring_step};
+use crate::components::menu::press_of;
 use crate::components::segmented::segment;
 use crate::components::skeleton::{Loading, SkeletonList};
 use crate::components::text_size::TREE_ROW_HEIGHT;
 use crate::files::file_types::lang_of;
+use crate::git::diff_rules::WIDE_FROM;
 use crate::git::languages::Lang;
 use crate::text_view::highlight::Highlights;
 
@@ -121,22 +126,73 @@ impl ChangesView {
         cx.notify();
     }
 
+    /// Tab and Shift+Tab go round the switch and the file list. From anywhere else in the tab, as
+    /// the diff or a text box, Tab goes to the switch and Shift+Tab to the file list.
+    pub(super) fn on_tab(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let back = match dialog_key(press_of(&event.keystroke)) {
+            Some(DialogKey::Next) => false,
+            Some(DialogKey::Previous) => true,
+            _ => return,
+        };
+        let mut ring = vec![&self.scope_focus];
+        // The narrow layout has a picker in place of the list.
+        let list_drawn = self.dashboard.read(cx).panel_shows(DetailsView::Changes)
+            || self.width.read(cx).is_some_and(|width| width >= WIDE_FROM);
+        if list_drawn && self.list.as_ref().is_some_and(|list| !list.is_empty()) {
+            ring.push(&self.files_focus);
+        }
+        let current = ring.iter().position(|stop| stop.is_focused(window));
+        if let Some(next) = ring_step(ring.len(), current, back) {
+            window.focus(ring[next], cx);
+        }
+        cx.stop_propagation();
+    }
+
     /// The bar with the switch, on top of the files. Files that stay after a failed read have the
     /// reason over them: they can be old.
-    pub(super) fn render_scope(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn render_scope(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let view = cx.weak_entity();
+        let focus = self.scope_focus.clone();
         let selected = usize::from(self.is_whole_branch());
         let switch = segment(
             "changes-scope",
             &self.scope_focus,
             SCOPE_LABELS,
             selected,
-            move |index, _, cx| {
+            move |index, window, cx| {
+                // A button keeps the focus where it was: the arrow keys go on from the click.
+                window.focus(&focus, cx);
                 if let Some(scope) = ChangeScope::ALL.get(index) {
                     view.update(cx, |view, cx| view.set_scope(*scope, cx)).ok();
                 }
             },
         );
+        let ring = self.scope_focus.is_focused(window).then(|| {
+            div()
+                .absolute()
+                .top(px(-2.))
+                .bottom(px(-2.))
+                .left(px(-2.))
+                .right(px(-2.))
+                .rounded(px(6.))
+                .border_2()
+                .border_color(cx.theme().colors().border_focused)
+        });
+        let switch = div()
+            .debug_selector(|| "changes-scope".into())
+            .relative()
+            .flex_none()
+            .child(switch)
+            .children(ring);
         let border = cx.theme().colors().border;
         let bar = h_flex()
             .h(rems_from_px(36.0_f32))

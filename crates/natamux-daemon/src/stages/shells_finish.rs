@@ -305,6 +305,7 @@ impl StageRun {
         let Some(session) = self.paused_session(task_id, terminal, &agent) else {
             return Ok(false);
         };
+        self.end_script_agent(task_id, terminal);
         self.options.agents.start(
             task_id,
             &agent,
@@ -328,7 +329,7 @@ impl StageRun {
         if task.workspace.is_none() {
             return Err(action(format!("{task_id} has no workspace")));
         }
-        if self.agent_runs(task_id, MAIN_TERMINAL) {
+        if self.agent_to_end(task_id, MAIN_TERMINAL) {
             return Err(action(format!(
                 "An agent runs in Terminal 1 of {task_id} already"
             )));

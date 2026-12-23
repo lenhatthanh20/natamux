@@ -288,6 +288,7 @@ impl StageRun {
                 .type_to_agent(task_id, stage_id, terminal, text, how)
                 .map_err(|error| error.to_string());
         }
+        self.end_script_agent(task_id, terminal);
         let own_agent = if none {
             OwnAgent::default()
         } else {

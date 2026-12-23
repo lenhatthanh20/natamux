@@ -35,8 +35,10 @@ use crate::sidebar::workspace_groups::short_branch;
 const SHRINK_TITLE: f32 = 1e18;
 const SHRINK_MIDDLE: f32 = 1e9;
 const SHRINK_WAITS: f32 = 1.0;
-/// The first characters of the title that stay beside the chips.
+/// The first characters of the title that stay beside the chips. A wide one counts as two.
 const TITLE_KEEPS: usize = 8;
+/// From here on characters are about twice as wide as Latin ones: Japanese, Chinese, Korean, emoji.
+const WIDE_FROM: char = '\u{2e80}';
 
 /// What a row shows besides the task, read once per frame. The task is shared with the
 /// dashboard: a row costs no copy of it.
@@ -171,9 +173,13 @@ fn labels_cell(task: &Task, window: &Window, cx: &App) -> AnyElement {
 /// The width of the first characters of a title: a shorter title keeps its full width, and gets
 /// no empty space behind it. Shaped, not summed, so a fallback font (Japanese) counts too.
 fn title_min_width(title: &str, window: &Window) -> Pixels {
+    let mut kept = 0;
     let start: String = title
         .chars()
-        .take(TITLE_KEEPS)
+        .take_while(|ch| {
+            kept += if *ch >= WIDE_FROM { 2 } else { 1 };
+            kept <= TITLE_KEEPS
+        })
         // A shaped line must not hold a line break.
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect();
