@@ -240,11 +240,18 @@ mod tests {
         // An answer, a hidden, a shown or a forgotten task: no follower was told.
         data.merge_task(task("T-3", TaskState::Ready, "c"));
         assert_eq!(data.tasks_news(&one("T-2", "b")), Some(None));
-        // The same task from the feed changes nothing and tells nobody: the answer stays untold.
-        let same = task("T-3", TaskState::Ready, "c");
-        data.apply(DashboardEvent::TaskChanged(Box::new(same)));
-        assert_eq!(data.tasks_news(&one("T-2", "b")), Some(None));
+        // The same task from the feed changes nothing, but it tells the answer.
+        let same = DashboardEvent::TaskChanged(Box::new(task("T-3", TaskState::Ready, "c")));
+        assert_eq!(data.tasks_news(&same), Some(None));
+        data.apply(same);
+        assert_eq!(data.tasks_news(&one("T-2", "b")), Some(Some("T-2".into())));
         data.apply(one("T-2", "b"));
+        // An equal whole list tells an answer too.
+        data.merge_task(task("T-3", TaskState::Running, "d"));
+        let held = data.tasks.iter().map(|task| (**task).clone()).collect();
+        let same = DashboardEvent::Tasks(held);
+        assert!(!data.changes(&same));
+        data.apply(same);
         assert_eq!(data.tasks_news(&one("T-2", "c")), Some(Some("T-2".into())));
         data.hide_task("T-3");
         assert_eq!(data.tasks_news(&one("T-2", "c")), Some(None));

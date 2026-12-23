@@ -259,6 +259,15 @@ fn a_link_comes_from_its_osc8_cells_or_from_its_line(cx: &mut TestAppContext) {
         model.last_content().last_hovered_word.clone()
     });
     assert_eq!(hovered, None);
+    // A look that still waits for its sync goes too.
+    change(&screen, cx, |model| {
+        model.find_link(pixel(0, 0.5));
+        model.clear_hovered_word();
+    });
+    let hovered = screen.model.read_with(cx, |model, _| {
+        model.last_content().last_hovered_word.clone()
+    });
+    assert_eq!(hovered, None);
 }
 
 #[gpui::test]

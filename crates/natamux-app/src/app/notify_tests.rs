@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
 use natamux_client::DashboardEvent;
-use natamux_proto::tasks::task::TaskState;
+use natamux_proto::tasks::task::{PullRequestStatus, Task, TaskState};
 use serde_json::{Value, json};
 
 use crate::app::dashboard::Dashboard;
@@ -46,6 +46,33 @@ fn ring(dashboard: &Entity<Dashboard>, cx: &mut VisualTestContext) {
         dashboard.update(cx, |dashboard, cx| dashboard.take_event(event, cx));
         cx.run_until_parked();
     }
+}
+
+/// The task in review, with a pull request on commit `head`.
+fn in_review(
+    dashboard: &Entity<Dashboard>,
+    (checks, mergeable, head): (&str, &str, &str),
+    cx: &mut VisualTestContext,
+) -> Task {
+    let task = dashboard.read_with(cx, |dashboard, _| dashboard.data.task(REVIEWED).cloned());
+    let mut task = task.expect("the fake has the task");
+    task.state = TaskState::Review;
+    task.lanes.clear();
+    task.pr = Some("https://github.com/o/r/pull/12".into());
+    task.pr_status = Some(PullRequestStatus {
+        state: "open".into(),
+        checks: checks.into(),
+        mergeable: Some(mergeable.into()),
+        head: Some(head.into()),
+        ..PullRequestStatus::default()
+    });
+    task
+}
+
+fn take(dashboard: &Entity<Dashboard>, task: Task, cx: &mut VisualTestContext) {
+    let event = DashboardEvent::TaskChanged(Box::new(task));
+    dashboard.update(cx, |dashboard, cx| dashboard.take_event(event, cx));
+    cx.run_until_parked();
 }
 
 /// What the command wrote, once it wrote a line. The file goes.
@@ -101,4 +128,27 @@ fn the_command_waits_until_the_security_settings_are_read(cx: &mut TestAppContex
     dashboard.update(cx, |dashboard, cx| dashboard.read_security(cx));
     cx.run_until_parked();
     assert!(off(cx), "an old answer still counts");
+}
+
+/// Regression: the answer of a click can come before its event. The event then changes nothing,
+/// and the ring was lost.
+#[gpui::test]
+fn the_event_of_an_answer_that_came_first_still_rings_once(cx: &mut TestAppContext) {
+    let (dashboard, file, cx) = with_command("notify-answer-first", cx);
+    let green = in_review(&dashboard, ("passing", "mergeable", "a"), cx);
+    take(&dashboard, green, cx);
+
+    let red = in_review(&dashboard, ("failing", "mergeable", "a"), cx);
+    let answer = red.clone();
+    dashboard.update(cx, |dashboard, _| dashboard.data.merge_task(answer));
+    take(&dashboard, red.clone(), cx);
+    let event: Value = serde_json::from_str(&written(&file)).expect("one event");
+    assert_eq!(event["reason"], "Pull request #12: checks fail");
+
+    // The same event again tells nothing new; the next commit rings again.
+    take(&dashboard, red, cx);
+    let conflicts = in_review(&dashboard, ("passing", "conflicting", "b"), cx);
+    take(&dashboard, conflicts, cx);
+    let event: Value = serde_json::from_str(&written(&file)).expect("one event");
+    assert_eq!(event["reason"], "Pull request #12: conflicts");
 }

@@ -11,6 +11,7 @@ use std::sync::Arc;
 use gpui::{Entity, Subscription, TestAppContext};
 use natamux_client::DashboardEvent;
 use natamux_proto::agents::activity::TaskUsage;
+use natamux_proto::tasks::task::TaskState;
 use ui::prelude::*;
 
 use crate::app::dashboard::Dashboard;
@@ -75,6 +76,34 @@ fn the_feed_and_a_toast_tell_the_followers_without_a_notify(cx: &mut TestAppCont
     dashboard.update(cx, |dashboard, cx| dashboard.select(None, cx));
     cx.run_until_parked();
     assert_eq!((notified.get(), told.get()), (1, 3));
+}
+
+/// Regression: an answer of a click that came before its event was told to nobody, so the open
+/// task was not marked as seen in its new state.
+#[gpui::test]
+fn the_event_after_an_answer_marks_the_open_task_and_tells_once(cx: &mut TestAppContext) {
+    test_views::init(cx);
+    let source = Arc::new(Source::FakeDaemon);
+    let dashboard = cx.new(|cx| Dashboard::new(Ok(source), Default::default(), cx));
+    cx.run_until_parked();
+    dashboard.update(cx, |dashboard, cx| dashboard.open("T-0143", cx));
+    cx.run_until_parked();
+    let task = dashboard.read_with(cx, |dashboard, _| dashboard.data.task("T-0143").cloned());
+    let mut task = task.unwrap();
+    task.state = TaskState::Done;
+    let answer = task.clone();
+    dashboard.update(cx, |dashboard, _| dashboard.data.merge_task(answer));
+    let (_follower, _, told) = follower(&dashboard, cx);
+
+    // The first event tells them once, to draw the new mark; the second one tells nobody.
+    for _ in 0..2 {
+        let event = DashboardEvent::TaskChanged(Box::new(task.clone()));
+        dashboard.update(cx, |dashboard, cx| dashboard.take_event(event, cx));
+        cx.run_until_parked();
+        let seen = dashboard.read_with(cx, |dashboard, _| dashboard.view().seen.clone());
+        assert!(seen.contains(&("T-0143".to_owned(), TaskState::Done)));
+        assert_eq!(told.get(), 1);
+    }
 }
 
 fn rust_files(folder: &Path, out: &mut Vec<PathBuf>) {
