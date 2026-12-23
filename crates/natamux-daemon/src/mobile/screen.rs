@@ -139,6 +139,7 @@ pub(super) fn terminals(state: &AppState, task: &Task) -> Value {
                 "group": lane.state.map_or("idle", super::list::group),
                 "program": program,
                 "stop": stop,
+                "wait": lane.wait,
             })
         })
         .collect();

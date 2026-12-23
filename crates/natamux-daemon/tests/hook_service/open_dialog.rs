@@ -79,3 +79,30 @@ fn a_shell_no_stage_uses_tells_a_menu_from_a_typed_question() {
     assert_eq!(service.shell_state(&id, "2"), Some(TaskState::NeedsInput));
     assert!(!open(&fx, &service, &id, "2"));
 }
+
+// Regression: the phone offered a text typed for an older question as the answer of the next one,
+// as no question of an agent on no stage has an id.
+#[test]
+fn each_wait_of_a_shell_no_stage_uses_has_its_own_number() {
+    let fx = Fx::new();
+    let service = fx.service_with(mock(|_, _| None, |_, _| false), fx.options(false));
+    let id = fx.make("By hand").id;
+    fx.workspace(&id, Some("/tmp/by-hand-waits"));
+    let send = |name: &str, extra: Value| {
+        claude(&service, &id, &hook(name, extra), Some("2"));
+        service.shell_wait(&id, "2")
+    };
+    assert_eq!(service.shell_wait(&id, "2"), None);
+
+    let first = send("PermissionRequest", json!({}));
+    assert!(first.is_some());
+    // It tells the same menu.
+    let kind = json!({ "notification_type": "permission_prompt" });
+    assert_eq!(send("Notification", kind), first);
+    assert_eq!(send("UserPromptSubmit", json!({})), None);
+
+    let second = send("PermissionRequest", json!({}));
+    assert!(second.is_some());
+    assert_ne!(second, first);
+    assert_eq!(service.shell_wait(&id, "1"), None);
+}

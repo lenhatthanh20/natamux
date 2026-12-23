@@ -99,3 +99,12 @@ test("cuts: never on the alternate screen", () => {
     assert.equal(P.cuts(x), true);
   }
 });
+
+test("clean: keeps wait only when it is a number", () => {
+  const list = P.clean([
+    { ...agent("1", null, "needs-you"), wait: 7 },
+    { ...agent("2", "implement", "needs-you"), wait: null },
+    { ...agent("3", null), wait: "7" },
+  ]);
+  assert.deepEqual(list, [{ ...agent("1", null, "needs-you"), wait: 7 }, agent("2", "implement", "needs-you"), agent("3", null)]);
+});

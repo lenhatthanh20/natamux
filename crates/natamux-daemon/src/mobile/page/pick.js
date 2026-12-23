@@ -18,7 +18,9 @@ function clean(list) {
       // null: the Mac cannot tell what runs there (Windows); `cuts` then looks for an input area.
       ...(x.program === null && { program: null }),
       // The Mac can stop the turn that runs there (stop.js).
-      ...(x.stop === true && { stop: true }) }))
+      ...(x.stop === true && { stop: true }),
+      // Names the wait of an agent on no stage, whose question has no id (reply.js).
+      ...(typeof x.wait === "number" && { wait: x.wait }) }))
     .sort(byNum);
 }
 // Whether the question rules skip an input area of this terminal's screen (prompt.js): an agent runs there,

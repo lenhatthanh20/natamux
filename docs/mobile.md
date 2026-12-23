@@ -16,6 +16,8 @@ The task list sorts needs-you first, then newest created first (ties by id), as 
 
 `POST /tasks/:id/interrupt` with `{ terminal }` types one Esc into that terminal. It answers 409 and types nothing unless a Codex runs there, its lane is `running` and its last hook left a turn open. The state is read right before the key, as Esc would reject a dialog. A 200 says that the key was sent; the `Interrupt` hook of Codex ends the turn. `stop` of a terminal in `GET /tasks/:id` says whether the route would type now.
 
+`wait` of a terminal in `GET /tasks/:id` is a number while an agent on no stage of the current step waits for the user, else `null`; a plain shell has no `wait`. Each wait gets a new number. Such an agent writes no event, so its question has no id in `question`. The page compares the number, to tell a text typed for an older question, and never sends it. Two questions with no hook between them count as one wait.
+
 A failed row of `GET /tasks` carries `reason`, the first line of the last failure's reason (at most 200 characters), or `null` when that failure has none. The page shows it as `Failed: <reason>` in the error colour, two lines at most. A subtask under its parent has the same text as its `note`; one that waits for an answer has its question there. In a group of parallel stages, only the stages that failed or wait count.
 
 Alerts (Web Push), one switch per phone, off by default:
