@@ -64,6 +64,6 @@ async fn refuses_a_subtask_of_a_subtask_made_by_the_subtask_agent() {
     assert_eq!(
         answer["message"],
         "T-0003 is a subtask; a subtask cannot have subtasks. Its agent can ask the parent with \
-         natamux ask --to parent \"<question>\"."
+         natamux ask --to parent '<question>'."
     );
 }

@@ -148,6 +148,22 @@ fn refuses_while_a_task_it_depends_on_is_open_again() {
     assert!(f.launch_script(id, "1").contains("Add tests"));
 }
 
+/// Regression test: with a dependency that is never done again, nobody could send it back.
+#[test]
+fn sends_back_a_subtask_that_started_with_a_task_that_was_cancelled_later() {
+    let f = Fixture::new();
+    let (parent, first) = done_subtask(&f);
+    let second = done_child(&f, &parent, json!([first.id]));
+    back(&f, &first, "implement").unwrap();
+    let cancelled = json!({ "source": "human", "type": "task.cancelled" });
+    f.apply(&first.id, cancelled);
+
+    back(&f, &second, "implement").unwrap();
+
+    assert_eq!(f.task(&second.id).state, TaskState::Running);
+    assert!(f.launch_script(&second.id, "1").contains("Add tests"));
+}
+
 /// Regression test: the agent of a reopened Terminal 1 got the prompt, but its shell has a revoked
 /// agent token, so its `natamux done` was refused.
 #[test]

@@ -17,7 +17,7 @@ use crate::data_frame::data_frame;
 use crate::notice_delivery::Lines;
 use crate::notice_pieces::{
     asked_text, cancelled_by_parent, cut, cut_by_restart, failed_text, of_kind, owner_answers,
-    passed_on, text_of, waits_for_passed_on,
+    passed_on, summary_of, text_of, waits_for_passed_on,
 };
 use crate::subtasks_section::{pr_name, pr_note};
 
@@ -334,9 +334,7 @@ pub fn notice_text(task: &Task, events: &[StoredEvent]) -> String {
     let show = format!("Run natamux task show {id}.");
     match task.state {
         TaskState::Done => {
-            let summary = of_kind(events, "task.summarized")
-                .last()
-                .and_then(|stored| text_of(stored, "summary"))
+            let summary = summary_of(events)
                 .map(cut)
                 .filter(|summary| !summary.is_empty())
                 .map_or(String::new(), |summary| {

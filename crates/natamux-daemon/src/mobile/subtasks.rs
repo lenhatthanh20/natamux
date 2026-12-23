@@ -27,7 +27,7 @@ pub(super) struct Sub {
     stage: String,
     pr: Option<String>,
     summary: Option<String>,
-    depends_on: Vec<String>,
+    held_by: Vec<String>,
     /// That it waits for a free agent slot, when it does.
     slot_wait: Option<String>,
     questions: Vec<OpenQuestion>,
@@ -46,7 +46,7 @@ pub(super) fn sub_of(task: &Task) -> Option<Sub> {
             .is_some()
             .then(|| format!("{} {}", pr_name(task), state.unwrap_or("open"))),
         summary: task.summary.as_deref().and_then(first_line),
-        depends_on: task.depends_on.clone(),
+        held_by: task.held_by().cloned().collect(),
         slot_wait: waits_text(task, &[]),
         questions: task.open_questions().to_vec(),
     })
@@ -83,7 +83,7 @@ fn note(tasks: &TaskService, sub: &Sub) -> Option<String> {
         }
         TaskState::Ready | TaskState::Draft => {
             let waits: Vec<String> = sub
-                .depends_on
+                .held_by
                 .iter()
                 .filter_map(|id| waited_name(id, tasks.get_task(id).ok()?.state))
                 .collect();

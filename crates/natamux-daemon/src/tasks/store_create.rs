@@ -22,7 +22,7 @@ use crate::tasks::picked_steps::picked_steps;
 
 /// What the agent of a subtask can do instead of making a subtask of its own.
 const NESTING_NEXT: &str =
-    "Its agent can ask the parent with natamux ask --to parent \"<question>\".";
+    "Its agent can ask the parent with natamux ask --to parent '<question>'.";
 
 impl Store {
     /// The attachments are written before the task is published. A title that starts with an id,

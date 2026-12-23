@@ -134,7 +134,8 @@ How waiting works:
 - The stage of a waiting task stays `ready`. Its agent does not start.
 - When the last task it depends on is done, Natamux starts the stage.
 - Starting an agent by hand for a waiting task fails with a message such as `T-0006 waits for T-0004 to be done`.
-- A cancelled task is never done, so a task that depends on it keeps waiting. The app says so, such as **Waits for T-0004 (was cancelled)**. Change **Waits for tasks** in the task's edit form, or cancel that task too.
+- A task that started an agent stage when its dependency was done does not wait for it again. When you reopen or cancel that dependency later, the task goes on. A dependency that you add later holds the next stage.
+- A cancelled task is never done, so a task that depends on it and did not start yet keeps waiting. The app says so, such as **Waits for T-0004 (was cancelled)**. Change **Waits for tasks** in the task's edit form, or cancel that task too.
 - A dependency on a task that does not exist is rejected. A task that no longer exists is not waited for.
 - A dependency that would make a loop is rejected. A task cannot wait for itself.
 

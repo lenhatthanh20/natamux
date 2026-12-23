@@ -76,6 +76,16 @@ fn done_without_a_pull_request_and_without_a_summary() {
     );
 }
 
+/// Regression test: the line repeated the summary of the work that the parent refused.
+#[test]
+fn done_again_with_no_summary_does_not_repeat_the_one_before_the_send_back() {
+    let task = subtask("T-0512", TaskState::Done);
+    let old = on(3, "task.summarized", json!({ "summary": "Old." }));
+    let back = on(4, "stage.reopened", json!({ "by": "parent" }));
+    let text = notice_text(&task, &[old, back]);
+    assert_eq!(text, "Subtask T-0512 done. Run natamux task show T-0512.");
+}
+
 /// Regression test: the line was the plain "done", as for merged work.
 #[test]
 fn done_without_a_pull_request_names_the_branch_of_its_worktree() {

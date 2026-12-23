@@ -15,6 +15,7 @@ use natamux_core::tasks::task::validate_task;
 use natamux_proto::events::task_event::{StoredEvent, TaskEvent};
 use natamux_proto::stages::schema::Step;
 use natamux_proto::tasks::slot_wait::follow_slot_wait;
+use natamux_proto::tasks::started_with::follow_start;
 use natamux_proto::tasks::task::{EDITABLE_FIELDS, Task, TaskState};
 use natamux_store::event_log::LoggedEvent;
 use natamux_store::task_files::read_task_file;
@@ -369,6 +370,7 @@ impl Store {
             (moved.background_since, moved.background_result_at) =
                 background_after(&task, &event, applied.position.state);
             follow_slot_wait(&mut moved.slot_stages, &event.kind, &event.payload);
+            follow_start(&mut moved.started_with, &event.kind, &event.payload);
             if moved.state.is_finished() {
                 // The runner gives up the wait, so a task opened again does not wait.
                 moved.slot_stages.clear();

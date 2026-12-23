@@ -220,7 +220,7 @@ fn refuses_a_task_without_a_parent_and_a_question_of_the_wrong_length() {
     let parent = &setup.parent;
     assert_eq!(
         error,
-        format!("{parent} has no parent task. Ask the owner with natamux ask \"<question>\".")
+        format!("{parent} has no parent task. Ask the owner with natamux ask '<question>'.")
     );
     for wrong in ["   ".to_string(), "x".repeat(2001)] {
         let error = setup.ask(&wrong, false).unwrap_err();

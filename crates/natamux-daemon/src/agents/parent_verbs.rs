@@ -114,8 +114,16 @@ pub fn send_back(
     check_can_go_back(&task)?;
     check_open(&tasks.get_task(parent)?)?;
     tasks.with(|store| store.check_parent(parent).map(drop))?;
-    // The stage would wait for them and start later without the text.
-    let waiting = tasks.blockers(&task)?.waiting_on;
+    // The stage would wait for the held ones and start later without the text. One that is open
+    // again has no new work for it yet.
+    let held = tasks.blockers(&task)?.waiting_on;
+    let is_open = |id: &String| tasks.get_task(id).is_ok_and(|on| !on.state.is_finished());
+    let waiting: Vec<&str> = task
+        .depends_on
+        .iter()
+        .filter(|id| held.contains(id) || is_open(id))
+        .map(String::as_str)
+        .collect();
     if !waiting.is_empty() {
         let on = waiting.join(", ");
         let message = format!("{id} waits for {on} to be done. Send it back after that");

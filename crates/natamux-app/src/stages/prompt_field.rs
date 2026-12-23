@@ -21,7 +21,7 @@ use crate::components::settings_controls::changed_mark;
 use crate::text_view::text_box::TextBox;
 
 /// The fixed line under the prompt.
-const DONE_LINE: &str = "When you are done, run natamux done --summary \"<what you did, found and left, in 3 sentences>\", unless the steps above say not to.";
+const DONE_LINE: &str = "When you are done, run natamux done --summary '<what you did, found and left, in 3 sentences>', unless the steps above say not to.";
 
 const CUSTOM_NOTE: &str =
     "A prompt of your own gets no commit rule. Say whether the agent should commit.";

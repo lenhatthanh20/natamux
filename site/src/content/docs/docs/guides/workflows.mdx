@@ -135,7 +135,7 @@ The task's agent is Claude Code, so Context, Spec and Implement run in Terminal 
       "ownShell": true,
       "agent": "cursor",
       "endShell": true,
-      "prompt": "Task: {title}\nReview the changes of this task against {dir}/spec.md. Do not change code.\nWrite {dir}/review.md with a Findings section: each problem with its file and why, or \"None\". Keep the old rounds as revisions.\nWhen a problem must be fixed, run `natamux stage back $NATAMUX_TASK_ID --to implement --reason \"<the problems, one per line>\"` and stop. Do not run natamux done.\nWhen there are no findings, commit, push and open the pull request, then run `natamux done`."
+      "prompt": "Task: {title}\nReview the changes of this task against {dir}/spec.md. Do not change code.\nWrite {dir}/review.md with a Findings section: each problem with its file and why, or \"None\". Keep the old rounds as revisions.\nWhen a problem must be fixed, run `natamux stage back $NATAMUX_TASK_ID --to implement --reason '<the problems, one per line>'` and stop. Do not run natamux done.\nWhen there are no findings, commit, push and open the pull request, then run `natamux done`."
     },
     {
       "id": "ci-cd-watch",
@@ -176,7 +176,7 @@ An agent may send the task back from its stage any number of times, unless you s
 
 ### Solo: two rules in the prompts
 
-- After `natamux stage back`, the agent stops. It does not run `natamux done`. Natamux adds the line `When you are done, run natamux done --summary "<what you did, found and left, in 3 sentences>", unless the steps above say not to.` to every prompt, so the prompt must say when not to.
+- After `natamux stage back`, the agent stops. It does not run `natamux done`. Natamux adds the line `When you are done, run natamux done --summary '<what you did, found and left, in 3 sentences>', unless the steps above say not to.` to every prompt, so the prompt must say when not to.
 - A person makes the release tag. The CI stage merges the pull request, but its prompt tells the agent to stop at a release and never create a tag.
 
 </TabItem>

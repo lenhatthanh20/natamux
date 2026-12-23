@@ -11,10 +11,26 @@ use crate::format::{format_task, table};
 /// The longest summary in the table, in characters.
 const SUMMARY_CHARS: usize = 80;
 
-/// A subtask and the ids of its questions to the parent that have no answer.
+/// A subtask and its questions to the parent that have no answer.
 struct Subtask {
     task: Task,
-    questions: Vec<String>,
+    questions: Vec<Question>,
+}
+
+struct Question {
+    id: String,
+    /// The parent passed it on (`reply --to-owner`), so it is not the parent's to answer.
+    with_user: bool,
+}
+
+impl Subtask {
+    fn question_ids(&self, with_user: bool) -> Vec<&str> {
+        self.questions
+            .iter()
+            .filter(|question| question.with_user == with_user)
+            .map(|question| question.id.as_str())
+            .collect()
+    }
 }
 
 /// Reads the event log of each open subtask only: a finished one waits for no answer.
@@ -39,19 +55,27 @@ async fn subtasks_of<T: Transport>(
 async fn open_questions<T: Transport>(
     task_id: &str,
     client: &DaemonClient<T>,
-) -> Result<Vec<String>, String> {
-    let events = client.list_events(task_id).await?;
-    let ids = |kind: &str| -> Vec<String> {
-        events
-            .iter()
-            .filter(|stored| stored.event.kind == kind)
-            .filter_map(|stored| stored.event.payload.get("id")?.as_str())
-            .map(String::from)
-            .collect()
-    };
-    let answered = ids("question.answered");
-    let mut open = ids("question.asked");
-    open.retain(|id| !answered.contains(id));
+) -> Result<Vec<Question>, String> {
+    let mut open: Vec<Question> = Vec::new();
+    for stored in client.list_events(task_id).await? {
+        let text = |key: &str| stored.event.payload.get(key).and_then(Value::as_str);
+        let Some(id) = text("id") else {
+            continue;
+        };
+        match stored.event.kind.as_str() {
+            "question.asked" => open.push(Question {
+                id: id.into(),
+                with_user: false,
+            }),
+            "question.answered" => open.retain(|question| question.id != id),
+            "question.escalated" if text("reason") == Some("parent") => {
+                for question in open.iter_mut().filter(|question| question.id == id) {
+                    question.with_user = true;
+                }
+            }
+            _ => {}
+        }
+    }
     Ok(open)
 }
 
@@ -71,10 +95,22 @@ fn format_subtasks(subtasks: &[Subtask]) -> String {
         .iter()
         .map(|subtask| {
             let task = &subtask.task;
-            let asks = if subtask.questions.is_empty() {
+            let asks: Vec<String> = subtask
+                .questions
+                .iter()
+                .map(|question| {
+                    let mark = if question.with_user {
+                        " (with the user)"
+                    } else {
+                        ""
+                    };
+                    format!("{}{mark}", question.id)
+                })
+                .collect();
+            let asks = if asks.is_empty() {
                 "-".into()
             } else {
-                subtask.questions.join(", ")
+                asks.join(", ")
             };
             vec![
                 task.id.clone(),
@@ -88,7 +124,8 @@ fn format_subtasks(subtasks: &[Subtask]) -> String {
     table(&["ID", "STATE", "STAGE", "ASKS", "SUMMARY"], &rows)
 }
 
-/// `task list --parent <id>`. JSON gives the tasks with their `openQuestions`.
+/// `task list --parent <id>`. JSON gives the tasks with their `openQuestions`, and apart from them
+/// the `questionsWithUser`.
 pub(crate) async fn list_subtasks<T: Transport>(
     parent_id: &str,
     state: Option<&str>,
@@ -99,7 +136,8 @@ pub(crate) async fn list_subtasks<T: Transport>(
     let mut data = Vec::new();
     for subtask in &subtasks {
         let mut value = serde_json::to_value(&subtask.task).map_err(|error| error.to_string())?;
-        value["openQuestions"] = json!(subtask.questions);
+        value["openQuestions"] = json!(subtask.question_ids(false));
+        value["questionsWithUser"] = json!(subtask.question_ids(true));
         data.push(value);
     }
     output(cx.io, json, &Value::Array(data), || {

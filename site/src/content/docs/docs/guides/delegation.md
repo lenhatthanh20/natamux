@@ -14,7 +14,7 @@ The parent's agent does all of this with `natamux` commands in its terminal. You
 The parent's agent runs, once per subtask:
 
 ```sh
-natamux task create "<title>" --parent <own id> --start --stages context,implement,agent-review
+natamux task create '<title>' --parent <own id> --start --stages context,implement,agent-review
 ```
 
 - `--start` makes the subtask's workspace and starts its agent at once. Add `--agent <name>` for another agent than the parent's.
@@ -53,6 +53,7 @@ When a subtask is done, fails, is cancelled or waits for you, Natamux types one 
 | Failed | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513, or cancel it with natamux task cancel T-0513.` |
 | Cancelled | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | Cancelled, and another subtask depends on it | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will not start: cancel it and create it again without T-0514.` |
+| Cancelled, and another subtask that depends on it started already | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 already started and goes on with the commits it has of T-0514.` |
 | Waits for you: a question | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | Waits for you: checks failed twice | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
 | Waits for you: no agent | `Subtask T-0517 waits for the owner at Spec: The setup script failed with exit code 1, so no agent started. Fix it in Terminal 1, then resume the stage.` |
@@ -119,9 +120,10 @@ natamux task back T-0512 'Add tests.' --to implement      # done, but something 
 - `natamux task back` sends a done subtask back to one of its agent stages. That stage and the ones after it run again in the same worktree and branch. The agent gets the text as a message from the parent, and the parent gets a notice when the subtask is done again.
 - A send back is refused for a subtask that is not done, after its pull request is merged, and when its workspace is removed: the parent makes a new subtask then. It is also refused while a task it depends on is not done, such as one that was just sent back. The subtask needs a free place among the open ones. When the project sets `agents.maxSendBacks`, it also limits how often a parent sends one subtask back since you last stepped in.
 - A send back closes the terminals of the subtask's stages, also an agent that you reopened there. The stages start in new terminals. Your other terminals stay open.
-- A subtask that depends on the one sent back, and started already, does not get the new commits by itself.
+- When the subtask is done again, the parent's agent merges its branch again. When the stage of the parent leaves its changes uncommitted, a second `git merge --squash` fails on the files of the first one. The agent then runs `git diff --binary <commit it took first> <branch> | git apply` in the top folder of its worktree. It never needs to stash or discard work.
+- A subtask that depends on the one sent back waits for it only when it did not start yet. One that started already goes on, and does not get the new commits by itself.
 - Cancelling the parent does not stop its subtasks. The **Cancel task** confirm names the open ones. Cancel each one that must stop.
-- A cancelled subtask is never done, so a task that [depends on it](/docs/concepts/tasks/#dependencies) never starts. `natamux task cancel` names those tasks. Cancel them too, and create them again without the dependency.
+- A cancelled subtask is never done, so a task that [depends on it](/docs/concepts/tasks/#dependencies) and did not start yet never starts. `natamux task cancel` names those tasks. Cancel them too, and create them again without the dependency. A task that started already goes on with the commits it has: do not cancel it for this. An agent hears only of its own subtasks.
 - An agent can do this only with its direct subtasks, never delete them. Each action is in the activity list of the subtask, with who did it.
 - In Strict mode, the agent needs the grants `subtask.tell`, `subtask.cancel`, `subtask.back` and `subtask.start`.
 
@@ -130,7 +132,7 @@ natamux task back T-0512 'Add tests.' --to implement      # done, but something 
 A subtask's agent asks its parent instead of you. Each of its prompts tells it to ask only with `natamux ask`, as the parent cannot answer a question in plain text or in a dialog.
 
 ```sh
-natamux ask --to parent "Keep the old flag?"
+natamux ask --to parent 'Keep the old flag?'
 ```
 
 The command prints the question id, such as `T-0512/q3`, and why the parent does not get the question at once, if so. The parent gets this line:
@@ -174,7 +176,7 @@ Your answer goes to the subtask, and the parent's agent is told what you answere
 A subtask's agent reports its stage with a short summary of what it did, found and left:
 
 ```sh
-natamux done --summary "Added the retry flag. Docs left for the parent."
+natamux done --summary 'Added the retry flag. Docs left for the parent.'
 ```
 
 The summary is cut at 600 characters. It shows in:
@@ -182,7 +184,7 @@ The summary is cut at 600 characters. It shows in:
 - the task details, under **Summary**;
 - `natamux task show`;
 - the phone page;
-- the parent's notice line (cut to 200 characters);
+- the parent's notice line (cut to 200 characters). After a send back by the parent, only a summary of the new round;
 - the parent's `## Subtasks` section of `context.md`.
 
 ## The parent's Subtasks section
@@ -215,6 +217,8 @@ ID      STATE    STAGE      ASKS       SUMMARY
 T-0512  done     implement  -          Added the retry flag. Docs left for the parent.
 T-0513  running  implement  T-0513/q2  -
 ```
+
+A question marked `(with the user)`, such as `T-0513/q2 (with the user)`, is one that the parent's agent passed on to you: it waits for your answer.
 
 `natamux task show T-0500` prints the same table under **Subtasks:**. Run it once when needed, not in a loop: notices still come by themselves.
 
@@ -257,11 +261,11 @@ natamux task create "Client" --parent T-0500 --start --stages context,implement,
 natamux task create "Docs" --parent T-0500 --start --stages context,implement,agent-review
 
 # The client subtask asks, the parent answers.
-natamux ask --to parent "Which API should the client use?"   # in T-0502
+natamux ask --to parent 'Which API should the client use?'   # in T-0502
 natamux reply T-0502/q1 'Use the REST API.'                  # in T-0500
 
 # Each subtask reports its stage with a summary.
-natamux done --summary "Client uses the REST API. Tests added."   # in T-0502
+natamux done --summary 'Client uses the REST API. Tests added.'   # in T-0502
 
 # No pull request: for each subtask, the parent commits what is left, then merges its branch.
 natamux task show T-0502                                          # in T-0500: branch, workspace

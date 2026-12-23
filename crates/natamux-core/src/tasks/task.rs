@@ -232,6 +232,10 @@ fn tail_fields(
         "slotStages",
         get("slotStages").and_then(|v| stage_list(Some(v))),
     );
+    put(
+        "startedWith",
+        get("startedWith").and_then(|v| quietly(|quiet| task_ids(v, &[], quiet))),
+    );
     for key in ["createdAt", "updatedAt"] {
         put(
             key,

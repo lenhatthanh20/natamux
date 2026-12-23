@@ -80,7 +80,7 @@ impl std::fmt::Display for QuestionError {
         match self {
             QuestionError::NoParent(id) => write!(
                 f,
-                "{id} has no parent task. Ask the owner with natamux ask \"<question>\"."
+                "{id} has no parent task. Ask the owner with natamux ask '<question>'."
             ),
             QuestionError::NoQuestion { question, parent } => {
                 write!(f, "No question {question} for {parent}")

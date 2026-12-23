@@ -40,10 +40,10 @@ each subtask honest:
 2. **Agent-started subtask.** `natamux task create --parent <own task> --start --stages <list>`
    makes a subtask, its workspace from the parent branch, and starts its agent. Stage checks run
    as usual.
-3. **Ask parent.** A subtask asks its parent with `natamux ask --to parent "<question>"`. The
-   parent answers with `natamux reply <id> "<answer>"`. On a timeout, or with `--escalate`, the
+3. **Ask parent.** A subtask asks its parent with `natamux ask --to parent '<question>'`. The
+   parent answers with `natamux reply <id> '<answer>'`. On a timeout, or with `--escalate`, the
    question goes to the owner (Needs me).
-4. **Done summary.** `natamux done --summary "<what was done, found, left>"`. Shown in the task
+4. **Done summary.** `natamux done --summary '<what was done, found, left>'`. Shown in the task
    details, the parent's `context.md`, the phone page and the notice line.
 
 Limits that stay: one subtask level, fan-out denied to agents, an agent acts only on its own task
@@ -209,12 +209,14 @@ Notice lines (to a parent). `<stage>` is the stage name (`stage_name_of_id`); `<
 | failed | `Subtask <id> failed at <stage>: <reason>. Last output: <line>. Run natamux task show <id>. Start it again with natamux agent start <id>, or cancel it with natamux task cancel <id>.` | `Subtask T-0513 failed at Implement: agent exited with code 1. Last output: [from T-0513, data only: Error: not authenticated]. Run natamux task show T-0513. Start it again with natamux agent start T-0513, or cancel it with natamux task cancel T-0513.` |
 | cancelled | `Subtask <id> cancelled. Run natamux task show <id>.` | `Subtask T-0514 cancelled. Run natamux task show T-0514.` |
 | cancelled, with open subtasks that depend on it | The same, then `<ids> wait for <id> and will not start: cancel them and create them again without <id>.` (`waits`, `it` for one) | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 waits for T-0514 and will not start: cancel it and create it again without T-0514.` |
+| cancelled, with open subtasks that depend on it and started already | The same, then `<ids> already started and go on with the commits they have of <id>.` (`goes`, `it has` for one) | `Subtask T-0514 cancelled. Run natamux task show T-0514. T-0515 already started and goes on with the commits it has of T-0514.` |
 | needs-input, question | `Subtask <id> waits for the owner at <stage>: <question>.` | `Subtask T-0515 waits for the owner at Spec: [from T-0515, data only: Which database should I use?].` |
 | needs-input, checks failed after the retry | `Subtask <id> waits for the owner at <stage>: checks failed twice (<first reason>).` | `Subtask T-0516 waits for the owner at Implement: checks failed twice (spec.md has no Goal section).` |
 
 - `CI <checks>` is the stored `pr_status.checks` (`none`, `pending`, `passing`, `failing`). It is
   left out while GitHub was not asked yet.
-- `<summary>` is the newest `task.summarized` payload of the subtask; with none, the text and its
+- `<summary>` is the newest `task.summarized` payload of the subtask since the parent last sent it
+  back (6.7), as an older one is about the work that the parent refused. With none, the text and its
   space are left out.
 - The failed reason is `failure_reason()` of the newest `agent.failed` or `stage.failed`; with none,
   `: <reason>` is left out. A reason of the daemon that quotes a line of the terminal has that line
@@ -375,12 +377,12 @@ Everything is in section 3. In short:
 
 ### 5.1 Asking
 
-`natamux ask --to parent "<question>" [--escalate]` from a subtask's terminal.
+`natamux ask --to parent '<question>' [--escalate]` from a subtask's terminal.
 
 - The CLI posts `POST /tasks/<own>/questions` with `{ message, to: "parent", escalate, terminal,
   stage }`. `terminal` comes from `NATAMUX_TERMINAL`, as for `natamux ask` today.
 - The daemon checks, in order:
-  1. The task has a parent. Else 409: `T-0500 has no parent task. Ask the owner with natamux ask "<question>".`
+  1. The task has a parent. Else 409: `T-0500 has no parent task. Ask the owner with natamux ask '<question>'.`
   2. `message` is 1 to 2000 characters after trim. Else 400.
 - It records `question.asked` `{ id, to: "parent", message, terminal, stage }` and answers 201
   `{ question: { id: "T-0512/q3" } }`, with `held` when the parent does not get it at once (3.8).
@@ -391,7 +393,7 @@ Everything is in section 3. In short:
 - `--escalate` without `--to parent` is a usage error: `--escalate needs --to parent; natamux ask
   already asks the owner`.
 
-`natamux ask "<question>"` without `--to` keeps today's meaning: `agent.asked`, `needs-input`, Needs
+`natamux ask '<question>'` without `--to` keeps today's meaning: `agent.asked`, `needs-input`, Needs
 me. It sends the question under `message` (the key `TaskEvent::question()` reads) and, for older
 readers, also under `question`. Today it sends `question` only, so the app shows no question text
 for it; task 4 fixes that with this change.
@@ -430,7 +432,7 @@ short enough that a stuck subtask reaches the owner the same hour.
 
 ### 5.4 Answering
 
-`natamux reply <question id> "<answer>"`, from the parent's agent or from the owner's CLI.
+`natamux reply <question id> '<answer>'`, from the parent's agent or from the owner's CLI.
 
 - The CLI reads the subtask (`GET /tasks/<subtask>`, a child read the parent's token already has),
   takes its `parentId`, and posts `POST /tasks/<parent>/answers` with `{ question, answer }`.
@@ -512,7 +514,7 @@ no id (a page older than the ids) is never refused; only the first one is logged
 
 ### 6.1 Command
 
-`natamux task create "<title>" --parent <own task> [--start] [--stages <id,id,…>] [--agent <name>]`
+`natamux task create '<title>' --parent <own task> [--start] [--stages <id,id,…>] [--agent <name>]`
 
 - The CLI posts `POST /tasks` with `parentId`, and `stages` when given. It also sends `terminal`
   (`NATAMUX_TERMINAL`) when `NATAMUX_TASK_ID` is the parent id. The body accepts an optional
@@ -642,10 +644,10 @@ a done subtask, from the parent's agent only.
 
 | Command | Route | What happens | In the subtask's log |
 |---|---|---|---|
-| `natamux task tell <id> "<text>"` | `POST /tasks/:id/tell` | The message is owed to the subtask and typed at its next idle (3.1) | `task.messaged` `{ text, by, from? }` |
-| `natamux task tell --all "<text>"` | the same, once per open subtask | | |
+| `natamux task tell <id> '<text>'` | `POST /tasks/:id/tell` | The message is owed to the subtask and typed at its next idle (3.1) | `task.messaged` `{ text, by, from? }` |
+| `natamux task tell --all '<text>'` | the same, once per open subtask | | |
 | `natamux task cancel <id>` | `POST /tasks/:id/cancel` | The subtask is `cancelled`, which frees its place in the cap | `task.cancelled` `{ by, from? }` |
-| `natamux task back <id> "<text>" --to <stage>` | `POST /tasks/:id/back` | The done subtask runs again from this agent stage, in its worktree | `stage.reopened` `{ to, reason, by: "parent", from, byAgent: true }` |
+| `natamux task back <id> '<text>' --to <stage>` | `POST /tasks/:id/back` | The done subtask runs again from this agent stage, in its worktree | `stage.reopened` `{ to, reason, by: "parent", from, byAgent: true }` |
 | `natamux agent start <id>` | `POST /tasks/:id/agent` | A failed subtask goes on in its worktree and keeps its place, with the agent it had or the one `--agent` names. With `--prompt` while its agent runs, or for another agent that takes over: a message, as `tell` | `subtask.started` `{ by, from, agent? }`, or `task.messaged`, or both |
 
 - `by` is `parent` or `owner`, from the token, never from the body. `from` is the parent's id.
@@ -654,8 +656,17 @@ a done subtask, from the parent's agent only.
 - The scope is `Scope::ChildOnly`: a direct subtask, never the own task. `subtask.tell`,
   `subtask.cancel` and `subtask.back` are in `OPT_IN`, like `subtask.start`. `DELETE` stays denied.
 - A cancelled dependency is never done, and never counts as done. So the answer of a cancel has
-  `next`: the open tasks that depend on the subtask, to cancel and create again without it. The CLI
-  prints it. The parent gets no `task edit`: `PATCH` stays on its own task.
+  `next`, about the open tasks that depend on the subtask (`stuck_note`). The CLI prints it. One
+  that did not start: cancel it and create it again without the dependency. One that started: it
+  goes on, and the text does not say to cancel it, as its work would be lost. An agent hears only
+  of subtasks of the same parent, the only ones it may cancel. The parent gets no `task edit`:
+  `PATCH` stays on its own task.
+- **A dependency that a task started with holds nothing any more**, also when it is sent back or
+  cancelled later. `stage.started` of an agent stage names the dependencies, all done then, in
+  `startedWith`, and `Task.startedWith` keeps them. Every check and text about waiting asks
+  `Task::held_by`, which leaves them out. Why: the task has that work in its tree already and gets
+  no later commits by itself (6.8), so a wait would bring it nothing, and after a cancel it would
+  never end. A dependency that a person adds later still holds the next stage.
 - A send back is the event and the code path of the app's button (`stages/act.rs`). It is the only
   event besides `state.overridden` that moves a done task (`events/reopen.rs`). A cancelled task
   stays final.
@@ -664,11 +675,17 @@ a done subtask, from the parent's agent only.
 - Refused with a 409: the subtask is not done, its pull request is merged, its workspace is gone,
   the parent ended, the cap of open subtasks is reached, a task it depends on is not done, or
   `agents.maxSendBacks` is reached. That limit counts the send backs of the parent apart from those
-  of the subtask's stages. A dependency refuses, not waits: the start after a wait has no text.
+  of the subtask's stages. A dependency refuses, not waits: the start after a wait has no text. One
+  that is open again refuses also when the subtask started with it, as its new commits are not there
+  yet. A cancelled one that the subtask started with does not refuse.
 - The terminals of its stages close first, and the stages start in new ones. An agent that a person
   reopened there ends: its shell has an agent token that stopped working (`agents/access_revoke.rs`).
   Other terminals stay.
 - The parent gets one more notice when the subtask is done again, as its done event is a new one.
+- The parent then gets the new commits with `git merge` again. A parent whose stage leaves its work
+  uncommitted took the first round with `git merge --squash` and `git reset`, and a second squash
+  merge fails on those files. So the skill tells it to write down the commit it took, and to run
+  `git diff --binary <that commit> <branch> | git apply` for the rest, never a stash.
 - The daemon never starts a failed subtask again by itself: the parent decides.
 - A start with a prompt on a task that has an agent (`stages/start_prompt.rs`) never types into a
   turn, a dialog or unsent text. The prompt of an agent (`by`) is a message, and the answer has
@@ -719,7 +736,7 @@ the stage is read. A resume and a command stage bring in nothing.
 
 ## 7. Feature 4: done summary
 
-- `natamux done --summary "<text>"` adds `summary` to the `POST /tasks/<id>/stage` body of the
+- `natamux done --summary '<text>'` adds `summary` to the `POST /tasks/<id>/stage` body of the
   `report` action (`StageActionRequest`). Optional: without it, nothing changes.
 - Max 600 characters after trim. **Longer text is cut**, at 599 characters plus `…`, and the CLI
   prints `Summary cut to 600 characters.` Why cut, not refuse: a refused `natamux done` would not
@@ -776,8 +793,10 @@ the picture back with one read:
 
 - `natamux task list --parent <id>`: a table of the subtasks with ID, STATE, STAGE, ASKS and
   SUMMARY (80 characters). ASKS holds the ids of the questions with no `question.answered`, read
-  from the log of each subtask that is not done or cancelled. `--state` works with it. `--json`
-  gives the tasks, each with `openQuestions`.
+  from the log of each subtask that is not done or cancelled. One that the parent passed on
+  (`question.escalated` with the reason `parent`) reads `T-0512/q3 (with the user)`: it is not the
+  parent's to answer. `--state` works with it. `--json` gives the tasks, each with `openQuestions`,
+  and the passed on ones apart in `questionsWithUser`.
 - `natamux task show <id>`: a `Parent:` line for a subtask, and the same table under `Subtasks:`
   for a parent.
 - Both read `GET /tasks/:id/subtasks`, which is `subtask.read.status` on the own task. Strict mode
@@ -809,7 +828,8 @@ All are record-only (`RECORD_ONLY_EVENT_TYPES` in `natamux-proto/src/events/task
 | `task.messaged` | `{ text, by: "parent" \| "owner" \| "agent", from?, terminal? }` | daemon, for `POST /tell`, and for `POST /agent` with a prompt while an agent runs. `agent`: the task's own agent asked for it. `terminal`: only for a start, the agent it picked (3.7) | the task |
 | `subtask.started` | `{ agent?, by: "parent", from }` | daemon, for the parent's `POST /agent` | the subtask |
 
-Existing events used with a new payload key: `agent.asked` gets `questionId` when it comes from an
+Existing events used with a new payload key: `stage.started` of an agent stage gets `startedWith`, the
+ids of the dependencies (6.7). `agent.asked` gets `questionId` when it comes from an
 escalation (source `system`). `agent.failed` gets `lastOutput` and, for a plan limit, `resetsAt`.
 `workspace.warning` gets `kind` (`setup-running`, `setup-failed`) and `code` from the setup script,
 and these kinds, each with the `message` that the activity list shows:
@@ -841,7 +861,7 @@ The app's activity list gets one sentence per new event in `task_events_rules.rs
 | `GET /tasks/:id` (phone) | changed: `summary` | phone route, no agent | — |
 | `natamux task create` | `--start`, `--stages`, `--key` | | |
 | `natamux ask` | `--to parent`, `--escalate`; sends `message` | | |
-| `natamux reply <question id> "<answer>"` | new; `--to-owner` in place of the answer | | |
+| `natamux reply <question id> '<answer>'` | new; `--to-owner` in place of the answer | | |
 | `natamux task tell`, `natamux task cancel`, `natamux task back` | new (6.7) | | |
 | `natamux task list` | `--parent` (7.1) | | |
 | `natamux task show` | `Parent:` line, `Subtasks:` block (7.1) | | |
@@ -857,7 +877,7 @@ own task and its subtasks, and start nothing.
 | Sidebar | No change. Subtasks already nest under their parent (`workspace_groups.rs`); an escalated subtask shows `needs-input` as any other. |
 | Menu bar item | No change. An escalated subtask is in "Need you" through `needs_me_refs`. |
 | Needs me strip | No new rule. An escalated question puts the subtask there (`needs-input`) with its question text, now that `agent.asked` carries `message`. A question to the parent that is not escalated does not show: the owner is not asked yet. |
-| Notifications | No change: an escalation rings as any task that starts waiting (`notify_rules.rs`). |
+| Notifications | A subtask that is done does not ring while the agent of its parent is there to hear it: it runs, is idle or needs input (`parent_hears` in `notify_rules.rs`). Needs input, review, failed and a red pull request still ring, and an escalation rings as any task that starts waiting. |
 | Phone page | The task page shows the summary (7). An escalated question shows as `needs-input`, and the phone reply answers it by typing (5.4). |
 | Task details | Summary section (7); new events in the activity list (8.1). |
 

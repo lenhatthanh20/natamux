@@ -96,7 +96,7 @@ impl WorkReport {
 impl StageRun {
     /// The agent may not start before the tasks it depends on are done, nor a new stage before
     /// the open subtasks, whose work it goes on with. The stage stays ready and starts when they
-    /// are.
+    /// are. A dependency that the task started with holds no later stage (`Task::held_by`).
     pub(super) fn held_by_tasks(
         &self,
         task: &Task,
