@@ -7,7 +7,7 @@ pub mod agents {
     pub mod access_revoke;
     mod agent_exit;
     pub mod agent_gone;
-    mod claude_settings;
+    pub(crate) mod claude_settings;
     mod codex_turns;
     pub mod custom_agents;
     pub mod errors;
