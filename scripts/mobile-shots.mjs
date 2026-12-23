@@ -2044,14 +2044,17 @@ await inState("list", {}, async (page) => {
   await settle(page, 1200); // Send is ready again
   await page.fill("#reply", "move me");
   detailQuestion = "q1";
-  terms = () => [tm("1", "implement", "needs-you")]; // it closed; the terminal now on screen waits too
+  // It closed; the terminal now on screen waits too. Terminal 3 stays open: with a single terminal the page
+  // uses the state of the task, which is Working after the reply above, and no question would hold the text.
+  terms = () => [tm("1", "implement", "needs-you"), tm("3", null)];
   const closed = await holds("Terminal 2 closed on the Mac.");
+  const meta = await page.evaluate(() => document.querySelector("#t-meta").textContent);
   replies.length = 0;
   await page.click("#hold-go");
   await emptied();
   check("-", "Send to <terminal> after a close sends with one tap, also when that terminal asks",
-    closed.hold === "Terminal 2 closed on the Mac." && replies.length === 1 && replies[0].text === "move me"
-    && replies[0].terminal === "1", JSON.stringify({ closed, replies }));
+    closed.hold === "Terminal 2 closed on the Mac." && /Waiting/.test(meta) && replies.length === 1
+    && replies[0].text === "move me" && replies[0].terminal === "1", JSON.stringify({ closed, meta, replies }));
 });
 detailQuestion = null;
 
