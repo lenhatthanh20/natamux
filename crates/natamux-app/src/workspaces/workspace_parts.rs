@@ -30,7 +30,7 @@ use crate::workspaces::{new_workspace_dialog, remove_workspace_dialog};
 
 /// The panes stop drawing: a focus left in one of their terminals sends every key to the window's
 /// root node, above the app's handlers, so Cmd+K and the rest do nothing. The root view takes it.
-fn leave_undrawn_terminal(window: &mut Window, cx: &App) {
+fn leave_undrawn_terminal(window: &mut Window, cx: &mut App) {
     let focused = TerminalCache::claimed(Owner::Workspace, cx)
         .iter()
         .filter_map(|key| TerminalCache::cached(key, cx))
