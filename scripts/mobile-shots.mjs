@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { CHANGE_FILES, changesChecks, changesRoute } from "./mobile-shots-changes.mjs";
 import { NEW_FILES, newTaskChecks, newTaskRoute, withMade } from "./mobile-shots-newtask.mjs";
+import { PUSH_FILES, pushChecks, pushRoute } from "./mobile-shots-push.mjs";
 import { QUESTION_FILES, questionChecks, questionRoute } from "./mobile-shots-questions.mjs";
 import { STOP_FILES, stopChecks, stopRoute } from "./mobile-shots-stop.mjs";
 import { themeChecks } from "./mobile-shots-theme.mjs";
@@ -21,7 +22,7 @@ const { chromium } = createRequire(path.join(process.env.PLAYWRIGHT_DIR || root,
 
 /* ---------- fixture server: the page files, and fixture answers for the mobile routes ---------- */
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; "
-  + "manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+  + "worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const FILES = {
   "/": ["index.html", "text/html; charset=utf-8"], "/app.css": ["app.css", "text/css; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"], "/term.js": ["term.js", "text/javascript; charset=utf-8"],
@@ -38,7 +39,7 @@ const FILES = {
   "/icon.png": ["icon.png", "image/png"],
   ...Object.fromEntries(["Regular", "Bold", "Italic", "BoldItalic"].map((face) => [`/lilex-${face.toLowerCase()}.ttf`,
     [`../../../../natamux-app/assets/fonts/lilex/Lilex-${face}.ttf`, "font/ttf"]])),
-  ...NEW_FILES, ...QUESTION_FILES, ...CHANGE_FILES, ...STOP_FILES,
+  ...NEW_FILES, ...QUESTION_FILES, ...CHANGE_FILES, ...STOP_FILES, ...PUSH_FILES,
 };
 const SCREENS = { "T-0412": "claude-menu", "T-0431": "claude-cursor", "T-0388": "yn" };
 const XSS = "<img src=x onerror=alert(1)>";
@@ -165,6 +166,7 @@ const server = http.createServer(async (req, res) => {
     return json(200, { ok: true });
   }
   if (changesRoute(req, parts, { json })) return;
+  if (await pushRoute(req, parts, { json, readBody })) return;
   if (await stopRoute(req, parts, { json, readBody })) return;
   if (await questionRoute(req, parts, { json, readBody })) return;
   if (await newTaskRoute(req, url, parts, { json, readBody, fixture })) return;
@@ -504,7 +506,7 @@ await withPage({}, async (page) => {
   }));
   await settle(page, 300);
   check(24, "title, file name and summary show as text, no element made", title === XSS && name === XSS && m.fname === XSS
-    && m.imgs === 0 && m.scripts === 20 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
+    && m.imgs === 0 && m.scripts === 21 && m.doc.includes("<script>alert(1)</script>") && dialogs === 0
     && m.summary === "<b>x</b> done." && m.bolds === 0,
   JSON.stringify({ title, name, ...m, dialogs }));
 });
@@ -2478,6 +2480,7 @@ terms = null; termScreens = {};
 
 await newTaskChecks({ inState, check, settle, OUT });
 await themeChecks({ inState, check, settle, OUT, setPatch: (f) => { patchList = f; } });
+await pushChecks({ inState, check, settle, OUT });
 await questionChecks({ inState, check, settle, OUT, setPatch: (f) => { patchList = f; } });
 await changesChecks({ inState, check, settle, OUT });
 await stopChecks({ inState, check, settle, OUT, setTerminals: (f, screens) => { terms = f; termScreens = screens; } });

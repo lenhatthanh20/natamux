@@ -2955,6 +2955,7 @@ dependencies = [
  "natamux-stages",
  "natamux-store",
  "natamux-syntax",
+ "ring",
  "serde",
  "serde_json",
  "sha2",

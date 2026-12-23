@@ -94,11 +94,15 @@ pub mod mobile {
     mod new_task;
     mod page_files;
     pub mod pairing;
+    mod push;
+    mod push_send;
+    mod push_sign;
     pub mod routes;
     mod screen;
     pub mod settings;
     mod stop;
     mod subtasks;
+    mod waits;
 }
 pub mod projects {
     pub mod errors;
@@ -183,6 +187,7 @@ pub mod start_privacy;
 pub mod tasks {
     pub mod errors;
     pub mod helpers;
+    pub(crate) mod model_note;
     mod picked_steps;
     pub mod purge;
     pub mod records;

@@ -126,7 +126,8 @@ The saved setting stays on, but the listener does not start again while Strict i
 | Read the last 300 lines of any open terminal of the task, with its colours and text styles | Open or close terminals, type keys |
 | Reply: text of 1 to 4000 characters, sent to the agent in the terminal on screen (refused when only a shell runs there) | Use git, GitHub or settings |
 | [Stop](#stop-the-agent) the turn of a working Codex | Stop another agent, or a command in a shell |
-| Pick a theme (System, Light or Dark) and sign out | Get push notifications. The computer can [run a command of yours](/docs/guides/dashboard/#run-your-own-command) that sends one |
+| Get [an alert](#alerts-on-the-phone) when a task has waited a few minutes | Name the task in the alert. The computer can [run a command of yours](/docs/guides/dashboard/#run-your-own-command) that does |
+| Pick a theme (System, Light or Dark) and sign out | |
 
 <PhoneShots
   shots={[
@@ -218,11 +219,29 @@ When a stage with a manual gate ends, the task waits for you to approve it. The 
 
 Only a stage that waits at its gate can be approved on the phone. **Approve anyway** on a stopped or questioning agent, **Skip** and **Start** stay on the computer.
 
+### Alerts on the phone
+
+The page can alert you while it is closed: **A task needs you**. It is **off by default**, and each phone has its own switch.
+
+1. On an iPhone, [add the page to the home screen](#add-to-the-home-screen) first and open it from there. Safari gives alerts only to such a page.
+2. Open **This phone** and turn on **Alert me when a task waits**. Allow the notifications when the phone asks.
+
+- The computer sends one alert when a task has waited for you for 3 minutes: it asks, waits for approval, failed or is blocked. If you answer before that, at the desk or on the phone, no alert comes. The same wait never alerts twice.
+- A failed or blocked subtask gives no alert, as its parent's agent is told.
+- The alert has no task name and no text of yours. Tap it to open the page.
+- An alert that cannot reach the phone within 4 hours is dropped.
+- The computer must be awake and online. Alerts stop while **Phone page** is off, in Strict mode, in offline mode, and when `network.egress` is `allowlist` or `loopback`.
+- **Sign out this phone** and **Revoke** end the alerts of that phone. If the switch is off again by itself, the browser gave up its address: turn it on again.
+
+The alert goes through the push service of the phone's browser: Apple for Safari, Google for Chrome, Mozilla for Firefox, Microsoft for Edge. That company sees the IP address of the computer, when an alert is sent and to which browser, and that Natamux sent it. It does not see which task, or why. With the switch off, nothing is sent to it.
+
+Alerts were not tested on a real iPhone or Android phone yet. The tests cover the switch, the request and the notification code, not the way through Apple or Google.
+
 ### Start a task
 
 A bar at the bottom of the task list holds **Tasks** (back to the top), **Next waiting** (opens the next task that needs you; the badge counts them), **+**, **Refresh** and **This phone**.
 
-**This phone** opens a sheet with **Appearance** (**System**, **Light** or **Dark**) and **Sign out this phone**. The theme changes at once and is kept on this phone only; **System** follows the phone's own setting.
+**This phone** opens a sheet with **Appearance** (**System**, **Light** or **Dark**), the switch for [alerts](#alerts-on-the-phone) and **Sign out this phone**. The theme changes at once and is kept on this phone only; **System** follows the phone's own setting.
 
 **+** opens **New task**, with the fields of **Start a task** on the computer:
 
@@ -247,7 +266,7 @@ A bar at the bottom of the task list holds **Tasks** (back to the top), **Next w
 
 ## Audit log
 
-Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `interrupt`, `approve`, `send-back`, `create`, `revoke`, `logout`) go to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a send back reason, the title, notes, reference or file names of a new task, a code or a token is never logged. The log is capped at 1 MiB. Past that it moves to `mobile/audit.log.1`, and the older file is replaced. A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
+Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `interrupt`, `approve`, `send-back`, `create`, `alerts-on`, `alerts-off`, `alert`, `revoke`, `logout`) go to `mobile/audit.log`, whatever `data.auditLog` says: time, device id, task id, text length and result. A reply text, a send back reason, the title, notes, reference or file names of a new task, a code or a token is never logged. The log is capped at 1 MiB. Past that it moves to `mobile/audit.log.1`, and the older file is replaced. A wrong code while no pairing is active writes no line, and a lock writes one `pair-locked` line.
 
 ## Security model
 
@@ -255,6 +274,7 @@ Phone events (`pair`, `pair-failed`, `pair-locked`, `reply`, `interrupt`, `appro
 - A phone must pair first. Then it holds a device token in a `__Host-natamux_device` cookie (`HttpOnly; Secure; SameSite=Strict`). The daemon stores only the SHA-256 hash of the token.
 - The daemon token and agent tokens do not work on the mobile listener. A request with a missing or wrong `Host`, or a `POST` with a missing or wrong `Origin`, gets 403.
 - You can revoke any phone at once.
+- [Alerts](#alerts-on-the-phone) go only to the `https` addresses of the push services of Apple, Google, Mozilla and Microsoft, so a phone cannot make the computer call another host. They are signed with a secret in `mobile/push-signing.der`, which only your user can read.
 - Known limits: any device on your tailnet can spend the 5 pairing tries and lock pairing for 60 seconds. Another local user could take port 4318 while the daemon is down (Tailscale Serve can target a `unix:` socket if this matters to you).
 
 More in [Security and privacy](/docs/help/security-and-privacy/).
@@ -269,4 +289,5 @@ The content does not. Some metadata does.
 - **What Tailscale does see: metadata.** The coordination server keeps a list of your devices with metadata such as IP addresses, client versions, operating system and rough location. It does not carry your traffic. See [Data privacy](https://tailscale.com/kb/1508/data-privacy). Tailscale clients also send some logs to Tailscale by default; [Client logs](https://tailscale.com/kb/1011/log-mesh-traffic) says how to turn them off and on which platforms.
 - **The host name is public.** The HTTPS certificate for `<machine>.<tailnet>.ts.net` comes from Let's Encrypt, and every such certificate is listed in public Certificate Transparency logs. See [Enabling HTTPS](https://tailscale.com/kb/1153/enabling-https). The name becomes public. The page does not: only devices on your tailnet can reach it, and a phone still needs a pairing code. Tip: pick a machine name that says nothing private.
 - **Trust in the coordination server.** It hands out device keys, so in theory it could add a device to your tailnet. That device still needs a pairing code to read anything. With [Tailnet Lock](https://tailscale.com/kb/1226/tailnet-lock) you no longer have to trust the coordination server to hand out keys. With Headscale, you run the coordination server yourself.
+- **Alerts take another way.** When you turn on [alerts](#alerts-on-the-phone), the push service of the phone's browser sees the time of each one, without any task text.
 - **Funnel: refused.** Natamux answers a request that comes through `tailscale funnel` with 403, so the page never reaches the public internet by mistake.

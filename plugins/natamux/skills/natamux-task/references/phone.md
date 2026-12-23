@@ -22,15 +22,17 @@ The same with commands: `natamux mobile on --host mac.tail1234.ts.net`, `natamux
 - Reply to an agent, answer a question of a subtask, approve a stage that waits, or send it back.
 - Stop the turn of a working Codex: one Esc, after a confirm. The button shows only while the Codex on screen works. Other agents have none, because no hook of theirs reports that Esc ended the turn.
 - Start a task in a project that is approved on the computer.
+- Alert the phone while the page is closed, when a task has waited for the user for 3 minutes. Off by default, one switch per phone: **This phone > Alert me when a task waits**. On an iPhone the page must be on the home screen. The alert says only "A task needs you" and goes through the push service of the browser (Apple, Google, Mozilla or Microsoft).
 - Keep an unsent reply for each task and terminal until the page is reloaded, and keep the open task on screen when it becomes Done or Cancelled.
 
-It cannot delete tasks, edit files, type keys, use git, or change settings. It sends no push notifications; the user's own command can (**Settings > General > Run a command when a task needs you**).
+It cannot delete tasks, edit files, type keys, use git, or change settings. An alert names no task; the user's own command can (**Settings > General > Run a command when a task needs you**).
 
 ## Problems
 
 - No answer: the computer may sleep. On macOS, **Settings > General > Keep the Mac awake** holds off idle sleep while an agent works, or while the phone page is on and a task needs the user. A closed lid on battery still sleeps.
 - Lost phone: **Settings > Phone > Paired phones > Revoke**.
 - Strict mode keeps the page off.
+- No alert: the page must be on, the computer awake, and `network.egress` `open`. `mobile/audit.log` in the data folder has an `alert` line for each one sent.
 - 5 wrong codes: pairing is closed for 60 seconds.
 - 403 on the phone: the host name is not in **Allowed host names**, or the request came through `tailscale funnel`, which is refused.
 - After an update of the app, reload the page on the phone.

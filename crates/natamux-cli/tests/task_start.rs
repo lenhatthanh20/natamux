@@ -432,3 +432,41 @@ fn sends_the_key_and_does_not_start_again_what_was_started() {
     let said = "T-0002 was made before with this key";
     assert!(again.stdout.contains(said), "{}", again.stdout);
 }
+
+const NOTE: &str = "The model opus is not used in these stages: implement.";
+
+/// `--model` goes to the daemon, and its note comes back in the receipt.
+#[test]
+fn sends_the_model_and_says_which_stages_do_not_get_it() {
+    let noted = |_: &Call| json_status(201, json!({ "task": child(), "modelNote": NOTE }));
+    let mut argv = MAKE.to_vec();
+    argv.extend(["--model", "opus"]);
+    let result = run(&argv, noted);
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_has(
+        &result.calls[0].json().unwrap(),
+        &json!({ "model": "opus" }),
+    );
+    assert_eq!(result.stdout, format!("Created T-0002  Part\n{NOTE}\n"));
+
+    argv.push("--json");
+    let result = run(&argv, noted);
+    let printed: Value = serde_json::from_str(&result.stdout).unwrap();
+    assert_eq!(printed, serde_json::to_value(child()).unwrap());
+    assert_eq!(result.stderr, format!("{NOTE}\n"));
+}
+
+#[test]
+fn says_the_note_of_the_model_before_the_start() {
+    let mut argv = START.to_vec();
+    argv.extend(["--model", "opus"]);
+    let result = run(&argv, |call| match call.url.trim_start_matches(URL) {
+        "/tasks" => json_status(201, json!({ "task": child(), "modelNote": NOTE })),
+        _ => daemon(Some("gemini"))(call),
+    });
+    assert_eq!(result.code, EXIT_OK, "{}", result.stderr);
+    assert_eq!(
+        result.stdout,
+        format!("Created T-0002  Part\n{NOTE}\nStarted gemini in the terminal of T-0002\n")
+    );
+}

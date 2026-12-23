@@ -62,6 +62,7 @@ Task ids look like `T-42`. Inside a Natamux terminal, the token, the daemon addr
 | `--priority <name>` | `task create`, `task edit` | `low`, `normal`, `high` or `urgent` |
 | `--label <name>` | `task create`, `task edit` | A label, normalised to lower case. Up to 10 labels of up to 24 characters. Repeat for more. `task edit` keeps labels the task already has, even over these limits |
 | `--agent <name>` | `task create`, `agent start` | The agent that works on the task, or the agent to start (default for `agent start`: the agent the task has, else `claude-code`; for `task create --start` with `--parent`: the parent's agent) |
+| `--model <name>` | `task create` | The model of the task's agent, such as `opus`, passed to it as `--model`. A stage with another agent, or whose `args` name a model, keeps its own, and the command names those stages. See [Models](/docs/reference/http-api/#models) |
 | `--depends-on <id>` | `task create`, `task edit` | A task that must finish first. Repeat for more |
 | `--parent <id>` | `task create` | Make the task a subtask of this task. A subtask cannot have subtasks, and a task has at most 5 open subtasks ([`agents.maxOpenSubtasks`](/docs/reference/configuration/#agents)). Without `--repo`, it is in the project of the parent |
 | `--parent <id>` | `task list` | Only the subtasks of this task, with their stage, summary and the ids of their unanswered questions |
@@ -130,6 +131,7 @@ natamux task cancel T-43
   Stages must keep the project order: context, spec, build (test-spec, implement), review, release.
   ```
 
+- `task create --model` prints one more line when a stage does not get the model, for example `The model opus is not used in these stages: implement. A stage's own model or agent wins, and some agents take no --model.` With `--json`, that line goes to standard error.
 - `task create --parent` run from the parent's terminal prints one more line: `Notices for <subtask> come to this terminal. Run natamux done only after your subtasks are done or cancelled.` With `--start`, it also says to end the turn after the last start.
 - `task create --start` in a task's terminal first checks the security mode. In Strict mode without the `subtask.start` grant it makes nothing.
 - `task create --start` of a task that depends on one that is not done exits with 0 and prints, for example, `T-0513 waits for T-0512 to be done. It starts by itself then.`

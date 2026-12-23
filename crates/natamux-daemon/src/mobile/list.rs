@@ -122,7 +122,7 @@ fn add_reasons(tasks: &TaskService, body: &mut Value) {
 
 /// The tasks the desktop sidebar lists (`workspace_groups_of` in natamux-app): a workspace, not
 /// finished. Repeated here because the daemon must not depend on the app.
-fn listed(task: &Task) -> bool {
+pub(super) fn listed(task: &Task) -> bool {
     task.workspace.is_some() && !task.state.is_finished()
 }
 
