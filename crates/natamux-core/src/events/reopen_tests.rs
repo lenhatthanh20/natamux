@@ -21,9 +21,10 @@ fn a_stage_set_by_hand_in_a_cancelled_group_starts_the_other_cancelled_lane_agai
         "state.overridden",
         json!({"to": "running", "stage": "implement"}),
     );
-    let (position, _) = run(build(Cancelled, Cancelled, Cancelled), &[by_hand.clone()]);
+    let events = [by_hand];
+    let (position, _) = run(build(Cancelled, Cancelled, Cancelled), &events);
     assert_eq!(position, build(Running, Ready, Running));
-    let (position, _) = run(build(Cancelled, Done, Cancelled), &[by_hand]);
+    let (position, _) = run(build(Cancelled, Done, Cancelled), &events);
     assert_eq!(position, build(Running, Done, Running));
 }
 
