@@ -15,6 +15,7 @@ use tokio::sync::watch;
 
 use super::devices::Devices;
 use super::pairing::Pairing;
+use super::push_sign::Signer;
 use super::settings::{self, MobileSettings};
 use crate::http::errors::{Answer, error_answer};
 use crate::http::server::AppState;
@@ -120,6 +121,7 @@ pub struct MobileState {
     pub settings: Mutex<MobileSettings>,
     pub devices: Devices,
     pub pairing: Pairing,
+    pub(super) signer: Signer,
     running: Mutex<Option<Running>>,
     // Listeners that were told to end by any path; `shutdown` waits for all of them.
     ending: Mutex<Vec<watch::Receiver<()>>>,
@@ -134,6 +136,7 @@ impl MobileState {
             settings: Mutex::new(settings::load(data_dir)),
             devices: Devices::open(data_dir),
             pairing: Pairing::default(),
+            signer: Signer::new(data_dir),
             running: Mutex::default(),
             ending: Mutex::default(),
             turn: tokio::sync::Mutex::new(()),
@@ -235,8 +238,10 @@ impl MobileState {
         });
     }
 
-    /// At daemon start: runs the listener when the settings say on. A failure is logged only.
+    /// At daemon start: watches for tasks that wait, and runs the listener when the settings say
+    /// on. A failure is logged only.
     pub async fn start_saved(&self, state: &Arc<AppState>) {
+        super::waits::watch_tasks(state);
         // Under the turn lock, so a PUT during start is either seen here or applied after.
         let _turn = self.turn.lock().await;
         let saved = self.settings();

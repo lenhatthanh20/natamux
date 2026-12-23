@@ -21,6 +21,7 @@ use super::list::{pr_view, tasks, view};
 use super::new_task;
 use super::page_files::static_file;
 use super::pairing::PairError;
+use super::push;
 use super::screen::{SCREEN_ROWS, screen_body, screen_query, terminal_name, terminals};
 use super::stop;
 use crate::agents::question_rules::Reply;
@@ -40,18 +41,23 @@ pub async fn handle(request: Request<Incoming>, state: Arc<AppState>) -> Answer 
     security_headers(route(request, state).await)
 }
 
-async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
-    let mobile = &state.mobile;
+/// The answer to a request no route may see: any one in Strict mode, or a foreign host or origin.
+fn refusal(request: &Request<Incoming>, state: &AppState) -> Option<Answer> {
     // A request that is already in flight when Strict switches on gets no data.
-    if super::listener::strict(&state) {
-        mobile.stop();
+    if super::listener::strict(state) {
+        state.mobile.stop();
         let message = "Strict mode keeps task data on the Mac.";
-        return error_answer(StatusCode::FORBIDDEN, "forbidden", message);
+        return Some(error_answer(StatusCode::FORBIDDEN, "forbidden", message));
     }
-    let hosts = allowed_hosts(&mobile.settings().hosts);
-    if let Some(refused) = check_request(request.method(), request.headers(), &hosts) {
+    let hosts = allowed_hosts(&state.mobile.settings().hosts);
+    check_request(request.method(), request.headers(), &hosts)
+}
+
+async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
+    if let Some(refused) = refusal(&request, &state) {
         return refused;
     }
+    let mobile = &state.mobile;
     let method = request.method().clone();
     let path = request.uri().path().to_string();
     let query = request.uri().query().unwrap_or_default().to_string();
@@ -116,6 +122,8 @@ async fn route(request: Request<Incoming>, state: Arc<AppState>) -> Answer {
         (&Method::GET, ["git", "branches"]) => branches(state, &query).await,
         (&Method::GET, ["git", "remote-branches"]) => remote_branches(state, &query).await,
         (&Method::POST, ["workspaces"]) => new_task::post(state, device, &head.headers, body).await,
+        (&Method::GET, ["push"]) => push::show(&state, &device),
+        (&Method::POST, ["push"]) => push::set(&state, &device, &head.headers, body).await,
         (&Method::POST, ["logout"]) => logout(&state, &device),
         _ => not_found(method.as_str(), &path),
     }

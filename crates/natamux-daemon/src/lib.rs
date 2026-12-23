@@ -92,11 +92,15 @@ pub mod mobile {
     mod new_task;
     mod page_files;
     pub mod pairing;
+    mod push;
+    mod push_send;
+    mod push_sign;
     pub mod routes;
     mod screen;
     pub mod settings;
     mod stop;
     mod subtasks;
+    mod waits;
 }
 pub mod projects {
     pub mod errors;

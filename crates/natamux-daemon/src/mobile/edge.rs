@@ -9,7 +9,7 @@ use crate::http::errors::{Answer, error_answer};
 
 pub const COOKIE_NAME: &str = "__Host-natamux_device";
 
-const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 /// The loopback names and the extra names of the settings.
 pub fn allowed_hosts(extra: &[String]) -> Vec<String> {

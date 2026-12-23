@@ -1,6 +1,6 @@
-//! The egress decision for Natamux's own network calls (git remotes, gh, the updater): pure, so
-//! every caller and every test asks the same question. A refusal starts with `egress policy:`
-//! and names the host and the action, never a URL that could hold a password.
+//! The egress decision for Natamux's own network calls (git remotes, gh, the updater, alerts to a
+//! phone): pure, so every caller and every test asks the same question. A refusal starts with
+//! `egress policy:` and names the host and the action, never a URL that could hold a password.
 
 use crate::security::{Egress, NetworkSettings, network};
 
@@ -19,6 +19,10 @@ pub enum Target<'a> {
         action: &'a str,
     },
     Update {
+        host: &'a str,
+    },
+    /// An alert to a paired phone, through the push service of its browser.
+    Push {
         host: &'a str,
     },
 }
@@ -229,6 +233,10 @@ pub fn check(settings: &NetworkSettings, target: &Target<'_>) -> Result<(), Stri
                     Err(refused(format!("an update from {host} is not listed")))
                 }
             }
+            // There is no list of push hosts: the allowlist names every party, and this is none.
+            Target::Push { host } => Err(refused(format!(
+                "an alert through {host} is off under the allowlist"
+            ))),
         },
     }
 }
@@ -241,6 +249,7 @@ fn what(target: &Target<'_>) -> String {
         },
         Target::Gh { host, action } => format!("gh {action} on {host}"),
         Target::Update { host } => format!("an update from {host}"),
+        Target::Push { host } => format!("an alert through {host}"),
     }
 }
 
@@ -260,7 +269,9 @@ fn host_of(target: &Target<'_>) -> String {
             Remote::Local => "local".to_string(),
             Remote::Refused(_) => "refused".to_string(),
         },
-        Target::Gh { host, .. } | Target::Update { host } => host.to_string(),
+        Target::Gh { host, .. } | Target::Update { host } | Target::Push { host } => {
+            host.to_string()
+        }
     }
 }
 

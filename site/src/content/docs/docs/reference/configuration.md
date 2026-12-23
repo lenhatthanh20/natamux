@@ -476,7 +476,7 @@ The file is in the data folder and exists only after you turn mobile on. Change 
 | `port` | 1024 to 65535, default `4318` | Port of the listener. |
 | `hosts` | list of host names, default empty | Names the page accepts in `Host`, besides `127.0.0.1`, `localhost` and `::1`, such as `mac.tail1234.ts.net`. |
 
-Paired phones are in `mobile/devices.json` (hash of the device token only), events in `mobile/audit.log`.
+Paired phones are in `mobile/devices.json` (hash of the device token only, and the push address of a phone with [alerts](/docs/guides/phone/#alerts-on-the-phone) on), events in `mobile/audit.log`. The secret that signs the alerts is in `mobile/push-signing.der`.
 
 ## Examples
 

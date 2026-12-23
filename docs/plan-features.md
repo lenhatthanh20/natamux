@@ -127,7 +127,7 @@ Goals:
 | Keyboard: `j/k` move, `enter` open, `a` approve, `r` request changes, `/` search | MVP |
 | Desktop and system notifications when a task needs me or finishes. Done in the browser: a notification when a task starts to wait or is done while the tab is in the background, and the count in the tab title. The macOS app also has a menu bar item with a menu of waiting, running and unseen tasks (T-0484) | MVP |
 | Compact "wall" mode for a second monitor | Later |
-| Mobile: phone page (read + reply), over a private network; see `docs/mobile.md` | Later |
+| Mobile: phone page (read + reply, and an alert when a task waits), over a private network; see `docs/mobile.md` | Later |
 | History and stats (tasks per day, time in each state) | Later |
 
 ### 5.4 Review and delivery

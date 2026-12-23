@@ -29,6 +29,10 @@ struct Device {
     hash: String,
     created_at: String,
     last_seen: String,
+    /// The push address of the phone's browser while its alerts are on. Who holds it can alert
+    /// the phone, so it is never logged or listed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    push: Option<String>,
 }
 
 pub struct Devices {
@@ -111,6 +115,7 @@ impl Devices {
             hash: hash_of(&token),
             created_at: now.clone(),
             last_seen: now,
+            push: None,
         });
         self.save(&next)?;
         *list = next;
@@ -163,6 +168,41 @@ impl Devices {
         Ok(true)
     }
 
+    /// Where the alerts of a phone go; None turns them off.
+    pub fn set_push(&self, id: &str, endpoint: Option<String>) -> std::io::Result<()> {
+        self.change_push(|device| {
+            if device.id == id {
+                device.push.clone_from(&endpoint);
+            }
+        })
+    }
+
+    /// Turns alerts off for a push address that its service no longer knows.
+    pub fn drop_push(&self, endpoint: &str) -> std::io::Result<()> {
+        self.change_push(|device| {
+            if device.push.as_deref() == Some(endpoint) {
+                device.push = None;
+            }
+        })
+    }
+
+    fn change_push(&self, change: impl Fn(&mut Device)) -> std::io::Result<()> {
+        let mut list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut next = list.clone();
+        next.iter_mut().for_each(change);
+        self.save(&next)?;
+        *list = next;
+        Ok(())
+    }
+
+    /// The id and the push address of each phone with alerts on.
+    pub fn push_targets(&self) -> Vec<(String, String)> {
+        let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
+        list.iter()
+            .filter_map(|device| Some((device.id.clone(), device.push.clone()?)))
+            .collect()
+    }
+
     pub fn count(&self) -> usize {
         self.list
             .lock()
@@ -170,7 +210,7 @@ impl Devices {
             .len()
     }
 
-    /// Without the hash.
+    /// Without the hash and the push address.
     pub fn list(&self) -> Vec<Value> {
         let list = self.list.lock().unwrap_or_else(PoisonError::into_inner);
         list.iter()
@@ -260,6 +300,32 @@ mod tests {
             "{name:?}"
         );
         assert!(name.starts_with("Mine d2") && name.ends_with("end"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn alerts_are_off_until_set_and_end_with_the_address_or_the_phone() {
+        let dir = dir("push");
+        let devices = Devices::open(&dir);
+        let (one, _) = devices.add("One").unwrap();
+        let (two, _) = devices.add("Two").unwrap();
+        assert!(devices.push_targets().is_empty());
+        let text = std::fs::read_to_string(dir.join("mobile/devices.json")).unwrap();
+        assert!(!text.contains("\"push\""), "{text}");
+
+        devices.set_push(&one, Some("a".into())).unwrap();
+        devices.set_push(&two, Some("b".into())).unwrap();
+        assert!(!json!(devices.list()).to_string().contains("\"push\""));
+        let devices = Devices::open(&dir);
+        let both = [(one.clone(), "a".to_string()), (two.clone(), "b".into())];
+        assert_eq!(devices.push_targets(), both);
+
+        devices.drop_push("a").unwrap();
+        assert_eq!(devices.push_targets(), both[1..]);
+        devices.set_push(&one, Some("c".into())).unwrap();
+        devices.set_push(&one, None).unwrap();
+        devices.revoke(&two).unwrap();
+        assert!(devices.push_targets().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
