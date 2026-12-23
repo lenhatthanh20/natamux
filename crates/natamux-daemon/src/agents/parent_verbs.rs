@@ -114,6 +114,13 @@ pub fn send_back(
     check_can_go_back(&task)?;
     check_open(&tasks.get_task(parent)?)?;
     tasks.with(|store| store.check_parent(parent).map(drop))?;
+    // The stage would wait for them and start later without the text.
+    let waiting = tasks.blockers(&task)?.waiting_on;
+    if !waiting.is_empty() {
+        let on = waiting.join(", ");
+        let message = format!("{id} waits for {on} to be done. Send it back after that");
+        return Err(StageError::Action(message));
+    }
     run.send_back_done(&task, to, &text, parent)
 }
 

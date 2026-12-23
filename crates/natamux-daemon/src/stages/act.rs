@@ -205,6 +205,11 @@ impl StageRun {
                  what to do"
             )));
         }
+        // A shell left open after the end, such as one where a person reopened the agent, has a
+        // revoked agent token (`access_revoke.rs`). The stages need new shells.
+        for terminal in self.reserved_terminals(task)? {
+            self.close_shell_now(task_id, &terminal);
+        }
         // As a start by hand: a task left to a person would wait for one.
         self.options.tasks.set_without_agent(task_id, false)?;
         let payload = [

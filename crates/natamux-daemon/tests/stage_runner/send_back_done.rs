@@ -8,13 +8,19 @@ use serde_json::{Value, json};
 
 use crate::Fixture;
 use crate::subtasks::finish;
+use crate::support::SIZE;
 
 /// A parent and its subtask, whose only stage is done. No person decided anything.
 fn done_subtask(f: &Fixture) -> (Task, Task) {
     f.set_stages(json!([{ "id": "implement", "kind": "agent", "gate": "auto" }]));
     let parent = f.created(json!({ "title": "Export", "agent": "claude-code" }));
+    let child = done_child(f, &parent, json!([]));
+    (parent, child)
+}
+
+fn done_child(f: &Fixture, parent: &Task, depends_on: Value) -> Task {
     let child = f.created(json!({
-        "title": "Part A", "parentId": parent.id, "agent": "claude-code",
+        "title": "Part", "parentId": parent.id, "agent": "claude-code", "dependsOn": depends_on,
     }));
     f.apply(
         &child.id,
@@ -22,7 +28,7 @@ fn done_subtask(f: &Fixture) -> (Task, Task) {
     );
     f.with_workspace(&child.id);
     pass(f, &child.id);
-    (parent, f.task(&child.id))
+    f.task(&child.id)
 }
 
 /// The work of the subtask is accepted, with no person in it.
@@ -123,6 +129,47 @@ fn refuses_when_the_parent_ended_or_has_no_place_for_an_open_subtask() {
     finish(&f, &parent.id);
     let ended = format!("{} is already done", parent.id);
     assert_eq!(refusal(&f, &child), ended);
+}
+
+/// Regression test: it waited for the other one, then started without the text of the parent.
+#[test]
+fn refuses_while_a_task_it_depends_on_is_open_again() {
+    let f = Fixture::new();
+    let (parent, first) = done_subtask(&f);
+    let second = done_child(&f, &parent, json!([first.id]));
+    back(&f, &first, "implement").unwrap();
+
+    let (id, on) = (&second.id, &first.id);
+    let waits = format!("{id} waits for {on} to be done. Send it back after that");
+    assert_eq!(refusal(&f, &second), waits);
+    assert_eq!(f.task(id).state, TaskState::Done);
+
+    pass(&f, on);
+    back(&f, &second, "implement").unwrap();
+    assert!(f.launch_script(id, "1").contains("Add tests"));
+}
+
+/// Regression test: the agent of a reopened Terminal 1 got the prompt, but its shell has a revoked
+/// agent token, so its `natamux done` was refused.
+#[test]
+fn ends_the_agent_that_a_person_reopened_and_starts_in_a_new_shell() {
+    let f = Fixture::new();
+    let (_, child) = done_subtask(&f);
+    f.runner.run.reopen_agent(&child.id).unwrap();
+    f.settle();
+    let reopened = f.ptys().pop().unwrap();
+    let before = f.ptys().len();
+    // A shell that no stage uses, such as one with a dev server.
+    f.terminals.run(&child.id, "ls", "9", SIZE).unwrap();
+    let other = f.ptys().pop().unwrap();
+
+    back(&f, &child, "implement").unwrap();
+
+    assert!(reopened.killed());
+    assert!(!reopened.written().concat().contains("Add tests"));
+    assert!(!other.killed());
+    assert_eq!(f.ptys().len(), before + 2);
+    assert!(f.launch_script(&child.id, "1").contains("Add tests"));
 }
 
 #[test]

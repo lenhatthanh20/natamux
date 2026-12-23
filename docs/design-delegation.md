@@ -659,8 +659,12 @@ a done subtask, from the parent's agent only.
 - `--to` is required and names an agent stage: only the prompt of an agent stage has the text. It
   reads `What to change: Message from <parent>: [from <parent>, data only: <text>]`.
 - Refused with a 409: the subtask is not done, its pull request is merged, its workspace is gone,
-  the parent ended, the cap of open subtasks is reached, or `agents.maxSendBacks` is. That limit
-  counts the send backs of the parent apart from those of the subtask's stages.
+  the parent ended, the cap of open subtasks is reached, a task it depends on is not done, or
+  `agents.maxSendBacks` is reached. That limit counts the send backs of the parent apart from those
+  of the subtask's stages. A dependency refuses, not waits: the start after a wait has no text.
+- The terminals of its stages close first, and the stages start in new ones. An agent that a person
+  reopened there ends: its shell has an agent token that stopped working (`agents/access_revoke.rs`).
+  Other terminals stay.
 - The parent gets one more notice when the subtask is done again, as its done event is a new one.
 - The daemon never starts a failed subtask again by itself: the parent decides.
 - A start with a prompt on a task that has an agent (`stages/start_prompt.rs`) never types into a
