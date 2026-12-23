@@ -424,25 +424,7 @@ impl Render for AgentPanes {
 
 #[cfg(test)]
 mod tests {
-    use gpui::TestAppContext;
-
     use super::*;
-    use crate::app::test_views;
-
-    #[gpui::test]
-    fn the_empty_state_is_in_the_middle(cx: &mut TestAppContext) {
-        let (_, dashboard, cx) = test_views::init_app(cx, |dashboard, _, cx| {
-            cx.new(|cx| AgentPanes::new(dashboard, cx))
-        });
-        dashboard.update(cx, |dashboard, cx| {
-            dashboard.set_agent_panes(Some(vec![]), cx);
-        });
-        cx.run_until_parked();
-        let state = cx.debug_bounds("empty-state").expect("no empty state");
-        let width = cx.update(|window, _| window.viewport_size().width);
-        let off = f32::from(state.center().x) - f32::from(width) / 2.;
-        assert!(off.abs() < 1., "{off} px from the middle");
-    }
 
     fn task(id: &str, state: TaskState, workspace: bool) -> Task {
         Task {
@@ -488,3 +470,7 @@ mod tests {
         assert_eq!(with_pane(&full, "T-7", true).len(), MAX_PANES);
     }
 }
+
+#[cfg(test)]
+#[path = "agent_panes_tests.rs"]
+mod layout_tests;
