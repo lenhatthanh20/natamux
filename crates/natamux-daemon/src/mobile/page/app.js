@@ -484,6 +484,8 @@ $("#try-now").addEventListener("click", retryNow);
 const reply = NxReply.composer({
   S, api, down, later, unauth, canReply: () => canReply(S.cur), many: () => !!S.cur && many(S.cur),
   waits: () => needs(S.cur),
+  // An agent on no stage has a wait of its own; the question of the task is of the stage's agent.
+  question: () => (S.cur ? termOf(S.cur)?.wait ?? S.cur.question : undefined),
   target: () => { const x = S.cur && termOf(S.cur); return x ? NxPick.label(x) : null; },
   next: () => { const n = needsList().find((x) => x !== S.cur); if (n) switchTask(n.id); },
   sent(t, key) {

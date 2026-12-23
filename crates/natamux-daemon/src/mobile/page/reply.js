@@ -33,8 +33,8 @@ function chipRules({ S, ta, sendB, chipsEl, comp, counter, NOTE, idle, next }) {
 
 // Unsent text, one per task and terminal, in this page's memory only: a reload drops it. Each keeps
 // the question it was typed for, so it is not offered as the answer of a newer one. waits(): the
-// terminal on screen waits for the user, so the question of the task is its own.
-function draftKeeper({ S, ta, waits }) {
+// terminal on screen waits for the user, so question(), the one its agent asks now, is its own.
+function draftKeeper({ S, ta, waits, question }) {
   const saved = new Map();
   let at = null, asked; // whose text the field holds; its question (undefined: the task was not read yet)
   let names = new Set(); // every name the text in the field was kept under since it was put there
@@ -62,9 +62,9 @@ function draftKeeper({ S, ta, waits }) {
     follow,
     names: () => names,
     // An edit or a confirm: the text is for the question on screen now.
-    typed() { asked = S.cur ? S.cur.question : undefined; save(); },
+    typed() { asked = question(); save(); },
     stale() {
-      const q = S.cur && S.cur.question;
+      const q = question();
       return !S.chip && asked !== undefined && !!q && q !== asked && ta.value.trim() !== "" && waits();
     },
     // Text that reached the Mac is no draft any more, also when it moved to another name (`under`
@@ -136,11 +136,12 @@ function sender({ d, comp, ta, sendB, draft, setSend, counter, idle, off, dropCh
 
 // d.S is the page state (cur, chip, hold, sub, ep). d.canReply(): an agent runs in the terminal on
 // screen. d.target(): the label of that terminal, or null. d.many(): the task has several terminals.
-// d.waits(): that terminal waits for the user.
+// d.waits(): that terminal waits for the user. d.question(): the name of the question its agent asks,
+// undefined before the task was read. Only to compare: a reply sends the question of the task.
 // d.sent(t, key) and d.failed(t, r) run after the answer of a reply; d.next() opens the next waiting task.
 function composer(d) {
   const { S } = d, comp = $("#composer"), ta = $("#reply"), sendB = $("#send"), chipsEl = $("#chips");
-  const draft = draftKeeper({ S, ta, waits: d.waits });
+  const draft = draftKeeper({ S, ta, waits: d.waits, question: d.question });
   const idle = () => sendB.dataset.state === "idle";
   const over = () => !!NxTerm.overLimit(ta.value, MAX_REPLY);
   const off = () => ta.value.trim() === "" || over() || !d.canReply() || !!S.hold || draft.stale();
@@ -190,10 +191,12 @@ function composer(d) {
     if (e.key !== "Enter" || e.shiftKey || e.isComposing || !fine.matches) return;
     e.preventDefault(); comp.requestSubmit();
   });
+  // Keep focus off Send: a focused Send shows the hint, the row moves up before release and the tap is lost.
+  sendB.addEventListener("mousedown", (e) => e.preventDefault());
   // After a closed terminal the button sends; after a new question it only lets Send work again.
   $("#hold-go").addEventListener("click", () => {
     const closed = S.hold;
-    if (closed) S.hold = null; else draft.typed();
+    S.hold = null; draft.typed(); // the text is for the terminal and the question now on screen
     setSend("idle");
     if (closed) comp.requestSubmit();
   });

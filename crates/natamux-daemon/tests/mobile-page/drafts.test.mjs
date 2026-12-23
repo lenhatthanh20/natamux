@@ -10,7 +10,9 @@ const { watch, end, current } = require("../../src/mobile/page/ended.js");
 
 const task = (id, tn = "1", question = null) => ({ id, tn, question, term: [] });
 function keeper(first, waits = () => true) {
-  const S = { cur: first, hold: null, chip: null }, ta = { value: "" }, draft = draftKeeper({ S, ta, waits });
+  const S = { cur: first, hold: null, chip: null }, ta = { value: "" };
+  // wait: the terminal on screen has an agent on no stage that waits (app.js).
+  const draft = draftKeeper({ S, ta, waits, question: () => S.cur.wait ?? S.cur.question });
   const show = (t) => { S.cur = t; return draft.follow(); };
   const type = (text) => { ta.value = text; draft.typed(); };
   draft.follow();
@@ -124,6 +126,19 @@ test("a question of another terminal does not hold the text of this one", () => 
   a.question = "q1"; // the agent in terminal 2 asks
   assert.equal(draft.stale(), false);
   waits = true; // now the terminal on screen waits
+  assert.equal(draft.stale(), true);
+});
+
+test("a text typed for an older wait of an agent on no stage is stale", () => {
+  const a = task("T-1", "2"), { draft, type } = keeper(a);
+  type("my old text");
+  a.wait = 1; // the agent asks
+  assert.equal(draft.stale(), true);
+  draft.typed();
+  assert.equal(draft.stale(), false);
+  a.question = "q1"; // the agent of the stage asks in terminal 1: not the question of this one
+  assert.equal(draft.stale(), false);
+  a.wait = 2;
   assert.equal(draft.stale(), true);
 });
 

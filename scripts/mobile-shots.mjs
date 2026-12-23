@@ -1313,6 +1313,32 @@ await inState("list", {}, async (page) => {
     other === "" && first === "for the first" && second === "for the second", JSON.stringify({ other, first, second }));
 });
 
+/* ---------- one tap sends a kept reply while nothing in the reply row has the focus ---------- */
+// A real press and release at one point: page.click after a fill hides a row that moves in between.
+// It gives how far the middle of Send moved during the press; its top moves with the press effect.
+const tapSend = async (page) => {
+  const middle = async () => { const b = await page.locator("#send").boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const at = await middle();
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await settle(page, 100);
+  const during = await middle();
+  await page.mouse.up();
+  return Math.abs(during.y - at.y);
+};
+await inState("list", {}, async (page) => {
+  await openTaskRow(page, "T-0412");
+  await page.fill("#reply", "one tap");
+  await backToList(page);
+  replies.length = 0;
+  await openTaskRow(page, "T-0412");
+  const focused = await page.evaluate(() => !!document.activeElement.closest(".comp-row"));
+  const moved = await tapSend(page);
+  await page.waitForFunction(() => document.querySelector("#reply").value === "", null, { timeout: 4000 }).catch(() => {});
+  check("-", "one tap on Send sends a kept reply once, and the row does not move during the press",
+    !focused && moved < 1 && replies.length === 1 && replies[0].text === "one tap", JSON.stringify({ focused, moved, replies }));
+});
+
 /* ---------- a kept reply is not offered as the answer of a newer question ---------- */
 await inState("list", {}, async (page) => {
   const look = () => page.evaluate(() => ({
@@ -1976,6 +2002,58 @@ await inState("task", {}, async (page) => {
     && held.value === "draft text" && held.off && !held.picker && held.text && none
     && sent && sent.text === "draft text" && sent.terminal === "1", JSON.stringify({ held, none, sent }));
 });
+
+/* ---------- terminals: a new question of an agent on no stage holds the text typed before it ---------- */
+const byHand = (group, wait = null) => ({ ...tm("2", null, group), agent: "claude", wait });
+terms = () => [tm("1", "implement"), byHand("idle")];
+termScreens = { 1: "first terminal\n$ ", 2: "second terminal\n$ " };
+await inState("list", {}, async (page) => {
+  const look = () => page.evaluate(() => ({
+    v: document.querySelector("#reply").value, off: document.querySelector("#send").disabled,
+    hold: document.querySelector("#hold").hidden ? "" : document.querySelector("#hold-t").textContent,
+  }));
+  const holds = async (text) => {
+    await repoll(page);
+    await page.waitForFunction((t) => !document.querySelector("#hold").hidden && document.querySelector("#hold-t").textContent === t,
+      text, { timeout: 8000 }).catch(() => {});
+    return look();
+  };
+  const isHeld = (x, text) => x.v === text && x.off && x.hold === "The question changed.";
+  const emptied = () => page.waitForFunction(() => document.querySelector("#reply").value === "", null, { timeout: 4000 }).catch(() => {});
+  await openTaskRow(page, "T-0412");
+  await pickTerm(page, "2", "second terminal");
+  await page.fill("#reply", "my old text");
+  replies.length = 0;
+  terms = () => [tm("1", "implement"), byHand("needs-you", 7)];
+  const first = await holds("The question changed.");
+  await page.click("#hold-go");
+  await settle(page, 300);
+  const used = await look();
+  terms = () => [tm("1", "implement"), byHand("needs-you", 8)]; // answered on the Mac, then it asked again
+  const again = await holds("The question changed.");
+  await page.click("#hold-go");
+  await settle(page, 300);
+  const none = replies.length === 0;
+  await tapSend(page);
+  await emptied();
+  const sent = [...replies];
+  check("-", "an agent on no stage: each new question holds the older text; the reply names no question",
+    isHeld(first, "my old text") && !used.off && used.hold === "" && isHeld(again, "my old text") && none
+    && sent.length === 1 && sent[0].text === "my old text" && sent[0].terminal === "2" && !("question" in sent[0]),
+    JSON.stringify({ first, used, again, none, sent }));
+  await settle(page, 1200); // Send is ready again
+  await page.fill("#reply", "move me");
+  detailQuestion = "q1";
+  terms = () => [tm("1", "implement", "needs-you")]; // it closed; the terminal now on screen waits too
+  const closed = await holds("Terminal 2 closed on the Mac.");
+  replies.length = 0;
+  await page.click("#hold-go");
+  await emptied();
+  check("-", "Send to <terminal> after a close sends with one tap, also when that terminal asks",
+    closed.hold === "Terminal 2 closed on the Mac." && replies.length === 1 && replies[0].text === "move me"
+    && replies[0].terminal === "1", JSON.stringify({ closed, replies }));
+});
+detailQuestion = null;
 
 /* ---------- terminals: names and screen text of the Mac show as text; a bad colour is dropped ---------- */
 terms = () => [tm("1", XSS, "idle", XSS), tm("2", null)];

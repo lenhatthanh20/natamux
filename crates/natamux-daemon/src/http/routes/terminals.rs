@@ -107,6 +107,9 @@ pub(crate) struct Lane {
     pub stage: Option<String>,
     pub state: Option<TaskState>,
     pub agent: Option<String>,
+    /// The number of its wait, only for an agent on no stage of the current step: its question has
+    /// no id in the task's log.
+    pub wait: Option<i64>,
 }
 
 /// Each agent shows the state of its own stage, not the state of the whole task, and the agent
@@ -120,15 +123,18 @@ pub(crate) fn lane_of(state: &AppState, task: &Task, name: &str) -> Lane {
         .stage
         .as_ref()
         .is_some_and(|stage| *stage == task.stage || task.lanes.contains_key(stage.as_str()));
-    let lane_state = if current {
-        lane.state
+    let (lane_state, wait) = if current {
+        (lane.state, None)
     } else {
-        state.hooks.shell_state(&task.id, name).or(lane.state)
+        let hooks = &state.hooks;
+        let own = hooks.shell_state(&task.id, name).or(lane.state);
+        (own, hooks.shell_wait(&task.id, name))
     };
     Lane {
         stage: lane.stage,
         state: lane_state,
         agent,
+        wait,
     }
 }
 

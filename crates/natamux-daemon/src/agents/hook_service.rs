@@ -22,6 +22,7 @@ use super::hook_stages::{MenuShells, shell_state_of};
 use super::hook_turns::Turns;
 use super::hook_usage::{TurnStage, UsageStages, reads_usage};
 use crate::shared::event_bus::{DaemonMessage, EventBus};
+use crate::shared::jobs::system_clock;
 use crate::tasks::errors::TaskError;
 use crate::tasks::service::TaskService;
 use crate::terminals::limits::MAIN_TERMINAL;
@@ -67,8 +68,12 @@ pub struct HookOptions {
 #[derive(Default)]
 struct State {
     activities: Activities,
-    /// The state of each agent in a shell that no stage uses, by task id, then terminal.
-    shell_states: HashMap<String, HashMap<String, TaskState>>,
+    /// The state of each agent in a shell that no stage uses, by task id, then terminal, with the
+    /// number of its last change.
+    shell_states: HashMap<String, HashMap<String, (TaskState, i64)>>,
+    /// The number of the last change of a shell's state. It starts at the time of the daemon's
+    /// start: the phone page keeps its texts over a restart, so an old number must not come again.
+    shell_changes: i64,
     /// "<task>/<terminal>" of the shells whose state the last read of the task's shells dropped,
     /// as no agent runs there for it (see `forget_shells_except`). No dashboard shows their
     /// state, so a hook there sends no shells.changed: each one would only read the shells, and
@@ -103,7 +108,10 @@ impl HookService {
             stages,
             options,
             serial: Mutex::new(HashMap::new()),
-            state: Mutex::new(State::default()),
+            state: Mutex::new(State {
+                shell_changes: system_clock()(),
+                ..State::default()
+            }),
             changes: AtomicU64::new(0),
             resets: OnceLock::new(),
             open_turns: OpenTurns::default(),
@@ -189,7 +197,15 @@ impl HookService {
             .shell_states
             .get(task_id)
             .and_then(|states| states.get(terminal))
-            .copied()
+            .map(|(state, _)| *state)
+    }
+
+    /// The number of the wait of an agent in a shell that no stage uses, None while it does not
+    /// wait. Such an agent writes no event, so its question has no id.
+    pub fn shell_wait(&self, task_id: &str, terminal: &str) -> Option<i64> {
+        let state = self.state();
+        let (now, number) = state.shell_states.get(task_id)?.get(terminal)?;
+        (*now == TaskState::NeedsInput).then_some(*number)
     }
 
     /// Whether the hooks of a Codex in this terminal say that its turn has not ended.
@@ -393,14 +409,17 @@ impl HookService {
             let mut state = self.state();
             let State {
                 shell_states,
+                shell_changes,
                 hidden_shells,
                 ..
             } = &mut *state;
             let states = shell_states.entry(task_id.to_string()).or_default();
-            if states.get(shell) == Some(&new) {
+            // Two hooks can tell the same menu: it stays one wait.
+            if states.get(shell).is_some_and(|(old, _)| *old == new) {
                 false
             } else {
-                states.insert(shell.to_string(), new);
+                *shell_changes += 1;
+                states.insert(shell.to_string(), (new, *shell_changes));
                 // The dashboards show this state with the task's shells.
                 !hidden_shells.contains(&format!("{task_id}/{shell}"))
             }
