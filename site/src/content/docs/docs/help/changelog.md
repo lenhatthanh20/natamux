@@ -7,6 +7,43 @@ sidebar:
 
 All releases are on [GitHub releases](https://github.com/lenhatthanh20/natamux/releases).
 
+## v1.8.0 (2026-12-24)
+
+- A task's agent can [delegate work to subtasks](/docs/guides/delegation/): `natamux task create --start --stages`, with `--model` for the model of the task's agent.
+- The parent's agent gets a line when a subtask is done, fails, is cancelled or waits for you. It steers subtasks with `natamux task tell`, `natamux task cancel` and `natamux task back`.
+- A subtask asks its parent with `natamux ask --to parent`. You can answer too, in the app and on the phone.
+- `natamux done --summary` records what a stage did. **Create PR** uses it as the pull request text.
+- Work that done subtasks merged on GitHub comes into the parent's branch before its next stage.
+- `natamux skill` tells every agent how Natamux works.
+- A failed task says why when the agent reports a cause, also for Codex. The **Activity** list shows the last line of a Claude Code or Codex turn that ended early.
+- **Resume** goes on with a turn that a restart cut. One click plans a resume after a plan limit resets, for Claude Code and Codex.
+- The agent you pick on a stopped stage is the one that starts.
+- Natamux starts Codex with its update screen off. Update Codex yourself.
+- **Changes** can show the whole branch, and files can be marked as viewed.
+- Comment on spec and plan in **Docs**, and send the task back with all comments.
+- A pull request with failed checks, a conflict or requested changes makes its task need you.
+- Phone page: 300 terminal lines, a theme choice, newest tasks first, the pull request with its checks, the changed files, **Stop** for Codex, and unsent text that stays.
+- Phone page: an alert when a task has waited for 3 minutes. It is off by default and was not tested on a real phone yet.
+- The Mac stays awake while agents work. Turn it off in **Settings → General**.
+- `Cmd`+click (`Ctrl`+click on Windows and Linux) opens a file path from the terminal. **Reveal in Finder** is in the right-click menus.
+- On macOS, drag the thumbnail of a new screenshot onto a terminal.
+- Run your own command when a task needs you.
+- A project can have a cleanup script, `.natamux-cleanup`. The remove dialogs name the ignored files that go away.
+- Natamux can remove the workspaces of merged tasks after some days. It is off by default.
+- `natamux task search` finds old tasks by their text. The `natamux` command finds the running app from any terminal, except in Strict mode.
+- Fix: Natamux typed into a working agent, an open dialog or unsent text. Now it waits, or says why it does not type.
+- Fix: a stage could look at work with no agent behind it. Now it goes to **Needs input** and says why.
+- Fix: shortcuts stopped after a view closed or a task ended. Now the focus moves on, and closing Settings gives it back.
+- Fix: the settings shortcut did nothing in the text boxes of Settings. Now it closes Settings there too.
+- Fix: the buttons and keys of the Welcome page did nothing with no tasks. Now they open their dialogs.
+- Fix: **Add a project** did nothing before the first click after an app start. Now it works at once.
+- Fix: a menu opened with the right button did not get the keys. Now it does.
+- Fix: the last lines of a terminal could be lost after a restart. Now the whole old screen comes back.
+- Fix: **Start agent** typed its command into a script that looks like an agent. Now it ends the script first.
+- Fix: a task could leave **Needs input** while a Claude Code permission still waited, when another subagent finished a tool. Now it stays there.
+- Fix: the open and the selected task were lost after a restart. Now they come back.
+- Fix: a long title cut off the chip in the All tasks table that says what a task waits for. Now the chip stays whole.
+
 ## v1.7.3 (2026-12-21)
 
 - Phone terminal: no gaps of page colour between background rows on browsers with a minimum font size or Android text autosizing.
