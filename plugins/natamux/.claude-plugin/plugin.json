@@ -1,6 +1,6 @@
 {
   "name": "natamux",
-  "version": "1.7.3",
+  "version": "1.8.0",
   "description": "Teaches Claude Code to work inside a Natamux task and how the app works: stages, subtasks, .natamux.json, the phone page, troubleshooting.",
   "author": { "name": "Natamux" }
 }
