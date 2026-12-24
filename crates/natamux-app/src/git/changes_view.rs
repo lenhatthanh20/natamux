@@ -427,7 +427,7 @@ impl Render for ChangesView {
         let in_panel = self.dashboard.read(cx).panel_shows(DetailsView::Changes);
         if let Some(body) = self.no_files("changes-loading", "changes-empty") {
             // The panel has the switch and the comments when it shows Changes.
-            let scope = (!in_panel).then(|| self.render_scope(cx));
+            let scope = (!in_panel).then(|| self.render_scope(window, cx));
             let comments = (!in_panel).then(|| self.render_comments(cx));
             self.follow_diff_focus(window, cx);
             return root

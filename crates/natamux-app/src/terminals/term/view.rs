@@ -10,7 +10,7 @@ use alacritty_terminal::index::{Column, Line, Point as GridPoint, Side};
 use alacritty_terminal::selection::SelectionType;
 use alacritty_terminal::term::TermMode;
 use gpui::{
-    Bounds, ClipboardEntry, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
+    Bounds, ClipboardEntry, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, Hitbox,
     KeyDownEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     Pixels, Point, ScrollWheelEvent, Subscription, Task, TouchPhase, anchored, deferred,
 };
@@ -141,6 +141,8 @@ pub struct TermView {
     /// was made. The old view keeps what it read then (T-G1 rows, the shots).
     pub(super) keeps_track: bool,
     pub(crate) laid: Option<Laid>,
+    /// The element's hitbox of the last frame.
+    pub(super) hitbox: Option<Hitbox>,
     /// The cells the last frame laid out, kept for a frame made from the same.
     pub(super) frame_memo: Option<FrameMemo>,
     /// The match and selection paths of the last frame.
@@ -194,6 +196,7 @@ impl TermView {
             bar: Bar::default(),
             keeps_track: Self::show_scrollbar(cx) != Show::Never,
             laid: None,
+            hitbox: None,
             frame_memo: None,
             highlight_memo: None,
             _subscriptions: subscriptions,
@@ -709,15 +712,21 @@ impl TermView {
         }
     }
 
-    pub(super) fn modifiers_changed(
+    /// The link shows and goes with the key while the pointer rests. Root calls this: a listener
+    /// of the element itself is not on the way of a key event.
+    pub fn modifiers_changed(
         &mut self,
         event: &ModifiersChangedEvent,
-        over: bool,
-        window: &mut Window,
+        window: &Window,
         cx: &mut Context<Self>,
     ) {
-        self.hover_look = None;
         let position = window.mouse_position();
+        let hitbox = self.hitbox.as_ref();
+        let over = hitbox.is_some_and(|hitbox| hitbox.is_hovered_at(position, window))
+            && self
+                .laid
+                .is_some_and(|laid| !laid.track.contains(&position));
+        self.hover_look = None;
         self.look_for_link(position, &event.modifiers, over, cx);
     }
 

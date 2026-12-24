@@ -247,10 +247,10 @@ function pane({ term, lines, bar, vbar, chipsEl, fol, fx, task, needs, others, s
   };
   // The screen was redrawn or edited in place: show it as it is, with no per-line motion.
   p.rebuild = (next) => {
-    const follow = fol.follow || fol.atEnd();
+    const follow = fol.follow || fol.atEnd(), back = follow ? null : R.keepRow(term, lines, task().term, next);
     task().term = next;
     p.show(task());
-    if (follow) fol.end(true);
+    if (follow) fol.end(true); else back();
   };
   return p;
 }

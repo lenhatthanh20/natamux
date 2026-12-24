@@ -13,6 +13,7 @@ use crate::app::shortcuts::{
 use crate::app::view_state::{Layout, SIDEBAR_MAX, SIDEBAR_MIN};
 use crate::components::resize_handle::{Edge, Limits, Resize, ResizeHandle};
 use crate::perf::{draws, overlay};
+use crate::terminals::terminal_cache::TerminalCache;
 
 /// The drawer of 768-1023: 300 wide, at most 85% of the window.
 const DRAWER_WIDTH: f32 = 300.;
@@ -271,6 +272,8 @@ impl Render for Root {
             .track_focus(&self.focus)
             // A tooltip must not come up over the menu or dialog this press opens.
             .capture_any_mouse_down(|_, _, cx| ui::note_press(cx))
+            .on_modifiers_changed(TerminalCache::modifiers_changed)
+            .on_key_down(cx.listener(Self::on_tab))
             .on_action(cx.listener(Self::back))
             .on_action(cx.listener(Self::show_all))
             .on_action(cx.listener(Self::show_agents))

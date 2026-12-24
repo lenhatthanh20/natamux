@@ -125,6 +125,25 @@ impl Root {
         }
         window.dispatch_action(action, cx);
     }
+
+    /// The view with the focus is not drawn any more: a removed button or edit box, a terminal
+    /// whose shell another one replaced, or the opener of a layer that closed. An open dialog
+    /// keeps the focus: from the workspace, Esc would act on the view behind it.
+    pub(super) fn focus_lost(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(dialog) = DialogLayer::top_focus(cx) {
+            let held = window.focused(cx);
+            window.defer(cx, move |window, cx| {
+                // Another view may have taken it meanwhile.
+                if window.focused(cx) == held {
+                    window.focus(&dialog, cx);
+                }
+            });
+            return;
+        }
+        self.workspace
+            .update(cx, |workspace, cx| workspace.take_lost_focus(window, cx));
+    }
+
     /// The dashboard keeps its own toast queue; each new one shows once in the window's stack.
     pub(super) fn follow_dashboard(
         &mut self,
@@ -155,7 +174,7 @@ impl Root {
 
     /// A dialog, a menu, the palette, Settings, Sign in or a tool shows. They draw with Root
     /// and follow no part of their own.
-    fn layered(&self, cx: &App) -> bool {
+    pub(super) fn layered(&self, cx: &App) -> bool {
         self.sign_in.is_some()
             || !matches!(self.tool, super::Tool::None)
             || self.dashboard.read(cx).settings.is_some()

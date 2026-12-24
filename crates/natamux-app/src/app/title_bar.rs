@@ -3,12 +3,15 @@
 //! macOS it is the window's drag area, with a gutter for the traffic lights; elsewhere it starts
 //! with the menu bar (`menu_bar.rs`). The toggles and the needs-you count live in the status bar.
 
-use gpui::{Action, Entity, FontWeight, MouseButton, Stateful, WindowControlArea};
+use gpui::{
+    Action, Entity, FocusHandle, FontWeight, MouseButton, Stateful, WindowControlArea,
+    transparent_black,
+};
 use ui::{ButtonLike, ContextMenu, ContextMenuEntry, Tooltip, prelude::*};
 
 use super::account_menu::open_account_menu;
 use super::dashboard::Dashboard;
-use super::menu_bar::{menu_row, menu_row_shown};
+use super::menu_bar::{menu_row, menu_row_shown, send_from_menu};
 use super::shell_rules::Crumb;
 use super::shortcuts::{NewTask, NewWorkspace};
 use crate::components::glyph::StateGlyph;
@@ -27,11 +30,17 @@ pub struct TitleBar {
     crumb: Crumb,
     /// The dashboard the account menu changes.
     dashboard: Entity<Dashboard>,
+    /// The focus of the `+` button and of the account button.
+    stops: [FocusHandle; 2],
 }
 
 impl TitleBar {
-    pub fn new(crumb: Crumb, dashboard: Entity<Dashboard>) -> Self {
-        Self { crumb, dashboard }
+    pub fn new(crumb: Crumb, dashboard: Entity<Dashboard>, stops: [FocusHandle; 2]) -> Self {
+        Self {
+            crumb,
+            dashboard,
+            stops,
+        }
     }
 }
 
@@ -43,7 +52,7 @@ pub fn open_add_menu(position: gpui::Point<Pixels>, window: &mut Window, cx: &mu
             .custom_icon_path(icon_path(icon))
             .icon_color(Color::Muted)
             .action(action)
-            .handler(move |window, cx| window.dispatch_action(run.boxed_clone(), cx))
+            .handler(move |window, cx| send_from_menu(run.as_ref(), window, cx))
     };
     let menu = ContextMenu::build(window, cx, move |menu, _, _| {
         menu.item(entry("Add a task", "plus", Box::new(NewTask)))
@@ -54,6 +63,8 @@ pub fn open_add_menu(position: gpui::Point<Pixels>, window: &mut Window, cx: &mu
 
 fn bar_button(id: &'static str, icon: &str, tip: &'static str) -> ButtonLike {
     ButtonLike::new(id)
+        // The frame shows only with keyboard focus: the hover fill alone cannot be seen here.
+        .style(ButtonStyle::OutlinedCustom(transparent_black()))
         .size(ButtonSize::Medium)
         .tooltip(Tooltip::text(tip))
         .child(
@@ -151,6 +162,7 @@ impl RenderOnce for TitleBar {
             Crumb::View(_) if menus.is_some() => None,
             crumb => Some(render_crumb(crumb, cx)),
         };
+        let [add_focus, account_focus] = &self.stops;
         let colors = cx.theme().colors();
         let left_pad = if MAC && !window.is_fullscreen() {
             px(ui::utils::TRAFFIC_LIGHT_PADDING)
@@ -174,8 +186,8 @@ impl RenderOnce for TitleBar {
             .child(
                 h_flex()
                     .gap_0p5()
-                    .child(add_button())
-                    .child(account_button(self.dashboard)),
+                    .child(add_button().track_focus(add_focus))
+                    .child(account_button(self.dashboard).track_focus(account_focus)),
             )
     }
 }

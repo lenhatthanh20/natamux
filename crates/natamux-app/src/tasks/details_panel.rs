@@ -95,6 +95,8 @@ pub struct DetailsPanel {
     pub(super) subtask: TextBox,
     /// The answer box that is open. One at a time; it stays while other tasks show.
     pub(super) answer: Option<questions::AnswerBox>,
+    /// The boxes with typed text that another box took the place of, newest last.
+    pub(super) parked: Vec<questions::AnswerBox>,
     /// The caret of the answer box in the last draw.
     answer_focus: Option<FocusHandle>,
     /// The question whose row the next draw brings into view.
@@ -163,6 +165,7 @@ impl DetailsPanel {
             tree_shown: ShowWatch::default(),
             subtask,
             answer: None,
+            parked: Vec::new(),
             answer_focus: None,
             seek: None,
             mode: DetailsMode::Docked,
@@ -298,7 +301,7 @@ impl DetailsPanel {
             PanelRequest::SendBack => {
                 panel.send_back_waiting(window, cx);
             }
-            PanelRequest::Question => panel.seek_question(cx),
+            PanelRequest::Question => panel.seek_question(window, cx),
         });
     }
 

@@ -125,6 +125,9 @@ impl MenuLayer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The press that opens a menu would then focus the list under the pointer, and the menu
+        // would get no key.
+        window.prevent_default();
         // A second menu over the first keeps the first one's opener.
         let opener = match self.open.take() {
             Some(open) => open.opener,

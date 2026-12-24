@@ -40,12 +40,13 @@ impl Socket {
             .unwrap();
     }
 
-    /// A protocol ping frame, as a browser never sends but a proxy may.
+    /// A protocol ping frame, as a browser never sends but a proxy may. The daemon may drop the
+    /// socket just before it: that counts as closed.
     pub async fn send_ping(&mut self) {
-        self.socket
-            .send(Message::Ping(Vec::new().into()))
-            .await
-            .unwrap();
+        let ping = Message::Ping(Vec::new().into());
+        if self.socket.send(ping).await.is_err() {
+            self.closed = Some(0);
+        }
     }
 
     /// Reads for `ms`; true when the socket is still open after it.

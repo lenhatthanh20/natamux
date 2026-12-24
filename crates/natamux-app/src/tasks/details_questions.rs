@@ -32,6 +32,12 @@ pub struct AnswerBox {
     sending: bool,
 }
 
+impl AnswerBox {
+    fn has_text(&self, cx: &App) -> bool {
+        !self.text.text(cx).trim().is_empty()
+    }
+}
+
 fn small(text: impl Into<SharedString>) -> Label {
     Label::new(text).size(LabelSize::Small)
 }
@@ -50,6 +56,22 @@ impl DetailsPanel {
         (open.question == question).then_some(&open.text)
     }
 
+    /// The open box, then the parked ones, newest first.
+    fn boxes_kept(&self) -> impl Iterator<Item = &AnswerBox> {
+        self.answer.iter().chain(self.parked.iter().rev())
+    }
+
+    fn take_box(&mut self, question: &str) -> Option<AnswerBox> {
+        if let Some(open) = self.answer.take_if(|open| open.question == question) {
+            return Some(open);
+        }
+        let at = self
+            .parked
+            .iter()
+            .position(|open| open.question == question)?;
+        Some(self.parked.remove(at))
+    }
+
     pub(super) fn answer_focused(&self, window: &Window, cx: &App) -> bool {
         let open = self.answer.as_ref();
         open.is_some_and(|open| open.text.is_focused(window, cx))
@@ -62,18 +84,20 @@ impl DetailsPanel {
     }
 
     /// The badge and Answer open the box with the caret in it; the badge and Cancel close it.
+    /// Typed text of the box that was open is parked, and comes back with its question.
     pub fn toggle_answer(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.answers(&id).is_some() {
             self.answer = None;
         } else {
-            let text = text_editor("Your answer", Some(ANSWER_LINES), window, cx);
-            let focus = text.focus_handle(cx);
-            window.focus(&focus, cx);
-            self.answer = Some(AnswerBox {
+            let next = self.take_box(&id).unwrap_or_else(|| AnswerBox {
                 question: id,
-                text,
+                text: text_editor("Your answer", Some(ANSWER_LINES), window, cx),
                 sending: false,
             });
+            let focus = next.text.focus_handle(cx);
+            window.focus(&focus, cx);
+            let before = self.answer.replace(next);
+            self.parked.extend(before.filter(|open| open.has_text(cx)));
         }
         cx.notify();
     }
@@ -108,51 +132,58 @@ impl DetailsPanel {
                 })
             },
             move |panel, _| {
-                panel.answer.take_if(|open| open.question == sent);
+                panel.take_box(&sent);
             },
         );
     }
 
     /// The box stays with its text, unless the question closed in the meantime.
     fn send_failed(&mut self, question: &str, cx: &mut Context<Self>) {
-        if let Some(open) = self.answer.as_mut()
-            && open.question == question
-        {
+        let mut kept = self.answer.iter_mut().chain(&mut self.parked);
+        if let Some(open) = kept.find(|open| open.question == question) {
             open.sending = false;
         }
         self.follow_answer(cx);
     }
 
-    /// The question of the open box closed elsewhere: the box goes, and a toast keeps its text.
-    pub(super) fn follow_answer(&mut self, cx: &mut Context<Self>) {
-        let Some(open) = self.answer.as_ref().filter(|open| !open.sending) else {
-            return;
-        };
-        let data = &self.dashboard.read(cx).data;
-        let asker = open.question.split_once('/');
-        // A list without the subtask (a new session) says nothing of its question.
-        let Some(asker) = asker.and_then(|(id, _)| data.task(id)) else {
-            return;
-        };
+    /// Whether the question waits for an answer. None when its subtask is not in the list.
+    fn still_open(&self, question: &str, cx: &App) -> Option<bool> {
+        let (id, _) = question.split_once('/')?;
+        let asker = self.dashboard.read(cx).data.task(id)?;
         let mut waiting = asker.open_questions().iter();
-        if waiting.any(|question| question.id == open.question) {
-            return;
+        Some(waiting.any(|open| open.id == question))
+    }
+
+    /// The question of a box closed elsewhere: the box goes, and a toast keeps its text.
+    pub(super) fn follow_answer(&mut self, cx: &mut Context<Self>) {
+        // A list without the subtask (a new session) says nothing of its question.
+        let closed: Vec<String> = self
+            .boxes_kept()
+            .filter(|open| !open.sending && self.still_open(&open.question, cx) == Some(false))
+            .map(|open| open.question.clone())
+            .collect();
+        for question in closed {
+            let Some(open) = self.take_box(&question) else {
+                continue;
+            };
+            let typed = open.text.text(cx).trim().to_owned();
+            if !typed.is_empty() {
+                let detail = format!("Your answer: {typed}");
+                self.dashboard.update(cx, |dashboard, cx| {
+                    dashboard.toast(CLOSED_ELSEWHERE, ToastTone::Error, Some(detail), cx)
+                });
+            }
+            cx.notify();
         }
-        let typed = open.text.text(cx).trim().to_owned();
-        self.answer = None;
-        if !typed.is_empty() {
-            let detail = format!("Your answer: {typed}");
-            self.dashboard.update(cx, |dashboard, cx| {
-                dashboard.toast(CLOSED_ELSEWHERE, ToastTone::Error, Some(detail), cx)
-            });
-        }
-        cx.notify();
     }
 
     /// The box closed with the caret in it: the panel takes the focus. With the focus on a view
-    /// that is gone, no shortcut works until a click.
+    /// that is gone, no shortcut works until a click. The row of a question that closed is gone
+    /// before the daemon replies to the answer, and the box with it.
     pub(super) fn follow_answer_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let open = self.answer.as_ref().map(|open| open.text.focus_handle(cx));
+        let drawn = self.answer.as_ref();
+        let drawn = drawn.filter(|open| self.still_open(&open.question, cx) == Some(true));
+        let open = drawn.map(|open| open.text.focus_handle(cx));
         if open == self.answer_focus {
             return;
         }
@@ -288,11 +319,32 @@ impl DetailsPanel {
         Some(form.into_any_element())
     }
 
-    /// The question count of the parent's card was clicked: the next draw looks for the row.
-    pub(super) fn seek_question(&mut self, cx: &mut Context<Self>) {
+    /// The question count of the parent's card was clicked: the next draw looks for the row, and
+    /// its answer box opens with the caret in it. A question with an answer half typed goes first.
+    pub(super) fn seek_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(parent) = self.shown.as_ref().map(|shown| shown.task_id.clone()) else {
+            return;
+        };
         let tasks = &self.dashboard.read(cx).data.tasks;
-        let shown = self.shown.as_ref();
-        self.seek = shown.and_then(|shown| oldest_question(&shown.task_id, tasks));
+        let typed = self.boxes_kept().find(|open| {
+            let mut subtasks = tasks
+                .iter()
+                .filter(|task| task.parent_id.as_ref() == Some(&parent));
+            open.has_text(cx)
+                && subtasks.any(|task| {
+                    let mut waiting = task.open_questions().iter();
+                    waiting.any(|question| question.id == open.question)
+                })
+        });
+        let typed = typed.map(|open| open.question.clone());
+        let sought = typed.or_else(|| oldest_question(&parent, tasks));
+        if let Some(question) = &sought {
+            match self.answers(question).map(|text| text.focus_handle(cx)) {
+                Some(focus) => window.focus(&focus, cx),
+                None => self.toggle_answer(question.clone(), window, cx),
+            }
+        }
+        self.seek = sought;
         cx.notify();
     }
 

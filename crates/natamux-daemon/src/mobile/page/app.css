@@ -350,7 +350,7 @@ code{font:13px ui-monospace,"SF Mono",Menlo,monospace;background:var(--card-2);p
 /* The shell's grid in a font that fits the width (--term-font, 7-13 px, set by term.js fitFont); a
    grid too wide for 7 px pans sideways. Every row is a grid row, the rows of a question too. */
 .term{height:100%;overflow:auto;scroll-behavior:smooth;background:var(--term-bg);
- color:var(--term-fg);
+ color:var(--term-fg);overflow-anchor:none; /* term.js keeps the place itself: Safari has no anchoring */
  padding:calc(var(--hh,180px) + 12px) max(20px,var(--sar)) calc(var(--ch,100px) + 16px) max(20px,var(--sal));
  overscroll-behavior:contain}
 .term:focus-visible{outline-offset:-2px}

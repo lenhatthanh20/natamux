@@ -14,12 +14,13 @@ use natamux_proto::tasks::task::TaskState;
 use super::Root;
 use crate::app::dashboard::{Dashboard, SavedView};
 use crate::app::fake_daemon;
+use crate::app::settings_rules::{SettingsFocus, SettingsPage};
 use crate::app::shortcuts;
 use crate::app::shots_files::doc_draft;
 use crate::app::source::Source;
 use crate::app::status_menu::Pick;
 use crate::app::test_driver::{press, text_of, type_text};
-use crate::app::test_views;
+use crate::app::test_views::{self, PROJECT};
 use crate::app::view_rules::DetailsView;
 use crate::components::dialog::DialogLayer;
 use crate::sidebar::workspace_tree::WorkspaceTree;
@@ -307,4 +308,51 @@ fn a_menu_bar_pick_runs_when_the_focus_is_in_a_view_that_went(cx: &mut TestAppCo
     });
     cx.run_until_parked();
     assert!(cx.update(|_, cx| DialogLayer::is_open(cx)));
+}
+
+/// T-0519 M138: with the focus in the search box, where Settings opens, the key opened Settings
+/// again and left it on screen.
+#[gpui::test]
+fn the_settings_key_closes_settings_from_its_search_box(cx: &mut TestAppContext) {
+    let (_root, dashboard, cx) = root(cx);
+    dashboard.update(cx, |dashboard, cx| {
+        dashboard.open_settings(None, SettingsFocus::Search, cx)
+    });
+    cx.run_until_parked();
+    let in_search = cx.update(|window, _| {
+        let stack = window.context_stack();
+        let inside = |name: &str| stack.iter().any(|context| context.contains(name));
+        inside(shortcuts::SETTINGS_CONTEXT) && inside("Editor")
+    });
+    assert!(in_search, "the search box did not take the focus");
+
+    press(cx, "mod-,");
+    assert!(dashboard.read_with(cx, |dashboard, _| dashboard.settings.is_none()));
+}
+
+/// T-0519 review 18: a stage row has a key context of its own, deeper than the popup's.
+#[gpui::test]
+fn the_settings_key_closes_settings_from_a_stage_row(cx: &mut TestAppContext) {
+    let (root, dashboard, cx) = root(cx);
+    dashboard.update(cx, |dashboard, cx| {
+        let page = SettingsPage::Project(PROJECT.to_owned());
+        dashboard.open_settings(Some(page), SettingsFocus::Page, cx)
+    });
+    cx.run_until_parked();
+    let page = root.read_with(cx, |root, cx| {
+        let settings = root.settings_view().read(cx);
+        settings.project_page(PROJECT).expect("made")
+    });
+    let (_, list) = page.read_with(cx, |page, _| page.stage_parts().expect("read"));
+    let rows = list.read_with(cx, |list, _| list.row_focuses());
+    let (_, row) = rows.first().expect("a stage row");
+    focus(row, cx);
+    let in_list = cx.update(|window, _| {
+        let stack = window.context_stack();
+        stack.iter().any(|context| context.contains("StageList"))
+    });
+    assert!(in_list, "the stage row did not take the focus");
+
+    press(cx, "mod-,");
+    assert!(dashboard.read_with(cx, |dashboard, _| dashboard.settings.is_none()));
 }

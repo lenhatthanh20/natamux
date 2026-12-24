@@ -15,10 +15,9 @@ use gpui::{
     AnyElement, App, BorderStyle, Bounds, ContentMask, Corners, CursorStyle, DispatchPhase,
     Element, ElementId, Entity, FocusHandle, Font, FontFeatures, FontStyle, FontWeight,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement,
-    IntoElement, LayoutId, ModifiersChangedEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Path, Pixels, Point, ScrollWheelEvent, ShapedLine, StatefulInteractiveElement, Style, Styled,
-    TextAlign, TextRun, UnderlineStyle, Window, WindowTextSystem, div, fill, outline, point, px,
-    relative, size,
+    IntoElement, LayoutId, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Path, Pixels, Point,
+    ScrollWheelEvent, ShapedLine, StatefulInteractiveElement, Style, Styled, TextAlign, TextRun,
+    UnderlineStyle, Window, WindowTextSystem, div, fill, outline, point, px, relative, size,
 };
 use theme::ActiveTheme;
 use ui::Tooltip;
@@ -474,6 +473,7 @@ impl Element for TermElement {
         };
         self.view.update(cx, |view, cx| {
             view.laid = Some(laid);
+            view.hitbox = Some(hitbox.clone());
             view.frame_memo = memo;
             view.highlight_memo = highlight_memo;
             if view.bar.seen != seen {
@@ -534,13 +534,6 @@ impl Element for TermElement {
             if self.focus.is_focused(window) {
                 window.handle_input(&self.focus, TermInput::new(self.view.clone()), cx);
             }
-            let (view, hitbox) = (self.view.clone(), frame.hitbox.clone());
-            window.on_modifiers_changed(move |event: &ModifiersChangedEvent, window, cx| {
-                let over = hitbox.is_hovered_at(window.mouse_position(), window);
-                view.update(cx, |view, cx| {
-                    view.modifiers_changed(event, over, window, cx)
-                });
-            });
             for (bounds, colour) in &frame.cells.rects {
                 window.paint_quad(fill(*bounds, *colour));
             }

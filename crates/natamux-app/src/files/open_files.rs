@@ -20,10 +20,13 @@ const CLOSED_KEPT: usize = 10;
 /// The task, the path, the line, the column and the length of a go-to request.
 type LineRequest = (String, String, u32, Option<u32>, Option<u32>);
 
+/// A stage file to show, and the line (1-based) to go to.
+pub type DocRequest = (String, Option<u32>);
+
 #[derive(Default)]
 pub struct FileViews {
     editor: Vec<OpenFiles>,
-    doc_request: Option<(String, String)>,
+    doc_request: Option<(String, DocRequest)>,
     /// The task and path of each closed file, the one closed last at the end.
     closed: Vec<(String, String)>,
     /// The line and column (1-based) the editor of a task's file should go to, once, and how
@@ -214,17 +217,17 @@ impl FileViews {
         found
     }
 
-    pub fn request_doc(&mut self, task_id: &str, name: &str) {
-        self.doc_request = Some((task_id.to_owned(), name.to_owned()));
+    pub fn request_doc(&mut self, task_id: &str, name: &str, line: Option<u32>) {
+        self.doc_request = Some((task_id.to_owned(), (name.to_owned(), line)));
     }
 
     /// The Docs tab of the task takes its file once.
-    pub fn take_doc_request(&mut self, task_id: &str) -> Option<String> {
+    pub fn take_doc_request(&mut self, task_id: &str) -> Option<DocRequest> {
         let ours = self
             .doc_request
             .as_ref()
             .is_some_and(|(task, _)| task == task_id);
-        ours.then(|| self.doc_request.take().map(|(_, name)| name))
+        ours.then(|| self.doc_request.take().map(|(_, asked)| asked))
             .flatten()
     }
 }

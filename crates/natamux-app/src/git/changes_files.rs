@@ -38,7 +38,8 @@ const NEAR_ITEMS: usize = 4;
 #[derive(Default)]
 pub(in crate::git) struct RowLook {
     shown: Option<String>,
-    focused: bool,
+    /// The row with the focus ring, while the list has the focus.
+    pub(super) cursor: Option<String>,
     counts_shown: bool,
 }
 
@@ -286,10 +287,12 @@ impl ChangesView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let count = self.rows(cx).len() + 2;
+        let rows = self.rows(cx);
+        let count = rows.len() + 2;
+        let focused = self.files_focus.contains_focused(window, cx);
         self.row_look = RowLook {
             shown: self.shown_path(cx),
-            focused: self.files_focus.contains_focused(window, cx),
+            cursor: focused.then(|| self.cursor_row(&rows)).flatten(),
             counts_shown: panel >= COUNTS_FROM,
         };
         let comments = self.render_comments(cx);
@@ -331,8 +334,8 @@ impl ChangesView {
         #[cfg(test)]
         self.built.set(self.built.get() + 1);
         let look = &self.row_look;
-        let (shown, focused, counts_shown) = (&look.shown, look.focused, look.counts_shown);
-        self.render_row(index - 1, row.clone(), shown, focused, counts_shown, cx)
+        let (shown, cursor, counts_shown) = (&look.shown, &look.cursor, look.counts_shown);
+        self.render_row(index - 1, row.clone(), shown, cursor, counts_shown, cx)
     }
 
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -414,14 +417,14 @@ impl ChangesView {
         index: usize,
         row: RowFacts,
         shown: &Option<String>,
-        focused: bool,
+        cursor: &Option<String>,
         counts_shown: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = cx.theme().colors();
         let picked =
             matches!(&row.node, RowNode::File(file) if Some(&file.entry.path) == shown.as_ref());
-        let at_cursor = focused && self.cursor.as_deref() == Some(row.key.as_str());
+        let at_cursor = cursor.as_deref() == Some(row.key.as_str());
         let indent = if self.mode(cx) == FileViewMode::Tree {
             12. * row.depth as f32
         } else {

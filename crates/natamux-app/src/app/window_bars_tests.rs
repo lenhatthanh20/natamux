@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{Entity, TestAppContext, VisualTestContext, WeakEntity};
+use gpui::{Entity, FocusHandle, TestAppContext, VisualTestContext, WeakEntity};
 use natamux_proto::tasks::job::Job;
 use ui::prelude::*;
 
@@ -63,6 +63,7 @@ fn draws(host: &Entity<Host>, cx: &mut VisualTestContext) -> (usize, usize, usiz
 /// Draws the real bar elements, so their measured heights include their borders.
 struct BarHeightHost {
     dashboard: Entity<Dashboard>,
+    stops: [FocusHandle; 2],
 }
 
 impl Render for BarHeightHost {
@@ -77,6 +78,7 @@ impl Render for BarHeightHost {
                     .child(TitleBar::new(
                         Crumb::View("All tasks"),
                         self.dashboard.clone(),
+                        self.stops.clone(),
                     )),
             )
             .child(div().flex_1())
@@ -106,9 +108,10 @@ fn title_and_status_bars_have_the_same_height(cx: &mut TestAppContext) {
     for (rem_size, bar_height) in [(16., 34.), (24., 42.)] {
         let source = Arc::new(Source::FakeDaemon);
         let dashboard = cx.new(|cx| Dashboard::new(Ok(source), Default::default(), cx));
-        let (_, window_cx) = cx.add_window_view(move |window, _| {
+        let (_, window_cx) = cx.add_window_view(move |window, cx| {
             window.set_rem_size(px(rem_size));
-            BarHeightHost { dashboard }
+            let stops = [cx.focus_handle(), cx.focus_handle()];
+            BarHeightHost { dashboard, stops }
         });
         window_cx.run_until_parked();
 
@@ -155,4 +158,12 @@ fn a_spinner_step_draws_only_the_status_bar(cx: &mut TestAppContext) {
         after.1, before.1,
         "the rest of the window drew for the spinner"
     );
+}
+
+/// T-0519 M134: with no frame, keyboard focus on `+` and Account showed only as the hover fill,
+/// which cannot be told from the bar. A framed button turns its edge into the focus colour.
+#[test]
+fn the_title_bar_buttons_have_a_frame_for_the_focus_ring() {
+    let source = include_str!("title_bar.rs");
+    assert!(source.contains(".style(ButtonStyle::OutlinedCustom(transparent_black()))"));
 }

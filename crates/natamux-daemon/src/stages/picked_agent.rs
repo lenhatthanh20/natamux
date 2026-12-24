@@ -42,9 +42,12 @@ impl<'a> From<&'a str> for Pick<'a> {
 }
 
 impl<'a> Pick<'a> {
+    fn is_for(&self, stage_id: &str) -> bool {
+        self.stage.is_none_or(|stage| stage == stage_id)
+    }
+
     pub(super) fn agent_for(&self, stage_id: &str) -> Option<&'a str> {
-        let named = self.stage.is_none_or(|stage| stage == stage_id);
-        self.agent.filter(|_| named)
+        self.agent.filter(|_| self.is_for(stage_id))
     }
 
     /// The name of the pick in `chosen_agents`. One for a stage must not go to those beside it.
@@ -241,8 +244,8 @@ impl StageRun {
 
     /// The stages of the current step whose agent failed go on where they stopped, as Resume
     /// does, or with the agent that was picked for them. One that is idle or waits for input goes
-    /// on only when another agent takes over: for its own one there is Resume. False when no
-    /// stage goes on.
+    /// on only when another agent takes over, or a script that looks like one is in its terminal:
+    /// for its own one there is Resume. False when no stage goes on.
     pub(super) fn go_on_by_hand(&self, task_id: &str, pick: Pick<'_>) -> StageResult<bool> {
         Ok(!self.resume_stopped(task_id, pick, true)?.is_empty())
     }
@@ -268,8 +271,9 @@ impl StageRun {
             let terminal = self.terminal_of(&task, &stage.id)?;
             let goes_on = match (lane_state(&task, &step, &stage.id), picked) {
                 (TaskState::Failed, _) if own_too => true,
-                (state, Some(agent)) if is_stopped(state) => {
-                    self.gives_way(task_id, &terminal, agent)
+                (state, picked) if is_stopped(state) => {
+                    picked.is_some_and(|agent| self.gives_way(task_id, &terminal, agent))
+                        || (pick.is_for(&stage.id) && self.script_agent_in(task_id, &terminal))
                 }
                 _ => false,
             };
@@ -324,6 +328,16 @@ impl StageRun {
     /// ends. True when one ended.
     pub(super) fn end_for_pick(&self, task_id: &str, terminal: &str, agent: &str) -> bool {
         let ends = self.gives_way(task_id, terminal, agent) && self.agent_to_end(task_id, terminal);
+        if ends {
+            self.close_shell_now(task_id, terminal);
+        }
+        ends
+    }
+
+    /// Before a launch line goes to a terminal: an agent that is a shell script ends there, or the
+    /// line would be its input. True when one ended.
+    pub(super) fn end_script_agent(&self, task_id: &str, terminal: &str) -> bool {
+        let ends = self.script_agent_in(task_id, terminal);
         if ends {
             self.close_shell_now(task_id, terminal);
         }

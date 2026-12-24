@@ -5,7 +5,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use gpui::{Entity, Focusable, MouseButton, MouseDownEvent, anchored, deferred, point};
+use gpui::{
+    Entity, FocusHandle, Focusable, MouseButton, MouseDownEvent, anchored, deferred, point,
+};
 use ui::prelude::*;
 
 use super::Root;
@@ -21,12 +23,20 @@ use crate::app::shortcuts::{
 use crate::app::sign_in::{SignIn, SignedIn, access_file};
 use crate::app::source::Source;
 use crate::components::dialog::{DialogLayer, POPUP_RADIUS, scrim};
+use crate::components::menu::MenuLayer;
 use crate::palette::palette_layer::PaletteLayer;
 use crate::palette::palette_rows::{PaletteMode, PaletteScope};
 use crate::projects::project_settings_page::ProjectSettingsPage;
 use crate::projects::{issue_import, projects_dialog};
 use crate::tasks::task_view_rules::task_repo;
 use crate::terminals::terminal_cache::{Owner, TerminalCache};
+
+/// What had the focus when Settings opened, and the view main showed then.
+pub(super) struct SettingsOpener {
+    focus: Option<FocusHandle>,
+    open_task: Option<String>,
+    agents_open: bool,
+}
 
 impl Root {
     /// Restart to Update, from the menu, the palette, the dialog, the toast or the status bar.
@@ -113,6 +123,15 @@ impl Root {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Opened again while it shows: the first opener stays.
+        if self.settings_opener.is_none() {
+            let dashboard = self.dashboard.read(cx);
+            self.settings_opener = Some(SettingsOpener {
+                focus: MenuLayer::opener(cx).or_else(|| window.focused(cx)),
+                open_task: dashboard.open_task.clone(),
+                agents_open: dashboard.agents_open,
+            });
+        }
         self.settings
             .update(cx, |settings, cx| settings.show(focus, window, cx));
     }
@@ -168,11 +187,16 @@ impl Root {
         Some(deferred(layer).with_priority(1).into_any_element())
     }
 
-    /// Focus goes back to what main shows.
+    /// Focus goes back to the opener, or to what main shows when that changed meanwhile.
     pub(super) fn settings_closed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let dashboard = self.dashboard.read(cx);
         let list = dashboard.open_task.is_none() && !dashboard.agents_open;
-        let focus = if list {
+        let opener = self.settings_opener.take().filter(|opener| {
+            opener.open_task == dashboard.open_task && opener.agents_open == dashboard.agents_open
+        });
+        let focus = if let Some(focus) = opener.and_then(|opener| opener.focus) {
+            focus
+        } else if list {
             self.tasks.focus_handle(cx)
         } else {
             self.focus.clone()

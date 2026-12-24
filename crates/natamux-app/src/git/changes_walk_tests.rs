@@ -1,11 +1,15 @@
 //! T-0448: F7 and Shift+F7 at the last or first change of a file hint once, then go on into the
 //! next or previous file of the panel, at its first or last change. With no file that way they
 //! wrap, and a file with no change to step through is left at once. Also T41 M5: the keyboard
-//! stays in the diff when its sides are made again.
+//! stays in the diff when its sides are made again, and T-0519 K5: Tab, a click and the arrow keys
+//! on the scope switch.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use gpui::{Entity, EntityId, Focusable, TestAppContext, VisualTestContext, WeakEntity};
+use gpui::{
+    Entity, EntityId, FocusHandle, Focusable, Modifiers, TestAppContext, VisualTestContext,
+    WeakEntity, point,
+};
 use natamux_proto::workspaces::changes::{ChangeScope, ChangeStatus, FileDiff};
 use natamux_proto::workspaces::workspace::ChangeEntry;
 use ui::prelude::*;
@@ -377,4 +381,85 @@ fn another_file_leaves_the_focus_outside_the_diff_where_it_is(cx: &mut TestAppCo
         pick(&changes, path, cx);
         assert!(cx.update(|window, _| handle.is_focused(window)), "{path}");
     }
+}
+
+fn has_focus(
+    changes: &Entity<ChangesView>,
+    stop: impl Fn(&ChangesView) -> &FocusHandle,
+    cx: &mut VisualTestContext,
+) -> bool {
+    changes.update_in(cx, |changes, window, _| stop(changes).is_focused(window))
+}
+
+fn keys(keys: &str, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(keys);
+    settle(cx);
+}
+
+fn scope(changes: &Entity<ChangesView>, cx: &mut VisualTestContext) -> ChangeScope {
+    changes.read_with(cx, |changes, _| changes.scope())
+}
+
+/// T-0519 K5: Tab did nothing in the Changes tab, so no key could change the scope.
+#[gpui::test]
+fn tab_reaches_the_scope_switch_and_the_arrows_change_it(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    changes.update_in(cx, |changes, window, cx| {
+        window.focus(&changes.files_focus, cx);
+    });
+    settle(cx);
+
+    keys("tab", cx);
+    assert!(has_focus(&changes, |view| &view.scope_focus, cx), "Tab");
+    keys("right", cx);
+    assert_eq!(scope(&changes, cx), ChangeScope::Branch);
+    assert!(has_focus(&changes, |view| &view.scope_focus, cx), "Right");
+    keys("left", cx);
+    assert_eq!(scope(&changes, cx), ChangeScope::Uncommitted);
+
+    keys("tab", cx);
+    assert!(has_focus(&changes, |view| &view.files_focus, cx), "list");
+    keys("shift-tab", cx);
+    assert!(has_focus(&changes, |view| &view.scope_focus, cx), "back");
+
+    focus_diff(&changes, cx);
+    keys("tab", cx);
+    assert!(has_focus(&changes, |view| &view.scope_focus, cx), "diff");
+    focus_diff(&changes, cx);
+    keys("shift-tab", cx);
+    assert!(
+        has_focus(&changes, |view| &view.files_focus, cx),
+        "diff back"
+    );
+}
+
+#[gpui::test]
+fn a_click_on_the_scope_switch_gives_it_the_arrow_keys(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    focus_diff(&changes, cx);
+    let switch = cx.debug_bounds("changes-scope").expect("no switch");
+    // Near its right end: Whole branch.
+    let at = point(switch.right() - px(12.), switch.center().y);
+    cx.simulate_click(at, Modifiers::none());
+    settle(cx);
+
+    assert_eq!(scope(&changes, cx), ChangeScope::Branch);
+    assert!(has_focus(&changes, |view| &view.scope_focus, cx));
+    keys("left", cx);
+    assert_eq!(scope(&changes, cx), ChangeScope::Uncommitted);
+}
+
+/// T-0519 X5: the list showed no focus ring until a file was picked in it.
+#[gpui::test]
+fn the_file_list_marks_its_first_row_when_it_gets_the_keyboard(cx: &mut TestAppContext) {
+    let (changes, cx) = open(cx, two_files());
+    changes.update_in(cx, |changes, window, cx| {
+        changes.cursor = None;
+        window.focus(&changes.files_focus, cx);
+    });
+    settle(cx);
+    changes.update(cx, |changes, cx| {
+        let first = changes.rows(cx)[0].key.clone();
+        assert_eq!(changes.row_look.cursor, Some(first));
+    });
 }

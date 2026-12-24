@@ -9,17 +9,32 @@ use std::path::{Path, PathBuf};
 
 use natamux_core::workspaces::private_dir::{private_dir, write_private};
 use natamux_proto::terminals::query::is_terminal_name;
+use natamux_screen::Screen;
 
 use super::shell_files::{read_open_shells, tasks_dir};
+use super::types::Size;
 
 /// A saved screen holds at most `CATCH_UP_HISTORY_ROWS` of history, well under this. A bigger
 /// file is not ours: it is not read.
 const MAX_SCREEN_BYTES: u64 = 4 * 1024 * 1024;
 
-/// Written after an old screen: back to the normal screen, default modes and pen, then a dim
-/// line. The new shell starts below it, and no mode of the old program stays on.
-pub const RESTORED_LINE: &str = "\x1b[?1049l\x1b[0m\x1b[?25h\x1b[?1l\x1b[?2004l\x1b[?1000l\
-\x1b[?1002l\x1b[?1003l\x1b[?1006l\r\n\x1b[2m── Restored after restart ──\x1b[0m\r\n";
+/// Written after an old screen: back to the normal screen, default modes and pen, so no mode of
+/// the old program stays on.
+const RESTORED_MODES: &str = "\x1b[?1049l\x1b[0m\x1b[?25h\x1b[?1l\x1b[?2004l\x1b[?1000l\
+\x1b[?1002l\x1b[?1003l\x1b[?1006l";
+/// A dim line under the old screen. The new shell starts below it.
+const RESTORED_LINE: &str = "\r\n\x1b[2m── Restored after restart ──\x1b[0m\r\n";
+
+/// A screen of `size` with the `old` one, saved at any size, above the place the new shell
+/// starts at. The shell clears what is under its prompt, so the old text must all be above it.
+pub fn restored_screen(old: &[u8], size: Size) -> Screen {
+    let mut screen = Screen::new(size.cols, size.rows);
+    screen.write(old);
+    screen.write(RESTORED_MODES.as_bytes());
+    screen.cursor_to_text_end();
+    screen.write(RESTORED_LINE.as_bytes());
+    screen
+}
 
 pub fn screens_dir(data_dir: &Path, task_id: &str) -> PathBuf {
     tasks_dir(data_dir).join(format!("{task_id}.screens"))
@@ -127,6 +142,27 @@ mod tests {
             })
             .collect();
         save_open_shells(data_dir, "T-0001", &shells).unwrap();
+    }
+
+    /// T-0519 X9: the pane was lower when the screen was saved than when the shell came back. The
+    /// cursor then stood in the middle of the old text, and the new shell cleared the rest.
+    #[test]
+    fn a_screen_saved_in_a_lower_pane_comes_back_whole() {
+        let mut before = Screen::new(80, 18);
+        for line in 1..=100 {
+            before.write(format!("keep {line}\r\n").as_bytes());
+        }
+        before.write(b"$ ");
+        let old = before.snapshot_tail(1000);
+        for rows in [10, 18, 40, 200] {
+            let mut after = restored_screen(&old, Size { cols: 80, rows });
+            // zsh clears below its prompt.
+            after.write(b"\x1b[J$ ");
+            let shown = after.last_lines(300);
+            let end = "keep 99\nkeep 100\n$\n── Restored after restart ──\n$";
+            assert!(shown.starts_with("keep 1\n"), "{rows} rows: {shown}");
+            assert!(shown.ends_with(end), "{rows} rows: {shown}");
+        }
     }
 
     #[test]

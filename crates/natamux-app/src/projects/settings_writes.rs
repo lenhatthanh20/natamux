@@ -261,6 +261,7 @@ impl ProjectSettingsPage {
     }
 
     fn check_file(&mut self, cx: &mut Context<Self>) {
+        self.trust.update(cx, |trust, cx| trust.reload(cx));
         if self.checking || self.saving || self.conflict || self.base.is_none() {
             return;
         }

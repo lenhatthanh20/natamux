@@ -17,7 +17,7 @@ use crate::components::scrollbars::scroll_at_end;
 use crate::git::commit_dialog;
 use crate::git::history_view::HistoryView;
 use crate::tasks::state_filter::width_probe;
-use crate::terminals::terminal_cache::{Owner, TerminalCache};
+use crate::terminals::terminal_cache::{Owner, TerminalCache, terminal_key};
 use crate::workspaces::finished_banner::{FinishedActions, FinishedBanner, OnClick};
 use crate::workspaces::finished_summary::{FinishedSummary, follow_up_title};
 use crate::workspaces::no_workspace::NoWorkspace;
@@ -27,21 +27,21 @@ use crate::workspaces::wrap_up::{WrapUp, WrapUpActions};
 use crate::workspaces::wrap_up_rules::{GitFacts, is_finished_state};
 use crate::workspaces::{new_workspace_dialog, remove_workspace_dialog};
 
-/// The part of the panes with the focus: a find bar or a terminal.
-fn focused_in_panes(window: &Window, cx: &App) -> Option<FocusHandle> {
+/// The part of the panes with the focus, a find bar or a terminal, and its terminal's key.
+fn focused_in_panes(window: &Window, cx: &App) -> Option<(String, FocusHandle)> {
     let shown = TerminalCache::claimed(Owner::Workspace, cx);
     shown.iter().find_map(|key| {
         if let Some(find) = TerminalCache::find(key, cx) {
             let find = find.focus_handle(cx);
             if find.contains_focused(window, cx) {
-                return Some(find);
+                return Some((key.clone(), find));
             }
         }
         let terminal = TerminalCache::cached(key, cx)?;
         let terminal = terminal.read(cx);
         terminal
             .has_focus(window, cx)
-            .then(|| terminal.view.focus_handle(cx))
+            .then(|| (key.clone(), terminal.view.focus_handle(cx)))
     })
 }
 
@@ -60,15 +60,17 @@ impl WorkspaceView {
         let inside = focused.is_some();
         if inside {
             self.pane_focus = focused;
+            self.pane_lost = false;
         }
         if panes_shown {
+            self.give_focus_back(window, cx);
             return;
         }
         // The panes do not draw now, so their claim would keep an ended Terminal 1 cached
         // and Reopen agent would show it again (T-0185).
         TerminalCache::claim(Owner::Workspace, BTreeSet::new(), cx);
         let kept = self.pane_focus.as_ref();
-        if !inside && !kept.is_some_and(|kept| kept.is_focused(window)) {
+        if !inside && !kept.is_some_and(|(_, kept)| kept.is_focused(window)) {
             return;
         }
         let held = window.focused(cx);
@@ -78,6 +80,47 @@ impl WorkspaceView {
             if window.focused(cx) == held {
                 window.focus(&next, cx);
             }
+        });
+    }
+
+    /// The panes show again, or go on without the terminal that had the focus.
+    fn give_focus_back(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let on_top = self.dashboard.read(cx).shown_workspace_tab() == WorkspaceTab::Terminal;
+        if !on_top || !self.pane_lost || !self.focus.is_focused(window) {
+            return;
+        }
+        self.pane_lost = false;
+        let kept = self.pane_focus.as_ref();
+        if let Some((_, name)) = kept.and_then(|(key, _)| key.split_once('/')) {
+            self.panes.update(cx, |panes, _| panes.focus_back(name));
+        }
+    }
+
+    /// The view with the focus is not drawn any more, so no key would reach the app's handlers:
+    /// this view's own focus takes it. A terminal that lost it so gets it back when the panes
+    /// draw next (`give_focus_back`).
+    pub fn take_lost_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let held = window.focused(cx);
+        let prefix = self
+            .shown
+            .as_ref()
+            .map(|shown| terminal_key(&shown.task_id, ""));
+        let in_panes = self.pane_focus.as_ref().is_some_and(|(key, kept)| {
+            held.as_ref() == Some(kept) && prefix.is_some_and(|prefix| key.starts_with(&prefix))
+        });
+        let next = self.focus.clone();
+        let this = cx.weak_entity();
+        window.defer(cx, move |window, cx| {
+            // Another view may have taken it meanwhile.
+            if window.focused(cx) != held {
+                return;
+            }
+            window.focus(&next, cx);
+            this.update(cx, |view, cx| {
+                view.pane_lost |= in_panes;
+                cx.notify();
+            })
+            .ok();
         });
     }
 

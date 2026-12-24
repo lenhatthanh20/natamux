@@ -187,3 +187,14 @@ fn the_poll_reads_only_while_settings_is_open_on_the_project(cx: &mut TestAppCon
     assert_eq!(base_version(&open, cx), file().0);
     assert_ne!(base_version(&open, cx), first);
 }
+
+/// T-0519 X7: a changed script sends no event, so the page showed the old trust until a restart.
+#[gpui::test]
+fn the_poll_shows_that_a_changed_script_needs_a_new_approval(cx: &mut TestAppContext) {
+    let (open, cx) = open_settings(cx);
+    let trust = open.page.read_with(cx, |page, _| page.trust.clone());
+    assert!(!trust.read_with(cx, |trust, _| trust.untrusted()));
+    fake_daemon::shared().distrust_repo(PROJECT);
+    poll_once(cx);
+    assert!(trust.read_with(cx, |trust, _| trust.untrusted()));
+}

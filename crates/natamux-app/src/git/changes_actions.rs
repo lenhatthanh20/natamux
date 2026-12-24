@@ -3,7 +3,8 @@
 //! F7, Shift+Alt+F5, Alt+F5; on into the next file at the edge), comment or Ask agent
 //! (Mod+Shift+A), roll back the shown file (Mod+Alt+Z) and draft the commit message
 //! (Mod+Shift+G in the commit box), add a review comment (Mod+Enter in the comment box) and
-//! send them (Mod+Alt+Enter), and undo the last revert arrow (Mod+Z in the diff).
+//! send them (Mod+Alt+Enter), and undo the last revert arrow (Mod+Z in the diff). Tab goes to the
+//! scope switch (`changes_scope.rs`).
 
 use gpui::Focusable;
 use ui::prelude::*;
@@ -132,7 +133,8 @@ impl ChangesView {
     }
 
     pub(super) fn with_actions(&self, root: Div, cx: &mut Context<Self>) -> Div {
-        root.on_action(cx.listener(|view, _: &RefreshChanges, _, cx| view.refresh(cx)))
+        root.on_key_down(cx.listener(Self::on_tab))
+            .on_action(cx.listener(|view, _: &RefreshChanges, _, cx| view.refresh(cx)))
             .on_action(cx.listener(|view, _: &PrevFile, _, cx| view.step_file(Step::Prev, cx)))
             .on_action(cx.listener(|view, _: &NextFile, _, cx| view.step_file(Step::Next, cx)))
             .on_action(cx.listener(|view, _: &ToggleViewed, _, cx| view.toggle_viewed(cx)))

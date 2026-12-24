@@ -29,7 +29,7 @@ use crate::app::commands_stages::ShowTasksProgress;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Link, Part, Seen};
 use crate::app::settings_reads;
-use crate::app::shortcuts::{AddProject, ShowBoard, ShowTable};
+use crate::app::shortcuts::{ShowBoard, ShowTable};
 use crate::app::source::reason;
 use crate::app::update_install::request_restart;
 use crate::app::view_state::Layout;
@@ -37,6 +37,7 @@ use crate::components::button_style::{action_button, button_icon, key_hint, quie
 use crate::components::empty_state::EmptyState;
 use crate::components::skeleton::{Loading, SkeletonList};
 use crate::components::toast_rules::ToastTone;
+use crate::projects::projects_dialog;
 use crate::projects::repo_trust_dialog::review;
 use crate::projects::welcome::Welcome;
 use crate::projects::welcome_rules::added_text;
@@ -290,6 +291,7 @@ impl TaskView {
         let settings = self.dashboard.clone();
         let add_for = self.dashboard.clone();
         let start_for = self.dashboard.clone();
+        let type_for = self.dashboard.clone();
         let actions = h_flex()
             .gap_2()
             .child(div().debug_selector(|| "tasks-empty-add".into()).child(
@@ -320,9 +322,7 @@ impl TaskView {
                 this.update(cx, |this, cx| this.choose_folder(window, cx))
                     .ok();
             }),
-            on_type_path: Rc::new(|window, cx| {
-                window.dispatch_action(Box::new(AddProject), cx);
-            }),
+            on_type_path: Rc::new(move |window, cx| projects_dialog::open(&type_for, window, cx)),
             on_settings: Rc::new(move |id, _, cx| {
                 settings.update(cx, |dashboard, cx| dashboard.open_project_settings(&id, cx));
             }),

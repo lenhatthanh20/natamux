@@ -268,13 +268,19 @@ fn terminal_keeps(mac: bool) -> Vec<KeyBinding> {
 }
 
 /// The Settings key (Mod+,) closes the popup while focus is in it (T-0306). The menu, the
-/// palette and the account menu keep `OpenSettings`, which only opens.
+/// palette and the account menu keep `OpenSettings`, which only opens. Each key context inside the
+/// popup needs its own binding: `OpenSettings` has no context, so it wins over one that is not the
+/// deepest.
 fn settings_keys(mac: bool) -> Vec<KeyBinding> {
     command_by_id("app.settings")
         .map(|command| command.keys)
         .unwrap_or_default()
         .iter()
-        .map(|key| KeyBinding::new(&keystroke(key, mac), CloseSettings, Some(SETTINGS_CONTEXT)))
+        .flat_map(|key| {
+            let stroke = keystroke(key, mac);
+            [SETTINGS_CONTEXT, SETTINGS_EDITOR, SETTINGS_STAGES]
+                .map(|context| KeyBinding::new(&stroke, CloseSettings, Some(context)))
+        })
         .collect()
 }
 
@@ -289,6 +295,10 @@ fn diff_undo_keys(mac: bool) -> Vec<KeyBinding> {
 
 /// The key context of the Settings popup's root.
 pub const SETTINGS_CONTEXT: &str = "Settings";
+/// The text boxes in the popup, such as its search.
+const SETTINGS_EDITOR: &str = "Settings > Editor";
+/// The stage list of a project's page (`commands_stages::STAGE_LIST`).
+const SETTINGS_STAGES: &str = "Settings > StageList";
 
 pub fn bind(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
@@ -411,10 +421,7 @@ mod tests {
     fn the_settings_key_closes_settings_only_inside_it() {
         for mac in [true, false] {
             let keys = settings_keys(mac);
-            assert_eq!(keys.len(), 1);
-            let key = &keys[0];
-            assert_eq!(key.action().name(), "natamux::CloseSettings");
-            assert!(key.predicate().is_some());
+            assert_eq!(keys.len(), 3);
             let strokes = |binding: &KeyBinding| -> Vec<String> {
                 binding
                     .keystrokes()
@@ -426,7 +433,11 @@ mod tests {
                 .iter()
                 .find(|binding| binding.action().name() == "natamux::OpenSettings")
                 .map(strokes);
-            assert_eq!(open, Some(strokes(key)));
+            for key in &keys {
+                assert_eq!(key.action().name(), "natamux::CloseSettings");
+                assert!(key.predicate().is_some());
+                assert_eq!(open, Some(strokes(key)));
+            }
         }
     }
 

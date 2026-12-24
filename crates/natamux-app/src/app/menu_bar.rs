@@ -82,6 +82,25 @@ pub fn action_focus(
         .or_else(|| context.cloned())
 }
 
+/// Runs the action of a picked menu entry from where the menu was opened. Sent from the closing
+/// menu, it would not reach the root view's handlers.
+pub fn send_from_menu(action: &dyn Action, window: &mut Window, cx: &mut App) {
+    let context = MenuLayer::opener(cx).or_else(|| window.focused(cx));
+    send_from(context.as_ref(), action, window, cx);
+}
+
+fn send_from(
+    context: Option<&FocusHandle>,
+    action: &dyn Action,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if let Some(focus) = action_focus(context, action, window, cx) {
+        window.focus(&focus, cx);
+    }
+    window.dispatch_action(action.boxed_clone(), cx);
+}
+
 /// The menu bar menu that shows now.
 pub fn open_menu_name(cx: &App) -> Option<MenuName> {
     let bar = cx.try_global::<MenuBar>()?;
@@ -141,13 +160,7 @@ fn entry(
         .action(action)
         .disabled(disabled)
         .when(checked, |entry| entry.toggleable(IconPosition::Start, true))
-        .handler(move |window, cx| {
-            // Sent from the closing menu, the action would not reach the root view's handlers.
-            if let Some(focus) = action_focus(context.as_ref(), run.as_ref(), window, cx) {
-                window.focus(&focus, cx);
-            }
-            window.dispatch_action(run.boxed_clone(), cx);
-        })
+        .handler(move |window, cx| send_from(context.as_ref(), run.as_ref(), window, cx))
 }
 
 /// The icon of a menu bar command, by `icons::icon_path` name. Every row shows one (T-0430).

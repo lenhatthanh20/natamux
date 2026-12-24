@@ -214,3 +214,33 @@ fn two_long_labels_give_room_before_a_short_title(cx: &mut TestAppContext) {
     );
     assert_inside(drawn.parent(), 400.);
 }
+
+/// T-0519 K3: eight Japanese characters are as wide as sixteen Latin ones, so the waits chip was
+/// cut and the parent was gone.
+#[gpui::test]
+fn a_long_japanese_title_gives_room_before_the_waits_chip(cx: &mut TestAppContext) {
+    test_views::init(cx);
+    let start = Case {
+        title: "一覧画面",
+        ..PART_C
+    };
+    let long = Case {
+        title: "一覧画面で長いタイトルを短くして表示する",
+        ..PART_C
+    };
+    let wide = draw(3000., start, cx);
+    let width = cell_width(wide.parent()) - wide.parent_width() / 2.;
+    let drawn = draw(width, long, cx);
+    assert!(
+        close(drawn.title_width(), wide.title_width()),
+        "the title is {} px wide, its start {} px",
+        drawn.title_width(),
+        wide.title_width()
+    );
+    assert!(
+        close(drawn.waits_width(), wide.waits_width()),
+        "the waits chip was cut"
+    );
+    assert!(drawn.parent_width() > 1., "the parent is gone");
+    assert_inside(drawn.parent(), width);
+}

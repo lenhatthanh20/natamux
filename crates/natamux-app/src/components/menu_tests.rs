@@ -11,7 +11,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{Entity, TestAppContext, VisualTestContext, point};
+use gpui::{
+    Entity, FocusHandle, Modifiers, MouseButton, MouseDownEvent, TestAppContext, VisualTestContext,
+    point,
+};
 use ui::{ContextMenu, ContextMenuEntry, prelude::*};
 
 use super::menu::MenuLayer;
@@ -261,4 +264,41 @@ fn t23_a_disabled_entry_runs_nothing_and_keys_with_a_modifier_stay_with_the_app(
             "a click on Off: open true",
         ]
     );
+}
+
+/// A list whose rows open a menu with the right button, as the Files and Changes lists.
+struct List {
+    focus: FocusHandle,
+    log: Log,
+}
+
+impl Render for List {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let log = self.log.clone();
+        let open = move |event: &MouseDownEvent, window: &mut Window, cx: &mut App| {
+            let menu = build(&log, window, cx);
+            MenuLayer::open(menu, event.position, window, cx);
+        };
+        let row = div().size_full().on_mouse_down(MouseButton::Right, open);
+        div().size_full().track_focus(&self.focus).child(row)
+    }
+}
+
+/// T-0519 X8: the same press then focused the list, so Escape went to the view behind the menu.
+#[gpui::test]
+fn a_menu_opened_by_a_right_press_in_a_list_keeps_the_keys(cx: &mut TestAppContext) {
+    let (_list, _, cx) = test_views::init_app(cx, |_, _, cx| {
+        cx.new(|cx| List {
+            focus: cx.focus_handle(),
+            log: Log::default(),
+        })
+    });
+    let at = point(px(40.), px(40.));
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+    cx.run_until_parked();
+    let menu = cx.update(|_, cx| MenuLayer::open_menu(cx));
+    assert!(is_focused(&menu.expect("the menu shows"), cx));
+
+    press(cx, "escape");
+    assert!(!is_open(cx));
 }

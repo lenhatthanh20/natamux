@@ -9,6 +9,7 @@ use super::appearance_rules::{ThemeChoice, UiSize, parse_theme, parse_ui_size};
 use super::commands::shortcut_of;
 use super::dashboard::Dashboard;
 use super::links::open_link;
+use super::menu_bar::send_from_menu;
 use super::settings_rules::{SettingsFocus, SettingsPage};
 use super::shortcut_text::keystroke;
 use super::shortcuts::{OpenSettings, ShowShortcuts};
@@ -71,7 +72,7 @@ pub fn open_account_menu(
             "settings",
             "Settings…",
             "app.settings",
-            |window, cx| window.dispatch_action(Box::new(OpenSettings), cx),
+            |window, cx| send_from_menu(&OpenSettings, window, cx),
         );
         // The app's own switch, kept in `view.json`: a small window when a task needs the user
         // while the app is in the background.
@@ -114,7 +115,7 @@ pub fn open_account_menu(
             "keyboard",
             "Keyboard shortcuts",
             "help.shortcuts",
-            |window, cx| window.dispatch_action(Box::new(ShowShortcuts), cx),
+            |window, cx| send_from_menu(&ShowShortcuts, window, cx),
         );
         menu.item(
             ContextMenuEntry::new("Report an issue")

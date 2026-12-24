@@ -237,6 +237,14 @@ impl Screen {
         serialize(&mut self.term, &self.cold, Some(max_history))
     }
 
+    /// Puts the cursor in the last row that shows something, unless it is in it or below. A
+    /// snapshot of a lower screen leaves the cursor in the middle of its text on a higher one.
+    pub fn cursor_to_text_end(&mut self) {
+        let grid = self.term.grid();
+        let row = shown_end(grid).max(grid.cursor.point.line.0 + 1);
+        self.write(format!("\x1b[{row};1H").as_bytes());
+    }
+
     /// The last lines of the screen and the history above it, as plain text, without the empty
     /// rows under the last output.
     pub fn last_lines(&self, max: usize) -> String {
@@ -348,7 +356,7 @@ fn bottom_range(grid: &Grid<Cell>, max: usize) -> std::ops::Range<i32> {
 }
 
 /// The row under the last one that shows something: text, or a background as `content_end`
-/// counts it. Only `last_rows` uses it, so `last_lines` keeps its text.
+/// counts it. `last_lines` does not use it, so it keeps its text.
 fn shown_end(grid: &Grid<Cell>) -> i32 {
     let top = grid.topmost_line().0;
     let mut end = grid.bottommost_line().0 + 1;

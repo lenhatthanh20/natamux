@@ -166,6 +166,8 @@ pub fn seen_after_list<T: Borrow<Task>>(
 pub struct ShellRequest {
     pub task_id: String,
     pub name: Option<String>,
+    /// The terminal takes the focus too.
+    pub focus: bool,
 }
 
 /// `openChanges(taskId, 'terminal')`: another task asks for its first agent terminal; the same
@@ -181,6 +183,7 @@ pub fn request_on_open(
     Some(ShellRequest {
         task_id: task_id.to_owned(),
         name: None,
+        focus: true,
     })
 }
 

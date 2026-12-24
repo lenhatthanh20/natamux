@@ -174,6 +174,9 @@ impl RenderOnce for Welcome {
             quiet_button("welcome-type-path", "Type a path\u{2026}")
                 .on_click(move |_: &ClickEvent, window, cx| run(window, cx))
         };
+        let type_path = div()
+            .debug_selector(|| "welcome-type-path".into())
+            .child(type_path);
         let projects = h_flex().gap_1p5().child(choose).child(type_path);
         let target = settings_target(&self.repos).map(str::to_owned);
         let settings = {

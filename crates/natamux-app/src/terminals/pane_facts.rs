@@ -115,6 +115,17 @@ pub fn focus_after_close(names: &[String], closed: &str) -> Option<String> {
         .cloned()
 }
 
+/// The pane that takes the focus back from Terminal `gone`: the one with its name, which a new
+/// shell may have taken, else the next one, else the last one. `names` are in the grid's order.
+pub fn focus_back_to(names: &[String], gone: &str) -> Option<String> {
+    let number = |name: &str| name.parse().unwrap_or(u64::MAX);
+    names
+        .iter()
+        .find(|name| number(name) >= number(gone))
+        .or(names.last())
+        .cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -215,5 +226,15 @@ mod tests {
         assert_eq!(focus_after_close(&shown, "8"), Some("5".into()));
         assert_eq!(focus_after_close(&names(&["1"]), "1"), None);
         assert_eq!(focus_after_close(&shown, "3"), None);
+    }
+
+    /// T-0519 X1, X3: no pane took the focus of a shell that was replaced or that ended.
+    #[test]
+    fn the_focus_goes_back_to_the_same_pane_else_the_next_else_the_last() {
+        let shown = names(&["1", "5", "10"]);
+        assert_eq!(focus_back_to(&shown, "5"), Some("5".into()));
+        assert_eq!(focus_back_to(&shown, "2"), Some("5".into()));
+        assert_eq!(focus_back_to(&shown, "12"), Some("10".into()));
+        assert_eq!(focus_back_to(&[], "1"), None);
     }
 }

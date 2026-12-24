@@ -153,6 +153,7 @@ impl StageRun {
         {
             return self.started(task_id, false);
         }
+        self.end_script_agent(task_id, MAIN_TERMINAL);
         let task =
             self.options
                 .agents

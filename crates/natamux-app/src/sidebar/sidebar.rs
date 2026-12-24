@@ -17,7 +17,7 @@ use crate::agents::agent_choices::agent_label;
 use crate::app::commands::shortcut_of;
 use crate::app::dashboard::Dashboard;
 use crate::app::dashboard_data::{Link, Part, Seen};
-use crate::app::shortcuts::{AddProject, Back};
+use crate::app::shortcuts::Back;
 use crate::components::agent_badge::AgentIcon;
 use crate::components::button_style::quiet_button;
 use crate::components::chips::{Kbd, tip_with_keys};
@@ -26,6 +26,7 @@ use crate::components::form::text_editor;
 use crate::components::icons::icon_path;
 use crate::components::skeleton::{Loading, SkeletonList};
 use crate::components::text_size::row_text;
+use crate::projects::projects_dialog;
 use crate::sidebar::sidebar_text::masked;
 use crate::terminals::pane_rules::agent_pane_tasks;
 use crate::text_view::text_box::{TextBox, TextEvent};
@@ -155,6 +156,7 @@ impl Sidebar {
         let keys = shortcut_of("workspace.new").unwrap_or_default();
         let dashboard = self.dashboard.clone();
         let sorted = self.dashboard.clone();
+        let add_to = self.dashboard.clone();
         h_flex()
             .h(rems_from_px(26.0_f32))
             .pl_2()
@@ -180,16 +182,23 @@ impl Sidebar {
                         open_sort_menu(&sorted, event.position(), window, cx);
                     }),
             )
+            // It opens the dialog directly: an action is lost while no view has the focus.
             .child(
-                ButtonLike::new("workspaces-add-project")
-                    .style(ButtonStyle::Subtle)
+                div()
+                    .debug_selector(|| "workspaces-add-project".into())
                     .child(
-                        lucide("folder-plus")
-                            .size(IconSize::Small)
-                            .color(Color::Muted),
-                    )
-                    .tooltip(Tooltip::text("Add a project"))
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(AddProject), cx)),
+                        ButtonLike::new("workspaces-add-project")
+                            .style(ButtonStyle::Subtle)
+                            .child(
+                                lucide("folder-plus")
+                                    .size(IconSize::Small)
+                                    .color(Color::Muted),
+                            )
+                            .tooltip(Tooltip::text("Add a project"))
+                            .on_click(move |_, window, cx| {
+                                projects_dialog::open(&add_to, window, cx);
+                            }),
+                    ),
             )
             .child(
                 IconButton::new("workspaces-start", IconName::Plus)
@@ -224,15 +233,20 @@ impl Render for Sidebar {
                 .cached(StyleRefinement::default().size_full()),
         );
         let none = no_projects.then(|| {
+            let add_to = self.dashboard.clone();
             h_flex()
                 .gap_2()
                 .py_1()
                 .pl_2()
                 .child(small("No projects yet"))
                 .child(
-                    quiet_button("sidebar-add-project", "Add project")
-                        .label_size(LabelSize::Small)
-                        .on_click(|_, window, cx| window.dispatch_action(Box::new(AddProject), cx)),
+                    div().debug_selector(|| "sidebar-add-project".into()).child(
+                        quiet_button("sidebar-add-project", "Add project")
+                            .label_size(LabelSize::Small)
+                            .on_click(move |_, window, cx| {
+                                projects_dialog::open(&add_to, window, cx);
+                            }),
+                    ),
                 )
         });
         v_flex().size_full().child(self.filter_field(cx)).child(
