@@ -15,7 +15,7 @@ use natamux_proto::agents::claude_code::{
 use serde_json::{Map, Value, json};
 
 use crate::hook_rules::{self, COPILOT_EVENTS};
-use crate::launch::{HOOK, LAUNCHABLE_AGENTS};
+use crate::launch::HOOK;
 
 /// Codex takes hooks for one session as `-c` overrides (see `codex_hook_args`).
 pub(crate) const CODEX_EVENTS: [&str; 6] = [
@@ -423,10 +423,10 @@ pub fn prepare_workspace(agent: &str, workspace: &Path, hooks: WorkspaceHooks) -
     true
 }
 
-/// The hook files of all agents, so an agent the user starts by hand in any shell reports to the
-/// daemon too.
-pub fn prepare_agent_hooks(workspace: &Path, hooks: WorkspaceHooks) {
-    for agent in LAUNCHABLE_AGENTS {
+/// The hook files of `agents` (see `agents_to_hook`), so one of them that the user starts by hand
+/// in any shell reports to the daemon too.
+pub fn prepare_agent_hooks(workspace: &Path, agents: &[&str], hooks: WorkspaceHooks) {
+    for agent in agents {
         prepare_workspace(agent, workspace, hooks);
     }
 }

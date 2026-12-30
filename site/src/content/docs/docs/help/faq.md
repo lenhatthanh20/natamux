@@ -74,6 +74,14 @@ Worktrees are in `worktrees/` inside the data folder, unless you set `NATAMUX_WO
 
 Not by default. Each task works in its own git worktree and branch. If you turn off **Create a worktree** in **Start a task**, that task works in the project folder itself, on the branch checked out there, and its agent changes your files there. Removing its workspace only detaches it; the folder, its changes and its branch stay. See [Workspaces](/docs/concepts/workspaces/#worktree-or-project-folder). Natamux pushes, merges or deletes a branch only when you click the button or run the command. The exception is the CI snapshot push of a task with **Check on CI** ticked.
 
+## What are the `.codex`, `.cursor` and similar folders in my project?
+
+They hold small hook files, through which an agent tells Natamux that it works, waits for you or is done. Natamux writes them when a terminal opens, into the folder of that terminal: the task's worktree, or your project folder when the task runs there. Only [installed agents](/docs/concepts/agents-and-hooks/#which-agents-get-a-hook-file) get one, and Claude Code always does. `.claude` and `.github` can also hold files of your own project.
+
+`.natamux-task` holds the files of the task's stages, such as `spec.md`.
+
+They are not committed or pushed. Natamux lists its files in `.git/info/exclude`, which stays on your computer. Only a forced add (`git add -f`) would commit them. You can delete the folders of agents you do not use, after a check that no file of your own is in them.
+
 ## What happens when I quit the app?
 
 Quitting stops the daemon and every agent and terminal. The app asks first. Tasks, worktrees and changes stay, and the agents of running, idle, waiting and in-review tasks start again when you open the app. An agent that was in the middle of a turn waits for your click on **Resume**, see [A turn cut off by a restart](/docs/concepts/agents-and-hooks/#a-turn-cut-off-by-a-restart). The other terminals of a task come back when you open the task, and each agent in them goes on with its last conversation. See [A terminal after a daemon restart](/docs/guides/terminal/#a-terminal-after-a-daemon-restart). Closing the window quits too, after the same question. See [Desktop app](/docs/guides/desktop-app/).

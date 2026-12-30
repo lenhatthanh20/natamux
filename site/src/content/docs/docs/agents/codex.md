@@ -36,7 +36,7 @@ natamux agent start T-42 --agent codex
 
 Natamux passes one `-c hooks.<Event>=…` override for each event. Each hook runs `natamux hook codex`. Your own Codex settings do not change.
 
-Natamux also writes the same hooks to `.codex/config.toml` in the task's worktree and adds it to the repository's `.git/info/exclude`, so a Codex that you start by hand in a task terminal reports too. Codex reads this file only in a folder it trusts. A Codex that Natamux starts gets the hooks from the command line, so each hook runs once. If a file of your own with that name exists, Natamux leaves it alone.
+Natamux also writes the same hooks to `.codex/config.toml` in the task's worktree and adds it to the repository's `.git/info/exclude`, so a Codex that you start by hand in a task terminal reports too. A new terminal gets the file only when `codex` is [installed](/docs/concepts/agents-and-hooks/#which-agents-get-a-hook-file). Codex reads this file only in a folder it trusts. A Codex that Natamux starts gets the hooks from the command line, so each hook runs once. If a file of your own with that name exists, Natamux leaves it alone.
 
 The `-c 'projects={…}'` override trusts the task's worktree for this run, so Codex does not ask. See [Folder trust](/docs/concepts/agents-and-hooks/#folder-trust).
 

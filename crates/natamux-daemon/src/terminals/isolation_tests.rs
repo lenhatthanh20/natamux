@@ -99,13 +99,71 @@ fn a_shell_start_names_no_hook_that_the_configured_claude_code_does_not_know() {
         assert!(prepare_workspace("claude-code", &worktree, hooks));
         let before = named();
         let (spawn, seen) = recording();
-        let wrapped = with_hook_files_by(spawn, None, all_know);
+        let wrapped = with_hook_files_by(spawn, None, HashMap::new(), all_know);
         (*wrapped)(options(root.path(), "T-1")).unwrap();
         assert_eq!(seen.lock().unwrap().len(), 1);
         (before, named())
     };
     assert_eq!(named_for(Some(old)), (false, false));
     assert_eq!(named_for(None), (true, true));
+}
+
+/// The folders and files that a shell start may write, without Claude Code's.
+const OTHER_HOOK_PATHS: [&str; 7] = [
+    ".codex",
+    ".cursor",
+    ".factory",
+    ".gemini",
+    ".github",
+    ".opencode",
+    ".qwen",
+];
+
+/// Starts a shell in `repo` with only `bin` on its PATH. Gives what is there of the paths above.
+fn hooked(repo: &Path, bin: &Path, programs: &[(&str, &Path)]) -> Vec<&'static str> {
+    let programs = programs
+        .iter()
+        .map(|(agent, file)| (agent.to_string(), file.to_string_lossy().into_owned()))
+        .collect();
+    let wrapped = with_hook_files_by(recording().0, None, programs, || false);
+    let mut options = options(repo, "T-1");
+    options.cwd = repo.to_path_buf();
+    let path = bin.to_string_lossy().into_owned();
+    options.env.insert("PATH".into(), path);
+    (*wrapped)(options).unwrap();
+    assert!(repo.join(".claude/settings.local.json").is_file());
+    let status = natamux_git::exec::git(repo, &["status", "--porcelain"], None, &[]);
+    assert_eq!(status.unwrap().trim(), "");
+    OTHER_HOOK_PATHS
+        .into_iter()
+        .filter(|path| repo.join(path).exists())
+        .collect()
+}
+
+#[test]
+fn a_shell_start_writes_the_hook_files_of_the_installed_agents_only() {
+    let (root, repo) = natamux_git::test_support::test_repo();
+    let bin = root.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    assert!(hooked(&repo, &bin, &[]).is_empty());
+    // Installed between two shells: the next one has its file.
+    std::fs::write(bin.join("codex"), "").unwrap();
+    assert_eq!(hooked(&repo, &bin, &[]), [".codex"]);
+    assert!(repo.join(".codex/config.toml").is_file());
+    std::fs::write(bin.join("agent"), "").unwrap();
+    assert_eq!(hooked(&repo, &bin, &[]), [".codex", ".cursor"]);
+    // Uninstalled: a file that is there stays.
+    std::fs::remove_file(bin.join("codex")).unwrap();
+    assert_eq!(hooked(&repo, &bin, &[]), [".codex", ".cursor"]);
+}
+
+#[test]
+fn a_configured_program_outside_the_path_gets_its_hook_file() {
+    let (root, repo) = natamux_git::test_support::test_repo();
+    let program = root.path().join("my-gemini");
+    std::fs::write(&program, "").unwrap();
+    let empty = root.path().join("empty");
+    assert_eq!(hooked(&repo, &empty, &[("gemini", &program)]), [".gemini"]);
 }
 
 #[test]

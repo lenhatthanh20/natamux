@@ -31,7 +31,7 @@ natamux agent start T-42 --agent droid
 
 ## How hooks are added
 
-Natamux writes `.factory/hooks.json` in the task's worktree each time a terminal opens, and adds it to `.git/info/exclude`. Each hook runs `natamux hook droid`.
+Natamux writes `.factory/hooks.json` in the task's worktree each time a terminal opens and `droid` is [installed](/docs/concepts/agents-and-hooks/#which-agents-get-a-hook-file), and adds it to `.git/info/exclude`. Each hook runs `natamux hook droid`.
 
 If a file of your own with that name exists, Natamux leaves it alone, and the dashboard follows the terminal only.
 

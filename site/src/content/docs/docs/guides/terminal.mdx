@@ -42,7 +42,7 @@ Things to know:
 - A task has at most 6 terminals. **New terminal** is off after that.
 - Terminal 1 has no close button. It stays for the agent.
 - You can start an agent yourself in any terminal, for example type `codex` or `agent` (Cursor) in Terminal 2. Its pane header then shows that agent, even when the task has another one. A terminal that runs another program, such as `vim`, shows no agent. On Windows, a header shows only an agent that Natamux started.
-- An agent you start yourself in an extra terminal has a state of its own, such as **Running** or **Needs input**, when its hooks reach Natamux. It does not change the task's state or stage. Cursor and Copilot read their hooks from the worktree, which Natamux prepares for every terminal. Claude Code, Codex and Gemini started by hand show their name but no state.
+- An agent you start yourself in an extra terminal has a state of its own, such as **Running** or **Needs input**, when its hooks reach Natamux. It does not change the task's state or stage. The hooks come from a file in the worktree, which Natamux writes when a terminal opens, only for the agents that are [installed](/docs/concepts/agents-and-hooks/#which-agents-get-a-hook-file). So Claude Code, Codex, Gemini, Cursor and Copilot started by hand report too. Codex reads its file only in a folder it trusts.
 - A new terminal takes the lowest free number that no stage of the task uses. A stage never sends its prompt to a terminal you opened, and the end of a stage never closes it.
 - Panes sit side by side and fill the width. The last pane takes the rest of its row.
 - On a phone, one terminal fills the screen. Chips named **Terminal 1**, **Terminal 2** switch between them.

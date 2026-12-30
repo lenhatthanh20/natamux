@@ -32,7 +32,7 @@ natamux agent start T-42 --agent qwen
 
 ## How hooks are added
 
-Natamux writes `.qwen/settings.json` in the task's worktree each time a terminal opens, and adds it to `.git/info/exclude`. Each hook runs `natamux hook qwen`.
+Natamux writes `.qwen/settings.json` in the task's worktree each time a terminal opens and `qwen` is [installed](/docs/concepts/agents-and-hooks/#which-agents-get-a-hook-file), and adds it to `.git/info/exclude`. Each hook runs `natamux hook qwen`.
 
 If a file of your own with that name exists, Natamux leaves it alone, and the dashboard follows the terminal only.
 

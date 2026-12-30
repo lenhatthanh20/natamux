@@ -112,11 +112,25 @@ Notes:
 - With `--settings`, Claude Code reads the token and the task id from its environment when it sends a hook.
 - Every other hook runs `natamux hook <agent>` as a command. It reads the hook JSON from stdin and sends it to the daemon. It prints nothing, and it never makes the agent fail. If the daemon is down, it exits quietly. Outside a Natamux terminal it does nothing.
 - Codex asks you to trust every hook it has not seen, and Natamux hooks change with the daemon. `--dangerously-bypass-hook-trust` skips that question for runs that Natamux starts.
-- For each of the eight agents with hooks, Natamux writes the hook file in the worktree and adds its path to the ignore list of your repository (`.git/info/exclude`). The file never reaches a commit.
+- Natamux writes the hook file in the worktree and adds its path to the ignore list of your repository (`.git/info/exclude`). So git leaves the file out of your commits, unless you force it with `git add -f`.
 - If the worktree already has a hook file at that path with any hook of your own, Natamux leaves it alone. The agent then runs without Natamux hooks. The terminal still works. Natamux updates the file only when every hook in it runs `natamux hook`. A file that git tracks is never changed.
 - Copilot CLI also runs the hooks in `.claude/settings.local.json`. `natamux hook claude-code` does nothing unless Claude Code runs it (Claude Code sets `CLAUDECODE=1`), so a Copilot session never reports as Claude Code.
 
 `natamux hooks claude-code` prints the Claude Code settings, for use in a setup that Natamux did not prepare. Do not add them in a task terminal: the worktree already has the hooks, and Claude Code would send each event twice.
+
+### Which agents get a hook file
+
+Each time a terminal opens, Natamux writes the hook files of the agents that are installed, so an agent you start by hand reports too. An agent counts as installed when one of these programs is found, on the `PATH` of the terminal or by its full path:
+
+- Its default program. For Cursor, `agent` counts too.
+- The program in its command variable, such as `NATAMUX_GEMINI_COMMAND`.
+- The command of a [custom agent](/docs/agents/other-agents/) that is based on it.
+
+Claude Code always gets its file. An agent that Natamux starts always gets its file at the start. An agent that you install later gets its file in the next new terminal when its folder is already on the `PATH`. When the installer adds a new folder to the `PATH`, restart Natamux first.
+
+Another agent that is only a shell alias or function gets no hook file when you start it by hand. The same holds for a custom agent whose command starts with a variable, such as `X=1 my-qwen`, unless another program of the list is found. Natamux then follows it by its terminal only.
+
+Natamux does not delete a hook file that is already there. You can delete the ones of agents you do not use.
 
 ## Folder trust
 

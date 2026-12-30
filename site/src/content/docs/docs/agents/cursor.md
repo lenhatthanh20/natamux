@@ -32,7 +32,7 @@ natamux agent start T-42 --agent cursor
 
 ## How hooks are added
 
-Natamux writes `.cursor/hooks.json` in the task's worktree each time a terminal opens, and adds it to `.git/info/exclude`. So Cursor started by hand in any terminal reports too. Each hook runs `natamux hook cursor`. It prints `{}` because Cursor blocks a shell command when a hook's answer is not JSON.
+Natamux writes `.cursor/hooks.json` in the task's worktree each time a terminal opens and `cursor-agent` or `agent` is [installed](/docs/concepts/agents-and-hooks/#which-agents-get-a-hook-file), and adds it to `.git/info/exclude`. So Cursor started by hand in any terminal reports too. Each hook runs `natamux hook cursor`. It prints `{}` because Cursor blocks a shell command when a hook's answer is not JSON.
 
 If a file of your own with that name exists, Natamux leaves it alone, and the dashboard follows the terminal only.
 

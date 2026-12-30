@@ -5,6 +5,7 @@
 pub mod claude_version;
 pub mod custom;
 pub mod git_files;
+pub mod hook_agents;
 pub mod hook_files;
 pub mod hook_origin;
 mod hook_rules;
