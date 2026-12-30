@@ -289,8 +289,7 @@ pub async fn start(
     let isolation = start_isolation(&config.data_dir, bin_dir.clone(), &home_of(env));
     pin_worktrees(&store, isolation.as_deref());
     let spawn = with_child_env(with_isolation(spawn, isolation.clone()));
-    let claude = config.agents.programs.get("claude-code").cloned();
-    let spawn = with_hook_files(spawn, bin_dir, claude);
+    let spawn = with_hook_files(spawn, bin_dir, config.agents.programs.clone());
     let terminals = terminal_service(
         env,
         spawn,

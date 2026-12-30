@@ -36,7 +36,7 @@ natamux agent start T-42 --agent gemini
 
 ## How hooks are added
 
-Natamux writes `.gemini/settings.json` in the task's worktree and adds it to the repository's `.git/info/exclude`. It holds only the hooks and `ui.useAlternateBuffer`, so Gemini CLI still reads your own settings. Each hook runs `natamux hook gemini`, which prints `{}` because Gemini reads the answer as JSON.
+Natamux writes `.gemini/settings.json` in the task's worktree and adds it to the repository's `.git/info/exclude`. A new terminal gets the file only when `gemini` is [installed](/docs/concepts/agents-and-hooks/#which-agents-get-a-hook-file). It holds only the hooks and `ui.useAlternateBuffer`, so Gemini CLI still reads your own settings. Each hook runs `natamux hook gemini`, which prints `{}` because Gemini reads the answer as JSON.
 
 If a file of your own with that name exists, Natamux leaves it alone. It then writes `gemini-settings.json` into its data folder, and the variable `GEMINI_CLI_SYSTEM_SETTINGS_PATH` in the command line points Gemini CLI to it as its system settings.
 

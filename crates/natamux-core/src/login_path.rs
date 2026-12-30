@@ -110,8 +110,13 @@ pub fn program_file(program: &str) -> Option<PathBuf> {
     let path = wait()
         .or_else(|| std::env::var("PATH").ok())
         .unwrap_or_default();
+    program_file_on(program, &path)
+}
+
+/// The same on a given PATH, such as the one a terminal gets.
+pub fn program_file_on(program: &str, path: &str) -> Option<PathBuf> {
     let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD;.PS1".into());
-    find_program(first_word(program), &path, &pathext, cfg!(windows))
+    find_program(first_word(program), path, &pathext, cfg!(windows))
 }
 
 fn first_word(line: &str) -> &str {
@@ -275,6 +280,16 @@ mod tests {
         // The shell script of npm beside it is not the one Windows runs.
         std::fs::write(bin.join("claude"), "").unwrap();
         assert_eq!(find_program("claude", &path, ".EXE;.CMD", true), cmd);
+    }
+
+    #[test]
+    fn looks_a_program_line_up_on_the_given_path_only() {
+        let (empty, bin) = (folder("given-empty"), folder("given"));
+        let name = if cfg!(windows) { "codex.cmd" } else { "codex" };
+        std::fs::write(bin.join(name), "").unwrap();
+        let on = |dir: &Path| program_file_on("codex --model x", &dir.to_string_lossy());
+        assert!(on(&bin).is_some());
+        assert_eq!(on(&empty), None);
     }
 
     #[test]

@@ -30,7 +30,7 @@ pub fn default_program(agent: &str) -> &'static str {
 
 /// Other names an agent is installed under. Cursor's installer adds `agent` next to
 /// `cursor-agent`; Kimi Code installs `kimi-code` next to `kimi`.
-fn other_programs(agent: &str) -> &'static [&'static str] {
+pub(crate) fn other_programs(agent: &str) -> &'static [&'static str] {
     match agent {
         "cursor" => &["agent"],
         "kimi" => &["kimi-code"],

@@ -295,7 +295,7 @@ fn registry_path(env: &Env) -> Option<String> {
 }
 
 /// The name of the PATH variable. On Windows it is usually `Path`.
-fn path_key(env: &Env, windows: bool) -> String {
+pub(crate) fn path_key(env: &Env, windows: bool) -> String {
     env.keys()
         .find(|name| windows && name.eq_ignore_ascii_case("PATH"))
         .cloned()

@@ -37,7 +37,7 @@ natamux agent start T-42 --agent copilot
 
 ## How hooks are added
 
-Natamux writes `.github/hooks/natamux.json` in the task's worktree and adds it to the repository's `.git/info/exclude`, so git ignores it. Copilot does not say which event a hook is for, so each hook command names it, for example `natamux hook copilot agentStop`.
+Natamux writes `.github/hooks/natamux.json` in the task's worktree and adds it to the repository's `.git/info/exclude`, so git ignores it. A new terminal gets the file only when `copilot` is [installed](/docs/concepts/agents-and-hooks/#which-agents-get-a-hook-file). Copilot does not say which event a hook is for, so each hook command names it, for example `natamux hook copilot agentStop`.
 
 If a file of your own with that name exists, Natamux leaves it alone. The agent then runs without Natamux's hooks, and the dashboard follows its terminal only.
 

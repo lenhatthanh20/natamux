@@ -2,6 +2,7 @@ use super::*;
 use crate::test_support::{TempDir, git_repo, git_status};
 use natamux_core::agents::hook_settings::claude_code_hook_settings;
 use natamux_proto::agents::claude_code::claude_code_hook_events;
+use natamux_proto::agents::start::HOOK_AGENTS;
 use serde_json::json;
 
 fn read(repo: &Path, path: &str) -> String {
@@ -61,7 +62,7 @@ fn keeps_a_cursor_file_that_mixes_natamuxs_hooks_with_one_of_the_users_own() {
     let text = r#"{"version":1,"hooks":{"stop":[{"command":"natamux hook cursor"},{"command":"say done"}]}}"#;
     write(repo.path(), ".cursor/hooks.json", text);
     assert!(!prepare_workspace("cursor", repo.path(), none()));
-    prepare_agent_hooks(repo.path(), none());
+    prepare_agent_hooks(repo.path(), &HOOK_AGENTS, none());
     assert_eq!(read(repo.path(), ".cursor/hooks.json"), text);
 }
 
@@ -168,7 +169,7 @@ fn writes_the_hook_files_of_all_agents_for_an_agent_started_by_hand_in_a_shell()
     let Some(repo) = git_repo("launch") else {
         return;
     };
-    prepare_agent_hooks(repo.path(), none());
+    prepare_agent_hooks(repo.path(), &HOOK_AGENTS, none());
     assert!(read(repo.path(), ".cursor/hooks.json").contains("natamux hook cursor"));
     assert!(repo.path().join(".github/hooks/natamux.json").exists());
     assert_eq!(git_status(repo.path()), "");
@@ -187,7 +188,7 @@ fn writes_each_one_with_the_hooks_of_the_launch_out_of_git() {
         return;
     };
     let path = repo.path();
-    prepare_agent_hooks(path, claude_on());
+    prepare_agent_hooks(path, &HOOK_AGENTS, claude_on());
 
     assert_eq!(
         read(path, ".claude/settings.local.json"),

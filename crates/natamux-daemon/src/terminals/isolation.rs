@@ -3,22 +3,26 @@
 //! worktree, its private tmp and Claude Code's files in reach, or it does not run. Also the
 //! spawn wrapper that writes the agents' hook files at each shell start.
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
 use natamux_agents::claude_version::{all_know_interrupt, knows_interrupt};
+use natamux_agents::custom::custom_agents;
+use natamux_agents::hook_agents::agents_to_hook;
 use natamux_agents::hook_files::{WorkspaceHooks, prepare_agent_hooks};
 use natamux_agents::launch_isolation::{ISOLATION_AGENT_REASON, isolated_adapter_ok};
 use natamux_core::formats::is_task_id_shape;
+use natamux_core::login_path::program_file_on;
 use natamux_core::security::{IsolationSettings, install_git_hardening, load_isolation, network};
 use natamux_core::workspaces::private_dir::{private_dir, write_private};
 use natamux_proto::projects::security::IsolationView;
 use natamux_pty::sandbox_plan::{isolate_command, landlock_abi};
 use natamux_pty::{Env, SpawnOptions};
 
-use crate::config::with_registry_path;
+use crate::config::{path_key, with_registry_path};
 
 use super::isolation_network::tcp_ports;
 use super::isolation_plan::{CLAUDE_WRITE_DIRS, PlanInput, isolated_env, plan_of};
@@ -319,21 +323,24 @@ pub fn with_child_env(spawn: Arc<SpawnPty>) -> Arc<SpawnPty> {
 
 /// An agent the user starts by hand in a shell finds its hooks there: the files are written at
 /// each shell start, and only there, not on the output path. The Windows registry PATH is read
-/// here too, so a program installed while the daemon runs is found. `claude`: the configured
-/// Claude Code. A stage's shell starts after its launch wrote the file, so both must agree on it.
+/// here too, so a program installed while the daemon runs is found. `programs`: the configured
+/// program of each agent. A stage's shell starts after its launch wrote the file of Claude Code,
+/// so both must agree on it.
 pub fn with_hook_files(
     spawn: Arc<SpawnPty>,
     bin_dir: Option<String>,
-    claude: Option<String>,
+    programs: HashMap<String, String>,
 ) -> Arc<SpawnPty> {
+    let claude = programs.get("claude-code").cloned();
     let interrupt = move || all_know_interrupt(claude.as_deref(), knows_interrupt);
-    with_hook_files_by(spawn, bin_dir, interrupt)
+    with_hook_files_by(spawn, bin_dir, programs, interrupt)
 }
 
 /// `interrupt`: whether the files name the `Interrupt` hook, asked at each shell start.
 fn with_hook_files_by(
     spawn: Arc<SpawnPty>,
     bin_dir: Option<String>,
+    programs: HashMap<String, String>,
     interrupt: impl Fn() -> bool + Send + Sync + 'static,
 ) -> Arc<SpawnPty> {
     Arc::new(move |mut options: SpawnOptions| {
@@ -344,11 +351,43 @@ fn with_hook_files_by(
             claude_code: true,
             interrupt: interrupt(),
         };
-        prepare_agent_hooks(&options.cwd, hooks);
+        let agents = installed_agents(&options.env, &programs);
+        prepare_agent_hooks(&options.cwd, &agents, hooks);
         (*spawn)(options)
+    })
+}
+
+/// The agents a shell with `env` can start by hand. Asked at each shell start, so an agent
+/// installed later is found without a restart.
+fn installed_agents(env: &Env, programs: &HashMap<String, String>) -> Vec<&'static str> {
+    let path = env
+        .get(&path_key(env, cfg!(windows)))
+        .map_or("", String::as_str);
+    agents_to_hook(programs, &custom_agents(), |program| {
+        program_file_on(program, path).is_some()
     })
 }
 
 #[cfg(test)]
 #[path = "isolation_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod installed_tests {
+    use super::*;
+
+    #[test]
+    fn finds_an_agent_on_the_path_of_the_shell_as_each_system_names_it() {
+        let (key, name) = if cfg!(windows) {
+            ("Path", "codex.cmd")
+        } else {
+            ("PATH", "codex")
+        };
+        let bin = natamux_git::test_support::TempDir::new("hook-agents");
+        std::fs::write(bin.path().join(name), "").unwrap();
+        let path = bin.path().to_string_lossy().into_owned();
+        let env: Env = [(key.to_string(), path)].into();
+        let agents = installed_agents(&env, &HashMap::new());
+        assert_eq!(agents, ["claude-code", "codex"]);
+    }
+}
